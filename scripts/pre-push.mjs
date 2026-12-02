@@ -46,24 +46,40 @@ function runNodeCheck(name, args, { cwd, env }) {
   });
 }
 
-function baseForNewBranch(remote, location, tip) {
+function requireTrackedMain(remote, location) {
   // A push by URL can reuse a tracking branch only when its fetch URL matches.
   const candidates = remote === location ? git(["remote"]).trim().split("\n").filter(Boolean) : [remote];
   const name = candidates.find((candidate) => git(["remote", "get-url", candidate]).trim() === location);
   if (!name) throw new Error("Use a remote whose fetch URL matches the destination when creating a branch.");
-
-  const branch = "refs/remotes/" + name + "/main";
   try {
-    git(["show-ref", "--verify", "--quiet", branch]);
+    git(["show-ref", "--verify", "--quiet", "refs/remotes/" + name + "/main"]);
   } catch (error) {
     if (error.status !== 1) throw error;
     throw new Error(`Fetch main from ${name} before pushing a new branch.`);
   }
-  return git(["merge-base", tip, branch]).trim();
+}
+
+// Tracking refs can lag behind, or belong to an alias that has since been reassigned.
+function integratedMain(tip, receivingMain) {
+  if (!receivingMain) return null;
+  try {
+    return git(["merge-base", tip, receivingMain], { stdio: ["ignore", "pipe", "pipe"] }).trim();
+  } catch (error) {
+    if (error.status === 1) return null; // Unrelated histories.
+    throw new Error("Fetch main from the push destination and retry: its advertised commit is unavailable.");
+  }
 }
 
 function collectCommitsToCheck(remote, location, updates) {
   const commits = new Map();
+  let advertisedMain;
+  const getMain = () => {
+    if (advertisedMain === undefined) {
+      const row = git(["ls-remote", "--refs", "--", location, "refs/heads/main"]);
+      advertisedMain = row.trim().split("\t")[0];
+    }
+    return advertisedMain;
+  };
   for (const update of updates.split(/\r?\n/u).filter(Boolean)) {
     // A Git revision expression on the left can contain spaces.
     const fields = /^.+ ([0-9a-f]+) (\S+) ([0-9a-f]+)$/u.exec(update);
@@ -71,7 +87,10 @@ function collectCommitsToCheck(remote, location, updates) {
     const [, tip, remoteRef, remoteTip] = fields;
     if (!remoteRef.startsWith("refs/heads/") || /^0+$/u.test(tip)) continue;
 
-    const base = /^0+$/u.test(remoteTip) ? baseForNewBranch(remote, location, tip) : remoteTip;
+    const creatingBranch = /^0+$/u.test(remoteTip);
+    if (creatingBranch) requireTrackedMain(remote, location);
+    const base = creatingBranch ? integratedMain(tip, getMain()) : remoteTip;
+    if (!base) throw new Error("Cannot establish a common main for the new branch at the push destination.");
     const env = { ...process.env, GIT_ATTR_SOURCE: tip };
     // The repository contains LF and CRLF files. Real trailing spaces still fail.
     git(["-c", "core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol",
@@ -86,7 +105,7 @@ function collectCommitsToCheck(remote, location, updates) {
 
     const plan = commits.get(tip) ?? {
       lintFiles: new Set(),
-      migrationBases: new Set(),
+      migrationChecks: [],
       needsTypecheck: false,
     };
 
@@ -95,7 +114,14 @@ function collectCommitsToCheck(remote, location, updates) {
     }
     for (const file of allChangedFiles) {
       if (TYPECHECK_TRIGGER_PATTERN.test(file)) plan.needsTypecheck = true;
-      if (MIGRATION_TRIGGER_PATTERN.test(file)) plan.migrationBases.add(base);
+    }
+    const changedMigrations = allChangedFiles.some((file) => MIGRATION_TRIGGER_PATTERN.test(file));
+    const existingTopic = !creatingBranch && remoteRef !== "refs/heads/main";
+    // A rebase may introduce and then omit a main migration, leaving the endpoint inventory unchanged.
+    const incomingMigrations = existingTopic && git(["rev-list", "--full-history", "-1", tip, "--not", base, "--",
+      "supabase/migrations", "supabase/migrations.manifest.json"]).length > 0;
+    if (changedMigrations || incomingMigrations) {
+      plan.migrationChecks.push({ base, main: existingTopic ? integratedMain(tip, getMain()) : null });
     }
     commits.set(tip, plan);
   }
@@ -105,7 +131,7 @@ function collectCommitsToCheck(remote, location, updates) {
 async function checkCommit(tip, plan) {
   const hasLint = plan.lintFiles.size > 0;
   const hasHygiene = treeHasFile(tip, "scripts/check-repository-hygiene.mjs");
-  const hasMigrationGuard = plan.migrationBases.size > 0 && treeHasFile(tip, "scripts/guard-supabase-migrations.ts");
+  const hasMigrationGuard = plan.migrationChecks.length > 0 && treeHasFile(tip, "scripts/guard-supabase-migrations.ts");
   const hasTypecheck = plan.needsTypecheck && treeHasFile(tip, "scripts/typecheck.mjs") && treeHasFile(tip, "tsconfig.json");
 
   if (!hasLint && !hasHygiene && !hasMigrationGuard && !hasTypecheck) {
@@ -141,6 +167,7 @@ async function checkCommit(tip, plan) {
       ...process.env,
       GIT_DIR: gitDir,
       GIT_WORK_TREE: snapshot,
+      GIT_NO_REPLACE_OBJECTS: "1",
       GIT_INDEX_FILE: indexFile,
     };
 
@@ -159,7 +186,7 @@ async function checkCommit(tip, plan) {
 
     if (hasMigrationGuard) {
       completedCheckNames.push("migration git-guard");
-      for (const base of plan.migrationBases) {
+      for (const { base, main } of plan.migrationChecks) {
         childChecks.push(
           runNodeCheck(
             "supabase:migrations:git-guard",
@@ -170,6 +197,7 @@ async function checkCommit(tip, plan) {
                 ...snapshotGitEnv,
                 MIGRATION_BASE_SHA: base,
                 MIGRATION_DIFF_MODE: "push",
+                MIGRATION_INTEGRATED_MAIN_SHA: main ?? "",
               },
             },
           ),

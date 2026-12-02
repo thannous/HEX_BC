@@ -234,6 +234,79 @@ function resolveBaseSha(
   );
 }
 
+type ExecuteGit = (args: string[]) => GitCommandResult;
+
+function changesFrom(base: string, executeGit: ExecuteGit, untracked: string[]) {
+  const diffOutput = requireGitSuccess(
+    executeGit([
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--name-status",
+      "-z",
+      "--find-renames",
+      base,
+      "--",
+      MIGRATIONS_DIRECTORY,
+      MANIFEST_PATH,
+    ]),
+    "Cannot inspect migration changes"
+  );
+  const records = parseGitNameStatus(diffOutput);
+  const trackedChanges = new Set(records.map((record) => record.path));
+  for (const file of untracked) {
+    if (!trackedChanges.has(file)) records.push({ status: "A", path: file });
+  }
+  return records;
+}
+
+function validateAgainst(base: string, records: GitChangeRecord[], rootDirectory: string, executeGit: ExecuteGit) {
+  const baseMigrationPaths = requireGitSuccess(
+    executeGit([
+      "ls-tree",
+      "-r",
+      "--name-only",
+      "-z",
+      base,
+      "--",
+      MIGRATIONS_DIRECTORY,
+    ]),
+    `Cannot inspect base migrations at ${base}`
+  )
+    .split("\0")
+    .filter(Boolean);
+
+  return validateSupabaseMigrationGitChanges({
+    baseMigrationPaths,
+    records,
+    rootDirectory,
+  });
+}
+
+/** Only a main revision actually incorporated by this topic can supply published migrations. */
+function integratedFeatureBase(
+  mode: MigrationDiffMode, options: MigrationGitGuardOptions, environment: Record<string, string | undefined>,
+  published: string, executeGit: ExecuteGit,
+) {
+  let main: string | undefined;
+  if (mode === "push" && environment.MIGRATION_INTEGRATED_MAIN_SHA) {
+    // The hook resolves this from the pushed tip and the receiving remote, even when HEAD is a different branch.
+    main = assertCommitSha(environment.MIGRATION_INTEGRATED_MAIN_SHA, "Integrated main");
+  } else if (mode === "local" && !options.base && !environment.MIGRATION_BASE_SHA) {
+    const branch = executeGit(["symbolic-ref", "--quiet", "HEAD"]);
+    if (branch.status !== 0) return null;
+    const remote = executeGit(["for-each-ref", "--format=%(upstream:remotename)", branch.stdout.trim()]);
+    if (!remote.stdout.trim() || remote.stdout.trim() === ".") return null;
+    const merged = executeGit(["merge-base", "HEAD", `refs/remotes/${remote.stdout.trim()}/main`]);
+    if (merged.status === 0) main = assertCommitSha(merged.stdout, "Integrated main");
+  }
+  if (!main || main === published) return null;
+  const ancestor = executeGit(["merge-base", "--is-ancestor", main, published]);
+  if (ancestor.status === 1) return main;
+  requireGitSuccess(ancestor, "Cannot inspect published migration history");
+  return null;
+}
+
 export function runSupabaseMigrationGitGuard(
   argv = process.argv.slice(2),
   dependencies: MigrationGitGuardDependencies = {}
@@ -255,33 +328,13 @@ export function runSupabaseMigrationGitGuard(
     `Migration base commit is unavailable (${targetBase})`
   );
 
-  const diffBase =
-    mode === "push"
-      ? targetBase
-      : assertCommitSha(
-          requireGitSuccess(
-            executeGit(["merge-base", targetBase, "HEAD"]),
-            `Cannot compute migration merge-base from ${targetBase}`
-          ),
-          "Migration diff base"
-        );
-
-  const diffOutput = requireGitSuccess(
-    executeGit([
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--name-status",
-      "-z",
-      "--find-renames",
-      diffBase,
-      "--",
-      MIGRATIONS_DIRECTORY,
-      MANIFEST_PATH,
-    ]),
-    "Cannot inspect migration changes"
-  );
-  const records = parseGitNameStatus(diffOutput);
+  const integratedMain = integratedFeatureBase(mode, options, environment, targetBase, executeGit);
+  const diffBase = mode === "push" || integratedMain
+    ? targetBase
+    : assertCommitSha(
+        requireGitSuccess(executeGit(["merge-base", targetBase, "HEAD"]), `Cannot compute migration merge-base from ${targetBase}`),
+        "Migration diff base",
+      );
 
   const untrackedOutput = requireGitSuccess(
     executeGit([
@@ -295,35 +348,20 @@ export function runSupabaseMigrationGitGuard(
     ]),
     "Cannot inspect untracked migrations"
   );
-  const knownPaths = new Set(records.map((record) => record.path));
-  for (const untrackedPath of untrackedOutput.split("\0").filter(Boolean)) {
-    const normalizedPath = normalizeGitPath(untrackedPath);
-    if (!knownPaths.has(normalizedPath)) {
-      records.push({ status: "A", path: normalizedPath });
-      knownPaths.add(normalizedPath);
-    }
+  const untracked = untrackedOutput.split("\0").filter(Boolean).map(normalizeGitPath);
+  const records = changesFrom(diffBase, executeGit, untracked);
+
+  let publishedChanges = records;
+  const errors: string[] = [];
+  if (integratedMain) {
+    const fromMain = changesFrom(integratedMain, executeGit, untracked);
+    errors.push(...validateAgainst(integratedMain, fromMain, rootDirectory, executeGit));
+    // An addition to the remote topic can be an unchanged file inherited from main.
+    // Every edit or deletion on either history remains subject to its immutability check.
+    const changedFromMain = new Set(fromMain.map((record) => record.path));
+    publishedChanges = records.filter((record) => record.status !== "A" || changedFromMain.has(record.path));
   }
-
-  const baseMigrationPaths = requireGitSuccess(
-    executeGit([
-      "ls-tree",
-      "-r",
-      "--name-only",
-      "-z",
-      targetBase,
-      "--",
-      MIGRATIONS_DIRECTORY,
-    ]),
-    `Cannot inspect base migrations at ${targetBase}`
-  )
-    .split("\0")
-    .filter(Boolean);
-
-  const errors = validateSupabaseMigrationGitChanges({
-    baseMigrationPaths,
-    records,
-    rootDirectory,
-  });
+  errors.push(...validateAgainst(targetBase, publishedChanges, rootDirectory, executeGit));
   if (errors.length > 0) {
     throw new Error(`Supabase migration Git guard failed:\n- ${errors.join("\n- ")}`);
   }

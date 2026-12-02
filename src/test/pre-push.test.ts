@@ -132,36 +132,49 @@ it("runs repository hygiene on the pushed snapshot without leaking dirty working
   });
 });
 
+const initialSql = "select 1;\n";
+const initialName = "20260101000000_initial.sql";
+
+function installMigrationGuard(repo: string) {
+  const tombstoneName = "20260718014058_protect_takeoff_replace_with_recovery.sql";
+  mkdirSync(join(repo, "src/test"), { recursive: true });
+  mkdirSync(join(repo, "supabase/migrations"), { recursive: true });
+  copyFileSync(join(root, "scripts/guard-supabase-migrations.ts"), join(repo, "scripts/guard-supabase-migrations.ts"));
+  copyFileSync(join(root, "src/test/supabase-migration-git-guard.ts"), join(repo, "src/test/supabase-migration-git-guard.ts"));
+  copyFileSync(join(root, "src/test/supabase-migrations.ts"), join(repo, "src/test/supabase-migrations.ts"));
+  writeFileSync(join(repo, "supabase/config.toml"), "[db.seed]\nenabled = false\n[db.migrations]\n");
+  writeFileSync(
+    join(repo, "tsconfig.json"),
+    JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }),
+  );
+  writeFileSync(join(repo, "supabase/migrations", initialName), initialSql);
+  writeFileSync(join(repo, "supabase/migrations", tombstoneName), "");
+  writeFileSync(
+    join(repo, "supabase/migrations.manifest.json"),
+    JSON.stringify({
+      algorithm: "sha256",
+      migrations: {
+        [initialName]: createHash("sha256").update(initialSql).digest("hex"),
+        [tombstoneName]: createHash("sha256").update("").digest("hex"),
+      },
+    }, null, 2) + "\n",
+  );
+  git(repo, "add", ".");
+  git(repo, "commit", "-m", "Add baseline migration");
+  git(repo, "push", "origin", "main");
+}
+
+function writeMigration(repo: string, name: string, sql: string) {
+  writeFileSync(join(repo, "supabase/migrations", name), sql);
+  const manifestPath = join(repo, "supabase/migrations.manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  manifest.migrations[name] = createHash("sha256").update(sql).digest("hex");
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+}
+
 it("runs supabase migration git-guard only when migrations change and blocks immutable edits", { timeout: 30_000 }, () => {
   withRepository((repo, remote) => {
-    mkdirSync(join(repo, "src/test"), { recursive: true });
-    mkdirSync(join(repo, "supabase/migrations"), { recursive: true });
-    copyFileSync(join(root, "scripts/guard-supabase-migrations.ts"), join(repo, "scripts/guard-supabase-migrations.ts"));
-    copyFileSync(join(root, "src/test/supabase-migration-git-guard.ts"), join(repo, "src/test/supabase-migration-git-guard.ts"));
-    copyFileSync(join(root, "src/test/supabase-migrations.ts"), join(repo, "src/test/supabase-migrations.ts"));
-    writeFileSync(join(repo, "supabase/config.toml"), "[db.seed]\nenabled = false\n[db.migrations]\n");
-    writeFileSync(
-      join(repo, "tsconfig.json"),
-      JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }),
-    );
-    const initialSql = "select 1;\n";
-    const initialName = "20260101000000_initial.sql";
-    const tombstoneName = "20260718014058_protect_takeoff_replace_with_recovery.sql";
-    writeFileSync(join(repo, "supabase/migrations", initialName), initialSql);
-    writeFileSync(join(repo, "supabase/migrations", tombstoneName), "");
-    writeFileSync(
-      join(repo, "supabase/migrations.manifest.json"),
-      JSON.stringify({
-        algorithm: "sha256",
-        migrations: {
-          [initialName]: createHash("sha256").update(initialSql).digest("hex"),
-          [tombstoneName]: createHash("sha256").update("").digest("hex"),
-        },
-      }, null, 2) + "\n",
-    );
-    git(repo, "add", ".");
-    git(repo, "commit", "-m", "Add baseline migration");
-    git(repo, "push", "--no-verify", "origin", "main");
+    installMigrationGuard(repo);
 
     // Non-migration change: migration guard is NOT triggered.
     writeFileSync(join(repo, "feature.mjs"), "export const x = 1;\n");
@@ -173,18 +186,7 @@ it("runs supabase migration git-guard only when migrations change and blocks imm
     expect(git(remote, "rev-parse", "refs/heads/topic-mig")).toBe(nonMigCommit);
 
     // Modifying a deployed migration must be refused even if reverted in the working tree.
-    const editedSql = "select 2;\n";
-    writeFileSync(join(repo, "supabase/migrations", initialName), editedSql);
-    writeFileSync(
-      join(repo, "supabase/migrations.manifest.json"),
-      JSON.stringify({
-        algorithm: "sha256",
-        migrations: {
-          [initialName]: createHash("sha256").update(editedSql).digest("hex"),
-          [tombstoneName]: createHash("sha256").update("").digest("hex"),
-        },
-      }, null, 2) + "\n",
-    );
+    writeMigration(repo, initialName, "select 2;\n");
     git(repo, "add", "supabase");
     git(repo, "commit", "-m", "Mutate deployed migration");
     // Revert in working tree (uncommitted) to prove snapshot isolation.
@@ -196,26 +198,109 @@ it("runs supabase migration git-guard only when migrations change and blocks imm
 
     // Reset back to nonMigCommit and add a valid append-only migration + manifest entry.
     git(repo, "reset", "--hard", nonMigCommit);
-    const nextSql = "select 3;\n";
-    const nextName = "20260719000000_append_only.sql";
-    writeFileSync(join(repo, "supabase/migrations", nextName), nextSql);
-    writeFileSync(
-      join(repo, "supabase/migrations.manifest.json"),
-      JSON.stringify({
-        algorithm: "sha256",
-        migrations: {
-          [initialName]: createHash("sha256").update(initialSql).digest("hex"),
-          [tombstoneName]: createHash("sha256").update("").digest("hex"),
-          [nextName]: createHash("sha256").update(nextSql).digest("hex"),
-        },
-      }, null, 2) + "\n",
-    );
+    writeMigration(repo, "20260719000000_append_only.sql", "select 3;\n");
     git(repo, "add", "supabase");
     git(repo, "commit", "-m", "Add append-only migration");
     const validMigCommit = git(repo, "rev-parse", "HEAD");
     const allowed = git(repo, "push", "origin", "HEAD:refs/heads/topic-mig");
     expect(allowed).toContain("migration git-guard");
     expect(git(remote, "rev-parse", "refs/heads/topic-mig")).toBe(validMigCommit);
+  });
+});
+
+it.each([
+  { change: "unchanged main migration plus a new one", refusal: null },
+  { change: "backdated topic migration", refusal: "must be newer than base 20260805000000" },
+  { change: "edited main migration", refusal: "deployed migration is immutable" },
+  { change: "edited published topic migration", refusal: "deployed migration is immutable" },
+  { change: "omitted main migration with an unchanged topic inventory", refusal: "deployed migration is immutable" },
+  { change: "local tracking reference belongs to a previous push destination", refusal: "must be newer than base 20260805000000" },
+])("checks a rebased branch against both histories: $change", { timeout: 30_000 }, ({ change, refusal }) => {
+  withRepository((repo, remote) => {
+    installMigrationGuard(repo);
+    const topic = "20260805000000_topic.sql";
+    const fromMain = "20260802000000_from_main.sql";
+
+    git(repo, "switch", "-c", "topic");
+    writeMigration(repo, topic, "select 5;\n");
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Publish topic migration");
+    git(repo, "push", "-u", "origin", "topic");
+    const published = git(remote, "rev-parse", "refs/heads/topic");
+    const receiver = change === "local tracking reference belongs to a previous push destination" ? join(repo, "..", "fork.git") : remote;
+    if (receiver !== remote) git(repo, "clone", "--bare", remote, receiver);
+
+    git(repo, "switch", "main");
+    writeMigration(repo, fromMain, "select 2;\n");
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Integrate earlier migration on main");
+    git(repo, "push", "origin", "main");
+
+    // Reapply the topic on updated main, as after resolving the manifest during rebase.
+    git(repo, "switch", "-C", "topic", "origin/main");
+    git(repo, "branch", "--set-upstream-to=origin/topic");
+    if (change === "omitted main migration with an unchanged topic inventory") {
+      git(repo, "restore", "--source", published, "--", "supabase");
+    } else {
+      writeMigration(repo, topic, change === "edited published topic migration" ? "select 51;\n" : "select 5;\n");
+      if (change === "edited main migration") writeMigration(repo, fromMain, "select 21;\n");
+      const addition = change === "backdated topic migration" ? "20260803000000_new.sql" : "20260806000000_new.sql";
+      writeMigration(repo, addition, "select 6;\n");
+    }
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Rebased topic with another migration");
+
+    if (receiver !== remote) git(repo, "remote", "set-url", "origin", receiver);
+    const env = { ...process.env };
+    delete env.MIGRATION_DIFF_MODE;
+    delete env.MIGRATION_BASE_SHA;
+    const local = spawnSync(process.execPath, ["--import", "tsx", "scripts/guard-supabase-migrations.ts"], {
+      cwd: repo, env, encoding: "utf8",
+    });
+    const result = callGit(repo, "push", "--force-with-lease", "origin", "topic");
+    expect(local.status, local.stderr).toBe(refusal && receiver === remote ? 1 : 0);
+    if (refusal) {
+      expect(result.stderr).toContain(refusal);
+      expect(result.status).toBe(1);
+      expect(git(receiver, "rev-parse", "refs/heads/topic")).toBe(published);
+    } else {
+      expect(result.status, result.stderr).toBe(0);
+      expect(git(remote, "rev-parse", "refs/heads/topic")).toBe(git(repo, "rev-parse", "HEAD"));
+    }
+  });
+});
+
+it.each(["topic", "new-topic"])("checks the main incorporated via another remote when pushing %s", { timeout: 30_000 }, (destination) => {
+  withRepository((repo, remote) => {
+    installMigrationGuard(repo);
+    const trackedMain = git(repo, "rev-parse", "origin/main");
+    git(repo, "switch", "-c", "topic");
+    writeMigration(repo, "20260805000000_topic.sql", "select 5;\n");
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Publish topic migration");
+    git(repo, "push", "-u", "origin", "topic");
+    const published = git(remote, "rev-parse", "refs/heads/topic");
+
+    git(repo, "remote", "add", "publisher", remote);
+    git(repo, "switch", "main");
+    const fromMain = "20260806000000_main.sql";
+    writeMigration(repo, fromMain, "select 6;\n");
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Advance main via publisher");
+    git(repo, "push", "publisher", "main");
+    expect(git(repo, "rev-parse", "origin/main")).toBe(trackedMain);
+
+    git(repo, "switch", "-C", "topic", "publisher/main");
+    writeMigration(repo, "20260807000000_new.sql", "select 7;\n");
+    writeMigration(repo, fromMain, "select 61;\n");
+    if (destination === "topic") writeMigration(repo, "20260805000000_topic.sql", "select 5;\n");
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Rebased topic changes a published migration");
+    const result = callGit(repo, "push", "--force-with-lease", "origin", "topic:" + destination);
+    expect(result.stderr).toContain("deployed migration is immutable");
+    expect(result.status).toBe(1);
+    expect(git(remote, "rev-parse", "refs/heads/topic")).toBe(published);
+    expect(callGit(remote, "show-ref", "--verify", "--quiet", "refs/heads/new-topic").status).toBe(1);
   });
 });
 
