@@ -196,10 +196,16 @@ describe("legend evidence from text fragments and parallel ink", () => {
     expect(readVectorPage(extraction).groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, legendReview: "non_project" });
   });
 
-  it("keeps statuses in their own code-first legend column", () => {
+  it.each(["whole", "name and status", "three fragments"])("keeps statuses in their own code-first legend column (%s)", (layout) => {
+    const existing = (name: string, status: string, y: number) => {
+      if (layout === "whole") return [text(`${name} ${status}`, 250, y)];
+      if (layout === "name and status") return [text(name, 250, y), text(status, 297, y)];
+      const [first, second] = name.split(" ");
+      return [text(first, 250, y), text(second, 269, y), text(status, 297, y)];
+    };
     const extraction = page([
-      { texts: [text("EF", 40, 60), text("Eau froide existante", 250, 60),
-        text("EU", 40, 84), text("Eaux usées existantes", 250, 84)], strokes: [
+      { texts: [text("EF", 40, 60), ...existing("Eau froide", "existante", 60),
+        text("EU", 40, 84), ...existing("Eaux usées", "existantes", 84)], strokes: [
         stroke(BLUE, 60, 56, 100, 56), stroke(ORANGE, 350, 56, 390, 56),
         stroke(GREEN, 60, 80, 100, 80), stroke(RED, 350, 80, 390, 80),
       ] },
