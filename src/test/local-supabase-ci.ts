@@ -296,11 +296,16 @@ function prepareProjectInputs(sourceDirectory: string, targetDirectory: string, 
     path.join(targetDirectory, "migrations"),
     { recursive: true }
   );
-  fs.cpSync(
-    path.join(sourceDirectory, "tests"),
-    path.join(targetDirectory, "tests"),
-    { recursive: true }
-  );
+  // pg_prove reads its options in the database test directory of this private copy.
+  const testsDirectory = path.join(targetDirectory, "tests");
+  const databaseDirectory = path.join(testsDirectory, "database");
+  fs.mkdirSync(databaseDirectory, { recursive: true });
+  const proveConfig = path.join(databaseDirectory, ".proverc");
+  fs.writeFileSync(proveConfig, "--timer\n--nocolor\n", { flag: "wx" });
+  fs.cpSync(path.join(sourceDirectory, "tests"), testsDirectory, {
+    recursive: true,
+    filter: (_source, destination) => destination !== proveConfig,
+  });
   // Parsing application inputs is a one-shot preparation step. Keep its
   // application imports out of the long-lived dev-loop supervisor's modules.
   const workbook = spawnSync(process.execPath, ["--import", "tsx", "src/test/large-estimate-workbook.ts", rootDirectory], {
