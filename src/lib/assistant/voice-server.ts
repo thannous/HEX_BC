@@ -25,7 +25,7 @@ import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTO
 import { prepareSessionTools } from "./session-tools";
 import { readAssistantThread, requireAssistantProject, type AssistantMessage } from "./threads-server";
 import { buildAssistantTools } from "./tools";
-import { assistantPageRequestSchema } from "./workflow-contract";
+import { assistantPageRequestSchema, type AssistantMaterialDraftBlocked } from "./workflow-contract";
 import {
   VOICE_MAX_CALLS, VOICE_MAX_OUTPUT_BYTES, VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed,
   type voiceSelectionUpdateSchema,
@@ -118,8 +118,9 @@ function prepareVoiceAnswer(options: {
   pageSummary: string;
   selection?: VoiceSelection;
   materialProjectId?: string;
+  materialBlocked?: AssistantMaterialDraftBlocked;
 }): Parameters<typeof createVoiceRuntime>[0]["answer"] {
-  const { member, scope, access, prepared, page, pageSummary, selection, materialProjectId } = options;
+  const { member, scope, access, prepared, page, pageSummary, selection, materialProjectId, materialBlocked } = options;
   const owner = { userId: member.userId, tenantId: member.tenantId };
   let reads = 0;
   return async (question, spokenHistory, sessionSignal, publish, lineId) => {
@@ -140,7 +141,7 @@ function prepareVoiceAnswer(options: {
     // The selection is read when the question is asked: the line the member had selected while speaking.
     const pageTools = buildAssistantPageTools({
       member, projectId: prepared.projectId, selection: selection && { versionId: selection.versionId, lineId: lineId ?? null },
-      readLine: tools.find(({ name }) => name === "lire_ligne_devis"), materialProjectId, question, today: parisToday(), output: "voice",
+      readLine: tools.find(({ name }) => name === "lire_ligne_devis"), materialProjectId, materialBlocked, question, today: parisToday(), output: "voice",
       bound: boundVoiceOutput, publish,
     });
     tools.push(...pageTools.tools);
@@ -192,7 +193,7 @@ export async function startAssistantVoice(
   const pageScope = resolveAssistantPageScope(scope.kind === "page" ? scope.context : {
     kind: "project", projectId: scope.projectId, screen: scope.screen,
   }, input, member);
-  const { page, materialProjectId } = pageScope;
+  const { page, materialProjectId, materialBlocked } = pageScope;
   const selection: VoiceSelection | undefined = pageScope.selection && { ...pageScope.selection, revision: 0 };
   const pageInfo = page ? assistantPageInfo(page) : null;
   const pageSummary = pageInfo
@@ -252,7 +253,7 @@ export async function startAssistantVoice(
   const runtime = createVoiceRuntime({
     live, deadline, reservationExpiresAt: lease.expiresAt, release, saveExpiry: lease.setExpiry,
     getSelectedLineId: selection ? () => selection.lineId : undefined,
-    answer: prepareVoiceAnswer({ member, scope, access, prepared, history, page, pageSummary, selection, materialProjectId }),
+    answer: prepareVoiceAnswer({ member, scope, access, prepared, history, page, pageSummary, selection, materialProjectId, materialBlocked }),
   });
   sessions.set(key, { id, runtime, selection });
   try {

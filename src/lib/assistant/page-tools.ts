@@ -14,10 +14,10 @@ import { assistantPageForContext, type AssistantPage } from "./page-context";
 import type { AssistantSessionContext } from "./session-context";
 import type { voiceWorkflowEventSchema } from "./voice-contract";
 import {
-  assistantCctpReviewTool, assistantMaterialDraftTool, assistantWorkflowScope, prepareAssistantMaterialFields,
+  ASSISTANT_MATERIAL_DRAFT_BLOCKED, ASSISTANT_MATERIAL_DRAFT_MAX_LINES, type AssistantMaterialDraftBlocked, assistantCctpReviewTool, assistantMaterialDraftTool, assistantWorkflowScope,
   selectedEstimateLineTool, type assistantPageRequestSchema,
 } from "./workflow-contract";
-import { readAssistantCctpReview, requireAssistantMaterialAccess } from "./workflow-server";
+import { prepareAssistantMaterialDraft, readAssistantCctpReview } from "./workflow-server";
 
 type Owner = Pick<AuthenticatedTenantContext, "userId" | "tenantId">;
 export type AssistantPageMember = Owner & Pick<AuthenticatedTenantContext, "tenantRole"> & { supabase: SupabaseClient<Database> };
@@ -49,7 +49,9 @@ export function toolForMember(member: AssistantPageMember, tool: AssistantTool |
  */
 export function resolveAssistantPageScope(
   context: AssistantSessionContext, request: z.infer<typeof assistantPageRequestSchema>, member: Pick<AuthenticatedTenantContext, "tenantRole">,
-): { page: AssistantPage | undefined; selection?: AssistantPageSelection; materialProjectId?: string } {
+): {
+  page: AssistantPage | undefined; selection?: AssistantPageSelection; materialProjectId?: string; materialBlocked?: AssistantMaterialDraftBlocked;
+} {
   const page = request.page ?? assistantPageForContext(context);
   const { versionId, materialProjectId } = assistantWorkflowScope(context, page);
   const legacyLineId = context.kind === "project" ? context.screen.lineId : undefined;
@@ -59,6 +61,7 @@ export function resolveAssistantPageScope(
       ? { versionId, lineId: request.selectedLineId === undefined ? legacyLineId ?? null : request.selectedLineId }
       : undefined,
     materialProjectId: request.materialDraftOnPage && canWriteTechnicians(member) ? materialProjectId : undefined,
+    materialBlocked: request.materialDraftBlocked,
   };
 }
 
@@ -70,7 +73,8 @@ export function resolveAssistantPageScope(
  * - revoir_exigences_cctp reads the open estimate's CCTP requirements still to arbitrate once the estimate is found in the
  *   conversation's affaire, and publishes the review to the screen;
  * - preparer_demande_materiel checks the right to write the affaire's requests and publishes one draft per answer,
- *   whose source text is the member's question. Nothing is saved: the member checks the draft and saves it on screen.
+ *   whose figures are checked against the member's question (`prepareAssistantMaterialDraft`). Nothing is saved: the
+ *   member checks the draft and saves it on screen.
  */
 export function buildAssistantPageTools(options: {
   member: AssistantPageMember;
@@ -83,7 +87,12 @@ export function buildAssistantPageTools(options: {
    */
   readLine?: AssistantTool;
   materialProjectId?: string;
-  /** The member's question, as typed or as transcribed: the draft's source text. */
+  /**
+   * Why the page refuses a new draft when the question left (written questions; the voice at its start). The tool
+   * then prepares nothing and tells the model why.
+   */
+  materialBlocked?: AssistantMaterialDraftBlocked;
+  /** The member's question, as typed or as transcribed: what a drafted figure must be found in. Never an instruction. */
   question: string;
   /** The day in Paris, read once for the whole instruction of this answer. */
   today: string;
@@ -92,7 +101,7 @@ export function buildAssistantPageTools(options: {
   bound?(value: unknown): unknown;
   publish(event: AssistantWorkflowEvent): void;
 }): { tools: AssistantTool[]; instructions: string } {
-  const { member, projectId, selection, readLine, materialProjectId, question, today, publish } = options;
+  const { member, projectId, selection, readLine, materialProjectId, materialBlocked, question, today, publish } = options;
   const bound = options.bound ?? ((value: unknown) => value);
   const voice = options.output === "voice";
   const tools: AssistantTool[] = [];
@@ -130,19 +139,25 @@ export function buildAssistantPageTools(options: {
       ...assistantMaterialDraftTool,
       activity: "Préparation de la demande de matériel",
       run: (args, signal) => runForMember(member, async (current) => {
-        const proposal = prepareAssistantMaterialFields(assistantMaterialDraftTool.input.parse(args), question);
-        if (!proposal.fields) return { message: proposal.message };
-        if (draftPrepared) return { message: "Vérifiez le brouillon de cette demande à l’écran." };
-        await requireAssistantMaterialAccess(materialProjectId, current);
+        const input = assistantMaterialDraftTool.input.parse(args);
+        if (draftPrepared && input.intention === "nouvelle_demande") return { message: "Vérifiez le brouillon de cette demande à l’écran." };
+        if (materialBlocked && input.intention === "nouvelle_demande") return { message: ASSISTANT_MATERIAL_DRAFT_BLOCKED[materialBlocked] };
+        const proposal = await prepareAssistantMaterialDraft(current, materialProjectId, input, question);
+        if (!("draft" in proposal)) return proposal;
         signal.throwIfAborted();
         draftPrepared = true;
-        publish({ type: "workflow", id: crypto.randomUUID(), workflow: {
-          kind: "material", projectId: materialProjectId, fields: proposal.fields,
-        } });
-        return { message: "La demande a été préparée. Invitez l’utilisateur à vérifier et confirmer l’aperçu à l’écran." };
+        publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "material", projectId: materialProjectId, draft: proposal.draft } });
+        const toCheck = proposal.draft.lines.filter(({ check }) => check.quantity !== "found" || check.dimension === "not_found").length;
+        return {
+          // During a voice session, the page may since have opened a draft or kept an earlier save: it says so itself.
+          message: voice
+            ? "Le brouillon est envoyé à l’écran. Si un brouillon ou un enregistrement précédent y attend déjà, l’écran le dit et ce brouillon n’est pas ouvert : invitez l’utilisateur à vérifier l’écran."
+            : "La demande a été préparée. Invitez l’utilisateur à vérifier et confirmer l’aperçu à l’écran.",
+          lignes: proposal.draft.lines.length, lignesAVerifier: toCheck,
+        };
       }),
     });
-    rules.push(`Pour une demande de matériel ${voice ? "dictée" : "écrite"}, appelle preparer_demande_materiel. Si c’est une correction, si plusieurs articles sont ${voice ? "dictés" : "demandés"}, ou si le sens est ambigu, demande une précision. Mets seulement les champs explicitement demandés ou ceux déjà précisés dans cet échange. La date à Paris est ${today} (AAAA-MM-JJ). Résous une date relative seulement si elle est certaine. Dis que le brouillon est à vérifier à l’écran, sans annoncer d’enregistrement.`
+    rules.push(`Pour une demande de matériel ${voice ? "dictée" : "écrite"}, appelle preparer_demande_materiel avec une ligne par article, dans l’ordre de la demande, ${ASSISTANT_MATERIAL_DRAFT_MAX_LINES} au plus. Mets seulement l’article, la quantité, l’unité et la dimension ${voice ? "dits" : "écrits"} : n’invente ni quantité, ni unité, ni dimension. Mets urgent seulement si l’urgence est ${voice ? "dite" : "écrite"}, et le nom du technicien tel qu’il a été ${voice ? "dit" : "écrit"}. Si c’est une correction ou si le sens est ambigu, demande une précision. La date à Paris est ${today} (AAAA-MM-JJ). Résous une date relative seulement si elle est certaine. Dis que le brouillon est à vérifier à l’écran, et combien de lignes sont à vérifier, sans annoncer d’enregistrement.`
       + (voice ? "" : " Cet outil n’enregistre rien : il ouvre un aperçu que l’utilisateur vérifie, puis enregistre lui-même à l’écran."));
   }
   return { tools, instructions: rules.join("\n") };

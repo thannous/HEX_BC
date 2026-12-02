@@ -4,7 +4,6 @@ import { useId, useMemo, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MATERIAL_REQUEST_ORIGINAL_TEXT_MAX,
@@ -15,6 +14,10 @@ import { MATERIAL_REQUEST_TEXT_AI_MAX_LINES } from "@/lib/material-requests/sour
 import { mentionsMaterial, splitSourceText } from "@/lib/material-requests/source-text";
 import { plural } from "@/lib/text/plural";
 
+import {
+  MaterialLineReviewFields, readReviewRow as readRow, type MaterialLineReviewRow as Row,
+} from "./MaterialLineReviewFields";
+
 const FIELDS = [
   { key: "product_type", label: "Désignation", max: 200 },
   { key: "unit", label: "Unité", max: 20 },
@@ -23,8 +26,8 @@ const FIELDS = [
   { key: "material_precision", label: "Précision", max: 120 },
   { key: "reference", label: "Référence", max: 120 },
 ] as const;
+const REVIEW_FIELDS = ["quantity", ...FIELDS] as const;
 
-type Row = { id: number; line: MaterialRequestLineInput; quantity: string };
 type Suggest = (texts: string[]) => Promise<
   { ok: true; drafts: MaterialRequestLineInput[] } | { ok: false; message: string }
 >;
@@ -41,17 +44,6 @@ type Props = {
 
 function rowOf(line: MaterialRequestLineInput, id: number): Row {
   return { id, line, quantity: line.quantity?.toString() ?? "" };
-}
-
-function quantityInput(text: string): number | undefined {
-  const clean = text.trim();
-  if (!clean) return undefined;
-  return /^\d+(?:[.,]\d{1,3})?$/.test(clean) ? Number(clean.replace(",", ".")) : NaN;
-}
-
-function readRow(row: Row): MaterialRequestLineInput {
-  const fields: MaterialRequestLineInput = { ...row.line, quantity: quantityInput(row.quantity) };
-  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
 function needsReview({ line, quantity }: Row): boolean {
@@ -167,7 +159,6 @@ function PasteReview({
           const number = index + 1;
           const name = "Ligne proposée " + number;
           const open = current === row.id;
-          const validQuantity = materialRequestLineInputSchema.shape.quantity.safeParse(quantityInput(row.quantity)).success;
           return (
             <li key={row.id} className="space-y-2 py-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -180,35 +171,12 @@ function PasteReview({
                 {needsReview(row) ? <span className="text-xs text-muted-foreground">À vérifier</span> : null}
               </div>
               {open ? (
-                <fieldset disabled={disabled} aria-label={name} className="space-y-2">
-                  {row.line.original_text ? <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{row.line.original_text}</p> : null}
-                  <div className="grid gap-2 sm:grid-cols-2" onKeyDown={(event) => {
-                    if (event.key === "Enter" && event.target instanceof HTMLInputElement
-                      && !event.nativeEvent.isComposing) event.preventDefault();
-                  }}>
-                    <label className="text-xs">
-                      Quantité
-                      <Input size="sm" inputMode="decimal" value={row.quantity} aria-invalid={!validQuantity}
-                        maxLength={14} onChange={(event) => update(index, {
-                          ...row, quantity: event.currentTarget.value,
-                        })} />
-                    </label>
-                    {FIELDS.map(({ key, label, max }) => (
-                      <label key={key} className="text-xs">
-                        {label}
-                        <Input size="sm" value={row.line[key] ?? ""} maxLength={max} onChange={(event) => update(index, {
-                          ...row, line: { ...row.line, [key]: event.currentTarget.value || undefined },
-                        })} />
-                      </label>
-                    ))}
-                  </div>
-                  {!validQuantity ? <p role="alert" className="text-xs text-destructive">Saisissez une quantité positive avec trois décimales au plus.</p> : null}
-                  {row.line.quantity_doubtful ? (
-                    <Button type="button" variant="ghost" size="sm" disabled={!validQuantity || !row.quantity}
-                      onClick={() => update(index, { ...row, line: { ...row.line, quantity_doubtful: undefined } })}>
-                      Marquer la quantité vérifiée
-                    </Button>
-                  ) : null}
+                <MaterialLineReviewFields row={row} name={name} fields={REVIEW_FIELDS} disabled={disabled}
+                  onChange={(next) => update(index, next)}
+                  verify={row.line.quantity_doubtful ? [{
+                    label: "Marquer la quantité vérifiée",
+                    onVerify: () => update(index, { ...row, line: { ...row.line, quantity_doubtful: undefined } }),
+                  }] : []}>
                   <div className="flex flex-wrap gap-1">
                     {row.line.original_text && rows.length < limit ? (
                       <Button type="button" variant="outline" size="sm"
@@ -240,7 +208,7 @@ function PasteReview({
                       </div>
                     </div>
                   ) : null}
-                </fieldset>
+                </MaterialLineReviewFields>
               ) : null}
             </li>
           );
