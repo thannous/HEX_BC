@@ -8,8 +8,8 @@ const QUANTITY_WARNING_CODES = new Set([
   "PLAN_REVISION_CONFLICT",
 ]);
 
-export function isQuantityWarning(code: string): boolean {
-  return QUANTITY_WARNING_CODES.has(code);
+export function isQuantityWarning(code: string, details?: { scale_source?: "calibration" } | null): boolean {
+  return QUANTITY_WARNING_CODES.has(code) && !(code === "SCALE_DIMENSION_MISMATCH" && details?.scale_source === "calibration");
 }
 
 /** Stored alternative readings are evidence; their difference always stays a recommendation. */

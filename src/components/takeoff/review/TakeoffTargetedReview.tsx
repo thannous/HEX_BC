@@ -702,7 +702,14 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           </div>
           <div className="min-h-0 flex-1">
             {level === "C" ? (
-              <LazyTakeoffVectorViewer jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId} fill />
+              <LazyTakeoffVectorViewer jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId} fill
+                calibrationDisabled={busy}
+                onCalibrationSaved={!readOnly ? async () => {
+                  const detail = await fetchTakeoffJobWithAllItems(jobId);
+                  mutationRevision.current += 1;
+                  setItems(detail.items.data);
+                  setDpgfRead(value => value + 1);
+                } : undefined} />
             ) : (
               <p className="flex h-full items-center justify-center px-8 text-center text-sm text-muted-foreground max-xl:py-6">
                 {job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null}

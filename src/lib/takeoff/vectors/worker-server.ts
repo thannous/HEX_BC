@@ -45,7 +45,8 @@ import {
 } from "@/lib/takeoff/vectors/persistence";
 import { isRasterExtraction, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
-import type { PageCalibration } from "@/lib/takeoff/vectors/scale";
+import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
+import { toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 import { pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 
@@ -199,10 +200,12 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
   if (documentId === null || calibration.document_id !== documentId || calibration.page !== page) return null;
   const { reference_length, reference_unit, measured_span, measured_span_unit } = calibration;
   if (!reference_length || !reference_unit || !measured_span || !measured_span_unit) return null;
-  const metres = reference_length * (reference_unit === "m" ? 1 : reference_unit === "cm" ? 0.01 : 0.001);
-  const sheetMm = measured_span_unit === "pdf_points" ? measured_span * (25.4 / 72) : measured_span;
-  const denominator = (metres * 1000) / sheetMm;
-  return Number.isFinite(denominator) && denominator > 0 ? { page, denominator, source: "conventions.calibration de la préparation" } : null;
+  const metres = toLengthMetres(reference_length, reference_unit);
+  const span_pt = measured_span_unit === "pdf_points" ? measured_span : measured_span / MM_PER_POINT;
+  const denominator = (metres * 1000) / (span_pt * MM_PER_POINT);
+  return Number.isFinite(denominator) && denominator > 0
+    ? { page, denominator, span_pt, reference_m: metres, source: "conventions.calibration de la préparation" }
+    : null;
 }
 
 /** A page's stop: one of classifyVectorGroups, or its document's caps reached (« call_limit »). */

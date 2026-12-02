@@ -1,7 +1,7 @@
 import { createCanvas } from "@napi-rs/canvas";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 
-type Valve = { page: number; x: number; y: number; scale?: number; angle?: number };
+type Valve = { page: number; x: number; y: number; scale?: number; angle?: number; legend?: boolean; lookalike?: boolean };
 
 export const SYMBOL_SHEET = { width: 640, height: 480 };
 export const EXAMPLE = { page: 2, x: 82, y: 87 };
@@ -13,6 +13,15 @@ const EXTRA = { page: 7, x: 365, y: 189, angle: Math.PI / 2 };
 export const VECTOR_ORACLE: Valve[] = [{ page: 2, x: 294, y: 152 }, { page: 2, x: 408, y: 241, scale: 1.15 }, EXTRA, MANUAL];
 export const RASTER_ORACLE: Valve[] = [{ page: 2, x: 294, y: 152 }, { page: 2, x: 408, y: 241, scale: 1.16 }, EXTRA, MANUAL];
 export const ANNEX_ORACLE: Valve[] = [{ page: 2, x: 326, y: 168, scale: 0.9 }];
+
+export const REVIEW_EXAMPLE = { page: 2, x: 122, y: 165 };
+export const REVIEW_LEGEND = { page: 2, x: 91, y: 88, legend: true };
+export const REVIEW_LOOKALIKE = { page: 2, x: 525, y: 219, lookalike: true };
+export const REVIEW_EQUIPMENT: readonly Valve[] = [
+  REVIEW_EXAMPLE, { page: 2, x: 248, y: 165 }, { page: 2, x: 391, y: 152 },
+  { page: 2, x: 161, y: 274 }, { page: 2, x: 320, y: 310 }, { page: 2, x: 478, y: 315 },
+  { page: 7, x: 122, y: 166 }, { page: 7, x: 260, y: 212 }, { page: 7, x: 392, y: 153 }, { page: 7, x: 526, y: 292 },
+];
 
 // Two triangles and a stem with an asymmetric handle. Points are specified in
 // the PDF viewer's visible page frame, above each image-generation step.
@@ -39,6 +48,12 @@ export async function symbolSearchPdf(kind: "vector" | "raster", symbols: readon
     const shapes = symbols.filter((symbol) => symbol.page === number);
     if (kind === "vector") {
       for (const shape of shapes) {
+        if (shape.legend) page.drawText("LÉGENDE", { x: shape.x - 26, y: height - shape.y + 22, size: 12 });
+        if (shape.lookalike) {
+          // A red identification stroke belongs only to the fixture’s other device.
+          page.drawLine({ start: { x: shape.x + 14, y: height - shape.y + 7 },
+            end: { x: shape.x + 18, y: height - shape.y + 11 }, thickness: 1.8, color: rgb(0.9, 0.05, 0.05) });
+        }
         for (const path of strokes(shape)) {
           for (let i = 1; i < path.length; i++) {
             page.drawLine({ start: { x: path[i - 1].x, y: height - path[i - 1].y },

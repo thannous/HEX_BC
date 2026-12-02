@@ -1158,7 +1158,13 @@ export default function TakeoffReviewPage({
         <strong>{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{" · "}{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.
       </p>}
 
-      {jobLevel === "C" && <LazyTakeoffVectorViewer jobId={jobId} planSetId={jobPlanSetId} attestedPlan={!versionId} />}
+      {jobLevel === "C" && <LazyTakeoffVectorViewer jobId={jobId} planSetId={jobPlanSetId} attestedPlan={!versionId}
+        calibrationDisabled={hasDirtyOrSaving}
+        onCalibrationSaved={canEdit && jobStatus === "completed" ? async () => {
+          const detail = await fetchTakeoffJobWithAllItems(jobId);
+          const fresh = new Map(detail.items.data.map(item => [item.id, item]));
+          setItems(previous => previous.map(item => item._dirty || item._saving ? item : { ...item, ...fresh.get(item.id) }));
+        } : undefined} />}
       <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
       {jobLevel === "C" && (
         <ConfidenceHeader globalConfidence={globalConfidence} items={items} />

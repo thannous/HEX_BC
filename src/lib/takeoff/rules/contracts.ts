@@ -90,6 +90,7 @@ function detailNumbers(details: NonNullable<TakeoffRuleResult["details"]>) {
     ...(typeof details.duplicate_reduction_uncertain === "boolean" ? { duplicate_reduction_uncertain: details.duplicate_reduction_uncertain } : {}),
     ...(details.evaluation_scope ? { evaluation_scope: details.evaluation_scope } : {}),
     ...(details.cross_job_comparison ? { cross_job_comparison: details.cross_job_comparison } : {}),
+    ...(details.scale_source === "calibration" ? { scale_source: details.scale_source } : {}),
     ...(details.quantity_context_key ? { quantity_context_key: details.quantity_context_key } : {}),
     ...(details.plan_revision_issues ? { plan_revision_issues: details.plan_revision_issues } : {}),
     ...(details.failure_keys_sha256 ? { failure_keys_sha256: details.failure_keys_sha256 } : {}) };

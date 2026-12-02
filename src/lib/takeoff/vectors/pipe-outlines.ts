@@ -1,4 +1,4 @@
-import { orientation, orientationGap, segmentLength, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { orientation, orientationGap, segmentEntersBox, segmentLength, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 
 // A pipe drawn as a closed outline (TI-751): the drawing tool exports the band as a polygon, filled, then stroked
@@ -42,28 +42,6 @@ const MIN_BAND_PT = 0.05;
 
 type Edge = { id: number; segment: Segment; length: number; theta: number; ux: number; uy: number;
   box: { x0: number; y0: number; x1: number; y1: number } };
-
-/** Whether the segment from (px, py) to (qx, qy) enters the open box x0 < x < x1, y0 < y < y1 (Liang-Barsky). */
-function entersBox(px: number, py: number, qx: number, qy: number, box: { x0: number; y0: number; x1: number; y1: number }) {
-  if (box.x1 <= box.x0 || box.y1 <= box.y0) return false;
-  let t0 = 0, t1 = 1;
-  const dx = qx - px, dy = qy - py;
-  for (const [p, q] of [[-dx, px - box.x0], [dx, box.x1 - px], [-dy, py - box.y0], [dy, box.y1 - py]]) {
-    if (p === 0) {
-      if (q <= 0) return false;
-      continue;
-    }
-    const r = q / p;
-    if (p < 0) {
-      if (r > t1) return false;
-      t0 = Math.max(t0, r);
-    } else {
-      if (r < t0) return false;
-      t1 = Math.min(t1, r);
-    }
-  }
-  return t0 < t1;
-}
 
 /** For each edge, the edges after it (by index, ascending) whose orientation lies within `angle` of its own. */
 function parallelPairs(edges: readonly Edge[], angle: number): number[][] {
@@ -153,7 +131,7 @@ export function closedOutlineBands(model: PageModel, measured: ReadonlySet<numbe
         const x0 = Math.min(corners[0], corners[2], corners[4], corners[6]), x1 = Math.max(corners[0], corners[2], corners[4], corners[6]);
         const y0 = Math.min(corners[1], corners[3], corners[5], corners[7]), y1 = Math.max(corners[1], corners[3], corners[5], corners[7]);
         if (edges.some((edge, k) => k !== i && k !== j && edge.box.x1 >= x0 && edge.box.x0 <= x1 && edge.box.y1 >= y0 && edge.box.y0 <= y1
-          && entersBox(along(edge.segment.x0, edge.segment.y0), across(edge.segment.x0, edge.segment.y0),
+          && segmentEntersBox(along(edge.segment.x0, edge.segment.y0), across(edge.segment.x0, edge.segment.y0),
             along(edge.segment.x1, edge.segment.y1), across(edge.segment.x1, edge.segment.y1), strip))) continue;
         side[find(i)] = find(j);
         isSide[i] = isSide[j] = true;

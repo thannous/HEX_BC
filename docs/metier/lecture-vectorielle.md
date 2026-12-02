@@ -109,8 +109,14 @@ est une constante nommée et versionnée dans le code.
        au banc, `truth/groups/<id>.json`) ;
      - **non vérifiée** : pas d'échelle, échelle ambiguë, cote incohérente, ou aucune
        cote alors que le format diffère. La raison est donnée.
-   - Une page non vérifiée ne donne ni longueur ni surface. Les comptages restent
-     possibles.
+   - Une page sans échelle exploitable ne donne ni longueur ni surface. Si une
+     seconde cote contredit une calibration, les propositions calculées à
+     cette échelle restent visibles. Le chiffreur doit les revoir et justifier
+     les quantités retenues. Les comptages restent possibles. Pour une zone,
+     le contrôle utilise le contour conservé, y compris lorsqu’il est trop
+     détaillé pour être affiché. Si la lecture ne permet pas de décider si une
+     surface recouvre cette zone, le lecteur signale le contour manquant avant
+     d’enregistrer la contradiction.
 4. **Classement** ([`classify.ts`](../../src/lib/takeoff/vectors/classify.ts),
    [`vocabulary.ts`](../../src/lib/takeoff/vectors/vocabulary.ts),
    [`legend.ts`](../../src/lib/takeoff/vectors/legend.ts)). Mots-clés d'abord :
