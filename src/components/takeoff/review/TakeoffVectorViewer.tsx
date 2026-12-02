@@ -474,12 +474,23 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
                 {surfaces.map((item) => {
                   const picked = item.takeoff_item_id === selectedSurface?.itemId;
                   const focused = picked || focus.has(item.takeoff_item_id);
-                  if ((!picked && hidden.has(SURFACES)) || !item.geometry.polygon_m) return null;
-                  const rings = [item.geometry.polygon_m, ...(item.geometry.holes_m ?? [])].map((ring) => outlinePath(polygonPoints(ring), toScreen));
-                  return <path key={item.takeoff_item_id} data-kind="surface" data-focus={focused || undefined}
-                    fill={focused ? SURFACE_COLOR : "none"} fillRule="evenodd" fillOpacity={0.15}
-                    stroke={SURFACE_COLOR} strokeWidth={focused ? 4 : 2} strokeDasharray="6 3"
-                    strokeOpacity={focus.size > 0 && !focused ? 0.35 : 1} d={rings.join(" ")} />;
+                  const { polygon_m: polygon, holes_m: holes } = item.geometry;
+                  if ((!picked && hidden.has(SURFACES)) || !polygon) return null;
+                  const appearance = {
+                    "data-kind": "surface",
+                    "data-focus": focused || undefined,
+                    fill: focused ? SURFACE_COLOR : "none",
+                    fillOpacity: 0.15,
+                    stroke: SURFACE_COLOR,
+                    strokeWidth: focused ? 4 : 2,
+                    strokeDasharray: "6 3",
+                    strokeOpacity: focus.size > 0 && !focused ? 0.35 : 1,
+                  };
+                  if (!holes?.length) {
+                    return <polygon key={item.takeoff_item_id} {...appearance} points={polygon.map(toScreen).join(" ")} />;
+                  }
+                  const rings = [polygon, ...holes].map((ring) => outlinePath(polygonPoints(ring), toScreen));
+                  return <path key={item.takeoff_item_id} {...appearance} fillRule="evenodd" d={rings.join(" ")} />;
                 })}
                 {(page?.items ?? []).filter((item) => item.geometry.kind === "network" && !hidden.has(networkLabel(item)))
                   // A focused line is drawn last, over the others.
