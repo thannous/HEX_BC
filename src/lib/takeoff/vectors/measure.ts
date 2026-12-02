@@ -104,7 +104,8 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 
 // 11: count band outlines once and stop an inferred size at a visible change of bore.
 // 12: a closed outline drawn over its own fill is one band between the edges facing each other across its inside (TI-751).
-export const MEASURE_RULE_VERSION = 12;
+// 13: dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (TI-752).
+export const MEASURE_RULE_VERSION = 13;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
