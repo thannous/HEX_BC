@@ -196,8 +196,9 @@ est une constante nommée et versionnée dans le code.
        échantillons. Leur projection doit couvrir le trajet, avec des joints de
        1 pt au plus et une tolérance de 2,5 pt à chaque bout. Un segment de 2,5 pt
        au plus peut fermer une bande si son milieu est proche de l'encre de base.
-       Le lecteur cumule l’appui le long d’un même chemin, y compris si le PDF
-       découpe son axe en petits segments. Une teinte isolée reste à revoir.
+       Le lecteur réunit les segments alignés d’un même chemin avant de vérifier
+       les joints. Les petits embouts proches sont admis jusqu’à 5 pt au total
+       par chemin. Une teinte isolée reste à revoir.
        Une correspondance du document ou de l'utilisateur peut la qualifier
        explicitement (TI-754).
      - Quand plusieurs réseaux partagent une couleur, le motif de tirets du PDF

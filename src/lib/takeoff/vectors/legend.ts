@@ -342,20 +342,24 @@ function exactLegendMatch(legend: PageLegend, group: GroupStats): LegendMatch | 
   const pattern = dashPattern(group.dash);
   const exact = legend.colors.find((entry) => entry.color === color);
   const excluded = legend.nonProject.filter((stroke) => stroke.color === color);
-  const excludedPattern = excluded.filter((stroke) => stroke.dashPattern === pattern);
-  if (excludedPattern.length > 0) return heldLegendMatch(color, "non_project", excludedPattern.map(({ network }) => network));
-  if (!exact) return excluded.length > 0 ? heldLegendMatch(color, "non_project", excluded.map(({ network }) => network)) : null;
-  if (exact.candidates.length === 1 && excluded.length === 0) return exact;
+  if (exact?.candidates.length === 1 && excluded.length === 0) return exact;
   const networks = legend.entries.filter((entry) => entry.strokes.some((stroke) => stroke.color === color && stroke.dashPattern === pattern))
     .map((entry) => entry.network);
+  const excludedPattern = excluded.filter((stroke) => stroke.dashPattern === pattern);
+  if (excludedPattern.length > 0) {
+    return heldLegendMatch(color, "non_project", [...networks, ...excludedPattern.map(({ network }) => network)]);
+  }
   if (networks.length > 0) return legendColor(color, networks);
-  if (excluded.length > 0) return heldLegendMatch(color, "non_project", excluded.map(({ network }) => network));
-  return { ...exact, network: null };
+  if (excluded.length > 0) {
+    return heldLegendMatch(color, "non_project", [...(exact?.candidates ?? []), ...excluded.map(({ network }) => network)]);
+  }
+  return exact ? { ...exact, network: null } : null;
 }
 
 const TINT_BAND_GAP_PT = 2.5;
 const TINT_BAND_ANGLE = 3 * Math.PI / 180;
 const TINT_JOIN_PT = 1;
+const TINT_STRAIGHTNESS_PT = 0.05;
 
 type Interval = [from: number, to: number];
 
@@ -386,6 +390,28 @@ function coversTint(length: number, intervals: Interval[]) {
 }
 
 type InkWitness = { segment: Segment; match: LegendMatch; angle: number };
+
+/** A straight chain has the same coverage whether the PDF prints it in one piece or subdivides it. */
+function* tintPathParts(segments: readonly Segment[], first: number, end: number): Generator<Segment> {
+  let span: Segment | null = null;
+  let ux = 0, uy = 0;
+  for (let id = first; id < end; id += 1) {
+    const segment = segments[id];
+    const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
+    const length = Math.hypot(dx, dy);
+    if (length === 0) continue;
+    if (span && dx * ux + dy * uy > 0
+      && Math.abs((segment.y1 - span.y0) * ux - (segment.x1 - span.x0) * uy) <= TINT_STRAIGHTNESS_PT) {
+      span = { ...span, x1: segment.x1, y1: segment.y1 };
+      continue;
+    }
+    if (span) yield span;
+    span = segment;
+    ux = dx / length;
+    uy = dy / length;
+  }
+  if (span) yield span;
+}
 
 function overlapsTint(segment: Segment, length: number, bases: ReadonlySet<string>, baseStrokes: readonly InkWitness[], index: SegmentIndex) {
   const angle = orientation(segment);
@@ -449,12 +475,13 @@ export function matchLegendGroups(legend: PageLegend, model: PageModel): Array<L
     if (!pendingGroup || pendingGroup.bases.size === 0 || first < 0) return;
     const { bases, matches } = pendingGroup;
     const coverage = new Map<string, { length: number; matches: Set<LegendMatch> }>();
-    for (let id = first; id < first + path.count - 1 && bases.size > 0; id += 1) {
-      const segment = model.segments[id];
+    let pathLength = 0;
+    for (const segment of tintPathParts(model.segments, first, first + path.count - 1)) {
+      if (bases.size === 0) break;
       const midpoint = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
       if (legend.boxes.some((box) => boxContains(box, midpoint))) continue;
       const length = Math.hypot(segment.x1 - segment.x0, segment.y1 - segment.y0);
-      if (length === 0) continue;
+      pathLength += length;
       const { evidence, close } = overlapsTint(segment, length, bases, baseStrokes, index);
       for (const base of bases) {
         const parallel = evidence.get(base);
@@ -468,9 +495,14 @@ export function matchLegendGroups(legend: PageLegend, model: PageModel): Array<L
         }
       }
     }
-    // A perpendicular cap can be close, but only longitudinal coverage along a connected path establishes a tint.
-    for (const [base, covered] of coverage) {
-      if (!bases.has(base) || covered.length <= TINT_BAND_GAP_PT) continue;
+    // Near ink alone allows two local caps, not a series of unsupported segments along the path.
+    for (const base of bases) {
+      const covered = coverage.get(base);
+      if (pathLength - (covered?.length ?? 0) > 2 * TINT_BAND_GAP_PT) {
+        bases.delete(base);
+        continue;
+      }
+      if (!covered || covered.length <= TINT_BAND_GAP_PT) continue;
       for (const match of covered.matches) matches.add(match);
     }
   });

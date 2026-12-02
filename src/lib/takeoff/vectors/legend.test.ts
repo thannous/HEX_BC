@@ -54,6 +54,16 @@ function page(parts: readonly Part[]): VectorPageExtraction {
   };
 }
 
+
+function subdivideTint(extraction: VectorPageExtraction, tint: string): VectorPageExtraction {
+  const short = Array.from({ length: 201 }, (_, index) => [100 + 2 * index, 351]).flat();
+  const points = new Float32Array([...extraction.points, ...short]);
+  const paths = extraction.paths.map((path) => extraction.groups[path.group].color === tint
+    ? { ...path, start: extraction.points.length / 2, count: short.length / 2 }
+    : path);
+  return { ...extraction, paths, points };
+}
+
 /** A row drawn sample first: a 40 pt sample, then its text 8 pt after it; rows 24 pt apart, columns 200 pt apart. */
 function sampleFirst(label: string, row: number, color: string, column = 0): Part {
   const x0 = 40 + 200 * column, y = 60 + 24 * row;
@@ -256,15 +266,31 @@ describe("legend evidence from text fragments and parallel ink", () => {
         stroke(BLUE, 100, 350, 500, 350), stroke("#000000", 135, 335, 135, 351), stroke(tint, 100, 351, 500, 351),
       ],
     }]);
-    // The same whole tint drawn by a single PDF path containing 200 connected 2 pt segments.
-    const short = Array.from({ length: 201 }, (_, index) => [100 + 2 * index, 351]).flat();
-    const points = new Float32Array([...extraction.points, ...short]);
-    const paths = extraction.paths.map((path) => extraction.groups[path.group].color === tint
-      ? { ...path, start: extraction.points.length / 2, count: short.length / 2 }
-      : path);
-    const result = readVectorPage({ ...extraction, paths, points });
+    const result = readVectorPage(subdivideTint(extraction, tint));
     expect(result.groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: "EF", source: "legend" });
     expect(result.networks?.totals).toMatchObject([{ network: "EF", dn: 22, material: "cuivre", length_pt: 400 }]);
+  });
+
+  it("keeps a label in review when the same pattern represents both its network and an excluded network", () => {
+    const extraction = page([
+      codeFirst("EF", "Eau froide", 0, BLUE), codeFirst("EF", "Eau froide", 1, ORANGE),
+      codeFirst("EU", "Eaux usées existantes", 2, ORANGE),
+      { texts: [text("EF - cuivre DN 22", 200, 354)], strokes: [stroke(BLUE, 100, 363, 500, 363), stroke(ORANGE, 100, 350, 500, 350)] },
+    ]);
+    const result = readVectorPage(extraction);
+    expect(result.networks?.totals).toMatchObject([{ network: "EF", dn: null, material: null, length_pt: 400 }]);
+  });
+
+  it("keeps incomplete support in review when a straight tint path is subdivided", () => {
+    const tint = "#8080ff";
+    const partial = Array.from({ length: 100 }, (_, index) => stroke(BLUE, 100 + 4 * index, 350, 102 + 4 * index, 350));
+    const extraction = page([codeFirst("EF", "Eau froide", 0, BLUE), {
+      texts: [], strokes: [...partial, stroke(tint, 100, 351, 500, 351)],
+    }]);
+    for (const candidate of [extraction, subdivideTint(extraction, tint)]) {
+      const result = readVectorPage(candidate);
+      expect(result.groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, legendReview: "detached_tint" });
+    }
   });
 
 });
