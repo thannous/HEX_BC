@@ -141580,11 +141580,55 @@
                                       "type": "number",
                                       "exclusiveMinimum": 0
                                     },
+                                    "reference_line": {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "x": {
+                                              "type": "number",
+                                              "minimum": 0
+                                            },
+                                            "y": {
+                                              "type": "number",
+                                              "minimum": 0
+                                            }
+                                          },
+                                          "required": [
+                                            "x",
+                                            "y"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "x": {
+                                              "type": "number",
+                                              "minimum": 0
+                                            },
+                                            "y": {
+                                              "type": "number",
+                                              "minimum": 0
+                                            }
+                                          },
+                                          "required": [
+                                            "x",
+                                            "y"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      ],
+                                      "items": false,
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
                                     "multiple_scales": {
                                       "type": "boolean"
                                     },
                                     "checks": {
-                                      "maxItems": 50,
+                                      "maxItems": 100,
                                       "type": "array",
                                       "items": {
                                         "type": "object",
@@ -141740,9 +141784,18 @@
                                               "mm"
                                             ]
                                           },
+                                          "replaces_check_id": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          },
                                           "id": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "unlocated_surfaces": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
                                           },
                                           "comparison": {
                                             "type": "object",
@@ -142907,6 +142960,10 @@
               "mm"
             ]
           },
+          "replaces_check_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
           "source_sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
@@ -143086,9 +143143,18 @@
                       "mm"
                     ]
                   },
+                  "replaces_check_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
                   "id": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "unlocated_surfaces": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "comparison": {
                     "type": "object",

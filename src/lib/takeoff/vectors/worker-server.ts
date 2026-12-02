@@ -198,9 +198,15 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
   const calibration = conventions?.calibration;
   if (!conventions || conventions.measurement_basis !== "calibrated" || !calibration) return null;
   if (documentId === null || calibration.document_id !== documentId || calibration.page !== page) return null;
-  const { reference_length, reference_unit, measured_span, measured_span_unit } = calibration;
+  const { reference_length, reference_unit, measured_span, measured_span_unit, reference_line } = calibration;
   if (!reference_length || !reference_unit || !measured_span || !measured_span_unit) return null;
   const metres = toLengthMetres(reference_length, reference_unit);
+  if (reference_line) {
+    const source = snapshot.preparation.sources.find(entry => entry.document_id === documentId && entry.active && entry.confirmed);
+    if (source?.content_hash !== reference_line.source_sha256) return null;
+    const [from, to] = reference_line.points;
+    return { page, from, to, distance_m: metres, source: "conventions.calibration de la préparation" };
+  }
   const span_pt = measured_span_unit === "pdf_points" ? measured_span : measured_span / MM_PER_POINT;
   const denominator = (metres * 1000) / (span_pt * MM_PER_POINT);
   return Number.isFinite(denominator) && denominator > 0

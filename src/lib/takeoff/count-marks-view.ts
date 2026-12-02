@@ -60,6 +60,9 @@ export function sameCountPage(recorded: CountMarkPageSize, drawn: CountMarkPageS
 /** The state a gesture leaves the mark in for the answer; « withdrawn »: the same object as a retained mark. */
 export type CountMarkShownState = TakeoffCountMarkState | "withdrawn";
 
+export const canRemoveRecordedCountMark = (state: CountMarkShownState) =>
+  state === "proposed" || state === "to_attribute" || state === "retained";
+
 export type CountMarkDraftEntry = {
   /** The entry's own identity; for an add, the key the command gives back with the new mark. */
   id: string;

@@ -452,6 +452,8 @@
     "20261202024257_takeoff_surface_deductions.sql": "0ed1a058e7a893879e440ed7eb6b8f2cf261bc5ffdc230c0eff14d9c0de48a06",
     "20261202024849_takeoff_surface_net_contribution.sql": "781b4a2e6691f131529894bbeee3d100892fdcdcdf44e33f86fe7e80bada6e0a",
     "20261202085200_takeoff_arrival_selection.sql": "ba582a2488dfc353306c94af10167f6f33dccfb54cee7f6b71a4ee422cd91a40",
-    "20261202085201_takeoff_bulk_arrival_review.sql": "3ef247d3aa30508e8564064ebf7f51b78e1511816566a3393336aee680a4cf56"
+    "20261202085201_takeoff_bulk_arrival_review.sql": "3ef247d3aa30508e8564064ebf7f51b78e1511816566a3393336aee680a4cf56",
+    "20261202135135_estimate_price_gap_reviews.sql": "9306fa53b9c40ce60a10dc0d645ec45a006dc68d7a002a3cab829e1070b5100e",
+    "20261202141828_takeoff_calibration_check_replacement.sql": "cd8096f21454fcf17a0d27b457a8de3a37917ed5aeb90262b6b6b6497fc0cf78"
   }
 }

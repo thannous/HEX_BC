@@ -1,8 +1,14 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { expect } from "e2e";
 
 import type { TakeoffPreparation } from "../../../src/lib/takeoff/preparation";
 
 import { localClient } from "../takeoff/native-ui";
+import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
 import { fillTakeoffPreparation, openTakeoffPreparation, saveTakeoffPreparation } from "./preparation-support";
@@ -16,13 +22,13 @@ type PreparationRow = {
 };
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-launch", "premetre"], timeout: 180_000 };
 
-async function setup(ui: Ui, caseId: string) {
+async function setup(ui: Ui, caseId: string, fixturePath?: string) {
   requireLocalPlansBackend();
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("Premetre requires the campaign's worker-blocking server guard.");
   const estimate = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${caseId}`, title: "Préparation du métré" }, ui.army);
   await createLineViaApi(ui.browser, estimate.versionId, `${ui.army.runPrefix}-BASE`);
   const planSet = await createPlanSet(ui, ui.army, estimate, `${ui.army.runPrefix} plans`);
-  const file = await uploadSamplePlan(ui, ui.army, planSet);
+  const file = await uploadSamplePlan(ui, ui.army, planSet, fixturePath);
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
   await expect(ui.screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toHaveCount(0);
   // One access to the takeoff's options, in its zone; no competing « Préparer le métré » on the affaire.
@@ -196,14 +202,26 @@ armyTest("PRE07 visiting the steps sends nothing the save or the assistance woul
 
 armyTest("PRE01 geometry requires a usable measurement basis and DPGF is required only for comparison", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const { estimate, file, read, jobs } = await setup(ui, "PRE01");
-  const dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name], objective: "measure_length", unit: "m" });
+  const bytes = await buildVectorPlanPdf({ printedScale: false, calibrationDimensions: true });
+  const dir = await mkdtemp(join(tmpdir(), "army-calibration-plan-"));
+  const fixture = join(dir, "calibration.pdf");
+  const { estimate, file, read, jobs } = await (async () => {
+    try {
+      await writeFile(fixture, bytes);
+      return await setup(ui, "PRE01", fixture);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  })();
+  let dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name], objective: "measure_length", unit: "m" });
   const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
   await expect(launch).toBeDisabled();
   await expect(dialog.getByText("Une mesure géométrique nécessite des cotes fiables ou une calibration.", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", /Mes documents$/).click();
+  await dialog.getByLabel(`Pages de ${file.file_name}`, { exact: true }).fill("1");
   await dialog.getByRole("button", /Points à préciser$/).click();
-  const basis = dialog.getByLabel("Base de mesure", { exact: true });
-  await basis.selectOption({ value: "calibrated" });
+  const basis = () => dialog.getByLabel("Base de mesure", { exact: true });
+  await basis().selectOption({ value: "calibrated" });
   await dialog.getByLabel("Plan de calibration", { exact: true }).selectOption({ value: file.id });
   await dialog.getByLabel("Page de calibration", { exact: true }).fill("1");
   await dialog.getByLabel("Longueur de référence", { exact: true }).fill("4.8768");
@@ -214,7 +232,50 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   const primaryCalibration = (await read()).draft.conventions.calibration;
   expect(primaryCalibration).toEqual({ document_id: file.id, page: 1, reference_length: 4.8768, reference_unit: "m",
     measured_span: 97.536, measured_span_unit: "paper_mm" });
-  await basis.selectOption({ value: "dimensioned" });
+  const start = () => dialog.getByRole("button", "Pointer la première cote", { exact: true });
+  await start().click();
+  const canvas = dialog.getByRole("button", "Plan de calibration, page 1", { exact: true });
+  await expect(canvas).toBeEnabled({ timeout: 30_000 });
+  await dialog.getByRole("button", "Agrandir le plan de calibration", { exact: true }).click();
+  await expect(canvas).toBeEnabled({ timeout: 30_000 });
+  const [reference] = CALIBRATION_DIMENSIONS;
+  for (const [index, x] of [reference.x, calibrationDimensionEnd(reference)].entries()) {
+    await expect(dialog.getByText(index === 0 ? "Pointez le début de la première cote." : "Pointez la fin de la première cote.",
+      { exact: true })).toBeVisible();
+    await browser.evaluate(({ x, y, width, height }) => {
+      const target = document.querySelector<HTMLElement>('[aria-label="Plan de calibration, page 1"]');
+      if (!target) throw new Error("The calibration plan is not rendered.");
+      const rect = target.getBoundingClientRect();
+      target.dispatchEvent(new PointerEvent("click", { bubbles: true, detail: 1,
+        clientX: Math.round(rect.left + x * rect.width / width), clientY: Math.round(rect.top + y * rect.height / height) }));
+      return null;
+    }, { x, y: reference.y, width: VECTOR_PLAN.pageSize[0], height: VECTOR_PLAN.pageSize[1] });
+  }
+  await dialog.getByRole("button", "Utiliser cette cote", { exact: true }).click();
+  await expect(dialog.getByText(/Première cote pointée sur cette révision/)).toBeVisible();
+  await saveTakeoffPreparation(ui);
+  const anchoredCalibration = (await read()).draft.conventions.calibration;
+  expect(anchoredCalibration).toMatchObject({ document_id: file.id, page: 1, reference_length: 4.8768, reference_unit: "m",
+    measured_span_unit: "pdf_points", reference_line: { source_sha256: createHash("sha256").update(bytes).digest("hex") } });
+  const [from, to] = anchoredCalibration?.reference_line?.points ?? [];
+  expect(from?.x).toBeCloseTo(reference.x, 0);
+  expect(from?.y).toBeCloseTo(reference.y, 0);
+  expect(to?.x).toBeCloseTo(calibrationDimensionEnd(reference), 0);
+  expect(to?.y).toBeCloseTo(reference.y, 0);
+  expect(anchoredCalibration?.measured_span).toBeCloseTo(calibrationDimensionEnd(reference) - reference.x, 0);
+  await browser.reload();
+  dialog = await openTakeoffPreparation(ui);
+  await dialog.getByRole("button", /Points à préciser$/).click();
+  await expect(dialog.getByText(/Première cote pointée sur cette révision/)).toBeVisible();
+  await dialog.getByRole("button", "Modifier le pointage de la première cote", { exact: true }).click();
+  await expect(dialog.getByText("Pointez le début de la première cote.", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", "Utiliser cette cote", { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", "Fermer le pointage", { exact: true }).click();
+  await dialog.getByLabel("Je confirme les conventions de mesure", { exact: true }).check();
+  await dialog.getByRole("button", /Vérifier et lancer$/).click();
+  await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeEnabled();
+  await dialog.getByRole("button", /Points à préciser$/).click();
+  await basis().selectOption({ value: "dimensioned" });
   await dialog.getByLabel("Je confirme les conventions de mesure", { exact: true }).check();
   await dialog.getByRole("button", /Vérifier et lancer$/).click();
   await expect(launch).toBeEnabled();
@@ -235,7 +296,7 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
     conventions: { unit: null, unit_mode: "per_item", measurement_basis: "dimensioned" },
   });
   await recordEvidence(ui.army, "PRE01-conditional-prerequisites", {
-    estimate, noJobCreated: true, geometricWithoutCalibrationBlocked: true, primaryCalibration, dimensionedGeometryReady: true,
+    estimate, noJobCreated: true, geometricWithoutCalibrationBlocked: true, primaryCalibration, anchoredCalibration, dimensionedGeometryReady: true,
     comparisonWithoutDpgfBlocked: true, savedObjectives: saved.draft.objective,
   });
 });

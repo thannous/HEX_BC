@@ -12,6 +12,7 @@ const SHA1_PATTERN = /^[0-9a-f]{40}$/i;
 const ZERO_SHA = "0".repeat(40);
 const MIGRATIONS_DIRECTORY = "supabase/migrations";
 const MANIFEST_PATH = "supabase/migrations.manifest.json";
+const SHARED_APPLICATIONS_PATH = "docs/testing/shared-supabase-applications.json";
 
 export type MigrationDiffMode = "local" | "pull_request" | "push";
 
@@ -223,7 +224,7 @@ function resolveBaseSha(
     return assertCommitSha(configured, "Migration base");
   }
 
-  for (const reference of ["@{upstream}", "origin/main"]) {
+  for (const reference of ["origin/main", "@{upstream}"]) {
     const result = executeGit(["rev-parse", "--verify", `${reference}^{commit}`]);
     if (result.status === 0 && result.stdout.trim()) {
       return assertCommitSha(result.stdout, `Resolved ${reference}`);
@@ -232,6 +233,37 @@ function resolveBaseSha(
   throw new Error(
     "Cannot resolve a migration base; pass --base or set MIGRATION_BASE_SHA"
   );
+}
+
+function changesSince(base: string, executeGit: (args: string[]) => GitCommandResult) {
+  return parseGitNameStatus(requireGitSuccess(executeGit([
+    "diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", "--find-renames",
+    base, "--", MIGRATIONS_DIRECTORY, MANIFEST_PATH,
+  ]), "Cannot inspect migration changes"));
+}
+
+function protectedBranchChanges(base: string, published: string, head: string, basePaths: string[],
+  executeGit: (args: string[]) => GitCommandResult) {
+  const applied = new Set<string>();
+  const merged = new Set(basePaths);
+  for (const ref of [base, published, head]) {
+    const files = requireGitSuccess(executeGit(["ls-tree", "--name-only", ref, "--", SHARED_APPLICATIONS_PATH]),
+      "Cannot inspect the shared migration index");
+    if (!files.trim()) continue;
+    const index = JSON.parse(requireGitSuccess(executeGit(["show", `${ref}:${SHARED_APPLICATIONS_PATH}`]),
+      "Cannot read the shared migration index")) as { applications: { migrations: string[] }[]; remoteNamesWithoutRepositoryFile?: string[] };
+    for (const name of [...index.applications.flatMap(entry => entry.migrations), ...(index.remoteNamesWithoutRepositoryFile ?? [])]) {
+      applied.add(`${MIGRATIONS_DIRECTORY}/${name.replace(/\.sql$/u, "")}.sql`);
+    }
+  }
+  const errors: string[] = [];
+  for (const record of changesSince(published, executeGit)) {
+    if (record.status === "A") continue;
+    const previousPath = record.previousPath ?? record.path;
+    if (merged.has(previousPath)) errors.push(`deployed migration is immutable (${record.status}): ${previousPath}`);
+    else if (applied.has(previousPath)) errors.push(`shared migration is immutable (${record.status}): ${previousPath}`);
+  }
+  return errors;
 }
 
 export function runSupabaseMigrationGitGuard(
@@ -249,6 +281,7 @@ export function runSupabaseMigrationGitGuard(
   }
   const mode = modeValue as MigrationDiffMode;
   const targetBase = resolveBaseSha(options, environment, executeGit);
+  const head = environment.MIGRATION_HEAD_SHA ? assertCommitSha(environment.MIGRATION_HEAD_SHA, "Migration head") : "HEAD";
 
   requireGitSuccess(
     executeGit(["cat-file", "-e", `${targetBase}^{commit}`]),
@@ -260,28 +293,13 @@ export function runSupabaseMigrationGitGuard(
       ? targetBase
       : assertCommitSha(
           requireGitSuccess(
-            executeGit(["merge-base", targetBase, "HEAD"]),
+            executeGit(["merge-base", targetBase, head]),
             `Cannot compute migration merge-base from ${targetBase}`
           ),
           "Migration diff base"
         );
 
-  const diffOutput = requireGitSuccess(
-    executeGit([
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--name-status",
-      "-z",
-      "--find-renames",
-      diffBase,
-      "--",
-      MIGRATIONS_DIRECTORY,
-      MANIFEST_PATH,
-    ]),
-    "Cannot inspect migration changes"
-  );
-  const records = parseGitNameStatus(diffOutput);
+  const records = changesSince(diffBase, executeGit);
 
   const untrackedOutput = requireGitSuccess(
     executeGit([
@@ -324,6 +342,10 @@ export function runSupabaseMigrationGitGuard(
     records,
     rootDirectory,
   });
+  if (environment.MIGRATION_PUBLISHED_SHA) {
+    const published = assertCommitSha(environment.MIGRATION_PUBLISHED_SHA, "Published migration base");
+    errors.push(...protectedBranchChanges(targetBase, published, head, baseMigrationPaths, executeGit));
+  }
   if (errors.length > 0) {
     throw new Error(`Supabase migration Git guard failed:\n- ${errors.join("\n- ")}`);
   }

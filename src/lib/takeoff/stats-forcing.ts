@@ -61,7 +61,7 @@ function readResults(value: unknown): TakeoffRuleResult[] {
   return results.success ? results.data : [];
 }
 
-/** The rules one of whose known failures blocks a line since TI-681 (today dn_network, its network materials). */
+/** Rules with at least one hard failure in the current rule contract. */
 const RULES_THAT_BLOCK: ReadonlySet<TakeoffRuleId> = new Set(TAKEOFF_RULE_IDS.filter((rule) =>
   TAKEOFF_RULE_CODES[rule].fail.some((code: string) => !isQuantityWarning(code))));
 

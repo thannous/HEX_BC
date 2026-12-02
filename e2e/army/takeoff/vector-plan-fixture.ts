@@ -32,6 +32,10 @@ export const CALIBRATION_DIMENSIONS = [
   { x: 140, y: 230, metres: 2.5146, label: "Controle B - 2438,4 mm" },
 ] as const;
 
+export function calibrationDimensionEnd(mark: typeof CALIBRATION_DIMENSIONS[number]) {
+  return mark.x + mark.metres * 1000 / VECTOR_PLAN.denominator * POINTS_PER_MM;
+}
+
 /** `titleBlock`: lines printed in the lower-right corner, where a title block is read (absent: the historical bytes). */
 export async function buildVectorPlanPdf({ printedScale = true, titleBlock = [], calibrationDimensions = false }: {
   printedScale?: boolean; titleBlock?: string[]; calibrationDimensions?: boolean;
@@ -69,7 +73,7 @@ export async function buildVectorPlanPdf({ printedScale = true, titleBlock = [],
     content.push(text("Echelle 1:50", 75, 750, 9), text("Echelle 1:100", 450, 260, 9));
     for (const mark of CALIBRATION_DIMENSIONS) {
       const y = VECTOR_PLAN.pageSize[1] - mark.y;
-      const end = mark.x + mark.metres * 1000 / VECTOR_PLAN.denominator * POINTS_PER_MM;
+      const end = calibrationDimensionEnd(mark);
       content.push("0 G 0.25 w", `${mark.x} ${y} m ${end} ${y} l S`, text(mark.label, mark.x, y + 8, 8));
     }
   }

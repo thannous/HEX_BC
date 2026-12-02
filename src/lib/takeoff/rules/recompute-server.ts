@@ -210,7 +210,8 @@ async function recomputeTakeoffRules(input: TakeoffRuleRecomputeInput): Promise<
 /** Plan a calibration's rule changes against the same snapshot used by item review and send. The writer compares
  * this stamp and the page's original scale before committing both the check and its changed rule results. */
 export async function planCalibrationReview(input: { supabase: ServiceClient; tenantId: string; projectId: string;
-  jobId: string; versionId: string | null; pageId: string; scale: VectorPageRecord["scale"]; check: CalibrationCheck }) {
+  jobId: string; versionId: string | null; pageId: string; scale: VectorPageRecord["scale"];
+  check: CalibrationCheck; replaced?: CalibrationCheck }) {
   const { supabase, tenantId, projectId, jobId, versionId, pageId, scale } = input;
   const { data: stamp, error } = versionId === null
     ? await supabase.rpc("takeoff_rule_job_stamp", { p_tenant_id: tenantId, p_project_id: projectId, p_job_id: jobId })
@@ -231,25 +232,26 @@ export async function planCalibrationReview(input: { supabase: ServiceClient; te
   const evaluated = await evaluateRulesOfJobs({ supabase, tenantId, jobs, surfaceVersionId: versionId, calibration: override });
   const denominator = scale.calibration?.denominator;
   const affected = new Set<string>();
+  let unlocatedSurfaces = 0;
   for (const line of evaluated?.lines ?? []) {
     if (denominator === undefined || line.job_id !== jobId || line.page_key !== pageId) continue;
-    const applies = calibrationCheckApplies(line, input.check, denominator);
-    if (applies === null) {
-      return { unresolved: line.geometry?.bounds_m ? "outline_limit" : "missing_outline" } as const;
-    }
-    if (applies) affected.add(line.id);
+    const applies = !input.check.comparison.consistent && calibrationCheckApplies(line, input.check, denominator);
+    const previouslyApplied = input.replaced && !input.replaced.comparison.consistent &&
+      calibrationCheckApplies(line, input.replaced, denominator) !== false;
+    if (applies === null) unlocatedSurfaces++;
+    if (applies !== false || previouslyApplied) affected.add(line.id);
   }
   const writes: RuleResultWrite[] = [];
   for (const { item, inputs } of evaluated?.items ?? []) {
     if (!affected.has(item.id)) continue;
     const before = Array.isArray(item.rule_results) ? item.rule_results : [];
     const results = evaluated?.evaluation.results.get(item.id) ?? [];
-    const check = results.find(entry => entry.rule === "scale_dimension" && entry.status === "fail");
-    if (!check || sameJson(before.find(entry => entry.rule === "scale_dimension"), check)) continue;
-    const payload = prepareRuleResultWrite(inputs ? forScope(results, versionId === null) : [check]);
+    const check = results.find(entry => entry.rule === "scale_dimension");
+    if (sameJson(before.find(entry => entry.rule === "scale_dimension"), check)) continue;
+    const payload = prepareRuleResultWrite(inputs ? forScope(results, versionId === null) : check ? [check] : []);
     writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at });
   }
-  return { stamp, writes };
+  return { stamp, writes, unlocatedSurfaces };
 }
 
 function forScope(results: TakeoffRuleResult[], jobOnly: boolean) {
@@ -261,7 +263,7 @@ function forScope(results: TakeoffRuleResult[], jobOnly: boolean) {
 }
 
 function hasScaleFailure(results: unknown) {
-  return Array.isArray(results) && results.some(entry => entry?.code === "SCALE_DIMENSION_MISMATCH");
+  return Array.isArray(results) && results.some(entry => entry?.rule === "scale_dimension" && entry.status === "fail");
 }
 
 const JOB_SELECT = "id, status, created_at, project_id, sources:preparation_snapshot->preparation->sources";

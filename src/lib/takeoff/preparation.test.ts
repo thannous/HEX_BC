@@ -219,6 +219,27 @@ describe("takeoff preparation business admission", () => {
     expect(blockerCodes(preparation)).toContain("calibration_source_invalid");
   });
 
+  it("allows a pointed draft and requires its exact source bytes when confirming", () => {
+    const preparation = countingPreparation();
+    preparation.objective = "measure_length";
+    preparation.conventions.unit = "m";
+    preparation.conventions.measurement_basis = "calibrated";
+    preparation.conventions.calibration = {
+      document_id: "plan-a", page: 1, reference_length: 5, reference_unit: "m",
+      measured_span: 230, measured_span_unit: "pdf_points",
+      reference_line: { points: [{ x: 10, y: 20 }, { x: 240, y: 20 }], source_sha256: "a".repeat(64) },
+    };
+    const confirm = () => createTakeoffPreparationSnapshot({
+      preparation, confirmedBy: "operator", confirmedAt: "2026-10-10T09:00:00Z", revision: 1,
+    });
+    expect(evaluateTakeoffPreparation(preparation).can_launch).toBe(true);
+    expect(confirm).toThrow("Repointez la première cote sur la révision retenue.");
+    preparation.sources[0].content_hash = "b".repeat(64);
+    expect(confirm).toThrow("Repointez la première cote sur la révision retenue.");
+    preparation.sources[0].content_hash = "a".repeat(64);
+    expect(confirm().preparation.conventions.calibration?.reference_line?.points).toEqual([{ x: 10, y: 20 }, { x: 240, y: 20 }]);
+  });
+
   it("refuses zero or missing calibration rather than inventing a measured quantity", () => {
     const preparation = countingPreparation();
     preparation.objective = "measure_area";

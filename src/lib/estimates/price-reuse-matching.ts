@@ -252,6 +252,19 @@ function signatureKey(signature: Signature) {
     .map((kind) => `${kind}:${signature.dimensions.get(kind)!.join(",")}`).join(";") + `|${signature.words.join(" ")}`;
 }
 
+/** An unambiguous article with an explicit nominal diameter for intra-estimate controls. */
+export function exactDnArticleKey(title: string): string | null {
+  const signature = signatureOf(title);
+  if (!signature.dnKey || signature.onlyDimensions || signature.combinedGenders) return null;
+  // The matcher already preserves ordered DN25×40 ports. Separate inlet/outlet
+  // labels and replacements also need their words in order (copper to steel vs steel to copper).
+  const normalized = normalize(title);
+  const directional = (signature.dimensions.get("dn")?.length ?? 0) > 1 ||
+    /\b(?:entree|sortie|amont|aval|vers|par|contre|sur|sous|depuis|remplac\w*)\b|[→←]/.test(normalized);
+  const ordered = directional ? normalized.match(/[a-z]+|\d+(?:\.\d+)?|[→←]/g) : null;
+  return JSON.stringify([signatureKey(signature), signature.multiEndTitle, ordered]);
+}
+
 function unitOf(code: string | null) {
   const unit = code?.trim().toLowerCase();
   return unit ? unit : null;
