@@ -775,6 +775,12 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(reading.networks!.runs.map(run => [run.dn, run.material])).toEqual([[null, null], [null, null]]);
   });
 
+  it.each([252, 261.5])("labels the whole tee where the branch rail at x=%s terminates on the main", x => {
+    const reading = read(page([...LEGEND, { strokes: insulatedTee() },
+      leaderLabel("EF - cuivre DN 108", 435, 220, { x, y: 300 })]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
   it("keeps conflicting sizes at the same tip on the tee branch for review", () => {
     const reading = read(page([...LEGEND, { texts: [text("EF - cuivre DN 108", 173, 369, 7), text("EF - cuivre DN 22", 331, 425, 7)],
       strokes: [...insulatedTee(),

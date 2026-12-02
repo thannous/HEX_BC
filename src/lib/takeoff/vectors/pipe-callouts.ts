@@ -80,11 +80,22 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
   type Candidate = { id: number; distance: number };
   type Accepts = (id: number, style?: number) => boolean;
   let junctions: number[][] | undefined;
+  const neighbours = (id: number) => (junctions ??= pipeAxisJunctions(runs, axes))[id];
+  const sameTeeTip = (left: number, right: number, at: Point, distance: number,
+    first?: (typeof rails)[number], second?: (typeof rails)[number]) => {
+    const a = runs[left], b = runs[right];
+    if (Math.abs(a.u.x * b.u.y - a.u.y * b.u.x) < 0.05 || !networksJoin(a.network, b.network)
+      || !passesProfile(a.profileWidth, b.profileWidth)) return false;
+    // At a tee the branch rail ends on the main. A shared edge elsewhere in the drawing stays ambiguous.
+    const onEnd = [first, second].some(rail => rail && Math.min(
+      Math.hypot(at.x - rail.segment.x0, at.y - rail.segment.y0),
+      Math.hypot(at.x - rail.segment.x1, at.y - rail.segment.y1)) <= distance + INK_TOLERANCE);
+    return onEnd && neighbours(left).includes(right);
+  };
   const connectedTo = (start: number, accepts: Accepts) => {
-    junctions ??= pipeAxisJunctions(runs, axes);
     const connected = new Set([start]);
     for (const id of connected) {
-      for (const next of junctions[id]) {
+      for (const next of neighbours(id)) {
         if (connected.has(next) || !accepts(next)) continue;
         const pipe = runs[next];
         if (networksJoin(runs[id].network, pipe.network) && networksJoin(runs[start].network, pipe.network)
@@ -110,7 +121,7 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
           bestRail = rail;
           shared = false;
         } else if (id !== best.id && (rail || bestRail) && Math.abs(distance - best.distance) <= 1e-7
-          && !sameCorner(bestRail, rail, at, distance)) {
+          && !sameCorner(bestRail, rail, at, distance) && !sameTeeTip(best.id, id, at, distance, bestRail, rail)) {
           shared = true;
         }
       }
