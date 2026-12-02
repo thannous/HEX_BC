@@ -4,9 +4,10 @@ import { readFile } from "node:fs/promises";
 import { expect } from "e2e";
 
 import {
-  apiRequest, armyTest, expectEditorSavedByShortcut, ownEstimate, readEstimate, recordEvidence, saveEditorNowIfPending, waitForAutoSave,
+  apiRequest, armyTest, expectEditorSavedByShortcut, ownEstimate, readEstimate, recordEvidence, saveEditorNowIfPending,
   type ArmyEstimate, type ArmyItem, type ArmyState,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 
 // Sub-lot 2.2 (A7, P-08). Contract written before the fix: docs/testing/estimate-engine-v3-2.2.md.
 // Failure modes exposed here, on catalogue records seeded for the calc-v3 "offers-zero-price" phase:

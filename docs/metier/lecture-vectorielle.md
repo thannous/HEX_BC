@@ -140,7 +140,7 @@ est une constante nommée et versionnée dans le code.
      le départ ou le retour. TEXTE, COTE, MUR et CLOISON donnent les autres classes.
      MENUISERIE, PORTE ou FENÊTRE ne donnent pas de classe : ces calques ferment seulement
      les pièces remplies entre les murs (étape 6) ;
-   - **légende** (règle version 4) : un code seul, éventuellement avec son sens
+   - **légende** (règle version 5) : un code seul, éventuellement avec son sens
      (« CHW-S », « EG-R »), avec les tracés dessinés sur sa ligne avant le texte suivant
      de cette ligne (échantillon de 25 hauteurs de texte au plus), donne la couleur du
      réseau. Chaque partie du code est un code réseau ou un sens : « EU - PVC » est un
@@ -150,8 +150,8 @@ est une constante nommée et versionnée dans le code.
        parenthèses (« Eau froide (EF) »). Le nom est comparé au texte entier, sans
        accents ni casse, sans apostrophes ni « d' », « de », « des », « l' », « les » ;
        le nom le plus long l'emporte (« eaux usées grasses » n'est pas « eaux usées »).
-       Un mot de trop et le texte ne nomme rien (« Eau froide existante »). « Eau
-       chaude » seule ne nomme rien : sanitaire ou chauffage. Un réseau à départ et
+       Un mot en dehors du vocabulaire laisse la ligne sans attribution. « Eau chaude »
+       seule est ambiguë entre le sanitaire et le chauffage. Un réseau à départ et
        retour prend « aller », « départ » ou « retour », avant ou après son nom.
      - Le code entre parenthèses est un code de légende. Une description qui ne nomme
        aucun réseau prend celui du code (« Alimentation (EF) »). Une description qui
@@ -184,12 +184,28 @@ est une constante nommée et versionnée dans le code.
        tournée, se lit comme dessinée, et des libellés verticaux plus nombreux ne
        tournent pas une feuille droite. Un code écrit en travers de ce sens, le long
        d'un tuyau, est une étiquette du plan, pas une légende.
-     - Les teintes de cette couleur (mêlée de blanc à 10 – 85 %) et ses ombres (de noir
-       à 10 – 60 %) suivent.
-     - Une couleur partagée par EU et EU/EV donne EUV. Une couleur partagée par deux
-       réseaux distincts reste « à revoir » ; les libellés la tranchent tronçon par
-       tronçon. Tous les libellés rattachés comptent : deux réseaux nommés sur des
-       tronçons raccordés la laissent « à revoir » ;
+     - Une ligne ou sa description qui marque le réseau « existant », « conservé »
+       ou « à déposer » laisse le style de son échantillon et les teintes qui le
+       longent à revoir. Un libellé de remplacement qui contredit cette légende
+       laisse la conduite en relecture. Un libellé qui vise ces traits ne chiffre
+       pas un tuyau du projet voisin. Pour un libellé écrit le long des tracés,
+       seuls les styles du réseau nommé ou d’une famille compatible se disputent
+       ce libellé. Une teinte (10 à 85 % de blanc) ou une ombre
+       (10 à 60 % de noir) sans entrée propre suit l'encre de base quand
+       ses traits lui sont parallèles à 3° près et à 2,5 pt au plus sur le plan, hors
+       échantillons. Leur projection doit couvrir le trajet, avec des joints de
+       1 pt au plus et une tolérance de 2,5 pt à chaque bout. Un segment de 2,5 pt
+       au plus peut fermer une bande si son milieu est proche de l'encre de base.
+       Le lecteur réunit les segments alignés d’un même chemin avant de vérifier
+       les joints. Les petits embouts proches sont admis jusqu’à 5 pt au total
+       par chemin. Une teinte isolée reste à revoir.
+       Une correspondance du document ou de l'utilisateur peut la qualifier
+       explicitement (TI-754).
+     - Quand plusieurs réseaux partagent une couleur, le motif de tirets du PDF
+       départage les échantillons. L'épaisseur et le décalage de départ des tirets
+       sont libres. Si le même motif représente plusieurs réseaux, EU et EU/EV
+       donnent EUV. Pour les réseaux sans famille commune ou un motif absent de
+       cette légende, les libellés des tronçons raccordés décident (TI-756) ;
    - **libellés** : une couleur sans légende prend le réseau de ses libellés. Il faut au
      moins 2 libellés, d'accord à 80 %, dont la ligne de rappel finit sur elle.
      Une conduite déjà identifiée peut recevoir les rappels de sa propre étiquette,
@@ -400,6 +416,12 @@ est une constante nommée et versionnée dans le code.
    Le badge « Détection X % » vaut la longueur classée divisée par la longueur des
    tracés de la page hors quasi-blancs.
 5. **Mesure** ([`measure.ts`](../../src/lib/takeoff/vectors/measure.ts)).
+   - Un raccord rassemble les tronçons d'un même réseau. Si un retour en tirets
+     rejoint un départ en trait plein de la même couleur, et que la légende
+     distingue ces styles, chaque réseau garde sa propre longueur et son DN.
+     Quand plusieurs réseaux partagent aussi le motif, un libellé concordant
+     attribue sa composante raccordée. Des libellés incompatibles la laissent
+     à revoir.
    - Un tuyau est dessiné en bande : deux contours et des teintes. La mesure prend son
      axe :
      - traits parallèles (à 0,5° près) qui se chevauchent le long du tuyau, regroupés

@@ -6,7 +6,8 @@ import { test, type Browser } from "@e2e-dev/web";
 import { credentials, expect, secrets, type App, type Screen } from "e2e";
 
 import type { EstimateApprovalSummary } from "../../../src/lib/estimates/approval-types";
-import { apiRequest, readEstimate, recordEvidence, saveLineEditsWithShortcut, waitForAutoSave } from "../critical/fixtures";
+import { apiRequest, readEstimate, recordEvidence, saveLineEditsWithShortcut} from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { isOwnedLoopback, requiredFixturePath } from "./owned-business-inputs";
 
 type Actor = { userId: string; tenantId: string; membershipId: string };

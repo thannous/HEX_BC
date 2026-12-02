@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { CALC_V3_PHASES, CALC_V3_PHASE_DEFINITIONS, isCalcV3Phase, type CalcV3Phase } from "./calc-v3-phases.ts";
 import { SOURCE_COVERAGE_PHASES } from "./coverage-phases.ts";
 import {
-  buildSourceGraph, isEntryPoint, listRepositoryFiles, loadImpactMap, matchesAny, reverseClosure, SHARDS_PATH,
+  buildSourceGraph, hasAuditedPasteConsumers, PASTE_JOURNEYS, isEntryPoint, listRepositoryFiles, loadImpactMap, matchesAny, reverseClosure, SHARDS_PATH,
   type ImpactMap, type SourceGraph,
 } from "./select-journeys.ts";
 
@@ -77,6 +77,10 @@ export function calcV3Impact(map: ImpactMap, graph: SourceGraph, runner: Set<str
   // exercise every phase; a map miss must never silently discard a journey.
   if (matchesAny(file, map.full)) return { all: `Shared input: ${file}` };
   if (!graph.files.has(file)) return { all: `Deleted or unknown path: ${file}` };
+  if (hasAuditedPasteConsumers(graph, file)) {
+    return { phases: CALC_V3_PHASES.filter((phase) =>
+      CALC_V3_PHASE_DEFINITIONS[phase].tests.some((journey) => PASTE_JOURNEYS.includes(journey))) };
+  }
   const outsidePhases = (member: string) => CRITICAL_JOURNEY_CODE.test(member) ||
     (matchesAny(member, map.nonRuntime) && (!member.startsWith("src/") || UNIT_TEST.test(member)));
   const phases = new Set<CalcV3Phase>();

@@ -1,3 +1,4 @@
+import { armyDesktopProfile } from "../../../scripts/tester-army/desktop-profile.mjs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -152,7 +153,7 @@ export default {
   tests: [...definition.tests],
   targets: [{
     name: definition.target ?? "chromium-desktop",
-    engine: web({ browser: "chromium", viewport: definition.target === "chromium-mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 } }),
+    engine: web(definition.target === "chromium-mobile" ? { browser: "chromium", viewport: { width: 390, height: 844 } } : armyDesktopProfile()),
     app: {
       // clearState reopens app.url. Emission needs a real anonymous entry,
       // without the homepage's decorative CDN request under its strict guard.

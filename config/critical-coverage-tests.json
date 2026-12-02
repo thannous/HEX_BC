@@ -1,0 +1,6 @@
+[
+  "src/lib/auth/tenant-context.test.ts",
+  "src/lib/auth/session-check.test.ts",
+  "src/lib/supabase/service-role.test.ts",
+  "src/test/required-environment.test.ts"
+]

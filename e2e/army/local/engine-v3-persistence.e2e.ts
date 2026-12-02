@@ -4,9 +4,10 @@ import type { Browser } from "@e2e-dev/web";
 import { expect, type App } from "e2e";
 
 import {
-  apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, saveLineEditsWithShortcut, waitForAutoSave,
+  apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, saveLineEditsWithShortcut,
   type ArmyEstimate, type ArmyItem, type ArmyState,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { openLineStateControl, openV3Editor, prepareV3Draft, seedLines, switchToExpertMode, waitForDraftLease } from "./engine-v3-editor-support";
 import { ownedEstimateContext, versionCountOf } from "./calculation-gate-support";
 import {

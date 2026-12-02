@@ -33,11 +33,17 @@ function writeFixtureFile(root: string, rel: string, content: string) {
 function createRlsFixtureRepo() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ci-main-proof-")));
   tempDirs.push(root);
+  writeFixtureFile(root, ".npmrc", "install-links=true\n");
   writeFixtureFile(root, ".nvmrc", "26.12.1\n");
   writeFixtureFile(root, "package.json", '{"name":"fixture"}\n');
   writeFixtureFile(root, "package-lock.json", '{"lockfileVersion":3}\n');
   writeFixtureFile(root, "tsconfig.json", '{"compilerOptions":{}}\n');
   writeFixtureFile(root, "vitest.config.ts", "export default {};\n");
+  writeFixtureFile(root, "config/database-integration-tests.json", '["src/test/db.integration.test.ts"]');
+  writeFixtureFile(root, "src/test/db.integration.test.ts", 'import "./db-fixture";');
+  writeFixtureFile(root, "src/test/db-fixture.ts", "export const account = 1;");
+  writeFixtureFile(root, "src/components/ui.integration.test.tsx", 'import "./clipboard";');
+  writeFixtureFile(root, "src/components/clipboard.ts", "export const rows = 1;");
   writeFixtureFile(root, "scripts/ci-main-proof.mjs", "// proof script\n");
   writeFixtureFile(root, "scripts/tester-army/installed-dependencies.mjs", "export {};\n");
   writeFixtureFile(root, ".github/workflows/e2e-rls-matrix.yml", "name: E2E RLS Matrix\n");
@@ -77,6 +83,20 @@ function createRlsFixtureRepo() {
 }
 
 describe("ci-main-proof cryptographic reuse", () => {
+  it("binds database proof to exactly the integration inventory executed by the runner", () => {
+    const { root } = createRlsFixtureRepo();
+    const digest = () => computeScopeDigest("rls-matrix", { root, runnerImage: ["ubuntu24", "1"] }).digest;
+    const before = digest();
+    writeFixtureFile(root, "src/components/clipboard.ts", "export const rows = 2;");
+    expect(digest()).toBe(before);
+    writeFixtureFile(root, "src/test/db-fixture.ts", "export const account = 2;");
+    expect(digest()).not.toBe(before);
+    writeFixtureFile(root, "config/database-integration-tests.json", '["src/test/missing.integration.test.ts"]');
+    expect(digest).toThrow();
+    writeFixtureFile(root, "config/database-integration-tests.json", "[]");
+    expect(digest).toThrow();
+  });
+
   it("extracts static/literal specifiers while ignoring strings/comments and failing closed on dynamic import()", () => {
     const code = [
       '// import("./ignored-comment")',
@@ -320,6 +340,30 @@ describe("ci-main-proof cryptographic reuse", () => {
     expect(mutated.reused).toBe(false);
   });
 
+  it("reuses a lean Node result only when one protected main run proves both full shards", async () => {
+    const { root, base, prHead, merge } = createRlsFixtureRepo();
+    for (const file of ["vitest.critical.config.ts", "next.config.ts", "postcss.config.mjs", "eslint.config.mjs", "e2e.config.ts",
+      "openapi.json", "docs/testing/shared-supabase-applications.json", "docs/testing/tester-army-ci.md"]) writeFixtureFile(root, file, "{}");
+    const workflow = ".github/workflows/quality-gate.yml";
+    const env = { PATH: process.env.PATH, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", GITHUB_REPOSITORY: REPOSITORY,
+      ImageOS: "ubuntu24", ImageVersion: "1", GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/99/merge", SHARD: "1/1",
+      GITHUB_WORKFLOW_REF: `${REPOSITORY}/${workflow}@refs/pull/99/merge`, GITHUB_SHA: merge, PR_HEAD_SHA: prHead };
+    const green = { status: "completed", conclusion: "success" };
+    const jobs = ["1/2", "2/2"].map((SHARD) => {
+      const proof = computeScopeDigest("tests-node", { root, runnerImage: ["ubuntu24", "1"], env: { ...env, SHARD } });
+      return { ...green, name: proof.jobName, head_sha: base, run_id: 501, steps: [
+        { ...green, number: 1, name: "Unit tests (Node)" }, { ...green, number: 2, name: `Tests Node verified inputs ${proof.digest}` },
+      ] };
+    });
+    const check = (entries: typeof jobs) => evaluateMainProof("tests-node", { root, env, request: async (url) =>
+      Response.json(String(url).includes("/jobs?") ? { jobs: entries } : { workflow_runs: [
+        { ...green, id: 501, run_attempt: 1, head_branch: "main", head_sha: base, event: "push", path: workflow, head_repository: { full_name: REPOSITORY } },
+      ] }) });
+    expect((await check(jobs)).reused).toBe(true);
+    expect((await check(jobs.slice(0, 1))).reused).toBe(false);
+    expect((await check([jobs[0], { ...jobs[1], run_id: 502 }])).reused).toBe(false);
+  });
+
   it("computes deterministic digests across all 5 real repository scopes without closure errors", () => {
     for (const scope of ["rls-matrix", "build", "smoke", "tests-jsdom", "tests-node"] as const) {
       const result = computeScopeDigest(scope, {
@@ -338,6 +382,7 @@ describe("ci-main-proof cryptographic reuse", () => {
     // Minimal clean-checkout fixture WITHOUT next-env.d.ts (gitignored on fresh CI checkouts).
     for (const [rel, content] of [
       [".nvmrc", "26.12.1\n"],
+      [".npmrc", "install-links=true\n"],
       ["package.json", '{"name":"fixture"}\n'],
       ["package-lock.json", '{"lockfileVersion":3}\n'],
       ["tsconfig.json", '{"compilerOptions":{}}\n'],

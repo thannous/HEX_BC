@@ -48,6 +48,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { aggregateEvidence, type AggregateInput } from "../../scripts/tester-army/aggregate-shards";
 
+import { sharedExecutionInputs, sharedJourneyFiles, sharedScenarios } from "../../scripts/tester-army/shared-journeys";
+
 const root = process.cwd();
 const AGGREGATOR = "scripts/tester-army/aggregate-shards.ts";
 const SETUP = "e2e/army/critical/auth.setup.e2e.ts";
@@ -113,6 +115,12 @@ function writeUnit(options: UnitOptions) {
       failed: 0, interrupted: 0, flaky: 0, skipped: 0, ...(options.summary ?? {}) };
     write(`${phase}/report.json`, `${JSON.stringify({ schemaVersion: 1, run: { exitCode: 0, errors: [], summary, results: [...results, ...unselected] } }, null, 2)}\n`);
   }
+  for (const { phase, status } of options.calcV3?.phases ?? []) {
+    if (status === "passed") write(`${phase}/sdk/report.json`, JSON.stringify({ run: {
+      exitCode: 0, summary: { selected: 1, executed: 1, passed: 1 },
+      results: [{ file: A, selected: true, status: "passed", titlePath: ["exercise the phase"], attempts: [{ status: "passed" }] }],
+    } }));
+  }
   if (options.calcV3) write("calc-v3.json", `${JSON.stringify({ schemaVersion: "calc-v3-campaign-1", ...options.calcV3 }, null, 2)}\n`);
   for (const [relative, text] of Object.entries(options.files ?? {})) write(relative, text);
   const inventory: { path: string; sha256: string }[] = [];
@@ -130,7 +138,7 @@ function writeUnit(options: UnitOptions) {
     ...(options.journeyFiles ? { journeyFiles: options.journeyFiles } : {}),
     ...(options.shard ? { shard: options.shard } : {}),
     source: { revision: options.revision ?? REVISION, diffSha256: sha256(""), inputs: [{ path: "package.json", sha256: sha256("{}") }] },
-    phases: options.phases.map((phase) => ({ phase, status: "passed", result: {} })),
+    phases: options.phases.map((phase) => ({ phase, status: "passed", serverMode: "production", result: {} })),
     files: inventory,
     ...(options.extra ?? {}),
   };
@@ -528,6 +536,62 @@ describe("TesterArmy full and calc-v3 aggregation", () => {
       .toMatchObject({ status: "failed", problems: expect.stringContaining("without phases plans no group") });
   });
 
+  it("matches the two native reports and rejects incomplete, stale, retried or incompatible shared evidence", () => {
+    const targetId = "chromium-desktop";
+    const source = { revision: REVISION, diffSha256: sha256(""), inputs: [{ path: "package-lock.json", sha256: sha256("dependencies") }], sharedInputs: sharedExecutionInputs(false) };
+    const attempted = { index: 0, status: "passed", environment: { browser: "chromium 159.0.0" } };
+    const result = (file: string, title: string, selected: boolean) => ({
+      file, titlePath: [title], selected, targetId, kind: file === SETUP ? "setup" : "test",
+      status: selected ? "passed" : "skipped", attempts: selected ? [attempted] : [],
+    });
+    const shared = (selected: boolean) => Object.entries(sharedScenarios).flatMap(([file, titles]) => titles.map((title) => result(file, title, selected)));
+    const native = (producer: boolean, results: ReturnType<typeof result>[]) => {
+      const count = results.filter((r) => r.selected).length;
+      return { status: "passed", exitCode: 0, vcs: { commit: REVISION, dirty: false },
+        project: { id: producer ? "miaouffrage-calc-v3-journeys" : "miaouffrage-critical-journeys" },
+        environment: { os: "linux", arch: "x64", runtime: "node 26" }, targets: [{ id: targetId, platform: "web", engine: { name: "web", version: "1" } }],
+        summary: { selected: count, executed: count, passed: count }, results };
+    };
+    const producer = native(true, shared(true));
+    const phase = { phase: "journeys", status: "passed", filtered: false, grep: null, serverMode: "production", exitCode: 0,
+      fixtures: { dedicatedLogin: false, env: [], identities: {} }, serverNetwork: { guardInstalled: true },
+      productionBuild: { changedDuringRun: false, identity: ["BUILD_ID", "build-manifest.json", "required-server-files.json"].map((file) => ({ path: file, sha256: sha256(file) })) } };
+    const runId = "123";
+    const produce = (run: unknown) => {
+      fs.rmSync(path.join(evidence, "army-calc-v3-group-1-evidence"), { recursive: true, force: true });
+      writeGroup(1, ["journeys"], { extra: { source }, files: { "journeys/phase.json": JSON.stringify(phase), "journeys/sdk/report.json": JSON.stringify({ run }) } });
+      return aggregateEvidence({ ...calc([["journeys"]]), sharing: { runId } });
+    };
+    const receipt = produce(producer).sharedReceipt;
+    expect(receipt?.scenarios).toHaveLength(5);
+    expect(produce({ ...producer, results: producer.results.slice(1) }).sharedReceipt).toBeUndefined();
+    expect(produce({ ...producer, vcs: { commit: "b".repeat(40), dirty: false } }).sharedReceipt).toBeUndefined();
+    expect(produce({ ...producer, results: producer.results.map((r) => ({ ...r, attempts: [attempted, attempted] })) }).sharedReceipt).toBeUndefined();
+    expect(produce({ ...producer, results: producer.results.map((r) => ({ ...r, expectedFailure: { reason: "issue #10" } })) }).sharedReceipt).toBeUndefined();
+    reset();
+    const local = [SETUP, A];
+    const consumer = native(false, [...local.map((f) => result(f, f, true)), ...shared(false)]);
+    const consume = (receipt: unknown, run: unknown = consumer, localSource = source) => {
+      fs.rmSync(path.join(evidence, "army-critical-shard-1-evidence"), { recursive: true, force: true });
+      writeCriticalShards([local], () => ({ extra: { source: localSource }, files: { "critical/report.json": JSON.stringify({ run }) } }));
+      return aggregateEvidence({ ...critical(criticalSelection({ head: REVISION, shared: sharedJourneyFiles, files: [...local, ...sharedJourneyFiles] }, [local])), sharing: { runId, receipt } });
+    };
+    expect(consume(receipt).problems).toEqual([]);
+    expect(consume(undefined).problems.join(" ")).toContain("Missing or incompatible shared journey evidence");
+    expect(consume({ ...receipt, runId: "321" }).problems.join(" ")).toContain("incompatible shared journey evidence");
+    expect(consume(receipt, { ...consumer, results: [...consumer.results, result(sharedJourneyFiles[0], "only declared under Critical", false)] }).status).toBe("failed");
+    expect(consume(receipt, consumer, { ...source, sharedInputs: { ...source.sharedInputs, desktopProfileSha256: sha256("different viewport") } }).status).toBe("failed");
+    expect(consume({ ...receipt, fixtureSha256: sha256("different fixture") }).status).toBe("failed");
+  });
+
+  it("refuses a passed Calc phase with unreadable native evidence", () => {
+    writeGroup(1, ["journeys"], { files: { "journeys/sdk/report.json": "not a report" } });
+    expect(problems(calc([["journeys"]]))).toMatchObject({ status: "failed", problems: expect.stringContaining("lacks its native report") });
+    reset();
+    writeGroup(1, ["journeys"], { files: { "journeys/sdk/report.json": '{"run":{"results":[]}}' } });
+    expect(problems(calc([["journeys"]]))).toMatchObject({ status: "failed", problems: expect.stringContaining("native counts") });
+  });
+
   it("passes calc-v3 when the groups together ran exactly the planned phases, each once and passed", () => {
     writeGroup(1, PLAN[0]);
     writeGroup(2, PLAN[1]);
@@ -585,7 +649,7 @@ describe("TesterArmy full and calc-v3 aggregation", () => {
     // A red phase does not hide the group's other phases: it is named, and its red journeys with it, read from
     // the report of its own e2e run (the alert of a scheduled campaign has nothing else to read them from).
     reset();
-    writeGroup(1, PLAN[0], { ran: [["journeys", "passed"], ["resume", "failed"]], files: { "resume/sdk/report.json": JSON.stringify({ run: { results: [
+    writeGroup(1, PLAN[0], { ran: [["journeys", "passed"], ["resume", "failed"]], files: { "resume/sdk/report.json": JSON.stringify({ run: { exitCode: 0, summary: { selected: 1, executed: 1, passed: 1 }, results: [
       { file: "e2e/army/local/generated-ouvrage-resume.e2e.ts", selected: true, status: "failed", titlePath: ["GR02 resumes the draft"] },
       { file: "e2e/army/local/generated-ouvrage-resume.e2e.ts", selected: true, status: "passed", titlePath: ["GR04 keeps the page"] },
       { file: "e2e/army/local/generated-ouvrage-resume.e2e.ts", selected: false, status: "skipped", titlePath: ["GR01 another selection"] },
@@ -600,7 +664,7 @@ describe("TesterArmy full and calc-v3 aggregation", () => {
 
   it("names the intermittent and the quarantined journeys of a calc-v3 phase from its own report", () => {
     const file = "e2e/army/local/generated-ouvrage-resume.e2e.ts";
-    writeGroup(1, PLAN[0], { files: { "resume/sdk/report.json": JSON.stringify({ run: { results: [
+    writeGroup(1, PLAN[0], { files: { "resume/sdk/report.json": JSON.stringify({ run: { exitCode: 0, summary: { selected: 2, executed: 2, passed: 2 }, results: [
       { file, selected: true, status: "passed", titlePath: ["GR03 keeps the draft"], expectedFailure: { reason: "red on main, #204" } },
       { file, selected: true, status: "passed", titlePath: ["GR04 keeps the page"] },
     ] } }) } });
@@ -610,7 +674,7 @@ describe("TesterArmy full and calc-v3 aggregation", () => {
     expect(green.quarantined).toEqual(["#204 : calc-v3 resume : generated-ouvrage-resume.e2e.ts : GR03 keeps the draft (red on main, #204)"]);
 
     reset();
-    writeGroup(1, PLAN[0], { ran: [["journeys", "passed"], ["resume", "failed"]], files: { "resume/sdk/report.json": JSON.stringify({ run: { results: [
+    writeGroup(1, PLAN[0], { ran: [["journeys", "passed"], ["resume", "failed"]], files: { "resume/sdk/report.json": JSON.stringify({ run: { exitCode: 0, summary: { selected: 1, executed: 1, passed: 1 }, results: [
       { file, selected: true, status: "flaky", titlePath: ["GR02 resumes the draft"], attempts: [{ status: "timed-out" }, { status: "passed" }] },
     ] } }) } });
     writeGroup(2, PLAN[1]);
@@ -621,7 +685,7 @@ describe("TesterArmy full and calc-v3 aggregation", () => {
     // The aggregate does not rely on the phase's verdict: a phase recorded as passed whose report holds a
     // journey that needed its retry is red here too.
     reset();
-    writeGroup(1, PLAN[0], { files: { "resume/sdk/report.json": JSON.stringify({ run: { results: [
+    writeGroup(1, PLAN[0], { files: { "resume/sdk/report.json": JSON.stringify({ run: { exitCode: 0, summary: { selected: 1, executed: 1, passed: 1 }, results: [
       { file, selected: true, status: "flaky", titlePath: ["GR02 resumes the draft"], attempts: [{ status: "failed" }, { status: "passed" }] },
     ] } }) } });
     writeGroup(2, PLAN[1]);

@@ -48,8 +48,11 @@ on:
           - assembly-totals
           - mobile
   merge_group:
-  pull_request:
-    branches: [main]
+  workflow_call:
+    outputs:
+      shared_receipt:
+        description: First-attempt Chromium results from the journeys group
+        value: ${{ jobs.army-calc-v3.outputs.shared_receipt }}
   # Every push to main that is not documentation only: main is otherwise
   # checked by the critical suite alone (docs/testing/tester-army-ci.md,
   # "Campagnes de main après un push"). All pushes share one concurrency group
@@ -181,6 +184,7 @@ jobs:
     # says so): it never turns the run red, which ci-night-alert reads on main.
     continue-on-error: true
     env:
+      ARMY_BUILD_ARTIFACT: army-calc-v3-prebuilt-build
       CI: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
@@ -279,7 +283,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
         if: steps.need.outputs.build == 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
@@ -310,7 +314,7 @@ jobs:
         if: steps.build.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: army-prebuilt-build
+          name: army-calc-v3-prebuilt-build
           include-hidden-files: true
           path: ${{ runner.temp }}/army-prebuilt
           if-no-files-found: error
@@ -413,7 +417,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
@@ -439,7 +443,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: army-prebuilt-build
+          name: army-calc-v3-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
       # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
       - name: Restore the Army Next build cache
@@ -487,6 +491,8 @@ jobs:
   # naming the phases without proof otherwise. It runs after a failed or
   # skipped group too, never after a cancellation.
   army-calc-v3:
+    outputs:
+      shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}
     name: army-calc-v3
     needs: [army-calc-v3-plan, army-calc-v3-group]
     if: ${{ !cancelled() }}
@@ -569,6 +575,7 @@ jobs:
       - name: Aggregate the calc-v3 groups
         id: aggregate
         env:
+          ARMY_SHARE_JOURNEYS: ${{ github.event_name == 'pull_request' }}
           PLAN_RESULT: ${{ needs.army-calc-v3-plan.result }}
           GROUPS_RESULT: ${{ needs.army-calc-v3-group.result }}
           PHASES_JSON: ${{ needs.army-calc-v3-plan.outputs.phases }}

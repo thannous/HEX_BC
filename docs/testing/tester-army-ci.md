@@ -59,20 +59,30 @@ replie sur `main`, et n'enregistre que sous son préfixe de PR (les PR issues d'
 fork n'écrivent aucun cache et aucune PR n'écrit sur le préfixe de `main`).
 
 Le contrôle requis `quality-gate` attend **Build**, **Static** (où ESLint à froid
-utilise `--concurrency 4`), **Typecheck**, le job unique **Tests jsdom**
-(consolidé de 4 à 1) et les deux partitions **Tests Node** (`shard: [1, 2]`,
-consolidées de 4 à 2, libérant cinq emplacements sous le plafond de 20 jobs). Sur
+utilise `--concurrency 4`), **Typecheck**, le job **Tests jsdom** et les partitions **Tests Node** sélectionnées avant la réservation des runners. Sur
 une `pull_request` sans label `army-full` (et sans changement de `package.json`,
 `package-lock.json`, `vitest*.config.ts`, `tsconfig.json` ni
 `src/test/vitest.setup.ts`, ni `.github/workflows/**`, `scripts/**`,
 `docs/test-fixtures/**`, `.githooks/**`, `config/**` ou `tools/**` pour **Tests Node**),
 **Tests jsdom** exécute les tests affectés (`--changed HEAD^1 --passWithNoTests`)
-plus toujours `test:critical-coverage`, et **Tests Node** (shard 1) exécute
+plus toujours `test:critical-coverage`, et **Tests Node** réserve un seul runner et exécute
 `--changed HEAD^1 --passWithNoTests` plus toujours `src/test/ci-guardrails.test.ts` ;
 `merge_group`, `push: main`, `workflow_dispatch`, le label `army-full` et les PR
 de configuration/lockfile (ainsi que `.github/workflows/**`, `scripts/**`,
 `docs/test-fixtures/**`, `.githooks/**`, `config/**` et `tools/**` pour **Tests Node**)
 exécutent toujours les suites complètes.
+
+La CI et `verify:pr` confient les quatre fichiers d’authentification et d’environnement
+à la commande de couverture critique qui vérifie leurs seuils. Une exécution Node
+autonome les conserve. Le lanceur SQL et son empreinte utilisent le même inventaire
+dans `config/database-integration-tests.json`.
+
+Pour une PR, Critical et Calc exécutent leurs jobs en parallèle dans le même run.
+Lorsque la phase Calc `journeys` est prévue, elle peut fournir à Critical les deux
+parcours d’arrondi et les trois parcours d’import DPGF. Le reçu identifie les scénarios,
+le commit d’intégration, le profil Chromium, les sources du build et les fixtures.
+Critical vérifie sa propre découverte des déclarations et le reçu du producteur.
+Une preuve absente, incompatible ou obtenue après un second essai fait échouer le contrôle.
 
 Sur une PR, **Typecheck** reprend le résultat de `main` seulement si un push
 réussi sur `main` au premier parent du commit de fusion testé a publié la même
@@ -322,6 +332,11 @@ filtre (−29 %). Les PR plus grosses (14 des 45 dernières) et celles qui touch
 l'infrastructure ne gagnent rien. Les phases calc-v3 ne sont pas filtrées.
 
 ## Check rouge sur une pull request
+
+Après un push, suivre le run automatique `pull_request` et conserver son identifiant,
+le SHA de tête et le SHA du commit de fusion testé. Un `workflow_dispatch` sert
+à un diagnostic distinct. Pour reprendre un échec au même commit, utiliser
+`gh run rerun <run-id> --failed` sur le run de PR.
 
 Les runners sont partagés par toutes les pull requests et par `main`. Un
 nouveau push relance tous les checks de la pull request ; une relance ne

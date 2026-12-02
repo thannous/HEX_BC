@@ -2,8 +2,9 @@ import { expect } from "e2e";
 
 import {
   armyTest, createEstimateViaWizard, createLineViaApi, readEstimate,
-  recordEvidence, saveLineEditsWithShortcut, setLineCoreValues, waitForAutoSave,
+  recordEvidence, saveLineEditsWithShortcut, setLineCoreValues,
 } from "./fixtures";
+import { waitForAutoSave } from "./wait-for-auto-save";
 
 // Contract and parser-only edge cases: docs/testing/tech-debt-numeric-entry.md.
 armyTest(

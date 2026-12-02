@@ -1,3 +1,4 @@
+import { armyDesktopProfile } from "./scripts/tester-army/desktop-profile.mjs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -146,7 +147,7 @@ export default {
   targets: [
     {
       name: "chromium-desktop",
-      engine: web({ browser: "chromium", webmcp: nativeWebMcp, viewport: { width: 1280, height: 800 } }),
+      engine: web(armyDesktopProfile(nativeWebMcp)),
       app,
     },
     {

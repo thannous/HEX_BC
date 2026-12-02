@@ -53,6 +53,23 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  calc-pr:
+    name: Calc phases
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/e2e-army-calc-v3.yml
+
+  # Preserve the protected check name for PRs. Other events have the standalone Calc workflow.
+  calc-pr-result:
+    name: ${{ github.event_name == 'pull_request' && 'army-calc-v3' || 'Calc PR only' }}
+    needs: calc-pr
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the Calc workflow to pass
+        env:
+          RESULT: ${{ needs.calc-pr.result }}
+        run: test "$RESULT" = success
+
   army-select:
     name: army-critical selection
     runs-on: ubuntu-24.04
@@ -71,7 +88,7 @@ jobs:
     outputs:
       mode: ${{ steps.narrow.outputs.mode || steps.select.outputs.mode }}
       full_only_mode: ${{ steps.narrow.outputs.full_only_mode || steps.select.outputs.full_only_mode }}
-      critical_shards: ${{ steps.narrow.outputs.critical_shards || steps.select.outputs.critical_shards }}
+      critical_shards: ${{ steps.share.outputs.critical_shards || steps.narrow.outputs.critical_shards || steps.select.outputs.critical_shards }}
       takeoff_shards: ${{ steps.narrow.outputs.takeoff_shards || steps.select.outputs.takeoff_shards }}
     steps:
       - name: Refuse any Supabase target other than loopback or the distinct staging host
@@ -209,6 +226,14 @@ jobs:
           done
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/select-journeys.ts "${args[@]}" --decision .e2e/army/ci/decision.json
           mv .e2e/army/ci/selection-narrowed.json .e2e/army/ci/selection.json
+      - name: Assign shared Chromium scenarios to their producer
+        id: share
+        if: github.event_name == 'pull_request'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/share-critical-journeys.ts
       # Paths, revisions, map digest and shard plan: why these journeys, or
       # none, ran, and where. The army-critical job reads its plan from here.
       - name: Retain the journey selection
@@ -337,7 +362,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
         if: steps.need.outputs.build == 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
@@ -471,7 +496,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
@@ -698,7 +723,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
@@ -766,7 +791,7 @@ jobs:
   # after a cancelled run.
   army-critical:
     name: army-critical
-    needs: [army-select, army-critical-shard, army-critical-pr-shard]
+    needs: [army-select, army-critical-shard, army-critical-pr-shard, calc-pr]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -855,6 +880,8 @@ jobs:
       - name: Aggregate the critical shards
         id: aggregate
         env:
+          ARMY_SHARE_JOURNEYS: ${{ github.event_name == 'pull_request' }}
+          ARMY_SHARED_RECEIPT: ${{ needs.calc-pr.outputs.shared_receipt }}
           SELECT_RESULT: ${{ needs.army-select.result }}
           SHARDS_RESULT: ${{ github.event_name == 'pull_request' && needs.army-critical-pr-shard.result || needs.army-critical-shard.result }}
         run: >-

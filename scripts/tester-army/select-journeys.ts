@@ -135,6 +135,8 @@ export type Selection = {
   fullOnly: FullOnlySelection;
   /** The critical journeys split into parallel jobs (empty for "none"). */
   shards: ShardPlan;
+  /** Files whose complete native declarations are verified by the Calc journeys receipt. */
+  shared?: string[];
   /** The full-only journeys split into parallel army-takeoff-shard jobs (empty for "none"). */
   takeoffShards: ShardPlan;
   changedPaths: PathDecision[];
@@ -545,12 +547,43 @@ export const RUNNER_REASON = "imported by the critical runner";
 /** Data of the selection itself: a change to it runs every journey by impact and is no reason to keep the model out. */
 export const SELECTION_DATA = ["scripts/tester-army/army-impact-map.json", "scripts/tester-army/army-shards.json"];
 
+// The preview is a leaf of the estimate editor. Re-audit the mapping when it gains a consumer.
+export const PASTE_TABLE = "src/components/estimates/PastePreviewRowsTable.tsx";
+export const PASTE_REGRESSION = "e2e/army/local/legacy-clipboard-parity.e2e.ts";
+export const PASTE_JOURNEYS = [
+  PASTE_REGRESSION, "e2e/army/critical/numeric-entry.e2e.ts", "e2e/army/critical/numeric-entry-v3.e2e.ts",
+  "e2e/army/local/engine-v3-editor-actions.e2e.ts", "e2e/army/local/engine-v3-import-optima.e2e.ts",
+  "e2e/army/local/estimate-batch-client.e2e.ts",
+];
+const previewDialog = "src/components/estimates/PastePreviewDialog.tsx";
+const editorTable = "src/components/estimates/EstimateEditorTable.tsx";
+const editorPage = "src/components/estimates/editor/EstimateEditorPage.tsx";
+const editorRoute = "src/app/dashboard/estimates/[versionId]/edit/page.tsx";
+const polishFixture = "e2e/fixtures/ui-polish.tsx";
+const previewConsumers: Record<string, string[]> = {
+  [PASTE_TABLE]: [previewDialog], [previewDialog]: [editorTable, PASTE_TABLE],
+  [editorTable]: [editorPage, polishFixture], [editorPage]: [editorRoute], [editorRoute]: [], [polishFixture]: [],
+};
+
+export function hasAuditedPasteConsumers(graph: SourceGraph, file: string): boolean {
+  if (file !== PASTE_TABLE || !PASTE_JOURNEYS.every((journey) => graph.files.has(journey))) return false;
+  return Object.entries(previewConsumers).every(([member, expected]) => {
+    const importers = graph.importers.get(member);
+    return graph.files.has(member) && !graph.apiCallers.get(member)?.size && (importers?.size ?? 0) === expected.length &&
+      expected.every((consumer) => importers?.has(consumer));
+  });
+}
+
 export function classifyPath(map: ImpactMap, graph: SourceGraph, file: string, event: string,
   cache = new Map<string, FileImpact>()): PathDecision {
   if (matchesAny(file, map.docs)) return { path: file, class: "docs", reason: "documentation" };
   if (event !== "pull_request") return { path: file, class: "full", reason: "push: only a documentation change skips the suite" };
   if (matchesAny(file, map.full)) return { path: file, class: "full", reason: SHARED_CORE_REASON };
   if (graph.runnerClosure.has(file)) return { path: file, class: "full", reason: RUNNER_REASON };
+  if (hasAuditedPasteConsumers(graph, file)) {
+    const journeys = PASTE_JOURNEYS.filter((journey) => map.suite.journeys.includes(journey) || map.fullOnly.journeys.includes(journey));
+    if (journeys.includes(PASTE_REGRESSION)) return { path: file, class: "journeys", reason: "audited paste preview consumers", journeys };
+  }
   const closure = graph.files.has(file) ? reverseClosure(graph, file) : new Set([file]);
   const journeys = new Set<string>();
   const rules = new Set<string>();
@@ -999,6 +1032,8 @@ export function narrowSelection(input: { map: ImpactMap; selection: Selection; l
   // The anchor stays with the setup: a selection without an authenticated business journey is refused by the
   // runner before any stack, and some journeys of the suite (the hub's fresh start) use no session of their own.
   const pinned = new Set([setup, map.suite.anchor]);
+  if (selection.changedPaths.some((change) => change.path === PASTE_TABLE) ||
+      selection.changedPaths.length === 0 && selection.mode === "full") pinned.add(PASTE_REGRESSION);
   const leftOut: AppliedDecision["leftOut"] = [];
   // Critical journeys. A full selection holds every journey of the suite.
   let { mode, reason, files } = selection;

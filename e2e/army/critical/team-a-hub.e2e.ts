@@ -1,7 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect } from "e2e";
 
-import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence, saveLineEditsWithShortcut, waitForAutoSave, type ArmyUi } from "./fixtures";
+import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence, saveLineEditsWithShortcut, type ArmyUi } from "./fixtures";
+import { waitForAutoSave } from "./wait-for-auto-save";
 import { waitForHydration } from "./hydration-support";
 import { nativeTest, loginWithUi, localClient } from "../takeoff/native-ui";
 
