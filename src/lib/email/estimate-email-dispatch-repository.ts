@@ -26,11 +26,6 @@ type RpcCaller = (
   args: Record<string, unknown>
 ) => PromiseLike<RpcResult>;
 
-function getRpcCaller(): RpcCaller {
-  const client = createServiceRoleClient();
-  return client.rpc.bind(client) as unknown as RpcCaller;
-}
-
 function throwDispatchRpcError(
   error: SupabaseErrorLike,
   fallbackMessage: string
@@ -117,7 +112,9 @@ async function callDispatchRpc(
   args: Record<string, unknown>,
   fallbackMessage: string
 ) {
-  const { data, error } = await getRpcCaller()(functionName, args);
+  // Parse the RPC response below without instantiating the whole generated schema.
+  const client = createServiceRoleClient() as unknown as { rpc: RpcCaller };
+  const { data, error } = await client.rpc(functionName, args);
   if (error) {
     throwDispatchRpcError(error, fallbackMessage);
   }
