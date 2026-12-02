@@ -1,3 +1,4 @@
+import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { RawSegment } from "@/lib/takeoff/vectors/measure";
@@ -67,7 +68,7 @@ function continuousStrokes(input: readonly ProjectedStroke[], direction: Point) 
  * ends (including a mitred elbow). A single pair, a parallel neighbour, and a crossing give no match.
  * The station of a centre dash is enough to identify a longer, continuous pair of tube walls. */
 export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], direction: Point, monochrome: MonochromeBand[],
-  independentlyMarked?: (strokes: readonly RawSegment[]) => boolean): () => readonly ProjectedStroke[] {
+  independentlyMarked?: (strokes: readonly RawSegment[]) => boolean, scopeReview?: Set<NetworkCode>): () => readonly ProjectedStroke[] {
   if (projected.length < 5) return () => projected;
   const { whole, originals } = continuousStrokes(projected, direction);
   const eligible = whole.filter(stroke => stroke.member.band === undefined && stroke.member.network !== null && stroke.hi - stroke.lo >= 1);
@@ -144,6 +145,8 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
     const common: Span = [Math.max(walls.from, jacket.from), Math.min(walls.to, jacket.to)];
     if (common[1] <= common[0]) continue;
     const accept = () => {
+      // One marked original stroke identifies that ink only. Its neighbours still describe one physical pipe.
+      if (scopeReview && centre.member.network && motif.some(stroke => stroke.member.retained)) scopeReview.add(centre.member.network);
       save(walls, common);
       save({ ...jacket, jacket: true }, common);
       // The two boundaries can be printed twice where two jackets touch.

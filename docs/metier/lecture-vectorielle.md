@@ -476,8 +476,9 @@ est une constante nommée et versionnée dans le code.
        même plume, un coude à onglet commun ou un piquage relié à un tel axe
        de même section justifie le regroupement. La mesure conserve chaque
        prolongement au-delà du recouvrement et détecte les changements de
-       diamètre sur les parois intérieures. Un profil
-       ambigu suit les règles ordinaires de regroupement des traits.
+       diamètre sur les parois intérieures. Si une flèche « existant conservé »
+       atteint un seul trait du profil, le lecteur présente un seul axe et signale
+       la portée à relire. Un profil ambigu suit les règles ordinaires de regroupement des traits.
        [Reconnaissance des cinq traits](../../src/lib/takeoff/vectors/pipe-insulation.ts).
      - une paire de rives en tirets qui encadre un axe du même tuyau compte une
        seule fois sur leur longueur commune. Les prolongements comptent sur leur

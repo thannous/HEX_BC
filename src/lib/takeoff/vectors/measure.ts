@@ -175,7 +175,7 @@ export type NetworkMeasure = {
 
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
   /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
-  band?: number; straight?: number };
+  band?: number; straight?: number; retained?: true };
 
 function isDark(color: string) {
   const rgb = parseHexColor(color);
@@ -320,7 +320,8 @@ function localClusters(projected: readonly Projected[]): Projected[][] {
   return clusters;
 }
 
-export function bundle(raw: readonly RawSegment[], independentlyMarked?: (strokes: readonly RawSegment[]) => boolean): Run[] {
+export function bundle(raw: readonly RawSegment[], independentlyMarked?: (strokes: readonly RawSegment[]) => boolean,
+  scopeReview?: Set<NetworkCode>): Run[] {
   const items = circularOrder(raw.map((entry) => ({ ...entry, theta: orientation(entry.segment) })));
   const runs: Run[] = [];
   const monochrome: MonochromeBand[] = [];
@@ -345,12 +346,13 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: (stroke
       const a = x0 * u.x + y0 * u.y, b = x1 * u.x + y1 * u.y;
       return { lo: Math.min(a, b), hi: Math.max(a, b), offset: ((x0 + x1) / 2) * n.x + ((y0 + y1) / 2) * n.y, member };
     });
-    directions.push({ u, n, strokes: locateInsulatedStrokes(projected, u, monochrome, independentlyMarked) });
+    directions.push({ u, n, strokes: locateInsulatedStrokes(projected, u, monochrome, independentlyMarked, scopeReview) });
     start = end;
   }
   resolveMonochromeBands(monochrome);
   for (const { u, n, strokes } of directions) {
-    for (const local of localClusters(strokes())) {
+    const located = strokes();
+    for (const local of localClusters(scopeReview ? located.filter(stroke => !stroke.member.retained) : located)) {
       const cluster = [...local].sort((left, right) => left.lo - right.lo);
       type Bundle = Omit<Run, "printed"> & { weight: number; lowOffset: number; highOffset: number; strokes: Projected[] };
       let current: Bundle | null = null;
@@ -940,7 +942,7 @@ export function measureNetworks(input: {
   const { model, classes } = input;
   const frames = findDiagramFrames(model, classes, input.viewFrame);
   const excludedBoxes = [...input.legendBoxes, ...frames];
-  let read: number[] = [];
+  const read: number[] = [];
   let excluded = 0;
   model.segments.forEach((segment, id) => {
     const entry = classes[model.segmentGroup[id]];
@@ -958,19 +960,15 @@ export function measureNetworks(input: {
   const leaders = darkLeaderIndex(model, classes, width);
   const { excluded: retained, review: scopeReview } = retainedExistingSegments(model, classes, input.labels, read,
     block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), LEADER_REACH_PT);
-  if (retained.size) {
-    const measured = read.filter(id => !retained.has(id));
-    excluded += read.length - measured.length;
-    read = measured;
-  }
+  excluded += retained.size;
   // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
-  const outlines = closedOutlineBands(model, new Set(read), { angle: ANGLE_SPAN, width: BAND_MAX_PT });
+  const outlines = closedOutlineBands(model, new Set(retained.size ? read.filter(id => !retained.has(id)) : read), { angle: ANGLE_SPAN, width: BAND_MAX_PT });
   const straight = straightPathIds(model);
   const raw = read.map((id): RawSegment => {
     const entry = classes[model.segmentGroup[id]];
     const side = outlines.get(id);
     return { segment: side?.segment ?? model.segments[id], network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
-      style: model.segmentStyle[id], band: side?.band, straight: straight[id] };
+      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(retained.has(id) && { retained: true }) };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.
   const byNetwork = new Map<string, RawSegment[]>();
@@ -985,7 +983,7 @@ export function measureNetworks(input: {
   // A parent's run on a member's axis is that member's pipe drawn again: it counts once, as the member.
   const terminals: TerminalMark[] = [];
   const independentlyMarked = railCallouts(raw, input.labels, width, block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), fitsNetwork);
-  const bundleMarked = (segments: readonly RawSegment[]) => bundle(segments, independentlyMarked);
+  const bundleMarked = (segments: readonly RawSegment[]) => bundle(segments, independentlyMarked, retained.size ? scopeReview : undefined);
   const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundleMarked(withoutTerminalSymbols(byNetwork.get(key) ?? [], model.extraction.groups, BAND_MAX_PT, terminals))));
   // Distinct specifications at the two printed leader tips identify separate pipes. A station outside the
   // other trace does not say which pipe occupies their common footprint.

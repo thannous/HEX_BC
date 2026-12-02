@@ -611,6 +611,19 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
   });
 
 
+  it.each([
+    { noteAt: "centre", bore: 9, jacket: 12, tip: 300 },
+    { noteAt: "outside jacket", bore: 2, jacket: 11.5, tip: 288.5 },
+  ])("holds one insulated axis for scope review when only its $noteAt is marked as retained", ({ bore, jacket, tip }) => {
+    const reading = read(page([...LEGEND, { strokes: [
+      ...insulatedSection(100, 300, 300, bore, jacket), line(BLUE, 100, 450, 300, 450),
+      line(BLACK, 150, 198, 150, tip),
+    ], texts: [text("EF existant conservé", 130, 201, 8), text("EF - cuivre DN 22", 140, 453.5)] }]));
+    const axes = reading.networks!.runs.filter(run => run.network === "EF").sort((a, b) => a.segment.y0 - b.segment.y0);
+    expect(axes.map(run => [run.segment.y0, run.length_pt, run.dn])).toEqual([[300, 200, null], [450, 200, 22]]);
+    expect(reading.networks!.scopeReviewNetworks).toContain("EF");
+  });
+
   function insulatedSection(from: number, to: number, y: number, boreRadius: number, jacketRadius: number) {
     return [[-jacketRadius, 0.22], [-boreRadius, 0.35], [0, 0.45], [boreRadius, 0.35], [jacketRadius, 0.22]]
       .map(([offset, width]) => line(BLUE, from, y + offset, to, y + offset, { width }));
