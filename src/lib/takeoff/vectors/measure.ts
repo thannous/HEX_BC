@@ -25,7 +25,7 @@ import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { railCallouts } from "@/lib/takeoff/vectors/pipe-callouts";
 import { locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
-import { passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
+import { connectionWidth, passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
 import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
@@ -254,6 +254,8 @@ export type Run = {
   breaks: number[];
   /** Present when paired outlines change width along this pipe; null inside the intervening fitting. */
   profileWidth?: number | null;
+  /** Bore used for network connections when the printed band includes a jacket. */
+  connectionWidth?: number;
   /** Bores met by each explicit size on this axis, shared by its split pieces. */
   labelledWidths?: BoreHints;
   /** Exact ink styles (including layer, width and dash) of the strokes forming the band. */
@@ -379,6 +381,7 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: (stroke
       for (const run of pending) {
         const bundled: Run = { a: run.a, b: run.b, offset: run.weight > 0 ? run.offset / run.weight : run.lowOffset, width: run.highOffset - run.lowOffset,
           u: run.u, n: run.n, network: run.network, candidates: run.candidates, styles: run.styles, printed: run.strokes.map(stroke => stroke.member), breaks: run.breaks.filter((value) => value > run.a && value < run.b) };
+        bundled.connectionWidth = connectionWidth(run.strokes);
         const sections = widthSections(run.strokes, bundled.offset, run.a, run.b);
         if (sections.length === 0) {
           runs.push(bundled);
@@ -982,7 +985,7 @@ export function measureNetworks(input: {
   // A cap or a fitting outline lies across a pipe of its own network: another network's short pipe is pipe.
   // A parent's run on a member's axis is that member's pipe drawn again: it counts once, as the member.
   const terminals: TerminalMark[] = [];
-  const independentlyMarked = railCallouts(raw, input.labels, width, block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), fitsNetwork);
+  const independentlyMarked = railCallouts(raw, input.labels, width, LEADER_REACH_PT, block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), fitsNetwork);
   const bundleMarked = (segments: readonly RawSegment[]) => bundle(segments, independentlyMarked, retained.size ? scopeReview : undefined);
   const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundleMarked(withoutTerminalSymbols(byNetwork.get(key) ?? [], model.extraction.groups, BAND_MAX_PT, terminals))));
   // Distinct specifications at the two printed leader tips identify separate pipes. A station outside the
@@ -1033,12 +1036,13 @@ export function measureNetworks(input: {
       if (block.label.dn !== null && block.label.network !== null) labelled.get(id)?.networks.push(block.label.network);
     }
   });
+  const widths = runs.map(run => run.profileWidth ?? run.connectionWidth ?? run.width);
   const neighbours = result.map(() => [] as number[]);
   result.forEach((run, id) => {
     for (const end of [{ x: run.segment.x0, y: run.segment.y0 }, { x: run.segment.x1, y: run.segment.y1 }]) {
-      for (const other of runIndex.near(end, JOIN_PT + Math.max(run.width_pt, 1))) {
+      for (const other of runIndex.near(end, JOIN_PT + Math.max(widths[id], 1))) {
         if (other === id || neighbours[id].includes(other)) continue;
-        if (distanceToSegment(end, segments[other]) <= JOIN_PT + Math.max(run.width_pt, result[other].width_pt) / 2) {
+        if (distanceToSegment(end, segments[other]) <= JOIN_PT + Math.max(widths[id], widths[other]) / 2) {
           neighbours[id].push(other);
           neighbours[other].push(id);
         }

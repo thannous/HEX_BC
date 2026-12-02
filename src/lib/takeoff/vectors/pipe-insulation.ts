@@ -82,7 +82,7 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
   const save = (pair: Pair, span: Span) => {
     for (const stroke of [pair.low, pair.high]) {
       const matches = aligned.get(stroke) ?? [];
-      const old = matches.find(old => old.low === pair.low && old.high === pair.high);
+      const old = matches.find(old => old.low === pair.low && old.high === pair.high && old.jacket === pair.jacket);
       if (old) old.spans.push(span);
       else matches.push({ ...pair, spans: [span] });
       aligned.set(stroke, matches);
@@ -188,11 +188,19 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
     const projected: ProjectedStroke[] = [];
     const covered: Span[] = [];
     for (const pair of axes) {
-      const spans = supported.filter(other => Math.abs(pair.axis - other.axis) <= INK_TOLERANCE).flatMap(other => other.spans);
-      for (const [lo, hi] of mergeSpans(spans)) {
-        projected.push({ ...stroke, offset: pair.axis, printedOffset: stroke.offset, jacket: pair.jacket, lo, hi });
-        // A mitred end belongs to the centreline only when its matching pair reaches that end.
-        covered.push([lo <= pair.from + INK_TOLERANCE ? stroke.lo : lo, hi >= pair.to - INK_TOLERANCE ? stroke.hi : hi]);
+      const wall: Span[] = [], jacket: Span[] = [];
+      for (const support of supported) {
+        if (Math.abs(pair.axis - support.axis) > INK_TOLERANCE) continue;
+        for (const [lo, hi] of support.spans) {
+          (support.jacket ? jacket : wall).push([lo, hi]);
+          // A mitred end reaches the centreline only inside the span supported by its matching pair.
+          covered.push([lo <= support.from + INK_TOLERANCE ? stroke.lo : lo, hi >= support.to - INK_TOLERANCE ? stroke.hi : hi]);
+        }
+      }
+      for (const [isJacket, spans] of [[undefined, wall], [true, jacket]] as const) {
+        for (const [lo, hi] of mergeSpans(spans)) {
+          projected.push({ ...stroke, offset: pair.axis, printedOffset: stroke.offset, jacket: isJacket, lo, hi });
+        }
       }
     }
     let from = stroke.lo;

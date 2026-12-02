@@ -50,6 +50,19 @@ export function recordFirstBores(entries: { hints: BoreHints; size: string; widt
   }
 }
 
+/** The insulation can touch a neighbour without connecting the two pipes. */
+export function connectionWidth(strokes: readonly Stroke[]) {
+  if (!strokes.some(stroke => stroke.jacket)) return undefined;
+  let low = Infinity, high = -Infinity;
+  for (const stroke of strokes) {
+    if (stroke.jacket) continue;
+    const offset = stroke.printedOffset ?? stroke.offset;
+    low = Math.min(low, offset);
+    high = Math.max(high, offset);
+  }
+  return high >= low ? high - low : 0;
+}
+
 export function widthSections(strokes: readonly Stroke[], axis: number, a: number, b: number): WidthSection[] {
   if (strokes.length < 4) return [];
   const events = strokes.flatMap((stroke, id) => stroke.jacket ? [] : [

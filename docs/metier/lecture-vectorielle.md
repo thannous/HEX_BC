@@ -476,7 +476,10 @@ est une constante nommée et versionnée dans le code.
        du même axe peuvent décrire ses parois et son enveloppe. Le lecteur vérifie
        les quatre rives à une même coupe, leur parallélisme, leur style et leurs
        extrémités, y compris au coude. Deux libellés qui désignent des rives
-       distinctes protègent les deux conduites. Lorsque les cinq traits ont la
+       distinctes protègent les deux conduites. La portée d’une flèche est celle
+       du lecteur (8 pt), et une cible à égale distance de deux conduites reste ambiguë.
+       La largeur du tube sert à reconnaître les raccordements. Son enveloppe
+       peut toucher une conduite voisine sans lui transmettre son diamètre. Lorsque les cinq traits ont la
        même plume, un coude à onglet commun ou un piquage relié à un tel axe
        de même section justifie le regroupement. La mesure conserve chaque
        prolongement au-delà du recouvrement et détecte les changements de

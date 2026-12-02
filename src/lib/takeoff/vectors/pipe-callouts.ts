@@ -5,7 +5,7 @@ import type { RawSegment } from "@/lib/takeoff/vectors/measure";
 type Spec = LabelBlock["label"];
 
 /** Separate callouts that actually land on parallel ink are evidence of independent specifications. */
-export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelBlock[], width: number,
+export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelBlock[], width: number, leaderReach: number,
   tips: (block: LabelBlock) => readonly Point[], accepts: (stroke: RawSegment, network: Spec["network"]) => boolean) {
   const described = labels.filter(({ label }) => label.dn !== null || label.material !== null || label.insulated);
   let marks: Map<Segment, Spec[]> | undefined;
@@ -18,11 +18,11 @@ export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelB
         let nearest = Infinity;
         const hits: { segment: Segment; distance: number }[] = [];
         for (const tip of tips(block)) {
-          for (const id of index.near(tip, 1)) {
+          for (const id of index.near(tip, leaderReach)) {
             const stroke = raw[id];
             if (!accepts(stroke, block.label.network)) continue;
             const distance = distanceToSegment(tip, stroke.segment);
-            if (distance > 1) continue;
+            if (distance > leaderReach) continue;
             hits.push({ segment: stroke.segment, distance });
             nearest = Math.min(nearest, distance);
           }
@@ -38,8 +38,15 @@ export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelB
             nearest = Math.min(nearest, distance);
           }
         }
-        for (const { segment, distance } of hits) {
-          if (distance > nearest + 0.1) continue;
+        const closest = hits.filter(hit => hit.distance <= nearest + 0.1);
+        const first = closest[0]?.segment;
+        // A tie between distinct rails does not prove which pipe the leader names.
+        if (!first || closest.some(({ segment }) => {
+          const angle = orientation(first);
+          return orientationGap(angle, orientation(segment)) > 0.002 ||
+            Math.abs((segment.x0 - first.x0) * Math.sin(angle) - (segment.y0 - first.y0) * Math.cos(angle)) > 0.1;
+        })) continue;
+        for (const { segment } of closest) {
           const own = marks.get(segment);
           if (own) own.push(block.label);
           else marks.set(segment, [block.label]);

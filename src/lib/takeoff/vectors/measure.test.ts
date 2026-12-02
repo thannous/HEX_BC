@@ -629,6 +629,34 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
       .map(([offset, width]) => line(BLUE, from, y + offset, to, y + offset, { width }));
   }
 
+  it("keeps the bore label off a disconnected pipe alongside the jacket", () => {
+    const reading = read(page([...LEGEND, { strokes: [
+      ...insulatedSection(100, 300, 300, 4, 8), line(BLUE, 100, 310, 300, 310),
+    ] }, leaderLabel("EF - cuivre DN 108", 70, 220, { x: 150, y: 300 })]));
+    expect(reading.networks!.runs.toSorted((a, b) => a.segment.y0 - b.segment.y0).map(run => [run.segment.y0, run.dn, run.length_pt]))
+      .toEqual([[300, 108, 200], [310, null, 200]]);
+  });
+
+  it("preserves two independent pipes identified by leaders stopping short of the ink", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 4, 8) },
+      leaderLabel("EF - cuivre DN 20", 85, 220, { x: 150, y: 301.5 }),
+      leaderLabel("EF - cuivre DN 32", 225, 380, { x: 250, y: 309.5 })]));
+    for (const dn of [20, 32]) {
+      expect(reading.networks!.totals.find(total => total.dn === dn)?.length_pt).toBeCloseTo(200, 2);
+    }
+  });
+
+  it("stops a bore label where a continuous rail changes from jacket to wall", () => {
+    const pair = (from: number, to: number, radius: number, width: number) =>
+      [-radius, radius].map(dy => line(BLUE, from, 300 + dy, to, 300 + dy, { width }));
+    const reading = read(page([...LEGEND, { strokes: [
+      line(BLUE, 100, 300, 300, 300, { width: 0.45 }), line(BLUE, 300, 300, 500, 300, { width: 0.45 }),
+      ...pair(100, 300, 1, 0.22), ...pair(100, 500, 2, 0.35), ...pair(300, 500, 3, 0.22),
+    ] }, leaderLabel("EF - cuivre DN 20", 70, 220, { x: 150, y: 300 })]));
+    expect(reading.networks!.totals.toSorted((a, b) => (a.dn ?? 0) - (b.dn ?? 0)).map(total => [total.dn, total.length_pt]))
+      .toEqual([[null, 200], [20, 200]]);
+  });
+
   it("recognises the five arms of a monochrome elbow across harmless extra PDF vertices", () => {
     const strokes = [-8, -4, 0, 4, 8].map(offset => {
       const x = 400 - offset, y = 300 + offset;
