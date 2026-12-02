@@ -1,5 +1,9 @@
 # MergeOne
 
+MergeOne relie le lecteur de plans, le moteur de métré, l’assistant IA via
+WebMCP et l’éditeur de devis pour que le chiffreur puisse établir rapidement
+un prix HT, retrouver la source des quantités et valider celles qu’il retient.
+
 An analysis request ends with findings. Deliver changes through a reviewed PR
 with all required checks green and confirm its merge into protected `main`.
 Repository delivery rules take precedence over a skill's defaults.
