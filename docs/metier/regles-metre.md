@@ -2309,7 +2309,9 @@ Chaque zone est liée à la ligne, à la page d’origine et à la révision att
 Le rapport des surfaces retrouve son contour sur cette page, même si la révision
 est ensuite remplacée. Seule la révision retenue permet une nouvelle correction.
 Le lecteur exige un contour exploitable. Un contour historique au plafond de
-trous peut être incomplet et reste consultable.
+trous peut être incomplet et reste consultable. Les déductions ont leur propre
+limite de taille par métré. À cette limite, on peut encore retirer une zone ou
+réduire la taille d’un contour.
 
 Le moteur conserve la surface brute mesurée, trous d’origine compris dans son
 calcul. Il intersecte chaque déduction avec la surface utile puis calcule leur

@@ -177,9 +177,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setFilters(next);
     replaceAddress((params) => writeTargetedReviewFilters(params, next));
   }, []);
-  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("line"));
+  const linkedSurface = searchParams.has("zoneDeduite") ? searchParams.get("surface") : null;
+  const addressedLine = linkedSurface ?? searchParams.get("line");
+  const [selectedId, setSelectedId] = useState<string | null>(addressedLine);
+  const [focusRevision, setFocusRevision] = useState(0);
   // A line opened on purpose (its link, a partner, a post): listed while in focus, even when the filters drop it.
-  const [pinnedId, setPinnedId] = useState<string | null>(searchParams.get("line"));
+  const [pinnedId, setPinnedId] = useState<string | null>(addressedLine);
   // Where the line in focus was last seen in the list: its index and the line that followed it (or preceded it, last).
   const [position, setPosition] = useState<{ index: number; nextId: string | null }>({ index: 0, nextId: null });
   const [exclusion, setExclusion] = useState<{ itemId: string; reason: string; key: number; expectedEvaluation?: string | null } | null>(null);
@@ -428,10 +431,31 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     void decide(current.item, { is_excluded: false, exclusion_reason: null }, "Ligne incluse");
   }, [busy, current, decide, readOnly]);
 
+  function chooseReviewLine(itemId: string) {
+    setSelectedId(itemId);
+    setFocusRevision((revision) => revision + 1);
+    replaceAddress((params) => {
+      if (params.has("zoneDeduite") && params.get("surface") !== itemId) {
+        params.delete("surface");
+        params.delete("zoneDeduite");
+        params.set("line", itemId);
+      }
+      return params;
+    });
+  }
+
+  function focusPlanItem(itemId: string, fromDeduction = false) {
+    entryFocus.current = null;
+    setDraft(null);
+    if (fromDeduction) setSelectedId(itemId);
+    else chooseReviewLine(itemId);
+    setPinnedId(itemId);
+  }
+
   const move = (delta: number) => {
     if (visible.length === 0) return;
     const index = selectedIndex < 0 ? 0 : Math.min(visible.length - 1, Math.max(0, selectedIndex + delta));
-    setSelectedId(visible[index].item.id);
+    chooseReviewLine(visible[index].item.id);
     setDraft(null);
   };
 
@@ -569,7 +593,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         {retainedLine.is_verified && returnRow?.needs_justification && !readOnly &&
           <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
             if (await decide(retainedLine, { is_verified: false }, "Ligne rouverte pour justification", retainedLine.rules_evaluated_at ?? null)) {
-              setSelectedId(retainedLine.id); setPinnedId(retainedLine.id);
+              chooseReviewLine(retainedLine.id); setPinnedId(retainedLine.id);
             }
           }}>Rouvrir la contribution pour la justifier à nouveau</Button>}
         {lineErrors[retainedLine.id] && current?.item.id !== retainedLine.id && <p role="alert">{lineErrors[retainedLine.id]}</p>}
@@ -582,7 +606,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       ) : null}
       <TakeoffSendContextNotice context={reviewContext.context?.send_context} items={items} className="mx-4 mt-2" />
       <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={reviewContext.error} hasDestination={versionId !== null}
-        onFocusItem={(itemId) => { entryFocus.current = null; setDraft(null); setSelectedId(itemId); setPinnedId(itemId); }} />
+        onFocusItem={focusPlanItem} />
       <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
       <TakeoffRulesRecovery jobId={jobId} pending={items.some((item) => item.rules_stale)} disabled={readOnly || busy}
         beginRevision={() => ++mutationRevision.current}
@@ -623,7 +647,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                 return (
                   <li key={line.item.id} id={`targeted-line-${line.item.id}`} role="option" aria-selected={selected}
                     className={cn("cursor-pointer px-3 py-2 text-xs", selected ? "bg-primary/10" : "hover:bg-surface-subtle")}
-                    onClick={() => { setSelectedId(line.item.id); setDraft(null); focusList(); }}>
+                    onClick={() => { chooseReviewLine(line.item.id); setDraft(null); focusList(); }}>
                     <span className="flex items-start gap-2">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-foreground" title={line.item.designation}>{line.item.designation}</span>
@@ -683,7 +707,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           <div className="min-h-0 flex-1">
             {level === "C" ? (
               <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId}
-                editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")} reviewQuery={searchParams.toString()} surfaceLabels={items} fill />
+                editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")} reviewQuery={searchParams.toString()}
+                surfaceLabels={items} focusRevision={focusRevision} onLocateSurface={(itemId) => focusPlanItem(itemId, true)} fill />
             ) : (
               <p className="flex h-full items-center justify-center px-8 text-center text-sm text-muted-foreground max-xl:py-6">
                 {job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null}
@@ -737,7 +762,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                     focusList();
                     void decide(current.item, { quantity: to }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
                   }}
-                  onSelectPartner={(itemId) => { entryFocus.current = null; setDraft(null); setSelectedId(itemId); setPinnedId(itemId); focusList(); }}
+                  onSelectPartner={(itemId) => { focusPlanItem(itemId); focusList(); }}
                   partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
                   partnerHref={targetedHref} />
               ) : (

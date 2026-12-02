@@ -121,17 +121,19 @@ async function readJson(url: string) {
 }
 
 /**
- * TI-664 L5c, the targeted review's use (two optional props, nothing else changes): `focusItemIds` turns to the page
+ * In the targeted review, `focusItemIds` turns to the page
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
-export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = false, attestedPlan: attestedByScreen = false,
-  editDeductions = false, initialSurfaceId = null, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS }: {
+export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, fill = false, attestedPlan: attestedByScreen = false,
+  editDeductions = false, initialSurfaceId = null, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
   editDeductions?: boolean;
   initialSurfaceId?: string | null;
   reviewQuery?: string;
   surfaceLabels?: readonly { id: string; designation: string }[];
+  onLocateSurface?: (itemId: string) => void;
+  focusRevision?: number;
 }) {
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
   const [error, setError] = useState("");
@@ -172,12 +174,14 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   const query = new URLSearchParams(reviewQuery);
   const linkedItemId = query.get("surface");
   const linkedZoneId = query.get("zoneDeduite");
-  const [turnedFor, setTurnedFor] = useState({ jobId: "", focusKey: "", linkedItemId: null as string | null, linkedZoneId: null as string | null });
+  const [turnedFor, setTurnedFor] = useState({ jobId: "", focusKey: "", focusRevision: 0, linkedItemId: null as string | null, linkedZoneId: null as string | null });
   const changedAddress = turnedFor.linkedItemId !== linkedItemId || turnedFor.linkedZoneId !== linkedZoneId;
-  if (reading && (turnedFor.jobId !== reading.job_id || turnedFor.focusKey !== focusKey || changedAddress)) {
+  const focusRequested = turnedFor.focusRevision !== focusRevision;
+  const focusChanged = turnedFor.focusKey !== focusKey;
+  if (reading && (turnedFor.jobId !== reading.job_id || focusChanged || focusRequested || changedAddress)) {
     const first = turnedFor.jobId !== reading.job_id;
-    setTurnedFor({ jobId: reading.job_id, focusKey, linkedItemId, linkedZoneId });
-    const linkedPage = linkedItemId && linkedZoneId && (first || changedAddress)
+    setTurnedFor({ jobId: reading.job_id, focusKey, focusRevision, linkedItemId, linkedZoneId });
+    const linkedPage = linkedItemId && linkedZoneId && !focusRequested && (first || changedAddress)
       ? reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === linkedItemId
         && item.surface_deductions?.zones.some((zone) => zone.id === linkedZoneId)))
       : undefined;
@@ -187,8 +191,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
       setPageId(linkedPage.id);
       setSelection({ pageId: linkedPage.id, itemId: linkedItem.takeoff_item_id, zoneId: linkedZone.id });
       setLocation({ pageId: linkedPage.id, outline: linkedZone.outline });
-    } else if (!linkedZoneId && (first || turnedFor.focusKey !== focusKey)) {
-      const fromItemDetail = first ? initialSurfaceId : null;
+    } else if ((first && !linkedZoneId) || focusChanged || focusRequested) {
+      if (focusRequested) {
+        setSelection(null);
+        setLocation(null);
+      }
+      const fromItemDetail = first && !focusRequested ? initialSurfaceId : null;
       const target = [fromItemDetail, ...focusKey.split(",")].filter(Boolean)
         .map((id) => reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === id))).find(Boolean);
       if (target && target.id !== pageId) setPageId(target.id);
@@ -341,6 +349,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
     const query = new URLSearchParams(reviewQuery);
     query.set("surface", itemId);
     query.set("zoneDeduite", zoneId);
+    if (onLocateSurface) query.set("line", itemId);
     return `?${query}`;
   }
   const colorOf = new Map(networks.map((entry) => [entry.name, entry.color]));
@@ -453,6 +462,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
           {measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} locate={(surface, zone) => {
             editor.clear();
             locateZone(surface, zone);
+            onLocateSurface?.(surface.itemId);
           }} />}
           {rendering ? <LoaderCircle aria-label="Rendu du plan" className="ml-2 size-4 animate-spin text-muted-foreground" /> : null}
         </div>

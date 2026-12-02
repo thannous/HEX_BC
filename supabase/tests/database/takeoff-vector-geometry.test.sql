@@ -120,6 +120,52 @@ select is((select array_agg(takeoff_item_id::text) from public.takeoff_item_geom
   'a foreign tenant reads only its own geometry');
 reset role;
 
+-- A growth that would exceed the deduction budget rolls back and still allows removal.
+create function pg_temp.vector_id(n integer) returns uuid language sql immutable as $$
+  select ('7e000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
+$$;
+insert into public.plan_sets(id, tenant_id, project_id, name)
+values (pg_temp.vector_id(801), pg_temp.vector_id(101), pg_temp.vector_id(201), 'Plans du métré');
+insert into public.plan_files(id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
+values (pg_temp.vector_id(802), pg_temp.vector_id(101), pg_temp.vector_id(801), 'sol.pdf',
+  concat_ws('/', pg_temp.vector_id(101), pg_temp.vector_id(801), pg_temp.vector_id(802), 'sol.pdf'), 'application/pdf', 8, 1);
+-- Seed a job that has already completed and attested its plan.
+set local session_replication_role = replica;
+insert into public.takeoff_jobs(id, tenant_id, project_id, plan_set_id, level, status, created_by, source_file_path, preparation_snapshot)
+select pg_temp.vector_id(803), tenant_id, pg_temp.vector_id(201), plan_set_id, 'C', 'completed', pg_temp.vector_id(1), file_path,
+  jsonb_build_object('preparation', jsonb_build_object('sources', jsonb_build_array(jsonb_build_object(
+    'document_id', id, 'plan_set_id', plan_set_id, 'kind', 'plan', 'active', true, 'confirmed', true, 'content_hash', 'fictional-plan'))))
+from public.plan_files where id = pg_temp.vector_id(802);
+set local session_replication_role = origin;
+insert into public.takeoff_results(id, tenant_id, job_id) values (pg_temp.vector_id(804), pg_temp.vector_id(101), pg_temp.vector_id(803));
+insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, plan_file_id, source_page, reading, schema_version)
+values (pg_temp.vector_id(805), pg_temp.vector_id(101), pg_temp.vector_id(803), pg_temp.vector_id(804), pg_temp.vector_id(802), 1, '{}', 1);
+
+with added_items as (
+  insert into public.takeoff_items(id, tenant_id, job_id, result_id, designation, quantity, unit, source_page)
+  select pg_temp.vector_id(810 + n), pg_temp.vector_id(101), pg_temp.vector_id(803), pg_temp.vector_id(804), 'Pièce ' || n, 100, 'm2', 1
+  from generate_series(0, 16) n returning id, tenant_id, job_id
+)
+insert into public.takeoff_item_geometries(takeoff_item_id, tenant_id, job_id, vector_page_id, geometry, schema_version, surface_deductions)
+select id, tenant_id, job_id, pg_temp.vector_id(805), '{"kind":"surface"}', 1,
+  case when id <> pg_temp.vector_id(810) then
+    jsonb_build_object('revision', 1, 'zones', jsonb_build_array(jsonb_build_object('reason', repeat('x', 126000))))
+  end
+from added_items;
+
+create function pg_temp.save_surface_deduction(previous integer, zones jsonb) returns boolean language sql as $$
+  select public.write_takeoff_surface_deductions(pg_temp.vector_id(101), pg_temp.vector_id(803), pg_temp.vector_id(810),
+    pg_temp.vector_id(805), pg_temp.vector_id(1),
+    public.read_takeoff_surface_dossier_stamp(pg_temp.vector_id(101), pg_temp.vector_id(201)), 'fictional-plan', previous,
+    jsonb_build_object('revision', previous + 1, 'zones', zones))
+$$;
+select ok(pg_temp.save_surface_deduction(0, '[{"reason":"Trémie"}]'), 'a deduction fits below the job budget');
+select throws_ok($$ select pg_temp.save_surface_deduction(1, jsonb_build_array(jsonb_build_object('reason', repeat('x', 100000)))) $$,
+  '22023', 'TAKEOFF_SURFACE_DEDUCTIONS_TOO_LARGE', 'the job rejects a deduction that would make its overlays too large');
+select is((select surface_deductions ->> 'revision' from public.takeoff_item_geometries where takeoff_item_id = pg_temp.vector_id(810)),
+  '1', 'the rejected save preserves the last deduction revision');
+select ok(pg_temp.save_surface_deduction(1, '[]'), 'the saved deduction can still be removed');
+
 -- Clearing the job's results (retry, cancel) deletes its vector rows.
 delete from public.takeoff_items where job_id = '7e000000-0000-4000-8000-000000000401';
 delete from public.takeoff_results where job_id = '7e000000-0000-4000-8000-000000000401';

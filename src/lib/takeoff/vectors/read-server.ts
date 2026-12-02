@@ -168,10 +168,6 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
       segments += geometryWeight({ segments_m: Array.isArray(geometry?.segments_m) ? geometry.segments_m : [], polygon_m: polygon,
         holes_m: Array.isArray(geometry?.holes_m) ? geometry.holes_m.filter(Array.isArray) : undefined });
       if (geometry?.kind === "surface" && polygon && polygon.length >= 6) surfacePages.add(row.vector_page_id);
-      if (row.surface_deductions != null) {
-        const saved = surfaceDeductionRecordSchema.parse(row.surface_deductions);
-        segments += saved.zones.reduce((total, zone) => total + zone.outline.length, 0);
-      }
     }
     if (segments > TAKEOFF_VECTOR_READ_LIMITS.segments) tooLarge(jobId);
     geometryRows.push(...batch);

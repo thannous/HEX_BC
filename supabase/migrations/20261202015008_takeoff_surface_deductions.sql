@@ -25,6 +25,7 @@ create function public.write_takeoff_surface_deductions(
 ) returns boolean language plpgsql security invoker set search_path = '' as $$
 declare
   job public.takeoff_jobs;
+  previous_bytes integer;
 begin
   -- Same ordering as application: lock the job before changing a child.
   select j.* into job
@@ -41,6 +42,10 @@ begin
     return false;
   end if;
 
+  select octet_length(g.surface_deductions::text) into previous_bytes
+    from public.takeoff_item_geometries g
+    where g.tenant_id = job.tenant_id and g.job_id = job.id and g.takeoff_item_id = p_item_id and g.vector_page_id = p_page_id;
+
   update public.takeoff_item_geometries g
     set surface_deductions = p_deductions
     from public.takeoff_vector_pages page, public.takeoff_items item
@@ -56,7 +61,18 @@ begin
           and source ->> 'kind' = 'plan' and source ->> 'active' = 'true' and source ->> 'confirmed' = 'true'
           and source ->> 'content_hash' = p_source_hash);
 
-  return found;
+  if not found then return false; end if;
+
+  -- The job lock serializes growth. A failure rolls back the update, and
+  -- reductions remain possible while the overlay is at its limit.
+  if octet_length(p_deductions::text) > coalesce(previous_bytes, 0) and (
+    select sum(octet_length(g.surface_deductions::text))
+    from public.takeoff_item_geometries g
+    where g.tenant_id = job.tenant_id and g.job_id = job.id and g.surface_deductions is not null
+  ) > 2 * 1024 * 1024 then
+    raise exception 'TAKEOFF_SURFACE_DEDUCTIONS_TOO_LARGE' using errcode = '22023';
+  end if;
+  return true;
 end;
 $$;
 revoke all on function public.write_takeoff_surface_deductions(uuid, uuid, uuid, uuid, uuid, text, text, integer, jsonb) from public, anon, authenticated;

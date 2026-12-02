@@ -138,6 +138,9 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown) 
     p_actor_id: userId, p_expected_revision: command.revision, p_dossier_stamp: stamp.data, p_source_hash: source.content_hash,
     p_deductions: { ...report, last_intent: command.intent, last_command_sha256: commandDigest } as Json,
   });
+  if (error?.message === "TAKEOFF_SURFACE_DEDUCTIONS_TOO_LARGE") {
+    throw invalid("Les déductions de ce métré ont atteint leur taille maximale. Réduisez un contour ou retirez une zone.");
+  }
   if (error) throw mapSupabaseError(error, "Impossible d’enregistrer la déduction.");
   if (!data) throw stale();
   return { action: "saved" as const, report };
