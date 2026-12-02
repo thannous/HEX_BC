@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountSymbolCandidate } from "@/components/takeoff/count-marks/CountSymbolCandidate";
@@ -12,8 +12,42 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { COUNT_MARKS_EDIT_LIMIT } from "@/lib/takeoff/count-marks-contracts";
-import { canRemoveRecordedCountMark, symbolSearchProposal, type CountMarkPoint } from "@/lib/takeoff/count-marks-view";
+import { canRemoveRecordedCountMark, countMarksListKey, symbolSearchProposal, type CountMarkPoint, type CountMarkShown } from "@/lib/takeoff/count-marks-view";
+import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
 import { boxContains } from "@/lib/takeoff/vectors/geometry";
+
+const reviewSheets = (search: NonNullable<ReturnType<typeof useCountSymbolSearch>>) =>
+  search.result?.report.plans.flatMap((plan) => plan.pages.filter(searchedSymbolPage)
+    .map(({ page }) => ({ plan, page, answerId: plan.answerId }))) ?? [];
+
+function readerKey(event: KeyboardEvent<HTMLElement>) {
+  return !event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing && event.target instanceof Node
+    && event.currentTarget.contains(event.target) && !isItemDetailFieldTarget(event.target);
+}
+
+/** Keep the shortcut inside the active review and its plan, including the final status before the review is closed. */
+export function CountSymbolReviewReader({ children, className }: { children: ReactNode; className: string }) {
+  const marks = useCountMarks();
+  const search = useCountSymbolSearch();
+  const review = useCountSymbolReviewQueue();
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!readerKey(event) || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "z") return;
+    if (!review?.queue || !event.currentTarget.querySelector("[data-count-symbol-review]") || !marks?.panelOpen || !marks.canEdit || marks.saving || marks.dialog || marks.question || marks.refusedQuestion
+      || marks.mode.kind !== "idle" || marks.pointingBlocked || !search?.current || search.previousSearch || search.checkingScope
+      || search.result?.stale !== false || search.busy || search.selecting) return;
+    const entry = marks.draft?.entries.at(-1);
+    if (!entry?.markId || !entry.symbolCandidate || (entry.from !== "proposed" && entry.from !== "to_attribute")
+      || (entry.gesture.op !== "retain" && entry.gesture.op !== "remove")) return;
+    const sheet = reviewSheets(search).find(({ answerId, page }) => answerId === search.current?.answerId && page === entry.page);
+    if (!sheet || !marks.withoutEntry(entry.id)) return;
+    event.preventDefault();
+    review.setQueue([sheet, ...review.queue.filter((remaining) => !sameSymbolPage(sheet, remaining))], entry.markId);
+    if (!sameSymbolPage(search.current, sheet)) search.openPage(sheet.plan, sheet.page);
+  }
+  return <div className={className} onKeyDown={onKeyDown}>{children}</div>;
+}
+
+const isCandidate = (mark: CountMarkShown) => (mark.state === "proposed" || mark.state === "to_attribute") && symbolSearchProposal(mark.mark);
 
 export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   const marks = useCountMarks();
@@ -21,6 +55,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   const review = useCountSymbolReviewQueue();
   const queue = review?.queue;
   const setQueue = review?.setQueue;
+  const focusedQueue = useRef<typeof queue>(null);
   const positioned = useRef<{ id: string; centre: (point: CountMarkPoint) => void } | null>(null);
   const launch = useRef<HTMLButtonElement>(null);
   const actions = useRef<HTMLDivElement>(null);
@@ -32,8 +67,10 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   const painted = marks?.planFrame?.painted && marks.planFrame.drawing?.answerId === sheet?.answerId;
   const ready = enabled && onSheet && currentSearch && !search.checkingScope && painted && marks?.canEdit
     && !marks.pointingBlocked && !marks.saving && !search.busy && !search.selecting && marks.mode.kind === "idle";
-  const candidate = ready ? marks.shown.find((mark) =>
-    (mark.state === "proposed" || mark.state === "to_attribute") && symbolSearchProposal(mark.mark)) : undefined;
+  const preferredMarkId = review?.preferredMarkId;
+  const preferred = ready && preferredMarkId ? marks.shown.find((mark) => mark.markId === preferredMarkId) : undefined;
+  const moreForPreferred = ready && preferredMarkId && !preferred && marks.loaded?.nextAfter;
+  const candidate = ready && !moreForPreferred ? (preferred && isCandidate(preferred) ? preferred : marks.shown.find(isCandidate)) : undefined;
   const proposal = symbolSearchProposal(candidate?.mark);
   const id = candidate?.markId;
   const atEditLimit = (marks?.draft?.entries.length ?? 0) >= COUNT_MARKS_EDIT_LIMIT;
@@ -42,20 +79,26 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   const saveBeforeNext = !!next && sheet?.answerId !== next.answerId && !!marks?.draft?.entries.length;
   const select = marks?.select;
   const centre = marks?.planFrame?.centre;
+  const fittedByUser = marks?.planFrame?.fittedByUser;
   const canAdvance = ready && !id && !marks.loaded?.nextAfter && !marks.question && !marks.dialog && !saveBeforeNext;
   useEffect(() => {
-    if (!id || !proposal || !centre) {
+    if (!sheet) {
       positioned.current = null;
       return;
     }
+    // The same candidate is temporarily absent while the selected zoom is rendered.
+    if (!id || !proposal || !centre) return;
+    const returning = id === preferredMarkId && focusedQueue.current !== queue;
     const prior = positioned.current;
-    if (prior?.id === id && prior.centre === centre) return;
+    if (!returning && prior?.id === id && prior.centre === centre) return;
     positioned.current = { id, centre };
-    if (prior?.id !== id) select?.(id, { centre: false, announce: false });
+    if (!returning && prior?.id === id && fittedByUser) return;
+    if (returning || prior?.id !== id) select?.(id, { centre: false, announce: false });
     // The plan frame can resize when the controls for a newly drawn sheet replace their loading state.
     centre(proposal);
-    if (document.activeElement === document.body) retain.current?.focus({ preventScroll: true });
-  }, [centre, id, proposal, select]);
+    if (returning || document.activeElement === document.body) retain.current?.focus({ preventScroll: true });
+    if (returning) focusedQueue.current = queue;
+  }, [centre, fittedByUser, id, preferredMarkId, proposal, queue, select, sheet]);
   useEffect(() => {
     if (!canAdvance || !queue) return;
     if (next) openPage?.(next.plan, next.page);
@@ -67,8 +110,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
 
   function start() {
     if (!search?.result || !marks?.canEdit || !currentSearch || search.checkingScope || search.busy) return;
-    const sheets = search.result.report.plans.flatMap((plan) => plan.pages.filter(searchedSymbolPage)
-      .map(({ page }) => ({ plan, page, answerId: plan.answerId })));
+    const sheets = reviewSheets(search);
     const index = sheets.findIndex((entry) => sameSymbolPage(search.current, entry));
     const ordered = index > 0 ? [...sheets.slice(index), ...sheets.slice(0, index)] : sheets;
     setQueue?.(ordered);
@@ -76,8 +118,17 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   }
 
   if (!enabled || !review || !search?.result || !marks || (!queue && !marks.canEdit)) return null;
+  function onCandidateKey(event: KeyboardEvent<HTMLElement>) {
+    if (!marks || cannotDecide || !readerKey(event)) return;
+    const action = countMarksListKey({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey,
+      shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing }, false);
+    if (action?.kind !== "retain" && action?.kind !== "remove") return;
+    event.preventDefault();
+    if (action.kind === "retain") marks.decide("retain", id);
+    else marks.openDialog("remove", id);
+  }
   return (
-    <section className="shrink-0 space-y-1 border-b border-border bg-surface px-3 py-1.5" aria-label="Revue guidée des symboles">
+    <section className="shrink-0 space-y-1 border-b border-border bg-surface px-3 py-1.5" aria-label="Revue guidée des symboles" data-count-symbol-review onKeyDown={onCandidateKey}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Button ref={launch} size="xs" variant="outline" disabled={!queue && (!currentSearch || search.checkingScope || search.busy)}
           onClick={queue ? () => review.setQueue(null) : start}>{queue ? "Quitter la revue guidée" : "Revoir les candidats"}</Button>

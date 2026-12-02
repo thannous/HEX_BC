@@ -557,7 +557,8 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
   const symbolReview = Boolean(useCountSymbolSearch()?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
   const [withRemoved, setWithRemoved] = useState(false);
-  const guiding = Boolean(useCountSymbolReviewQueue()?.queue?.length) && tab === "list";
+  const guideQueue = useCountSymbolReviewQueue()?.queue;
+  const guiding = Boolean(guideQueue?.length) && tab === "list";
   const refusal = useRef<HTMLParagraphElement>(null);
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -659,7 +660,9 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
           </div> : null}
           <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} />
           <p className="shrink-0 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="reperes-touches">
-            {marks.canEdit ? `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}` : "↑ ↓ repère · Début Fin"}
+            {marks.canEdit ? (guiding ? "R retenir · Suppr retirer" : `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}`)
+              : "↑ ↓ repère · Début Fin"}
+            {marks.canEdit && guideQueue && tab === "list" ? " · Ctrl+Z / ⌘Z annuler la dernière décision" : null}
           </p>
         </>
       )}
