@@ -14,6 +14,7 @@ import { RevisionPanel } from "@/components/takeoff/contribution-revision/Revisi
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
 import { useRevisionMarksReader } from "@/components/takeoff/contribution-revision/useRevisionMarksReader";
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
+import { CountSymbolReviewProvider, useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksTools } from "@/components/takeoff/count-marks/CountMarksTools";
@@ -140,7 +141,12 @@ function readerIdentity(reader: ItemDetailReader) {
 }
 
 export function TakeoffItemDetail(props: Props) {
-  return <ItemDetailView key={readerIdentity(props.reader)} {...props} />;
+  const { projectId, viewerKey, address, reader } = props;
+  return (
+    <CountSymbolReviewProvider key={JSON.stringify([projectId, viewerKey])} itemId={address.itemId}>
+      <ItemDetailView key={readerIdentity(reader)} {...props} />
+    </CountSymbolReviewProvider>
+  );
 }
 
 const choiceKey = (choice: ItemDetailPlanChoice) => (choice.kind === "reading" ? `r:${choice.jobId}:${choice.planKey}`
@@ -560,9 +566,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     evidence.current?.focus();
   }, [focusEvidence, panels.evidence]);
 
-  // Review starts above the list, at the findings and then the available postes.
+  // A guided review owns the focus when it opens another plan in the filtered reader.
+  const guidingSymbols = Boolean(useCountSymbolReviewQueue()?.queue?.length);
+  const focusPostes = useEffectEvent(() => {
+    if (!guidingSymbols) list.current?.focus({ preventScroll: true });
+  });
   useEffect(() => {
-    if (!analysis && load.state === "ready") list.current?.focus({ preventScroll: true });
+    if (!analysis && load.state === "ready") focusPostes();
   }, [analysis, load.state]);
 
   useEffect(() => {
