@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
@@ -25,6 +27,7 @@ function branches(review: PipeTraceReview) {
 export function PipeTracePanel({ review, pageNumber, startDisabled, start, validate }: {
   review: PipeTraceReview; pageNumber: number; startDisabled: boolean; start: () => void; validate: () => void;
 }) {
+  const reasonId = useId();
   const { sheet, draft, route } = review;
   if (!sheet) return null;
   const seed = route?.segments.find(segment => segment.id === draft?.seed);
@@ -34,8 +37,8 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
     {sheet.requires_reread && <p className="text-xs text-warning">Certains axes de cette ancienne lecture sont à relire. Relancez le métré pour les distinguer de l’existant.</p>}
     {!sheet.retained ? <p className="text-xs text-muted-foreground">Sélectionnez la révision retenue pour suivre une conduite.</p>
       : !sheet.scale_usable && <p className="text-xs text-muted-foreground">Vérifiez l’échelle de cette feuille pour suivre une conduite.</p>}
-    {draft && <fieldset disabled={review.pending} className="grid min-w-0 gap-2 rounded-md border border-border p-2">
-      <legend className="px-1 font-medium">Suivre cette conduite</legend>
+    {draft && <FieldSet disabled={review.pending} className="grid min-w-0 gap-2 rounded-md border border-border p-2">
+      <FieldLegend className="px-1 font-medium">Suivre cette conduite</FieldLegend>
       <p className="text-xs">{sheet.name} · Révision {sheet.index ?? "sans indice (PDF " + sheet.source_sha256.slice(0, 10) + ")"} · page {pageNumber}</p>
       {!route && <p>Cliquez sur l’axe d’un tuyau. Au clavier, utilisez les flèches sur le plan, puis Entrée.</p>}
       {draft.hint && <p role="status">{draft.hint}</p>}
@@ -48,15 +51,16 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
           : <p role="status" className="text-warning">La cote de contrôle ne couvre pas ce chemin. Choisissez une autre branche ou arrêtez le parcours avant la zone.</p>}
         {review.scopeToReview && <p role="status" className="text-warning">La mention « existant conservé » peut désigner plusieurs conduites de ce réseau. Vérifiez le chemin surligné et précisez dans le motif pourquoi il est retenu.</p>}
         {seed && <p className="text-xs">Repère de départ · {repere(seed)}</p>}
-        {branches(review).map(({ junction, options }) => <fieldset key={junction.id} className="grid gap-1">
-          <legend className="text-xs font-medium">Choisir la suite à x {metres(junction.point.x)}, y {metres(junction.point.y)}</legend>
+        {branches(review).map(({ junction, options }) => <FieldSet key={junction.id} className="grid gap-1">
+          <FieldLegend className="text-xs font-medium">Choisir la suite à x {metres(junction.point.x)}, y {metres(junction.point.y)}</FieldLegend>
           {options.map(({ segment, label }) => <Button key={segment.id} size="sm" variant="outline" aria-label={"Branche " + label}
             onClick={() => review.choose(junction.id, segment.id)}>Branche {label}{segment.dn != null ? " · DN " + segment.dn : ""}</Button>)}
           <Button size="sm" variant="ghost" onClick={() => review.choose(junction.id, PIPE_TRACE_STOP)}>Arrêter ici</Button>
-        </fieldset>)}
-        <label className="grid gap-1">Motif
-          <Input value={draft.reason} maxLength={500} onChange={(event) => review.reason(event.target.value)} />
-        </label>
+        </FieldSet>)}
+        <Field className="gap-1">
+          <FieldLabel htmlFor={reasonId}>Motif</FieldLabel>
+          <Input id={reasonId} value={draft.reason} maxLength={500} onChange={(event) => review.reason(event.target.value)} />
+        </Field>
         <Button size="sm" onClick={validate} disabled={startDisabled || !canStart || !review.scaleCoversRoute || route.junctions.length > 0 || !draft.reason.trim()}>
           {review.pending ? "Validation…" : "Valider le parcours"}
         </Button>
@@ -65,7 +69,7 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
       </>}
       <Button variant="ghost" size="sm" onClick={review.cancel}>Annuler</Button>
       {review.error && <p role="alert" className="text-xs text-danger">{review.error}</p>}
-    </fieldset>}
+    </FieldSet>}
     {review.receipts.length > 0 && <section aria-label="Parcours validés" className="grid gap-1">
       <h3 className="text-xs font-semibold">Parcours validés</h3>
       <ul className="grid gap-1">{review.receipts.map(receipt => {

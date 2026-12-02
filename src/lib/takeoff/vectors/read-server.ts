@@ -20,7 +20,7 @@ import { parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loade
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
-import { mayEditSurfaceDeductions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { getVectorReviewPermissions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
 import { surfacePolygon } from "@/lib/takeoff/vectors/surface-deductions";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
@@ -188,9 +188,9 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   const preparation = networkPages.size > 0 && surfaceSources?.size ? await readPreparationRecord(context, job.project_id) : undefined;
   const draft = takeoffPreparationSchema.safeParse(preparation?.draft);
   const currentSources = new Map(draft.success ? draft.data.sources.map(s => [s.document_id,s]) : []);
-  const [revisionSelection, canEditSurface] = surfaceSources?.size
-    ? await Promise.all([readPlanRevisionSelection(context, job.project_id, preparation), mayEditSurfaceDeductions(context, job)])
-    : [null, false];
+  const [revisionSelection, permissions] = surfaceSources?.size
+    ? await Promise.all([readPlanRevisionSelection(context, job.project_id, preparation), getVectorReviewPermissions(context, job)])
+    : [null, null];
   const parsed = takeoffVectorReadingResponseSchema.safeParse({
     job_id: jobId,
     source_download_url: await jobUploadUrl(context, job, pageRows),
@@ -212,7 +212,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
       });
       const traceSheet = networkSource?.content_hash && revisionSelection
         ? pipeTraceSheet(networkSource, currentSources.get(networkSource.document_id), page.id, page.source_page,
-          reading, revisionSelection(networkSource).length === 0, canEditSurface, rows)
+          reading, revisionSelection(networkSource).length === 0, permissions?.canValidatePipeTrace === true, rows)
         : null;
       const scale = source ? reading.scale : null;
       const scaleUsable = Boolean(scale?.denominator && scale.status !== "unverified");
@@ -221,7 +221,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
         ...(traceSheet && { pipe_trace_sheet: { ...traceSheet, requires_reread: ambiguous.size > 0 } }),
         ...(source && revisionSelection && { surface_sheet: {
           name: source.document_name, index: source.revision,
-          retained: revisionSelection(source).length === 0, can_edit: canEditSurface && scaleUsable, scale_usable: scaleUsable,
+          retained: revisionSelection(source).length === 0, can_edit: permissions?.canEditSurface === true && scaleUsable, scale_usable: scaleUsable,
         } }),
         items: rows.map((row) => {
           const saved = row.surface_deductions == null ? null : surfaceDeductionRecordSchema.parse(row.surface_deductions);

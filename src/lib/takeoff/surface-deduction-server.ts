@@ -20,7 +20,7 @@ import {
   type SurfaceZone,
 } from "@/lib/takeoff/surface-deduction-contracts";
 import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
-import { mayEditSurfaceDeductions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { getVectorReviewPermissions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
 import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { StoredVectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
@@ -50,7 +50,7 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown) 
     throw conflict("Ce métré ne permet plus de modifier des zones à déduire.");
   }
 
-  if (!await mayEditSurfaceDeductions(context, job)) {
+  if (!(await getVectorReviewPermissions(context, job)).canEditSurface) {
     throw new TakeoffError({ status: 403, code: TakeoffErrorCode.FORBIDDEN, jobId, message: "Accès refusé.", retryable: false });
   }
   const service = createServiceRoleClient();
