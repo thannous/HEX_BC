@@ -42,7 +42,20 @@ const columns = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x
 type DraftRow = MaterialLineReviewRow & { proposed: string; proposedDimension: string; dimensionToCheck: boolean };
 type Form = { technicianId: string; neededOn: string; urgent: boolean; rows: DraftRow[] };
 /** What the member did on the card, kept by the chatbox when the card is drawn in another conversation. */
-type Kept = { form: Form; current: number | null; saved: string | null; recoveryStep: "pending" | "missing" | "editing"; nextId: number };
+type Kept = {
+  form: Form; current: number | null; saved: string | null; recoveryStep: "pending" | "missing" | "editing"; nextId: number;
+  /** The confirmation under way or waiting, kept with the card: the tab's copy goes once the request is saved. */
+  attempt: MaterialAttempt | null; error?: string;
+};
+/** How a save ended: written where every drawing of the card reads it, even once the card that sent it is gone. */
+type Outcome = Partial<Pick<Kept, "saved" | "attempt" | "recoveryStep" | "error">>;
+/**
+ * What the chatbox keeps for one card across its drawings (TI-744). `settle` records how a save ended and tells the card
+ * drawn now, whichever drawing sent it.
+ */
+export type MaterialDraftMemory = {
+  read(): unknown; write(value: Kept): void; settle?(outcome: Outcome): void; subscribe?(listener: () => void): () => void;
+};
 
 function initialForm({ draft }: MaterialDraft, attempt: MaterialAttempt | undefined): Form {
   const rows = attempt ? attempt.lines.map((line) => ({ ...line, check: null })) : draft.lines;
@@ -109,13 +122,14 @@ function blockedBy(rows: DraftRow[]) {
  */
 export default function AssistantMaterialDraft({ owner, workflow, notice, onClose, onSaved, memory }: {
   owner: AssistantWorkflowOwner; workflow: MaterialDraft; notice?: string; onClose(): void; onSaved?(): void;
-  memory?: { read(): unknown; write(value: Kept): void };
+  memory?: MaterialDraftMemory;
 }) {
   const fieldId = useId();
   const { projectId, draft } = workflow;
   const receiptKey = materialReceiptKey(owner, projectId);
-  const [attempt, setAttempt] = useState(() => rememberedAttempt(receiptKey, projectId));
   const [kept] = useState(() => memory?.read() as Kept | undefined);
+  // Drawn again, the card holds the confirmation it had, even once the tab's copy went with a save that succeeded.
+  const [attempt, setAttempt] = useState(() => kept ? kept.attempt ?? undefined : rememberedAttempt(receiptKey, projectId));
   const [recoveryStep, setRecoveryStep] = useState(kept?.recoveryStep ?? "pending");
   const [form, setForm] = useState(() => kept?.form ?? initialForm(workflow, attempt));
   const [current, setCurrent] = useState(kept?.current ?? null);
@@ -126,7 +140,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [discovering, setDiscovering] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState(kept?.error);
   // Each card reads the technicians when it opens: never the list of an earlier card, which may miss the one prefilled.
   const [reading] = useState(() => crypto.randomUUID());
   const { data: options, error: optionsError, mutate } = useSWR(
@@ -141,11 +155,19 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
 
   // A gesture that removes the focused control moves the focus to the next logical one, once it is drawn.
   useEffect(() => {
-    memory?.write({ form, current, saved, recoveryStep, nextId: nextId.current });
+    memory?.write({ form, current, saved, recoveryStep, nextId: nextId.current, attempt: attempt ?? null, error });
     if (!focusAfter.current) return;
     card.current?.querySelector<HTMLElement>(focusAfter.current)?.focus();
     focusAfter.current = null;
   });
+  // How a save sent from an earlier drawing of this card ended.
+  useEffect(() => memory?.subscribe?.(() => {
+    const ended = memory.read() as Kept;
+    setSaved(ended.saved);
+    setAttempt(ended.attempt ?? undefined);
+    setRecoveryStep(ended.recoveryStep);
+    setError(ended.error);
+  }), [memory]);
   // Drawn in the conversation, the card brings its top into view there, without scrolling the page.
   useEffect(() => {
     const element = card.current;
@@ -177,9 +199,19 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
     focusAfter.current = `[data-row-fields="${id}"] input`;
   }
 
+  /** Records how a save ended, for this drawing and for any later one. */
+  function settle(outcome: Outcome) {
+    if (memory?.settle) memory.settle(outcome);
+    if ("saved" in outcome) setSaved(outcome.saved ?? null);
+    if ("attempt" in outcome) setAttempt(outcome.attempt ?? undefined);
+    if (outcome.recoveryStep) setRecoveryStep(outcome.recoveryStep);
+    if ("error" in outcome) setError(outcome.error);
+  }
+
   function showSaved(confirmed: MaterialAttempt) {
+    // Recorded with the card first: only then may the tab's copy of the confirmation go.
+    settle({ saved: confirmed.id, attempt: confirmed, error: undefined });
     forgetAttempt(receiptKey, confirmed);
-    setSaved(confirmed.id);
     onSaved?.();
     focusAfter.current = "[data-saved-link]";
   }
@@ -193,8 +225,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
     try {
       const response = await fetch(`/api/affaires/${projectId}/material-requests/${attempt.id}`, { cache: "no-store" });
       if (response.status === 404) {
-        setRecoveryStep("missing");
-        setError("Cette demande est introuvable. Vous pouvez réessayer ou corriger les informations.");
+        settle({ recoveryStep: "missing", error: "Cette demande est introuvable. Vous pouvez réessayer ou corriger les informations." });
         return;
       }
       if (!response.ok) throw new Error();
@@ -202,7 +233,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
       if (result?.data?.request?.id !== attempt.id) throw new Error();
       showSaved(attempt);
     } catch {
-      setError("La demande précédente n’a pas pu être vérifiée.");
+      settle({ error: "La demande précédente n’a pas pu être vérifiée." });
     } finally {
       inFlight.current = false;
       setDiscovering(false);
@@ -240,17 +271,15 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
     try {
       const result = await saveAssistantMaterialFromPage(owner, confirmed);
       if (!result.ok) {
-        if (!attempt && !("unconfirmed" in result)) {
-          forgetAttempt(receiptKey, confirmed);
-          setAttempt(undefined);
-        }
-        setError(result.message);
+        const refused = !attempt && !("unconfirmed" in result);
+        settle({ error: result.message, ...(refused ? { attempt: null } : {}) });
+        if (refused) forgetAttempt(receiptKey, confirmed);
         return;
       }
       if (result.data !== confirmed.id) throw new Error();
       showSaved(confirmed);
     } catch {
-      setError(SAVE_UNCONFIRMED);
+      settle({ error: SAVE_UNCONFIRMED });
     } finally {
       inFlight.current = false;
       setSaving(false);

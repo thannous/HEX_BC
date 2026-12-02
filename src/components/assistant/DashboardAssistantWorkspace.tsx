@@ -22,6 +22,7 @@ import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
 import { useAssistantWorkflowWebMcpTools } from "./assistant-workflow-webmcp";
 import { AssistantContextTabs, type AssistantContextTab } from "./AssistantContextTabs";
 import { AssistantInteractionContext } from "./interaction-context";
+import type { MaterialDraftMemory } from "./AssistantMaterialDraft";
 import { materialReceiptKey, rememberedAttempt } from "./material-draft-receipt";
 import {
   AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools, type WorkbookStatus,
@@ -153,6 +154,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     presented.current = null;
     setPresentation(null);
     materialKept.current.clear();
+    materialMemories.current.clear();
   }, [routeAffaire, userId, tenantId]);
   // An earlier save whose outcome is unknown, its card gone (a reload, a return to the affaire): its card of recovery
   // comes back on its own, built from what the tab kept, without the model. It only offers to find the request, send
@@ -184,6 +186,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     presented.current = null;
     setPresentation(null);
     materialKept.current.clear();
+    materialMemories.current.clear();
   }
   // Where each panel's conversation ends: the card is drawn in the visible one. Drawn elsewhere, it is mounted
   // again, so what the member corrected is kept here, by card, for the time of the card.
@@ -192,10 +195,27 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     setCardSlots((current) => current[panel] === (element ?? undefined) ? current : { ...current, [panel]: element ?? undefined });
   }, []);
   const materialKept = useRef(new Map<string, unknown>());
-  const materialMemory = (id: string) => ({
-    read: () => materialKept.current.get(id),
-    write: (value: unknown) => { materialKept.current.set(id, value); },
-  });
+  const materialMemories = useRef(new Map<string, MaterialDraftMemory>());
+  /** One memory per card, the same object for all its drawings: how a save ended reaches the card drawn now. */
+  const materialMemory = (id: string) => {
+    const known = materialMemories.current.get(id);
+    if (known) return known;
+    const listeners = new Set<() => void>();
+    const memory: MaterialDraftMemory = {
+      read: () => materialKept.current.get(id),
+      write: (value) => { materialKept.current.set(id, value); },
+      settle: (outcome) => {
+        materialKept.current.set(id, { ...(materialKept.current.get(id) as object), ...outcome });
+        listeners.forEach((listener) => listener());
+      },
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+      },
+    };
+    materialMemories.current.set(id, memory);
+    return memory;
+  };
   // The open estimate's CCTP requirements still to arbitrate: the review's first page, read when the chatbox opens
   // on it, again once the review closes and again on coming back to the estimate. A refused read shows no chip.
   const reviewOpen = activeWorkflow?.workflow.kind === "cctp";

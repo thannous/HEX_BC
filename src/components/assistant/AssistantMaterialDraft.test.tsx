@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -272,6 +272,74 @@ it("reads the technicians again for each card, so a technician prefilled since t
   await screen.findByRole("option", { name: "L. Martin" });
   expect(screen.getByRole("combobox", { name: "Technicien" })).toHaveValue(martin.id);
   expect(mocks.load).toHaveBeenCalledTimes(2);
+});
+
+describe("a save that ends while the chatbox draws the card in another conversation", () => {
+  /** The chatbox's memory of one card, as `DashboardAssistantWorkspace` keeps it across the card's remounts. */
+  function chatboxMemory() {
+    let kept: unknown;
+    const listeners = new Set<() => void>();
+    return {
+      read: () => kept,
+      write: (value: unknown) => { kept = value; },
+      settle: (patch: object) => { kept = { ...(kept as object), ...patch }; listeners.forEach((listener) => listener()); },
+      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    };
+  }
+  const oneLine = { ...workflow, draft: { ...workflow.draft, lines: [workflow.draft.lines[0]] } };
+
+  async function drawCard(memory: ReturnType<typeof chatboxMemory>) {
+    mocks.load.mockResolvedValue({ ok: true, data: { projectName: "Affaire fictive", technicians: [martin] } });
+    const view = render(<SWRConfig value={{ provider: () => new Map() }}>
+      <AssistantMaterialDraft owner={owner} workflow={oneLine} onClose={vi.fn()} memory={memory} />
+    </SWRConfig>);
+    await screen.findByText(/^Affaire « Affaire fictive »$/);
+    return view;
+  }
+
+  async function startSave(answer: Promise<unknown>) {
+    const user = userEvent.setup();
+    const memory = chatboxMemory();
+    mocks.save.mockReturnValueOnce(answer);
+    const first = await drawCard(memory);
+    await screen.findByRole("option", { name: "L. Martin" });
+    await user.click(saveButton());
+    const id = mocks.save.mock.calls[0][1].id as string;
+    first.unmount();
+    // Drawn in the other conversation while the save is under way: the same confirmation, the same identifier.
+    const second = await drawCard(memory);
+    expect(screen.getByRole("button", { name: "Retrouver la demande" })).toBeVisible();
+    return { user, memory, id, second };
+  }
+
+  it("shows the request saved in every conversation it is drawn in, and never sends it again", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const { user, memory, id, second } = await startSave(new Promise((resolve) => { answer = resolve; }));
+    answer({ ok: true, data: id });
+    expect(await screen.findByRole("link", { name: "Ouvrir la demande" })).toHaveAttribute("href", expect.stringMatching(new RegExp(`/${id}$`)));
+    second.unmount();
+
+    await drawCard(memory);
+    expect(screen.getByRole("link", { name: "Ouvrir la demande" })).toHaveAttribute("href", expect.stringMatching(new RegExp(`/${id}$`)));
+    expect(screen.queryByRole("button", { name: /Enregistrer le brouillon|Réessayer l’enregistrement/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(receiptKey)).toBeNull();
+  });
+
+  it("resends a save whose answer was lost under the same identifier, however many times the card is drawn again", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const { user, memory, id, second } = await startSave(new Promise((resolve) => { answer = resolve; }));
+    answer({ ok: false, unconfirmed: true, message: "Enregistrement non confirmé." });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Enregistrement non confirmé."));
+    second.unmount();
+
+    await drawCard(memory);
+    mocks.save.mockImplementationOnce(async (_owner, form: { id: string }) => ({ ok: true, data: form.id }));
+    await user.click(screen.getByRole("button", { name: "Réessayer l’enregistrement" }));
+    expect(mocks.save.mock.calls.map(([, form]) => form.id)).toEqual([id, id]);
+    expect(await screen.findByRole("link", { name: "Ouvrir la demande" })).toBeVisible();
+  });
 });
 
 it("does not submit a draft without a kept confirmation ID", async () => {

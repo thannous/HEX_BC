@@ -37,12 +37,15 @@ vi.mock("./AssistantSessionPanel", () => ({
     const slot = useCallback((element: HTMLElement | null) => register?.("page", element), [register]);
     const [opened, setOpened] = useState("");
     const [reason, setReason] = useState("");
+    // Drawing the card in another conversation: a new element where it ends, so the card is mounted again.
+    const [drawing, setDrawing] = useState(0);
     return <div hidden={!visible}>
       <div role="log" aria-label="Conversation">
         <p>Question précédente</p>
-        <div ref={slot} />
+        <div key={drawing} ref={slot} />
       </div>
       <textarea aria-label="Votre message à l’assistant" />
+      <button type="button" onClick={() => setDrawing((count) => count + 1)}>Changer de conversation</button>
       <button type="button" onClick={() => setOpened(String(interaction?.showWorkflow({
         ...dictated, projectId: window.location.pathname.split("/")[3] ?? projectId,
       })))}>Dicter la demande</button>
@@ -282,4 +285,33 @@ it("marks saved only the draft whose save ended, not the one opened since on ano
   await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
   expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("false");
   expect(within(screen.getByRole("form", DRAFT)).getByRole("button", { name: /^Ligne 2 :/ })).toHaveTextContent("69u");
+});
+
+it("sends a request once, and shows it saved, when the card is drawn in another conversation during and after its save", async () => {
+  const user = userEvent.setup();
+  let answer: (value: { ok: true; data: string }) => void = () => {};
+  vi.mocked(saveAssistantMaterialFromPage).mockImplementationOnce((_owner, form) => new Promise((resolve) => {
+    answer = () => resolve({ ok: true, data: (form as { id: string }).id });
+  }));
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Page /></DashboardAssistantWorkspace>);
+  await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+  await user.click(await screen.findByRole("button", { name: "Dicter la demande" }));
+  const draft = await screen.findByRole("form", DRAFT);
+  await within(draft).findByRole("option", { name: "L. Martin" });
+  await user.click(within(draft).getByRole("button", { name: /^Ligne 2 :/ }));
+  await user.click(within(draft).getByRole("button", { name: "Marquer la quantité vérifiée" }));
+  await user.click(within(draft).getByRole("button", { name: "Enregistrer le brouillon" }));
+  const [[, sent]] = vi.mocked(saveAssistantMaterialFromPage).mock.calls;
+  const { id } = sent as { id: string };
+
+  await user.click(screen.getByRole("button", { name: "Changer de conversation" }));
+  expect(await screen.findByRole("button", { name: "Retrouver la demande" })).toBeVisible();
+  answer({ ok: true, data: id });
+  const opened = await screen.findByRole("link", { name: "Ouvrir la demande" });
+  expect(opened).toHaveAttribute("href", expect.stringMatching(new RegExp(`/${id}$`)));
+
+  await user.click(screen.getByRole("button", { name: "Changer de conversation" }));
+  expect(await screen.findByRole("link", { name: "Ouvrir la demande" })).toHaveAttribute("href", expect.stringMatching(new RegExp(`/${id}$`)));
+  expect(screen.queryByRole("button", { name: /Enregistrer le brouillon|Réessayer l’enregistrement/ })).not.toBeInTheDocument();
+  expect(vi.mocked(saveAssistantMaterialFromPage).mock.calls.map(([, form]) => (form as { id: string }).id)).toEqual([id]);
 });
