@@ -13,6 +13,7 @@ import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
 import { BAND_GAP_PT, BAND_MAX_PT, bundle, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
+import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { classOfLayerName, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -795,6 +796,20 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     const edge = bundle(Array.from({ length: 20 }, (_, index) => stroke(100 + 13.5 * index, 601.3, 109 + 13.5 * index)));
     const runs = joinDashSeries([...band, ...edge], A3.width, { band: BAND_MAX_PT, edge: BAND_GAP_PT, gap: RUN_GAP_PT });
     expect(runs.map((run) => Math.round((run.b - run.a) * 100) / 100)).toEqual([300, ...Array.from({ length: 20 }, () => 9)]);
+  });
+
+  it("lays the run of a gentle curve of dashes on its dashes, never on a straight line drifting away from them", () => {
+    // 40 chords 9 pt long, 4.5 pt apart, on a circle of radius 1000 pt: each is aligned with the next, not with the tenth.
+    const centre = { x: 600, y: 1300 }, radius = 1000;
+    const at = (arc: number) => ({ x: centre.x + radius * Math.sin(arc / radius - 0.27), y: centre.y - radius * Math.cos(arc / radius - 0.27) });
+    const stroke = (from: number) => ({ segment: { x0: at(from).x, y0: at(from).y, x1: at(from + 9).x, y1: at(from + 9).y }, network: "EF" as const,
+      candidates: [], style: 0 });
+    const runs = joinDashSeries(bundle(Array.from({ length: 40 }, (_, index) => stroke(13.5 * index))), A3.width,
+      { band: BAND_MAX_PT, edge: BAND_GAP_PT, gap: RUN_GAP_PT });
+    const off = (x: number, y: number) => Math.abs(Math.hypot(x - centre.x, y - centre.y) - radius);
+    const worst = Math.max(...runs.map(runSegment).map(({ x0, y0, x1, y1 }) => Math.max(off(x0, y0), off(x1, y1), off((x0 + x1) / 2, (y0 + y1) / 2))));
+    expect(worst).toBeLessThan(1);
+    expect(runs.reduce((sum, run) => sum + run.b - run.a, 0)).toBeLessThanOrEqual(535.5);
   });
 
   it("measures a dashed return beside a solid supply of the same colour, each with its own label, as a pipe of its own", () => {

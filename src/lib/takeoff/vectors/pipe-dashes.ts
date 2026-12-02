@@ -53,12 +53,47 @@ const REGULAR = { share: 0.2, points: 0.5 } as const;
 const regular = (value: number, reference: number) => Math.abs(value - reference) <= Math.max(REGULAR.points, REGULAR.share * reference);
 
 type Placed = { id: number; lo: number; hi: number };
+type Axis = Pick<Run, "u" | "n" | "offset">;
 
 /** Where a segment lies along `run` (its two ends, in order), and how far across its line its farther end is. */
-function place(run: Run, segment: Segment) {
+function place(run: Axis, segment: Segment) {
   const t0 = segment.x0 * run.u.x + segment.y0 * run.u.y, t1 = segment.x1 * run.u.x + segment.y1 * run.u.y;
   const n0 = segment.x0 * run.n.x + segment.y0 * run.n.y - run.offset, n1 = segment.x1 * run.n.x + segment.y1 * run.n.y - run.offset;
   return { lo: Math.min(t0, t1), hi: Math.max(t0, t1), across: Math.max(Math.abs(n0), Math.abs(n1)) };
+}
+
+/**
+ * A chain of dashes (in order along `reference`) cut where it leaves one common line: each piece is the longest run of
+ * dashes from where the last one ends whose ends all lie within ALIGN_PT of the line from the start of its first dash
+ * to the end of its last. Each piece comes with that line, `reference`'s direction and side kept, and its dashes on it.
+ */
+function straightPieces(chain: readonly number[], segments: readonly Segment[], reference: Axis) {
+  const ends = chain.map((id) => {
+    const { x0, y0, x1, y1 } = segments[id];
+    const first = { x: x0, y: y0 }, last = { x: x1, y: y1 };
+    return x0 * reference.u.x + y0 * reference.u.y <= x1 * reference.u.x + y1 * reference.u.y ? [first, last] : [last, first];
+  });
+  const turn = reference.u.x * reference.n.y - reference.u.y * reference.n.x;
+  const axis = (start: number, end: number): Axis => {
+    const from = ends[start][0], to = ends[end][1];
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const u = length > 0 ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length } : reference.u;
+    const n = turn > 0 ? { x: -u.y, y: u.x } : { x: u.y, y: -u.x };
+    return { u, n, offset: from.x * n.x + from.y * n.y };
+  };
+  const pieces: Array<{ axis: Axis; line: Placed[] }> = [];
+  for (let start = 0; start < chain.length;) {
+    let end = start;
+    while (end + 1 < chain.length) {
+      const line = axis(start, end + 1);
+      if (chain.slice(start, end + 2).some((id) => place(line, segments[id]).across > ALIGN_PT)) break;
+      end += 1;
+    }
+    const line = axis(start, end);
+    pieces.push({ axis: line, line: chain.slice(start, end + 1).map((id) => ({ id, ...place(line, segments[id]) })) });
+    start = end + 1;
+  }
+  return pieces;
 }
 
 /** The series of a line of dashes, in order along it: MIN_DASHES dashes at least, each blank within REGULAR of the first, INK. */
@@ -193,18 +228,19 @@ export function joinDashSeries(runs: readonly Run[], width: number, { band, edge
       seen.add(next);
     }
     const reference = runs[head];
-    const line = chain.map((id) => ({ id, ...place(reference, segments[id]) })).sort((left, right) => left.lo - right.lo);
-    for (const series of regularSeries(line)) {
+    const ordered = chain.map((id) => ({ id, ...place(reference, segments[id]) })).sort((left, right) => left.lo - right.lo);
+    // A series lies on one line: where the chain leaves it (a curve), the series ends.
+    for (const { axis, line } of straightPieces(ordered.map(({ id }) => id), segments, reference)) for (const series of regularSeries(line)) {
       const members = series.map(({ id }) => runs[id]);
       let weight = 0, offset = 0;
       for (const { id, lo, hi } of series) {
         const { x0, y0, x1, y1 } = segments[id];
-        offset += (hi - lo) * (((x0 + x1) / 2) * reference.n.x + ((y0 + y1) / 2) * reference.n.y);
+        offset += (hi - lo) * (((x0 + x1) / 2) * axis.n.x + ((y0 + y1) / 2) * axis.n.y);
         weight += hi - lo;
       }
       const a = series[0].lo, b = series[series.length - 1].hi;
       const pipe: Run = {
-        a, b, offset: offset / weight, width: Math.max(...members.map((member) => member.width)), u: reference.u, n: reference.n,
+        a, b, offset: offset / weight, width: Math.max(...members.map((member) => member.width)), u: axis.u, n: axis.n,
         network: reference.network, candidates: [...new Set(members.flatMap((member) => member.candidates))],
         styles: [...new Set(members.flatMap((member) => member.styles))], printed: members.flatMap((member) => member.printed),
         // A size may change at the end of any dash, as at the end of any stroke.
