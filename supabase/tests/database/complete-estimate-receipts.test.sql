@@ -4,6 +4,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
 set local statement_timeout = '60s';
+select clock_timestamp() as receipt_started \gset
 insert into auth.users (instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,
   raw_app_meta_data,raw_user_meta_data,created_at,updated_at,confirmation_token,email_change,email_change_token_new,recovery_token)
 values ('00000000-0000-0000-0000-000000000000','10001000-0000-4000-8000-000000000001',
@@ -51,8 +52,13 @@ create temporary table pg_receipts(kind text primary key,body jsonb);
 grant all on pg_receipts to authenticated;
 select set_config('request.jwt.claims','{"sub":"10001000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 set local role authenticated;
+select round(extract(epoch from (clock_timestamp() - :'receipt_started'::timestamptz)) * 1000, 1) as receipt_ms \gset
+\warn receipt setup: :receipt_ms ms
+select clock_timestamp() as receipt_started \gset
 insert into pg_receipts values ('template',public.insert_estimate_template_with_receipt(
   '10001000-0000-4000-8000-000000000011','10001000-0000-4000-8000-000000000020',null));
+select round(extract(epoch from (clock_timestamp() - :'receipt_started'::timestamptz)) * 1000, 1) as receipt_ms \gset
+\warn receipt template: :receipt_ms ms
 select is((select (body->>'count')::integer from pg_receipts where kind='template'),1002,'receipt counts the section and all 1001 inserted lines');
 select is((select jsonb_array_length(body->'items') from pg_receipts where kind='template'),1002,'JSON contains all rows rather than a PostgREST rowset');
 select is((select count(*)::integer from public.estimate_items where version_id='10001000-0000-4000-8000-000000000011'),1002,'the insertion executes once');
@@ -60,8 +66,16 @@ select results_eq(
   $$select x->>'id' from pg_receipts r cross join lateral jsonb_array_elements(r.body->'items') x where kind='template' order by 1$$,
   $$select id::text from public.estimate_items where version_id='10001000-0000-4000-8000-000000000011' order by 1$$,
   'returned IDs exactly equal persisted IDs');
+-- The template has advanced its version once per item. Refresh version statistics
+-- after those updates, before the independent assembly writer starts.
+reset role;
+analyze public.estimate_versions;
+set local role authenticated;
+select clock_timestamp() as receipt_started \gset
 insert into pg_receipts values ('assembly',public.insert_estimate_assembly_with_receipt(
   '10001000-0000-4000-8000-000000000012','10001000-0000-4000-8000-000000000030',null));
+select round(extract(epoch from (clock_timestamp() - :'receipt_started'::timestamptz)) * 1000, 1) as receipt_ms \gset
+\warn receipt assembly: :receipt_ms ms
 select cmp_ok((select (body->>'count')::integer from pg_receipts where kind='assembly'),'>',1000,'assembly receipt exceeds the rowset cap');
 select is((select count(*)::integer from public.estimate_items where version_id='10001000-0000-4000-8000-000000000012' and item_type='line'),1050,'all 1050 components are inserted once');
 select is((select jsonb_array_length(body->'items') from pg_receipts where kind='assembly'),
