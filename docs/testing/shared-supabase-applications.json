@@ -1460,6 +1460,21 @@
         "The bodies of public.save_takeoff_calibration_check and private.takeoff_item_rule_blocked match the merged SQL. Both use SECURITY INVOKER with search_path set to pg_catalog, pg_temp. The three checked API roles grant effective EXECUTE only to service_role. PUBLIC is denied.",
         "Security advisors showed 178 findings before and after application and reported none for either checked function. The shared checks inspected catalog and history metadata. The functional calibration scenario ran on an owned stack."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Takeoff surface deductions on the retained plan revision (#882)",
+      "migrations": [
+        "20261202024257_takeoff_surface_deductions"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/882 passed all six required checks and merged as b7b7441e8f34b3d550949fd7c1e2589fb1249ea1. Its tree matches the tested head bc9a97a745e255151ea932a122f7eb721362f918.",
+        "The shared project reported ACTIVE_HEALTHY before and after application. The calibration and guided reduction migrations were already present. The surface deduction migration, its column and both RPCs were absent at preflight.",
+        "One apply_migration call used the exact 4,589-byte SQL from main. The shared database recorded 20261202033226 at 2026-12-02T03:32:26Z. Its one stored statement has the SHA-256 from the merged file and manifest, 0ed1a058e7a893879e440ed7eb6b8f2cf261bc5ffdc230c0eff14d9c0de48a06.",
+        "History grew from 502 to 503 entries. The earlier version and name pairs retained SHA-256 0e750f50790ed1449356bb5ec0097cc2904d24498ffd3ae75a1f7dc7bc8ef0bc.",
+        "The nullable jsonb column is present with its size and shape constraint. Row-level security and the existing geometry policy are unchanged. Both RPCs have the reviewed signatures and body hashes, use SECURITY INVOKER with an empty search_path, and grant EXECUTE to service_role among the API roles. PUBLIC, anon and authenticated are denied.",
+        "Security advisors returned the same 178 findings by identity and severity. None relates to the geometry table or the two new RPCs. The functional scenarios ran on an owned stack."
+      ]
     }
   ]
 }
