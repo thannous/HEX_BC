@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-import { IGNORED_OUTPUT_ENTRIES } from "./build-local.mjs";
+import { externalPackageLink, IGNORED_OUTPUT_ENTRIES } from "./build-local.mjs";
 import { CALC_V3_PHASE_DEFINITIONS, isCalcV3Phase } from "./calc-v3-phases.ts";
 import { buildCommands } from "./local-recipe-common.mjs";
 
@@ -157,17 +157,27 @@ export async function installPrebuiltOutput(candidate: Pick<PrebuiltCandidate, "
   fs.mkdirSync(dist, { recursive: true });
   const inputs = candidate.build.compiledOutput?.inputs;
   if (!Array.isArray(inputs)) throw new Error("The build manifest lists no output files.");
-  for (const input of inputs as Array<{ path?: unknown }>) {
+  const links: Array<{ target: string; link: string }> = [];
+  for (const input of inputs as Array<{ path?: unknown; link?: unknown }>) {
     const listed = typeof input?.path === "string" ? input.path : "";
     const relative = listed.startsWith(`${DIST_DIRECTORY}/`) ? listed.slice(DIST_DIRECTORY.length + 1) : "";
     const segments = relative.split("/");
-    if (!relative || segments.some((segment) => !segment || segment === "." || segment === "..")) {
+    if (!relative || IGNORED_OUTPUT_ENTRIES.includes(segments[0]) || relative.includes("\\") ||
+      segments.some((segment) => !segment || segment === "." || segment === "..")) {
       throw new Error(`The build manifest lists a file outside ${DIST_DIRECTORY}.`);
     }
     const target = path.join(dist, ...segments);
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.copyFileSync(path.join(candidate.directory, "next", ...segments), target);
+    if ("link" in input) {
+      const link = externalPackageLink(root, target);
+      if (input.link !== link) throw new Error("The recorded package alias has an unexpected target.");
+      links.push({ target, link });
+    } else {
+      fs.copyFileSync(path.join(candidate.directory, "next", ...segments), target);
+    }
   }
+  // Install links last. No file copied from the artifact can be written through one.
+  for (const { target, link } of links) fs.symlinkSync(link, target, "dir");
   const builds = path.join(root, BUILDS_DIRECTORY, candidate.buildDirectoryName);
   fs.mkdirSync(builds, { recursive: true });
   for (const name of ["manifest.json", "build.log"]) {
@@ -204,10 +214,19 @@ export function packagePrebuiltBuild(input: {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, "build"), { recursive: true });
   const ignored = new Set<string>(IGNORED_OUTPUT_ENTRIES);
+  const links = new Map((build.compiledOutput!.inputs as Array<{ path: string; link?: string }>)
+    .filter(input => input.link !== undefined).map(input => [input.path, input.link]));
   fs.cpSync(dist, path.join(out, "next"), {
     recursive: true,
     filter: (source) => {
       const relative = path.relative(dist, source).split(path.sep);
+      const listed = links.get(path.relative(root, source).split(path.sep).join("/"));
+      if (listed !== undefined) {
+        if (externalPackageLink(root, source) !== listed || fs.readlinkSync(source) !== listed) {
+          throw new Error("The build's package alias changed before packaging.");
+        }
+        return false;
+      }
       return !(relative.length >= 1 && ignored.has(relative[0])) && !(relative[0] === "server" && relative[1] === "route-cache");
     },
   });

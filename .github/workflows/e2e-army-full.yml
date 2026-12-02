@@ -250,15 +250,15 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      # Next's webpack cache of the Army build (.build/tester-army/next/cache, outside
+      # Next's Turbopack cache of the Army build (outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache
-          key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+          path: .build/tester-army/next/cache/turbopack
+          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
-            army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
+            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Build the production application once for this run
         id: build
         # Well under the job's limit: a hung build fails here and the warning below still runs.
@@ -285,8 +285,8 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache
-          key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+          path: .build/tester-army/next/cache/turbopack
+          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
       - name: Warn that the shards build the application themselves
         if: failure()
         run: echo "::warning title=Army build failed::No production build was published for this run; each shard builds its application itself (slower, not red)."
@@ -392,15 +392,15 @@ jobs:
         with:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
-      # Restore only, even beside a downloaded build (a refused one builds warm):
-      # e2e-army-critical.yml saves this cache on a push to main.
+      # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
       - name: Restore the Army Next build cache
+        if: steps.prebuilt.outcome != 'success'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache
-          key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+          path: .build/tester-army/next/cache/turbopack
+          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
-            army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
+            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Announce a filtered full run
         if: github.event_name == 'workflow_dispatch' && inputs.grep != ''
         run: echo "::notice title=TesterArmy Full::Exécution filtrée par --grep (manifeste scope filtered-full et grep) ; seuls les tests retenus de la phase full sont prouvés, la phase développement n'est pas lancée ; ce run ne qualifie pas la suite full."

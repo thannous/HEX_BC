@@ -134,7 +134,7 @@ beforeAll(async () => {
   await writeFile(store, JSON.stringify({ selectedId: profileId, profiles: [{ id: profileId, clientId: "army-fixture", issuer: "https://auth.openai.com",
     subject: "army-fixture", email: "fixture@example.test", model: "army-plan-model", reasoningEffort: null, accessToken: "army-chatgpt-fixture",
     expiresAt: Date.now() + 3_600_000, scopes: ["chatgpt.tokens.use.direct"] }] }), { mode: 0o600, flag: "wx" });
-  server = spawn(process.execPath, ["scripts/dev-chatgpt-local.mjs", "--port", String(port), "--webpack"], {
+  server = spawn(process.execPath, ["scripts/dev-chatgpt-local.mjs", "--port", String(port), "--turbopack"], {
     cwd: process.cwd(), env: { ...process.env, CI: "", VERCEL: "", NODE_ENV: "development", E2E_ARMY_SERVER_MODE: "development", ...workspace.environment,
       // The API key fixture wraps the subscription's: it answers only requests that carry a key (LAB05).
       NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} ${workspace.memoryImport} --import=${pathToFileURL(path.resolve("e2e/army/local/chatgpt-provider-fixture.mjs")).href}`

@@ -2,7 +2,8 @@
 // Outputs remain ignored; no database, server or browser is started here.
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile, copyFile, readdir, realpath } from "node:fs/promises";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readFile, writeFile, copyFile, readdir, realpath, readlink } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -12,9 +13,28 @@ import { assertRecipeHost, buildCommands, buildSourceEvidence, loopbackOrigin, n
 /** Entries of the dist directory that are not runtime inputs: the output closure and a prebuilt artifact leave them out. */
 export const IGNORED_OUTPUT_ENTRIES = Object.freeze(["cache", "dev", "diagnostics", "types", "trace", "trace-build"]);
 
+/** Turbopack gives external packages a hashed alias. Derive its only allowed target locally, from the lockfile. */
+export function externalPackageLink(project, outputFile) {
+  const modules = path.join(project, ".build/tester-army/next/node_modules");
+  const alias = path.relative(modules, outputFile).split(path.sep).join("/");
+  const name = /^((?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*)-[a-f0-9]{16}$/u.exec(alias)?.[1];
+  requireValue(name, "Unexpected symbolic link in the Army build.");
+  const location = `node_modules/${name}`;
+  const lock = JSON.parse(readFileSync(path.join(project, "package-lock.json"), "utf8"));
+  const target = path.join(realpathSync(project), location);
+  const lockedVersion = lock.packages?.[location]?.version;
+  requireValue(typeof lockedVersion === "string" && realpathSync(target) === target && statSync(target).isDirectory(),
+    "An Army build alias must resolve to its installed locked package.");
+  const manifest = path.join(target, "package.json");
+  requireValue(realpathSync(manifest) === manifest, "An Army build package manifest must not be redirected.");
+  const installed = JSON.parse(readFileSync(manifest, "utf8"));
+  requireValue(installed.version === lockedVersion, "The installed Army build package version differs from the lockfile.");
+  return path.relative(path.dirname(outputFile), path.join(project, location));
+}
+
 /** Immutable production output; dev, cache and compiler diagnostics are not runtime inputs. */
-export async function buildOutputEvidence() {
-  const directory = path.join(root, ".build/tester-army/next");
+export async function buildOutputEvidence(project = root) {
+  const directory = path.join(project, ".build/tester-army/next");
   requireValue(path.relative(directory, await realpath(directory)) === "", "Production build directory must not be redirected.");
   const ignored = new Set(IGNORED_OUTPUT_ENTRIES);
   const inputs = [];
@@ -23,12 +43,16 @@ export async function buildOutputEvidence() {
       if (folder === directory && ignored.has(entry.name)) continue;
       // Next writes response-cache HTML/RSC here after next start serves a route.
       if (folder === path.join(directory, "server") && entry.name === "route-cache") continue;
-      requireValue(!entry.isSymbolicLink(), "Production build output must not contain symlinks.");
       const file = path.join(folder, entry.name);
-      if (entry.isDirectory()) await visit(file);
+      const outputPath = path.relative(project, file).split(path.sep).join("/");
+      if (entry.isSymbolicLink()) {
+        const link = externalPackageLink(project, file);
+        requireValue(await readlink(file) === link, "Unexpected target of an Army build package alias.");
+        inputs.push({ path: outputPath, link });
+      } else if (entry.isDirectory()) await visit(file);
       else if (entry.isFile()) {
         const bytes = await readFile(file);
-        inputs.push({ path: relativePath(file), bytes: bytes.length, sha256: sha256(bytes) });
+        inputs.push({ path: outputPath, bytes: bytes.length, sha256: sha256(bytes) });
       }
     }
   }
@@ -77,7 +101,7 @@ export async function offerBuildProfileEvidence() {
 async function main() {
   const args = process.argv.slice(2);
   if (args.join() === "--help") {
-    console.log("node --env-file=<explicit-local-backend.env> scripts/tester-army/build-local.mjs --execute | --validate-only. OpenAPI, isolated Webpack build and existing performance budgets; output is ignored.");
+    console.log("node --env-file=<explicit-local-backend.env> scripts/tester-army/build-local.mjs --execute | --validate-only. OpenAPI, isolated Turbopack build and existing performance budgets; output is ignored.");
     return;
   }
   assertRecipeHost();

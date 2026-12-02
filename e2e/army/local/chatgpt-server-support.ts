@@ -192,11 +192,7 @@ export function compileRequestNeedsAuth(request: CompileRequest): boolean {
   return !request.anonymous && !(request.method === "OPTIONS" && request.path.startsWith("/api/"));
 }
 
-/**
- * Entries already compiled and verified on each ephemeral local server origin.
- * Because `E2E_ARMY_DEV_SERVER_ID` sets `onDemandEntries.maxInactiveAge` to 24 h (`next.config.ts`),
- * routes warmed by an earlier wave (e.g. `journeys`) stay compiled for subsequent waves (e.g. `takeoff-editor`).
- */
+/** Readiness requests already verified on this server. Each origin has its own compiler and fixtures. */
 const warmedCompileRoutes = new Map<string, Set<string>>();
 
 /** Clears tracked warmed routes (all origins, or a specific origin). */

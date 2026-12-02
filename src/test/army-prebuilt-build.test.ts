@@ -8,10 +8,10 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { armyBuildEnvironment } from "../../scripts/tester-army/build-local.mjs";
+import { armyBuildEnvironment, buildOutputEvidence } from "../../scripts/tester-army/build-local.mjs";
 import {
   calcV3NeedsProductionBuild, decidePrebuiltReuse, installPrebuiltOutput, PREBUILT_SCHEMA, prebuiltRefusalWarning,
-  readPrebuiltCandidate, removeInstalledOutput, verifyInstalledOutput, type PrebuiltCandidate,
+  packagePrebuiltBuild, readPrebuiltCandidate, removeInstalledOutput, verifyInstalledOutput, type PrebuiltCandidate,
 } from "../../scripts/tester-army/prebuilt-build";
 import { buildCommands } from "../../scripts/tester-army/local-recipe-common.mjs";
 
@@ -141,6 +141,50 @@ describe("prebuilt build download", () => {
     const read = readPrebuiltCandidate(directory);
     expect("candidate" in read && read.candidate.buildManifestSha256).toBe(sha256(bytes));
     expect("candidate" in read && read.candidate.buildDirectoryName).toBe("2026-11-24-build");
+  });
+
+  it("transfers a Turbopack build between checkouts and resolves external packages from the receiving shard", async () => {
+    const producer = fs.realpathSync(temporary());
+    const receiver = fs.realpathSync(temporary());
+    const download = temporary();
+    const dist = ".build/tester-army/next";
+    const location = "node_modules/@army/reader";
+    const alias = `${dist}/${location}-0123456789abcdef`;
+    for (const root of [producer, receiver]) {
+      fs.mkdirSync(path.join(root, location), { recursive: true });
+      fs.writeFileSync(path.join(root, "package-lock.json"), JSON.stringify({ packages: { [location]: { version: "1.0.0" } } }));
+      fs.writeFileSync(path.join(root, location, "package.json"), JSON.stringify({ name: "@army/reader", version: "1.0.0" }));
+    }
+    for (const file of ["BUILD_ID", "required-server-files.json", "build-manifest.json", "static/style.css", "server/app.js"]) {
+      const output = path.join(producer, dist, file);
+      fs.mkdirSync(path.dirname(output), { recursive: true });
+      fs.writeFileSync(output, file);
+    }
+    const sourceAlias = path.join(producer, alias);
+    fs.mkdirSync(path.dirname(sourceAlias), { recursive: true });
+    const link = path.relative(path.dirname(sourceAlias), path.join(producer, location));
+    fs.symlinkSync(link, sourceAlias, "dir");
+    const compiledOutput = await buildOutputEvidence(producer);
+    const value = candidate({ build: { compiledOutput } });
+    const manifest = path.join(producer, "build", "manifest.json");
+    fs.mkdirSync(path.dirname(manifest));
+    fs.writeFileSync(manifest, JSON.stringify(value.build));
+    packagePrebuiltBuild({ root: producer, out: download, buildManifestPath: manifest, anonKey: ANON_KEY,
+      artifact: value.prebuilt.artifact, forbidden: [] });
+    expect(fs.readdirSync(path.join(download, "next/node_modules/@army"))).toEqual([]);
+    const read = readPrebuiltCandidate(download);
+    if (!("candidate" in read)) throw new Error(read.reason);
+    await installPrebuiltOutput(read.candidate, receiver);
+    expect(fs.realpathSync(path.join(receiver, alias))).toBe(path.join(receiver, location));
+    expect(verifyInstalledOutput(read.candidate, await buildOutputEvidence(receiver))).toEqual({ reuse: true });
+
+    fs.writeFileSync(path.join(receiver, location, "package.json"), JSON.stringify({ name: "@army/reader", version: "2.0.0" }));
+    await expect(buildOutputEvidence(receiver)).rejects.toThrow("version differs");
+    await expect(installPrebuiltOutput(read.candidate, receiver)).rejects.toThrow("version differs");
+
+    fs.unlinkSync(sourceAlias);
+    fs.symlinkSync(path.join(producer, "build"), sourceAlias, "dir");
+    await expect(buildOutputEvidence(producer)).rejects.toThrow("Unexpected target");
   });
 
   it("installs the downloaded output beside the build cache and removes it again on refusal", async () => {
@@ -367,8 +411,7 @@ describe("prebuilt build workflow wiring", () => {
       expect(download).toMatch(/^\s+continue-on-error: true$/mu);
       expect(download).toContain("uses: actions/download-artifact@");
       expect(download).toContain("\n          name: army-prebuilt-build\n          path: ${{ runner.temp }}/army-prebuilt\n");
-      // A job that builds after all, the download refused or missing, builds warm: the cache is always restored.
-      expect(step(unit, "Restore the Army Next build cache")).not.toMatch(/^\s+if:/mu);
+      expect(step(unit, "Restore the Army Next build cache")).toContain("if: steps.prebuilt.outcome != 'success'");
       const order = steps(unit).map((value) => value.trimStart().split("\n")[0]);
       expect(order.indexOf("Download the production build of this run")).toBeLessThan(order.indexOf("Restore the Army Next build cache"));
       const journeys = step(unit, "Run native database and TesterArmy");
