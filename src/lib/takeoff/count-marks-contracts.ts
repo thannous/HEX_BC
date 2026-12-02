@@ -136,13 +136,15 @@ export const countMarkGestureSchema = z.union([
   z.object({ op: z.literal("verify"), answer_id: uuid, pages: z.array(page).min(1).max(1000).readonly() }).strict(),
 ]);
 
+export const COUNT_MARKS_EDIT_LIMIT = 500;
+
 export const countMarksEditRequestSchema = z.object({
   intentKey: uuid,
   revisions: z.record(uuid, z.number().int().min(0).max(1_000_000))
     .refine((value) => Object.keys(value).length >= 1 && Object.keys(value).length <= 50, "Entre 1 et 50 réponses.")
     .refine((value) => new Set(Object.keys(value).map((key) => key.toLowerCase())).size === Object.keys(value).length,
       "Une réponse nommée deux fois."),
-  gestures: z.array(countMarkGestureSchema).min(1).max(500),
+  gestures: z.array(countMarkGestureSchema).min(1).max(COUNT_MARKS_EDIT_LIMIT),
 }).strict();
 export type CountMarksEditRequest = z.infer<typeof countMarksEditRequestSchema>;
 
