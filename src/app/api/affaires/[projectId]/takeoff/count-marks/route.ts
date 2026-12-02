@@ -1,6 +1,7 @@
 import { badRequest, ok, toErrorResponse, unprocessableEntity } from "@/lib/http/api-response";
 import { parseJsonBody, searchParamsObject, uuidRouteParamsOr404 } from "@/lib/http/request";
 import { countMarksEditRequestSchema, countMarksQuerySchema } from "@/lib/takeoff/count-marks-contracts";
+import { readSymbolSearch } from "@/lib/takeoff/count-marks-symbol-server";
 import { editCountMarksAsMember, readCountMarksView } from "@/lib/takeoff/count-marks-server";
 
 /**
@@ -12,8 +13,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
     const { projectId } = await uuidRouteParamsOr404(params, "Affaire introuvable.", "projectId");
     const query = countMarksQuerySchema.safeParse(searchParamsObject(request));
     if (!query.success) throw unprocessableEntity("Page de repères invalide.", undefined, "VALIDATION_ERROR");
-    return ok(await readCountMarksView(projectId, { answerId: query.data.reponse, page: query.data.page,
-      states: query.data.etats, afterMarkId: query.data.apres ?? null, limit: query.data.limite }));
+    const view = await readCountMarksView(projectId, { answerId: query.data.reponse, page: query.data.page,
+      states: query.data.etats, afterMarkId: query.data.apres ?? null, limit: query.data.limite });
+    if (query.data.recherchePoste && !query.data.apres && view.summary.counted && view.edit.reason !== "replaced" && view.edit.reason !== "comparison") {
+      try {
+        const symbolSearch = await readSymbolSearch(projectId, query.data.recherchePoste);
+        return ok({ ...view, symbolSearch });
+      } catch (error) {
+        const response = toErrorResponse(error);
+        if (response.status === 401 || response.status === 403) return response;
+      }
+    }
+    return ok(view);
   } catch (error) {
     return toErrorResponse(error);
   }

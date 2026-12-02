@@ -1,13 +1,14 @@
 import "server-only";
 
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
-import { readPreparationPlanFiles, readPreparationRecord } from "@/lib/takeoff/preparation-repository";
+import { readPreparationPlanFiles, readPreparationRecord, type PreparationRecordRow } from "@/lib/takeoff/preparation-repository";
 import { toPreparationPlanSource } from "@/lib/takeoff/preparation-sources";
 import { planRevisionSelection } from "@/lib/takeoff/rules/plan-revisions";
 
-export async function readPlanRevisionSelection(context: Parameters<typeof readPreparationRecord>[0], projectId: string) {
+export async function readPlanRevisionSelection(context: Parameters<typeof readPreparationRecord>[0], projectId: string,
+  preparation?: PreparationRecordRow | null) {
   const [record, files] = await Promise.all([
-    readPreparationRecord(context, projectId), readPreparationPlanFiles(context, projectId),
+    preparation === undefined ? readPreparationRecord(context, projectId) : preparation, readPreparationPlanFiles(context, projectId),
   ]);
   const parsed = takeoffPreparationSchema.safeParse(record?.draft);
   const draft = parsed.success ? parsed.data : null;

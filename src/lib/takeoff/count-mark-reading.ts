@@ -115,3 +115,28 @@ export function pageProposals(
   });
   return { marks, limited: fused.length > marks.length };
 }
+
+/** The symbol reader uses the same visible-page evidence as the regular mark reader. */
+export function symbolPageProposals(page: PageFrame, itemId: string, hits: readonly {
+  x: number; y: number; box: { x0: number; y0: number; x1: number; y1: number };
+  method: "symbol_vector" | "symbol_raster" | "symbol_keypoints"; confidence: number;
+}[]) {
+  return hits.map((hit) => {
+    const x = hit.x / page.width, y = hit.y / page.height;
+    const { x0, y0, x1, y1 } = hit.box;
+    const box = [Math.max(0, x0) / page.width, Math.max(0, y0) / page.height,
+      Math.min(page.width, x1) / page.width, Math.min(page.height, y1) / page.height];
+    const validBox = box[0] < box[2] && box[1] < box[3];
+    return { page: page.page, x, y, ...(validBox && { box }), proposals: [{
+      item_id: itemId,
+      state: "proposed",
+      method: hit.method,
+      method_version: "symbol-v1",
+      source_key: ["symbol", page.page, hit.x.toFixed(5), hit.y.toFixed(5)].join(":"),
+      raw_frame: "visible_page_points",
+      raw_centre: [hit.x, hit.y],
+      ...(validBox && { raw_box: [x0, y0, x1, y1] }),
+      confidence: hit.confidence,
+    }] };
+  });
+}

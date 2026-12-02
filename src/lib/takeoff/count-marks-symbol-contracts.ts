@@ -1,0 +1,73 @@
+import { z } from "zod";
+
+export const SYMBOL_SEARCH_LIMITS = { pages: 12, plans: 12, pageHits: 200, elapsedMs: 35_000 } as const;
+
+const unit = z.number().finite().min(0).max(1);
+const page = z.number().int().min(1).max(100_000);
+const uuid = z.uuid();
+export const symbolAreaSchema = z.strictObject({
+  answerId: uuid,
+  page,
+  box: z.strictObject({ x0: unit, y0: unit, x1: unit, y1: unit })
+    .refine(({ x0, y0, x1, y1 }) => x1 - x0 >= 0.0005 && y1 - y0 >= 0.0005),
+});
+export type SymbolArea = z.infer<typeof symbolAreaSchema>;
+
+export const symbolSearchQuerySchema = z.strictObject({ poste: uuid });
+export const symbolSearchRequestSchema = z.strictObject({
+  itemId: uuid,
+  intentKey: uuid,
+  example: symbolAreaSchema.refine(({ box }) => box.x1 - box.x0 <= 0.35 && box.y1 - box.y0 <= 0.35),
+  exclusions: z.array(symbolAreaSchema).max(24),
+});
+export type SymbolSearchRequest = z.infer<typeof symbolSearchRequestSchema>;
+
+export const symbolSearchPageStatusSchema = z.enum([
+  "vector", "raster", "limited", "unreadable", "not_read", "limit", "revision", "revision_unresolved", "sent", "duplicate", "outside",
+]);
+export type SymbolSearchPageStatus = z.infer<typeof symbolSearchPageStatusSchema>;
+
+export const symbolSearchReportSchema = z.strictObject({
+  scopeKey: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  example: symbolAreaSchema,
+  exclusions: z.array(symbolAreaSchema),
+  elapsedMs: z.number().int().nonnegative(),
+  plans: z.array(z.strictObject({
+    answerId: uuid,
+    planKey: uuid,
+    fileId: uuid,
+    jobId: uuid,
+    generation: z.string().nullable(),
+    planName: z.string(),
+    revision: z.string().nullable(),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    pages: z.array(z.strictObject({
+      page,
+      status: symbolSearchPageStatusSchema,
+      matches: z.number().int().nonnegative(),
+    })),
+    omitted: z.number().int().nonnegative().optional(),
+  })),
+  unreadPlans: z.array(z.strictObject({
+    fileId: z.string(),
+    planName: z.string(),
+    revision: z.string().nullable(),
+    pages: z.array(page).nullable(),
+    omitted: z.number().int().nonnegative().optional(),
+  })).optional(),
+  omittedPlans: z.number().int().nonnegative(),
+});
+export type SymbolSearchReport = z.infer<typeof symbolSearchReportSchema>;
+
+export const symbolSearchResultSchema = z.strictObject({
+  report: symbolSearchReportSchema,
+  added: z.number().int().nonnegative(),
+  answerIds: z.array(uuid),
+});
+export type SymbolSearchResult = z.infer<typeof symbolSearchResultSchema>;
+
+export const symbolSearchResponseSchema = symbolSearchResultSchema.extend({
+  stale: z.boolean().nullable().describe("La recherche porte sur une ancienne sélection. Null si le membre ne peut pas confirmer le périmètre."),
+  verifiedTotal: z.number().int().nonnegative().nullable(),
+});
+export type SymbolSearchResponse = z.infer<typeof symbolSearchResponseSchema>;
