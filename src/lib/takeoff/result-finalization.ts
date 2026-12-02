@@ -1,4 +1,5 @@
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { applyTakeoffArrivalSelection } from "@/lib/takeoff/arrival-selection-server";
 import {
   TakeoffErrorCode,
   toTakeoffError,
@@ -44,7 +45,10 @@ export async function finalizeTakeoffResult(input: {
       designation: item.designation, unit: item.unit, quantity: item.quantity, evidence: item.evidence,
       category: typeof item.metadata.category === "string" ? item.metadata.category : null,
     })) : null;
-    const metadata = ruleInputs ? { ...item.metadata, rule_inputs: ruleInputs } : item.metadata;
+    const metadata = { ...item.metadata,
+      ...(ruleInputs ? { rule_inputs: ruleInputs } : {}),
+      ...(input.level === TAKEOFF_LEVEL_A ? {} : { arrival_policy_version: 1 }),
+    };
     const preselection = hypothesisPreselection({ metadata });
     return {
       ...item,
@@ -55,6 +59,7 @@ export async function finalizeTakeoffResult(input: {
       rules_stale: ruleInputs !== null,
     };
   });
+  const vector = input.vector?.length ? buildTakeoffVectorPersistence(input.vector, items, { arrivalPolicy: true }) : null;
   const { data, error } = await input.supabase.rpc("finalize_local_takeoff_result" as never, {
     p_job_id: input.job.id,
     p_tenant_id: input.job.tenant_id,
@@ -78,7 +83,7 @@ export async function finalizeTakeoffResult(input: {
       run_metrics: input.runMetrics,
     },
     p_items: items,
-    ...(input.vector?.length ? { p_vector: buildTakeoffVectorPersistence(input.vector, items) } : {}),
+    ...(vector ? { p_vector: vector } : {}),
   } as never);
   if (error) {
     const failure = toTakeoffError(mapSupabaseError(error, "Impossible de finaliser le résultat takeoff."), {
@@ -93,7 +98,13 @@ export async function finalizeTakeoffResult(input: {
     });
   }
 
-  if (input.level !== TAKEOFF_LEVEL_A) await refreshTakeoffRulesAfterResult(input);
+  if (input.level !== TAKEOFF_LEVEL_A) {
+    const selected = new Set(vector?.choices.filter(choice => choice.origin === "vector" && !choice.excluded).map(choice => choice.id));
+    if (withRules && vector?.items.some(item => selected.has(item.id) && "arrival_evidence" in item.metadata && item.metadata.arrival_evidence === true)) {
+      await applyTakeoffArrivalSelection({ supabase: input.supabase, job: input.job });
+    }
+    await refreshTakeoffRulesAfterResult(input);
+  }
   return { resultId: data, itemsCount: input.itemsForInsert.length, warningsCount: input.exchange.warnings.length };
 }
 

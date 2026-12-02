@@ -989,7 +989,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     success: [{ status: "200", description: "Résultats ordonnés des modifications, succès partiels inclus.", schema: {
       schemaName: "ApiTakeoffItemsPatchResponse", schema: z.object({ ok: z.literal(true), data: takeoffItemBatchPatchResponseSchema }), io: "output",
     } }],
-    body: { schema: takeoffItemsPatchSchema, description: "Items, jetons updated_at et champs a modifier." },
+    body: { schema: takeoffItemsPatchSchema, description: "Items, jetons updated_at et champs à modifier. Le mode groupé sélectionne uniquement l’inclusion de lignes distinctes encore à inclure dans la revue ou dans le métré d’estimation." },
   },
   {
     id: "recompute-takeoff-rules",

@@ -162,9 +162,20 @@ armyTest("TKAW03 plan A then plan B feed one priced line of engine 3, and a re-r
     const planB = await plan(ui, seed, "Plans B", "plan-fictif-B.pdf", Buffer.from(await buildZonePlanPdf("Z2")));
     const washbasins = (quantity: number) => [{ designation: "Lavabo", quantity, unit: "u", source_page: 1, confidence: 0.99,
       evidence: `${quantity} lavabos, page 1` }];
+    // This journey exercises the send after the estimator has included the count.
+    async function readAndIncludeWashbasins(source: Plan, revision: number, quantity: number) {
+      const reading = await launch(ui, seed, source, revision, { vectors: false, rules: false, providerItems: washbasins(quantity) });
+      expect(reading.items).toHaveLength(1);
+      const item = await itemOf(ui, reading.jobId, reading.items[0].id);
+      const included = await apiRequest<{ data: { succeeded: number } }>(ui.browser, "PATCH", `/api/takeoff/jobs/${reading.jobId}/items`, {
+        items: [{ item_id: item.id, updated_at: item.updated_at, fields: { is_excluded: false } }],
+      });
+      expect([included.status, included.body.data.succeeded]).toEqual([200, 1]);
+      return reading;
+    }
 
     // A: three washbasins, to the first draft of engine 3. Its lines carry no rule input: the controls say so.
-    const a = await launch(ui, seed, planA, 1, { vectors: false, rules: false, providerItems: washbasins(3) });
+    const a = await readAndIncludeWashbasins(planA, 1, 3);
     let dialog = await openSend(ui, seed.projectId, a.jobId);
     await expect(dialog.getByText("Créer un brouillon et y envoyer 1 ligne", { exact: true })).toBeVisible();
     await expect(dialog.getByText(/non évalués : aucune ligne de ce métré ne porte les repères qu’ils comparent/)).toBeVisible();
@@ -178,7 +189,7 @@ armyTest("TKAW03 plan A then plan B feed one priced line of engine 3, and a re-r
       ui.army);
 
     // B: two more washbasins, to the same draft: the preview shows the line going from 3 to 5, its price unchanged.
-    const b = await launch(ui, seed, planB, 2, { vectors: false, rules: false, providerItems: washbasins(2) });
+    const b = await readAndIncludeWashbasins(planB, 2, 2);
     dialog = await openSend(ui, seed.projectId, b.jobId);
     const fed = dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", "Lavabo", { exact: true });
     await expect(fed).toContainText("ligne modifiée");
@@ -194,7 +205,7 @@ armyTest("TKAW03 plan A then plan B feed one priced line of engine 3, and a re-r
 
     // C reads plan B's page again (4 washbasins): the page is in the estimate through the line A and B feed. The estimator
     // first keeps both measures, with its reason: a new line of 4 beside the 5.
-    const c = await launch(ui, seed, planB, 3, { vectors: false, rules: false, providerItems: washbasins(4) });
+    const c = await readAndIncludeWashbasins(planB, 3, 4);
     dialog = await openSend(ui, seed.projectId, c.jobId);
     const decision = dialog.getByRole("region", PAGES, { exact: true }).getByRole("group", `Page ${planB.fileName}, page 1`, { exact: true });
     await expect(decision.getByRole("radio", "Remplacer la mesure précédente (recommandé)", { exact: true })).toBeChecked();

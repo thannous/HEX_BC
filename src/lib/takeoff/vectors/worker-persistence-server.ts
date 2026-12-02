@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { confidenceMetadata } from "@/lib/takeoff/confidence-doubts";
+import { confidenceMetadata, hasRetainedDoubt } from "@/lib/takeoff/confidence-doubts";
 import { withUndecidedHypothesesAsAlternatives } from "@/lib/takeoff/hypothesis";
 import { selectQuantitySources, type QuantitySourceItem } from "@/lib/takeoff/quantity-source-selection";
 import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
@@ -14,6 +14,7 @@ import { VECTOR_ITEM_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives
 import { VECTOR_PERSISTENCE_SCHEMA_VERSION } from "@/lib/takeoff/vectors/persistence";
 import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 import { cutToCodeUnits } from "@/lib/text-cut";
+import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 export { VECTOR_ITEM_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
 
@@ -24,9 +25,21 @@ type VectorItem = QuantitySourceItem & {
   rules_stale: boolean;
 };
 
+function hasArrivalEvidence(record: VectorPageOutcome["items"][number]) {
+  const { geometry, doubts } = record;
+  const unit = normalizeMeasurementUnit(record.item.unit).unitCode;
+  const localizable = geometry.kind === "surface"
+    ? unit === "m2" && (geometry.polygon_m?.length ?? 0) >= 6
+    : unit === "ml" && geometry.segments_m.length > 0
+      && geometry.network !== null && geometry.material !== null && geometry.dn !== null;
+  return Boolean(record.item.evidence?.trim()) && localizable && !hasRetainedDoubt(doubts)
+    && !doubts.some(doubt => doubt === "DN_FROM_NEIGHBOUR_ONLY" || doubt === "LABEL_CONFLICT" || doubt === "CLASS_FROM_MODEL");
+}
+
 export function buildTakeoffVectorPersistence(
   outcomes: readonly VectorPageOutcome[],
   modelItems: readonly (QuantitySourceItem & { exclusion_reason: string | null })[],
+  options?: { arrivalPolicy: true },
 ) {
   const withRules = isTakeoffRulesEnabled();
   const items: VectorItem[] = [];
@@ -53,6 +66,9 @@ export function buildTakeoffVectorPersistence(
       // The transaction inserts the measurements and their geometry under the same IDs.
       const id = randomUUID();
       const ruleInputs = withRules ? writableRuleInputs(ruleInputsFromVectorRecord(record)) : null;
+      const exploitable = (reading.scale.status === "verified" || reading.scale.status === "calibrated")
+        && reading.mode !== "raster" && reading.to_review === 0
+        && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0);
       items.push({
         id,
         designation: record.item.designation,
@@ -70,11 +86,10 @@ export function buildTakeoffVectorPersistence(
           vector: { schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION, kind: record.geometry.kind, key: id },
           // Every doubt of the line, retained or not, under the rule version that computed them (TI-749).
           confidence: confidenceMetadata(record.doubts),
+          ...(options?.arrivalPolicy ? { arrival_policy_version: 1, arrival_evidence: exploitable && hasArrivalEvidence(record) } : {}),
           quantity_source: {
             version: 1, origin: "vector", location: reading.location,
-            exploitable: (reading.scale.status === "verified" || reading.scale.status === "calibrated")
-              && reading.mode !== "raster" && reading.to_review === 0
-              && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0),
+            exploitable,
           },
           ...(ruleInputs ? { rule_inputs: ruleInputs } : {}),
         },

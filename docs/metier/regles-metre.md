@@ -794,9 +794,35 @@ Le code est dans [`src/lib/takeoff/rules/`](../../src/lib/takeoff/rules/). Le ba
 la mesure avec `npm run takeoff:bench -- --pipeline vector`
 ([`vector-rules.ts`](../../src/lib/takeoff/bench/vector-rules.ts)).
 
-## Présélection et lecture unique par page — TI-682 (lot B)
+## Présélection et lecture unique par page — TI-682 (lot B), TI-697
 
-Deux garanties, décidées le 6 novembre 2026 (D11, D12).
+**Une mesure est présélectionnée lorsque sa preuve, son unité, ses caractéristiques et son prix sont vérifiés (D11).**
+
+- Pour une nouvelle lecture de plan, la sélection des sources choisit d’abord
+  la lecture vectorielle compatible avec les pages et quantités du modèle.
+  Une autre lecture de la même quantité reste disponible pour comparaison.
+- La mesure retenue reste à inclure tant que le chiffreur ne peut pas retrouver sa
+  géométrie sur la page, que l’échelle ou l’unité manque, ou qu’un doute de la
+  règle TI-749 s’applique. Pour une longueur, le réseau, le matériau et le
+  diamètre doivent être lus sur le tracé. Un diamètre hérité d’un voisin
+  demande une confirmation. Une surface exige un contour localisable.
+- Une ligne unique du devis brouillon doit correspondre par sa désignation et
+  son unité, avec des caractéristiques compatibles et un prix HT positif
+  calculé par le moteur de cette version. Le DPGF garde ses décisions de
+  rattachement dans sa propre revue. Les règles fixes doivent avoir été
+  évaluées sans échec, en comptant les mesures candidates. Si le métré est
+  lancé sans devis rattaché, aucune de ses mesures n’est présélectionnée.
+- Les mesures du modèle, les comptages et les hypothèses restent à inclure.
+  La revue ciblée affiche leur catégorie et leur motif. Les lectures anciennes
+  gardent les décisions déjà enregistrées. Les réponses d’un métré piloté par
+  une liste de postes passent par les gestes de révision et de retenue des postes.
+- « Inclure les N lignes affichées » confirme la portée du filtre et son
+  effectif. La sauvegarde respecte les droits de l’affaire, vérifie que la
+  ligne est encore à jour et refuse une seconde lecture de la même quantité.
+  Les refus sont affichés par désignation. Pour un métré demandé comme
+  estimation, « Tout inclure » confirme les quantités estimées qui peuvent
+  entrer au devis comme provisions. Une quantité non observable demande
+  toujours une saisie accompagnée de sa justification.
 
 **Une hypothèse n'est jamais présélectionnée.**
 
@@ -813,7 +839,7 @@ Deux garanties, décidées le 6 novembre 2026 (D11, D12).
   [`takeoff-hypothesis-preselection.test.sql`](../../supabase/tests/database/takeoff-hypothesis-preselection.test.sql).
 - À la création, une hypothèse que personne n'a attestée arrive **exclue, avec son
   motif**. Le worker l'écrit ainsi, et un déclencheur à l'insertion le garantit pour
-  tout autre écrivain. Une ligne ordinaire garde sa présélection.
+  tout autre écrivain.
 - Elle reste dans la revue ciblée, marquée « Hypothèse », tant que personne ne l'a
   tranchée (la revue complète y renvoie). Seule exception : une hypothèse que la
   sélection apparie à une mesure vectorielle devient la lecture alternative écartée,
@@ -825,9 +851,9 @@ Deux garanties, décidées le 6 novembre 2026 (D11, D12).
   - l'exclure avec un motif la retire de la liste.
 
   « Accepter » (V) ne l'inclut jamais.
-- Un métré demandé comme une estimation arrive donc sans aucune ligne du modèle
-  présélectionnée : chaque quantité s'inclut par un choix. Les mesures vectorielles
-  exploitables suivent leur règle habituelle.
+- Un métré demandé comme une estimation arrive sans aucune ligne du modèle
+  présélectionnée. Ses mesures vectorielles suivent la règle D11 des mesures
+  observées, avec les mêmes exigences de preuve et de prix.
 - La sélection des sources de TI-681 lit toujours une hypothèse comme la lecture
   alternative qu'elle est : elle l'apparie à une mesure vectorielle comparable,
   comme avant, et appliquer les deux reste refusé.
@@ -838,7 +864,7 @@ Deux garanties, décidées le 6 novembre 2026 (D11, D12).
 
 - La sélection de TI-681 apparie une mesure vectorielle et la ligne du modèle de
   même identité : appliquer les deux est refusé (inchangé).
-- Une mesure vectorielle que la sélection n'a pas appariée reste exclue. Incluse à la
+- Une mesure vectorielle que la sélection n'a pas retenue reste exclue. Incluse à la
   main, elle est refusée à l'application tant qu'une ligne du modèle de la même page
   est incluse, sauf si l'unité de cette ligne prouve qu'elle compte autre chose :
   - un comptage (« u ») ne double jamais une mesure : il reste à côté ;

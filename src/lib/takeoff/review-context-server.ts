@@ -4,13 +4,11 @@ import { getTakeoffJobDetails, getAuthenticatedTakeoffContext } from "@/lib/take
 import { loadTakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-context-server";
 import { computeTakeoffDpgfRows } from "@/lib/takeoff/dpgf-compare";
 import { readAllEstimateItems, assertEstimateVersionUnchanged } from "@/lib/estimates/read-all-items-server";
-import { calculateEstimateBreakdownForItems, calculateEstimateV3SnapshotForItems } from "@/lib/estimates/version-totals";
-import { buildFinancialReviewPosts, buildTakeoffItemPricing, unitPriceFromLegacyBreakdown } from "@/lib/takeoff/financial-review";
-import { normalizeMeasurementUnit } from "@/lib/units/normalize";
+import { buildFinancialReviewPosts, buildTakeoffItemPricing, takeoffExactDestinationKey } from "@/lib/takeoff/financial-review";
+import { readTakeoffDraftPrices } from "@/lib/takeoff/arrival-selection-server";
 import { haveComparableQuantities } from "@/lib/takeoff/quantity-compatibility";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
-import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { quantitySourceComparison } from "@/lib/takeoff/quantity-review-policy";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readDetailScaleWarnings } from "@/lib/takeoff/detail-scale-review-server";
@@ -62,34 +60,17 @@ export async function getTakeoffReviewContext(jobId: string) {
   if (project.error) throw mapSupabaseError(project.error, "Impossible de lire le contexte du lot.");
   if (!project.data) throw notFound("Affaire introuvable.");
   const scope = { supabase: auth.supabase, tenantId: auth.tenantId, projectUserId: project.data.user_id, version, lineItems: items };
-  const amounts = new Map<string, number>();
-  const unitPrices = new Map<string, number | null>();
-  if (usesSaleCoefficients(requireEstimateEngineVersion(version))) {
-    const result = await calculateEstimateV3SnapshotForItems(scope);
-    for (const line of result.breakdown.lines) {
-      amounts.set(line.id, line.line_total_ht_cents);
-      unitPrices.set(line.id, line.pu_ht_cents);
-    }
-  } else {
-    const result = await calculateEstimateBreakdownForItems(scope);
-    const quantities = new Map(items.map(item => [item.id, item.quantity]));
-    for (const [id, line] of result.lineById) {
-      amounts.set(id, line.saleNetHtCents);
-      unitPrices.set(id, unitPriceFromLegacyBreakdown(quantities.get(id) ?? null, line.puNetHtCents));
-    }
-  }
+  const { amounts, unitPrices } = await readTakeoffDraftPrices(scope);
   const matches = rows.map(row => ({ line_id: row.line_id,
     item_ids: row.linked_takeoff_items.map(item => item.item_id), delta_absolute: row.delta_absolute }));
-  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-  const unitKey = (value: string) => normalizeMeasurementUnit(value).unitCode ?? normalize(value);
   const destinations = new Map<string, typeof items>();
   for (const item of items.filter(item => item.item_type === "line" && item.source_provider !== "dpgf")) {
-    const key = `${normalize(item.title)}|${unitKey(item.unit_code ?? item.description ?? "")}`;
+    const key = takeoffExactDestinationKey(item.title, item.unit_code ?? item.description ?? "");
     destinations.set(key, [...(destinations.get(key) ?? []), item]);
   }
   const sources = new Map<string, typeof context.takeoffItems>();
   for (const item of context.takeoffItems.filter(item => !item.is_excluded)) {
-    const key = `${normalize(item.designation)}|${unitKey(item.unit)}`;
+    const key = takeoffExactDestinationKey(item.designation, item.unit);
     sources.set(key, [...(sources.get(key) ?? []), item]);
   }
   for (const [key, lines] of destinations) {

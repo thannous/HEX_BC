@@ -32738,7 +32738,7 @@
           }
         ],
         "requestBody": {
-          "description": "Items, jetons updated_at et champs a modifier.",
+          "description": "Items, jetons updated_at et champs à modifier. Le mode groupé sélectionne uniquement l’inclusion de lignes distinctes encore à inclure dans la revue ou dans le métré d’estimation.",
           "required": true,
           "content": {
             "application/json": {
@@ -131288,6 +131288,13 @@
       "PatchTakeoffItemsRequest": {
         "type": "object",
         "properties": {
+          "selection": {
+            "type": "string",
+            "enum": [
+              "displayed",
+              "estimate"
+            ]
+          },
           "items": {
             "minItems": 1,
             "maxItems": 100,

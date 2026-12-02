@@ -1,6 +1,6 @@
 import { expect } from "e2e";
 import { apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
-import { applyOwnedTakeoff, localTakeoffFixture, localTakeoffWorkerClient } from "./fixtures";
+import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { createEmptyTakeoffPreparation } from "../../../src/lib/takeoff/preparation";
 import { launchWorkerVectorUpload, startOwnedWorker } from "./worker-support";
 import { VECTOR_PLAN } from "./vector-plan-fixture";
@@ -64,14 +64,18 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
   const ui = { app, screen, browser, army };
   const { ids, jobId, owner, client } = await launchWorkerVectorUpload(ui);
   const network = VECTOR_PLAN.networks[0];
-  const completed = await startOwnedWorker(ui, ids, jobId, "success", { vectors: true, owner,
+  const target = await createLineViaApi(ui.browser, ids.versionId, network.designation,
+    { description: "ml", quantity: network.length_m, unit_price_ht_cents: 1000 });
+  const completed = await startOwnedWorker(ui, ids, jobId, "success", { vectors: true, rules: true, owner,
     providerItems: [{ designation: network.designation, quantity: network.length_m + 2, unit: "ml", source_page: 1,
       confidence: 0.95, evidence: "Lecture contrôlée du réseau EF sur le plan fictif, page 1." }] }).done;
   expect(completed.outcome.status).toBe("completed");
   const retained = completed.items.filter(item => !item.is_excluded);
   expect(retained).toHaveLength(1);
   expect(retained[0]).toMatchObject({ designation: network.designation, quantity: network.length_m });
-  const target = await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} target`);
+  const renamed = await apiRequest(ui.browser, "PATCH", `/api/estimates/${ids.versionId}/items`,
+    { id: target.id, title: "Référence de prix fictive" });
+  expect([renamed.status, renamed.status === 200 ? null : renamed.body]).toEqual([200, null]);
   const alternatives = await client.from("takeoff_items").select("id,metadata,is_excluded,updated_at").eq("job_id", jobId);
   expect(alternatives.error).toBeNull();
   const model = alternatives.data!.find(item => !item.metadata?.vector)!;
@@ -124,7 +128,7 @@ armyTest("TKQ03 a vector measure the worker did not pair is refused beside the v
     providerItems: [{ designation: vision, quantity: network.length_m + 2, unit: "ml", source_page: 1,
       confidence: 0.95, evidence: "Lecture contrôlée du réseau EF sur le plan fictif, page 1." }] }).done;
   expect(completed.outcome.status).toBe("completed");
-  expect(completed.items.filter(item => !item.is_excluded).map(item => item.designation)).toEqual([vision]);
+  expect(completed.items.filter(item => !item.is_excluded)).toEqual([]);
   const target = await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} target`);
   const readings = await client.from("takeoff_items").select("id,designation,metadata,is_excluded,updated_at,source_file_name,source_page").eq("job_id", jobId);
   expect(readings.error).toBeNull();
@@ -132,13 +136,14 @@ armyTest("TKQ03 a vector measure the worker did not pair is refused beside the v
   const model = readings.data!.find(item => !item.metadata?.vector)!;
   expect(measure).toMatchObject({ is_excluded: true, source_file_name: fileName, source_page: 1 });
   expect(measure.metadata?.quantity_source?.group ?? null).toBeNull();
-  expect(model).toMatchObject({ designation: vision, is_excluded: false, source_file_name: fileName, source_page: 1 });
+  expect(model).toMatchObject({ designation: vision, is_excluded: true, source_file_name: fileName, source_page: 1 });
 
-  // The bypass: the measure included by hand, the vision line of its page still included.
-  const included = await apiRequest(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, {
-    items: [{ item_id: measure.id, updated_at: measure.updated_at, fields: { is_excluded: false, exclusion_reason: null } }],
+  // Ordinary individual decisions to include two readings still go through the apply guard.
+  const included = await apiRequest<{ data: { succeeded: number } }>(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, {
+    items: [model, measure].map(line => ({ item_id: line.id, updated_at: line.updated_at,
+      fields: { is_excluded: false, exclusion_reason: null } })),
   });
-  expect(included.status).toBe(200);
+  expect([included.status, included.body.data.succeeded]).toEqual([200, 2]);
   const refused = await applyOwnedTakeoff(ui.browser, ids.versionId, jobId, { strategy: "append", target_section_id: target.parent_id });
   expect(refused.status).toBe(422);
   const refusal = (refused.body as { error?: { code?: string; message?: string; details?: Record<string, unknown> } }).error;
@@ -151,8 +156,10 @@ armyTest("TKQ03 a vector measure the worker did not pair is refused beside the v
   expect(jobAfterRefusal.data?.status).toBe("completed");
 
   // One reading of the page: the vision line left out, the measure applied.
+  const afterInclusion = await client.from("takeoff_items").select("updated_at").eq("id", model.id).single();
+  expect(afterInclusion.error).toBeNull();
   const excluded = await apiRequest(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, {
-    items: [{ item_id: model.id, updated_at: model.updated_at,
+    items: [{ item_id: model.id, updated_at: afterInclusion.data!.updated_at,
       fields: { is_excluded: true, exclusion_reason: "Lecture du plan écartée : mesure vectorielle retenue." } }],
   });
   expect(excluded.status).toBe(200);
@@ -268,4 +275,85 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   await expect(ui.browser).not.toHaveURL(/[?&](large|network)=/);
   await recordEvidence(ui.army, "TKQ04-targeted-filters", { ids, jobId: seed.jobId, pricing, screenshots: [desktop, phone],
     boundary: "Owned fictional takeoff seed on a local stack; prices from the estimate engine; no model call." });
+});
+
+armyTest("TKQ05 the targeted review includes only the pending measurements from the active category", options, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  const { ids, jobId, owner, client } = await launchWorkerVectorUpload(ui);
+  const candidate = { designation: "Longueur de gaine proposée", quantity: 12, unit: "ml", source_page: 1,
+    confidence: 0.96, evidence: "Sur la page 1, entre les deux repères de la gaine fictive." };
+  const count = { ...candidate, designation: "Vannes du local fictif", quantity: 3, unit: "u" };
+  const completed = await startOwnedWorker(ui, ids, jobId, "success", { owner, providerItems: [candidate, count] }).done;
+  expect(completed.outcome.status).toBe("completed");
+  expect(completed.items.map(({ designation, is_excluded }) => ({ designation, is_excluded }))).toEqual(expect.arrayContaining([
+    { designation: candidate.designation, is_excluded: true }, { designation: count.designation, is_excluded: true },
+  ]));
+
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
+  await ui.screen.getByRole("link", "Revue ciblée · 2 lignes", { exact: true }).click();
+  const list = ui.screen.getByRole("listbox", "Lignes à trancher", { exact: true });
+  const measurement = list.getByRole("option", /^Longueur de gaine proposée/);
+  await expect(measurement).toContainText("Mesure lue par le modèle");
+  await expect(measurement).toContainText("À inclure");
+
+  const filters = ui.screen.getByRole("group", "Filtrer les lignes", { exact: true });
+  await filters.getByRole("button", "Catégorie", { exact: true }).click();
+  await filters.getByRole("checkbox", /^Mesure lue par le modèle/).check();
+  await expect(list.getByRole("option", /^Vannes du local fictif/)).toHaveCount(0);
+  await ui.screen.getByRole("button", "Inclure 1 ligne affichée", { exact: true }).click();
+  const confirm = ui.screen.getByRole("dialog", "Inclure 1 ligne affichée", { exact: true });
+  const affected = confirm.getByRole("list", "Lignes concernées", { exact: true });
+  await expect(affected.getByRole("listitem")).toHaveCount(1);
+  await expect(affected).toContainText(candidate.designation);
+  const screenshot = await ui.app.screenshot("ti697-perimetre-inclusion");
+  await confirm.getByRole("button", "Confirmer l’inclusion", { exact: true }).click();
+  await expect(confirm).toBeHidden();
+
+  await ui.browser.reload();
+  await expect(ui.screen.getByText("Aucune ligne pour ces filtres.", { exact: true })).toBeVisible();
+  const persisted = await client.from("takeoff_items").select("designation, is_excluded, is_verified").eq("job_id", jobId);
+  expect(persisted.error).toBeNull();
+  expect(persisted.data).toEqual(expect.arrayContaining([
+    { designation: candidate.designation, is_excluded: false, is_verified: false },
+    { designation: count.designation, is_excluded: true, is_verified: false },
+  ]));
+  await recordEvidence(ui.army, "TKQ05-filtered-inclusion", { ids, jobId, persisted: persisted.data, screenshot,
+    boundary: "Owned fictional upload, recorded provider response and persisted review state after reload." });
+});
+
+armyTest("TKQ06 confirming all estimated quantities sends them to the estimate as provisions", options, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  const { ids, jobId, owner, client } = await launchWorkerVectorUpload(ui, false, "estimate");
+  const candidate = { designation: "Longueur de gaine estimée", quantity: 7, unit: "ml", source_page: 1,
+    confidence: 0.95, evidence: "Estimation à partir du tracé visible sur la page 1 du plan fictif." };
+  const target = await createLineViaApi(ui.browser, ids.versionId, "Article témoin du lot");
+  const completed = await startOwnedWorker(ui, ids, jobId, "success", { owner, providerItems: [candidate] }).done;
+  expect(completed.outcome.status).toBe("completed");
+  const [estimate] = completed.items;
+  expect(estimate).toMatchObject({ designation: candidate.designation, is_excluded: true });
+
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}`);
+  await ui.screen.getByRole("button", "Tout inclure", { exact: true }).click();
+  const confirm = ui.screen.getByRole("dialog", "Inclure toutes les quantités estimées", { exact: true });
+  await expect(confirm.getByRole("list", "Lignes concernées", { exact: true })).toContainText(candidate.designation);
+  await expect(confirm).toContainText("provisions");
+  await confirm.getByRole("button", "Confirmer l’inclusion", { exact: true }).click();
+  await expect(confirm).toBeHidden();
+
+  const dialog = await openTakeoffSend(ui, target.parent_id!, candidate.designation);
+  const sent = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobId}/apply`);
+  await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+  const response = await sent;
+  expect(response.status).toBe(200);
+  await expect(dialog).toBeHidden();
+
+  await ui.browser.reload();
+  const line = await client.from("estimate_items").select("quantity, source_metadata").eq("version_id", ids.versionId)
+    .eq("title", candidate.designation).single();
+  expect(line.error).toBeNull();
+  expect(line.data).toMatchObject({ quantity: candidate.quantity, source_metadata: { takeoff_provision: {
+    job_id: jobId, sources: [{ takeoff_item_id: estimate.id, forced: false, hypothesis_cause: "estimated" }],
+  } } });
+  await recordEvidence(ui.army, "TKQ06-estimate-provision", { ids, jobId, line: line.data,
+    boundary: "Owned fictional upload with a recorded estimate; inclusion and send through the application." });
 });

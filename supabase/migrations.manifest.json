@@ -450,6 +450,8 @@
     "20261202020748_takeoff_calibration_check.sql": "ca8c04181b267ebd06af7ea2a770db0583491d4ee23832ffa71a5eec10cad608",
     "20261202020952_takeoff_quantity_reductions.sql": "3461a5bc864850060ac28357d3fdd371272872511b758c83985ce962b707a17a",
     "20261202024257_takeoff_surface_deductions.sql": "0ed1a058e7a893879e440ed7eb6b8f2cf261bc5ffdc230c0eff14d9c0de48a06",
-    "20261202024849_takeoff_surface_net_contribution.sql": "781b4a2e6691f131529894bbeee3d100892fdcdcdf44e33f86fe7e80bada6e0a"
+    "20261202024849_takeoff_surface_net_contribution.sql": "781b4a2e6691f131529894bbeee3d100892fdcdcdf44e33f86fe7e80bada6e0a",
+    "20261202085200_takeoff_arrival_selection.sql": "ba582a2488dfc353306c94af10167f6f33dccfb54cee7f6b71a4ee422cd91a40",
+    "20261202085201_takeoff_bulk_arrival_review.sql": "3ef247d3aa30508e8564064ebf7f51b78e1511816566a3393336aee680a4cf56"
   }
 }

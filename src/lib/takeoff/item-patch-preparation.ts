@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
 import {
+  TAKEOFF_ITEM_BATCH_MAX,
   TAKEOFF_ITEM_UNIT_MAX_LENGTH,
   type TakeoffItemPatchEntry,
   type TakeoffItemPatchField,
@@ -11,8 +12,6 @@ import {
 import { quantityReductionTargetSchema, type QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { quantityEntryError, quantityEntryNote, quantityEntrySchema } from "@/lib/takeoff/quantity-entry";
 import { pruneJustification, verificationError, verificationJustificationSchema } from "@/lib/takeoff/rules/verification";
-
-const TAKEOFF_ITEM_BATCH_MAX = 100;
 
 const takeoffItemPatchFieldSchema = z
   .object({
@@ -41,6 +40,7 @@ const takeoffItemPatchFieldSchema = z
 
 export const takeoffItemBatchPatchSchema = z
   .object({
+    selection: z.enum(["displayed", "estimate"]).optional(),
     items: z
       .array(
         z.object({
@@ -57,7 +57,13 @@ export const takeoffItemBatchPatchSchema = z
           && Object.keys(fields).every((key) => ["quantity", "quantity_entry", "reduction_target"].includes(key)))),
       { message: "Un retrait guidé demande la quantité et le calcul affiché." }),
   })
-  .strict();
+  .strict()
+  .refine(({ selection, items }) => !selection || (
+    new Set(items.map(({ item_id }) => item_id.toLowerCase())).size === items.length
+    && items.every(({ fields, expected_rules_evaluated_at }) =>
+      fields.is_excluded === false && expected_rules_evaluated_at === undefined
+      && Object.keys(fields).every((key) => key === "is_excluded" || (key === "exclusion_reason" && fields.exclusion_reason === null)))
+  ), { message: "La sélection groupée doit inclure des lignes distinctes et ne modifier aucun autre champ." });
 
 export const TAKEOFF_ITEM_CONCURRENCY_ERROR =
   "Conflit de concurrence: l'item a été modifié depuis votre dernière lecture.";

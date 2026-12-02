@@ -119,7 +119,7 @@ import { withRuleStates } from "@/lib/takeoff/rules/rule-states";
 import { checkApplyGuard, hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
 import { comparisonSelectionPatches } from "@/lib/takeoff/comparison-selection";
 import { useAssistantScreen } from "@/components/assistant/dock-context";
-import { isUndecidedHypothesis } from "@/lib/takeoff/hypothesis";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import type {
   TakeoffDpgfComparisonResponse,
   TakeoffDpgfComparisonView,
@@ -1051,10 +1051,9 @@ export default function TakeoffReviewPage({
   const backHref = `/dashboard/affaires/${projectId}/takeoff`;
   const backLabel = "Métrés de l’affaire";
   // TI-664 L5c: the lines the guard rejects or finds uncertain, settled one by one in the targeted review (affaire).
-  // TI-682 D11: the hypotheses that arrived excluded are decided there too; a takeoff asked as an estimate has no
-  // other line to review.
+  // TI-697 D11: the targeted review also lists the lines excluded at arrival that still need an inclusion decision.
   const targetedReviewCount = (guardResult ? guardResult.blocked_items.length + guardResult.medium_items.length : 0)
-    + items.filter(isUndecidedHypothesis).length;
+    + items.filter(takeoffArrivalReview).length;
   const targetedReviewHref = takeoffReviewHref({ projectId, jobId, versionId, targeted: true });
 
   if (loading) {

@@ -7,7 +7,7 @@ import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contri
 import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
 import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, expectLandedOnTakeoffLine, openTakeoffSend } from "./fixtures";
 import { VECTOR_PLAN, buildVectorPlanPdf } from "./vector-plan-fixture";
-import { launchWorkerVectorUpload, ownedWorkerJobOwner, startOwnedWorker, type WorkerUi } from "./worker-support";
+import { launchWorkerVectorUpload, ownedWorkerJobOwner, startOwnedWorker, type WorkerResult, type WorkerUi } from "./worker-support";
 
 // TI-682 lot D: a plan page enters an estimate once. Before lot D nothing compared two takeoffs of one page: relaunch a
 // plan and apply it with « Ajouter », its quantities were counted twice without a word. A fictional vector plan,
@@ -35,6 +35,21 @@ type Envelope<T> = { ok: boolean; data: T };
 type Upload = Awaited<ReturnType<typeof launchWorkerVectorUpload>>;
 type ProviderItem = { designation: string; quantity: number; unit: string; source_page: number; confidence: number; evidence: string };
 
+async function retainPageReadings(ui: WorkerUi, jobId: string, run: WorkerResult) {
+  const measuredIds = new Set(run.geometries.map(geometry => geometry.itemId));
+  const intended = run.items.filter(item => (measuredIds.has(item.id) && item.designation === VECTOR_PLAN.networks[0].designation)
+    || item.unit === "u");
+  const path = `/api/takeoff/jobs/${jobId}`;
+  const current = await apiRequest<Envelope<{ items: { data: Array<{ id: string; updated_at: string }> } }>>(ui.browser, "GET", path);
+  expect(current.status).toBe(200);
+  const timestamps = new Map(current.body.data.items.data.map(item => [item.id, item.updated_at]));
+  const saved = await apiRequest<Envelope<{ succeeded: number; failed: number }>>(ui.browser, "PATCH", `${path}/items`, {
+    items: intended.map(item => ({ item_id: item.id, updated_at: timestamps.get(item.id), fields: { is_excluded: false } })),
+  });
+  expect([saved.status, saved.body.data.succeeded, saved.body.data.failed]).toEqual([200, intended.length, 0]);
+  return intended;
+}
+
 /**
  * The same plan read again: the same bytes and confirmed preparation, a new takeoff of the same version, under another
  * file name: neither side has a plan file, so only the content hash can tell it is the same page.
@@ -57,7 +72,7 @@ async function relaunch(ui: WorkerUi, upload: Upload, providerItems: ProviderIte
   expect(inserted.error).toBeNull();
   const run = await startOwnedWorker(ui, ids, second, "success", { vectors: true, owner, providerItems }).done;
   expect(run.outcome.status).toBe("completed");
-  return { second, relaunchName, retained: run.items.filter((item) => !item.is_excluded) };
+  return { second, relaunchName, retained: await retainPageReadings(ui, second, run) };
 }
 
 /** Through « Envoyer au tableau de chiffrage » of a review: the section chosen, the impact preview computed. */
@@ -81,7 +96,7 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
       confidence: 0.95, evidence: "Lecture contrôlée du réseau EF sur le plan fictif, page 1." }];
     const firstRun = await startOwnedWorker(ui, ids, first, "success", { vectors: true, owner, providerItems }).done;
     expect(firstRun.outcome.status).toBe("completed");
-    const firstRetained = firstRun.items.filter((item) => !item.is_excluded);
+    const firstRetained = await retainPageReadings(ui, first, firstRun);
     expect(firstRetained.map((item) => [item.designation, item.quantity])).toEqual([[network.designation, network.length_m]]);
     const target = await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} target`);
     const applied = await applyOwnedTakeoff(ui.browser, ids.versionId, first, { strategy: "append", target_section_id: target.parent_id });
@@ -225,7 +240,7 @@ armyTest("TKD02 re-measuring a page replaces its earlier measure line by line, k
     const firstRun = await startOwnedWorker(ui, ids, first, "success", { vectors: true, owner: upload.owner, providerItems: [
       reading(network.designation, network.length_m + 2, "ml"), reading("Robinet d'arrêt", 4, "u"), reading("Vanne de purge", 3, "u")] }).done;
     expect(firstRun.outcome.status).toBe("completed");
-    expect(firstRun.items.filter((item) => !item.is_excluded).map((item) => [item.designation, item.quantity]).sort())
+    expect((await retainPageReadings(ui, first, firstRun)).map((item) => [item.designation, item.quantity]).sort())
       .toEqual([[network.designation, network.length_m], ["Robinet d'arrêt", 4], ["Vanne de purge", 3]].sort());
     const target = await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} target`);
     expect((await applyOwnedTakeoff(ui.browser, ids.versionId, first, { strategy: "append", target_section_id: target.parent_id })).status).toBe(200);

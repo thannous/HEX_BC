@@ -116,6 +116,84 @@ afterEach(() => {
 });
 
 describe("TakeoffTargetedReview", () => {
+
+  it("uses one confirmation for more than 100 lines and reports a refusal from the last batch", async () => {
+    const reason = "Mesure lue par le modèle, à confirmer.";
+    const lines = Array.from({ length: 101 }, (_, index) => {
+      const offset = String(index + 1).padStart(12, "0");
+      return { ...item(`33333333-3333-4333-8333-${offset}`, `Longueur proposée ${index + 1}`, 7, []),
+        is_excluded: true, exclusion_reason: reason, metadata: { arrival_review: { category: "model_measure", reason } } };
+    });
+    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", version_number: 1 },
+      items: { data: lines, pagination: { total: lines.length, offset: 0, limit: 200 } },
+    } as never);
+    const byId = new Map(lines.map((line) => [line.id, line]));
+    let refusedId: string | undefined;
+    vi.mocked(patchTakeoffItems).mockImplementation(async (_jobId, body) => {
+      if (body.items.length === 1) refusedId = body.items[0].item_id;
+      return { results: body.items.map(({ item_id }) => item_id === refusedId
+        ? { item_id, success: false, error: "Plan à confirmer." }
+        : { item_id, success: true, item: { ...byId.get(item_id)!, is_excluded: false, exclusion_reason: null } }),
+      succeeded: refusedId ? 0 : body.items.length, failed: refusedId ? 1 : 0 };
+    });
+    const user = userEvent.setup();
+    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+    await user.click(await screen.findByRole("button", { name: "Inclure les 101 lignes affichées" }));
+    expect(patchTakeoffItems).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirmer l’inclusion" }));
+    const result = await screen.findByRole("dialog", { name: "Résultat de l’inclusion" });
+    expect(within(result).getByText(/100 sur 101/)).toBeVisible();
+    expect(within(result).getByRole("list", { name: "Lignes refusées" })).toHaveTextContent(byId.get(refusedId!)!.designation);
+    const batches = vi.mocked(patchTakeoffItems).mock.calls.map(([, body]) => body.items.map((entry) => entry.item_id));
+    expect(batches.map(batch => batch.length)).toEqual([100, 1]);
+    expect(new Set(batches.flat())).toEqual(new Set(lines.map((line) => line.id)));
+  });
+
+  it("confirms only the pending lines from the current category and names a refused line", async () => {
+    const modelReason = "Mesure lue par le modèle, à confirmer.";
+    const modelFirst = { ...item(ids.z1, "Longueur EF proposée", 18, []), is_excluded: true, exclusion_reason: modelReason,
+      metadata: { arrival_review: { category: "model_measure", reason: modelReason } } };
+    const modelSecond = { ...modelFirst, id: ids.z2, designation: "Surface du local proposée", quantity: 36, unit: "m2" };
+    const countReason = "Comptage à vérifier.";
+    const outside = { ...item(ids.toEnter, "Vannes comptées", 3, []), is_excluded: true, exclusion_reason: countReason,
+      metadata: { arrival_review: { category: "count", reason: countReason } } };
+    window.history.replaceState(null, "", `?category=model_measure&line=${outside.id}`);
+    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
+      items: { data: [modelFirst, modelSecond, outside], pagination: { total: 3, offset: 0, limit: 200 } },
+    } as never);
+    vi.mocked(patchTakeoffItems).mockResolvedValue({
+      results: [
+        { item_id: modelFirst.id, success: true, item: { ...modelFirst, is_excluded: false, exclusion_reason: null } },
+        { item_id: modelSecond.id, success: false, error: "Les contrôles ont changé." },
+      ],
+      succeeded: 1, failed: 1,
+    });
+    const user = userEvent.setup();
+    const list = await open();
+    expect(within(list).getByRole("option", { name: /Vannes comptées.*Hors filtres/ })).toBeVisible();
+    expect(within(list).getByRole("option", { name: /Longueur EF proposée.*Mesure lue par le modèle.*À inclure/ })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Inclure les 2 lignes affichées" }));
+    const confirmation = await screen.findByRole("dialog", { name: "Inclure les 2 lignes affichées" });
+    expect(within(confirmation).getAllByRole("listitem").map((entry) => entry.textContent))
+      .toEqual([modelFirst.designation, modelSecond.designation]);
+    expect(patchTakeoffItems).not.toHaveBeenCalled();
+    await user.click(within(confirmation).getByRole("button", { name: "Confirmer l’inclusion" }));
+
+    expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, {
+      selection: "displayed",
+      items: [modelFirst, modelSecond].map((line) => ({ item_id: line.id, updated_at: line.updated_at,
+        fields: { is_excluded: false, exclusion_reason: null } })),
+    });
+    const result = await screen.findByRole("dialog", { name: "Résultat de l’inclusion" });
+    expect(within(result).getByRole("list", { name: "Lignes refusées" })).toHaveTextContent("Surface du local proposée · Les contrôles ont changé.");
+    await user.click(within(result).getByRole("button", { name: "Fermer" }));
+    expect(within(list).queryByText(modelFirst.designation)).not.toBeInTheDocument();
+    expect(within(list).getByText(modelSecond.designation)).toBeVisible();
+  });
+
   it("promotes only the lines named by the detail warning and keeps sending enabled", async () => {
     const overview = { ...item(ids.z1, "Tuyau de l'ensemble", 46, []),
       metadata: { source_document: { kind: "job_upload", job_id: JOB_ID } } };
@@ -172,7 +250,8 @@ describe("TakeoffTargetedReview", () => {
     expect(within(option).getByText("Hypothèse")).toBeInTheDocument();
     choose(list, "Soudures des réseaux");
 
-    expect(screen.getByText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Décision sur la ligne" }))
+      .getByText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Accepter/ })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /^Inclure/ })).not.toBeInTheDocument();
     fireEvent.keyDown(list, { key: "i" });
@@ -238,11 +317,12 @@ describe("TakeoffTargetedReview", () => {
     const list = await open();
     choose(list, "Réseau EF estimé");
 
-    expect(screen.getByText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.estimated)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Décision sur la ligne" }))
+      .getByText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.estimated)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Accepter/ })).toBeDisabled();
     fireEvent.keyDown(list, { key: "v" });
     expect(patchTakeoffItems).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /^Inclure/ })).toBeEnabled();
+    expect(within(screen.getByRole("toolbar", { name: "Décisions" })).getByRole("button", { name: /^Inclure/ })).toBeEnabled();
     fireEvent.keyDown(list, { key: "i" });
 
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [{ item_id: ids.toEnter, updated_at: estimate.updated_at,

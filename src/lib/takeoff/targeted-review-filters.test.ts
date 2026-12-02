@@ -82,7 +82,7 @@ describe("largeAmountsSummary: the share of the estimated amount, never an HT to
 
 function facts(id: string, overrides: Partial<TargetedReviewFacts> = {}): TargetedReviewFacts {
   return { id, blocked: false, rule_failed: false, uncertain: true, large: false, hypotheses: false, unpriced: false,
-    network: null, location: null, plan: null, ...overrides };
+    network: null, location: null, plan: null, category: null, ...overrides };
 }
 
 const LINES = [
@@ -98,6 +98,14 @@ const visible = (current: TargetedReviewFilters, kept: string | null = null) =>
   filterTargetedReview(LINES, current, { available: ALL, kept }).visible;
 
 describe("filterTargetedReview: OR within a kind, AND across kinds", () => {
+
+  it("keeps a category selected after its last line leaves the review", () => {
+    const category = readTargetedReviewFilters(new URLSearchParams("category=model_measure"));
+    const result = filterTargetedReview([facts("other")], category, { available: ALL, kept: null });
+    expect(result.visible).toEqual([]);
+    expect(result.counts.facets.category).toEqual([{ value: "model_measure", count: 0 }]);
+  });
+
   it("lists every line without a filter, in the review's order", () => {
     expect(visible(EMPTY_TARGETED_REVIEW_FILTERS)).toEqual(["l1", "l2", "l3", "l4", "l5"]);
   });
@@ -136,7 +144,7 @@ describe("filterTargetedReview: OR within a kind, AND across kinds", () => {
     expect(result.counts.facets.plan).toEqual([{ value: "A.pdf|B", count: 3 }, { value: "B.pdf|", count: 1 }, { value: "C.pdf|A", count: 0 }]);
     expect(result.visible).toEqual([]);
     expect(filterTargetedReview([facts("x")], EMPTY_TARGETED_REVIEW_FILTERS, { available: ALL, kept: null }).counts.facets)
-      .toEqual({ network: [], location: [], plan: [] });
+      .toEqual({ network: [], location: [], plan: [], category: [] });
   });
 
   it("ignores a filter whose data the job does not hold, and says so", () => {

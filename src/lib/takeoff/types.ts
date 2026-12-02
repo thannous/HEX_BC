@@ -199,7 +199,12 @@ export type TakeoffItemPatchEntry = {
   fields: TakeoffItemPatchField;
 };
 
+export const TAKEOFF_ITEM_BATCH_MAX = 100;
+
+export type TakeoffItemBulkSelection = "displayed" | "estimate";
+
 export type TakeoffItemBatchPatchRequest = {
+  selection?: TakeoffItemBulkSelection;
   items: TakeoffItemPatchEntry[];
 };
 

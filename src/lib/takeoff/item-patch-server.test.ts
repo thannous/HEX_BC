@@ -7,6 +7,7 @@ vi.mock("@/lib/takeoff/feature-flags", () => ({ assertTakeoffEnabled: vi.fn() })
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { assertTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "@/lib/takeoff/hypothesis";
 import { batchUpdateTakeoffItems } from "@/lib/takeoff/item-patch-server";
 import {
   authenticatedContext,
@@ -51,6 +52,66 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("takeoff item patch persistence", () => {
+  it("only sends still-pending visible lines to the guarded bulk write and returns each refusal", async () => {
+    const reason = "Mesure à confirmer.";
+    const rows = new Map([
+      takeoffItemRow({ id: M3_ITEM_ID, is_excluded: true, exclusion_reason: reason,
+        metadata: { arrival_review: { category: "model_measure", reason } } }),
+      takeoffItemRow({ id: SECOND_ITEM_ID, is_excluded: true, exclusion_reason: "Hors lot.",
+        metadata: { arrival_review: { category: "model_measure", reason } } }),
+      takeoffItemRow({ id: THIRD_ITEM_ID, is_excluded: true, exclusion_reason: TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.estimated,
+        metadata: { quantity_nature: "estimated", rule_inputs: { non_observable: "weld" } } }),
+      takeoffItemRow({ id: FOURTH_ITEM_ID, is_excluded: true, exclusion_reason: reason,
+        metadata: { arrival_review: { category: "vector", reason } } }),
+    ].map((row) => [row.id, row]));
+    const fake = createSupabaseFake({
+      tables: {
+        takeoff_jobs: () => ({ data: takeoffJobRow({ status: "completed", level: "C" }), error: null }),
+        takeoff_items: (query) => {
+          expect(filterValue(query, "tenant_id")).toBe(M3_TENANT_ID);
+          expect(filterValue(query, "job_id")).toBe(M3_JOB_ID);
+          const id = filterValue(query, "id");
+          return { data: typeof id === "string" ? rows.get(id) ?? null : [], error: null };
+        },
+      },
+      rpc: {
+        update_takeoff_item_for_review: (args) => {
+          const { p_item_id: id, p_fields: fields } = args as { p_item_id: string; p_fields: object };
+          if (id === FOURTH_ITEM_ID) {
+            return { data: null, error: { code: "23514", message: "TAKEOFF_ALTERNATIVE_SOURCES_CONFLICT", details: '{"scope":"group"}' } };
+          }
+          return { data: [{ ...rows.get(id), ...fields }], error: null };
+        },
+      },
+    });
+    useFake(fake);
+
+    const response = await batchUpdateTakeoffItems(M3_JOB_ID, {
+      selection: "displayed",
+      items: [...rows.keys()].map((item_id) => ({ item_id, updated_at: UPDATED_AT,
+        fields: { is_excluded: false, exclusion_reason: null } })),
+    });
+
+    expect(response).toMatchObject({
+      succeeded: 1,
+      failed: 3,
+      results: [
+        { item_id: M3_ITEM_ID, success: true, item: { is_excluded: false, exclusion_reason: null } },
+        { item_id: SECOND_ITEM_ID, success: false, error: expect.stringContaining("n’attend pas") },
+        { item_id: THIRD_ITEM_ID, success: false, error: expect.stringContaining("sa justification") },
+        { item_id: FOURTH_ITEM_ID, success: false, error: expect.stringContaining("même quantité") },
+      ],
+    });
+    const writes = fake.rpcCalls.filter(({ fn }) => fn === "update_takeoff_item_for_review");
+    expect(writes.map(({ args }) => args)).toEqual([M3_ITEM_ID, FOURTH_ITEM_ID].map((id) => ({
+      p_tenant_id: M3_TENANT_ID,
+      p_job_id: M3_JOB_ID,
+      p_item_id: id,
+      p_expected_updated_at: UPDATED_AT,
+      p_fields: { bulk_selection: "displayed", is_excluded: false, exclusion_reason: null, updated_at: expect.any(String) },
+    })));
+  });
+
   it("keeps ordered partial results across missing, stale, raced and successful items", async () => {
     const fake = createSupabaseFake({
       tables: {
