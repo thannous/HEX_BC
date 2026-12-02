@@ -234,6 +234,9 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
     expect((await apiRequest<{ data: { released: boolean } }>(ui.browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
     const targeted = (jobId: string) => `/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}`;
     for (const zone of ["Z2", "Z1"] as const) {
+      const valve = (await readItems(ui, jobs[zone])).find((item) => item.designation === "ARMY worker valve");
+      expect(valve?.is_excluded).toBe(true);
+      await patchItems(ui, jobs[zone], [{ item: valve!, fields: { is_excluded: false } }]);
       await ui.app.open(`${targeted(jobs[zone])}&line=${alternatives[zone].id}`);
       const candidate = screen.getByRole("region", "Décision sur la ligne", { exact: true });
       await expect(candidate).toContainText("ZONE_OVERLAP_DUPLICATE");
@@ -349,6 +352,10 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
         await expect(screen.getByRole("region", "Pages déjà au devis", { exact: true })).toHaveCount(0);
         await expect(list.getByRole("option")).toHaveCount(1);
         await list.getByRole("option", /^ARMY worker pipe/).click();
+        const included = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z2}/items`);
+        await screen.getByRole("region", "Décision sur la ligne", { exact: true }).getByRole("button", /^Inclure/).click();
+        expect((await included).status).toBe(200);
+        await expect(screen.getByRole("region", "Décision sur la ligne", { exact: true }).getByRole("button", /^Accepter/)).toBeEnabled();
         const accepted = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z2}/items`);
         await ui.browser.keyboard.press("v");
         const justification = screen.getByRole("dialog", "Justifier l’acceptation", { exact: true });
