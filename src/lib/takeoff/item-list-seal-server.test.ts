@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 import { createSupabaseFake, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
 import { sealedMeasuringOrder } from "./item-list-seal-server";
 
-const input = { tenantId: "tenant", projectId: "project", payerId: "payer", perPlan: true };
+const input = { tenantId: "tenant", projectId: "project", payerId: "payer", perPlan: true, plans: [] };
 const none = () => ({ data: [], error: null, count: 0 });
 
 describe("the measuring order a launch request seals", () => {
@@ -69,6 +69,13 @@ describe("the measuring order a launch request seals", () => {
     await expect(seal({ content_hash: "version-b" })).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
     await expect(seal({ pages: [1, 2] })).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
     await expect(seal({ pages: [] })).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+    // A broader preparation can offer A without offering B, but a full-plan command cannot narrow A's pages silently.
+    const other = { ...plan, document_id: "other-plan", pages: [] };
+    const selectable = (pages: number[]) => sealedMeasuringOrder(fake.client as never, {
+      ...input, plans: [{ ...plan, pages }, other] as never, limitToApprovedPlans: true,
+    });
+    await expect(selectable([2, 4])).resolves.toMatchObject({ approvedPlanIds: ["plan"] });
+    await expect(selectable([1, 2, 4])).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
   });
 
   // Fix round, point 9: a revision with no item (a DPGF of structural rows only) asks nothing: the free extraction.

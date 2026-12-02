@@ -648,19 +648,21 @@ export async function addItemListPoste(projectId: string, input: ItemListAdditio
   }
 }
 
-export function coversDossierPlans(source: Record<string, unknown>, sources: readonly TakeoffPreparationSource[]) {
-  const plans = sources.filter(({ kind, active }) => kind === "plan" && active);
+function approvedDossierPlans(source: Record<string, unknown>, sources: readonly TakeoffPreparationSource[], limitToApproved: boolean) {
+  const active = sources.filter(({ kind, active }) => kind === "plan" && active);
   const approved = Array.isArray(source.plans) ? source.plans.map(asRecord) : [];
-  return plans.length > 0 && plans.every((plan) => plan.plan_set_id === source.planSetId && approved.some((entry) => {
-    if (entry?.id !== plan.document_id || entry.sha256 !== plan.content_hash) return false;
+  const covered = active.filter((plan) => approved.some((entry) => {
+    if (entry?.id !== plan.document_id || entry.sha256 !== plan.content_hash || plan.plan_set_id !== source.planSetId) return false;
     const pages = Array.isArray(entry.pages) ? entry.pages : [];
     return plan.pages.length ? plan.pages.every((page) => pages.includes(page)) : entry.allPages === true;
   }));
+  return covered.length > 0 && (limitToApproved || covered.length === active.length) ? covered.map(({ document_id }) => document_id) : null;
 }
 
 /** The list sealed at admission. A plan-derived list covers the approved plan pages and file versions. */
 export async function resolveSealableItemList(service: Client, input: {
-  tenantId: string; projectId: string; payerId: string; plans?: readonly TakeoffPreparationSource[];
+  tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[];
+  limitToApprovedPlans?: boolean;
 }) {
   const scope = { tenantId: input.tenantId, projectId: input.projectId };
   const blocked = { blocked: "ITEM_LIST_TO_PREPARE" as const, order: null };
@@ -674,8 +676,10 @@ export async function resolveSealableItemList(service: Client, input: {
       intentKey: derivedIntent(input.projectId, "sealed-initial"), sources: sourcesSummary(sources), revision: first.candidate });
     recordedSource = asRecord(stored.row.sources);
   }
+  let approvedPlanIds: string[] | null = null;
   if (recordedSource?.kind === "dossier") {
-    if (!coversDossierPlans(recordedSource, input.plans ?? [])) return blocked;
+    approvedPlanIds = approvedDossierPlans(recordedSource, input.plans, input.limitToApprovedPlans === true);
+    if (!approvedPlanIds) return blocked;
   } else if (recordedSource?.fallback === false) {
     return blocked;
   } else if (recordedSource?.fallback !== true) {
@@ -690,5 +694,6 @@ export async function resolveSealableItemList(service: Client, input: {
     },
     /** The revision's items in its order: what the admission's bounds count. */
     items: stored.revision.items,
+    ...(input.limitToApprovedPlans && approvedPlanIds && { approvedPlanIds }),
   };
 }

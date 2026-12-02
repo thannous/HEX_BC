@@ -23,8 +23,11 @@ import type { Poste } from "./poste-list";
  */
 export async function sealedMeasuringOrder(service: SupabaseClient<Database>, input: {
   tenantId: string; projectId: string; payerId: string; perPlan: boolean;
-  plans?: readonly TakeoffPreparationSource[];
-}): Promise<{ order: TakeoffLaunchOrder; items: readonly Poste[] } | { blocked: "ITEM_LIST_TO_PREPARE" }> {
+  plans: readonly TakeoffPreparationSource[];
+  /** A targeted read can offer only the plans covered for the pages actually requested. */
+  limitToApprovedPlans?: boolean;
+}): Promise<{ order: TakeoffLaunchOrder; items: readonly Poste[]; approvedPlanIds?: readonly string[] }
+  | { blocked: "ITEM_LIST_TO_PREPARE" }> {
   const free = { order: TAKEOFF_FREE_EXTRACTION_ORDER, items: [] };
   if (!input.perPlan) return free;
   const { data: active, error } = await service.rpc("takeoff_item_list_order_is_active");
@@ -32,5 +35,7 @@ export async function sealedMeasuringOrder(service: SupabaseClient<Database>, in
   if (active !== true) return free;
   const sealed = await resolveSealableItemList(service, input);
   if (!sealed.order) return { blocked: "ITEM_LIST_TO_PREPARE" };
-  return sealed.order.list.item_count === 0 ? free : { order: sealed.order, items: sealed.items };
+  return sealed.order.list.item_count === 0 ? free : {
+    order: sealed.order, items: sealed.items, ...(sealed.approvedPlanIds && { approvedPlanIds: sealed.approvedPlanIds }),
+  };
 }

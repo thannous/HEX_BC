@@ -63,7 +63,7 @@ export type TakeoffItemRemeasurePlan = {
   markFrames?: Awaited<ReturnType<typeof countMarkPageFrames>>;
 };
 
-async function readMeasurePreparation(context: Context, projectId: string) {
+async function readMeasurePreparation(context: Context, projectId: string, detail?: ItemMeasureScope) {
   const service = createServiceRoleClient();
   // The admission is refused unless one analysis per plan is active: the preview says so, never offers it.
   if (!await isTakeoffPlanDispatchActive(service)) {
@@ -84,12 +84,25 @@ async function readMeasurePreparation(context: Context, projectId: string) {
   const planSetId = sealedPlanSetId(confirmed);
   if (!planSetId) return { refusal: "La préparation confirmée ne retient aucun plan à lire." };
   const config = await getTakeoffLevelCProcessingConfigForTenant(context.tenantId, { supabase: service });
+  const sources = confirmed.preparation.sources;
+  const page = detail?.page;
+  // Only an explicit page can narrow a plan's confirmed pages at admission.
+  const pagePlan = page ? sources.find((source) => source.kind === "plan" && source.active
+    && source.document_id === detail?.fileId && (!source.pages.length || source.pages.includes(page))) : undefined;
+  const plans = page ? (pagePlan ? [{ ...pagePlan, pages: [page] }] : []) : sources;
   const order = await sealedMeasuringOrder(service, { tenantId: context.tenantId, projectId, payerId: context.userId,
-    perPlan: true });
+    perPlan: true, plans, limitToApprovedPlans: true });
   if ("blocked" in order || order.order.kind !== "item_list") {
     return { refusal: "Les postes ne sont pas encore lus contre la liste, plan par plan : aucune nouvelle mesure n’est possible." };
   }
-  // The selection's plans, by their logical key, at their current copies in the confirmed preparation.
+  if (order.approvedPlanIds) {
+    const approved = new Set(order.approvedPlanIds);
+    confirmed = { ...confirmed, preparation: { ...confirmed.preparation,
+      sources: sources.map((source) => source.kind === "plan" && source.active && !approved.has(source.document_id)
+        ? { ...source, active: false } : source),
+    } };
+  }
+  // The selectable plans and their confirmed pages. The admission checks the page request against this preparation.
   const everyPlan = await relaunchManifest(service, context, planSetId, confirmed, config, "reread_plans", [], order.order);
   return { confirmed, planSetId, service, config, order: order.order, items: order.items, everyPlan };
 }
@@ -103,7 +116,7 @@ export async function readFirstMeasurePlans(context: Context, projectId: string)
 export async function planTakeoffItemRemeasure(context: Context, input: {
   projectId: string; planKeys: readonly string[]; itemIds: readonly string[]; detail?: ItemMeasureScope; selection: TakeoffExecutionSelection | null; apiMandate?: TakeoffApiMandate;
 }): Promise<{ plan: TakeoffItemRemeasurePlan } | { refusal: string; stale?: boolean; changedCopy?: boolean }> {
-  const prepared = await readMeasurePreparation(context, input.projectId);
+  const prepared = await readMeasurePreparation(context, input.projectId, input.detail);
   if (!prepared.everyPlan) return { refusal: prepared.refusal };
   const { confirmed, planSetId, service, order, items, everyPlan } = prepared;
   // A personal key's request is bounded by the dollar ceiling of its mandate alone. The token numbers its manifest carries

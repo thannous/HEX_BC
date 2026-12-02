@@ -1198,8 +1198,13 @@ describe("launchTakeoffRelaunch", () => {
     const ids = itemListSeal(1_700).items.map(({ id }) => id);
     const CONFIRMED = { preview_digest: "c".repeat(64), setting: { reasoning_effort: "high" } };
 
-    it("plans the items asked on the plans named, sized on them alone, the other plans left as the preparation has them", async () => {
-      vi.mocked(sealedMeasuringOrder).mockResolvedValueOnce(itemListSeal(1_700));
+    it("seals the confirmed plan version and sizes the measure on the items and plans asked", async () => {
+      const confirmedHash = createHash("sha256").update(PLAN_FILE).digest("hex");
+      vi.mocked(sealedMeasuringOrder).mockImplementationOnce(async (_service, { plans, perPlan, limitToApprovedPlans }) => {
+        const confirmedPlan = plans?.find(({ document_id, active, kind }) => document_id === PLAN_FILE && active && kind === "plan");
+        return perPlan && limitToApprovedPlans && confirmedPlan?.content_hash === confirmedHash && confirmedPlan.page_count === 3
+          ? { ...itemListSeal(1_700), approvedPlanIds: [PLAN_FILE] } : { blocked: "ITEM_LIST_TO_PREPARE" };
+      });
       const { context } = setup();
       const planned = await planTakeoffItemRemeasure(context, { projectId: PROJECT, planKeys: [PLAN_FILE],
         itemIds: [ids[7].toUpperCase(), ids[3], ids[7]], selection: SELECTION });
@@ -1210,7 +1215,7 @@ describe("launchTakeoffRelaunch", () => {
       expect(plan.bounds.ok).toBe(true);
       expect(plan.manifest.order).toMatchObject({ kind: "item_list", list: { item_count: 1_700, asked_item_ids: [ids[3], ids[7]] } });
       expect(plan.askedItemIds).toEqual([ids[3], ids[7]]);
-      expect(plan.manifest.plans.map(({ plan_file_id: id }) => id)).toEqual([PLAN_FILE]);
+      expect(plan.manifest.plans.map(({ plan_file_id: id, pages }) => [id, pages])).toEqual([[PLAN_FILE, []]]);
       expect(plan.planFileIds).toEqual([PLAN_FILE]);
       expect(plan.snapshot.preparation.sources.filter((source) => source.kind === "plan" && source.active)
         .map((source) => source.document_id)).toEqual([PLAN_FILE]);
@@ -1220,6 +1225,21 @@ describe("launchTakeoffRelaunch", () => {
       expect(plan.predecessorJobId).toBe(LATEST_JOB);
       expect(plan.manifest.budget.tokens).toBeGreaterThan(0);
       expect(plan.manifest.budget.tokens).toBe(plan.bounds.requestBudgetTokens);
+    });
+
+    it("checks an explicitly requested page against the approved list before producing the single-page command", async () => {
+      const confirmedHash = createHash("sha256").update(PLAN_FILE).digest("hex");
+      vi.mocked(sealedMeasuringOrder).mockImplementationOnce(async (_service, { plans, limitToApprovedPlans }) => {
+        const [plan] = plans;
+        return limitToApprovedPlans && plans.length === 1 && plan.document_id === PLAN_FILE
+          && plan.content_hash === confirmedHash && plan.pages.length === 1 && plan.pages[0] === 2
+          ? { ...itemListSeal(12), approvedPlanIds: [PLAN_FILE] } : { blocked: "ITEM_LIST_TO_PREPARE" };
+      });
+      const { context } = setup();
+      await expect(planTakeoffItemRemeasure(context, { projectId: PROJECT, planKeys: [PLAN_FILE], itemIds: [ids[1]],
+        selection: SELECTION, detail: { fileId: PLAN_FILE, contentSha256: confirmedHash, generation: null, page: 2 },
+      })).resolves.toMatchObject({ plan: { askedItemIds: [ids[1]],
+        manifest: { plans: [{ plan_file_id: PLAN_FILE, pages: [2] }] } } });
     });
 
     // The twin of the worker's case (poste-reading-job-server.test.ts): the admission and its preview size the items asked

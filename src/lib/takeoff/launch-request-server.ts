@@ -819,7 +819,7 @@ export async function launchTakeoffRelaunch(input: {
   const sourceFile = await resolvePlanSetSourceFile({ supabase: context.supabase, tenantId: context.tenantId, planSetId: input.planSetId,
     jobId, maxPages: config.maxPdfPages, selectedFileIds: plans.map((source) => source.document_id) });
   // A grouped command (one analysis per plan not active): the free extraction.
-  const order = await relaunchOrder(service, context, input.projectId, false);
+  const order = await relaunchOrder(service, context, input.projectId, false, snapshot);
   const relaunched = await relaunchManifest(service, context, input.planSetId, snapshot, config, intent,
     planSetCopiesSetAside(snapshot.preparation.sources, input.planSetId), order.order);
   const { manifest, refusal: tooLarge } = await sealItemListReading(relaunched.manifest, async () => config, order.items);
@@ -879,8 +879,8 @@ async function relaunchSeal(service: Service, input: RelaunchInput) {
  * The measuring order a member's command seals (lot 4): the list of items behind the second order's activation, the free
  * extraction before it; a list still to prepare refuses the command.
  */
-async function relaunchOrder(service: Service, context: Context, projectId: string, perPlan: boolean, snapshot?: TakeoffPreparationSnapshot) {
-  const order = await sealedMeasuringOrder(service, { tenantId: context.tenantId, projectId, payerId: context.userId, perPlan, ...(snapshot && { plans: snapshot.preparation.sources }) });
+async function relaunchOrder(service: Service, context: Context, projectId: string, perPlan: boolean, snapshot: TakeoffPreparationSnapshot) {
+  const order = await sealedMeasuringOrder(service, { tenantId: context.tenantId, projectId, payerId: context.userId, perPlan, plans: snapshot.preparation.sources });
   if ("blocked" in order) {
     throw conflict("Validez la liste des postes avant la mesure détaillée.", undefined, "ITEM_LIST_TO_PREPARE");
   }
