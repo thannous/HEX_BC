@@ -218,13 +218,10 @@ export function buildAssistantPageTools(options: {
         signal.throwIfAborted();
         correctionSent = true;
         publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "material_correction", projectId: materialProjectId, ...prepared.correction } });
-        const toCheck = prepared.correction.operations.filter((operation) => operation.type === "add"
-          ? operation.line.check.quantity !== "found" || operation.line.check.dimension === "not_found"
-          : operation.type === "modify" && (operation.quantity?.check === "not_found" || operation.dimension?.check === "not_found")).length;
-        // The page may refuse it (the draft changed since, a line open in edition, a save under way): only the screen knows.
+        // The page may refuse it (the draft changed since, a line open in edition, a save under way): only the screen knows
+        // whether it took it, and what is left to check. The answer counts nothing.
         return {
-          message: "La demande de correction est envoyée à l’écran, qui dit s’il l’a prise. Rien n’est enregistré : invitez l’utilisateur à vérifier le brouillon à l’écran.",
-          lignesAVerifier: toCheck,
+          message: "La demande de correction est envoyée à l’écran, qui dit s’il l’a prise et ce qui reste à vérifier. Rien n’est enregistré : invitez l’utilisateur à vérifier le brouillon à l’écran.",
         };
       }),
     });

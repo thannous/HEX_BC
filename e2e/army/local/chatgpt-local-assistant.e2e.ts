@@ -1418,7 +1418,7 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
         await expect(line(index + 1)).toContainText(quantity);
       }
     };
-    const sent = "La demande de correction est envoyée à l’écran, qui dit s’il l’a prise.";
+    const sent = "La demande de correction est envoyée à l’écran, qui dit s’il l’a prise";
     const answers = () => conversation.getByText(sent, { exact: false });
 
     await write(`ASSIST10-MATERIEL Prépare une nouvelle demande : 12 coudes cuivre 42, 30 m de tube 42×1,5 et 6 vannes DN 50, pour ${technicianName}.`);

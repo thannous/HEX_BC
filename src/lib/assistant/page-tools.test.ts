@@ -299,7 +299,8 @@ describe("page tools of a written or spoken question", () => {
         ],
         urgent: false, neededOn: "2026-12-04", technicianName: "hugo petit",
       }, "La deuxième, c’est 8, ajoute 4 tés cuivre 42, retire le tube, le premier est un coude à 90°, pas urgent, pour vendredi, pour Hugo Petit.");
-      expect(output).toEqual({ message: expect.stringContaining("qui dit s’il l’a prise"), lignesAVerifier: 1 });
+      // Only the screen knows whether it took the correction, and what is left to check: the answer counts nothing.
+      expect(output).toEqual({ message: expect.stringContaining("qui dit s’il l’a prise") });
       expect(published).toEqual([{
         kind: "material_correction", projectId: AFFAIRE, seen: view,
         operations: [
@@ -317,7 +318,7 @@ describe("page tools of a written or spoken question", () => {
       expect(said.published[0].operations).toEqual([
         { type: "modify", lineId: 4, quantity: { value: 8, check: "not_found" }, dimension: { value: "DN 65", check: "not_found" } },
       ]);
-      expect(said.output.lignesAVerifier).toBe(1);
+      expect(said.output).not.toHaveProperty("lignesAVerifier");
       const webMcp = await correct({ operations: [{ action: "ajouter", productType: "Manchon", quantity: 2 }] }, "");
       expect(webMcp.published[0].operations[0].line.check).toEqual({ quantity: "not_found", dimension: "none" });
     });

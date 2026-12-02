@@ -432,8 +432,9 @@ l'enregistrement reste « Enregistrer le brouillon ».
   répond avec l'état que la page avait quand le membre a parlé. Un brouillon
   réglé pendant la session lève le refus des dictées suivantes ; un brouillon
   ouvert pendant la session rend la correction possible. La voix dit qu'une
-  correction est envoyée à l'écran, qui dit s'il l'a prise ; une correction
-  refusée affiche « La correction n'a pas été appliquée : le brouillon dit
+  correction est envoyée à l'écran, qui dit s'il l'a prise, sans compter les
+  lignes à vérifier : l'outil ne rend aucun décompte, car seul l'écran sait
+  s'il a pris la correction. Une correction refusée affiche « La correction n'a pas été appliquée : le brouillon dit
   pourquoi. » Si la page ne peut plus tenir le serveur à jour, la voix
   s'arrête et le dit.
 - **Non vérifié.** Aucun essai en voix réelle : la forme réelle d'une
