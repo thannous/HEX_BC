@@ -1034,6 +1034,30 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     expect(shown(views).confirming).toBe(true);
   });
 
+  // Second check of TI-745 (written before the test): the dialog choosing the quantity of a counted item, opened by the
+  // assistant, gave the keyboard to its first button; an Enter meant for the chatbox would retain that quantity.
+  it("gives the title of the quantity choice of a counted item the keyboard when the assistant opens it, not when the member does", async () => {
+    client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [], skipped: [] });
+    scenario.readings = DETAIL_READINGS.map((reading) => reading.itemId === ITEMS.homonym && reading.planKey === PLAN_R1
+      ? { ...reading, verifiedMarks: { revision: 1, verified: true, counted: true, quantity: 2, unit: "u", pages: [3] } } : reading);
+    const views = openWithViews(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
+    await settle();
+    expect(shown(views).line.quantityOptions).toBeDefined();
+    act(() => { shown(views).actions.prepare("accept_measured"); });
+    const title = () => dialog().getByRole("heading", { name: "Quantité de ce poste sur le plan" });
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await settle();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "v" });
+    await waitFor(() => expect(title()).toBeVisible());
+    await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole("dialog")).getAllByRole("button")
+      .find((button) => !button.hasAttribute("disabled"))));
+  });
+
   it("keeps the focus of a confirmation the member opened in the detail", async () => {
     openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
