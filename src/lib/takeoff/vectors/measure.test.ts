@@ -721,6 +721,26 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
   });
 
+  it("preserves separate supply and return pipes with identical diameter and material", () => {
+    const strokes = insulatedSection(100, 300, 300, 4, 8).map(stroke => ({ ...stroke, layer: "water" }));
+    const reading = read(page([{ strokes }, leaderLabel("CHW-S - cuivre DN 20", 145, 230, { x: 164, y: 296 }),
+      leaderLabel("CHW-R - cuivre DN 20", 190, 378, { x: 248, y: 304 })], [{ id: "water", name: "FICTIF_CHW" }]));
+    const tagged = reading.networks!.runs.filter(run => run.dn === 20).toSorted((a, b) => a.segment.y0 - b.segment.y0);
+    expect(tagged.map(run => [run.segment.y0, run.label, run.material, run.length_pt])).toEqual([
+      [296, "CHW-S - cuivre DN 20", "cuivre", 200], [304, "CHW-R - cuivre DN 20", "cuivre", 200],
+    ]);
+  });
+
+  it("uses a single size label pointing to both sides of the same insulated U", () => {
+    const strokes = [[-11.5, 0.22], [-2, 0.35], [0, 0.45], [2, 0.35], [11.5, 0.22]].map(([dy, width]) => ({
+      color: BLUE, width, points: [100, 300 + dy, 400 - dy, 300 + dy, 400 - dy, 450 - dy, 100, 450 - dy],
+    }));
+    const label = text("EF - cuivre DN 108", 154, 374, 7);
+    const reading = read(page([...LEGEND, { texts: [label], strokes: [...strokes,
+      line(BLACK, 170, 372, 175, 288.5), line(BLACK, 202, 372, 233, 461.5)] }]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 750]]);
+  });
+
   it("recognises the five arms of a monochrome elbow across harmless extra PDF vertices", () => {
     const strokes = [-8, -4, 0, 4, 8].map(offset => {
       const x = 400 - offset, y = 300 + offset;

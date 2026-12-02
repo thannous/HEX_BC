@@ -20,9 +20,9 @@ import {
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
-import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
+import { commonNetwork, isTintOrShade, networksJoin, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
-import { railCallouts, runLabelTargets } from "@/lib/takeoff/vectors/pipe-callouts";
+import { hasPipeSpecification, railCallouts, runLabelTargets, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type IndependentRails, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { tubeWidth, passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
@@ -921,13 +921,6 @@ function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<readonl
   return pieces;
 }
 
-/** A DN passes between two joined runs of one network, or of a parent and one of its members (EUV and EU), never two members. */
-function joins(from: NetworkCode | null, to: NetworkCode | null) {
-  if (from === to) return true;
-  if (from === null || to === null) return false;
-  return PARENT_NETWORK[from] === to || PARENT_NETWORK[to] === from;
-}
-
 export function measureNetworks(input: {
   model: PageModel;
   classes: readonly GroupClass[];
@@ -984,7 +977,7 @@ export function measureNetworks(input: {
   const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundleMarked(withoutTerminalSymbols(byNetwork.get(key) ?? [], model.extraction.groups, BAND_MAX_PT, terminals))));
   // Distinct specifications at the two printed leader tips identify separate pipes. A station outside the
   // other trace does not say which pipe occupies their common footprint.
-  const described = input.labels.filter(block => block.label.dn !== null || block.label.material !== null || block.label.insulated);
+  const described = input.labels.filter(hasPipeSpecification);
   let originalLabels: Attachment[][] | undefined;
   const independentlyLabelled = (a: number, b: number) => {
     if (described.length < 2) return false;
@@ -996,11 +989,7 @@ export function measureNetworks(input: {
       return projected >= other.a - RUN_GAP_PT && projected <= other.b + RUN_GAP_PT;
     }).map(entry => entry.block.label);
     const left = over(originalLabels[a], bands[a], bands[b]), right = over(originalLabels[b], bands[b], bands[a]);
-    return left.length > 0 && right.length > 0 && left.every(l => right.every(r =>
-      (l.dn !== null && r.dn !== null && l.dn !== r.dn)
-      || (l.notation != null && r.notation != null && l.notation !== r.notation)
-      || (l.material !== null && r.material !== null && l.material !== r.material)
-      || l.insulated !== r.insulated));
+    return left.length > 0 && right.length > 0 && left.every(l => right.every(r => specificationsConflict(l, r)));
   };
   const tolerance = { angle: ANGLE_SPAN, band: BAND_MAX_PT, gap: RUN_GAP_PT };
   const repeated = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundleMarked, independentlyLabelled);
@@ -1127,7 +1116,7 @@ export function measureNetworks(input: {
         const run = result[next];
         // A labelled run keeps its own DN (its seed already passed it for its own network) but lets the others go on.
         if (passed.has(pass(next, carried.network))) continue;
-        if (!joins(result[current].network, run.network) || !joins(carried.network, run.network)) continue;
+        if (!networksJoin(result[current].network, run.network) || !networksJoin(carried.network, run.network)) continue;
         const nextRun = runs[next];
         if (!passesProfile(runs[current].profileWidth, nextRun.profileWidth)) continue;
         // A tee may also touch both faces. An indirect path does not carry an

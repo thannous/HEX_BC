@@ -1,14 +1,27 @@
 import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { elbowRailMatch, printedLabelRails } from "@/lib/takeoff/vectors/pipe-label-geometry";
 import type { RawSegment, Run } from "@/lib/takeoff/vectors/measure";
 
 type Spec = LabelBlock["label"];
 
+export function hasPipeSpecification({ label }: LabelBlock) {
+  return label.network !== null || label.dn !== null || label.material !== null || label.insulated;
+}
+
+export function specificationsConflict(a: Spec, b: Spec) {
+  return (a.network !== null && b.network !== null && !networksJoin(a.network, b.network))
+    || (a.dn !== null && b.dn !== null && a.dn !== b.dn)
+    || (a.material !== null && b.material !== null && a.material !== b.material)
+    || (a.notation != null && b.notation != null && a.notation !== b.notation)
+    || a.insulated !== b.insulated;
+}
+
 /** Separate callouts that actually land on parallel ink are evidence of independent specifications. */
 export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelBlock[], width: number, leaderReach: number,
   tips: (block: LabelBlock) => readonly Point[], accepts: (stroke: RawSegment, network: Spec["network"]) => boolean) {
-  const described = labels.filter(({ label }) => label.dn !== null || label.material !== null || label.insulated);
+  const described = labels.filter(hasPipeSpecification);
   let marks: Map<Segment, Spec[]> | undefined;
   return (rails: readonly (readonly RawSegment[])[]) => {
     if (described.length < 2) return false;
@@ -53,9 +66,7 @@ export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelB
       }
     }
     const marked = rails.map(fragments => fragments.flatMap(stroke => marks!.get(stroke.segment) ?? []));
-    return marked.some((left, i) => left.some(a => marked.slice(i + 1).some(right => right.some(b =>
-      (a.dn !== null && b.dn !== null && a.dn !== b.dn) || (a.material !== null && b.material !== null && a.material !== b.material)
-      || (a.notation != null && b.notation != null && a.notation !== b.notation) || a.insulated !== b.insulated))));
+    return marked.some((left, i) => left.some(a => marked.slice(i + 1).some(right => right.some(b => specificationsConflict(a, b)))));
   };
 }
 
@@ -67,10 +78,13 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
   type Candidate = { id: number; distance: number };
   type Accepts = (id: number, style?: number) => boolean;
   const closest = (points: readonly Point[], near: (point: Point) => Candidate[], accepts: Accepts) => {
-    let best: { id: number; distance: number; at: Point } | null = null;
-    let bestRail: (typeof rails)[number] | undefined;
-    let shared = false;
+    type Hit = Candidate & { at: Point };
+    let closestTip: Hit | null = null;
+    let sharedTip = false;
     for (const at of points) {
+      let best: Hit | null = null;
+      let bestRail: (typeof rails)[number] | undefined;
+      let shared = false;
       for (const { id: member, distance } of near(at)) {
         const rail = member < runs.length ? undefined : rails[member - runs.length];
         const id = rail?.id ?? member;
@@ -80,12 +94,16 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
           bestRail = rail;
           shared = false;
         } else if (id !== best.id && (rail || bestRail) && Math.abs(distance - best.distance) <= 1e-7
-          && !sameElbow(bestRail, rail, best.at, at, distance)) {
+          && !sameElbow(bestRail, rail, at, distance)) {
           shared = true;
         }
       }
+      // Two leaders may point at different arms of the same labelled pipe.
+      // Only ties at a single tip can identify a genuinely shared printed edge.
+      if (shared) sharedTip = true;
+      else if (best && (!closestTip || best.distance < closestTip.distance - 1e-7)) closestTip = best;
     }
-    return shared ? "shared" as const : best;
+    return closestTip ?? (sharedTip ? "shared" as const : null);
   };
   return {
     leader: (tips: readonly Point[], reach: number, accepts: Accepts) => closest(tips, at =>

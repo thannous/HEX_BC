@@ -52,6 +52,13 @@ export const PARENT_NETWORK: Partial<Record<NetworkCode, NetworkCode>> = {
 };
 const PARENT = PARENT_NETWORK;
 
+/** A DN passes between two joined runs of one network, or of a parent and one of its members (EUV and EU), never two members. */
+export function networksJoin(from: NetworkCode | null, to: NetworkCode | null) {
+  if (from === to) return true;
+  if (from === null || to === null) return false;
+  return PARENT_NETWORK[from] === to || PARENT_NETWORK[to] === from;
+}
+
 /** The network containing every one of these (itself included), or null. */
 export function commonNetwork(networks: readonly NetworkCode[]): NetworkCode | null {
   const unique = [...new Set(networks)];
