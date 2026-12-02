@@ -715,8 +715,9 @@ describe("TakeoffTargetedReview", () => {
       expect(group().textContent).toBe(counts);
     });
 
-    it("keeps a deduction link until the reviewer chooses another line", async () => {
-      window.history.replaceState(null, "", `/review/targeted?versionId=${VERSION_ID}&line=${NET.ef1}&surface=${NET.ef2}&zoneDeduite=${LINE(5)}`);
+    it.each(["zone", "surface"])("keeps a %s link until the reviewer chooses another line", async (kind) => {
+      const zoneQuery = kind === "zone" ? `&line=${NET.ef1}&zoneDeduite=${LINE(5)}` : "";
+      window.history.replaceState(null, "", `/review/targeted?versionId=${VERSION_ID}&surface=${NET.ef2}${zoneQuery}`);
       serve();
       let list = await openFiltered(4);
       expect(within(list).getByRole("option", { name: /EF cuivre DN 28/ })).toHaveAttribute("aria-selected", "true");

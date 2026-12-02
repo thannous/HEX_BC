@@ -178,9 +178,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const changedAddress = turnedFor.linkedItemId !== linkedItemId || turnedFor.linkedZoneId !== linkedZoneId;
   const focusRequested = turnedFor.focusRevision !== focusRevision;
   const focusChanged = turnedFor.focusKey !== focusKey;
-  const showingLinkedZone = selection !== null && selection.zoneId !== null && selection.zoneId === linkedZoneId
-    && selection.itemId === linkedItemId && selection.pageId === pageId;
-  const followFocus = focusRequested || (focusChanged && !showingLinkedZone);
+  const showingLinkedSurface = linkedItemId !== null && selection !== null && selection.itemId === linkedItemId
+    && selection.zoneId === linkedZoneId && selection.pageId === pageId;
+  const followFocus = focusRequested || (focusChanged && !showingLinkedSurface);
   if (reading && (turnedFor.jobId !== reading.job_id || focusChanged || focusRequested || changedAddress)) {
     const first = turnedFor.jobId !== reading.job_id;
     setTurnedFor({ jobId: reading.job_id, focusKey, focusRevision, linkedItemId, linkedZoneId });

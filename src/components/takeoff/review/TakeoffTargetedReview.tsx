@@ -177,8 +177,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setFilters(next);
     replaceAddress((params) => writeTargetedReviewFilters(params, next));
   }, []);
-  const linkedSurface = searchParams.has("zoneDeduite") ? searchParams.get("surface") : null;
-  const addressedLine = linkedSurface ?? searchParams.get("line");
+  const addressedLine = searchParams.get("surface") ?? searchParams.get("line");
   const [selectedId, setSelectedId] = useState<string | null>(addressedLine);
   const [focusRevision, setFocusRevision] = useState(0);
   // A line opened on purpose (its link, a partner, a post): listed while in focus, even when the filters drop it.
@@ -435,7 +434,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setSelectedId(itemId);
     setFocusRevision((revision) => revision + 1);
     replaceAddress((params) => {
-      if (params.has("zoneDeduite") && params.get("surface") !== itemId) {
+      if (params.has("surface") && params.get("surface") !== itemId) {
         params.delete("surface");
         params.delete("zoneDeduite");
         params.set("line", itemId);
