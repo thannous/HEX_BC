@@ -422,6 +422,55 @@ describe("a correction of the open draft", () => {
     ]]);
   });
 
+  it("keeps to check an added line whose quantity was not said in digits, and the save waits for the member", async () => {
+    const user = userEvent.setup();
+    const draft = await openDraft(user);
+    // The valve's doubt lifted: only the line added waits.
+    await user.click(within(draft).getByRole("button", { name: /^Ligne 2 :/ }));
+    await user.click(within(draft).getByRole("button", { name: "Marquer la quantité vérifiée" }));
+    await user.click(within(draft).getByRole("button", { name: /^Ligne 2 :/ }));
+    expect(within(draft).getByRole("button", { name: "Enregistrer le brouillon" })).toBeEnabled();
+    // « ajoute quatre tés » : four, written in words.
+    expect(deliver(correction(view(), [{ type: "add", line: {
+      productType: "Té cuivre", quantity: 4, unit: "u", dimension: null, check: { quantity: "not_found", dimension: "none" },
+    } }]))).toBe(true);
+    expect(within(draft).getByRole("button", { name: /^Ligne 3 :/ })).toHaveAccessibleName("Ligne 3 : Té cuivre, à vérifier, ajoutée");
+    expect(within(draft).getByRole("button", { name: "Enregistrer le brouillon" })).toBeDisabled();
+    expect(within(draft).getByText("Avant d’enregistrer : 1 ligne à vérifier.")).toBeVisible();
+    expect(saveAssistantMaterialFromPage).not.toHaveBeenCalled();
+  });
+
+  it("applies nothing from a page that does not show the draft, nor once a save of this affaire waits in the tab", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(workspace());
+    await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+    await user.click(await screen.findByRole("button", { name: "Dicter la demande" }));
+    const draft = await screen.findByRole("form", DRAFT);
+    await within(draft).findByRole("option", { name: "L. Martin" });
+    const seen = view();
+    const eight = correction(seen, [{ type: "modify", lineId: seen.lines[1].id, quantity: { value: 8, check: "found" } }]);
+    const second = () => within(screen.getByRole("form", DRAFT)).getByRole("button", { name: /^Ligne 2 :/ });
+
+    // On one request of the affaire, the draft is kept but is not this page's: a late answer changes nothing.
+    visit(`${MATERIALS}/6d1f0000-0000-4000-8000-0000000000d1`);
+    rerender(workspace());
+    expect(deliver(eight)).toBe(false);
+    visit(MATERIALS);
+    rerender(workspace());
+    expect(second()).toHaveAccessibleName("Ligne 2 : Vanne à sphère, à vérifier");
+    expect(report(screen.getByRole("form", DRAFT))).toBe("");
+
+    // A save of this affaire already waits in the tab, its card not told yet: nothing applies, the card says why.
+    sessionStorage.setItem(`assistant-material-draft:fixture-tenant:fixture-user:${projectId}`, JSON.stringify({
+      id: "6d1f0000-0000-4000-8000-0000000000a3", projectId, technicianId: martin.id, neededOn: null, urgent: true,
+      lines: [{ productType: "Coude cuivre", quantity: 12, unit: "u", dimension: "42" }],
+    }));
+    expect(deliver(eight)).toBe(false);
+    expect(report(screen.getByRole("form", DRAFT))).toContain("un enregistrement de ce brouillon est en cours ou attend");
+    expect(second()).toHaveAccessibleName("Ligne 2 : Vanne à sphère, à vérifier");
+    expect(saveAssistantMaterialFromPage).not.toHaveBeenCalled();
+  });
+
   it("hands the focus to the next line when a correction removes the line that held it", async () => {
     const user = userEvent.setup();
     const draft = await openDraft(user);
