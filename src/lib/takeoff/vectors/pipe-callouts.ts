@@ -1,8 +1,8 @@
-import { axisNeighbours, distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
-import { elbowRailMatch, printedLabelRails } from "@/lib/takeoff/vectors/pipe-label-geometry";
+import { elbowRailMatch, pipeAxisJunctions, printedLabelRails } from "@/lib/takeoff/vectors/pipe-label-geometry";
 import { passesProfile } from "@/lib/takeoff/vectors/pipe-profile";
 import type { RawSegment, Run } from "@/lib/takeoff/vectors/measure";
 
@@ -81,8 +81,7 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
   type Accepts = (id: number, style?: number) => boolean;
   let junctions: number[][] | undefined;
   const connectedTo = (start: number, accepts: Accepts) => {
-    // Leader tips require contact at the axes. Touching insulation alone cannot connect two pipes.
-    junctions ??= axisNeighbours(axes, INK_TOLERANCE);
+    junctions ??= pipeAxisJunctions(runs, axes);
     const connected = new Set([start]);
     for (const id of connected) {
       for (const next of junctions[id]) {

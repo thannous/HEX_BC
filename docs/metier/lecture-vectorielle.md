@@ -482,7 +482,9 @@ est une constante nommée et versionnée dans le code.
        plus proche, à une distance maximale de 2,5 hauteurs de texte et un angle maximal de 10°.
        Une rive partagée laisse le diamètre à vérifier. Quand deux flèches d’un même
        libellé désignent des rives propres, le lecteur vérifie le raccord aux axes,
-       y compris au piquage. Deux conduites disjointes ou un simple croisement
+       y compris au piquage. Une branche peut s’arrêter à la paroi du tube porteur.
+       Le contact avec le seul calorifuge laisse le raccord à relire.
+       Deux conduites disjointes ou un simple croisement
        gardent leur diamètre à relire.
        Au coude, la flèche peut viser le coin extérieur où se rejoignent les deux rives
        imprimées de la même gaine. La longueur suit les deux branches de l’axe.

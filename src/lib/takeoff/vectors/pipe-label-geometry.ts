@@ -1,4 +1,4 @@
-import { SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { axisNeighbours, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { Run } from "@/lib/takeoff/vectors/measure";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
 import { clipToRun, runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
@@ -12,6 +12,35 @@ function endpoint(segment: Segment, end: 0 | 1): Point {
 
 function near(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y) <= INK_TOLERANCE;
+}
+
+/** A branch may terminate at the tube wall instead of reaching the axis.
+ * Extend the branch direction only across the physical bore of a printed tube. */
+export function pipeAxisJunctions(runs: readonly Run[], axes: SegmentIndex) {
+  const neighbours = axisNeighbours(axes, INK_TOLERANCE);
+  const radius = runs.reduce((max, run) => Math.max(max, run.labelRails?.length ? run.width / 2 : 0), 0);
+  if (!radius) return neighbours;
+  runs.forEach((branch, id) => {
+    for (const end of [0, 1] as const) {
+      const tip = endpoint(axes.segments[id], end);
+      const sign = end ? 1 : -1;
+      for (const other of axes.near(tip, radius + INK_TOLERANCE)) {
+        const main = runs[other];
+        if (other === id || !main.labelRails?.length || main.width <= 0 || neighbours[id].includes(other)) continue;
+        const offset = tip.x * main.n.x + tip.y * main.n.y - main.offset;
+        if (Math.abs(offset) > main.width / 2 + INK_TOLERANCE) continue;
+        const approach = sign * (branch.u.x * main.n.x + branch.u.y * main.n.y);
+        if (Math.abs(approach) < 0.05 || approach * offset >= 0) continue;
+        const station = tip.x * main.u.x + tip.y * main.u.y;
+        if (station < main.a || station > main.b) continue;
+        const along = station - offset / approach * sign * (branch.u.x * main.u.x + branch.u.y * main.u.y);
+        if (along <= main.a + INK_TOLERANCE || along >= main.b - INK_TOLERANCE) continue;
+        neighbours[id].push(other);
+        neighbours[other].push(id);
+      }
+    }
+  });
+  return neighbours;
 }
 
 /** An outer mitre proves which two measured runs turn together. Their inner rails can

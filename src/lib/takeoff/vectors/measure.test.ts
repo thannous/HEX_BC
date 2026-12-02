@@ -731,8 +731,8 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     ]);
   });
 
-  function insulatedTee() {
-    const branch = insulatedSection(300, 500, 250, 2, 11.5).map(stroke => {
+  function insulatedTee(branchStart = 300) {
+    const branch = insulatedSection(branchStart, 500, 250, 2, 11.5).map(stroke => {
       const [y0, x0, y1, x1] = stroke.points;
       return { ...stroke, points: [x0, y0, x1, y1] };
     });
@@ -746,6 +746,17 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
       line(BLACK, 170, 383, 150, 288.5), line(BLACK, 200, 383, 261.5, 400),
     ] }]));
     expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
+  it.each([
+    { target: "tube wall", start: 302, diameter: 108, material: "cuivre", length: 498 },
+    { target: "jacket alone", start: 311.5, diameter: null, material: null, length: 488.5 },
+  ])("traces two leaders when a branch reaches the $target", ({ start, diameter, material, length }) => {
+    const reading = read(page([...LEGEND, { texts: [text("EF - cuivre DN 108", 155, 385, 7)], strokes: [
+      ...insulatedTee(start),
+      line(BLACK, 170, 383, 150, 288.5), line(BLACK, 200, 383, 261.5, 400),
+    ] }]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[diameter, material, length]]);
   });
 
   it("keeps conflicting sizes at the same tip on the tee branch for review", () => {
