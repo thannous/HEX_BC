@@ -68,7 +68,7 @@ const query = () => new URLSearchParams(window.location.search).toString();
 const item = { ...fixture, line: lavabo };
 const filtered = () => ({ total: 1, lines: [{ line: lavabo }] });
 /** What a detail publishes besides its line: its place in the list, the member's right and its actions. */
-const detailFacts = () => ({ queue: null as TakeoffToolQueue | null, canDecide: false, offered: [] as readonly TakeoffToolGesture[],
+const detailFacts = () => ({ queue: null as TakeoffToolQueue | null, canDecide: false, confirming: false, offered: [] as readonly TakeoffToolGesture[],
   actions: { move: vi.fn<TakeoffToolActions["move"]>(), prepare: vi.fn<TakeoffToolActions["prepare"]>(() => false),
     evidence: vi.fn<TakeoffToolActions["evidence"]>() } });
 
@@ -322,7 +322,7 @@ describe("Outils WebMCP du métré", () => {
 // decide or for a gesture the detail does not offer, a move past the last item.
 describe("Outils WebMCP de la revue guidée des écarts", () => {
   const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
-  const shownDetail = (overrides: Partial<Pick<ReturnType<typeof detailFacts>, "canDecide" | "offered" | "queue"> & { line: typeof lavabo }> = {}) => ({
+  const shownDetail = (overrides: Partial<Pick<ReturnType<typeof detailFacts>, "canDecide" | "offered" | "queue" | "confirming"> & { line: typeof lavabo }> = {}) => ({
     ...detailFacts(), query: query(), line: lavabo, planName: "sanitaires.pdf", planIdentity: identity,
     decision: { shown: true as const }, queue: { index: 0, total: 2, gaps: true, settled: 0 }, ...overrides,
   });
@@ -373,6 +373,22 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
     }
     expect(detail.actions.prepare).toHaveBeenCalledTimes(3);
     expect(fetchItemTable).not.toHaveBeenCalled();
+  });
+
+  it("n’ouvre ni ne déplace rien pendant une confirmation ouverte ou en cours d’enregistrement", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const confirming = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord.";
+    const detail = shownDetail({ canDecide: true, offered: ["set_aside"], confirming: true });
+    rerender(page(<Screen detail={detail} />));
+    await expect(executeTool(prepareTool, { geste: "ecarter", motif: "doublon" })).resolves.toEqual({ erreur: confirming });
+    await expect(executeTool(nextTool, {})).resolves.toEqual({ erreur: confirming });
+    // Any other window of the page that holds the keyboard counts too.
+    const other = shownDetail({ canDecide: true, offered: ["set_aside"] });
+    rerender(page(<><Screen detail={other} /><div role="dialog" aria-modal="true">Retenir cette mesure</div></>));
+    await expect(executeTool(prepareTool, { geste: "ecarter" })).resolves.toEqual({ erreur: confirming });
+    expect(detail.actions.prepare).not.toHaveBeenCalled();
+    expect(detail.actions.move).not.toHaveBeenCalled();
+    expect(other.actions.prepare).not.toHaveBeenCalled();
   });
 
   it("preparer_decision_poste n’ouvre rien pour un membre qui ne peut pas décider", async () => {

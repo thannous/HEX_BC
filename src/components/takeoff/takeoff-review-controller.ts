@@ -6,6 +6,7 @@ import {
   TAKEOFF_REVIEW_GESTURE_LABELS, takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool,
   type TakeoffReviewAction,
 } from "@/lib/assistant/takeoff-review-contract";
+import { modalDialogOpen } from "@/lib/assistant/dock-presentation";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { ITEM_TABLE_PARAM_PREFIX, itemTableLineDetailHref, itemTableReturnHref } from "@/lib/takeoff/item-detail-address";
@@ -20,6 +21,7 @@ export const TAKEOFF_REVIEW_NO_GAP = "Aucun écart à la DPGF à vérifier dans 
 const NO_DETAIL = "Ouvrez la fiche d’un poste de la revue des écarts.";
 const LAST = "Aucun autre poste à vérifier dans cette liste.";
 const OUTSIDE = "Ouvrez le métré de cette affaire pour lancer la revue des écarts.";
+export const TAKEOFF_REVIEW_CONFIRMING = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord.";
 
 type Navigation = { push(href: string, options: { scroll: boolean }): void; replace(href: string, options: { scroll: boolean }): void };
 type ShownDetail = Extract<TakeoffToolViews["detail"], { line: unknown }>;
@@ -110,6 +112,7 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
   function next(): string | null {
     const detail = shownDetail();
     if (typeof detail === "string") return detail;
+    if (detail.confirming || modalDialogOpen()) return TAKEOFF_REVIEW_CONFIRMING;
     // An item shown outside the filter has no place in the list: its « Suivant » leads into the list.
     if (detail.queue && detail.queue.index + 1 >= detail.queue.total) return LAST;
     detail.actions.move(1);
@@ -120,6 +123,8 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
   function prepare(action: Extract<TakeoffReviewAction, { type: "prepare" }>): string | null {
     const detail = shownDetail();
     if (typeof detail === "string") return detail;
+    // A confirmation open (the detail's, or any other window of the page) or a decision being saved: nothing replaces it.
+    if (detail.confirming || modalDialogOpen()) return TAKEOFF_REVIEW_CONFIRMING;
     if (!detail.canDecide) return "Un opérateur du métré de l’affaire peut décider de ce poste.";
     const label = TAKEOFF_REVIEW_GESTURE_LABELS[action.gesture];
     if (!detail.offered.includes(action.gesture) || !detail.actions.prepare(action.gesture, action.prefill)) {

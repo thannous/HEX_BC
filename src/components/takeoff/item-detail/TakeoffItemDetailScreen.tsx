@@ -244,6 +244,8 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
   const [inFlight, setInFlight] = useState<readonly Pending[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const choiceTitle = useRef<HTMLHeadingElement>(null);
+  /** Commands under way, an inclusion (no confirmation) included. */
+  const [saving, setSaving] = useState(0);
 
   // The line whose « Détail » opened this detail: the browser's back gives it the keyboard again (ItemDetailOpenerFocus).
   // « Revenir aux postes » names the item last shown itself, and forgets it.
@@ -262,6 +264,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
     if (command.gesture === "accept_measured" && command.quantity_choice?.source === "verified_count" && shown?.countScope !== "current") return;
     // Addressed to what is shown now: this member, this scope, this item and reading.
     const completion = begin({ screen: screenKey, item: shown?.key ?? null });
+    setSaving((count) => count + 1);
     if (own) setInFlight((current) => [...current, own]);
     try {
       const result = await sendItemReviewCommand(projectId, command);
@@ -275,6 +278,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
         ? { tone: "danger", text: "Rien n’a été appliqué : le poste a changé depuis son affichage. Il est relu : vérifiez-le, puis décidez de nouveau." }
         : { tone: "danger", text: isTakeoffApiError(caught) ? caught.message : "Impossible d’enregistrer la décision sur le poste." });
     } finally {
+      setSaving((count) => count - 1);
       if (own) setInFlight((current) => current.filter((entry) => entry !== own));
       // Its own confirmation only: what the member opened or typed since, on another item, stays.
       if (own) setPending((current) => (current === own ? null : current));
@@ -358,6 +362,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
+        confirming={pending !== null || saving > 0}
         analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings}
         openNonFound={openNonFound}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}

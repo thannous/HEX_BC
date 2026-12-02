@@ -51,6 +51,8 @@ export type TakeoffToolViews = {
     queue: TakeoffToolQueue | null;
     /** The member may decide here, and the gestures of TAKEOFF_TOOL_GESTURES the detail offers on the item now. */
     canDecide: boolean; offered: readonly TakeoffToolGesture[];
+    /** A confirmation of the page is open or its decision is being saved: nothing else is opened nor moved meanwhile. */
+    confirming: boolean;
     actions: TakeoffToolActions;
   } | { error: string });
   plan: { query: string; identity: TakeoffToolPlanIdentity; name: string | null; painted: boolean; unavailable: string | null };

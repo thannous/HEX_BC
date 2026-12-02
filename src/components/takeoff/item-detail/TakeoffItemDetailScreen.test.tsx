@@ -994,6 +994,46 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
+  // Review of TI-745 (written before the fix): a second preparation reactivated the button of a decision being saved
+  // (a second command), or left the first reason checked while the assistant announced the second one.
+  it("opens nothing over a confirmation that is open, and nothing while its decision is being saved", async () => {
+    const saved = Promise.withResolvers<{ outcome: string; applied: never[]; skipped: never[] }>();
+    client.sendItemReviewCommand.mockReturnValue(saved.promise);
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => { shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    await waitFor(() => expect(shown(views).confirming).toBe(true));
+    let opened = true;
+    act(() => { opened = shown(views).actions.prepare("set_aside", { reason: "reading_error" }); });
+    expect(opened).toBe(false);
+    expect(dialog().getByRole("radio", { name: "Doublon" })).toBeChecked();
+    fireEvent.click(dialog().getByRole("button", { name: "Écarter 1 poste" }));
+    await settle();
+    act(() => { opened = shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    expect(opened).toBe(false);
+    expect(dialog().getByRole("button", { name: "Écarter 1 poste" })).toBeDisabled();
+    expect(client.sendItemReviewCommand).toHaveBeenCalledTimes(1);
+    await act(async () => saved.resolve({ outcome: "applied", applied: [], skipped: [] }));
+    await settle();
+    expect(shown(views).confirming).toBe(false);
+  });
+
+  it("opens nothing while an inclusion, sent without a confirmation, is being saved", async () => {
+    scenario.entries = [{ itemId: ITEMS.basin, scope: "affaire", planKey: null, revision: 1, quantity: 2, unit: "u", category: "hypothesis",
+      note: "une hypothèse", included: false, actorId: JOB_RDC, at: "2026-11-22T09:00:00Z", previous: null }];
+    client.sendItemReviewCommand.mockReturnValue(new Promise(() => undefined));
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "i" });
+    await settle();
+    expect(client.sendItemReviewCommand).toHaveBeenCalledWith(DETAIL_PROJECT, expect.objectContaining({ gesture: "include_entry" }));
+    let opened = true;
+    act(() => { opened = shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    expect(opened).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shown(views).confirming).toBe(true);
+  });
+
   it("keeps the focus of a confirmation the member opened in the detail", async () => {
     openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();

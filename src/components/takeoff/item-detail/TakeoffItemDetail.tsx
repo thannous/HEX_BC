@@ -118,6 +118,8 @@ type Props = {
   onMeasureChanged?: (itemId: string, uncertain?: boolean) => void;
   /** Told what the detail shows each time it changes (another item, reading, line read again or right). */
   onShown?: (shown: ItemDetailShown | null) => void;
+  /** One of the page's confirmations is open, or its decision is being saved. */
+  confirming?: boolean;
 };
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "missing" } | { state: "error" };
@@ -166,7 +168,7 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false }: Props) {
+  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
     const initial = new ItemDetailQueue();
@@ -481,7 +483,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setFocusEvidence(true);
     },
     prepare(requested, prefill) {
-      if (!line || !onGesture || !offer(requested).offered) return false;
+      if (!line || !onGesture || confirming || !offer(requested).offered) return false;
       onGesture({ gesture: requested, line, initial: null, key, prefill: prefill ?? {} });
       return true;
     },
@@ -637,9 +639,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     const offered = TAKEOFF_TOOL_GESTURES.filter((requested) => offeredKey.split(",").includes(requested));
     return { query: tableQuery, line, planName: toolPlanName, planIdentity: toolPlanIdentity,
       decision: showPosteDecision ? { shown: true } : { shown: false, pending: decisionPending, message: decisionMessage },
-      queue: toolQueue, canDecide, offered, actions: toolActions };
+      queue: toolQueue, canDecide, offered, confirming, actions: toolActions };
   }, [toolError, tableQuery, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage,
-    toolQueue, canDecide, toolActions, unknownState]);
+    toolQueue, canDecide, confirming, toolActions, unknownState]);
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
   return (

@@ -38,12 +38,12 @@ function setup() {
   const controller = createTakeoffReviewController(FIXTURE_ITEM_PROJECT, router, store);
   const actions = { move: vi.fn<TakeoffToolActions["move"]>(), prepare: vi.fn<TakeoffToolActions["prepare"]>(() => true),
     evidence: vi.fn<TakeoffToolActions["evidence"]>() };
-  const show = (overrides: Partial<{ line: typeof tube; index: number; total: number; canDecide: boolean; offered: TakeoffToolGesture[];
+  const show = (overrides: Partial<{ line: typeof tube; index: number; total: number; canDecide: boolean; confirming: boolean; offered: TakeoffToolGesture[];
     decision: Extract<TakeoffToolViews["detail"], { line: unknown }>["decision"] }> = {}) => act(() => {
     store.publish("detail", { query: query(), line: overrides.line ?? tube, planName: "Plan R+1",
       planIdentity: { itemId: tube.itemId, planRequest: "r1", page: 3, documentKey: null }, decision: overrides.decision ?? { shown: true },
       queue: { index: overrides.index ?? 3, total: overrides.total ?? 17, gaps: true, settled: 0 },
-      canDecide: overrides.canDecide ?? true, offered: overrides.offered ?? ["accept_measured", "set_aside", "enter_quantity"], actions });
+      canDecide: overrides.canDecide ?? true, confirming: overrides.confirming ?? false, offered: overrides.offered ?? ["accept_measured", "set_aside", "enter_quantity"], actions });
   });
   render(<AssistantTakeoffReviewCard controller={controller} />);
   return { store, controller, actions, show };
@@ -145,7 +145,7 @@ describe("AssistantTakeoffReviewCard", () => {
     const { store, actions } = setup();
     act(() => {
       store.publish("detail", { query: query(), line: tube, planName: null, planIdentity: { itemId: tube.itemId, planRequest: "r1", page: 1,
-        documentKey: null }, decision: { shown: true }, queue: null, canDecide: true, offered: [], actions });
+        documentKey: null }, decision: { shown: true }, queue: null, canDecide: true, confirming: false, offered: [], actions });
     });
     expect(card()).not.toHaveTextContent("Poste à vérifier");
     await user.click(within(card()).getByRole("button", { name: "Poste suivant →" }));
@@ -176,7 +176,7 @@ describe("the guided review started on the page", () => {
     expect(new URLSearchParams(window.location.search).get("poste")).toBe(tube.itemId);
     act(() => {
       store.publish("detail", { query: query(), line: tube, planName: null, planIdentity: { itemId: tube.itemId, planRequest: "r1", page: 1,
-        documentKey: null }, decision: { shown: true }, queue: { index: 0, total: 2, gaps: true, settled: 0 }, canDecide: true,
+        documentKey: null }, decision: { shown: true }, queue: { index: 0, total: 2, gaps: true, settled: 0 }, canDecide: true, confirming: false,
       offered: [], actions: { move: vi.fn(), prepare: vi.fn(() => false), evidence: vi.fn() } });
     });
     await expect(started).resolves.toBeNull();
