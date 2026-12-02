@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import ExcelJS from "exceljs";
 import { expect, type Screen } from "e2e";
-import { armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, resolveDownload,
-  waitForAutoSave } from "../critical/fixtures";
+import { armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "mobile"], timeout: 240_000 };
 

@@ -8,6 +8,10 @@ import {
   type CalcV3GroupDurations, type CalcV3Repository,
 } from "../../scripts/tester-army/select-calc-v3";
 
+import { classifyPath, narrowSelection, PASTE_REGRESSION, PASTE_TABLE, selectFromRepository } from "../../scripts/tester-army/select-journeys";
+import { shareCriticalJourneys } from "../../scripts/tester-army/share-critical-journeys";
+import { sharedJourneyFiles } from "../../scripts/tester-army/shared-journeys";
+
 const root = process.cwd();
 describe("calc-v3 impact selection", () => {
   // The working tree read once: git ls-files and every source file scanned took 0.15 s a selection here (18 cores,
@@ -16,6 +20,39 @@ describe("calc-v3 impact selection", () => {
   let repository: CalcV3Repository;
   beforeAll(() => { repository = loadCalcV3Repository(root); });
   const select = (paths: string[]) => selectCalcV3FromRepository(repository, paths);
+
+  it("retains the clipboard regression, refuses a new use on an existing route, and runs shared changes in full", () => {
+    const { graph, map } = repository;
+    const selection = selectFromRepository(root, { event: "pull_request", paths: [PASTE_TABLE] });
+    expect(selection.shards.files).toContain(PASTE_REGRESSION);
+    expect(selection.shards.files).toHaveLength(6);
+    expect(selection.fullOnly.mode).toBe("none");
+    expect(select([PASTE_TABLE]).phases).toEqual(["batch-client"]);
+    expect(select([PASTE_TABLE, "supabase/migrations/new.sql"]).phases).toEqual(CALC_V3_PHASES);
+    const withModel = narrowSelection({ map, selection: { ...selection, base: "example" }, listing: {
+      schemaVersion: "army-decision-1", base: "example", model: "test", minPercent: 90, takeoff: null,
+      critical: { judged: 1, leftOut: [{ file: PASTE_REGRESSION, reason: "unrelated" }], notes: [], failure: null },
+    } });
+    expect(withModel.files).toContain(PASTE_REGRESSION);
+
+    const importers = new Map(graph.importers).set(PASTE_TABLE, new Set([...graph.importers.get(PASTE_TABLE)!, "src/components/estimates/EstimateEditorTable.tsx"]));
+    const changed = { ...graph, importers };
+    expect(classifyPath(map, changed, PASTE_TABLE, "pull_request").journeys!.length).toBeGreaterThan(selection.shards.files.length);
+    expect(selectCalcV3FromRepository({ ...repository, graph: changed }, [PASTE_TABLE]).phases).toEqual(CALC_V3_PHASES);
+  });
+
+  it("delegates only eligible Chromium files with a proven PR, journeys producer and local authenticated shard", () => {
+    const selection = { ...selectFromRepository(root, { event: "pull_request", paths: [...sharedJourneyFiles, PASTE_TABLE] }),
+      base: "a".repeat(40), head: "b".repeat(40) };
+    const plan = shareCriticalJourneys(selection, ["journeys"], selection.head, root);
+    expect(plan.shared).toEqual(sharedJourneyFiles);
+    expect(plan.shards.files).toEqual(selection.shards.files.filter((file) => !sharedJourneyFiles.includes(file)));
+    expect(plan.files).toEqual(selection.files);
+    expect(shareCriticalJourneys(selection, ["batch-client"], selection.head, root)).toBe(selection);
+    expect(shareCriticalJourneys(selection, ["journeys"], selection.base, root)).toBe(selection);
+    const fallback = { ...selection, shards: { ...selection.shards, durationsSha256: null } };
+    expect(shareCriticalJourneys(fallback, ["journeys"], selection.head, root)).toBe(fallback);
+  });
 
   it("claims no execution for docs and runs all on unknown, shared or unavailable inputs", () => {
     expect(select(["docs/testing/new-notes.md"]).phases).toEqual([]);

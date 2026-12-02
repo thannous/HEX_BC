@@ -9,7 +9,8 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/job-response-contracts";
 
-import { apiRequest, armyTest, recordEvidence, saveLineEditsWithShortcut, setLineCoreValues, waitForAutoSave } from "../critical/fixtures";
+import { apiRequest, armyTest, recordEvidence, saveLineEditsWithShortcut, setLineCoreValues} from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { querySql } from "../local/calculation-gate-support";
 import { setTenantCalcPolicy } from "../local/engine-v3-persistence-support";
 import { startOwnedTakeoffAdmission } from "./affaire-admission-support";

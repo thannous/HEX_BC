@@ -129,6 +129,7 @@ function run(command) {
       env.MERGEONE_AUDIT_SIGNATURES_FRESH = "1";
     }
     if (command === "test:ci:node") {
+      env.MERGEONE_SEPARATE_CRITICAL_COVERAGE = "1";
       if (process.env.NODE_COMPILE_CACHE === undefined) {
         env.NODE_COMPILE_CACHE = resolvePath(".next/cache/verify-pr-node-compile");
       }

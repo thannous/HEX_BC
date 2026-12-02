@@ -29,6 +29,7 @@ import {
 } from "@/test/supabase-migrations";
 import { verifyLocalDatabaseTypes } from "@/test/database-types";
 
+import databaseIntegrationTests from "../../config/database-integration-tests.json";
 import { leasedAppPorts } from "../../scripts/tester-army/app-port";
 
 type RoleKey = "admin" | "engineer" | "viewer";
@@ -662,20 +663,14 @@ export function runChildProcess(
  * timeouts of the Data API roles and of PostgREST's own connections, the PostgREST cost of an affaire page with its
  * panels read on demand, and the takeoff activity marker of an affaire.
  */
-export const DATABASE_INTEGRATION_TEST_FILES = [
-  "src/test/analysis-progress-jobs.integration.test.ts",
-  "src/test/analysis-progress-marker.integration.test.ts",
-  "src/test/data-api-role-timeouts.integration.test.ts",
-  "src/lib/affaires/plan-presence.storage.integration.test.ts",
-  "src/test/affaire-hub-render-cost.integration.test.ts",
-  "src/test/takeoff-activity-marker.integration.test.ts",
-] as const;
+export const DATABASE_INTEGRATION_TEST_FILES: readonly string[] = databaseIntegrationTests;
 
 /**
  * Every integration test ran and passed: a test skipped by a lost gate, or a file that ran nothing, fails the step
  * instead of passing it with nothing proven.
  */
 export function validateDatabaseIntegrationReport(output: string, files: readonly string[] = DATABASE_INTEGRATION_TEST_FILES) {
+  if (!files.length) throw new Error("Empty database integration test inventory");
   let report: Omit<RlsMatrixReport, "testResults"> & { testResults?: Array<{ name?: string; assertionResults?: Array<{ status?: string }> }> };
   try {
     report = JSON.parse(output) as typeof report;
@@ -692,6 +687,7 @@ export function validateDatabaseIntegrationReport(output: string, files: readonl
 }
 
 async function runDatabaseIntegrationTests(environment: SupabaseEnvironment) {
+  if (!DATABASE_INTEGRATION_TEST_FILES.length) throw new Error("Empty database integration test inventory");
   const reportDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "miaouffrage-db-integration-"));
   const reportFile = path.join(reportDirectory, "report.json");
   try {

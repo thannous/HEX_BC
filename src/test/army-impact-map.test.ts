@@ -1036,7 +1036,7 @@ describe("TesterArmy critical workflow wiring", () => {
     expect(narrowing).toContain('select-journeys.ts "${args[@]}" --decision .e2e/army/ci/decision.json');
     // The narrowed plan when the model answered, else the selection by impact: never an empty output.
     for (const output of ["mode", "full_only_mode", "critical_shards", "takeoff_shards"]) {
-      expect(jobs["army-select"]).toContain(`\n      ${output}: \${{ steps.narrow.outputs.${output} || steps.select.outputs.${output} }}\n`);
+      expect(jobs["army-select"]).toContain(`\n      ${output}: \${{ ${output === "critical_shards" ? "steps.share.outputs.critical_shards || " : ""}steps.narrow.outputs.${output} || steps.select.outputs.${output} }}\n`);
     }
     // No job reads the file list as an output: each shard receives its files from the matrix.
     expect(jobs["army-select"]).not.toMatch(/^ {6}files: /mu);
@@ -1076,7 +1076,7 @@ describe("TesterArmy critical workflow wiring", () => {
   it("runs the takeoff journeys a change reaches in parallel shard jobs, at one worker, skipping only an explicit none", () => {
     const workflow = read(".github/workflows/e2e-army-critical.yml");
     const jobs = jobBlocks(workflow);
-    expect(Object.keys(jobs)).toEqual(["army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-takeoff-shard", "army-critical", "army-takeoff"]);
+    expect(Object.keys(jobs)).toEqual(["calc-pr", "calc-pr-result", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-takeoff-shard", "army-critical", "army-takeoff"]);
     const shard = jobs["army-takeoff-shard"];
     // Same decision as the critical shards: army-select's, read once, never recomputed; army-build's result never skips it.
     expect(shard).toMatch(/^ {4}needs: \[army-select, army-build\]$/mu);

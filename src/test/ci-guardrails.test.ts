@@ -6,6 +6,8 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
+import { planVitest } from "../../scripts/ci-vitest-plan.mjs";
+
 const root = process.cwd();
 
 const ARMY_WORKFLOWS = [
@@ -56,6 +58,13 @@ function runScript(step: string): string {
     body.push(line.slice(indent));
   }
   return body.join("\n");
+}
+
+function armyTargetGuardScript(): string {
+  const workflow = read(".github/workflows/e2e-army-critical.yml");
+  const guard = workflowSteps(workflow).find((step) => /^\s+id: target_guard$/mu.test(step));
+  expect(guard, "TesterArmy Critical target_guard step").toBeDefined();
+  return runScript(guard ?? "");
 }
 
 /** Job bodies of a workflow, by job id, in file order. */
@@ -271,6 +280,8 @@ describe("CI and local quality guardrails", () => {
     expect(actionLines.length).toBeGreaterThan(0);
     // A sub-action (actions/cache/restore) is pinned by its repository commit.
     for (const line of actionLines) {
+      // A repository-relative reusable workflow runs from the caller's exact commit.
+      if (line.trim() === "uses: ./.github/workflows/e2e-army-calc-v3.yml") continue;
       expect(line).toMatch(/uses:\s+[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[a-f0-9]{40}(?:\s+#\s+v\d[^\s]*)?$/u);
     }
   });
@@ -505,7 +516,7 @@ describe("CI and local quality guardrails", () => {
         .toEqual(file === ".github/workflows/e2e-army-critical.yml" ? ["decision_install", "decision", "narrow", "prebuilt", "prebuilt"] : ["prebuilt"]);
       for (const step of tolerated.filter((value) => /^\s+id: prebuilt$/mu.test(value))) {
         expect(step, file).toContain("uses: actions/download-artifact@");
-        expect(step, file).toContain("\n          name: army-prebuilt-build\n");
+        expect(step, file).toContain(`\n          name: ${file.includes("calc-v3") ? "army-calc-v3-prebuilt-build" : "army-prebuilt-build"}\n`);
       }
       expectInstallStepsToHaveNoSecrets(workflow);
     }
@@ -530,6 +541,17 @@ describe("CI and local quality guardrails", () => {
     for (const { file } of ARMY_WORKFLOWS) {
       const definitions = workflowJobs(read(file));
       for (const [id, job] of Object.entries(definitions)) {
+        if (file.endsWith("e2e-army-critical.yml") && id === "calc-pr") {
+          expect(job).toContain("uses: ./.github/workflows/e2e-army-calc-v3.yml");
+          expect(job).not.toContain("steps:");
+          continue;
+        }
+        if (file.endsWith("e2e-army-critical.yml") && id === "calc-pr-result") {
+          expect(workflowSteps(job)).toHaveLength(1);
+          expect(runValues(job).map(({ script }) => script.trim())).toEqual(['test "$RESULT" = success']);
+          expect(job).toContain("needs.calc-pr.result");
+          continue;
+        }
         jobs += 1;
         const alias = /^ {4}steps: \*([\w-]+)$/mu.exec(job)?.[1];
         const steps = alias ? Object.values(definitions).find((definition) => definition.includes(`\n    steps: &${alias}\n`)) : job;
@@ -540,7 +562,7 @@ describe("CI and local quality guardrails", () => {
       }
     }
     expect(jobs).toBeGreaterThan(ARMY_WORKFLOWS.length);
-    expect(guards.size).toBe(1);
+    expect([...guards]).toEqual([armyTargetGuardScript()]);
   });
 
   // A `${{ }}` expression is pasted into the script text before the shell runs
@@ -602,13 +624,13 @@ describe("CI and local quality guardrails", () => {
       const jobs = workflowJobs(workflow);
       const { plan, units, development } = AGGREGATE_JOBS[suite];
       const needed = [plan, units, ...(development ? [development] : [])];
-      const prUnits = suite === "critical" ? ["army-critical-pr-shard"] : [];
+      const prUnits = suite === "critical" ? ["army-critical-pr-shard", "calc-pr"] : [];
       // A workflow holds exactly the jobs of the suites it aggregates (critical and takeoff share one), and its build.
       const fileJobs = suites.filter((other) => other.file === file).flatMap((other) => {
         const jobsOf = AGGREGATE_JOBS[other.suite];
         return [jobsOf.plan, jobsOf.units, ...(jobsOf.development ? [jobsOf.development] : []), other.aggregate];
       });
-      const extraUnits = file === ".github/workflows/e2e-army-critical.yml" ? ["army-critical-pr-shard"] : [];
+      const extraUnits = file === ".github/workflows/e2e-army-critical.yml" ? ["army-critical-pr-shard", "calc-pr", "calc-pr-result"] : [];
       expect(Object.keys(jobs).sort(), file).toEqual([...new Set([...fileJobs, builds[file], ...extraUnits])].sort());
 
       // The matrix is the plan job's output, and a red shard never cancels the others. A unit also waits for the
@@ -714,24 +736,21 @@ describe("CI and local quality guardrails", () => {
     () => {
       expect(canRunGuard, "bash >= 4 is required on CI").toBe(true);
 
-      for (const { file } of ARMY_WORKFLOWS) {
-        const script = runScript(workflowSteps(read(file))[0]);
-        for (const scenario of GUARD_CASES) {
-          const result = spawnSync("bash", ["-e", "-c", script], {
-            encoding: "utf8",
-            env: {
-              NODE_ENV: process.env.NODE_ENV,
-              PATH: process.env.PATH ?? "",
-              NEXT_PUBLIC_SUPABASE_URL: scenario.url,
-              E2E_STAGING_SUPABASE_HOST: scenario.staging ?? "",
-              PRODUCTION_SUPABASE_HOST: scenario.production ?? "",
-            },
-          });
-          expect(
-            result.status === 0,
-            `${file} | ${scenario.label}: ${result.stdout}${result.stderr}`
-          ).toBe(scenario.accepted);
-        }
+      // The per-job check above verifies that every business job starts with this exact script.
+      const script = armyTargetGuardScript();
+      for (const scenario of GUARD_CASES) {
+        const result = spawnSync("bash", ["-e", "-c", script], {
+          encoding: "utf8",
+          env: {
+            NODE_ENV: process.env.NODE_ENV,
+            PATH: process.env.PATH ?? "",
+            NEXT_PUBLIC_SUPABASE_URL: scenario.url,
+            E2E_STAGING_SUPABASE_HOST: scenario.staging ?? "",
+            PRODUCTION_SUPABASE_HOST: scenario.production ?? "",
+          },
+        });
+        expect(result.status, `${scenario.label}: ${result.stdout}${result.stderr}`)
+          .toBe(scenario.accepted ? 0 : 1);
       }
     }
   );
@@ -976,7 +995,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
       expect(restores.length, file).toBeGreaterThan(0);
       for (const step of restores) {
         expect(step, file).toContain("path: node_modules");
-        expect(step, file).toContain("key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}");
+        expect(step, file).toContain("key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}");
         expect(step, file).not.toContain("restore-keys:");
       }
     }
@@ -1031,7 +1050,9 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     // Execute the actual Unit tests (jsdom) and Unit tests (Node) shell scripts with stubbed npm & git.
     const jsdomScript = runScript(stepNamed(workflowJobs(quality).tests, "Unit tests (jsdom)"));
     const nodeScript = runScript(stepNamed(workflowJobs(quality)["node-tests"], "Unit tests (Node)"));
-    const runVitestStep = (script: string, options: { event: string; fullLabel?: string; shard?: string; changedFiles: string[]; failArg?: string }) => {
+    expect(workflowJobs(quality)["node-tests"]).toContain("fromJSON(needs.vitest-plan.outputs.node || '[1,2]')");
+    expect(workflowJobs(quality).tests).toContain("needs.vitest-plan.outputs.jsdom");
+    const runVitestStep = (script: string, options: { event: string; fullLabel?: string; shard?: string; changedFiles: string[]; failArg?: string; badDiff?: boolean; unproven?: boolean }) => {
       const directory = fs.mkdtempSync(path.join(os.tmpdir(), "quality-gate-vitest-"));
       try {
         const log = path.join(directory, "npm.log");
@@ -1043,24 +1064,21 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
         ].join("\n") + "\n", { mode: 0o755 });
         fs.writeFileSync(path.join(directory, "git"), [
           "#!/bin/sh",
-          'if [ "$1" = "rev-parse" ]; then echo "base-sha"; exit 0; fi',
-          'if [ "$1" = "diff" ]; then printf "%s" "$CHANGED_FILES"; exit 0; fi',
+          'if [ "$1" = "rev-parse" ]; then echo "$MERGE_PARENT"; exit 0; fi',
+          'if [ "$1" = "diff" ]; then [ "$BAD_DIFF" != "true" ] || exit 1; printf "%s" "$CHANGED_FILES" | tr "\\n" "\\0"; exit 0; fi',
           "exit 0",
         ].join("\n") + "\n", { mode: 0o755 });
+        const env: NodeJS.ProcessEnv = {
+          NODE_ENV: "test", PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`, NPM_LOG: log,
+          CHANGED_FILES: options.changedFiles.length ? `${options.changedFiles.join("\n")}\n` : "",
+          FAIL_ARG: options.failArg ?? "", EVENT_NAME: options.event, ARMY_FULL_LABEL: options.fullLabel ?? "false",
+          PR_HEAD_SHA: "a".repeat(40), MERGE_PARENT: (options.unproven ? "b" : "a").repeat(40), BAD_DIFF: String(options.badDiff ?? false),
+        };
+        const plan = planVitest(env, directory);
+        const shard = Number(options.shard ?? 1);
+        if (script === nodeScript && !plan.node.includes(shard)) return { status: 0, calls: [] };
         const result = spawnSync("bash", ["-c", script], {
-          cwd: directory,
-          encoding: "utf8",
-          env: {
-            NODE_ENV: "test",
-            PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
-            NPM_LOG: log,
-            CHANGED_FILES: options.changedFiles.length ? `${options.changedFiles.join("\n")}\n` : "",
-            FAIL_ARG: options.failArg ?? "",
-            EVENT_NAME: options.event,
-            ARMY_FULL_LABEL: options.fullLabel ?? "false",
-            SHARD: `${options.shard ?? "1"}/2`,
-            SHARD_INDEX: options.shard ?? "1",
-          },
+          cwd: directory, encoding: "utf8", env: { ...env, SHARD: `${shard}/${plan.node.length}`, SUITE_MODE: plan.jsdom },
         });
         return { status: result.status, calls: fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
       } finally {
@@ -1109,6 +1127,10 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
 
     // Config/lockfile change, army-full label, merge_group, and push:main must run the FULL suite.
     for (const fullCase of [
+      { event: "pull_request", changedFiles: ["src/lib/foo.ts"], badDiff: true },
+      { event: "pull_request", changedFiles: ["src/lib/foo.ts"], unproven: true },
+      { event: "pull_request", changedFiles: [".nvmrc"] },
+      { event: "pull_request", changedFiles: [".npmrc"] },
       { event: "pull_request", changedFiles: ["vitest.config.ts"] },
       { event: "pull_request", changedFiles: ["package-lock.json"] },
       { event: "pull_request", fullLabel: "true", changedFiles: ["src/lib/foo.ts"] },

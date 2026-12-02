@@ -8,10 +8,10 @@ import {
   armyTest,
   ownEstimate,
   recordEvidence,
-  waitForAutoSave,
   type ArmyEstimate,
   type ArmyItem,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 
 // Sub-lot 2.9 (P-18). Contract written before the fix: docs/testing/estimate-engine-v3-2.9.md.
 // Failure modes exposed here, on the catalogue records of the calc-v3 "offers-purchase-unit" phase:

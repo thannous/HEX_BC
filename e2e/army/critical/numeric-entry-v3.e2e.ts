@@ -1,8 +1,9 @@
 import { expect } from "e2e";
 
 import {
-  armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, waitForAutoSave, saveLineEditsWithShortcut,
+  armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, saveLineEditsWithShortcut,
 } from "./fixtures";
+import { waitForAutoSave } from "./wait-for-auto-save";
 
 import { prepareV3Draft, seedLines, showStandardColumns, waitForDraftLease } from "../local/engine-v3-editor-support";
 

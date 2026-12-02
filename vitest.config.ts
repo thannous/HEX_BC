@@ -2,6 +2,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+import criticalCoverageTests from "./config/critical-coverage-tests.json";
+
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const allTestFiles = ["src/**/*.test.ts", "src/**/*.test.tsx"];
 const jsdomTestFiles = [
@@ -55,7 +57,9 @@ export default defineConfig({
           name: "node",
           environment: "node",
           include: allTestFiles,
-          exclude: jsdomTestFiles,
+          exclude: process.env.MERGEONE_SEPARATE_CRITICAL_COVERAGE === "1"
+            ? [...jsdomTestFiles, ...criticalCoverageTests]
+            : jsdomTestFiles,
         },
       },
       {
