@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from "lucide-react"
 
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
+import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -50,6 +51,7 @@ export type ItemDetailPageFrame = {
   centre: (point: PdfPoint) => void;
   /** Whether the sheet is drawn: this page's render at this scale completed (a known size alone is not a page seen). */
   painted: boolean;
+  fittedByUser?: boolean;
   /** Pixels of the attested reading, shared with the symbol review on this page. */
   drawing?: { answerId: string; canvas: RefObject<HTMLCanvasElement | null> };
 };
@@ -95,11 +97,20 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const drag = useRef<{ x: number; y: number } | null>(null);
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const frameWidth = frameSize.width;
-  // One view per page shown: a new page or a new plan opens fitted.
+  const review = useCountSymbolReviewQueue();
+  const reviewing = review?.queue != null;
+  const reviewZoom = reviewing ? review.zoom ?? 1 : 1;
+  const keepReviewZoom = review?.setZoom;
+  // Pan belongs to a sheet. The guided review shares only the zoom, including when a filtered reader remounts.
   const viewKey = `${source?.key ?? ""}:${page}`;
-  const [shownView, setShownView] = useState<{ key: string; view: View }>({ key: viewKey, view: FITTED });
-  const current = shownView.key === viewKey ? shownView.view : FITTED;
-  const change = (next: (value: View) => View) => setShownView({ key: viewKey, view: next(current) });
+  const [shownView, setShownView] = useState<{ key: string; view: View; fittedByUser?: boolean }>({ key: viewKey, view: { ...FITTED, zoom: reviewZoom } });
+  const current = shownView.key === viewKey ? shownView.view : { ...FITTED, zoom: reviewZoom };
+  const fittedByUser = shownView.key === viewKey && !!shownView.fittedByUser;
+  const change = (next: (value: View) => View, adjusted?: boolean) =>
+    setShownView({ key: viewKey, view: next(current), fittedByUser: adjusted });
+  useLayoutEffect(() => {
+    if (reviewing && shownView.key === viewKey) keepReviewZoom?.(shownView.view.zoom);
+  }, [keepReviewZoom, reviewing, shownView.key, shownView.view.zoom, viewKey]);
 
   useLayoutEffect(() => {
     const element = frame.current;
@@ -133,12 +144,14 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      setShownView((value) => ({ key: viewKey, view: { ...(value.key === viewKey ? value.view : FITTED),
-        zoom: zoomedBy(value.key === viewKey ? value.view.zoom : 1, event.deltaY < 0 ? 1.15 : 1 / 1.15) } }));
+      setShownView((value) => {
+        const view = value.key === viewKey ? value.view : { ...FITTED, zoom: reviewZoom };
+        return { key: viewKey, view: { ...view, zoom: zoomedBy(view.zoom, event.deltaY < 0 ? 1.15 : 1 / 1.15) } };
+      });
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [viewKey]);
+  }, [reviewZoom, viewKey]);
 
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
@@ -155,14 +168,14 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const centre = useCallback((point: PdfPoint) => {
     if (!pageSize || !(scale > 0)) return;
     const offset = { x: frameSize.width / 2 - point.x * pageSize.width * scale, y: frameSize.height / 2 - point.y * pageSize.height * scale };
-    setShownView((value) => ({ key: viewKey, view: { ...(value.key === viewKey ? value.view : FITTED), offset } }));
-  }, [frameSize, pageSize, scale, viewKey]);
+    setShownView((value) => ({ key: viewKey, view: { zoom: value.key === viewKey ? value.view.zoom : reviewZoom, offset } }));
+  }, [frameSize, pageSize, reviewZoom, scale, viewKey]);
   const { painted } = reader;
   const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
-    ? { page, size: pageSize, geometry: reader.geometry, scale, offset: current.offset, frame: frameSize, centre, painted, drawing } : null),
-  [centre, current.offset, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
+    ? { page, size: pageSize, geometry: reader.geometry, scale, offset: current.offset, frame: frameSize, centre, painted, drawing, fittedByUser } : null),
+  [centre, current.offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
   const onPointerDown = (event: ReactPointerEvent) => {
     drag.current = { x: event.clientX - current.offset.x, y: event.clientY - current.offset.y };
   };
@@ -203,7 +216,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
           <Button size="icon-xs" variant="outline" aria-label="Zoom avant" onClick={() => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25) }))}>
             <Plus className="size-4" />
           </Button>
-          <Button size="xs" variant="ghost" onClick={() => change(() => FITTED)}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
+          <Button size="xs" variant="ghost" onClick={() => change(() => FITTED, true)}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
           {tools}
           {reader.loading || reader.rendering ? <Spinner aria-label="Rendu du plan" className="ml-1 size-4" /> : null}
         </div>

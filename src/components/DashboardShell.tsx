@@ -170,6 +170,7 @@ export function DashboardShell({
 
   const shortcutContext = useMemo(() => {
     if (/\/dashboard\/estimates\/[^/]+\/edit/.test(pathname)) return "editor" as const;
+    if (/\/dashboard\/affaires\/[^/]+\/takeoff(?:\/|$)/.test(pathname)) return "takeoff" as const;
     return "navigation" as const;
   }, [pathname]);
 

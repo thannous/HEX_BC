@@ -7,19 +7,27 @@ import type { SymbolSearchResponse } from "@/lib/takeoff/count-marks-symbol-cont
 type ReviewSheet = { answerId: string; page: number; plan: SymbolSearchResponse["report"]["plans"][number] };
 const ReviewQueue = createContext<{
   queue: ReviewSheet[] | null;
-  setQueue: (sheets: ReviewSheet[] | null) => void;
+  preferredMarkId: string | null;
+  zoom: number | null;
+  setQueue: (sheets: ReviewSheet[] | null, preferredMarkId?: string) => void;
+  setZoom: (zoom: number) => void;
 } | null>(null);
 
 export function CountSymbolReviewProvider({ itemId, children }: { itemId: string; children: ReactNode }) {
-  const [review, setReview] = useState<{ itemId: string; sheets: ReviewSheet[] } | null>(null);
-  const queue = review?.itemId === itemId ? review.sheets : null;
-  const setQueue = useCallback((sheets: ReviewSheet[] | null) => {
-    setReview(sheets ? { itemId, sheets } : null);
+  const [review, setReview] = useState<{ itemId: string; sheets: ReviewSheet[]; preferredMarkId: string | null; zoom: number | null } | null>(null);
+  const current = review?.itemId === itemId ? review : null;
+  const setQueue = useCallback((sheets: ReviewSheet[] | null, preferredMarkId?: string) => {
+    setReview((existing) => sheets ? { itemId, sheets, preferredMarkId: preferredMarkId ?? null,
+      zoom: existing?.itemId === itemId ? existing.zoom : null } : null);
+  }, [itemId]);
+  const setZoom = useCallback((zoom: number) => {
+    setReview((existing) => existing?.itemId === itemId && existing.zoom !== zoom ? { ...existing, zoom } : existing);
   }, [itemId]);
   useEffect(() => {
     setReview((current) => current && current.itemId !== itemId ? null : current);
   }, [itemId]);
-  return <ReviewQueue.Provider value={{ queue, setQueue }}>{children}</ReviewQueue.Provider>;
+  return <ReviewQueue.Provider value={{ queue: current?.sheets ?? null, preferredMarkId: current?.preferredMarkId ?? null,
+    zoom: current?.zoom ?? null, setQueue, setZoom }}>{children}</ReviewQueue.Provider>;
 }
 
 export const useCountSymbolReviewQueue = () => useContext(ReviewQueue);
