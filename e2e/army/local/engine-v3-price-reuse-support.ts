@@ -14,7 +14,7 @@ import type { V3Owner } from "./engine-v3-persistence-support";
 // la référence (marché « hydraulique » déjà chiffré) et la cible (consultation « plomberie » métrée, sans prix).
 // Désignations fictives inspirées du format OPTIMA : DN, dimensions, épaisseurs et unités sont les pièges réels.
 
-const supply = (title: string, unit: string, quantity: number, prCents: number, extra: Record<string, unknown> = {}) => ({
+export const supply = (title: string, unit: string, quantity: number, prCents: number, extra: Record<string, unknown> = {}) => ({
   line_nature: "supply_only", title, unit_code: unit, pricing_status: "priced", quantity, unit_price_ht_cents: prCents,
   tax_rate_bp: 2000, k_fo: 1, h_mo_per_unit: 0, h_mo_majoration: 1, k_mo: 1, source_provider: "manual", ...extra,
 });
@@ -35,11 +35,11 @@ export type PriceReuseFixture = {
   references: Record<"R1" | "R2" | "R3" | "R4" | "R5" | "R6" | "R7", ArmyItem>;
 };
 
-async function seedSection(ui: Ui, army: ArmyState, versionId: string, title: string, lines: Array<Record<string, unknown>>, label: string) {
+export async function seedSection(ui: Ui, army: ArmyState, versionId: string, title: string, lines: Array<Record<string, unknown>>, label: string) {
   await lockVersion(ui.browser, versionId);
   const empty = await readEstimate(ui.browser, versionId);
   const section = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `/api/estimates/${versionId}/items`,
-    { item_type: "section", position: 1, title }, { "if-match": empty.version.updated_at });
+    { item_type: "section", position: Math.max(0, ...empty.items.filter((item) => !item.parent_id).map((item) => Number(item.position))) + 1, title }, { "if-match": empty.version.updated_at });
   expect([section.status, section.body.ok]).toEqual([201, true]);
   const before = await readEstimate(ui.browser, versionId);
   const request = { operation_key: randomUUID(), operations: lines.map((line, index) => ({
@@ -50,8 +50,10 @@ async function seedSection(ui: Ui, army: ArmyState, versionId: string, title: st
   expect([response.status, response.body.ok, response.body.data?.committed]).toEqual([200, true, true]);
   await releaseVersion(ui.browser, versionId);
   const state = await readEstimate(ui.browser, versionId);
-  return lines.map((line) => {
-    const item = state.items.find((candidate) => candidate.item_type === "line" && candidate.title === line.title);
+  return lines.map((line, index) => {
+    const item = state.items.find((candidate) =>
+      candidate.parent_id === section.body.data.item.id && candidate.item_type === "line" &&
+      candidate.position === index + 1 && candidate.title === line.title);
     if (!item) throw new Error(`Seeded line ${String(line.title)} is missing.`);
     return item;
   });

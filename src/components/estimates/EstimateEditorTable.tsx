@@ -139,6 +139,8 @@ import { getEstimateEditorItemClientKey, isPendingCreateEstimateItem as isPendin
 import type { Database } from "@/types/database";
 import { resolveApiErrorMessage } from "@/components/estimates/components/estimate-editor-row/shared";
 
+const EstimatePriceGapsDialog = dynamic(() => import("@/components/estimates/components/EstimatePriceGapsDialog"));
+
 const MobileEstimateList = dynamic(
   () =>
     import(
@@ -662,6 +664,7 @@ export function resolveEstimateViewportColumns(
 
 export function EstimateEditorTable({
   projectId,
+  projectIsArchived = false,
   versionId,
   currency = "EUR",
   items,
@@ -757,6 +760,7 @@ export function EstimateEditorTable({
   const setColumnPresetAuto = columnVisibility.setPresetAuto;
   const { mode: uiMode, isSimplified } = useUiMode();
   const isMobileViewport = useIsMobileViewport();
+  const [priceGapsOpen, setPriceGapsOpen] = useState(false);
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
   const viewportVisibleColumns = useMemo(
     () =>
@@ -2441,6 +2445,7 @@ export function EstimateEditorTable({
                   onShowFullTableChange={setShowFullTableOnMobile}
                   onColumnPresetChange={columnVisibility.setPreset}
                   onOpenLine={handleOpenMobileEditor}
+                  onOpenPriceGaps={() => setPriceGapsOpen(true)}
                   priceOutline={priceOutline}
                   onToggleSection={toggleSectionCollapsed}
                   onExpandAllSections={handleExpandAllSections}
@@ -2456,6 +2461,7 @@ export function EstimateEditorTable({
             showFullTableOnMobile={showFullTableOnMobile}
             toolbarNode={
               <EstimateEditorCommandBar
+                onOpenPriceGaps={() => setPriceGapsOpen(true)}
                 uiMode={uiMode}
                 isViewerMode={isViewerMode}
                 qualityCounts={qualityCounts}
@@ -2739,6 +2745,10 @@ export function EstimateEditorTable({
           <option key={supplyType.id} value={supplyType.name} />
         ))}
       </datalist>
+
+      {priceGapsOpen && <EstimatePriceGapsDialog items={items} versionId={versionId} currency={currency}
+        v3={isV3Grid} readOnly={projectIsArchived || isReadOnly || isViewerMode} numbers={itemNumberById}
+        onClose={() => setPriceGapsOpen(false)} />}
 
       {isAssemblyPickerOpen ? <EstimateOuvrageInsertionPicker isReadOnly={isReadOnly}
         anchorItemId={assemblyAnchorItemId} items={itemById} onInsert={onInsertAssembly}
