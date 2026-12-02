@@ -1414,6 +1414,23 @@
         "Supabase retained all 176 earlier security findings and added one rls_enabled_no_policy notice for private.decisions_budget_reservations. The shared project remained ACTIVE_HEALTHY.",
         "The separate 20261201083015_postgrest_schema_cache_load_timeout migration remains absent after its earlier SQLSTATE 42501 rejection. The Decisions migration is independent of it. The takeoff revision warning migration was already recorded as 20261201232306 and its stored SQL matches its manifest hash."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Takeoff symbol example search and report visibility (#862)",
+      "migrations": [
+        "20261202003953_takeoff_symbol_example_search",
+        "20261202013008_takeoff_symbol_search_read_visibility"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/862 passed all six required checks and merged as 8ab0f09c7328ea583554a50a25d26839626db690. Both SQL files matched the manifest in protected main.",
+        "The ACTIVE_HEALTHY target had 498 history entries, including the preceding assistant migration. The two symbol-search entries, their functions and their index were absent. All seven takeoff count relations used by the migration had row-level security enabled.",
+        "The shared database recorded the first migration as 20261202020552. Its single 15,112-byte SQL entry matches the file and manifest SHA-256 40a4365e4d01ab34ef2101639104e87dd2459e8df91b33c5d18cf5d584b8d2c4.",
+        "The shared database recorded the visibility migration as 20261202020602. Its single 967-byte SQL entry matches the file and manifest SHA-256 e7f5fa812411ad579aacdf2258b8245c909be7044090bdfc0e761060c545c75f.",
+        "History grew from 498 to 500 entries. The SHA-256 of the 498 earlier version and name pairs remained e8ac8cb9af8eae58cd2bfc81247e3941482e77b9801239c2ee53966e72bdfad4.",
+        "The report index is valid and ready. The read RPC grants EXECUTE to authenticated among the API roles and filters unread plan names using the dossier access helper. The save RPC grants EXECUTE to service_role among the API roles. Both deny PUBLIC and anon. The private save helper denies direct execution to the three API roles. All three functions have an empty search_path, and the seven relations kept row-level security.",
+        "The project remained ACTIVE_HEALTHY and contained zero symbol search reports before and after the migration checks. Security advisors kept all 177 prior findings and added one authenticated_security_definer_function_executable warning for the new authenticated read RPC. The functional and tenant-isolation checks ran on an owned stack."
+      ]
     }
   ]
 }
