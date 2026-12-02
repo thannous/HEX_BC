@@ -213,16 +213,17 @@ describe("Déductions de surface sur le plan", () => {
     await expect(screen.getByRole("button", "Déplacer le sommet 1", { exact: true })).toBeVisible();
     const point = await browser.evaluate(() => {
       const box = document.querySelector('[aria-label="Déplacer le sommet 1"]')!.getBoundingClientRect();
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const pageWidth = document.querySelector('svg[aria-label="Géométrie mesurée"]')!.getBoundingClientRect().width;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2, pageWidth };
     });
     await browser.mouse.move(point.x, point.y);
     await browser.mouse.down();
-    await browser.mouse.move(point.x, point.y - 7);
+    await browser.mouse.move(point.x, point.y - (0.4 * PT_PER_M * point.pageWidth) / W);
     await browser.mouse.up();
     // If the handle never moved, this comparison and the saved net both fail.
     expect(await draft.getAttribute("d")).not.toBe(before);
     await map.getByRole("button", "Valider la déduction", { exact: true }).click();
-    await expect(map.getByRole("button", /Réservation technique/)).toBeVisible();
+    await expect(draft).toHaveCount(0);
     const corrected = (await amounts(false).nth(2).textContent())?.replace(/\s+/gu, " ").trim();
     expect(corrected).not.toBe("94 m²");
     await app.open(linkedReview);
