@@ -1,3 +1,5 @@
+import { createClient } from "@supabase/supabase-js";
+import { PDFDocument, rgb } from "pdf-lib";
 import { ownEstimate, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
@@ -166,4 +168,89 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null)).toContain(pipe);
     await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Atelier de métré");
   });
+  nativeTest("ATELIER02 retrouve la page scellée sans vecteur et signale une copie remplacée", {
+    session: "army", tags: ["critical", "local"], trace: "off", timeout: 180_000,
+  }, async ({ ui }) => {
+    const { app, army, browser, screen } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "ATELIERPDF" });
+    const name = "P-202-indice-B.pdf";
+    const label = "Conduite sans lecture vectorielle";
+    const collars = "Colliers de fixation";
+    const makePlan = async (replaced: boolean) => {
+      const pdf = await PDFDocument.create();
+      pdf.addPage([600, 400]).drawText("Page de garde");
+      const sheet = pdf.addPage([600, 400]);
+      sheet.drawText(replaced ? "P-202 / indice C" : "P-202 / indice B", { x: 40, y: 360 });
+      sheet.drawRectangle({ x: 100, y: 100, width: 400, height: 200, color: replaced ? rgb(1, 0, 0) : rgb(0, 0, 1) });
+      return Buffer.from(await pdf.save());
+    };
+    const affaire = await seedItemSendAffaire(owner, {
+      name: "Affaire témoin du PDF source", labels: [label, collars], unit: "m", itemUnits: { [collars]: "u" },
+      dpgfLabels: [label, collars], referenceQuantities: { [label]: 7, [collars]: 12 },
+      sectionPaths: { [label]: ["Plomberie"], [collars]: ["Supports"] },
+      plans: [{ name, revision: "B", pdf: await makePlan(false), measures: { [label]: { quantity: 6, page: 2 } } }],
+    });
+    const quote = await seedRetainDestination(affaire.projectId, affaire.items[collars], owner.tenantId, owner.userId, 12, { label: collars });
+    ownEstimate(army, { projectId: affaire.projectId, versionId: quote.version });
+    (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: affaire.planSetId, projectId: affaire.projectId });
+    const before = await readOwnedLines(affaire.projectId);
+    expect(before.find(line => line.id === quote.line)).toMatchObject({ title: collars, quantity: 12 });
+    await browser.setViewport({ width: 1440, height: 960 });
+    await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
+    await waitForHydration(browser);
+    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    const lot = screen.getByLabel("Lot", { exact: true });
+    const filter = screen.getByLabel("Quantités", { exact: true });
+    await lot.selectOption({ label: "Plomberie" });
+    await filter.selectOption({ value: "review" });
+    const open = screen.getByRole("row", new RegExp(label)).getByRole("button", "Atelier de métré", { exact: true });
+    await open.click();
+    const source = screen.getByRole("region", "PDF source de la preuve", { exact: true });
+    const back = screen.getByRole("button", "Revenir à la revue de l’affaire", { exact: true });
+    const verifyReturn = async () => {
+      await back.click();
+      await expect(lot).toHaveValue("Plomberie");
+      await expect(filter).toHaveValue("review");
+      await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null)).toContain(label);
+      await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Atelier de métré");
+    };
+    const centrePixel = () => browser.evaluate(() => {
+      const c = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]');
+      const ctx = c?.getContext("2d");
+      return c && ctx ? Array.from(ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data) : null;
+    });
+    await expect(source.getByRole("img", name + ", page 2", { exact: true })).toBeVisible();
+    await expect.poll(centrePixel).toEqual([0, 0, 255, 255]);
+    await browser.reload();
+    await expect.poll(centrePixel).toEqual([0, 0, 255, 255]);
+    await app.screenshot("atelier02-pdf-source-page-2");
+    const bookmark = await browser.evaluate(() => location.href);
+    await verifyReturn();
+
+    // Replace only this proof's owned Storage object. The row still names a real, accessible PDF,
+    // but its bytes now disagree with the digest sealed by the analysis.
+    const storage = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      { auth: { persistSession: false } }).storage.from("plan-files");
+    const path = [owner.tenantId, affaire.planSetId, affaire.plans[0].fileId, name].join("/");
+    const replaced = await storage.update(path, await makePlan(true), { contentType: "application/pdf" });
+    if (replaced.error) throw replaced.error;
+    await open.click();
+    await expect(source).toContainText("Impossible d’ouvrir la copie d’origine de cette analyse.");
+    expect(await centrePixel()).not.toEqual([255, 0, 0, 255]);
+    await app.screenshot("atelier02-copie-indisponible");
+    await verifyReturn();
+    for (const [parameter, value, message] of [
+      ["feuille", "1", "La réponse ne désigne pas cette page."],
+      ["lecture", affaire.projectId, "Aucune réponse de cette analyse pour ce poste."],
+    ]) {
+      const stale = new URL(bookmark);
+      stale.searchParams.set(parameter, value);
+      await app.open(stale.pathname + stale.search);
+      await expect(screen.getByText(new RegExp(message))).toBeVisible();
+      await expect(source).toHaveCount(0);
+    }
+    expect(await readOwnedLines(affaire.projectId)).toEqual(before);
+    expect(await countOwnedReceipts(affaire.projectId)).toBe(0);
+  });
+
 });

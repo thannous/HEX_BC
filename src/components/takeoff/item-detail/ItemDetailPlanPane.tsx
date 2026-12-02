@@ -76,7 +76,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   page: number;
   requestedMissing: boolean;
   pagesOfInterest: readonly number[];
-  onPage: (page: number) => void;
+  onPage?: (page: number) => void;
   onDocumentState?: (state: ItemDetailDocumentState) => void;
   emptyMessage: string;
   /** Commands of the caller in the plan's toolbar, after the zoom. */
@@ -156,7 +156,9 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
   const unavailable = view?.document.kind === "unavailable" ? ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS[view.document.reason] : null;
-  const failure = currentFailure ? ITEM_DETAIL_PAGE_FAILURE_LABELS[currentFailure] : null;
+  const failure = !onPage && currentFailure === "load_failed" && view?.document.kind === "attested"
+    ? "Impossible d’ouvrir la copie d’origine de cette analyse."
+    : currentFailure ? ITEM_DETAIL_PAGE_FAILURE_LABELS[currentFailure] : null;
   const message = resolution.state === "none" ? emptyMessage : resolution.state === "error" ? resolution.message : unavailable ?? failure;
   const planName = view?.plan.name ?? null;
   const toolView = useMemo(() => toolQuery !== undefined && toolIdentity?.page === page && toolIdentity.documentKey === bytesKey ? {
@@ -190,7 +192,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
         <span className="min-w-0 truncate text-sm font-medium text-foreground" title={view?.plan.name}>
           {view?.plan.name ?? (resolution.state === "loading" ? "Plan…" : "Plan")}
         </span>
-        {view ? (
+        {view && onPage ? (
           <nav aria-label="Pages du plan" className="flex items-center gap-1">
             <Button size="icon-xs" variant="ghost" aria-label="Page précédente" disabled={page <= 1} onClick={() => onPage(page - 1)}>
               <ChevronLeft className="size-4" />

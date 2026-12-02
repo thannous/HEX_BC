@@ -461,3 +461,10 @@ describe("TakeoffVectorViewer, the view of each page (TI-721)", () => {
     });
   });
 });
+
+it("opens the caller’s source reader when the vector payload is too large", async () => {
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 413 }));
+  render(<TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={2} sourceName="P-202.pdf"
+    renderSourcePdf={reason => <section aria-label="Source du poste">{reason}</section>} />);
+  expect((await screen.findByRole("region", { name: "Source du poste" })).textContent).toBe("unavailable");
+});

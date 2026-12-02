@@ -68,17 +68,19 @@ async function readEnvelope(path: string): Promise<{ data: unknown } | { code: s
   return { data: body.data };
 }
 
+export async function fetchItemDetailPlan(projectId: string, request: ItemDetailPlanRequest): Promise<ItemDetailPlanView> {
+  const answer = await readEnvelope(`/api/affaires/${encodeURIComponent(projectId)}/takeoff/item-detail/plan?${planQuery(request)}`);
+  if (!("data" in answer)) throw new ItemDetailPlanError(answer.code, answer.status);
+  const parsed = itemDetailPlanViewSchema.safeParse(answer.data);
+  if (!parsed.success) throw new ItemDetailPlanError(null, null);
+  return parsed.data;
+}
+
 export function createItemDetailReader(input: { projectId: string; table: ItemDetailTableSource }): ItemDetailReader {
   return {
     readQueue: (request) => input.table.readQueue(request),
     readLine: (itemId) => input.table.readLine(itemId),
-    async resolvePlan(request) {
-      const answer = await readEnvelope(`/api/affaires/${encodeURIComponent(input.projectId)}/takeoff/item-detail/plan?${planQuery(request)}`);
-      if (!("data" in answer)) throw new ItemDetailPlanError(answer.code, answer.status);
-      const parsed = itemDetailPlanViewSchema.safeParse(answer.data);
-      if (!parsed.success) throw new ItemDetailPlanError(null, null);
-      return parsed.data;
-    },
+    resolvePlan: request => fetchItemDetailPlan(input.projectId, request),
   };
 }
 

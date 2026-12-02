@@ -8,10 +8,46 @@ import useSWR from "swr";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { ItemDetailPlanPane, type ItemDetailPlanResolution } from "./item-detail/ItemDetailPlanPane";
+import { fetchItemDetailPlan, ItemDetailPlanError } from "@/lib/takeoff/item-detail-client";
+import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import { fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import styles from "./AtelierTypography.module.css";
 import { TakeoffVectorViewer } from "./review/TakeoffVectorViewer";
+
+function WorkshopProofPdf({ projectId, itemId, jobId, answerId, planKey, page, evidence, toolsCollapsed, vectorState }: {
+  projectId: string; itemId: string; jobId: string; answerId: string; planKey: string;
+  page: number; evidence: string | null; toolsCollapsed: boolean; vectorState: "missing" | "unavailable";
+}) {
+  const [resolution, setResolution] = useState<ItemDetailPlanResolution>({ state: "loading" });
+  useEffect(() => {
+    let active = true;
+    fetchItemDetailPlan(projectId, { itemId, jobId, planKey, source: null }).then(view => {
+      if (!active) return;
+      setResolution(view.reading?.answer?.answerId === answerId && view.document.kind !== "dossier"
+        ? { state: "ready", view }
+        : { state: "error", message: "Cette réponse ne désigne plus ce plan pour ce poste." });
+    }).catch((error: unknown) => {
+      if (!active) return;
+      const failure = error instanceof ItemDetailPlanError ? error : null;
+      setResolution({ state: "error", message: itemDetailPlanErrorLabel(failure?.code ?? null, failure?.status ?? null) });
+    });
+    return () => { active = false; };
+  }, [projectId, itemId, jobId, answerId, planKey]);
+  return <section aria-label="PDF source de la preuve" className="grid min-h-0 min-w-0" data-workshop-viewer data-tools-hidden={toolsCollapsed || undefined}>
+    <div data-workshop-plan className="flex min-h-0 flex-col gap-2">
+      <h2>Plan · page {page}</h2>
+      <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={[page]} requestedMissing={false}
+        emptyMessage="Aucune référence de plan pour cette preuve." />
+    </div>
+    {!toolsCollapsed && <aside data-workshop-tools className="space-y-2">
+      <h2>Preuve et décision</h2>
+      <p>{vectorState === "missing" ? "Aucune lecture vectorielle sur cette page." : "La lecture vectorielle n’a pas pu être chargée."}</p>
+      {evidence && <p>{evidence}</p>}
+    </aside>}
+  </section>;
+}
 
 export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerKey }: {
   projectId: string; name: string; acceptedAmount: string | null; viewerKey: string;
@@ -25,7 +61,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const selectedId = selected?.itemId;
   const reading = selected?.readings.find(entry => entry.answer?.answerId === params.get("lecture"));
   const page = Number(params.get("feuille"));
-  const observation = reading?.answer?.observations.find(entry => entry.page === page);
+  const selectedAnswer = reading?.answer;
+  const observation = selectedAnswer?.observations.find(entry => entry.page === page);
   const workshop = params.has("lecture");
   const [toolsCollapsed, setToolsCollapsed] = useState(false);
   const [postsCollapsed, setPostsCollapsed] = useState(false);
@@ -68,7 +105,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
         : acceptedAmount !== null && <p>Montant validé <strong>{acceptedAmount} HT</strong></p>}
     </header>
     {error ? <p role="alert">Impossible de lire les postes de cette affaire.</p> : !data ? <p role="status">Chargement des postes…</p> : workshop
-      ? reading?.answer && observation ? <div className={styles.workspace} data-posts-hidden={postsCollapsed || undefined}>
+      ? selected && reading && selectedAnswer && observation ? <div className={styles.workspace} data-posts-hidden={postsCollapsed || undefined}>
         <aside id="atelier-postes" hidden={postsCollapsed} className={styles.posts}>
           <h2>Postes affichés</h2>
           <p className={styles.caption}>{address.filter.sections?.join(" · ") || "Tous les lots"}{address.filter.gap === "review" && <> · <span className={styles.gap}>Écarts à arbitrer</span></>}</p>
@@ -98,14 +135,16 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             })}</tbody>
           </table>
         </aside>
-        <TakeoffVectorViewer key={reading.answer.answerId + page} jobId={reading.answer.jobId} planSetId={null} sourcePage={page} sourceName={reading.planName} workshopLayout toolsCollapsed={toolsCollapsed}
+        <TakeoffVectorViewer key={[viewerKey, projectId, selected.itemId, selectedAnswer.answerId, reading.planKey, page].join(":")} jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourceName={reading.planName} workshopLayout toolsCollapsed={toolsCollapsed}
+          renderSourcePdf={vectorState => <WorkshopProofPdf vectorState={vectorState} projectId={projectId} itemId={selected.itemId} jobId={selectedAnswer.jobId}
+            answerId={selectedAnswer.answerId} planKey={reading.planKey} page={page} evidence={observation.evidence} toolsCollapsed={toolsCollapsed} />}
           proofSelection={{ id: params.get("preuve"), select: id => {
             const next = new URLSearchParams(params.toString());
             if (id) next.set("preuve", id);
             else next.delete("preuve");
             window.history.replaceState(null, "", "?" + next.toString());
-          } }} focusItemIds={reading.answer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])} attestedPlan fill />
-      </div> : <p role="status">La lecture de ce poste a changé. Revenez à la revue pour choisir la feuille.</p>
+          } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])} attestedPlan fill />
+      </div> : <p role="status">{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."} Revenez à la revue pour choisir la feuille.</p>
       : <>
         <div className="flex flex-wrap items-end gap-4">
           <label className="grid gap-1 text-sm">Lot

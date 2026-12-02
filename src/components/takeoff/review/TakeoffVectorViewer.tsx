@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
 import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
@@ -138,11 +138,11 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
-export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, proofSelection, workshopLayout = false, toolsCollapsed = false, fill = false, attestedPlan: attestedByScreen = false,
+export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, renderSourcePdf, proofSelection, workshopLayout = false, toolsCollapsed = false, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, initialSurfaceId = null, surfaceReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
   onCalibrationSaved, calibrationDisabled = false }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
-  workshopLayout?: boolean; sourcePage?: number; sourceName?: string; toolsCollapsed?: boolean;
+  workshopLayout?: boolean; sourcePage?: number; sourceName?: string; renderSourcePdf?: (reason: "missing" | "unavailable") => ReactNode; toolsCollapsed?: boolean;
   proofSelection?: { id: string | null; select: (id: string) => void };
   editDeductions?: boolean;
   initialSurfaceId?: string | null;
@@ -382,9 +382,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     propose: editor.proposeFromTool,
   } : null);
 
-  if (error && !reading) return <p className="text-sm text-danger">{error}</p>;
+  if (error && !reading) return (sourcePage && renderSourcePdf ? renderSourcePdf("unavailable") : null) ?? <p className="text-sm text-danger">{error}</p>;
   if (!reading) return <p className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>;
-  if (sourcePage && !page) return <p role="status">Lecture vectorielle indisponible sur la page {sourcePage}.</p>;
+  if (sourcePage && !page) return renderSourcePdf?.("missing") ?? <p role="status">Lecture vectorielle indisponible sur la page {sourcePage}.</p>;
   if (reading.pages.length === 0) return null;
 
   // Page metres back to sheet points, then to screen pixels.
