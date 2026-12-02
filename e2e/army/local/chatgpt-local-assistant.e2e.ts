@@ -26,6 +26,7 @@ import {
   type ChatGptLiveProbe,
 } from "./chatgpt-local-journey-support";
 import { compileChatGptRoutes, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
+import { querySql } from "./engine-v3-support";
 
 // Decisions proposals, the vectors lab, price reuse, material requests and the estimate assistant.
 // Each chatgpt-local-intake-* journey file starts its own server.
@@ -120,7 +121,7 @@ async function provisionCctpReference(browser: Parameters<typeof apiRequest>[0],
     expect(saved.status, JSON.stringify(saved.body)).toBe(201);
     return requirementId;
   };
-  return { copy, fileName, requirement };
+  return { copy, fileName, requirement, tenantId };
 }
 
 // The AI reading of a material request's photo: the office asks, the photo it sees (turned or not) reaches the member's
@@ -1001,7 +1002,7 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   const { projectId, versionId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Arbitrage CCTP" }, army);
   const calorifuge = await createLineViaApi(browser, versionId, "Calorifuge ECS DN 50 ARMY", { description: "m", quantity: 40, unit_price_ht_cents: 3250 });
   await createLineViaApi(browser, versionId, "Tube cuivre ARMY", { description: "m", quantity: 25, unit_price_ht_cents: 1875 });
-  const { requirement } = await provisionCctpReference(browser, client, userId, projectId, versionId, prefix);
+  const { requirement, tenantId } = await provisionCctpReference(browser, client, userId, projectId, versionId, prefix);
   // The card goes through the requirements in the order of their identity: the calorifuge first.
   const [firstId, secondId] = [randomUUID(), randomUUID()].sort();
   await requirement("Calorifuge des réseaux ECS ARMY : épaisseur 30 mm, classe 3.", { id: firstId, wholeProject: true });
@@ -1030,6 +1031,14 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
     .filter((entry) => entry.task === "cctp-arbitrage");
   expect(sent).toHaveLength(1);
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  if (![tenantId, userId, versionId].every((id) => uuid.test(id))) throw new Error("Invalid owned CCTP fixture identity.");
+  const [reservationJson] = await querySql(`SELECT coalesce(json_agg(json_build_object(
+    'reserved', reserved_tokens, 'consumed', consumed_tokens, 'settled', settled_at IS NOT NULL)), '[]'::json)
+    FROM private.decisions_budget_reservations
+    WHERE tenant_id = '${tenantId}' AND user_id = '${userId}' AND scope_id = '${versionId}' AND usage_key = 'assistant_cctp';`);
+  const reservations: unknown = JSON.parse(reservationJson);
+  expect(reservations).toEqual([{ reserved: 6_000, consumed: 1, settled: true }]);
   expect(sent[0].questionNames).toEqual(["traitement", "ligne"]);
   const evidence = sent[0].evidence as { exigence: unknown; lignes: { designation: string }[] };
   expect(evidence.exigence).toEqual({ prescription: "Calorifuge des réseaux ECS ARMY : épaisseur 30 mm, classe 3.", extrait: "Calfeutrer les réservations." });
@@ -1092,7 +1101,7 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   expect(after.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]))
     .toEqual(before.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]));
   await recordEvidence(army, "assistant-cctp-arbitration", {
-    projectId, versionId, requirements: [firstId, secondId], decided: await selected(), decisionsCalls: sent.length,
+    projectId, versionId, requirements: [firstId, secondId], decided: await selected(), decisionsCalls: sent.length, reservations,
     provider: "fixture", liveModel: false, screenshot: cardShot,
   });
 });
