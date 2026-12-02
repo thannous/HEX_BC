@@ -8,6 +8,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { armyBuildEnvironment } from "../../scripts/tester-army/build-local.mjs";
 import {
   calcV3NeedsProductionBuild, decidePrebuiltReuse, installPrebuiltOutput, PREBUILT_SCHEMA, prebuiltRefusalWarning,
   readPrebuiltCandidate, removeInstalledOutput, verifyInstalledOutput, type PrebuiltCandidate,
@@ -246,6 +247,28 @@ describe("whether a calc-v3 run needs the production build", () => {
     expect(calcV3NeedsProductionBuild(["journeys"])).toBe(true);
     expect(calcV3NeedsProductionBuild(["all"])).toBe(true);
     expect(calcV3NeedsProductionBuild(["mobile"])).toBe(true);
+  });
+});
+
+describe("Army build environment", () => {
+  it("skips redundant JS tsc in CI by default while honoring explicit opt-out and local runs", () => {
+    const ciEnv = armyBuildEnvironment({ CI: "1", PATH: "/usr/bin" });
+    expect(ciEnv).toMatchObject({
+      E2E_ARMY: "1",
+      MERGEONE_SKIP_BUILD_TYPECHECK: "1",
+      NEXT_TELEMETRY_DISABLED: "1",
+      PERFORMANCE_BUILD_DIR: ".build/tester-army/next",
+    });
+    expect(ciEnv.NODE_OPTIONS).toContain("--max-old-space-size=");
+
+    expect(armyBuildEnvironment({ CI: "true" }).MERGEONE_SKIP_BUILD_TYPECHECK).toBe("1");
+    expect(armyBuildEnvironment({ CI: "1", MERGEONE_SKIP_BUILD_TYPECHECK: "  " }).MERGEONE_SKIP_BUILD_TYPECHECK).toBe("1");
+    expect(armyBuildEnvironment({ CI: "1", MERGEONE_SKIP_BUILD_TYPECHECK: "0" }).MERGEONE_SKIP_BUILD_TYPECHECK).toBe("0");
+
+    expect(armyBuildEnvironment({ PATH: "/usr/bin" }).MERGEONE_SKIP_BUILD_TYPECHECK).toBeUndefined();
+    expect(armyBuildEnvironment({ CI: "0" }).MERGEONE_SKIP_BUILD_TYPECHECK).toBeUndefined();
+    expect(armyBuildEnvironment({ CI: "false" }).MERGEONE_SKIP_BUILD_TYPECHECK).toBeUndefined();
+    expect(armyBuildEnvironment({ MERGEONE_SKIP_BUILD_TYPECHECK: "1" }).MERGEONE_SKIP_BUILD_TYPECHECK).toBe("1");
   });
 });
 

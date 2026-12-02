@@ -63,10 +63,10 @@ describe("full and calc-v3 campaigns of main after a push", () => {
   });
 
   // rls-matrix follows the same pushes as the Army workflows whose database checks it runs (each push run on its own).
-  it("runs the critical suite on pull requests and on demand only, its journeys being in the full campaign of a push", () => {
+  it("runs the critical suite on pull requests, merge groups, and on demand only, its journeys being in the full campaign of a push", () => {
     const critical = read(".github/workflows/e2e-army-critical.yml");
     const triggers = /^on:\n((?: {2,}.*\n|\n)+)/mu.exec(critical)?.[1] ?? "";
-    expect(triggers.split("\n").filter((line) => /^ {2}\w+:/u.test(line)).map((line) => line.trim())).toEqual(["workflow_dispatch:", "pull_request:"]);
+    expect(triggers.split("\n").filter((line) => /^ {2}\w+:/u.test(line)).map((line) => line.trim())).toEqual(["workflow_dispatch:", "pull_request:", "merge_group:"]);
     // What the full campaign selects contains what the critical suite selects on its owned stack.
     const journeys = listRepositoryFiles(root).filter((file) => file.endsWith(".e2e.ts"));
     const selected = (globs: readonly string[]) => journeys.filter((file) => matchesAny(file, globs));

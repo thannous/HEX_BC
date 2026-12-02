@@ -1,6 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  PRODUCTION_POST_COMPILE_SCRIPTS,
   createLocalOnlyEnvironment,
   resolveNpmInvocation,
   runProductionBuildSmoke,
@@ -108,23 +112,52 @@ function createHarness(
 }
 
 describe("production build smoke", () => {
-  it("runs the build and typecheck, starts on loopback, probes the bundle and cleans up", async () => {
-    const harness = createHarness();
+  it("compiles, runs independent post-compile checks and typecheck in parallel, starts on loopback, probes and cleans up", async () => {
+    const inFlight = new Set<string>();
+    let peakParallelPostCompile = 0;
+
+    const harness = createHarness({
+      runCommand: vi.fn(async (spec) => {
+        harness.commands.push(spec);
+        const script = spec.args[1];
+        if (script === "build:compile") {
+          expect(inFlight.size).toBe(0);
+          return;
+        }
+        inFlight.add(script);
+        peakParallelPostCompile = Math.max(peakParallelPostCompile, inFlight.size);
+        // Yield one microtask so concurrent Promise.allSettled calls overlap while a serial regression fails immediately.
+        await Promise.resolve();
+        inFlight.delete(script);
+      }),
+    });
 
     await runProductionBuildSmoke(harness.dependencies);
 
-    expect(harness.commands).toHaveLength(3);
+    expect(peakParallelPostCompile).toBe(PRODUCTION_POST_COMPILE_SCRIPTS.length + 1);
+    expect(harness.commands).toHaveLength(PRODUCTION_POST_COMPILE_SCRIPTS.length + 3);
     expect(harness.commands[0]).toMatchObject({
       command: "npm",
-      args: ["run", "build"],
+      args: ["run", "build:compile"],
       cwd: "C:/workspace/miaouffrage",
     });
-    expect(harness.commands[1]).toMatchObject({
-      command: "npm",
-      args: ["run", "typecheck", "--", "--declarationMap", "false", "--emitDeclarationOnly", "false"],
-      cwd: "C:/workspace/miaouffrage",
+    expect(harness.commands[0].environment).toMatchObject({
+      GEMINI_API_KEY: "",
+      MERGEONE_SKIP_BUILD_TYPECHECK: "1",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "production-smoke-local-anon-key",
+      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:43126",
+      PATH: "test-path",
+      SUPABASE_SERVICE_ROLE_KEY: "",
     });
-    expect(harness.commands[2]).toMatchObject({
+
+    const postCompileArgs = harness.commands
+      .slice(1, 1 + PRODUCTION_POST_COMPILE_SCRIPTS.length + 1)
+      .map((spec) => spec.args);
+    expect(postCompileArgs).toEqual([
+      ...PRODUCTION_POST_COMPILE_SCRIPTS.map((script) => ["run", script]),
+      ["run", "typecheck", "--", "--declarationMap", "false", "--emitDeclarationOnly", "false"],
+    ]);
+    expect(harness.commands.at(-1)).toMatchObject({
       command: "C:/Program Files/nodejs/node.exe",
       args: [
         "C:/workspace/miaouffrage/node_modules/next/dist/bin/next",
@@ -134,14 +167,6 @@ describe("production build smoke", () => {
         "--port",
         "43127",
       ],
-    });
-    expect(harness.commands[0].environment).toMatchObject({
-      GEMINI_API_KEY: "",
-      MERGEONE_SKIP_BUILD_TYPECHECK: "1",
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: "production-smoke-local-anon-key",
-      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:43126",
-      PATH: "test-path",
-      SUPABASE_SERVICE_ROLE_KEY: "",
     });
     expect(harness.requests).toEqual([
       "/",
@@ -156,6 +181,19 @@ describe("production build smoke", () => {
     expect(harness.closeAuthStub).toHaveBeenCalledOnce();
   });
 
+  it("covers every step of the canonical package.json build script", () => {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")
+    ) as { scripts: Record<string, string> };
+    const canonicalSteps = pkg.scripts.build
+      .split("&&")
+      .map((part) => part.trim())
+      .map((part) => part.replace(/^npm run\s+/u, ""));
+    expect(["build:compile", ...PRODUCTION_POST_COMPILE_SCRIPTS].sort()).toEqual(
+      [...canonicalSteps].sort()
+    );
+  });
+
   it("fails the smoke before starting the server when generated route types are invalid", async () => {
     const invalidRoutes = new Error("Invalid Next.js route handler types");
     const harness = createHarness({
@@ -167,6 +205,45 @@ describe("production build smoke", () => {
     await expect(runProductionBuildSmoke(harness.dependencies)).rejects.toBe(invalidRoutes);
     expect(harness.dependencies.startCommand).not.toHaveBeenCalled();
     expect(harness.closeAuthStub).toHaveBeenCalledOnce();
+  });
+
+  it("reports every failure without hiding sibling post-compile check errors", async () => {
+    const perfError = new Error("Performance budget exceeded");
+    const pdfError = new Error("Traced PDF runtime missing font");
+    const ran: string[] = [];
+    const harness = createHarness({
+      runCommand: async (spec) => {
+        ran.push(spec.args[1]);
+        if (spec.args[1] === "check:performance") throw perfError;
+        if (spec.args[1] === "check:pdf-runtime") throw pdfError;
+      },
+    });
+
+    const caught = await runProductionBuildSmoke(harness.dependencies).catch(
+      (error: unknown) => error
+    );
+    expect(caught).toBeInstanceOf(AggregateError);
+    expect((caught as AggregateError).errors).toEqual([perfError, pdfError]);
+    expect((caught as AggregateError).message).toContain(perfError.message);
+    expect((caught as AggregateError).message).toContain(pdfError.message);
+    expect(ran).toContain("check:word-runtime");
+    expect(ran).toContain("typecheck");
+    expect(harness.dependencies.startCommand).not.toHaveBeenCalled();
+    expect(harness.closeAuthStub).toHaveBeenCalledOnce();
+  });
+
+  it("omits native typecheck override when E2E_ARMY=1", async () => {
+    const harness = createHarness({
+      environment: {
+        E2E_ARMY: "1",
+        PATH: "test-path",
+      },
+    });
+
+    await runProductionBuildSmoke(harness.dependencies);
+
+    expect(harness.commands[0].environment.MERGEONE_SKIP_BUILD_TYPECHECK).toBeUndefined();
+    expect(harness.commands.map((spec) => spec.args[1])).not.toContain("typecheck");
   });
 
   it("uses npm without a Windows shell and masks known remote credentials", () => {

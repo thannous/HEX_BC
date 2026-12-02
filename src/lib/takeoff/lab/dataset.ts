@@ -23,8 +23,16 @@ import { sha256Hex } from "@/lib/takeoff/sha256";
 
 const FIXTURE_PREFIX = "fixture-";
 const FIXTURES = [
-  { id: "fixture-army-chatgpt-plan", label: "Plan fictif ARMY (cuivre et vannes)", file: "e2e/fixtures/takeoff/army-chatgpt-plan.pdf" },
-  { id: "fixture-fake-plan-lot-archi", label: "Plan fictif lot architecture", file: "docs/test-fixtures/fake-plan-lot-archi.pdf" },
+  {
+    id: "fixture-army-chatgpt-plan",
+    label: "Plan fictif ARMY (cuivre et vannes)",
+    readBytes: () => readFile(path.join(process.cwd(), "e2e/fixtures/takeoff/army-chatgpt-plan.pdf")),
+  },
+  {
+    id: "fixture-fake-plan-lot-archi",
+    label: "Plan fictif lot architecture",
+    readBytes: () => readFile(path.join(process.cwd(), "docs/test-fixtures/fake-plan-lot-archi.pdf")),
+  },
 ] as const;
 
 const ManifestEntrySchema = z.looseObject({
@@ -131,8 +139,8 @@ export async function readLabTruth(datasetDir: string, id: string, keyIndex?: Ma
 async function fixtureEntries() {
   const entries = [];
   for (const fixture of FIXTURES) {
-    const bytes = await readFile(path.join(process.cwd(), fixture.file)).catch(() => null);
-    if (bytes) entries.push({ ...fixture, bytes });
+    const bytes = await fixture.readBytes().catch(() => null);
+    if (bytes) entries.push({ id: fixture.id, label: fixture.label, bytes });
   }
   return entries;
 }

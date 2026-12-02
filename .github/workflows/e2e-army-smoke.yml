@@ -2,6 +2,7 @@ name: TesterArmy anonymous smoke
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -24,23 +25,77 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       E2E_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+
+      - name: Check verified inputs from main
+        id: smoke_proof
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-main-proof.mjs smoke
+
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        if: steps.smoke_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+
+      - name: Install dependencies
+        if: steps.smoke_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        run: npm ci
+
+      # Cache the Chromium binary installed for @e2e-dev/web's pinned playwright-core.
+      # Only pushes to main save this cache so PRs and forks cannot write to it;
+      # install chromium still runs as a sub-second check and heals any miss.
+      - name: Restore Playwright Chromium cache
+        id: playwright_cache
+        if: steps.smoke_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@e2e-dev/web/package.json', 'node_modules/@e2e-dev/web/node_modules/playwright-core/browsers.json', 'node_modules/playwright-core/browsers.json') }}
+
       # Browsers for the playwright-core version @e2e-dev/web pins, not the root playwright package.
-      - run: npx @e2e-dev/web install chromium
+      - name: Install TesterArmy Chromium
+        if: steps.smoke_proof.outputs.reused != 'true'
+        run: npx @e2e-dev/web install chromium
+
       - name: Run and merge the two native smoke shards
+        id: smoke
+        if: steps.smoke_proof.outputs.reused != 'true'
         run: node scripts/run-tester-army.mjs smoke-sharded
+
       - name: Check the local e2e MCP session on MergeOne
+        id: mcp_smoke
+        if: steps.smoke_proof.outputs.reused != 'true'
         shell: bash
         run: node scripts/tester-army/anonymous-mcp-smoke.mjs | tee .e2e/army/mcp-smoke.json
+
+      - name: Save Playwright Chromium cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
+
+      # Only a green smoke run from a push to main can supply a reusable result.
+      - name: Smoke verified inputs ${{ steps.smoke_proof.outputs.digest }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.smoke.conclusion == 'success' && steps.mcp_smoke.conclusion == 'success' && steps.smoke_proof.outputs.digest != '' }}
+        run: "true"
+
       - name: Retain anonymous evidence
-        if: always()
+        if: always() && steps.smoke_proof.outputs.reused != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: army-anonymous-evidence
