@@ -29,7 +29,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 16 (TI-751): a pipe drawn as a closed outline over its fill is measured once, on its axis (measure rule 12).
 // 17 (TI-752): dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (measure rule 13).
 // 18: distinguish pipe up to a fitting face from terminal and fitting traces held for review.
-export const VECTOR_READING_VERSION = 18;
+// 19: an explicitly retained original pipe is excluded before aggregation (measure rule 15).
+export const VECTOR_READING_VERSION = 19;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */

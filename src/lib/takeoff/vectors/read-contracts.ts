@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pipeTraceSheetSchema } from "@/lib/takeoff/pipe-trace-contracts";
 
 import { surfaceDeductionReportSchema, surfaceDeductionSheetSchema } from "@/lib/takeoff/surface-deduction-contracts";
 
@@ -31,10 +32,12 @@ export const takeoffVectorReadingResponseSchema = z.object({
     source_file_name: z.string().nullable(),
     source_page: z.number().int().positive(),
     reading: VectorPageRecordSchema,
+    pipe_trace_sheet: pipeTraceSheetSchema.optional(),
     surface_sheet: surfaceDeductionSheetSchema.optional(),
     items: z.array(z.object({
       takeoff_item_id: z.string().uuid(),
       geometry: VectorItemGeometrySchema,
+      pipe_trace_excluded: z.literal(true).optional(),
       can_deduct_surface: z.literal(true).optional(),
       surface_scale_usable: z.boolean().optional(),
       surface_deductions: surfaceDeductionReportSchema.optional(),

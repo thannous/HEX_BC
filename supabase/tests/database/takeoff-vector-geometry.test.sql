@@ -169,6 +169,53 @@ select is(pg_temp.save_surface_deduction(1, '[]', '{"status":"format"}'), false,
   'a deduction cannot be changed after the surface scale changes');
 select ok(pg_temp.save_surface_deduction(1, '[]'), 'the saved deduction can still be removed using the current scale');
 
+-- A trace receipt recalls the real page; sending, retaining and selecting items are separate gestures.
+create function pg_temp.pipe_receipt(actor integer, stamp text, reason text default 'Raccord contrôlé')
+returns jsonb language sql as $$
+  select public.save_takeoff_pipe_trace(pg_temp.vector_id(101),pg_temp.vector_id(803),pg_temp.vector_id(805),
+    pg_temp.vector_id(actor),pg_temp.vector_id(890),stamp,jsonb_build_object('page_id',pg_temp.vector_id(805),
+    'plan_file_id',pg_temp.vector_id(802),'source_page',1,'source_sha256','fictional-plan','revision','fictional-revision','seed_id','seed','choices','{}'::jsonb,'reason',reason,
+    'network','EF','length_m',4,'segments',jsonb_build_array(jsonb_build_object('segment_m',jsonb_build_array(0,0,4,0)))));
+$$;
+create temporary table pipe_stamp as select public.takeoff_pipe_trace_stamp(pg_temp.vector_id(101),pg_temp.vector_id(803),pg_temp.vector_id(805)) as value;
+select is(pg_temp.pipe_receipt(2,(select value from pipe_stamp)), null::jsonb, 'another engineer cannot validate a route on the owner’s job');
+-- Attach the analysis to its own project's version, as happens on its first send.
+set local session_replication_role = replica;
+update public.takeoff_jobs set estimate_version_id=pg_temp.vector_id(301) where id=pg_temp.vector_id(803);
+set local session_replication_role = origin;
+select is(pg_temp.pipe_receipt(2,(select value from pipe_stamp)), null::jsonb, 'another engineer cannot validate after the job is attached to a version');
+select is(pg_temp.pipe_receipt(1,'old stamp'), null::jsonb, 'a stale page cannot record a route');
+update public.takeoff_vector_pages set reading = reading || '{"scope_review_networks":["EF"]}'::jsonb where id=pg_temp.vector_id(805);
+select is(pg_temp.pipe_receipt(1,(select value from pipe_stamp)), null::jsonb, 'an updated scope warning invalidates the operator’s proposal');
+update public.takeoff_vector_pages set reading = (reading - 'scope_review_networks') || '{"reading_version":19}'::jsonb where id=pg_temp.vector_id(805);
+select is(pg_temp.pipe_receipt(1,(select value from pipe_stamp)), null::jsonb, 'a new reading version invalidates the operator’s proposal');
+update public.takeoff_vector_pages set reading = reading - 'reading_version' where id=pg_temp.vector_id(805);
+select is(pg_temp.pipe_receipt(1,(select value from pipe_stamp))->>'length_m','4','the operator records the reconstructed length');
+select is(pg_temp.pipe_receipt(1,(select value from pipe_stamp))->>'id',
+  (select id::text from public.takeoff_pipe_trace_receipts where vector_page_id=pg_temp.vector_id(805)), 'retry returns the same saved receipt');
+select is(pg_temp.pipe_receipt(1,(select value from pipe_stamp),'Un autre motif'),null::jsonb,'an intent cannot replay a different route');
+select is((select count(*) from public.takeoff_pipe_trace_receipts where vector_page_id=pg_temp.vector_id(805)),1::bigint,'one immutable proof survived the retry');
+
+-- A lost response can be replayed after the sheet was recalibrated. A lookup never creates a receipt.
+update public.takeoff_vector_pages set reading='{"reading_version":20,"scale":{"status":"unverified"}}'::jsonb where id=pg_temp.vector_id(805);
+create function pg_temp.replay_pipe_intent(branches jsonb) returns jsonb language sql as $$
+  select public.save_takeoff_pipe_trace(pg_temp.vector_id(101),pg_temp.vector_id(803),pg_temp.vector_id(805),pg_temp.vector_id(1),pg_temp.vector_id(890),
+    p_proof=>jsonb_build_object('source_sha256','fictional-plan','revision','fictional-revision','seed_id','seed','reason','Raccord contrôlé','choices',branches));
+$$;
+select is(pg_temp.replay_pipe_intent('{}')->>'id', (select id::text from public.takeoff_pipe_trace_receipts where vector_page_id=pg_temp.vector_id(805)),
+  'an identical command recovers the original receipt after the source reading changed');
+select throws_ok($$ select pg_temp.replay_pipe_intent('{"tee":"stop"}') $$,'23505','TAKEOFF_PIPE_TRACE_INTENT_CONFLICT',
+  'replay with an extra branch conflicts even after a new reading');
+
+-- The same engineer can see another company, but must select it to read its proof.
+update public.tenant_memberships set is_default=false where user_id=pg_temp.vector_id(1);
+insert into public.tenant_memberships(tenant_id,user_id,role,is_default) values(pg_temp.vector_id(102),pg_temp.vector_id(1),'admin',true);
+select set_config('request.jwt.claim.sub',pg_temp.vector_id(1)::text,true);
+select set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',pg_temp.vector_id(1))::text,true);
+set local role authenticated;
+select is((select count(*) from public.takeoff_pipe_trace_receipts where vector_page_id=pg_temp.vector_id(805)),0::bigint,'the dual-company member cannot read a receipt from the inactive tenant');
+reset role;
+
 -- Clearing the job's results (retry, cancel) deletes its vector rows.
 delete from public.takeoff_items where job_id = '7e000000-0000-4000-8000-000000000401';
 delete from public.takeoff_results where job_id = '7e000000-0000-4000-8000-000000000401';

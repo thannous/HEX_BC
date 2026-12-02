@@ -1,0 +1,67 @@
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+
+import type { VectorItemRecord, VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { VECTOR_PLAN } from "./vector-plan-fixture";
+
+export const PIPE_SHEET = { name: "P-201-indice-B.pdf", page: 2, revision: "B" };
+const [width, height] = VECTOR_PLAN.pageSize;
+const pointsPerMetre = 1000 / VECTOR_PLAN.denominator * 72 / 25.4;
+
+/** In metres from the top left. The two outlets deliberately measure different lengths. */
+export const PIPE = { start: [2, 4], tee: [6, 4], north: [6, 2], southEast: [8.4, 5.8] } as const;
+
+async function buildPipeSheet() {
+  const pdf = await PDFDocument.create();
+  const date = new Date("2026-01-01T00:00:00Z");
+  pdf.setCreationDate(date);
+  pdf.setModificationDate(date);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (let number = 1; number <= 9; number++) {
+    const page = pdf.addPage([width, height]);
+    if (number !== PIPE_SHEET.page) continue;
+    const blue = rgb(0, 0, 1);
+    const point = ([x, y]: readonly [number, number]) => ({ x: x * pointsPerMetre, y: height - y * pointsPerMetre });
+    const text = (value: string, x: number, y: number, size = 8) =>
+      page.drawText(value, { x, y, size, font });
+    const stroke = (a: readonly [number, number], b: readonly [number, number]) =>
+      page.drawLine({ start: point(a), end: point(b), thickness: 0.6, color: blue });
+    text("LEGENDE", 38, height - 33);
+    text("EF", 40, height - 60);
+    page.drawLine({ start: { x: 62, y: height - 57 }, end: { x: 100, y: height - 57 }, thickness: 0.6, color: blue });
+    stroke(PIPE.start, PIPE.tee);
+    stroke(PIPE.tee, PIPE.north);
+    stroke(PIPE.tee, PIPE.southEast);
+    text("EF - PER DN 16 + calo", point(PIPE.start).x + 25, point(PIPE.start).y + 3, 6);
+    text("Echelle 1/50", 950, 80, 10);
+    text("Format A3", 950, 62, 10);
+    text("P-201 - Indice B", 950, 44, 10);
+    // An independent, ticked 4 m dimension controls the scale.
+    const from = 150, to = from + 4 * pointsPerMetre, y = 110;
+    page.drawLine({ start: { x: from, y }, end: { x: to, y }, thickness: 0.35 });
+    for (const x of [from, to]) page.drawLine({ start: { x: x - 3, y: y - 3 }, end: { x: x + 3, y: y + 3 }, thickness: 0.35 });
+    text("4,00", (from + to - font.widthOfTextAtSize("4,00", 8)) / 2, y + 2);
+  }
+  return Buffer.from(await pdf.save());
+}
+
+/** Seed the normal worker output obtained from the PDF that the user opens, including its duplicate insulation geometry. */
+export async function pipeFixture() {
+  const pdf = await buildPipeSheet();
+  const result = spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "--input-type=module", "--eval", `
+    import { readFileSync } from "node:fs";
+    import { extractVectorPage } from "./src/lib/takeoff/vectors/extraction.ts";
+    import { readVectorPage } from "./src/lib/takeoff/vectors/pipeline.ts";
+    import { locationFromFileName, vectorPageRecord, vectorItemRecords } from "./src/lib/takeoff/vectors/persistence.ts";
+    const source = readVectorPage(await extractVectorPage(readFileSync(0), Number(process.argv[1])));
+    const location = locationFromFileName(process.argv[2]);
+    console.log("ARMY_PIPE " + JSON.stringify({ reading: vectorPageRecord(source, location), items: vectorItemRecords(source, location) }));
+  `, "--", String(PIPE_SHEET.page), PIPE_SHEET.name], { input: pdf, encoding: "utf8", timeout: 20_000,
+    env: { PATH: process.env.PATH, NODE_ENV: "test" } });
+  const output = result.stdout?.split("\n").find(line => line.startsWith("ARMY_PIPE "));
+  if (!output || result.status !== 0) throw new Error(`Lecture de la conduite fictive impossible (${result.status}) : ${result.stderr}`);
+  const { reading, items } = JSON.parse(output.slice("ARMY_PIPE ".length)) as { reading: VectorPageRecord; items: VectorItemRecord[] };
+  const pageId = randomUUID();
+  return { pdf, pageId, vectors: items.map(record => ({ pageId, page: PIPE_SHEET.page, vectorId: randomUUID(), reading, record })) };
+}

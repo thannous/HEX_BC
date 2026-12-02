@@ -16,7 +16,7 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 // ±10 % of the length the generator computed. Each test below names a way of drawing the reading gets right, and
 // turns red when it stops doing so.
 // The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
-// its fix. On 1 Dec 2026: the two scales on one sheet (TI-753), the existing pipe in a lighter tint (TI-754), and the
+// its fix. On 1 Dec 2026: the two scales on one sheet (TI-753), and the
 // return loop in the tint of its hot water (TI-756).
 
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
@@ -163,20 +163,17 @@ describe("the vector reading of the fictional plumbing set", () => {
     expect(witness.items.map((item, index) => [item.confidence, witness.item_doubts?.[index]])).toEqual([[0.9, []], [0.9, []], [0.9, []]]);
 
     const silent: string[] = [];
-    let wrong = 0;
     for (const [name, { score, run }] of sheets) {
       const groups = [
         ...score.keys.filter((key) => key.status === "out_of_tolerance").map((key) => ({ label: `${key.key.network} ${key.key.dn}`, refs: key.item_refs ?? [] })),
         ...score.false_positives.map((group) => ({ label: group.key ? `${group.key.network} ${group.key.dn}` : String(group.reason), refs: group.item_refs ?? [] })),
       ];
       for (const { label, refs } of groups) {
-        wrong += 1;
         expect(refs.length, `${name} ${label}: its lines are named`).toBeGreaterThan(0);
         if (refs.every((ref) => (run.items[ref.index].confidence ?? 0) >= 0.8)) silent.push(`${name} ${label}`);
       }
     }
     expect(silent).toEqual([]);
-    // The set still draws what the reading gets wrong: without a wrong length this test would prove nothing.
-    expect(wrong).toBeGreaterThan(0);
+    // The independent wrong-quantity fixtures in doubt-counts.test.ts also exercise this rule when every drawn key is right.
   });
 });

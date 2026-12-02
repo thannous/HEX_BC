@@ -34975,6 +34975,246 @@
         }
       }
     },
+    "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/pipe-traces": {
+      "get": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Relire les parcours validés sur une feuille",
+        "description": "Relit les preuves conservées sur la révision mesurée avec les droits de la feuille.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "description": "Identifiant UUID du job takeoff.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffJobIdPathParameter"
+            }
+          },
+          {
+            "name": "pageId",
+            "in": "path",
+            "description": "Identifiant de la feuille lue.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffVectorPageIdPathParameter"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Dernier reçu de la page précédente.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffPipeTraceCursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preuve du parcours sur la feuille.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffPipeTraceHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job takeoff introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation metier echouee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Valider le parcours d’une conduite",
+        "description": "Reconstitue le parcours sur les axes attestés et conserve la preuve de la validation.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "description": "Identifiant UUID du job takeoff.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffJobIdPathParameter"
+            }
+          },
+          {
+            "name": "pageId",
+            "in": "path",
+            "description": "Identifiant de la feuille lue.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffVectorPageIdPathParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Départ, choix aux bifurcations et révision contrôlée.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeoffPipeTraceCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Preuve du parcours sur la feuille.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffPipeTraceValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job takeoff introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation metier echouee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/takeoff/jobs/{jobId}/vector-plans/{fileId}": {
       "get": {
         "tags": [
@@ -142109,6 +142349,45 @@
                           "minimum": 0,
                           "maximum": 9007199254740991
                         },
+                        "scope_review_networks": {
+                          "maxItems": 30,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "EF",
+                              "EFA",
+                              "ECS",
+                              "RECS",
+                              "EU",
+                              "EV",
+                              "EUV",
+                              "EUG",
+                              "EP",
+                              "CS",
+                              "COND",
+                              "VP",
+                              "GAZ",
+                              "RIA",
+                              "SPK",
+                              "CHW",
+                              "CHW-S",
+                              "CHW-R",
+                              "HW",
+                              "HW-S",
+                              "HW-R",
+                              "GLY",
+                              "GLY-S",
+                              "GLY-R",
+                              "HRC",
+                              "HRC-S",
+                              "HRC-R",
+                              "CW",
+                              "CW-S",
+                              "CW-R"
+                            ]
+                          }
+                        },
                         "decisions": {
                           "type": "object",
                           "properties": {
@@ -142325,6 +142604,50 @@
                         "groups_total",
                         "labels",
                         "surfaces"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "pipe_trace_sheet": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "index": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "source_sha256": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        "revision": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        "requires_reread": {
+                          "type": "boolean"
+                        },
+                        "retained": {
+                          "type": "boolean"
+                        },
+                        "scale_usable": {
+                          "type": "boolean"
+                        },
+                        "can_validate": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "index",
+                        "source_sha256",
+                        "revision",
+                        "retained",
+                        "scale_usable",
+                        "can_validate"
                       ],
                       "additionalProperties": false
                     },
@@ -142618,6 +142941,10 @@
                               "transform"
                             ],
                             "additionalProperties": false
+                          },
+                          "pipe_trace_excluded": {
+                            "type": "boolean",
+                            "const": true
                           },
                           "can_deduct_surface": {
                             "type": "boolean",
@@ -143149,6 +143476,630 @@
             "required": [
               "check",
               "reopened"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "TakeoffPipeTraceCursor": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApiTakeoffPipeTraceHistory": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "receipts": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "page_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "plan_file_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "source_page": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "source_name": {
+                      "type": "string"
+                    },
+                    "scale": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "verified",
+                            "calibrated"
+                          ]
+                        },
+                        "denominator": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "denominator"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "source_index": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "created_by": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "network": {
+                      "type": "string",
+                      "enum": [
+                        "EF",
+                        "EFA",
+                        "ECS",
+                        "RECS",
+                        "EU",
+                        "EV",
+                        "EUV",
+                        "EUG",
+                        "EP",
+                        "CS",
+                        "COND",
+                        "VP",
+                        "GAZ",
+                        "RIA",
+                        "SPK",
+                        "CHW",
+                        "CHW-S",
+                        "CHW-R",
+                        "HW",
+                        "HW-S",
+                        "HW-R",
+                        "GLY",
+                        "GLY-S",
+                        "GLY-R",
+                        "HRC",
+                        "HRC-S",
+                        "HRC-R",
+                        "CW",
+                        "CW-S",
+                        "CW-R"
+                      ]
+                    },
+                    "length_m": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "segments": {
+                      "minItems": 1,
+                      "maxItems": 1024,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          },
+                          "itemId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "segmentIndex": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "segment_m": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 4,
+                            "maxItems": 4
+                          },
+                          "network": {
+                            "type": "string",
+                            "enum": [
+                              "EF",
+                              "EFA",
+                              "ECS",
+                              "RECS",
+                              "EU",
+                              "EV",
+                              "EUV",
+                              "EUG",
+                              "EP",
+                              "CS",
+                              "COND",
+                              "VP",
+                              "GAZ",
+                              "RIA",
+                              "SPK",
+                              "CHW",
+                              "CHW-S",
+                              "CHW-R",
+                              "HW",
+                              "HW-S",
+                              "HW-R",
+                              "GLY",
+                              "GLY-S",
+                              "GLY-R",
+                              "HRC",
+                              "HRC-S",
+                              "HRC-R",
+                              "CW",
+                              "CW-S",
+                              "CW-R"
+                            ]
+                          },
+                          "material": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "dn": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "itemId",
+                          "segmentIndex",
+                          "segment_m",
+                          "network",
+                          "material",
+                          "dn"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "seed_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "choices": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "page_id",
+                    "plan_file_id",
+                    "source_page",
+                    "source_name",
+                    "scale",
+                    "source_index",
+                    "source_sha256",
+                    "revision",
+                    "created_at",
+                    "created_by",
+                    "reason",
+                    "network",
+                    "length_m",
+                    "segments",
+                    "seed_id",
+                    "choices"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "next_cursor",
+              "receipts"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "TakeoffPipeTraceCommand": {
+        "type": "object",
+        "properties": {
+          "intent": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "source_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "seed_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "choices": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "intent",
+          "source_sha256",
+          "revision",
+          "seed_id",
+          "choices",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffPipeTraceValidation": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "receipt": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "page_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "plan_file_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "source_page": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "source_name": {
+                    "type": "string"
+                  },
+                  "scale": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "verified",
+                          "calibrated"
+                        ]
+                      },
+                      "denominator": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "denominator"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "source_index": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "created_at": {
+                    "type": "string"
+                  },
+                  "created_by": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "network": {
+                    "type": "string",
+                    "enum": [
+                      "EF",
+                      "EFA",
+                      "ECS",
+                      "RECS",
+                      "EU",
+                      "EV",
+                      "EUV",
+                      "EUG",
+                      "EP",
+                      "CS",
+                      "COND",
+                      "VP",
+                      "GAZ",
+                      "RIA",
+                      "SPK",
+                      "CHW",
+                      "CHW-S",
+                      "CHW-R",
+                      "HW",
+                      "HW-S",
+                      "HW-R",
+                      "GLY",
+                      "GLY-S",
+                      "GLY-R",
+                      "HRC",
+                      "HRC-S",
+                      "HRC-R",
+                      "CW",
+                      "CW-S",
+                      "CW-R"
+                    ]
+                  },
+                  "length_m": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "segments": {
+                    "minItems": 1,
+                    "maxItems": 1024,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        },
+                        "itemId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "segmentIndex": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "segment_m": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 4,
+                          "maxItems": 4
+                        },
+                        "network": {
+                          "type": "string",
+                          "enum": [
+                            "EF",
+                            "EFA",
+                            "ECS",
+                            "RECS",
+                            "EU",
+                            "EV",
+                            "EUV",
+                            "EUG",
+                            "EP",
+                            "CS",
+                            "COND",
+                            "VP",
+                            "GAZ",
+                            "RIA",
+                            "SPK",
+                            "CHW",
+                            "CHW-S",
+                            "CHW-R",
+                            "HW",
+                            "HW-S",
+                            "HW-R",
+                            "GLY",
+                            "GLY-S",
+                            "GLY-R",
+                            "HRC",
+                            "HRC-S",
+                            "HRC-R",
+                            "CW",
+                            "CW-S",
+                            "CW-R"
+                          ]
+                        },
+                        "material": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "dn": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "itemId",
+                        "segmentIndex",
+                        "segment_m",
+                        "network",
+                        "material",
+                        "dn"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "seed_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "choices": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "page_id",
+                  "plan_file_id",
+                  "source_page",
+                  "source_name",
+                  "scale",
+                  "source_index",
+                  "source_sha256",
+                  "revision",
+                  "created_at",
+                  "created_by",
+                  "reason",
+                  "network",
+                  "length_m",
+                  "segments",
+                  "seed_id",
+                  "choices"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "receipt"
             ],
             "additionalProperties": false
           }
