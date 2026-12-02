@@ -3,11 +3,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
+import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
+import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
+import { useSurfaceDeductionEditor } from "@/components/takeoff/review/useSurfaceDeductionEditor";
 import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
+import { polygonPoints } from "@/lib/takeoff/rules/rooms";
+import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
+import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
 import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
@@ -38,13 +44,15 @@ import { COUNT_FORMAT } from "@/lib/format/fr";
 // again shows the area left on it, a page never seen opens fitted, and
 // « Ajuster » fits the page shown again.
 
-const MM_PER_POINT = 25.4 / 72;
 const PALETTE = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "var(--color-chart-5)"];
 const SCALE_LABELS: Record<string, string> = { verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée" };
 const SURFACES = "Surfaces";
 const SURFACE_COLOR = "var(--color-info)";
 
 type VectorPage = TakeoffVectorReadingResponse["pages"][number];
+const NO_SURFACE_LABELS: readonly { id: string; designation: string }[] = [];
+type SurfaceSelection = { pageId: string; itemId: string | null; zoneId: string | null };
+type SurfaceLocation = { pageId: string; outline: SurfacePoint[] };
 /** What a page shows: its zoom over the fitted width, and its pan in screen pixels. */
 type View = { zoom: number; offset: { x: number; y: number } };
 
@@ -117,8 +125,13 @@ async function readJson(url: string) {
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
-export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = false, attestedPlan: attestedByScreen = false }: {
+export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = false, attestedPlan: attestedByScreen = false,
+  editDeductions = false, initialSurfaceId = null, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
+  editDeductions?: boolean;
+  initialSurfaceId?: string | null;
+  reviewQuery?: string;
+  surfaceLabels?: readonly { id: string; designation: string }[];
 }) {
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
   const [error, setError] = useState("");
@@ -130,6 +143,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   const canvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
+  const sheetOverlay = useRef<SVGSVGElement>(null);
+  const [selection, setSelection] = useState<SurfaceSelection | null>(null);
+  const [location, setLocation] = useState<SurfaceLocation | null>(null);
+  const [newReports, setNewReports] = useState<ReadonlyMap<string, SurfaceDeductionReport>>(() => new Map());
+  const [readRevision, setReadRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -138,24 +156,46 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
         const parsed = takeoffVectorReadingResponseSchema.parse(body.data);
         if (!active) return;
         setReading(parsed);
-        setPageId(parsed.pages[0]?.id ?? null);
+        setPageId((current) => parsed.pages.some((entry) => entry.id === current) ? current : parsed.pages[0]?.id ?? null);
+        setError("");
       })
       .catch(() => active && setError("La lecture vectorielle de ce métré n’a pas pu être chargée."));
     return () => {
       active = false;
     };
-  }, [jobId]);
+  }, [jobId, readRevision]);
 
   // The page of the first focused line that has geometry, turned to when the reading or the focus changes; a line
   // without geometry leaves the page as it is. Settled while rendering, so the page list shows it: an effect ran after
   // the list was shown and replaced a page picked meanwhile (TI-719).
   const focusKey = (focusItemIds ?? []).join(",");
-  const [turnedFor, setTurnedFor] = useState<{ reading: TakeoffVectorReadingResponse | null; focusKey: string }>({ reading: null, focusKey: "" });
-  if (reading && (turnedFor.reading !== reading || turnedFor.focusKey !== focusKey)) {
-    setTurnedFor({ reading, focusKey });
-    const target = focusKey.split(",").filter(Boolean)
-      .map((id) => reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === id))).find(Boolean);
-    if (target && target.id !== pageId) setPageId(target.id);
+  const query = new URLSearchParams(reviewQuery);
+  const linkedItemId = query.get("surface");
+  const linkedZoneId = query.get("zoneDeduite");
+  const [turnedFor, setTurnedFor] = useState({ jobId: "", focusKey: "", linkedItemId: null as string | null, linkedZoneId: null as string | null });
+  const changedAddress = turnedFor.linkedItemId !== linkedItemId || turnedFor.linkedZoneId !== linkedZoneId;
+  if (reading && (turnedFor.jobId !== reading.job_id || turnedFor.focusKey !== focusKey || changedAddress)) {
+    const first = turnedFor.jobId !== reading.job_id;
+    setTurnedFor({ jobId: reading.job_id, focusKey, linkedItemId, linkedZoneId });
+    const linkedPage = linkedItemId && linkedZoneId && (first || changedAddress)
+      ? reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === linkedItemId
+        && item.surface_deductions?.zones.some((zone) => zone.id === linkedZoneId)))
+      : undefined;
+    const linkedItem = linkedPage?.items.find((item) => item.takeoff_item_id === linkedItemId);
+    const linkedZone = linkedItem?.surface_deductions?.zones.find((zone) => zone.id === linkedZoneId);
+    if (linkedPage && linkedItem && linkedZone) {
+      setPageId(linkedPage.id);
+      setSelection({ pageId: linkedPage.id, itemId: linkedItem.takeoff_item_id, zoneId: linkedZone.id });
+      setLocation({ pageId: linkedPage.id, outline: linkedZone.outline });
+    } else if (!linkedZoneId && (first || turnedFor.focusKey !== focusKey)) {
+      const fromItemDetail = first ? initialSurfaceId : null;
+      const target = [fromItemDetail, ...focusKey.split(",")].filter(Boolean)
+        .map((id) => reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === id))).find(Boolean);
+      if (target && target.id !== pageId) setPageId(target.id);
+      if (target && fromItemDetail && target.items.some((item) => item.takeoff_item_id === fromItemDetail)) {
+        setSelection({ pageId: target.id, itemId: fromItemDetail, zoneId: null });
+      }
+    }
   }
   const focus = useMemo(() => new Set(focusKey === "" ? [] : focusKey.split(",")), [focusKey]);
 
@@ -177,6 +217,34 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   }, [page]);
   const surfaces = useMemo(() => (page?.items ?? []).filter((item) => item.geometry.kind === "surface"), [page]);
   const sources = useMemo(() => networkSources(page), [page]);
+  const measured = useMemo(() => {
+    const labels = new Map(surfaceLabels.map((line) => [line.id, line.designation]));
+    return (reading?.pages ?? []).flatMap((sheet) => {
+      const source = sheet.surface_sheet;
+      if (!source) return [];
+      const scaleState = source.scale_usable ? "" : " · Échelle à revoir, bilan antérieur";
+      const sheetLabel = `${source.name} · Révision ${source.index ?? "non renseignée"} · page ${sheet.source_page}${scaleState}`;
+      return sheet.items.flatMap((item): MeasuredSurface[] => {
+        const itemId = item.takeoff_item_id;
+        const report = newReports.get(itemId) ?? item.surface_deductions ?? null;
+        if ((!item.can_deduct_surface && !report) || !item.geometry.area_m2) return [];
+        return [{ pageId: sheet.id, itemId, title: labels.get(itemId) ?? "Surface mesurée", sheetLabel,
+          gross: report?.gross_m2 ?? item.geometry.area_m2, report }];
+      });
+    });
+  }, [newReports, reading, surfaceLabels]);
+  const measurableOnPage = measured.filter((surface) => surface.pageId === pageId);
+  const selectedSurfaceId = selection?.pageId === pageId ? selection.itemId
+    : measurableOnPage.find((surface) => focus.has(surface.itemId))?.itemId;
+  const selectedSurface = measurableOnPage.find((surface) => surface.itemId === selectedSurfaceId);
+  const zoneId = selection?.pageId === pageId ? selection.zoneId : null;
+  const editor = useSurfaceDeductionEditor(jobId,
+    selectedSurface ? { item_id: selectedSurface.itemId, page_id: selectedSurface.pageId } : null,
+    selectedSurface?.report ?? null, (itemId, report, savedZoneId) => {
+      setNewReports((current) => (current.get(itemId)?.revision ?? 0) > report.revision ? current : new Map(current).set(itemId, report));
+      setSelection((current) => !selectedSurface || (current && current.itemId !== itemId) ? current
+        : { pageId: selectedSurface.pageId, itemId, zoneId: savedZoneId });
+    });
 
   // The screen knows a takeoff of an affaire; the reading also says so for one sent since (lot 2 M2).
   const attestedPlan = attestedByScreen || reading?.attested_plans === true;
@@ -217,6 +285,21 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset });
   const planWarning = planMessage(plan.failure, unavailable);
   const rendering = plan.rendering;
+  const drawMode = editor.draft?.mode === "find" || editor.draft?.mode === "trace";
+  const denominator = page?.reading.scale.denominator ?? null;
+  useLayoutEffect(() => {
+    const viewport = frame.current;
+    if (!location || pageId !== location.pageId || !base || !viewport || !denominator || !frameWidth) return;
+    const x = location.outline.map((point) => point[0]);
+    const y = location.outline.map((point) => point[1]);
+    const center = [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2];
+    const { clientHeight, clientWidth } = viewport;
+    setViews((current) => withView(current, location.pageId, (view) => {
+      const ratio = (frameWidth / base.width) * view.zoom / pointsToMetres(1, denominator);
+      return { ...view, offset: { x: clientWidth / 2 - center[0] * ratio, y: clientHeight / 2 - center[1] * ratio } };
+    }));
+    setLocation(null);
+  }, [location, pageId, base, denominator, frameWidth]);
 
   // Ctrl/⌘ + wheel (and trackpad pinch) zooms the plan shown, without zooming the page: a non-passive listener.
   useEffect(() => {
@@ -235,9 +318,31 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   if (!reading) return <p className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>;
   if (reading.pages.length === 0) return null;
 
-  const denominator = page?.reading.scale.denominator ?? null;
   // Page metres back to sheet points, then to screen pixels.
-  const toScreen = (metres: number) => (denominator ? ((metres * 1000) / denominator / MM_PER_POINT) * scale : 0);
+  const pixelsPerMetre = denominator ? (1000 / denominator / MM_PER_POINT) * scale : 0;
+  const toScreen = (metres: number) => metres * pixelsPerMetre;
+  const pointAt = (event: { clientX: number; clientY: number }): SurfacePoint | null => {
+    const rect = sheetOverlay.current?.getBoundingClientRect();
+    return rect && pixelsPerMetre > 0 ? [(event.clientX - rect.left) / pixelsPerMetre, (event.clientY - rect.top) / pixelsPerMetre] : null;
+  };
+  const pageBounds = base && denominator ? [pointsToMetres(base.width, denominator), pointsToMetres(base.height, denominator)] : [0, 0];
+  const clampToPage = (point: SurfacePoint): SurfacePoint => [
+    Math.round(Math.max(0, Math.min(point[0], pageBounds[0])) * 1e4) / 1e4,
+    Math.round(Math.max(0, Math.min(point[1], pageBounds[1])) * 1e4) / 1e4,
+  ];
+  const zones = selectedSurface?.report?.zones ?? [];
+  const canEditSurface = editDeductions && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && !planWarning && plan.painted;
+  function locateZone(surface: MeasuredSurface, zone: SurfaceDeductionReport["zones"][number]) {
+    setPageId(surface.pageId);
+    setSelection({ pageId: surface.pageId, itemId: surface.itemId, zoneId: zone.id });
+    setLocation({ pageId: surface.pageId, outline: zone.outline });
+  }
+  function zoneHref(itemId: string, zoneId: string) {
+    const query = new URLSearchParams(reviewQuery);
+    query.set("surface", itemId);
+    query.set("zoneDeduite", zoneId);
+    return `?${query}`;
+  }
   const colorOf = new Map(networks.map((entry) => [entry.name, entry.color]));
   const toggle = (name: string, isolate: boolean) => setHidden((current) => {
     if (isolate) return new Set([...networks.map((entry) => entry.name), ...(surfaces.length > 0 ? [SURFACES] : [])].filter((entry) => entry !== name));
@@ -247,6 +352,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
     return next;
   });
   const onPointerDown = (event: ReactPointerEvent) => {
+    if (drawMode || event.button !== 0) return;
     drag.current = { x: event.clientX - offset.x, y: event.clientY - offset.y };
   };
   const onPointerMove = (event: ReactPointerEvent) => {
@@ -269,6 +375,26 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
             <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
           ))}
         </NativeSelect>
+        {measurableOnPage.length > 0 && <div className="grid gap-1">
+          <label className="text-xs font-medium text-muted-foreground" htmlFor={`surface-deduction-item-${jobId}`}>Surface du poste</label>
+          <NativeSelect id={`surface-deduction-item-${jobId}`} size="sm" value={selectedSurface?.itemId ?? ""}
+            onChange={(event) => {
+              if (pageId) setSelection({ pageId, itemId: event.target.value || null, zoneId: null });
+            }}>
+            <option value="">Choisir une surface</option>
+            {measurableOnPage.map((surface) => <option key={surface.itemId} value={surface.itemId}>{surface.title}</option>)}
+          </NativeSelect>
+        </div>}
+        {selectedSurface && <SurfaceDeductionPanel key={selectedSurface.itemId} surface={selectedSurface} zoneId={zoneId}
+          canEdit={canEditSurface} editor={editor} selectZone={(id) => {
+            const zone = zones.find((candidate) => candidate.id === id);
+            if (zone) locateZone(selectedSurface, zone);
+          }}
+          reload={() => {
+            setNewReports(new Map());
+            editor.clear();
+            setReadRevision((value) => value + 1);
+          }} />}
         <div className="flex flex-wrap gap-2">
           <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
             Échelle {denominator ? `1/${formatDenominator(denominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
@@ -319,28 +445,42 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
         </p>
       </div>
       <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
-        <div className="flex items-center gap-1" role="toolbar" aria-label="Zoom du plan">
+        <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Zoom du plan">
           <Button size="icon-sm" variant="outline" aria-label="Zoom arrière" onClick={() => changeView((view) => zoomed(view, 1 / 1.25))}><Minus className="size-4" /></Button>
           <Button size="sm" variant="outline" onClick={() => changeView((view) => ({ ...view, zoom: 1 }))}>100 %</Button>
           <Button size="icon-sm" variant="outline" aria-label="Zoom avant" onClick={() => changeView((view) => zoomed(view, 1.25))}><Plus className="size-4" /></Button>
           <Button size="sm" variant="ghost" onClick={() => changeView(() => FITTED)}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
+          {measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} locate={(surface, zone) => {
+            editor.clear();
+            locateZone(surface, zone);
+          }} />}
           {rendering ? <LoaderCircle aria-label="Rendu du plan" className="ml-2 size-4 animate-spin text-muted-foreground" /> : null}
         </div>
-        <div ref={frame} className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} cursor-grab overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
+        <div ref={frame} className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${drawMode ? "cursor-crosshair" : "cursor-grab"} overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }}
-          onPointerLeave={() => { drag.current = null; }}>
+          onPointerLeave={() => { drag.current = null; }}
+          onClick={(event) => {
+            if (!drawMode || !canEditSurface) return;
+            const point = pointAt(event);
+            if (point && point.every((coordinate, axis) => coordinate >= 0 && coordinate <= pageBounds[axis])) {
+              void editor.place(clampToPage(point));
+            }
+          }}>
           <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
             <canvas ref={canvas} aria-hidden className="block" />
             <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
             {base ? (
-              <svg aria-label="Géométrie mesurée" role="img" className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
-                {hidden.has(SURFACES) ? null : surfaces.map((item) => item.geometry.polygon_m === null ? null : (
-                  <polygon key={item.takeoff_item_id} data-kind="surface" data-focus={focus.has(item.takeoff_item_id) || undefined}
-                    fill={focus.has(item.takeoff_item_id) ? SURFACE_COLOR : "none"} fillOpacity={0.15} stroke={SURFACE_COLOR}
-                    strokeWidth={focus.has(item.takeoff_item_id) ? 4 : 2} strokeDasharray="6 3"
-                    strokeOpacity={focus.size > 0 && !focus.has(item.takeoff_item_id) ? 0.35 : 1}
-                    points={item.geometry.polygon_m.map(toScreen).join(" ")} />
-                ))}
+              <svg ref={sheetOverlay} aria-label="Géométrie mesurée" role="img" className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
+                {surfaces.map((item) => {
+                  const picked = item.takeoff_item_id === selectedSurface?.itemId;
+                  const focused = picked || focus.has(item.takeoff_item_id);
+                  if ((!picked && hidden.has(SURFACES)) || !item.geometry.polygon_m) return null;
+                  const rings = [item.geometry.polygon_m, ...(item.geometry.holes_m ?? [])].map((ring) => outlinePath(polygonPoints(ring), toScreen));
+                  return <path key={item.takeoff_item_id} data-kind="surface" data-focus={focused || undefined}
+                    fill={focused ? SURFACE_COLOR : "none"} fillRule="evenodd" fillOpacity={0.15}
+                    stroke={SURFACE_COLOR} strokeWidth={focused ? 4 : 2} strokeDasharray="6 3"
+                    strokeOpacity={focus.size > 0 && !focused ? 0.35 : 1} d={rings.join(" ")} />;
+                })}
                 {(page?.items ?? []).filter((item) => item.geometry.kind === "network" && !hidden.has(networkLabel(item)))
                   // A focused line is drawn last, over the others.
                   .sort((left, right) => Number(focus.has(left.takeoff_item_id)) - Number(focus.has(right.takeoff_item_id))).map((item) => (
@@ -352,8 +492,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
                     ))}
                   </g>
                 ))}
+                <SurfaceDeductionPaths zones={zones} zoneId={zoneId} editor={editor} toScreen={toScreen} />
               </svg>
             ) : null}
+            {selectedSurface && <SurfaceDeductionHandles key={selectedSurface.itemId} editor={editor}
+              toScreen={toScreen} pointAt={pointAt} clampToPage={clampToPage} />}
           </div>
         </div>
         {planWarning || error ? <p className="text-xs text-warning">{planWarning || error}</p> : null}

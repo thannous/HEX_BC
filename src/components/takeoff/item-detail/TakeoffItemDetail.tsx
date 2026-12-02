@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import useSWR from "swr";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
@@ -27,7 +28,7 @@ import {
 } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { TAKEOFF_TOOL_NOT_FOUND, useTakeoffToolView, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,8 @@ import {
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyGesture } from "@/lib/takeoff/item-detail-keys";
 import { ITEM_DETAIL_OUTCOME_LABELS, formatItemDetailDate, itemDetailGestureRefusalLabel, itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
+import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { toUnitToken } from "@/lib/takeoff/units";
 import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 
 /**
@@ -356,6 +359,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const opening = itemDetailOpeningPage({ requested: address.page, answer, pagesRead,
     pageCount: view?.plan.pageCount ?? null, observationId: choice.kind === "reading" ? choice.observationId : null });
   const pagesOfInterest = itemDetailPagesOfInterest(answer, pagesRead);
+  const surfaceContribution = view?.document.kind === "attested" && view.reading?.jobId === answer?.jobId
+    ? answer?.observations.find((observation) => observation.page === opening.page
+      && observation.method === "vector_reading" && toUnitToken(observation.unit) === "m2" && observation.takeoffItemId)
+    : undefined;
 
   // The address the detail shows now: a move still waiting for a page does not act once another address arrived (the
   // member's, the router's or the page's).
@@ -676,7 +683,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               <ItemDetailPlanPane toolQuery={tableQuery} toolIdentity={toolPlanIdentity} resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
-                tools={<CountMarksTools />} layer={(frame) => <CountMarksLayer frame={frame} />} />
+                tools={<><CountMarksTools />{surfaceContribution?.takeoffItemId && answer && (
+                  <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={takeoffReviewHref({
+                    projectId, jobId: answer.jobId, versionId: address.versionId, targeted: true, surface: surfaceContribution.takeoffItemId,
+                  })}>Déductions de surface</Link>
+                )}</>} layer={(frame) => <CountMarksLayer frame={frame} />} />
               {!analysis && canReview && line && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
                 <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line}
                   plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}

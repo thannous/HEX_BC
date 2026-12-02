@@ -23,6 +23,7 @@ export type SendSeedPlan = {
   measures: Record<string, { quantity: number; page: number }>;
   /** The bytes of the plan, stored where the dossier stores them (a location is attested on them). */
   pdf?: Buffer;
+  revision?: string;
   /** The plan whose bytes this one is a copy of: the same document, page for page, for the page guard. */
   copyOf?: string;
 };
@@ -89,7 +90,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   preparation.conventions = { ...preparation.conventions, unit: "u", confirmed: true };
   preparation.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
   preparation.processing = { level: "C", provider: "chatgpt" };
-  preparation.sources = plans.map((plan) => ({ document_id: plan.fileId, document_name: plan.name, kind: "plan" as const, revision: "A",
+  preparation.sources = plans.map((plan) => ({ document_id: plan.fileId, document_name: plan.name, kind: "plan" as const, revision: plan.spec.revision ?? "A",
     source_version: "version-fictive-1", pages: PAGES, active: true, confirmed: true, plan_set_id: ids.planSet, file_path: plan.path,
     page_count: 9, logical_document_id: null, content_hash: plan.digest, source_updated_at: null, mime_type: "application/pdf",
     page_triage: null }));
