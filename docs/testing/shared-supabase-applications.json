@@ -1463,6 +1463,32 @@
     },
     {
       "date": "2026-12-02",
+      "title": "Métré · révision retenue des feuilles (TI-758, PR #858)",
+      "migrations": [
+        "20261201215227_takeoff_plan_revision_warning"
+      ],
+      "checks": [
+        "La PR https://github.com/thannous/HEX_BC/pull/858 a passé les six contrôles requis et a été fusionnée dans main au commit a17a57f6c1e22703d34ba323de4fa738bc2f4058.",
+        "La base partagée a enregistré le SQL fusionné en un seul bloc sous la version 20261201232306. Les 15241 octets relus ont l’empreinte SHA-256 bbfbb192e8aff2ab6fed91bee8243780da9e7d1124453acb19d7deb026051e65 du manifeste. L’historique est passé de 495 à 496 entrées et toutes les versions antérieures ont été retrouvées.",
+        "Les cinq fonctions de suivi des révisions ont le corps du SQL fusionné. Le rôle service_role peut les appeler et authenticated ne possède pas EXECUTE. Les signatures et les privilèges vérifiés avant application sont préservés.",
+        "Les advisors de sécurité présentent la même répartition avant et après la migration, avec 176 constats dans quatre catégories."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Métré · cibles et motifs des retraits guidés (TI-759, PR #879)",
+      "migrations": [
+        "20261202020952_takeoff_quantity_reductions"
+      ],
+      "checks": [
+        "La PR https://github.com/thannous/HEX_BC/pull/879 a passé les six contrôles requis et a été fusionnée dans main au commit 5307031bb311e0b94f1bf84b31f19c334a911ed2.",
+        "La base partagée a enregistré le SQL fusionné en un seul bloc sous la version 20261202030925. Les 23237 octets relus ont l’empreinte SHA-256 3461a5bc864850060ac28357d3fdd371272872511b758c83985ce962b707a17a du manifeste. L’historique est passé de 501 à 502 entrées et toutes les versions antérieures ont été retrouvées.",
+        "La colonne quantity_reductions est de type jsonb, obligatoire avec un tableau vide par défaut. Les deux déclencheurs de réduction et de contrôle de révision sont actifs. Les corps de 7 fonctions concordent avec le SQL fusionné. La RPC de lecture de la révision est réservée au rôle de service. Les privilèges effectifs des deux variantes de mise à jour et de la lecture des lignes à appliquer correspondent à ceux relevés avant application.",
+        "Les advisors de sécurité présentent les mêmes 178 constats avant et après application, comparés par catégorie, détail et métadonnées de l’objet."
+      ]
+    },
+    {
+      "date": "2026-12-02",
       "title": "Takeoff surface deductions on the retained plan revision (#882)",
       "migrations": [
         "20261202024257_takeoff_surface_deductions"
