@@ -1305,7 +1305,16 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     await expect(assistant.getByRole("button", "Envoyer", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
     await field.press("Enter");
     await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+    // Opened by the assistant, the dialog gives the keyboard to its title: an Enter meant for the chatbox decides nothing.
+    await expect(setAside.getByRole("heading", "Écarter la sélection", { exact: true })).toBeFocused();
+    await ui.browser.keyboard.press("Enter");
+    await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked();
     expect(await decision(lavabo)).toBe(undecided);
+    // While it is open, no other preparation replaces it and nothing moves the detail.
+    const confirming = { erreur: "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord." };
+    expect(await call("preparer_decision_poste", { geste: "ecarter", motif: "erreur_lecture" })).toEqual(confirming);
+    expect(await call("poste_suivant")).toEqual(confirming);
+    await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked();
     await setAside.getByRole("button", "Écarter 1 poste", { exact: true }).click();
     await expect(screen.getByTestId("poste-detail-decision")).toHaveText("Poste écarté.", DEV_SERVER_WORK);
     expect(await decision(lavabo)).toBe("set_aside");
@@ -1325,6 +1334,9 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     expect(await call("poste_suivant")).toEqual({ erreur: "Aucun autre poste à vérifier dans cette liste." });
     expect(await call("preparer_decision_poste", { geste: "ecarter", motif: "erreur_lecture" })).toMatchObject({ message: expect.any(String) });
     await expect(setAside.getByRole("radio", "Erreur de lecture", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+    await expect(setAside.getByRole("heading", "Écarter la sélection", { exact: true })).toBeFocused();
+    await ui.browser.keyboard.press("Enter");
+    await expect(setAside.getByRole("radio", "Erreur de lecture", { exact: true })).toBeChecked();
     await setAside.getByRole("button", "Annuler", { exact: true }).click();
     expect(await decision(dalle)).toBe(undecided);
     expect(await decision(douche)).toBe(undecided);
