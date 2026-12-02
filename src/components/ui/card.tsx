@@ -22,6 +22,27 @@ function Card({ className, interactive = false, ...props }: CardProps) {
   )
 }
 
+function CardCollection({
+  className,
+  uniformRows = false,
+  ...props
+}: React.ComponentProps<"ul"> & {
+  /** Size every row from the tallest card in a bounded collection. */
+  uniformRows?: boolean
+}) {
+  return (
+    <ul
+      data-slot="card-collection"
+      className={cn(
+        "grid min-w-0 gap-3 [&>li]:grid [&>li]:min-w-0",
+        uniformRows && "auto-rows-[1fr]",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -88,4 +109,4 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-export { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
+export { Card, CardAction, CardCollection, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }

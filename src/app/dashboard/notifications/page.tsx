@@ -3,6 +3,7 @@ import { CircleCheckIcon, CircleSlashIcon, CircleXIcon, MailWarningIcon, Triangl
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardAction, CardCollection, CardTitle } from "@/components/ui/card";
 import { listTakeoffCompletionNotifications } from "@/lib/takeoff/completion-notifications";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -44,7 +45,7 @@ export default async function NotificationsPage({
       {notifications.length === 0 ? (
         <p className={styles.empty}>Vous n’avez aucune notification de métré.</p>
       ) : (
-        <ul aria-label="Notifications de métré" className={styles.list}>
+        <CardCollection aria-label="Notifications de métré" className={styles.list} uniformRows>
           {notifications.map((notice) => {
             const projectHref = `/dashboard/affaires/${notice.project_id}`;
             // The notice is delivered under the affaire's read rule; its job may be hidden from its requester by the
@@ -67,44 +68,46 @@ export default async function NotificationsPage({
             const deliveryLabel = deliveryLabels[notice.delivery_state];
             const { Icon, color } = noticeIcons[notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
             return (
-              <li key={notice.id} id={notice.id} className={styles.row}>
-                <div className={styles.content}>
-                  <Icon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, color)} />
-                  <div>
-                    <h2 className={styles.outcome}>
-                      {TAKEOFF_COMPLETION_LABELS[notice.outcome]}
-                      {" · "}{notice.project?.name ?? "Affaire"}
-                    </h2>
-                    <p className={styles.metadata}>
-                      <time dateTime={notice.finished_at}>{formatTakeoffCompletionDate(notice.finished_at)}</time>
-                      <Badge variant="neutral" size="sm" className={styles.readStatus}>
-                        {notice.read_at ? "Lue" : "Non lue"}
-                      </Badge>
-                    </p>
-                    {notice.outcome === "failure" && (
-                      <p className={styles.detail}>
-                        {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}
+              <li key={notice.id} id={notice.id}>
+                <Card className={styles.row}>
+                  <div className={styles.content}>
+                    <Icon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, color)} />
+                    <div>
+                      <CardTitle className={styles.outcome}>
+                        {TAKEOFF_COMPLETION_LABELS[notice.outcome]}
+                        {" · "}{notice.project?.name ?? "Affaire"}
+                      </CardTitle>
+                      <p className={styles.metadata}>
+                        <time dateTime={notice.finished_at}>{formatTakeoffCompletionDate(notice.finished_at)}</time>
+                        <Badge variant="neutral" size="sm" className={styles.readStatus}>
+                          {notice.read_at ? "Lue" : "Non lue"}
+                        </Badge>
                       </p>
-                    )}
-                    {deliveryLabel && <p className={styles.detail}>{deliveryLabel}</p>}
+                      {notice.outcome === "failure" && (
+                        <p className={styles.detail}>
+                          {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}
+                        </p>
+                      )}
+                      {deliveryLabel && <p className={styles.detail}>{deliveryLabel}</p>}
+                    </div>
                   </div>
-                </div>
-                <div className={styles.actions}>
-                  <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}>
-                    {reviewHref ? "Ouvrir la revue" : activityHref ? "Ouvrir le suivi du métré"
-                      : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l’état du métré" : "Ouvrir l’affaire"}
-                  </NoticeLink>
-                  {!notice.read_at && (
-                    <form action={markTakeoffCompletionRead}>
-                      <input type="hidden" name="notificationId" value={notice.id} />
-                      <Button variant="outline" size="md" type="submit" className={styles.readButton}>Marquer comme lue</Button>
-                    </form>
-                  )}
-                </div>
+                  <CardAction className={styles.actions}>
+                    <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}>
+                      {reviewHref ? "Ouvrir la revue" : activityHref ? "Ouvrir le suivi du métré"
+                        : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l’état du métré" : "Ouvrir l’affaire"}
+                    </NoticeLink>
+                    {!notice.read_at && (
+                      <form action={markTakeoffCompletionRead}>
+                        <input type="hidden" name="notificationId" value={notice.id} />
+                        <Button variant="outline" size="md" type="submit" className={styles.readButton}>Marquer comme lue</Button>
+                      </form>
+                    )}
+                  </CardAction>
+                </Card>
               </li>
             );
           })}
-        </ul>
+        </CardCollection>
       )}
       {(page > 1 || hasOlder) && (
         <nav aria-label="Pages de notifications" className={styles.pagination}>

@@ -7,7 +7,7 @@ import { formatCurrency } from "@/lib/money";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardCollection, CardFooter, CardTitle } from "@/components/ui/card";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
 import { AffaireApprovalBadge, AffaireStatusBadges } from "./AffaireStatusBadges";
@@ -68,16 +68,16 @@ export function AffairesCardList({
   return (
     <>
       <AffaireConfirmDialog {...modalProps} contentClassName={styles.popup} />
-      <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3" aria-label="Affaires">
+      <CardCollection className="lg:grid-cols-2 2xl:grid-cols-3" aria-label="Affaires">
         {items.map((item) => {
           const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
 
           return (
             <li
               key={item.projectId}
-              className="min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_220px]"
+              className="[content-visibility:auto] [contain-intrinsic-size:auto_220px]"
             >
-              <Card className="relative flex h-full flex-col overflow-hidden transition-shadow hover:shadow-card-hover">
+              <Card className="relative flex flex-col overflow-hidden transition-shadow hover:shadow-card-hover">
                 <Link
                   href={`/dashboard/affaires/${item.projectId}`}
                   prefetch={false}
@@ -139,7 +139,7 @@ export function AffairesCardList({
                   </div>
                 </Link>
 
-                <div className="flex flex-wrap items-center gap-1 border-t border-border-subtle px-3 py-2">
+                <CardFooter className="justify-start gap-1 px-3 py-2 sm:px-3">
                   {isDraftOnly && onToggleProjectSelection ? (
                     <label className="mr-auto inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-1 text-(length:--type-action) text-muted-foreground sm:min-h-8">
                       <input
@@ -165,12 +165,12 @@ export function AffairesCardList({
                       requestDelete(item.projectId, item.projectName)
                     }
                   />
-                </div>
+                </CardFooter>
               </Card>
             </li>
           );
         })}
-      </ul>
+      </CardCollection>
     </>
   );
 }

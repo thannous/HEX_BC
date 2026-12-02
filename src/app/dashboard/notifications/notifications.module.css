@@ -17,29 +17,22 @@
 
 .title {
   margin-block-end: var(--space-4);
-  font-size: var(--font-size-xl);
+  font-size: var(--type-screen-title);
   line-height: 1.75rem;
   font-weight: var(--font-weight-semibold);
 }
 
 .list {
-  display: grid;
-  /* The tallest notification sets the height of every row. */
-  grid-auto-rows: 1fr;
   gap: var(--space-6);
 }
 
-.row,
 .empty {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-}
-
-.empty {
   padding: var(--space-4);
   color: var(--muted-foreground);
-  font-size: var(--font-size-sm);
+  font-size: var(--type-body);
   line-height: 1.25rem;
 }
 
@@ -49,6 +42,7 @@
   align-items: center;
   gap: var(--space-3) var(--space-6);
   padding: var(--space-6);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
 }
 
@@ -65,10 +59,8 @@
   margin-block-start: var(--space-1);
 }
 
-.detail,
-.link,
-.readButton {
-  font-size: var(--font-size-sm);
+.detail {
+  font-size: var(--type-body);
   line-height: 1.25rem;
 }
 
@@ -93,7 +85,7 @@
 
 .metadata,
 .readStatus {
-  font-size: var(--font-size-2xs);
+  font-size: var(--type-caption);
   line-height: 1rem;
 }
 
@@ -126,7 +118,9 @@
   max-inline-size: 100%;
   min-block-size: 2.75rem;
   min-inline-size: 2.75rem;
+  font-size: var(--type-action);
   font-weight: var(--font-weight-medium);
+  line-height: 1.25rem;
   white-space: normal;
   overflow-wrap: anywhere;
 }
