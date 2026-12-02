@@ -35,12 +35,13 @@ export type Loaded = {
  * the first are read again from the start once: the marks shown are of one revision.
  */
 export async function readCountMarkLots(reader: CountMarksReader, target: { answerId: string; page: number },
-  from: Loaded | null): Promise<Loaded> {
+  from: Loaded | null, symbolSearchItemId?: string): Promise<Loaded> {
   for (let attempt = 0; ; attempt += 1) {
     const start = attempt === 0 ? from : null;
     const bound = start ? start.lots + 1 : PAGE_LOTS_WITHOUT_ASKING;
     let view = await reader.readPage({ answerId: target.answerId, page: target.page, after: start?.nextAfter ?? null,
-      states: REVIEWED_STATES });
+      states: REVIEWED_STATES, ...(!start && symbolSearchItemId ? { symbolSearchItemId } : {}) });
+    const symbolSearch = start ? start.view.symbolSearch : view.symbolSearch;
     const revision = start?.view.revision ?? view.revision;
     const marks = [...(start?.marks ?? []), ...view.marks];
     const names = { ...(start?.view.names ?? {}), ...view.names };
@@ -55,7 +56,7 @@ export async function readCountMarkLots(reader: CountMarksReader, target: { answ
     }
     if (mixed && attempt === 0) continue;
     if (mixed) throw new ChangingMarksError();
-    return { answerId: target.answerId, page: target.page, view: { ...view, names, marks: [], loaded: marks.length },
+    return { answerId: target.answerId, page: target.page, view: { ...view, ...(symbolSearch !== undefined && { symbolSearch }), names, marks: [], loaded: marks.length },
       marks, nextAfter: view.nextAfter, lots };
   }
 }

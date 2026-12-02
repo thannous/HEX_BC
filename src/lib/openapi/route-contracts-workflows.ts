@@ -41,6 +41,7 @@ import {
   countMarkTargetsSchema,
   countMarksViewSchema,
 } from "@/lib/takeoff/count-marks-contracts";
+import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
 import {
   priceReuseApplyInputSchema, priceReuseApplySchema, priceReuseArbitrationInputSchema, priceReuseArbitrationSchema,
   priceReusePreviewInputSchema, priceReusePreviewSchema,
@@ -664,6 +665,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "page", schema: z.number().int().min(1).max(100_000), description: "Page originale du plan, depuis 1.", required: true },
       { name: "apres", schema: uuidSchema, description: "Dernier repère du lot précédent : le lot suivant commence après lui." },
       { name: "etats", schema: z.string().max(100), description: "États demandés, séparés par des virgules : proposed, to_attribute, retained, removed, pending." },
+      { name: "recherchePoste", schema: uuidSchema, description: "Ajoute la dernière recherche par exemple de ce poste sur le premier lot." },
       { name: "limite", schema: z.number().int().min(1).max(COUNT_MARKS_PAGE_LIMIT.max), description: `Repères par lot (${COUNT_MARKS_PAGE_LIMIT.default} par défaut).` },
     ],
     success: [{ status: "200", description: "Un lot de repères, le décompte serveur et le droit de les corriger.", schema: {
@@ -687,6 +689,32 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "409", description: "Révision dépassée, mot « même objet » ou « objet distinct » manquant, repère retenu pour un autre poste, lecture remplacée, page qui n’est plus celle du plan, plan déjà envoyé ou clé d’intention déjà employée pour un autre contenu : rien n’est écrit." },
       { status: "422", description: "Gestes illisibles ou hors des bornes de la commande." },
     ],
+  },
+  {
+    id: "get-affaire-takeoff-symbol-search",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/count-marks/symbol-search",
+    summary: "Relire la dernière recherche par exemple d’un poste",
+    description: "Rapport conservé des feuilles recherchées ou non traitées, avec l’indication d’un changement de sélection et le total vérifié sur le périmètre actuel lorsqu’il est disponible.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [{ name: "poste", schema: uuidSchema, description: "Poste de la recherche.", required: true }],
+    success: [{ status: "200", description: "La recherche conservée par plan et page, ou null.",
+      schema: { schemaName: "ApiTakeoffSymbolSearchReadResponse", schema: z.object({ ok: z.literal(true), data: symbolSearchResponseSchema.nullable() }), io: "output" } }],
+  },
+  {
+    id: "run-affaire-takeoff-symbol-search",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/count-marks/symbol-search",
+    summary: "Rechercher les occurrences d’un symbole choisi dans la légende",
+    description: "Propose des repères sur les pages et révisions retenues du poste. Les rectangles sont normalisés sur la page visible, depuis le coin supérieur gauche. La recherche locale conserve les corrections et journalise les nouvelles propositions. Une recherche partielle indique les pages à vérifier manuellement.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: symbolSearchRequestSchema, description: "Poste, clé d’intention, exemple encadré et zones de légende à écarter." },
+    success: [{ status: "200", description: "Couverture, révisions et nombre de nouvelles propositions à relire.",
+      schema: { schemaName: "ApiTakeoffSymbolSearchResponse", schema: z.object({ ok: z.literal(true), data: symbolSearchResponseSchema }), io: "output" } }],
+    extraErrors: [{ status: "409", description: "Le poste, ses feuilles ou ses révisions ont changé." },
+      { status: "422", description: "La commande ou ses rectangles sont invalides." }],
   },
   {
     id: "get-affaire-takeoff-count-marks-history",

@@ -16,6 +16,9 @@ import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLaye
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksTools } from "@/components/takeoff/count-marks/CountMarksTools";
+import { CountSymbolSearchLayer, CountSymbolSearchScope, CountSymbolSearchTools, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { ItemDetailEvidencePane } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
@@ -72,7 +75,7 @@ export type ItemDetailGestureRequest = { quantityChoice?: ItemQuantityChoice; ge
  * What the detail shows, for the page that confirms its gestures: the item and its reading (`key`), the item's line as
  * last read, and the gestures the one rule offers on it now. Null while nothing of an item is shown.
  */
-export type ItemDetailShown = { key: string; line: ItemDetailLine; offered: readonly ItemDetailOfferedGesture[] };
+export type ItemDetailShown = { key: string; line: ItemDetailLine; offered: readonly ItemDetailOfferedGesture[]; countScope: ItemCountScope };
 
 const OFFERED_GESTURES = ["accept_measured", "set_aside", "enter_quantity", "include_entry"] as const satisfies readonly ItemDetailOfferedGesture[];
 
@@ -327,6 +330,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     : request.current ? { state: "loading" } : { state: "none" };
   const view = resolution.state === "ready" ? resolution.view : null;
   const answer = choice.kind === "reading" && choice.current ? choice.reading.answer : null;
+  const checkCountScope = !analysis && isTakeoffCountUnit(line?.expectedUnit);
+  const loadSymbolSearch = checkCountScope && !!answer;
+  const [symbolCountRead, setSymbolCountRead] = useState<(SymbolCountScopeRead & { itemId: string }) | null>(null);
+  const updateSymbolCountRead = useCallback((read: SymbolCountScopeRead | null) =>
+    setSymbolCountRead(read ? { ...read, itemId } : null), [itemId]);
   const reviewId = answer?.outcome === "measured" && !gone && onGesture ? answer.answerId : null;
   // Returning from the targeted review starts a new reader. Wait for its review before offering a decision:
   // a freshly justified row can still have exactly the same quantity, decision revision and plan.
@@ -355,6 +363,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const pagesRead = earlierPages.length ? earlierPages : view?.plan.pagesRead ?? [];
   const opening = itemDetailOpeningPage({ requested: address.page, answer, pagesRead,
     pageCount: view?.plan.pageCount ?? null, observationId: choice.kind === "reading" ? choice.observationId : null });
+  const countRead = symbolCountRead?.itemId === itemId ? symbolCountRead : null;
+  const countScope: ItemCountScope = !loadSymbolSearch || !answer ? "current"
+    : countRead?.historical.includes(answer.answerId) ? "historical"
+      : countRead?.answerId === answer.answerId && countRead.page === opening.page && countRead.confirmed ? "current" : "unconfirmed";
+  const acceptedCounts = checkCountScope ? line?.readings.filter(({ decision, quantityDecision }) =>
+    decision?.kind === "accepted" && quantityDecision?.source === "verified_count") ?? [] : [];
+  const retainedScope: ItemCountScope = !acceptedCounts.length ? "current"
+    : acceptedCounts.some((reading) => reading.answer && countRead?.historical.includes(reading.answer.answerId)) ? "historical"
+      : !answer || countScope === "unconfirmed" ? "unconfirmed" : "current";
   const pagesOfInterest = itemDetailPagesOfInterest(answer, pagesRead);
 
   // The address the detail shows now: a move still waiting for a page does not act once another address arrived (the
@@ -451,10 +468,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const offeredKey = offeredNow?.join(",") ?? null;
   const tellShown = useEffectEvent((shown: ItemDetailShown | null) => onShown?.(shown));
   useEffect(() => {
-    tellShown(line && offeredNow ? { key, line, offered: offeredNow } : null);
+    tellShown(line && offeredNow ? { key, line, offered: offeredNow, countScope } : null);
     // `offeredKey` stands for the gestures offered.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, line, offeredKey]);
+  }, [key, line, offeredKey, countScope]);
   useEffect(() => () => tellShown(null), []);
 
   const onEvidenceKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -517,6 +534,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     : earlierAnswer && earlierJob ? { answerId: earlierAnswer.answerId, jobId: earlierJob, scopePages: earlierAnswer.scopePages }
       : null), [earlierAnswer, earlierJob, reading]);
   const sentJob = reading?.sent ? reading.answer?.jobId : null;
+  const symbolSource = canReview && loadSymbolSearch && !sentJob && view?.document.kind === "attested"
+    && reading?.answer && view.reading?.answer?.answerId === reading.answer.answerId
+    ? { answerId: reading.answer.answerId, page: opening.page } : null;
   const viewer = viewerKey ?? String(readerIdentity(reader));
   const revisionRead = useContributionRevisions(viewer, projectId, sentJob && !analysis ? [{ jobId:sentJob, itemId }] : []);
   useEffect(() => {
@@ -671,12 +691,20 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             </p>}
           </aside>
           <CountMarksScope key={revisionVersion ?? "plan"} reader={revisionMarks} revisionVersion={revisionVersion} projectId={projectId} answer={marksAnswer} page={opening.page} itemLabels={itemLabels} onSaved={marksSaved}
+            symbolSearchItemId={loadSymbolSearch ? itemId : undefined}
             readOnly={earlierAnswer !== null || (!!sentJob && !revisionEditable)} onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
+            <CountSymbolSearchScope key={itemId} projectId={projectId} itemId={itemId} source={symbolSource}
+              readings={loadSymbolSearch && line ? line.readings : []}
+              onSaved={(answerIds) => marksSaved(answerIds.map((answerId) => ({ answerId, itemId })))}
+              onScopeRead={updateSymbolCountRead}
+              onPage={(plan, page) => go({ planKey: plan.planKey, jobId: plan.jobId, page, answerId: plan.answerId, observationId: null, source: null })}>
             <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", hideItem && "hidden")}>
               <ItemDetailPlanPane toolQuery={tableQuery} toolIdentity={toolPlanIdentity} resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
-                tools={<CountMarksTools />} layer={(frame) => <CountMarksLayer frame={frame} />} />
+                tools={<><CountMarksTools /><CountSymbolSearchTools /></>} layer={(frame) => (
+                  <><CountMarksLayer frame={frame} /><CountSymbolSearchLayer frame={frame} /></>
+                )} />
               {!analysis && canReview && line && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
                 <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line}
                   plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
@@ -709,6 +737,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 </p>
               ) : null}
             </div>
+            </CountSymbolSearchScope>
           </CountMarksScope>
           {/* Escape comes back to the table from the evidence too (its heading takes the focus with Enter). */}
           <div data-testid="poste-detail-evidence-panel" data-narrow-collapsed={String(!panels.evidence)} onKeyDown={onEvidenceKey}
@@ -720,7 +749,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
                   line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused}
                   onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
-                showPosteDecision={showPosteDecision}
+                showPosteDecision={showPosteDecision} countScope={countScope} retainedScope={retainedScope}
                 measureRetention={choice.kind === "reading" && review && answer ? <>
                   {decisionDisagrees && <p role="status">{decisionMessage}</p>}
                   <MeasureRetention

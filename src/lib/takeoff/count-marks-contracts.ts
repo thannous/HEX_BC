@@ -1,3 +1,4 @@
+import { symbolSearchResponseSchema } from "./count-marks-symbol-contracts";
 import { markPageCoverageSchema } from "./count-mark-schedule";
 import { z } from "zod";
 
@@ -76,6 +77,7 @@ export const countMarksQuerySchema = z.object({
     }
     return parsed.data;
   }),
+  recherchePoste: uuid.optional(),
   limite: z.coerce.number().int().min(1).max(COUNT_MARKS_PAGE_LIMIT.max).optional(),
 }).strict();
 
@@ -211,6 +213,7 @@ export const countMarksViewSchema = z.object({
   marks: z.array(markSchema),
   summary: countMarkSummarySchema,
   coverage: markPageCoverageSchema.optional(),
+  symbolSearch: symbolSearchResponseSchema.nullable().optional(),
   edit: z.object({ allowed: z.boolean(), reason: z.enum(TAKEOFF_COUNT_MARKS_READ_ONLY_REASONS).nullable() }).strict(),
   viewerId: uuid,
   names: z.record(uuid, z.string()),

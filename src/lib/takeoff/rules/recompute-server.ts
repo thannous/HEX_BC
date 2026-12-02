@@ -18,7 +18,7 @@ import { PageAnchorsSchema } from "@/lib/takeoff/rules/registration";
 import { ruleLinePage, type RulePageCandidate } from "@/lib/takeoff/rules/recompute-pages";
 import { takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
 import type { PlanRevisionSource } from "@/lib/takeoff/rules/plan-revisions";
-import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
+import { readRulePlanRevisionSnapshot } from "@/lib/takeoff/rules/plan-revisions-server";
 import type { TakeoffFrameTransform, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import { VectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import type { Database } from "@/types/database";
@@ -298,7 +298,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   });
   const projectIds = new Set(pageSources.flatMap(({ projectId }) => canCompareZones && projectId ? [projectId] : []));
   const revisionSelections = new Map(await Promise.all([...projectIds].map(async (projectId) =>
-    [projectId, await readPlanRevisionSelection(supabase, tenantId, projectId)] as const)));
+    [projectId, await readRulePlanRevisionSnapshot(supabase, tenantId, projectId)] as const)));
   const pages: RulePage[] = [];
   const candidates: RulePageCandidate[] = [];
   for (const { row, identity, projectId, preparedPlan } of pageSources) {

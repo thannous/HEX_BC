@@ -12,7 +12,7 @@ import {
   type Segment,
 } from "../../vectors/geometry";
 import { isNearWhite } from "../../vectors/colors";
-import { readVectorPage } from "../../vectors/pipeline";
+import { readVectorPage, type VectorPageReading } from "../../vectors/pipeline";
 import { clusters } from "./clusters";
 import { combine } from "./fusion";
 import { attachedSize } from "./pipes";
@@ -37,11 +37,7 @@ export function union(lists: Pin[][], radius: number) {
   return kept;
 }
 
-export function readDeterministic(sheet: Sheet) {
-  const e = sheet.extraction;
-  const symbolPage = sheet.symbolExtraction ?? e;
-  const index = indexSymbolPage(symbolPage);
-  const reading = readVectorPage(e);
+export function installationRegions(e: Sheet["extraction"], reading: Pick<VectorPageReading, "legend" | "networks">) {
   const excluded = [...reading.legend.boxes, ...(reading.networks?.excluded.diagram_frames ?? [])];
   const field = (p: Point) => !excluded.some((box) => boxContains(box, p));
   // Some schedules have no surrounding frame. Exclude the immediate sample rows
@@ -55,6 +51,15 @@ export function readDeterministic(sheet: Sheet) {
     return along >= -heading.height && along <= Math.max(heading.width, 14 * heading.height)
       && up >= -4 * heading.height && up <= heading.height;
   });
+  return { field, onInstallation };
+}
+
+export function readDeterministic(sheet: Sheet) {
+  const e = sheet.extraction;
+  const symbolPage = sheet.symbolExtraction ?? e;
+  const index = indexSymbolPage(symbolPage);
+  const reading = readVectorPage(e);
+  const { field, onInstallation } = installationRegions(e, reading);
   const segments: Segment[] = [];
   const visible = e.groups.map(
     (g) => !isNearWhite(g.color) && !e.layers.some((l) => l.id === g.layer && !l.visible),
