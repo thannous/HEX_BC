@@ -4,6 +4,7 @@ import { StarIcon } from "lucide-react";
 
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
+import styles from "./AffairesList.module.css";
 
 type AffaireFavoriteButtonProps = {
   isFavorite: boolean;
@@ -25,6 +26,7 @@ export function AffaireFavoriteButton({
   return (
     <IconButton
       label={label}
+      tooltipClassName={styles.tip}
       aria-pressed={isFavorite}
       loading={isPending}
       className={cn(isFavorite && "text-warning hover:text-warning", className)}

@@ -10,16 +10,17 @@ type IconButtonProps = Omit<ButtonProps, "children" | "leftIcon" | "rightIcon" |
   label: string
   icon: React.ReactNode
   size?: "icon-xs" | "icon-sm" | "icon" | "icon-lg"
+  tooltipClassName?: string
   tooltipSide?: "top" | "bottom" | "left" | "right"
 }
 
-function IconButton({ label, icon, size = "icon-sm", variant = "ghost", tooltipSide = "top", ...props }: IconButtonProps) {
+function IconButton({ label, icon, size = "icon-sm", variant = "ghost", tooltipSide = "top", tooltipClassName, ...props }: IconButtonProps) {
   return (
     <Tooltip>
       <TooltipTrigger render={<Button variant={variant} size={size} aria-label={label} {...props} />}>
         {icon}
       </TooltipTrigger>
-      <TooltipContent side={tooltipSide}>{label}</TooltipContent>
+      <TooltipContent side={tooltipSide} className={tooltipClassName}>{label}</TooltipContent>
     </Tooltip>
   )
 }

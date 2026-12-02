@@ -11,8 +11,9 @@ import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
 import { AffaireApprovalBadge, AffaireStatusBadges } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
@@ -59,29 +60,11 @@ function formatManagerQueueCount(count: number, label: string): string {
   return `${count} affaire${count > 1 ? "s" : ""} ${label}`;
 }
 
-const MANAGER_CHIP_BASE =
-  "inline-flex min-h-11 items-center rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0";
-
-const MANAGER_CHIP_TONE: Record<
-  AffaireManagerQueueFilter,
-  { active: string; idle: string }
-> = {
-  all: {
-    active: "border-foreground bg-foreground text-surface",
-    idle: "border-border bg-surface text-foreground-secondary hover:border-border-strong",
-  },
-  follow_up: {
-    active: "border-danger bg-danger text-danger-foreground",
-    idle: "border-danger-border bg-danger-subtle text-danger hover:bg-danger-light",
-  },
-  reservations: {
-    active: "border-warning bg-warning text-warning-foreground",
-    idle: "border-warning-border bg-warning-subtle text-warning hover:bg-warning-light",
-  },
-  revalidation: {
-    active: "border-primary bg-primary text-primary-foreground",
-    idle: "border-info-border bg-info-subtle text-primary hover:bg-info-light",
-  },
+const MANAGER_CHIP_IDLE: Record<AffaireManagerQueueFilter, string> = {
+  all: "",
+  follow_up: "border-danger-border bg-danger-subtle text-danger hover:bg-danger-light",
+  reservations: "border-warning-border bg-warning-subtle text-warning hover:bg-warning-light",
+  revalidation: "border-info-border bg-info-subtle text-primary hover:bg-info-light",
 };
 
 function AffairesEmptyState({
@@ -93,6 +76,7 @@ function AffairesEmptyState({
 }) {
   return emptyVariant === "no-data" ? (
     <EmptyTableRow
+      className={styles.empty}
       colSpan={TABLE_COLUMN_COUNT}
       icon={<FolderIcon aria-hidden="true" />}
       title="Créez votre première affaire"
@@ -107,6 +91,7 @@ function AffairesEmptyState({
     />
   ) : (
     <EmptyTableRow
+      className={styles.empty}
       colSpan={TABLE_COLUMN_COUNT}
       icon={<SearchIcon aria-hidden="true" />}
       title="Aucune affaire trouvée"
@@ -269,37 +254,37 @@ export function AffairesDenseTable({
 
   return (
     <Card className="overflow-hidden">
-      <AffaireConfirmDialog {...modalProps} />
+      <AffaireConfirmDialog {...modalProps} contentClassName={styles.popup} />
       <div className="border-b border-border bg-surface-subtle/70 px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-foreground">
+            <CardTitle className="text-(length:--type-panel-title) leading-snug">
               Relances manager
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
+            </CardTitle>
+            <p className="mt-1 text-(length:--type-body) text-muted-foreground">
               Repère les affaires visibles à relancer en priorité, à revoir sous réserves ou à rouvrir en revalidation.
             </p>
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer par relance manager">
             {managerChips.map(({ filter, label }) => {
               const isActive = managerFilter === filter;
-              const tone = MANAGER_CHIP_TONE[filter];
               return (
-                <button
+                <Button
                   key={filter}
-                  type="button"
-                  className={cn(MANAGER_CHIP_BASE, isActive ? tone.active : tone.idle)}
+                  variant="outline"
+                  size="sm"
+                  className={cn(styles.chip, "rounded-full", !isActive && MANAGER_CHIP_IDLE[filter])}
                   aria-pressed={isActive}
                   disabled={filter !== "all" && managerFilterDisabled}
                   onClick={() => onManagerFilterChange(filter)}
                 >
                   {label}
-                </button>
+                </Button>
               );
             })}
           </div>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-(length:--type-caption) text-muted-foreground">
           {managerQueueSummaryState === "loading" || managerQueueSummaryState === "idle"
             ? "Qualification manager en cours sur le portefeuille."
             : managerQueueSummaryState === "unavailable"
@@ -319,47 +304,48 @@ export function AffairesDenseTable({
       </div>
       <div
         className="relative overflow-x-auto"
+        data-density="compact"
         role="region"
         aria-label="Liste des affaires"
         tabIndex={0}
       >
-        <table className="sheet-table w-full text-sm">
+        <table className={cn(styles.table, "sheet-table w-full")}>
           <caption className="sr-only">
             Liste des affaires et de leur dernière version de chiffrage
           </caption>
           <thead>
             <tr className="border-b border-border bg-surface-subtle">
-              <th scope="col" className="w-10">
+              <th scope="col" className={cn(styles.iconCell, "w-10")}>
                 <span className="sr-only">Détails</span>
               </th>
-              <th scope="col" className="w-10">
+              <th scope="col" className={cn(styles.iconCell, "w-10")}>
                 <span className="sr-only">Sélection</span>
               </th>
-              <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+              <th scope="col" className="text-left">
                 Nom affaire
               </th>
-              <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+              <th scope="col" className="text-left">
                 Client
               </th>
-              <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+              <th scope="col" className="text-left">
                 Réf.
               </th>
-              <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+              <th scope="col" className="text-left">
                 Statut courant
               </th>
-              <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+              <th scope="col" className="text-left">
                 Version acceptée
               </th>
-              <th scope="col" className="px-4 py-3 text-center text-xs font-medium text-muted-foreground">
+              <th scope="col" className="text-center">
                 Approbation
               </th>
-              <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-muted-foreground">
+              <th scope="col" className="text-right">
                 Total HT
               </th>
-              <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-muted-foreground">
+              <th scope="col" className="text-right">
                 Date MAJ
               </th>
-              <th scope="col" className="w-28">
+              <th scope="col" className={cn(styles.iconCell, "w-28")}>
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -384,7 +370,7 @@ export function AffairesDenseTable({
                     className="cursor-pointer border-b border-border-subtle transition-colors hover:bg-surface-subtle [content-visibility:auto] [contain-intrinsic-size:auto_52px]"
                     onClick={(event) => handleRowClick(event, primaryHref)}
                   >
-                    <td>
+                    <td className={styles.iconCell}>
                       <button
                         type="button"
                         className={`expand-button ${expanded ? "expanded" : ""}`}
@@ -397,7 +383,7 @@ export function AffairesDenseTable({
                       </button>
                     </td>
                     <td
-                      className="px-2 py-3 text-center"
+                      className={cn(styles.iconCell, "text-center")}
                       onClick={(event) => event.stopPropagation()}
                     >
                       {isDraftOnly && onToggleProjectSelection ? (
@@ -412,22 +398,23 @@ export function AffairesDenseTable({
                         />
                       ) : null}
                     </td>
-                    <td className="max-w-[200px] px-4 py-3">
+                    <td className="max-w-[200px]">
                       <Link
                         href={primaryHref}
                         prefetch={false}
+                        title={item.projectName}
                         className="block truncate rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       >
                         {item.projectName}
                       </Link>
                     </td>
-                    <td className="px-4 py-3 text-foreground-secondary max-w-[160px] truncate">
+                    <td className="max-w-[160px] truncate text-foreground-secondary">
                       {item.projectClient ?? "-"}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground max-w-[120px] truncate">
+                    <td className="max-w-[120px] truncate text-muted-foreground">
                       {item.projectReference ?? "-"}
                     </td>
-                    <td className="px-4 py-3">
+                    <td>
                       {hasCurrentVersion ? (
                         <AffaireStatusBadges
                           currentVersionNumber={item.currentVersionNumber!}
@@ -435,12 +422,12 @@ export function AffairesDenseTable({
                           acceptedVersionNumber={null}
                         />
                       ) : (
-                        <span className="text-xs font-medium text-muted-foreground">
+                        <span className="font-medium text-muted-foreground">
                           Aucun chiffrage
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td>
                       {item.acceptedVersionNumber !== null ? (
                         <AffaireStatusBadges
                           currentVersionNumber={item.acceptedVersionNumber}
@@ -448,26 +435,26 @@ export function AffairesDenseTable({
                           acceptedVersionNumber={null}
                         />
                       ) : (
-                        <span className="text-xs text-subtle-foreground">
+                        <span className="text-subtle-foreground">
                           -
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="text-center">
                       <AffaireApprovalBadge approvalStatus={item.currentApprovalStatus} />
                       {!item.currentApprovalStatus ? (
-                        <span className="text-xs text-subtle-foreground">-</span>
+                        <span className="text-subtle-foreground">-</span>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3 text-right font-medium text-foreground-secondary whitespace-nowrap">
+                    <td className="text-right tabular-nums font-medium text-foreground-secondary whitespace-nowrap">
                       {item.currentTotalHtCents !== null && item.currentCurrency !== null
                         ? formatCurrency(item.currentTotalHtCents, item.currentCurrency)
                         : "—"}
                     </td>
-                    <td className="px-4 py-3 text-right text-muted-foreground whitespace-nowrap">
+                    <td className="text-right tabular-nums text-muted-foreground whitespace-nowrap">
                       {formatAffaireListDate(item.currentUpdatedAt)}
                     </td>
-                    <td className="px-2 py-3 text-center">
+                    <td className={cn(styles.iconCell, "text-center")}>
                       <AffaireRowActions
                         item={item}
                         isFavoritePending={favoritePendingIdSet.has(item.projectId)}
@@ -542,8 +529,8 @@ function ExpandedContent({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div className="space-y-1.5 text-sm">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+      <div className="space-y-2 text-(length:--type-body)">
+        <h3 className="mb-2 text-(length:--type-caption) font-semibold uppercase tracking-wider text-muted-foreground">
           Résumé financier
         </h3>
         <p>
@@ -588,8 +575,8 @@ function ExpandedContent({
         )}
       </div>
 
-      <div className="space-y-1.5 text-sm">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+      <div className="space-y-2 text-(length:--type-body)">
+        <h3 className="mb-2 text-(length:--type-caption) font-semibold uppercase tracking-wider text-muted-foreground">
           Source DPGF
         </h3>
         {dpgfSource ? (
@@ -630,8 +617,8 @@ function ExpandedContent({
         )}
       </div>
 
-      <div className="space-y-1 text-sm">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+      <div className="space-y-1 text-(length:--type-body)">
+        <h3 className="mb-2 text-(length:--type-caption) font-semibold uppercase tracking-wider text-muted-foreground">
           Actions rapides
         </h3>
         <Link href={`/dashboard/affaires/${projectId}`} className={QUICK_LINK_CLASS}>

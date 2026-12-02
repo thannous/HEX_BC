@@ -71,6 +71,15 @@
   --font-size-3xl: 2.25rem;    /* 36px — display */
   --font-size-4xl: 3rem;       /* 48px — rare hero */
 
+  /* Interface roles for screens that opt into the shared type scale. */
+  --type-caption: var(--font-size-2xs);
+  --type-table: var(--font-size-xs);
+  --type-body: var(--font-size-sm);
+  --type-action: var(--type-body);
+  --type-panel-title: var(--font-size-lg);
+  --type-screen-title: var(--font-size-xl);
+  --type-summary-title: var(--font-size-2xl);
+
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
