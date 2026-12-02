@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import { relatedNetworks } from "./doubts";
 import { confidenceMetadata, hasRetainedDoubt } from "@/lib/takeoff/confidence-doubts";
 import { withUndecidedHypothesesAsAlternatives } from "@/lib/takeoff/hypothesis";
 import { selectQuantitySources, type QuantitySourceItem } from "@/lib/takeoff/quantity-source-selection";
@@ -62,11 +63,20 @@ export function buildTakeoffVectorPersistence(
       schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION,
       rule_anchors: withRules ? ruleAnchors : null,
     });
+    if (outcome.items.length === 0) continue;
+    // Source selection compares quantities for the whole sheet. A verified subtotal can still omit the same family elsewhere.
+    const incompleteNetworks = [...new Set([...(reading.scale.crossings?.networks ?? []),
+      ...(reading.scale.zones ?? []).flatMap(zone => zone.unmeasured_networks ?? [])])];
     for (const record of outcome.items) {
       // The transaction inserts the measurements and their geometry under the same IDs.
       const id = randomUUID();
       const ruleInputs = withRules ? writableRuleInputs(ruleInputsFromVectorRecord(record)) : null;
-      const exploitable = !record.reviewExtent && (reading.scale.status === "verified" || reading.scale.status === "calibrated")
+      const checkedScale = record.geometry.scale_zone === undefined
+        ? reading.scale.status === "verified" || reading.scale.status === "calibrated"
+        : reading.scale.zones?.[record.geometry.scale_zone]?.status === "verified";
+      const network = record.geometry.network;
+      const partial = network !== null && incompleteNetworks.some(other => relatedNetworks(network, other));
+      const exploitable = !partial && !record.reviewExtent && checkedScale
         && reading.mode !== "raster" && reading.to_review === 0
         && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0);
       items.push({

@@ -1,3 +1,4 @@
+import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
   MM_PER_POINT, SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
@@ -50,7 +51,7 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   measurements for review. Counts do not depend on the scale.
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
-export const SCALE_RULE_VERSION = 4;
+export const SCALE_RULE_VERSION = 5;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -72,11 +73,26 @@ export type Cote = {
   consistent: boolean;
 };
 
-export type ScaleStatus = "verified" | "format" | "calibrated" | "unverified";
+export type ScaleStatus = "verified" | "format" | "calibrated" | "unverified" | "zoned";
+
+/** Paper coordinates are pdf.js page points after its rotation. The main view is outside all detail frames. */
+export type ScaleZone = {
+  title: string;
+  bounds_pt: { x0: number; y0: number; x1: number; y1: number } | null;
+  denominator: number;
+  status: "verified" | "no_dimension" | "dimension_mismatch";
+  /** Networks present on paper whose length could not be established in this view. */
+  unmeasured_networks?: NetworkCode[];
+  cotes: Pick<Cote, "text" | "value_m" | "measured_m" | "consistent">[];
+};
+export const SCALE_ZONE_LIMIT = 12;
+export const CROSSING_PREVIEW_LIMIT = 80;
 export type ScaleReason =
   | "no_scale" | "ambiguous_scale" | "dimension_mismatch" | "no_dimension_format_differs" | "no_dimension_format_unknown" | null;
 
 export type PageScale = {
+  zones?: ScaleZone[];
+  crossings?: { paths: number; networks: NetworkCode[]; segments_pt: Segment[] };
   rule_version: number;
   status: ScaleStatus;
   reason: ScaleReason;
@@ -104,7 +120,7 @@ function near(label: VectorText, value: VectorText) {
   return below || after;
 }
 
-function cartoucheScale(texts: readonly VectorText[]) {
+export function cartoucheScale(texts: readonly VectorText[]) {
   // Every scale of a text (« ECHELLES : 1/50 - 1/20 » names two).
   const scales = texts.flatMap((text) => [...text.str.matchAll(SCALE_PATTERN)].map(match => ({ text, denominator: Number(match[1]) })));
   const values = scales.filter(entry => DENOMINATORS.has(entry.denominator));

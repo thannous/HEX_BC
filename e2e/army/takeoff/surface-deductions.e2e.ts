@@ -49,8 +49,9 @@ async function fictionalSheet(revision: "A" | "B", calibrated = false) {
         start: { x: 2 * PT_PER_M, y: H - y * PT_PER_M }, end: { x: 6 * PT_PER_M, y: H - y * PT_PER_M },
         thickness: 0.5, color: rgb(0.18, 0.25, 0.65),
       });
-      page.drawText("Echelles 1/50 - 1/75", { font, x: 920, y: 80, size: 10 });
-    } else page.drawText("Echelle 1/50", { font, x: 950, y: 80, size: 10 });
+    }
+    // Both floors and their deduction outlines are drawn at 1/50. The operator scopes the check to one floor.
+    page.drawText("Echelle 1/50", { font, x: 950, y: 80, size: 10 });
     page.drawText("Format A3", { font, x: 950, y: 62, size: 10 });
     page.drawText(`Indice ${revision} · page ${number}`, { font, x: 950, y: 44, size: 10 });
   }
@@ -79,7 +80,7 @@ function readFictionalSurfaces(name: string, pdf: Buffer, sourcePage: number, ca
   if (child.status !== 0 || !result) throw new Error(`Fixture vectorielle indisponible (${child.status}) : ${child.stderr}`);
   const { reading, records } = JSON.parse(result) as { reading: VectorPageRecord; records: VectorItemRecord[] };
   expect(reading.scale.denominator).toBe(50);
-  if (calibrated) expect(reading.scale.calibration?.multiple_scales).toBe(true);
+  if (calibrated) expect(reading.scale.calibration?.multiple_scales).toBe(false);
   return { reading, records };
 }
 
@@ -535,6 +536,7 @@ describe("Déductions de surface sur le plan", () => {
 
     const control = screen.getByRole("region", "Contrôle de la calibration", { exact: true });
     await control.getByRole("button", "Vérifier une seconde cote", { exact: true }).click();
+    await control.getByRole("checkbox", "Délimiter une zone d’échelle").check();
     const points = [
       { x: 0.75, y: 0.75, label: "Premier coin de la zone d’échelle" },
       { x: 11.5, y: 6.5, label: "Coin opposé de la zone d’échelle" },

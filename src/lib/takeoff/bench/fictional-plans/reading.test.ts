@@ -16,7 +16,7 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 // ±10 % of the length the generator computed. Each test below names a way of drawing the reading gets right, and
 // turns red when it stops doing so.
 // The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
-// its fix. On 1 Dec 2026: the two scales on one sheet (TI-753), the existing pipe in a lighter tint (TI-754), and the
+// its fix. On 1 Dec 2026: the existing pipe in a lighter tint (TI-754) and the
 // return loop in the tint of its hot water (TI-756).
 
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
@@ -77,6 +77,10 @@ function classesOf(name: string, colors: readonly string[]) {
 }
 
 describe("the vector reading of the fictional plumbing set", () => {
+  it("measures the six pipes on the two-scale sheet at the scale of their own view", () => {
+    expectRead("deux-echelles", ["EF DN 22", "ECS DN 16", "EU DN 100", "EF DN 16", "ECS DN 12", "EU DN 40"]);
+  });
+
   it("reads the three networks of the witness sheet at the title-block scale its control dimension verifies", () => {
     const { reading, score } = sheet("temoin");
     expect(reading.scale).toMatchObject({ status: "verified", denominator: 100 });

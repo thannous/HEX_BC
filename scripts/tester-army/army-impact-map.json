@@ -1419,6 +1419,18 @@
       ]
     },
     {
+      "id": "takeoff-local-scales",
+      "paths": [
+        "src/lib/takeoff/vectors/{scale,scale-regions,persistence,pipeline,measure,calibration-check,calibration-check-server}.ts",
+        "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-75.pdf",
+        "e2e/fixtures/sample-plan.pdf",
+        "e2e/army/takeoff/worker-support.ts",
+        "e2e/army/takeoff/local-scale.e2e.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/local-scale.e2e.ts"]
+    },
+    {
       "id": "takeoff-quantity-rules",
       "note": "Règles fixes du métré (TI-664) : entrées, résultats, garde d'application au même compte que la base, recalcul, doublons Z1/Z2 sur deux plans fictifs (TKR01), revue ciblée et assistant d'application (TKR02).",
       "paths": [

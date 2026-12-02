@@ -30,11 +30,13 @@ function round(value: number, digits = 4) {
  */
 export function vectorItemRuleData(reading: VectorPageReading): BenchRuleData[] {
   const denominator = reading.scale.denominator;
-  if (denominator === null || reading.mode === "raster") return [];
-  const metres = (value: number) => round((value * MM_PER_POINT * denominator) / 1000);
+  if (reading.mode === "raster" || (denominator === null && !reading.scale.zones)) return [];
   const data: BenchRuleData[] = [];
   for (const total of reading.networks?.totals ?? []) {
     if (total.length_m === null || total.length_m < 0.01) continue;
+    const local = total.scale_zone === undefined ? denominator : reading.scale.zones?.[total.scale_zone]?.denominator;
+    if (local == null) continue;
+    const metres = (value: number) => round((value * MM_PER_POINT * local) / 1000);
     const runs = totalRuns(reading.networks?.runs ?? [], total);
     const segments = (insulated: boolean) => runs.filter((run) => !insulated || run.insulated)
       .map(({ segment }): Centreline => [metres(segment.x0), metres(segment.y0), metres(segment.x1), metres(segment.y1)]);
@@ -42,16 +44,18 @@ export function vectorItemRuleData(reading: VectorPageReading): BenchRuleData[] 
     data.push({
       inputs: ruleInputsFromVector({ kind: "network", network: total.network, material: total.material, dn: total.dn, notation: total.notation,
         quantity }),
-      geometry: { segments_m: segments(false), polygon_m: null, length_m: total.length_m, area_m2: null },
+      geometry: { scale_zone: total.scale_zone, segments_m: segments(false), polygon_m: null, length_m: total.length_m, area_m2: null },
     });
     if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null) {
       data.push({
         inputs: ruleInputsFromVector({ kind: "insulation", network: total.network, material: "calorifuge", dn: total.dn, notation: total.notation,
           quantity: round(total.insulated_m, 2) }),
-        geometry: { segments_m: segments(true), polygon_m: null, length_m: total.insulated_m, area_m2: null },
+        geometry: { scale_zone: total.scale_zone, segments_m: segments(true), polygon_m: null, length_m: total.insulated_m, area_m2: null },
       });
     }
   }
+  if (denominator === null) return data;
+  const metres = (value: number) => round((value * MM_PER_POINT * denominator) / 1000);
   for (const surface of reading.surfaces) {
     if (surface.polygon_m2 === null || surface.polygon_m2 <= 0) continue;
     data.push({

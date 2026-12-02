@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
-import { boxContains, pointInRing, pointsToGeometryMetres, pointsToMetres, segmentEntersBox } from "@/lib/takeoff/vectors/geometry";
+import { boxContains, boxesOverlap, pointInRing, pointsToGeometryMetres, pointsToMetres, segmentEntersBox, type Box } from "@/lib/takeoff/vectors/geometry";
 import { compareDimension, dimensionSpan, dimensionTolerance, sameDimensionLine, toLengthMetres } from "@/lib/takeoff/vectors/scale";
 
 export const CALIBRATION_CHECK_LIMIT = 50;
@@ -107,6 +107,7 @@ export function surfaceScaleUsable(scale: {
 export function calibrationCheckOf(input: CalibrationCheckInput, page: {
   size: [number, number]; denominator: number; referenceSpan?: number;
   referenceLine?: CalibrationCheckInput["calibration_line"]; zoneRequired: boolean;
+  zones?: readonly { bounds_pt: Box | null }[];
 }): { comparison: CalibrationCheck["comparison"] } | { error: string } {
   const { check_line, zone, expected, unit } = input;
   const calibration_line = page.referenceLine ?? input.calibration_line;
@@ -120,6 +121,10 @@ export function calibrationCheckOf(input: CalibrationCheckInput, page: {
     const bounds = calibrationZone(zone);
     if (bounds.x1 <= bounds.x0 || bounds.y1 <= bounds.y0 || [...calibration_line, ...check_line].some(point => !boxContains(bounds, point))) {
       return { error: "Les deux cotes doivent se trouver dans la même zone d’échelle." };
+    }
+    if (page.zones?.some(({ bounds_pt: frame }) => frame && boxesOverlap(frame, bounds) &&
+      !zone.every(corner => boxContains(frame, corner)))) {
+      return { error: "Délimitez une seule échelle pour contrôler les deux cotes. La zone traverse le cadre d’un détail." };
     }
   }
   const referenceSpan = dimensionSpan(calibration_line);

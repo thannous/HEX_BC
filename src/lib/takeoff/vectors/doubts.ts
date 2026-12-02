@@ -38,9 +38,9 @@ export const TWIN_MIN_OFFSET_PT = 0.05;
 const TWIN_SINE = Math.sin((TWIN_ANGLE_DEG * Math.PI) / 180);
 
 /** The runs a total counts, as vectorItems and vectorItemRecords select them. */
-export function totalRuns(runs: readonly NetworkRun[], total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation" | "reviewExtent">) {
+export function totalRuns(runs: readonly NetworkRun[], total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation" | "reviewExtent" | "scale_zone">) {
   return runs.filter((run) => run.network === total.network && run.material === total.material && run.dn === total.dn
-    && run.reviewExtent === total.reviewExtent && (run.notation ?? null) === (total.notation ?? null));
+    && run.reviewExtent === total.reviewExtent && run.scale_zone === total.scale_zone && (run.notation ?? null) === (total.notation ?? null));
 }
 
 /** The same network, one the parent of the other, or two members of one parent (PARENT_NETWORK). */
@@ -80,7 +80,8 @@ export function twinLength(mine: readonly NetworkRun[], family: readonly Network
 
 /** The doubts of one network total of a reading, in the order of CONFIDENCE_DOUBT_CODES. */
 export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | "groups" | "scale">, total: MeasuredNetwork): ConfidenceDoubtCode[] {
-  const runs = reading.networks?.runs ?? [];
+  const sourceRuns = reading.networks?.runs ?? [];
+  const runs = total.scale_zone === undefined ? sourceRuns : sourceRuns.filter(run => run.scale_zone === total.scale_zone);
   const network = total.network;
   const mine = totalRuns(runs, total);
   const family = runs.filter((run) => run.network !== null && relatedNetworks(run.network, network));
@@ -95,7 +96,8 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
     PARALLEL_TWIN_RUNS: over(twinLength(mine, family), DOUBT_LENGTH_SHARE),
     SHARED_COLOUR_UNRESOLVED: over(lengthOf(runs.filter((run) => run.network === null
       && run.candidates.some((candidate) => relatedNetworks(candidate, network)))), DOUBT_LENGTH_SHARE),
-    SCALE_NOT_CHECKED: reading.scale.status !== "verified" && reading.scale.status !== "calibrated",
+    SCALE_NOT_CHECKED: reading.scale.status !== "verified" && reading.scale.status !== "calibrated"
+      && (total.scale_zone === undefined || reading.scale.zones?.[total.scale_zone]?.status !== "verified"),
     DN_FROM_NEIGHBOUR_ONLY: total.dn !== null && !mine.some((run) => run.attached === "label"),
     DASHED_STROKE: measured.some((group) => group.dash !== null && group.dash !== ""),
     LABEL_CONFLICT: family.some((run) => run.attached === "conflict"),
