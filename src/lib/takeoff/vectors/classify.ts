@@ -47,6 +47,8 @@ export type GroupClass = {
   candidates: NetworkCode[];
   /** A non-project style or detached tint the legend leaves for manual review. */
   legendReview?: LegendReviewReason;
+  /** Networks the legend associates with the ink in review, for matching inline labels only. */
+  legendReviewNetworks?: NetworkCode[];
   /** A group left « à revoir » with what the classification proposes in words (TI-704 « hors_liste »). */
   proposal?: string;
   /**
@@ -140,7 +142,7 @@ export function classifyByKeywords(model: PageModel, legend: PageLegend): GroupC
     if (group.nearWhite || group.grey) return none;
     const entry = legendMatches[id];
     if (!entry) return none;
-    if (entry.review) return { ...none, source: "legend", legendReview: entry.review };
+    if (entry.review) return { ...none, source: "legend", legendReview: entry.review, legendReviewNetworks: entry.candidates };
     if (entry.network) return { class: entry.network, source: "legend", confidence: null, candidates: [] };
     return { ...none, candidates: entry.candidates };
   });

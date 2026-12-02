@@ -81,9 +81,10 @@ function readingAxis(texts: readonly VectorText[]) {
 }
 
 type LegendStroke = { color: string; dashPattern: string | null };
+type NonProjectStroke = LegendStroke & { network: NetworkCode };
 export type LegendEntry = { text: string; network: NetworkCode; colors: string[]; strokes: LegendStroke[]; box: Box; sampleLength_pt: number };
 export type LegendColor = { color: string; network: NetworkCode | null; candidates: NetworkCode[] };
-export type PageLegend = { version: number; entries: LegendEntry[]; colors: LegendColor[]; nonProject: LegendStroke[]; boxes: Box[] };
+export type PageLegend = { version: number; entries: LegendEntry[]; colors: LegendColor[]; nonProject: NonProjectStroke[]; boxes: Box[] };
 
 function dashPattern(dash: string | null) {
   return dash?.split("@", 1)[0] ?? null;
@@ -239,12 +240,12 @@ function legendColor(color: string, networks: readonly NetworkCode[]): LegendCol
 function readLegendAlong(model: PageModel, axis: number, side: SampleSide): { rows: number; legend: PageLegend } {
   const rows = columnRows(legendRowsAlong(model, axis, legendValue, side), side);
   const entries: LegendEntry[] = [];
-  const nonProject: LegendStroke[] = [];
+  const nonProject: NonProjectStroke[] = [];
   for (const row of rows) {
     const { network } = row.value;
     const status = row.description ? nonProjectOf(row.description) : null;
     if (row.value.nonProject || (status && (status.network === null || status.network === network))) {
-      nonProject.push(...row.strokes);
+      nonProject.push(...row.strokes.map((stroke) => ({ ...stroke, network })));
     } else {
       entries.push({ text: row.text.str.trim(), network, colors: row.colors, strokes: row.strokes,
         box: row.box, sampleLength_pt: row.sampleLength_pt });
@@ -331,20 +332,24 @@ export function isTintOrShade(color: string, base: string) {
 export type LegendReviewReason = "non_project" | "detached_tint";
 type LegendMatch = LegendColor & { review?: LegendReviewReason };
 
+function heldLegendMatch(color: string, review: LegendReviewReason, networks: readonly NetworkCode[]): LegendMatch {
+  return { ...legendColor(color, networks), network: null, review };
+}
+
 function exactLegendMatch(legend: PageLegend, group: GroupStats): LegendMatch | null {
   if (group.layer !== null || group.hidden || group.nearWhite || group.grey) return null;
   const { color } = group.key;
   const pattern = dashPattern(group.dash);
   const exact = legend.colors.find((entry) => entry.color === color);
   const excluded = legend.nonProject.filter((stroke) => stroke.color === color);
-  if (excluded.some((stroke) => stroke.dashPattern === pattern) || (!exact && excluded.length > 0)) {
-    return { color, network: null, candidates: [], review: "non_project" };
-  }
-  if (!exact || (exact.candidates.length === 1 && excluded.length === 0)) return exact ?? null;
+  const excludedPattern = excluded.filter((stroke) => stroke.dashPattern === pattern);
+  if (excludedPattern.length > 0) return heldLegendMatch(color, "non_project", excludedPattern.map(({ network }) => network));
+  if (!exact) return excluded.length > 0 ? heldLegendMatch(color, "non_project", excluded.map(({ network }) => network)) : null;
+  if (exact.candidates.length === 1 && excluded.length === 0) return exact;
   const networks = legend.entries.filter((entry) => entry.strokes.some((stroke) => stroke.color === color && stroke.dashPattern === pattern))
     .map((entry) => entry.network);
   if (networks.length > 0) return legendColor(color, networks);
-  if (excluded.length > 0) return { color, network: null, candidates: [], review: "non_project" };
+  if (excluded.length > 0) return heldLegendMatch(color, "non_project", excluded.map(({ network }) => network));
   return { ...exact, network: null };
 }
 
@@ -380,20 +385,52 @@ function coversTint(length: number, intervals: Interval[]) {
   return length - end <= TINT_BAND_GAP_PT && covered >= Math.max(0.75 * length, length - 2 * TINT_BAND_GAP_PT);
 }
 
+type InkWitness = { segment: Segment; match: LegendMatch; angle: number };
+
+function overlapsTint(segment: Segment, length: number, bases: ReadonlySet<string>, baseStrokes: readonly InkWitness[], index: SegmentIndex) {
+  const angle = orientation(segment);
+  const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
+  const nearby = new Set<number>();
+  const chunks = Math.ceil(length / index.cell);
+  const reach = length / (2 * chunks) + TINT_BAND_GAP_PT;
+  for (let chunk = 0; chunk < chunks; chunk += 1) {
+    const along = (chunk + 0.5) / chunks;
+    const point = { x: segment.x0 + along * dx, y: segment.y0 + along * dy };
+    for (const other of index.near(point, reach)) nearby.add(other);
+  }
+
+  const evidence = new Map<string, { intervals: Interval[]; matches: Set<LegendMatch> }>();
+  const close = new Set<string>();
+  const midpoint = { x: segment.x0 + dx / 2, y: segment.y0 + dy / 2 };
+  for (const local of nearby) {
+    const other = baseStrokes[local];
+    const { color } = other.match;
+    if (!bases.has(color)) continue;
+    if (length <= TINT_BAND_GAP_PT && distanceToSegment(midpoint, other.segment) <= TINT_BAND_GAP_PT) close.add(color);
+    if (orientationGap(angle, other.angle) > TINT_BAND_ANGLE) continue;
+    const overlap = bandOverlap(segment, other.segment, length);
+    if (!overlap) continue;
+    const family = evidence.get(color) ?? { intervals: [], matches: new Set<LegendMatch>() };
+    family.intervals.push(overlap);
+    family.matches.add(other.match);
+    evidence.set(color, family);
+  }
+  return { evidence, close };
+}
+
 /** Exact samples first. A group can inherit a tint only where its strokes follow the named ink outside the legend. */
 export function matchLegendGroups(legend: PageLegend, model: PageModel): Array<LegendMatch | null> {
   const exact = model.groups.map((group) => exactLegendMatch(legend, group));
-  const projectColors = new Set(legend.colors.map(({ color }) => color));
-  const sampleColors = new Set([...projectColors, ...legend.nonProject.map(({ color }) => color)]);
+  const projectColors = new Map(legend.colors.map(({ color, candidates }) => [color, candidates]));
+  const sampleColors = [...new Set([...projectColors.keys(), ...legend.nonProject.map(({ color }) => color)])];
   const pending = new Map<number, { bases: Set<string>; matches: Set<LegendMatch> }>();
   model.groups.forEach((group, id) => {
     if (exact[id] || group.layer !== null || group.hidden || group.nearWhite || group.grey) return;
-    const bases = [...sampleColors].filter((color) => isTintOrShade(group.key.color, color));
+    const bases = sampleColors.filter((color) => isTintOrShade(group.key.color, color));
     if (bases.length === 0) return;
     pending.set(id, { bases: new Set(bases), matches: new Set() });
-    if (bases.some((color) => projectColors.has(color))) {
-      exact[id] = { color: group.key.color, network: null, candidates: [], review: "detached_tint" };
-    }
+    const networks = bases.flatMap((color) => projectColors.get(color) ?? []);
+    if (networks.length > 0) exact[id] = heldLegendMatch(group.key.color, "detached_tint", networks);
   });
   if (pending.size === 0) return exact;
 
@@ -406,53 +443,44 @@ export function matchLegendGroups(legend: PageLegend, model: PageModel): Array<L
   });
   if (baseStrokes.length === 0) return exact;
   const index = new SegmentIndex(baseStrokes.map(({ segment }) => segment), model.extraction.width);
-  model.segments.forEach((segment, id) => {
-    const evidence = pending.get(model.segmentGroup[id]);
-    if (!evidence || evidence.bases.size === 0) return;
-    const { bases, matches } = evidence;
-    const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
-    const midpoint = { x: segment.x0 + dx / 2, y: segment.y0 + dy / 2 };
-    if (legend.boxes.some((box) => boxContains(box, midpoint))) return;
-    const length = Math.hypot(dx, dy);
-    if (length === 0) return;
-    if (length <= TINT_BAND_GAP_PT) {
-      // Small caps can be perpendicular. Their own evidence cannot turn the group into a network.
-      const close = new Set(index.near(midpoint, TINT_BAND_GAP_PT).flatMap((local) => {
-        const other = baseStrokes[local];
-        return distanceToSegment(midpoint, other.segment) <= TINT_BAND_GAP_PT ? [other.match.color] : [];
-      }));
-      for (const base of bases) if (!close.has(base)) bases.delete(base);
-      return;
+  model.extraction.paths.forEach((path, pathId) => {
+    const pendingGroup = pending.get(model.groupOf[path.group]);
+    const first = model.pathSegment[pathId];
+    if (!pendingGroup || pendingGroup.bases.size === 0 || first < 0) return;
+    const { bases, matches } = pendingGroup;
+    const coverage = new Map<string, { length: number; matches: Set<LegendMatch> }>();
+    for (let id = first; id < first + path.count - 1 && bases.size > 0; id += 1) {
+      const segment = model.segments[id];
+      const midpoint = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
+      if (legend.boxes.some((box) => boxContains(box, midpoint))) continue;
+      const length = Math.hypot(segment.x1 - segment.x0, segment.y1 - segment.y0);
+      if (length === 0) continue;
+      const { evidence, close } = overlapsTint(segment, length, bases, baseStrokes, index);
+      for (const base of bases) {
+        const parallel = evidence.get(base);
+        if (parallel && coversTint(length, parallel.intervals)) {
+          const covered = coverage.get(base) ?? { length: 0, matches: new Set<LegendMatch>() };
+          covered.length += length;
+          for (const match of parallel.matches) covered.matches.add(match);
+          coverage.set(base, covered);
+        } else if (!close.has(base)) {
+          bases.delete(base);
+        }
+      }
     }
-    const angle = orientation(segment);
-    const nearby = new Set<number>();
-    const chunks = Math.ceil(length / index.cell);
-    const reach = length / (2 * chunks) + TINT_BAND_GAP_PT;
-    for (let chunk = 0; chunk < chunks; chunk += 1) {
-      const along = (chunk + 0.5) / chunks;
-      const point = { x: segment.x0 + along * dx, y: segment.y0 + along * dy };
-      for (const other of index.near(point, reach)) nearby.add(other);
+    // A perpendicular cap can be close, but only longitudinal coverage along a connected path establishes a tint.
+    for (const [base, covered] of coverage) {
+      if (!bases.has(base) || covered.length <= TINT_BAND_GAP_PT) continue;
+      for (const match of covered.matches) matches.add(match);
     }
-    const intervals = new Map<string, Interval[]>();
-    for (const local of nearby) {
-      const other = baseStrokes[local];
-      const { color } = other.match;
-      if (!bases.has(color) || orientationGap(angle, other.angle) > TINT_BAND_ANGLE) continue;
-      const overlap = bandOverlap(segment, other.segment, length);
-      if (!overlap) continue;
-      const family = intervals.get(color) ?? [];
-      family.push(overlap);
-      intervals.set(color, family);
-      matches.add(other.match);
-    }
-    for (const base of bases) if (!coversTint(length, intervals.get(base) ?? [])) bases.delete(base);
   });
 
   for (const [id, { bases, matches }] of pending) {
     const supporting = [...matches].filter((match) => bases.has(match.color));
     if (supporting.length === 0) continue;
-    if (supporting.some((base) => base.review === "non_project")) {
-      exact[id] = { color: model.groups[id].key.color, network: null, candidates: [], review: "non_project" };
+    const excluded = supporting.filter((base) => base.review === "non_project");
+    if (excluded.length > 0) {
+      exact[id] = heldLegendMatch(model.groups[id].key.color, "non_project", excluded.flatMap(({ candidates }) => candidates));
       continue;
     }
     const networks = supporting.flatMap((match) => match.network ? [match.network] : match.candidates);

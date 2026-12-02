@@ -24,7 +24,13 @@ export function pointsAtHeldInlineStroke(block: LabelBlock, index: SegmentIndex,
     const entry = classes[group];
     const held = heldGroups.get(group);
     if (held) {
-      if (held === "non_project" || distance <= DIRECT_TINT_LABEL_DISTANCE_PT) nearestHeld = Math.min(nearestHeld, distance);
+      const compatible = entry.legendReviewNetworks?.some((candidate) => {
+        const common = commonNetwork([candidate, network]);
+        return common === candidate || common === network;
+      });
+      if (compatible && (held === "non_project" || distance <= DIRECT_TINT_LABEL_DISTANCE_PT)) {
+        nearestHeld = Math.min(nearestHeld, distance);
+      }
       continue;
     }
     const assigned = correspondences?.get(model.groups[group].id) ?? entry.class;

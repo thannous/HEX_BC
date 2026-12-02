@@ -241,4 +241,30 @@ describe("legend evidence from text fragments and parallel ink", () => {
     const result = readVectorPage(extraction);
     expect(result.networks?.totals).toMatchObject([{ network: "EF", dn, material: dn === null ? null : "cuivre" }]);
   });
+  it("uses the cold-water label when a closer excluded pipe belongs to another network", () => {
+    const extraction = page([codeFirst("EF", "Eau froide", 0, BLUE), codeFirst("EU", "Eaux usées existantes", 1, ORANGE),
+      { texts: [text("EF - cuivre DN 22", 200, 354)], strokes: [stroke(BLUE, 100, 363, 500, 363), stroke(ORANGE, 100, 350, 500, 350)] },
+    ]);
+    const result = readVectorPage(extraction);
+    expect(result.networks?.totals).toMatchObject([{ network: "EF", dn: 22, material: "cuivre", length_pt: 400 }]);
+  });
+
+  it("recognises the full tinted band when its path is subdivided into short connected segments", () => {
+    const tint = "#8080ff";
+    const extraction = page([codeFirst("EF", "Eau froide", 0, BLUE), {
+      texts: [text("EF - cuivre DN 22", 100, 335)], strokes: [
+        stroke(BLUE, 100, 350, 500, 350), stroke("#000000", 135, 335, 135, 351), stroke(tint, 100, 351, 500, 351),
+      ],
+    }]);
+    // The same whole tint drawn by a single PDF path containing 200 connected 2 pt segments.
+    const short = Array.from({ length: 201 }, (_, index) => [100 + 2 * index, 351]).flat();
+    const points = new Float32Array([...extraction.points, ...short]);
+    const paths = extraction.paths.map((path) => extraction.groups[path.group].color === tint
+      ? { ...path, start: extraction.points.length / 2, count: short.length / 2 }
+      : path);
+    const result = readVectorPage({ ...extraction, paths, points });
+    expect(result.groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: "EF", source: "legend" });
+    expect(result.networks?.totals).toMatchObject([{ network: "EF", dn: 22, material: "cuivre", length_pt: 400 }]);
+  });
+
 });
