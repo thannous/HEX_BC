@@ -1275,6 +1275,8 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
   // The plan is linked before the chatbox opens: its AI options are read then.
   if (!await preparePlanFixture()) throw new Error("ASSIST09 requires its own temporary ChatGPT fixture for its written request.");
   try {
+    // The detail gives up on its plan after 10 s: none of its reads may wait for a compile (chatgpt-server-support.ts).
+    await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
     await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });

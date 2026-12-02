@@ -47,6 +47,25 @@ describe("ChatGPT local compile waves", () => {
     }
   });
 
+  it("compiles the reads of an item's detail before ASSIST09 opens the takeoff page, without running a handler", () => {
+    const project = "src/app/api/affaires/[projectId]/takeoff";
+    const routes = [
+      "src/app/api/takeoff/activity-center/marker", "src/app/api/takeoff/activity-center/analysis-settings",
+      `${project}/items/finds`, `${project}/items/[itemId]`, `${project}/items/[itemId]/history`, `${project}/item-detail/plan`,
+      `${project}/count-marks`, `${project}/items/measures/[answerId]`, `${project}/items/remeasure`,
+      "src/app/api/takeoff/jobs/[jobId]/vector-plans/[fileId]", `${project}/items/review`, "src/app/api/assistant/session/messages",
+    ];
+    expect(chatGptCompileRequests("takeoff-item-detail")).toEqual(routes.map((route) => ({
+      path: route.replace("src/app", "").replace(/\[\w+\]/g, absent), method: "OPTIONS", expected: [204],
+    })));
+    for (const route of routes) expect(fs.existsSync(path.join(root, route, "route.ts")), route).toBe(true);
+    const source = fs.readFileSync(path.join(root, "e2e/army/local/chatgpt-local-assistant.e2e.ts"), "utf8");
+    const test = source.indexOf('test("ASSIST09');
+    const wave = source.indexOf('await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");', test);
+    expect(wave).toBeGreaterThan(test);
+    expect(wave).toBeLessThan(source.indexOf("await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);", test));
+  });
+
   it("compiles every intake route a cold affaire intake desk asks for, without running a handler", () => {
     const routes = ["", "/files", "/reconcile-plans", "/files/[documentId]/preview", "/files/[documentId]/transcription"];
     expect(chatGptCompileRequests("intake")).toEqual(routes.map((route) => ({
@@ -86,7 +105,7 @@ describe("ChatGPT local compile waves", () => {
     expect(compileRequestNeedsAuth({ path: `/api/estimates/${absent}`, expected: [404] })).toBe(true);
     expect(compileRequestNeedsAuth({ path: "/dashboard/profile", method: "OPTIONS", expected: [204] })).toBe(true);
 
-    for (const wave of ["takeoff-jobs", "intake", "intake-dpgf", "takeoff-activity", "takeoff-launch-panel"] as const) {
+    for (const wave of ["takeoff-jobs", "intake", "intake-dpgf", "takeoff-activity", "takeoff-launch-panel", "takeoff-item-detail"] as const) {
       expect(chatGptCompileRequests(wave).some(compileRequestNeedsAuth), wave).toBe(false);
     }
   });
