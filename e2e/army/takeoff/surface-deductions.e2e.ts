@@ -539,7 +539,8 @@ describe("Déductions de surface sur le plan", () => {
       { x: 0.75, y: 0.75, label: "Premier coin de la zone d’échelle" },
       { x: 11.5, y: 6.5, label: "Coin opposé de la zone d’échelle" },
       { x: 2, y: 5.5, label: "Début de la première cote" }, { x: 6, y: 5.5, label: "Fin de la première cote" },
-      { x: 2, y: 6, label: "Début de la seconde cote" }, { x: 6, y: 6, label: "Fin de la seconde cote" },
+      // This legacy reading keeps the span of the 4 m reference. The second stroke spans 3.8 m.
+      { x: 2, y: 6, label: "Début de la seconde cote" }, { x: 5.8, y: 6, label: "Fin de la seconde cote" },
     ];
     for (const point of points) {
       await expect(control.getByText(point.label, { exact: true })).toBeVisible();

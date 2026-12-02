@@ -83,7 +83,8 @@ describe("Correction d’un apport de plan au devis", () => {
       await waitForHydration(ui.browser);
       const saveLine = async (fields: Record<string, unknown>) => {
         const lock = `/api/estimates/${line.version_id}/lock`;
-        expect([200, 201]).toContain((await apiRequest(ui.browser, "POST", lock)).status);
+        // The editor releases its previous document's lease asynchronously during navigation.
+        await expect.poll(async () => (await apiRequest(ui.browser, "POST", lock)).status, { timeout: 10_000 }).toBe(201);
         const current = await readEstimate(ui.browser, line.version_id);
         const wrote = await apiRequest(
           ui.browser,

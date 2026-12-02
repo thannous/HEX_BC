@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(7);
+select plan(14);
 
 insert into auth.users(id, email, raw_user_meta_data)
 values ('7c000000-0000-4000-8000-000000000001', 'scale-review@example.test', '{}');
@@ -58,6 +58,43 @@ select is((select public.takeoff_item_rule_blocked(rule_results, rules_stale, is
   where id = '7c000000-0000-4000-8000-000000000701'), true, 'the reviewed length cannot be applied without a new confirmation');
 select is((select public.takeoff_item_rule_blocked(rule_results, rules_stale, true) from public.takeoff_items
   where id = '7c000000-0000-4000-8000-000000000701'), false, 'the existing confirmation settles the apply guard');
+
+create function pg_temp.replace_check(p_new_id text, p_is_current boolean)
+returns integer language sql as $$
+  select public.save_takeoff_calibration_check(
+    item.tenant_id, item.job_id, '7c000000-0000-4000-8000-000000000201', '7c000000-0000-4000-8000-000000000301',
+    '7c000000-0000-4000-8000-000000000001', page.id, page.reading -> 'scale',
+    jsonb_build_object('id', p_new_id, 'replaces_check_id', repeat('a',64), 'comparison', '{"consistent":true}'::jsonb),
+    case when p_is_current then public.takeoff_rule_version_stamp(item.tenant_id, '7c000000-0000-4000-8000-000000000301') else 'obsolete' end,
+    jsonb_build_array(jsonb_build_object('id', item.id, 'expected_updated_at', item.updated_at,
+      'expected_stale_at', item.rules_stale_at, 'results', '[{"rule":"scale_dimension","status":"pass","code":"SCALE_DIMENSION_CONSISTENT","version":2,"acceptable":false,"reason":"Seconde cote dans la tolérance"}]'::jsonb)))
+  from public.takeoff_items item join public.takeoff_vector_pages page on page.job_id = item.job_id and page.tenant_id = item.tenant_id
+  where item.id = '7c000000-0000-4000-8000-000000000701' and page.id = '7c000000-0000-4000-8000-000000000601'
+$$;
+
+do $$
+begin
+  perform set_config('takeoff_calibration_test.pre_replacement_stamp',
+    public.takeoff_rule_version_stamp('7c000000-0000-4000-8000-000000000101', '7c000000-0000-4000-8000-000000000301'), true);
+end;
+$$;
+select is(pg_temp.replace_check(repeat('b',64), false), null::integer, 'an obsolete review cannot replace a control');
+select is(pg_temp.replace_check(repeat('b',64), true), 0, 'a consistent replacement updates previously affected rule results');
+select is((select jsonb_array_length(reading #> '{scale,calibration,checks}') from public.takeoff_vector_pages
+  where id = '7c000000-0000-4000-8000-000000000601'), 2, 'the contradictory original remains in the audit history');
+select is(pg_temp.replace_check(repeat('b',64), true), 0, 'retrying the same replacement is idempotent');
+select is(pg_temp.replace_check(repeat('c',64), true), null::integer, 'a superseded control cannot branch into another replacement');
+select is((select count(*) from public.takeoff_items item
+  cross join lateral public.write_takeoff_rule_results(
+    item.tenant_id, '7c000000-0000-4000-8000-000000000301',
+    jsonb_build_array(jsonb_build_object('id', item.id, 'expected_updated_at', item.updated_at,
+      'expected_stale_at', item.rules_stale_at, 'results', '[{"rule":"scale_dimension","status":"fail","code":"SCALE_DIMENSION_MISMATCH","version":2,"acceptable":true,"reason":"Seconde cote contradictoire"}]'::jsonb)),
+    '[]'::jsonb, current_setting('takeoff_calibration_test.pre_replacement_stamp')
+  ) as saved where item.id = '7c000000-0000-4000-8000-000000000701'),
+  0::bigint, 'an in-flight version rule evaluation cannot restore the replaced contradiction');
+select results_eq($$ select rule_results -> 0 ->> 'status', is_verified, quantity from public.takeoff_items
+  where id = '7c000000-0000-4000-8000-000000000701' $$,
+  $$ values ('pass'::text, false, 5::numeric) $$, 'the remaining review and measured quantity are preserved after clearing the contradiction');
 reset role;
 
 select * from finish();

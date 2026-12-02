@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -216,6 +216,66 @@ it("runs supabase migration git-guard only when migrations change and blocks imm
     const allowed = git(repo, "push", "origin", "HEAD:refs/heads/topic-mig");
     expect(allowed).toContain("migration git-guard");
     expect(git(remote, "rev-parse", "refs/heads/topic-mig")).toBe(validMigCommit);
+
+    // The branch already exists on the remote. Its unapplied migration can
+    // still be restamped while the immutable migrations on main stay put.
+    const restamped = "20260720000000_append_only.sql";
+    renameSync(join(repo, "supabase/migrations", nextName), join(repo, "supabase/migrations", restamped));
+    const manifest = join(repo, "supabase/migrations.manifest.json");
+    writeFileSync(manifest, readFileSync(manifest, "utf8").replace(nextName, restamped));
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Restamp the unapplied topic migration");
+    const restampedCommit = git(repo, "rev-parse", "HEAD");
+    expect(git(repo, "push", "origin", "HEAD:refs/heads/topic-mig")).toContain("migration git-guard");
+    expect(git(remote, "rev-parse", "refs/heads/topic-mig")).toBe(restampedCommit);
+
+    mkdirSync(join(repo, "docs/testing"), { recursive: true });
+    const index = join(repo, "docs/testing/shared-supabase-applications.json");
+    writeFileSync(index, JSON.stringify({ applications: [{ migrations: [restamped.slice(0, -4)] }] }));
+    git(repo, "add", "docs");
+    git(repo, "commit", "-m", "Record the topic migration as applied");
+    git(repo, "push", "origin", "HEAD:refs/heads/topic-mig");
+    const appliedCommit = git(repo, "rev-parse", "HEAD");
+
+    const changed = "20260721000000_append_only.sql";
+    renameSync(join(repo, "supabase/migrations", restamped), join(repo, "supabase/migrations", changed));
+    writeFileSync(manifest, readFileSync(manifest, "utf8").replace(restamped, changed));
+    writeFileSync(index, JSON.stringify({ applications: [] }));
+    git(repo, "add", "supabase", "docs");
+    git(repo, "commit", "-m", "Try to restamp a shared migration");
+    const changedCommit = git(repo, "rev-parse", "HEAD");
+    const appliedRefusal = callGit(repo, "push", "origin", "HEAD:refs/heads/topic-mig");
+    expect(appliedRefusal.status).toBe(1);
+    expect(appliedRefusal.stderr).toContain("shared migration is immutable");
+    expect(git(remote, "rev-parse", "refs/heads/topic-mig")).toBe(appliedCommit);
+
+    // Merge the migration onto main with a different SHA, without an application receipt.
+    git(repo, "push", "--no-verify", "origin", `${restampedCommit}:refs/heads/squashed-topic`);
+    git(repo, "switch", "--detach", "origin/main");
+    git(repo, "restore", `--source=${restampedCommit}`, "--", "supabase");
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Squash the migration onto main");
+    git(repo, "push", "--no-verify", "origin", "HEAD:refs/heads/main");
+    git(repo, "switch", "--detach", nonMigCommit);
+    const mergedRefusal = callGit(repo, "push", "origin", `${changedCommit}:refs/heads/squashed-topic`);
+    expect(mergedRefusal.status).toBe(1);
+    expect(mergedRefusal.stderr).toContain("deployed migration is immutable");
+    expect(git(remote, "rev-parse", "refs/heads/squashed-topic")).toBe(restampedCommit);
+
+    // The branch being pushed has the current main. The checkout still points at
+    // its older history, which must not turn main's migration into a new addition.
+    git(repo, "switch", "-c", "rebased-topic", "origin/main");
+    const newest = "20260722000000_new_work.sql";
+    writeFileSync(join(repo, "supabase/migrations", newest), nextSql);
+    const rebasedManifest = JSON.parse(readFileSync(manifest, "utf8"));
+    rebasedManifest.migrations[newest] = createHash("sha256").update(nextSql).digest("hex");
+    writeFileSync(manifest, JSON.stringify(rebasedManifest, null, 2) + "\n");
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Add newer migration on current main");
+    const rebasedTip = git(repo, "rev-parse", "HEAD");
+    git(repo, "switch", "--detach", nonMigCommit);
+    expect(git(repo, "push", "origin", "rebased-topic:refs/heads/rebased-topic")).toContain("migration git-guard");
+    expect(git(remote, "rev-parse", "refs/heads/rebased-topic")).toBe(rebasedTip);
   });
 });
 
