@@ -18,6 +18,11 @@ import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
 //   3 quadraticCurveTo, 4 closePath. Only stroke painting ops are measured
 //   (stroke, closeStroke, fillStroke, eoFillStroke, closeFillStroke,
 //   closeEOFillStroke). The symbol reader may also ask for small closed fills. Neither path measures clipping;
+// - a closed stroked subpath is flagged as drawn over its own fill (TI-751: a pipe exported as a filled polygon
+//   and its outline) when its paint also fills it (fillStroke family, at ca above 0), or when an earlier fill-only
+//   paint (f, f*), printed (no hidden level, ca above 0, outside a group painted at ca 0) and shown whole by its clip,
+//   drew a subpath with the same bounding box to FILL_MATCH_PT. A pattern fill is a fill. Only the last FILL_MEMORY fill subpaths are
+//   remembered. A stroke a clip cuts into open pieces is neither closed nor flagged;
 // - only the visible page is read: the viewport is the CropBox (pdfjs's
 //   page.view), and what the drawing holds outside it (a stroke crossing its
 //   edge, a cartouche cropped off the sheet) is not printed. Strokes are cut to
@@ -63,7 +68,8 @@ import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
 // the page, even outside the crop. pdfjs stops at a content error
 // (stopAtErrors) instead of returning what it read.
 
-export const VECTOR_EXTRACTION_VERSION = 5;
+// 6 (TI-751): a closed stroke drawn over its own fill is flagged (closed value 2, VectorPath.filled).
+export const VECTOR_EXTRACTION_VERSION = 6;
 export const VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE = 15_000;
 /** V8 heap of the extraction process, measured on the heaviest plans of the bench (TI-662 load criterion). */
 export const VECTOR_EXTRACTION_HEAP_MB = 1536;
@@ -76,6 +82,10 @@ export const VECTOR_EXTRACTION_LIMITS = {
 } as const;
 
 const MARKER = "__VECTORS__";
+/** Fill-only subpaths remembered to flag a closed stroke drawn over its own fill: the last ones painted. */
+const FILL_MEMORY = 20_000;
+/** A fill and a closed stroke whose bounding boxes agree to this distance (pt) on every side are one ring. */
+const FILL_MATCH_PT = 0.05;
 
 const VECTOR_EXTRACTION_SCRIPT = String.raw`
 const input = JSON.parse(process.argv[1]);
@@ -119,6 +129,37 @@ async function main() {
     // clear: inside a transparency group painted at ca 0, where nothing is printed.
     let state = { ctm: [1, 0, 0, 1, 0, 0], color: "#000000", pattern: false, fillColor: "#000000", fillPattern: false, width: 1, dash: null, clip: PAGE, strokeAlpha: 1, fillAlpha: 1, clear: false };
     let pendingClip = false;
+    // The bounding boxes of the last FILL_MEMORY printed fill-only subpaths, bucketed by the point of their
+    // corner (x0, y0), oldest first in each bucket.
+    const FILL_MEMORY = ${FILL_MEMORY}, FILL_MATCH_PT = ${FILL_MATCH_PT};
+    const fillBuckets = new Map();
+    const fillOrder = [];
+    let fillOldest = 0;
+    const fillKey = (x, y) => Math.floor(x) + ":" + Math.floor(y);
+    const rememberFill = (box) => {
+      if (!box.every(Number.isFinite)) return;
+      const key = fillKey(box[0], box[1]);
+      const bucket = fillBuckets.get(key);
+      if (bucket) bucket.push(box); else fillBuckets.set(key, [box]);
+      fillOrder.push(key);
+      if (fillOrder.length - fillOldest > FILL_MEMORY) {
+        const old = fillOrder[fillOldest++], oldBucket = fillBuckets.get(old);
+        oldBucket.shift();
+        if (!oldBucket.length) fillBuckets.delete(old);
+        if (fillOldest >= FILL_MEMORY) { fillOrder.splice(0, fillOldest); fillOldest = 0; }
+      }
+    };
+    const overFill = (box) => {
+      const xs = new Set([Math.floor(box[0] - FILL_MATCH_PT), Math.floor(box[0] + FILL_MATCH_PT)]);
+      const ys = new Set([Math.floor(box[1] - FILL_MATCH_PT), Math.floor(box[1] + FILL_MATCH_PT)]);
+      for (const x of xs) for (const y of ys) {
+        for (const other of fillBuckets.get(x + ":" + y) || []) {
+          if (Math.abs(other[0] - box[0]) <= FILL_MATCH_PT && Math.abs(other[1] - box[1]) <= FILL_MATCH_PT
+            && Math.abs(other[2] - box[2]) <= FILL_MATCH_PT && Math.abs(other[3] - box[3]) <= FILL_MATCH_PT) return true;
+        }
+      }
+      return false;
+    };
     const GRID = 256;
     const covered = new Uint8Array(GRID * GRID);
     const intersect = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
@@ -319,8 +360,10 @@ async function main() {
           const filled = input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern && state.fillAlpha > 0
             && (!nearWhite(state.fillColor) || !visibleStroke || lightStroke);
           const stroked = visibleStroke && !filled;
+          // A printed fill-only paint: its subpaths may lie under a closed stroke drawn after it (TI-751).
+          const fillUnder = FILL.has(paint) && !strokeOperation && state.fillAlpha > 0 && !state.clear && !shown.includes(false);
           const buffer = args[1] && args[1][0];
-          if (!buffer || (!stroked && !filled && !clipping)) break;
+          if (!buffer || (!stroked && !filled && !clipping && !fillUnder)) break;
           const m = Util.transform(vt, state.ctm);
           const tx = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
           // Subpaths in page space, with curves flattened.
@@ -361,6 +404,15 @@ async function main() {
             }
           }
           end(false);
+          const insideClip = (own) => {
+            const box = state.clip;
+            return own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE;
+          };
+          // Only a fill its clip shows whole lies under a stroke of its ring: one it hides or cuts covers none or part of it.
+          if (fillUnder) for (const sub of subpaths) {
+            const box = boxOf(sub.coords);
+            if (insideClip(box)) rememberFill(box);
+          }
           if (stroked || filled) {
             const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
             let layer = null;
@@ -374,6 +426,7 @@ async function main() {
             const strokeWidth = Math.round(state.width * scale * 100) / 100;
             const strokeColor = state.pattern ? "pattern" : state.color;
             // The stroke and either paint of a small compound fill use independent groups.
+            // closed: 0 open, 1 closed, 2 closed and drawn over its own fill.
             const emit = (coords, closed, isFill = false, knockout = false, ambiguousFill = false, compoundFill = null, fillRule = null) => {
               if (coords.length < 4) return;
               const width = isFill ? 0 : strokeWidth;
@@ -388,12 +441,11 @@ async function main() {
               }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
-              paths.push(group, begin, used / 2 - begin, closed ? 1 : 0);
+              paths.push(group, begin, used / 2 - begin, closed === 2 ? 2 : closed ? 1 : 0);
             };
-            const insideClip = (own) => {
-              const box = state.clip;
-              return own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE;
-            };
+            // The fill of this paint lies under its own stroke; a fill-only paint before it under a stroke of its ring.
+            const ownFill = FILL.has(paint) && state.fillAlpha > 0;
+            const closedFlag = (sub) => (!sub.closed ? 0 : ownFill || overFill(sub.box) ? 2 : 1);
             const isSmallFill = (own) => own[2] - own[0] <= 64 && own[3] - own[1] <= 64 && insideClip(own);
             const bounded = subpaths.map((sub) => {
               for (let k = 0; k < sub.coords.length; k += 2) inRange(sub.coords[k], sub.coords[k + 1]);
@@ -591,7 +643,7 @@ async function main() {
             for (const sub of strokeSubpaths) {
               const box = state.clip;
               if (insideClip(sub.box)) {
-                emit(sub.coords, sub.closed);
+                emit(sub.coords, closedFlag(sub));
                 continue;
               }
               // Only what the clip shows: the polyline cut into the pieces inside the box (a cut piece is open).
@@ -604,7 +656,7 @@ async function main() {
                 piece.push(part[2], part[3]);
                 if (part[5]) { whole = false; emit(piece, false); piece = null; }
               }
-              if (piece) emit(piece, whole && sub.closed);
+              if (piece) emit(piece, whole ? closedFlag(sub) : 0);
             }
           }
           if (clipping) {
@@ -705,7 +757,9 @@ export type VectorLayer = z.infer<typeof LayerSchema>;
 export type VectorGroupKey = z.infer<typeof GroupKeySchema>;
 export type VectorText = z.infer<typeof TextSchema>;
 /** One stroked subpath: points[start .. start + count) of the page's point buffer, as x, y pairs. */
-export type VectorPath = { group: number; start: number; count: number; closed: boolean };
+export type VectorPath = { group: number; start: number; count: number; closed: boolean;
+  /** Closed and drawn over its own fill (TI-751): a pipe exported as a filled polygon and its outline. */
+  filled?: boolean };
 
 export type VectorPageExtraction = {
   page: number;
@@ -742,10 +796,10 @@ function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: numbe
   const paths: VectorPath[] = [];
   for (let index = 0; index < raw.paths.length; index += 4) {
     const [group, start, count, closed] = raw.paths.slice(index, index + 4);
-    if (group >= raw.groups.length || (start + count) * 2 > points.length || count < 2) {
+    if (group >= raw.groups.length || (start + count) * 2 > points.length || count < 2 || closed > 2) {
       throw new VectorExtractionError("invalid_output", "Tracé hors du tampon de points.");
     }
-    paths.push({ group, start, count, closed: closed === 1 });
+    paths.push({ group, start, count, closed: closed >= 1, ...(closed === 2 ? { filled: true } : {}) });
   }
   return {
     page: raw.page, pages: raw.pages, width: raw.width, height: raw.height, userUnit: raw.userUnit, rotate: raw.rotate,

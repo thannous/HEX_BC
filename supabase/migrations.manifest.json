@@ -443,6 +443,7 @@
     "20261201180815_affaire_supply_price_forecast.sql": "bc6f052c1b16ec8c9b5ec64f2c6bd31b135cad119fd866238c0b887e3c66ffef",
     "20261201192055_assistant_cctp_requirements_to_arbitrate.sql": "efdee61ccde368086330434b50cb528698282a129defdbfee72ec1408a4e115a",
     "20261201215227_takeoff_plan_revision_warning.sql": "bbfbb192e8aff2ab6fed91bee8243780da9e7d1124453acb19d7deb026051e65",
+    "20261201234223_decisions_durable_budget.sql": "a07975dd3b0d974f0edb8cf4a7278a44f5aa89deb30c9b5267fd3cb657728c10",
     "20261201235319_takeoff_surface_deductions.sql": "7e34c6c3e15bc36d2c44ab412ec388d867baf62edd015d3227c23374719ac428"
   }
 }

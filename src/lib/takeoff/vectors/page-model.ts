@@ -42,6 +42,8 @@ export type PageModel = {
   /** Index in `groups` of each extraction group. */
   groupOf: number[];
   segments: Segment[];
+  /** Index in `segments` of the first segment of each extraction path (its count − 1 follow it), −1 when hidden. */
+  pathSegment: Int32Array;
   /** Group (index in `groups`) of each segment. */
   segmentGroup: Int32Array;
   /** Original ink (index in extraction.groups) of each visible segment, even on a multicolour layer. */
@@ -85,7 +87,8 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
   const segmentNearWhite: number[] = [];
   const keyNearWhite = extraction.groups.map((key) => isNearWhite(key.color));
   const keyHidden = extraction.groups.map((key) => key.layer !== null && hiddenLayers.has(key.layer));
-  for (const path of extraction.paths) {
+  const pathSegment = new Int32Array(extraction.paths.length).fill(-1);
+  extraction.paths.forEach((path, pathId) => {
     const group = groups[groupOf[path.group]];
     group.paths += 1;
     group.segments += path.count - 1;
@@ -94,14 +97,15 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     if (!keyNearWhite[path.group]) group.visibleLength_pt += length;
     if (path.closed) group.closed += 1;
     for (let index = path.start; index < path.start + path.count; index += 1) extendBox(group.bbox, points[2 * index], points[2 * index + 1]);
-    if (keyHidden[path.group]) continue;
+    if (keyHidden[path.group]) return;
+    pathSegment[pathId] = segments.length;
     for (let index = path.start + 1; index < path.start + path.count; index += 1) {
       segments.push({ x0: points[2 * index - 2], y0: points[2 * index - 1], x1: points[2 * index], y1: points[2 * index + 1] });
       segmentGroups.push(groupOf[path.group]);
       segmentStyles.push(path.group);
       segmentNearWhite.push(keyNearWhite[path.group] ? 1 : 0);
     }
-  }
+  });
   let visibleLength = 0;
   for (const group of groups) {
     // A layer is near-white or grey only when all its colours are.
@@ -109,7 +113,7 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     group.grey = group.colors.every((color) => isGrey(color) || isNearWhite(color));
     if (!group.hidden) visibleLength += group.visibleLength_pt;
   }
-  return { extraction, groups, groupOf, segments, segmentGroup: Int32Array.from(segmentGroups),
+  return { extraction, groups, groupOf, segments, pathSegment, segmentGroup: Int32Array.from(segmentGroups),
     segmentStyle: Int32Array.from(segmentStyles), segmentNearWhite: Uint8Array.from(segmentNearWhite),
     visibleLength_pt: visibleLength };
 }
