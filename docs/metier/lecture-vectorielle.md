@@ -472,6 +472,34 @@ est une constante nommée et versionnée dans le code.
        bord de la barre (498 pt lus pour 500) ; les bords qui ferment un fourreau
        restent de courts tronçons, comme avant.
        Voir [les bandes en contour fermé](../../src/lib/takeoff/vectors/pipe-outlines.ts).
+     - Sur un tuyau calorifugé, deux paires de traits symétriques imprimées autour
+       du même axe peuvent décrire ses parois et son enveloppe. Le lecteur vérifie
+       les quatre rives à une même coupe, leur parallélisme, leur style et leurs
+       extrémités, y compris au coude. Deux libellés qui désignent des rives
+       distinctes protègent les deux conduites. La portée d’une flèche est celle
+       du lecteur (8 pt), et une cible à égale distance de deux conduites reste ambiguë.
+       Un libellé sans flèche peut désigner la paroi ou l’enveloppe imprimée la
+       plus proche, à une distance maximale de 2,5 hauteurs de texte et un angle maximal de 10°.
+       Une rive partagée laisse le diamètre à vérifier. Quand deux flèches d’un même
+       libellé désignent des rives propres, le lecteur vérifie le raccord aux axes,
+       y compris au piquage. Une branche peut s’arrêter à la paroi du tube porteur.
+       Le contact avec le seul calorifuge laisse le raccord à relire.
+       Deux conduites disjointes ou un simple croisement
+       gardent leur diamètre à relire.
+       Au coude, la flèche peut viser le coin extérieur où se rejoignent les deux rives
+       imprimées de la même gaine. La longueur suit les deux branches de l’axe.
+       La largeur du tube sert à reconnaître les raccordements. Son enveloppe
+       peut toucher une conduite voisine sans lui transmettre son diamètre. Une
+       flèche peut viser une rive réellement imprimée, même si elle est éloignée
+       de l’axe. Si deux gaines partagent cette rive, le diamètre demande une
+       relecture. Lorsque les cinq traits ont la
+       même plume, un coude à onglet commun ou un piquage relié à un tel axe
+       de même section justifie le regroupement. La mesure conserve chaque
+       prolongement au-delà du recouvrement et détecte les changements de
+       diamètre sur les parois intérieures. Si une flèche « existant conservé »
+       atteint un seul trait du profil, le lecteur présente un seul axe et signale
+       la portée à relire. Un profil ambigu suit les règles ordinaires de regroupement des traits.
+       [Reconnaissance des cinq traits](../../src/lib/takeoff/vectors/pipe-insulation.ts).
      - une paire de rives en tirets qui encadre un axe du même tuyau compte une
        seule fois sur leur longueur commune. Les prolongements comptent sur leur
        propre axe. Les calques distincts et les flèches qui désignent deux

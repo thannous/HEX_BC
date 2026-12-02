@@ -610,6 +610,261 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(totals(reading)).toEqual([{ network: "EF", material: null, dn: null, runs: 2, length_m: expect.closeTo(10, 2) }]);
   });
 
+
+  it.each([
+    { noteAt: "centre", bore: 9, jacket: 12, tip: 300 },
+    { noteAt: "outside jacket", bore: 2, jacket: 11.5, tip: 288.5 },
+  ])("holds one insulated axis for scope review when only its $noteAt is marked as retained", ({ bore, jacket, tip }) => {
+    const reading = read(page([...LEGEND, { strokes: [
+      ...insulatedSection(100, 300, 300, bore, jacket), line(BLUE, 100, 450, 300, 450),
+      line(BLACK, 150, 198, 150, tip),
+    ], texts: [text("EF existant conservé", 130, 201, 8), text("EF - cuivre DN 22", 140, 453.5)] }]));
+    const axes = reading.networks!.runs.filter(run => run.network === "EF").sort((a, b) => a.segment.y0 - b.segment.y0);
+    expect(axes.map(run => [run.segment.y0, run.length_pt, run.dn])).toEqual([[300, 200, null], [450, 200, 22]]);
+    expect(reading.networks!.scopeReviewNetworks).toContain("EF");
+  });
+
+  function insulatedSection(from: number, to: number, y: number, boreRadius: number, jacketRadius: number) {
+    return [[-jacketRadius, 0.22], [-boreRadius, 0.35], [0, 0.45], [boreRadius, 0.35], [jacketRadius, 0.22]]
+      .map(([offset, width]) => line(BLUE, from, y + offset, to, y + offset, { width }));
+  }
+
+  it("keeps the bore label off a disconnected pipe alongside the jacket", () => {
+    const reading = read(page([...LEGEND, { strokes: [
+      ...insulatedSection(100, 300, 300, 4, 8), line(BLUE, 100, 310, 300, 310),
+    ] }, leaderLabel("EF - cuivre DN 108", 70, 220, { x: 150, y: 300 })]));
+    expect(reading.networks!.runs.toSorted((a, b) => a.segment.y0 - b.segment.y0).map(run => [run.segment.y0, run.dn, run.length_pt]))
+      .toEqual([[300, 108, 200], [310, null, 200]]);
+  });
+
+  it("preserves two independent pipes identified by leaders stopping short of the ink", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 4, 8) },
+      leaderLabel("EF - cuivre DN 20", 85, 220, { x: 150, y: 301.5 }),
+      leaderLabel("EF - cuivre DN 32", 225, 380, { x: 250, y: 309.5 })]));
+    for (const dn of [20, 32]) {
+      expect(reading.networks!.totals.find(total => total.dn === dn)?.length_pt).toBeCloseTo(200, 2);
+    }
+  });
+
+  it("stops a bore label where a continuous rail changes from jacket to wall", () => {
+    const pair = (from: number, to: number, radius: number, width: number) =>
+      [-radius, radius].map(dy => line(BLUE, from, 300 + dy, to, 300 + dy, { width }));
+    const reading = read(page([...LEGEND, { strokes: [
+      line(BLUE, 100, 300, 300, 300, { width: 0.45 }), line(BLUE, 300, 300, 500, 300, { width: 0.45 }),
+      ...pair(100, 300, 1, 0.22), ...pair(100, 500, 2, 0.35), ...pair(300, 500, 3, 0.22),
+    ] }, leaderLabel("EF - cuivre DN 20", 70, 220, { x: 150, y: 300 })]));
+    expect(reading.networks!.totals.toSorted((a, b) => (a.dn ?? 0) - (b.dn ?? 0)).map(total => [total.dn, total.length_pt]))
+      .toEqual([[null, 200], [20, 200]]);
+  });
+
+  it("keeps a single axis when consecutive collinear parts of it have different size labels", () => {
+    const strokes = insulatedSection(100, 500, 300, 4, 8).map(stroke => stroke.width === 0.45
+      ? { ...stroke, points: [100, 300, 300, 300, 500, 300] } : stroke);
+    const reading = read(page([...LEGEND, { strokes },
+      leaderLabel("EF - cuivre DN 20", 105, 200, { x: 200, y: 300 }),
+      leaderLabel("EF - cuivre DN 32", 405, 380, { x: 400, y: 300 })]));
+    expect(reading.networks!.totals.toSorted((a, b) => (a.dn ?? 0) - (b.dn ?? 0)).map(t => [t.dn, t.length_pt]))
+      .toEqual([[20, 200], [32, 200]]);
+  });
+
+  it("preserves a separate parent pipe inside its child's insulation envelope", () => {
+    const strokes = insulatedSection(100, 300, 300, 4, 8).map(stroke => ({...stroke, layer: "1"}));
+    const reading = read(page([{ strokes: [...strokes, line(BLUE, 100, 306, 300, 306, { layer: "2" })] }],
+      [{ id: "1", name: "FICTIF_CHW-S" }, { id: "2", name: "FICTIF_CHW" }]));
+    expect(reading.networks!.totals.map(t => [t.network, t.length_pt]).sort()).toEqual([["CHW", 200], ["CHW-S", 200]].sort());
+  });
+
+  it("attaches a size leader on the printed jacket beyond the reach of the measured axis", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 2, 11.5) },
+      leaderLabel("EF - cuivre DN 108", 70, 220, { x: 150, y: 288.5 })]));
+    expect(reading.networks!.runs.map(run => [run.dn, run.material, run.length_pt, run.segment.y0]))
+      .toEqual([[108, "cuivre", 200, 300]]);
+  });
+
+  it.each([1, 2])("keeps a shared jacket printed %i time(s) from becoming a third pipe or assigning its size", copies => {
+    const upper = insulatedSection(100, 300, 300, 2, 11.5);
+    const lower = insulatedSection(100, 300, 323, 2, 11.5).filter(stroke => copies === 2 || stroke.points[1] !== 311.5);
+    const reading = read(page([...LEGEND, { strokes: [...upper, ...lower] },
+      leaderLabel("EF - cuivre DN 108", 70, 220, { x: 150, y: 311.5 }),
+      leaderLabel("EF - cuivre DN 22", 225, 380, { x: 250, y: 323 })]));
+    const axes = reading.networks!.runs.toSorted((a, b) => a.segment.y0 - b.segment.y0);
+    expect(axes.map(run => [run.segment.y0, run.dn, run.length_pt])).toEqual([[300, null, 200], [323, 22, 200]]);
+  });
+
+  it("keeps an inline size on a shared jacket ambiguous beside an explicitly named pipe", () => {
+    const upper = insulatedSection(100, 300, 300, 2, 11.5);
+    const lower = insulatedSection(100, 300, 323, 2, 11.5).filter(stroke => stroke.points[1] !== 311.5);
+    const reading = read(page([...LEGEND, { strokes: [...upper, ...lower], texts: [text("EF - cuivre DN 108", 138, 314.5)] },
+      leaderLabel("EF - cuivre DN 22", 225, 380, { x: 250, y: 323 })]));
+    const axes = reading.networks!.runs.toSorted((a, b) => a.segment.y0 - b.segment.y0);
+    expect(axes.map(run => [run.segment.y0, run.dn, run.length_pt])).toEqual([[300, null, 200], [323, 22, 200]]);
+  });
+
+  it.each([
+    { corner: "outside", x: 411.5, y: 288.5 },
+    { corner: "inside", x: 388.5, y: 311.5 },
+  ])("keeps the size on the printed $corner corner of a mitred insulated elbow", ({ x, y }) => {
+    const strokes = [[-11.5, 0.22], [-2, 0.35], [0, 0.45], [2, 0.35], [11.5, 0.22]].map(([dy, width]) => ({
+      color: BLUE, width, points: [100, 300 + dy, 400 - dy, 300 + dy, 400 - dy, 500],
+    }));
+    const reading = read(page([...LEGEND, { strokes }, leaderLabel("EF - cuivre DN 108", 435, 220, { x, y })]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
+  it("retains a reversed printed corner split by extra PDF vertices in both overhangs", () => {
+    const strokes = [[-11.5, 0.22], [-2, 0.35], [0, 0.45], [2, 0.35], [11.5, 0.22]].map(([dy, width]) => {
+      const x = 400 - dy, y = 300 + dy;
+      const points = dy === -11.5 ? [[100, y], [405, y], [x, y], [x, 294], [x, 500]] : [[100, y], [x, y], [x, 500]];
+      return { color: BLUE, width, points: points.reverse().flat() };
+    });
+    const reading = read(page([...LEGEND, { strokes }, leaderLabel("EF - cuivre DN 108", 435, 220, { x: 411.5, y: 288.5 })]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
+  it("preserves separate supply and return pipes with identical diameter and material", () => {
+    const strokes = insulatedSection(100, 300, 300, 4, 8).map(stroke => ({ ...stroke, layer: "water" }));
+    const reading = read(page([{ strokes }, leaderLabel("CHW-S - cuivre DN 20", 145, 230, { x: 164, y: 296 }),
+      leaderLabel("CHW-R - cuivre DN 20", 190, 378, { x: 248, y: 304 })], [{ id: "water", name: "FICTIF_CHW" }]));
+    const tagged = reading.networks!.runs.filter(run => run.dn === 20).toSorted((a, b) => a.segment.y0 - b.segment.y0);
+    expect(tagged.map(run => [run.segment.y0, run.label, run.material, run.length_pt])).toEqual([
+      [296, "CHW-S - cuivre DN 20", "cuivre", 200], [304, "CHW-R - cuivre DN 20", "cuivre", 200],
+    ]);
+  });
+
+  function insulatedTee(branchStart = 300) {
+    const branch = insulatedSection(branchStart, 500, 250, 2, 11.5).map(stroke => {
+      const [y0, x0, y1, x1] = stroke.points;
+      return { ...stroke, points: [x0, y0, x1, y1] };
+    });
+    return [...insulatedSection(100, 400, 300, 2, 11.5), ...branch];
+  }
+
+  it("keeps a size printed on both the main and the connected branch of an insulated tee", () => {
+    const label = text("EF - cuivre DN 108", 155, 385, 7);
+    const reading = read(page([...LEGEND, { texts: [label], strokes: [
+      ...insulatedTee(),
+      line(BLACK, 170, 383, 150, 288.5), line(BLACK, 200, 383, 261.5, 400),
+    ] }]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
+  it.each([
+    { target: "tube wall", start: 302, diameter: 108, material: "cuivre", length: 498 },
+    { target: "jacket alone", start: 311.5, diameter: null, material: null, length: 488.5 },
+  ])("traces two leaders when a branch reaches the $target", ({ start, diameter, material, length }) => {
+    const reading = read(page([...LEGEND, { texts: [text("EF - cuivre DN 108", 155, 385, 7)], strokes: [
+      ...insulatedTee(start),
+      line(BLACK, 170, 383, 150, 288.5), line(BLACK, 200, 383, 261.5, 400),
+    ] }]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[diameter, material, length]]);
+  });
+
+  it("leaves two nearly parallel pipes without a shared size when the branch grazes the end cap", () => {
+    const length = Math.hypot(190, 10);
+    const nx = -10 / length, ny = 190 / length;
+    const neighbour = insulatedSection(0, 190, 0, 2, 11.5).map(stroke => {
+      const offset = stroke.points[1];
+      return { ...stroke, points: [400 + offset * nx, 302.15 + offset * ny, 590 + offset * nx, 312.15 + offset * ny] };
+    });
+    const label = leaderLabel("EF - cuivre DN 108", 132, 575, { x: 142, y: 288.5 });
+    const secondTip = { x: 400 + 0.74 * 190 + 11.5 * nx, y: 302.15 + 0.74 * 10 + 11.5 * ny };
+    const reading = read(page([...LEGEND, { texts: label.texts, strokes: [
+      ...insulatedSection(100, 400, 300, 2, 11.5), ...neighbour, ...label.strokes!,
+      line(BLACK, 134 + label.texts![0].width, 576, secondTip.x, secondTip.y, { width: 0.25 }),
+    ] }]));
+    expect(reading.networks!.runs.map(run => [run.dn, run.material])).toEqual([[null, null], [null, null]]);
+  });
+
+  it.each([252, 261.5])("labels the whole tee where the branch rail at x=%s terminates on the main", x => {
+    const reading = read(page([...LEGEND, { strokes: insulatedTee() },
+      leaderLabel("EF - cuivre DN 108", 435, 220, { x, y: 300 })]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
+  it("keeps conflicting sizes at the same tip on the tee branch for review", () => {
+    const reading = read(page([...LEGEND, { texts: [text("EF - cuivre DN 108", 173, 369, 7), text("EF - cuivre DN 22", 331, 425, 7)],
+      strokes: [...insulatedTee(),
+        line(BLACK, 185, 367, 175, 288.5), line(BLACK, 219, 367, 261.5, 386), line(BLACK, 343, 423, 261.5, 386)] }]));
+    const runs = reading.networks!.runs.toSorted((a, b) => a.length_pt - b.length_pt);
+    expect(runs.map(run => [run.dn, run.attached, run.length_pt])).toEqual([[null, "conflict", 200], [108, "label", 300]]);
+  });
+
+  it("holds the diameter for review when one label points to two disconnected insulated pipes", () => {
+    const label = text("EF - cuivre DN 108", 154, 365, 7);
+    const reading = read(page([...LEGEND, { texts: [label], strokes: [
+      ...insulatedSection(100, 300, 300, 2, 11.5), ...insulatedSection(100, 400, 410, 2, 11.5),
+      line(BLACK, 170, 363, 175, 288.5), line(BLACK, 202, 363, 233, 421.5),
+    ] }]));
+    const pipes = reading.networks!.runs.toSorted((a, b) => a.length_pt - b.length_pt);
+    expect(pipes.map(run => [run.dn, run.material, run.length_pt])).toEqual([[null, null, 200], [null, null, 300]]);
+  });
+
+  it("uses a single size label pointing to both sides of the same insulated U", () => {
+    const strokes = [[-11.5, 0.22], [-2, 0.35], [0, 0.45], [2, 0.35], [11.5, 0.22]].map(([dy, width]) => ({
+      color: BLUE, width, points: [100, 300 + dy, 400 - dy, 300 + dy, 400 - dy, 450 - dy, 100, 450 - dy],
+    }));
+    const label = text("EF - cuivre DN 108", 154, 374, 7);
+    const reading = read(page([...LEGEND, { texts: [label], strokes: [...strokes,
+      line(BLACK, 170, 372, 175, 288.5), line(BLACK, 202, 372, 233, 461.5)] }]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 750]]);
+  });
+
+  it("recognises the five arms of a monochrome elbow across harmless extra PDF vertices", () => {
+    const strokes = [-8, -4, 0, 4, 8].map(offset => {
+      const x = 400 - offset, y = 300 + offset;
+      const stations = [100, 220, 310, 399, 402].filter(at => at < x);
+      return { color: BLUE, width: 0.35, points: [...stations.flatMap(at => [at, y]), x, y, x, 500] };
+    });
+    expect(metres(read(page([...LEGEND, { strokes }])), "EF")).toBeCloseTo(pointsToMetres(500, 50), 2);
+  });
+
+  it("keeps five monochrome pipes that end against an oblique boundary without a drawn elbow", () => {
+    const strokes = [-8, -4, 0, 4, 8].map(offset => line(BLUE, 100, 300 + offset, 300 + offset, 300 + offset));
+    expect(lengths(read(page([...LEGEND, { strokes }])))).toEqual([192, 196, 200, 204, 208]);
+  });
+
+  it("keeps the full length of two pipes named separately on the apparent walls of a jacket", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 4, 8),
+      texts: [text("EF - cuivre DN 20", 138, 299), text("EF - cuivre DN 32", 238, 307)] }]));
+    for (const dn of [20, 32]) {
+      expect(reading.networks?.totals.find(total => total.dn === dn)?.length_pt).toBeCloseTo(200, 2);
+    }
+  });
+
+  it("preserves independent pipes specified by inline text beside different rails", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 4, 8),
+      texts: [text("EF - cuivre DN 20", 138, 301.5), text("EF - cuivre DN 32", 238, 309.5)] }]));
+    for (const dn of [20, 32]) {
+      expect(reading.networks?.totals.find(total => total.dn === dn)?.length_pt).toBeCloseTo(200, 2);
+    }
+  });
+
+  it("uses the nearest printed jacket for an inline size beyond the reach of the axis", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 2, 11.5),
+      texts: [text("EF - cuivre DN 108", 138, 280)] }]));
+    expect(reading.networks!.runs.map(run => [run.dn, run.material, run.length_pt, run.segment.y0]))
+      .toEqual([[108, "cuivre", 200, 300]]);
+  });
+
+  it("stops a labelled diameter at a reduction inside a constant jacket", () => {
+    const reading = read(page([...LEGEND, { strokes: [...insulatedSection(100, 300, 300, 4, 8), ...insulatedSection(300, 500, 300, 2, 8)] },
+      leaderLabel("EF - cuivre DN 108", 190, 245, { x: 200, y: 300 })]));
+    expect(reading.networks?.totals.find(row => row.dn === 108)?.length_pt).toBeCloseTo(200, 2);
+    expect(reading.networks?.totals.find(row => row.dn === null)?.length_pt).toBeCloseTo(200, 2);
+  });
+
+  it("preserves both pipe axes where their insulation boundaries coincide", () => {
+    const reading = read(page([...LEGEND, { strokes: [...insulatedSection(100, 300, 300, 4, 8), ...insulatedSection(100, 300, 316, 4, 8)] }]));
+    expect(lengths(reading)).toEqual([200, 200]);
+  });
+
+  it("keeps each extension outside the common span of the jacket and the pipe walls", () => {
+    const strokes = insulatedSection(250, 350, 300, 4, 8).map(stroke => stroke.width === 0.22
+      ? line(BLUE, 100, stroke.points[1], 500, stroke.points[3], { width: stroke.width }) : stroke);
+    const reading = read(page([...LEGEND, { strokes }]));
+    expect(lengths(reading)).toEqual([100, 150, 150, 150, 150]);
+  });
+
   it("measures all along a narrow closed loop of pipe drawn without a fill: only a fill makes an outline a band", () => {
     // A single-line pipe drawn as one closed stroke, 300 pt by 6 pt: the shape of a pipe outline, but 612 pt of pipe.
     const reading = read(page([...LEGEND, { strokes: [{ color: BLUE, closed: true, points: rectangle(100, 300, 400, 306) }] }]));

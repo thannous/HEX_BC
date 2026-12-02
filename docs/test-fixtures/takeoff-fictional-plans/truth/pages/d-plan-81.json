@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "document": "d-plan-81",
+  "page_count": 1,
+  "labeled_at": "2026-12-01",
+  "pages": [
+    {
+      "page": 1,
+      "type": "reseau",
+      "niveau": "R+10",
+      "zone": null,
+      "garder": true,
+      "statut": "validé",
+      "labeled_by": "Générateur de plans fictifs MergeOne"
+    }
+  ]
+}

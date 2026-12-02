@@ -583,6 +583,56 @@
       ],
       "outside_truth": [],
       "decoys": []
+    },
+    {
+      "document": "d-plan-81",
+      "case": "tubes-calorifuges",
+      "title": "Distribution calorifugée",
+      "isolates": "Cinq traits par tube au 1/50 : axe, deux parois, deux bords de calorifuge. Trois diamètres, coudes, piquage et conduites voisines.",
+      "level": "R+10",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/50",
+          "frame_mm": [
+            24,
+            55,
+            304,
+            255
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "CHW-S",
+          "material": "inox-316l",
+          "dn": "DN 108",
+          "length_m": 17,
+          "style": "insulated_five_strokes",
+          "view": "plan",
+          "color": "#3265ba"
+        },
+        {
+          "network": "CHW-R",
+          "material": "inox-316l",
+          "dn": "DN 54",
+          "length_m": 15,
+          "style": "insulated_five_strokes",
+          "view": "plan",
+          "color": "#477a40"
+        },
+        {
+          "network": "CHW-S",
+          "material": "inox-316l",
+          "dn": "DN 28",
+          "length_m": 8.66,
+          "style": "insulated_five_strokes",
+          "view": "plan",
+          "color": "#3265ba"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
     }
   ],
   "overview_detail": {
@@ -604,6 +654,7 @@
     "raw/d-plan-78.pdf",
     "raw/d-plan-79.pdf",
     "raw/d-plan-80.pdf",
+    "raw/d-plan-81.pdf",
     "ti-699-ensemble-detail/plan-detail-R+1-Z2.pdf",
     "ti-699-ensemble-detail/plan-ensemble-R+1-Z1.pdf",
     "ti-699-ensemble-detail/truth.json",
@@ -617,6 +668,7 @@
     "truth/d-plan-78.json",
     "truth/d-plan-79.json",
     "truth/d-plan-80.json",
+    "truth/d-plan-81.json",
     "truth/measured/d-plan-71.json",
     "truth/measured/d-plan-72.json",
     "truth/measured/d-plan-73.json",
@@ -627,6 +679,7 @@
     "truth/measured/d-plan-78.json",
     "truth/measured/d-plan-79.json",
     "truth/measured/d-plan-80.json",
+    "truth/measured/d-plan-81.json",
     "truth/noise.json",
     "truth/pages/d-plan-71.json",
     "truth/pages/d-plan-72.json",
@@ -637,6 +690,7 @@
     "truth/pages/d-plan-77.json",
     "truth/pages/d-plan-78.json",
     "truth/pages/d-plan-79.json",
-    "truth/pages/d-plan-80.json"
+    "truth/pages/d-plan-80.json",
+    "truth/pages/d-plan-81.json"
   ]
 }

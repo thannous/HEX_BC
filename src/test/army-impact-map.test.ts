@@ -370,6 +370,11 @@ describe("TesterArmy critical impact map", () => {
       .toEqual([map.suite.setup, map.suite.anchor, "e2e/army/critical/auth-rejection.e2e.ts"].sort());
   });
 
+  it("selects the authenticated legend reading when only its fictional pipe PDF changes", () => {
+    const fixture = "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-81.pdf";
+    expect(select([fixture]).fullOnly.files).toContain("e2e/army/takeoff/legend-networks.e2e.ts");
+  });
+
   it("selects the journeys of the lab's Verdicts screen and of the provider fixtures the local server preloads", () => {
     // TI-662 review: VEC01 (chatgpt-local-decisions.e2e.ts) judges a run on the Verdicts screen through the campaign routes.
     const takeoffLab = "e2e/army/local/takeoff-lab.e2e.ts";

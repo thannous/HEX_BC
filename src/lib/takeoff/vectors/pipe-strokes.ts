@@ -41,7 +41,7 @@ function union(intervals: Interval[], maxGap = 0): Interval[] {
   return result;
 }
 
-function along(run: Run, s: Segment): [number, number] {
+function along(run: Pick<Run, "u">, s: Segment): [number, number] {
   return [s.x0 * run.u.x + s.y0 * run.u.y, s.x1 * run.u.x + s.y1 * run.u.y];
 }
 
@@ -104,7 +104,7 @@ export function trimEnclosedTint(tint: Run, outlines: readonly Run[], styles: re
 }
 
 /** Source geometry is clipped to its own section of the pipe before a surviving fitting is drawn again. */
-function clipToRun(stroke: RawSegment, run: Run): RawSegment[] {
+export function clipToRun(stroke: RawSegment, run: Pick<Run, "a" | "b" | "u">): RawSegment[] {
   const s = stroke.segment;
   const [a, b] = along(run, s);
   if (Math.min(a, b) >= run.a - 1e-7 && Math.max(a, b) <= run.b + 1e-7) return [stroke];

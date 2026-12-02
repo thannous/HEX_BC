@@ -1421,8 +1421,8 @@
     {
       "id": "takeoff-network-legends",
       "paths": [
-        "src/lib/takeoff/vectors/{legend,classify,labels,label-review,measure,pipeline,persistence}.ts",
-        "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-{77,79}.pdf",
+        "src/lib/takeoff/vectors/{legend,classify,labels,label-review,measure,pipeline,persistence,pipe-insulation,pipe-callouts,pipe-profile}.ts",
+        "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-{77,79,81}.pdf",
         "e2e/fixtures/sample-plan.pdf",
         "e2e/army/takeoff/worker-support.ts",
         "e2e/army/takeoff/legend-networks.e2e.ts"

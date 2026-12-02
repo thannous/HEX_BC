@@ -227,3 +227,40 @@ export function textCentre(text: { x: number; y: number; angle: number; width: n
   const c = Math.cos(text.angle), s = Math.sin(text.angle);
   return { x: text.x + (c * text.width) / 2 + (s * text.height) / 2, y: text.y + (s * text.width) / 2 - (c * text.height) / 2 };
 }
+
+/**
+ * Orientations in [0, π) sorted from the largest circular gap: a horizontal line
+ * drawn one way is at 0+, the other way at π−; both must fall in one class.
+ */
+export function circularOrder<T extends { theta: number }>(items: T[]): T[] {
+  const sorted = [...items].sort((left, right) => left.theta - right.theta);
+  if (sorted.length < 2) return sorted;
+  let start = 0;
+  let largest = sorted[0].theta + Math.PI - sorted[sorted.length - 1].theta;
+  for (let index = 1; index < sorted.length; index += 1) {
+    const gap = sorted[index].theta - sorted[index - 1].theta;
+    if (gap > largest) {
+      largest = gap;
+      start = index;
+    }
+  }
+  return [...sorted.slice(start), ...sorted.slice(0, start).map((item) => ({ ...item, theta: item.theta + Math.PI }))];
+}
+
+/** Axes joined at an endpoint, including a branch ending on the body of another run. */
+export function axisNeighbours(index: SegmentIndex, tolerance: number, widthOf: (id: number) => number = () => 0) {
+  const neighbours = index.segments.map(() => [] as number[]);
+  index.segments.forEach((segment, id) => {
+    const width = widthOf(id);
+    for (const end of [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }]) {
+      for (const other of index.near(end, tolerance + Math.max(width, 1))) {
+        if (other === id || neighbours[id].includes(other)) continue;
+        if (distanceToSegment(end, index.segments[other]) <= tolerance + Math.max(width, widthOf(other)) / 2) {
+          neighbours[id].push(other);
+          neighbours[other].push(id);
+        }
+      }
+    }
+  });
+  return neighbours;
+}

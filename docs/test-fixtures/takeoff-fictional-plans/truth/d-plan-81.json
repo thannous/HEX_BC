@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "lot": "d",
+  "scope": "document",
+  "documents": [
+    "d-plan-81"
+  ],
+  "source_document": "d-plan-81",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
+  "notes": "Plan fictif « Distribution calorifugée ». Cinq traits par tube au 1/50 : axe, deux parois, deux bords de calorifuge. Trois diamètres, coudes, piquage et conduites voisines.",
+  "lines": [
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+10",
+      "network": "CHW-S",
+      "material": "inox-316l",
+      "dn": "DN 108",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 17,
+      "source": {
+        "document": "d-plan-81",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné CHW-S inox-316l DN 108, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+10",
+      "network": "CHW-R",
+      "material": "inox-316l",
+      "dn": "DN 54",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 15,
+      "source": {
+        "document": "d-plan-81",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné CHW-R inox-316l DN 54, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+10",
+      "network": "CHW-S",
+      "material": "inox-316l",
+      "dn": "DN 28",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 8.66,
+      "source": {
+        "document": "d-plan-81",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné CHW-S inox-316l DN 28, vue « plan »"
+      },
+      "observable_on_plan": true
+    }
+  ]
+}

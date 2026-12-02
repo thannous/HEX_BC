@@ -12,7 +12,7 @@ import { datasetSha256 } from "@/lib/takeoff/bench/dataset";
 import {
   buildFictionalPlans, FICTIONAL_PLANS_DIRECTORY, FICTIONAL_PLANS_SEED, listFiles, writeFictionalPlans, type FictionalControl,
 } from "@/lib/takeoff/bench/fictional-plans/dataset";
-import { fictionalCases } from "@/lib/takeoff/bench/fictional-plans/cases";
+import { fictionalCases, witnessCases } from "@/lib/takeoff/bench/fictional-plans/cases";
 import { toPaper, type Pipe, type PlanView } from "@/lib/takeoff/bench/fictional-plans/model";
 import { strokedSegments } from "@/lib/takeoff/bench/fictional-plans/pdf-strokes.test-utils";
 import type { Pt } from "@/lib/takeoff/bench/fictional-plans/sheet";
@@ -95,7 +95,7 @@ describe("the fictional plumbing set", () => {
     });
   });
 
-  it("publishes the proven TI-699 witness for the development seed only and keeps the original bench fingerprint", async () => {
+  it("publishes the proven TI-699 witness for the development seed only and records the fingerprint of the eleven-sheet set", async () => {
     await withTemporaryDirectory(async (directory) => {
       const generate = promisify(execFile);
       const command = ["--import", "tsx", "scripts/generate-takeoff-fictional-plans.ts", "--out", directory];
@@ -120,8 +120,9 @@ describe("the fictional plumbing set", () => {
       const pdfSha256 = async (file: string) => createHash("sha256").update(await readFile(path.join(directory, file))).digest("hex");
       expect(await pdfSha256(overview)).toBe("fe1fe6286f5093fe184bcafaa1d334d09d59967469ced87d15f49da37fc3a89c");
       expect(await pdfSha256(detail)).toBe("05a9fc708e3ca9b4de1467ebe778dbbac105bc6870926f390a460b09a86b0493");
-      expect(await datasetSha256(directory)).toBe("297c0aa958b552df4a6e37844e268e6b044be0506db405e6e7cea268b7fc647e");
-      expect(await checkTakeoffBenchDataset(directory)).toMatchObject({ ok: true, summary: { documents: 10, verifiedBinaries: 10 } });
+      // Adding the independent insulated-pipe sheet extends the original ten-sheet dataset.
+      expect(await datasetSha256(directory)).toBe("b72070c8b7b0465dd9c992eaae9cf6290ae196a74800b310092693a33b538ac4");
+      expect(await checkTakeoffBenchDataset(directory)).toMatchObject({ ok: true, summary: { documents: 11, verifiedBinaries: 11 } });
 
       const heldOut = await generate(process.execPath, [...command, "--seed", String(FICTIONAL_PLANS_SEED + 1)]);
       expect(heldOut.stdout).not.toContain(witness);
@@ -161,7 +162,7 @@ function contacts(pipes: readonly Pipe[], views: readonly PlanView[], limit: num
 describe("the sheets of a draw", () => {
   it("draw on every sheet the witness's networks, to which a case only adds", () => {
     for (const seed of [0, FICTIONAL_PLANS_SEED, 1_000_000]) {
-      const [witness, ...others] = fictionalCases(seed);
+      const [witness, ...others] = witnessCases(seed);
       for (const entry of others) {
         for (const pipe of witness.pipes) {
           const same = entry.pipes.find((candidate) => candidate.label === pipe.label && candidate.view === pipe.view);

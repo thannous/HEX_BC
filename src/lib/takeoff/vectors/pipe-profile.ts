@@ -1,6 +1,6 @@
 // A reducer changes the distance between two coaxial pipe outlines for a sustained
 // run on either side. The drawn width detects a transition; it never supplies a DN.
-type Stroke = { lo: number; hi: number; offset: number };
+type Stroke = { lo: number; hi: number; offset: number; printedOffset?: number; jacket?: true };
 type Plateau = { a: number; b: number; width: number; support: number; minimum: number; maximum: number };
 export type WidthSection = { a: number; b: number; profileWidth: number | null };
 export type BoreHints = Map<string, Set<number>>;
@@ -50,21 +50,36 @@ export function recordFirstBores(entries: { hints: BoreHints; size: string; widt
   }
 }
 
+/** The insulation can touch a neighbour without connecting the two pipes. */
+export function tubeWidth(strokes: readonly Stroke[]) {
+  if (!strokes.some(stroke => stroke.jacket)) return undefined;
+  let low = Infinity, high = -Infinity;
+  for (const stroke of strokes) {
+    if (stroke.jacket) continue;
+    const offset = stroke.printedOffset ?? stroke.offset;
+    low = Math.min(low, offset);
+    high = Math.max(high, offset);
+  }
+  return high >= low ? high - low : 0;
+}
+
 export function widthSections(strokes: readonly Stroke[], axis: number, a: number, b: number): WidthSection[] {
   if (strokes.length < 4) return [];
-  const events = strokes.flatMap((stroke, id) => [
+  const events = strokes.flatMap((stroke, id) => stroke.jacket ? [] : [
     { at: stroke.lo, id, start: true },
     { at: stroke.hi, id, start: false },
   ]).sort((left, right) => left.at - right.at);
   const active = new Set<number>();
   const bands: Plateau[] = [];
+  if (events.length === 0) return [];
   let at = events[0].at;
   for (const event of events) {
     if (event.at > at && active.size >= 2) {
       let low = Infinity, high = -Infinity;
       for (const id of active) {
-        low = Math.min(low, strokes[id].offset);
-        high = Math.max(high, strokes[id].offset);
+        const offset = strokes[id].printedOffset ?? strokes[id].offset;
+        low = Math.min(low, offset);
+        high = Math.max(high, offset);
       }
       const width = high - low;
       // The rails must straddle the axis. A single neighbouring trace on

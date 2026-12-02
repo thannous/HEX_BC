@@ -305,6 +305,36 @@
       "role": "truth",
       "duplicate_of": null,
       "notes": "Le même dessin est porté par des calques nommés (PLB-EF, PLB-ECS, PLB-EU, ARCHI-MURS, COTATION, PLB-TEXTE, CARTOUCHE), les échantillons de légende sur le calque de leur réseau."
+    },
+    {
+      "id": "d-plan-81",
+      "lot": "d",
+      "kind": "plan",
+      "drive_id": "fictional-plans:tubes-calorifuges",
+      "original_title": "Plan fictif · Distribution calorifugée",
+      "project": "Jeu fictif de plomberie à vérité calculée (TI-747)",
+      "file_type": "pdf",
+      "file_size": 3451,
+      "modified_time": "2026-12-01T00:00:00Z",
+      "raw_status": "binary",
+      "raw_path": "raw/d-plan-81.pdf",
+      "sha256": "a1e39ee6a0ae75f18b3f07dff70a9b9244c0228d0e5dd7653d9c29a48715fb02",
+      "structure_check": {
+        "status": "passed",
+        "method": "pdf-lib : PDF relu après sa génération, nombre de pages",
+        "detail": null
+      },
+      "pages": 1,
+      "format": "A3",
+      "scale": "1/50",
+      "index": "A",
+      "vector": true,
+      "ocg_count": 0,
+      "level": "R+10",
+      "zone": null,
+      "role": "truth",
+      "duplicate_of": null,
+      "notes": "Cinq traits par tube au 1/50 : axe, deux parois, deux bords de calorifuge. Trois diamètres, coudes, piquage et conduites voisines."
     }
   ]
 }

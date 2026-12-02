@@ -4,7 +4,7 @@
 // docs/testing/tester-army-ci.md, section "Sélection par impact des parcours critical".
 //
 // Decision, per changed path (git diff --name-only --no-renames base...head):
-// 1. docs globs: nothing to run (pull request and push). On push, anything
+// 1. docs globs skip both events, except fixtures explicitly used by a journey. On push, anything
 //    else runs the full suite;
 // 2. full globs, or a file the critical runner itself imports: full suite;
 // 3. otherwise the reverse closure of the path (files that import it, and for
@@ -576,7 +576,8 @@ export function hasAuditedPasteConsumers(graph: SourceGraph, file: string): bool
 
 export function classifyPath(map: ImpactMap, graph: SourceGraph, file: string, event: string,
   cache = new Map<string, FileImpact>()): PathDecision {
-  if (matchesAny(file, map.docs)) return { path: file, class: "docs", reason: "documentation" };
+  const journeyFixture = file.startsWith("docs/test-fixtures/") && fileImpact(map, file, cache).journeys.length > 0;
+  if (!journeyFixture && matchesAny(file, map.docs)) return { path: file, class: "docs", reason: "documentation" };
   if (event !== "pull_request") return { path: file, class: "full", reason: "push: only a documentation change skips the suite" };
   if (matchesAny(file, map.full)) return { path: file, class: "full", reason: SHARED_CORE_REASON };
   if (graph.runnerClosure.has(file)) return { path: file, class: "full", reason: RUNNER_REASON };
