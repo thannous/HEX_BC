@@ -15,7 +15,7 @@ import {
 } from "@/lib/takeoff/vectors/group-decisions-server";
 import { selectDecisionCandidates } from "@/lib/takeoff/vectors/group-decisions";
 import type { CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
-import { vectorItems } from "@/lib/takeoff/vectors/items";
+import { vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import type { NetworkMeasure } from "@/lib/takeoff/vectors/measure";
 import { isRasterExtraction, readVectorPage, VECTOR_READING_VERSION, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
@@ -410,7 +410,7 @@ export async function runVectorBench(input: {
       const run: DocumentRun = {
         id: document.id, lot: document.lot, role: document.role, sha256: document.sha256, bytes: document.bytes.byteLength,
         pages: document.pages, chunks_planned: document.pages, complete: false, calls: [], failed_chunks: 0, items: [], item_chunks: [],
-        duplicate_items: 0, deduplicated_items: 0,
+        item_doubts: [], duplicate_items: 0, deduplicated_items: 0,
       };
       const summary: VectorDocumentSummary = { id: document.id, pages: [] };
       benchPass.documents.push(run);
@@ -475,7 +475,8 @@ export async function runVectorBench(input: {
             const answers = decisionsOfOutcome(decided);
             if (answers.size > 0) reading = readVectorPage(extraction, { ...options, decisions: answers });
           }
-          let items = reading.mode === "raster" ? [] : vectorItems(reading, document.id);
+          const vector = reading.mode === "raster" ? { items: [], doubts: [] } : vectorItemsWithDoubts(reading, document.id);
+          let items = vector.items;
           const data = reading.mode === "raster" ? [] : vectorItemRuleData(reading);
           // vectorItemRuleData follows vectorItems item for item; a mismatch is the bench's own bug.
           assertRuleDataAligned(items, data, `${document.id} p${page}`);
@@ -512,6 +513,8 @@ export async function runVectorBench(input: {
           done += 1;
           run.items.push(...items);
           run.item_chunks.push(...items.map(() => [page]));
+          // The doubts of the vector lines; none for a symbol count or a raster page's baseline lines.
+          run.item_doubts?.push(...items.map((_, index) => (reading.mode === "raster" ? null : vector.doubts[index] ?? null)));
           run.calls.push({ ...base, status: "ok", duration_ms: Math.round(duration), duration_per_page_ms: Math.round(duration), items: items.length, warnings: 0, error: null });
           summary.pages.push({ page, status: "ok", error: null, reading: summarize(reading), raster_items_from_baseline: fallback,
             ...(symbols ? { legend_symbols: {

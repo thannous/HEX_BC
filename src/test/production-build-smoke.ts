@@ -279,6 +279,26 @@ function spawnManagedProcess(spec: CommandSpec): ManagedProcess {
   };
 }
 
+/**
+ * Independent read-only checks from `package.json`'s canonical `build` script
+ * that can safely run in parallel once `build:compile` has produced `.next/`.
+ */
+export const PRODUCTION_POST_COMPILE_SCRIPTS = [
+  "validate-openapi",
+  "check:performance",
+  "check:pdf-runtime",
+  "check:xlsx-runtime",
+  "check:word-runtime",
+] as const;
+
+function formatCommandLabel(spec: CommandSpec) {
+  const runIndex = spec.args.indexOf("run");
+  if (runIndex !== -1 && spec.args[runIndex + 1]) {
+    return `npm run ${spec.args[runIndex + 1]}`;
+  }
+  return [spec.command, ...spec.args].join(" ");
+}
+
 async function runCommand(spec: CommandSpec, timeoutMs: number) {
   const managed = spawnManagedProcess(spec);
   let timeout: NodeJS.Timeout | undefined;
@@ -292,14 +312,17 @@ async function runCommand(spec: CommandSpec, timeoutMs: number) {
     clearTimeout(timeout);
   }
 
+  const label = formatCommandLabel(spec);
   if (outcome.kind === "timeout") {
     await managed.terminate();
     throw new Error(
-      `Production build timed out after ${String(timeoutMs)} ms.`
+      `Production build step (${label}) timed out after ${String(timeoutMs)} ms.`
     );
   }
   if (outcome.result.error || outcome.result.code !== 0) {
-    throw new Error(`Production build failed: ${formatExit(outcome.result)}.`);
+    throw new Error(
+      `Production build step (${label}) failed: ${formatExit(outcome.result)}.`
+    );
   }
 }
 
@@ -620,27 +643,61 @@ export async function runProductionBuildSmoke(
     // the actual Next-generated types with the native CLI after compilation.
     const useNativeTypes = dependencies.environment.E2E_ARMY !== "1";
 
-    dependencies.log("Building the production bundle with the canonical build script...");
+    dependencies.log("Compiling the production bundle...");
     await dependencies.runCommand(
       {
         command: npm.command,
-        args: [...npm.argsPrefix, "run", "build"],
+        args: [...npm.argsPrefix, "run", "build:compile"],
         cwd: dependencies.cwd,
         environment: useNativeTypes ? { ...environment, MERGEONE_SKIP_BUILD_TYPECHECK: "1" } : environment,
       },
       options.buildTimeoutMs
     );
-    if (useNativeTypes) {
-      dependencies.log("Checking production route types with native TypeScript...");
-      await dependencies.runCommand({
+
+    const postCompileSpecs: CommandSpec[] = [
+      ...PRODUCTION_POST_COMPILE_SCRIPTS.map((script) => ({
         command: npm.command,
-        args: [
-          ...npm.argsPrefix, "run", "typecheck", "--", "--declarationMap", "false",
-          "--emitDeclarationOnly", "false",
-        ],
+        args: [...npm.argsPrefix, "run", script],
         cwd: dependencies.cwd,
         environment,
-      }, options.buildTimeoutMs);
+      })),
+      ...(useNativeTypes
+        ? [
+            {
+              command: npm.command,
+              args: [
+                ...npm.argsPrefix,
+                "run",
+                "typecheck",
+                "--",
+                "--declarationMap",
+                "false",
+                "--emitDeclarationOnly",
+                "false",
+              ],
+              cwd: dependencies.cwd,
+              environment,
+            },
+          ]
+        : []),
+    ];
+    dependencies.log(
+      `Running ${String(postCompileSpecs.length)} independent post-compile checks in parallel...`
+    );
+    const postCompileResults = await Promise.allSettled(
+      postCompileSpecs.map((spec) => dependencies.runCommand(spec, options.buildTimeoutMs))
+    );
+    const postCompileFailures = postCompileResults.flatMap((result) =>
+      result.status === "rejected" ? [asError(result.reason)] : []
+    );
+    if (postCompileFailures.length === 1) {
+      throw postCompileFailures[0];
+    }
+    if (postCompileFailures.length > 1) {
+      throw new AggregateError(
+        postCompileFailures,
+        `Post-compile production checks reported ${String(postCompileFailures.length)} failures:\n${postCompileFailures.map((failure) => `- ${failure.message}`).join("\n")}`
+      );
     }
 
     const port = await dependencies.allocatePort();

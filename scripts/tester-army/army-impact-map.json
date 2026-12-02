@@ -162,13 +162,6 @@
       "e2e/army/critical/plan-center.e2e.ts",
       "e2e/army/critical/stale-save.e2e.ts",
       "e2e/army/local/engine-v3-creators.e2e.ts",
-      "e2e/army/local/chatgpt-local-decisions.e2e.ts",
-      "e2e/army/local/chatgpt-local-assistant.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
-      "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
       "e2e/army/local/legacy-editor-parity.e2e.ts",
       "e2e/army/local/legacy-currency-parity.e2e.ts",
       "e2e/army/local/legacy-access-parity.e2e.ts",
@@ -204,13 +197,6 @@
       "e2e/army/critical/team-a-hub.e2e.ts",
       "e2e/army/local/bulk-actions-v1-totals.e2e.ts",
       "e2e/army/local/engine-v3-creators.e2e.ts",
-      "e2e/army/local/chatgpt-local-decisions.e2e.ts",
-      "e2e/army/local/chatgpt-local-assistant.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
-      "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
       "e2e/army/local/engine-v3-default.e2e.ts",
       "e2e/army/local/engine-v3-editor-actions.e2e.ts",
       "e2e/army/local/engine-v3-editor.e2e.ts",
@@ -237,13 +223,6 @@
       "e2e/army/local/affaire-hub-fresh-start.e2e.ts",
       "e2e/army/local/bulk-actions-v1-totals.e2e.ts",
       "e2e/army/local/engine-v3-creators.e2e.ts",
-      "e2e/army/local/chatgpt-local-decisions.e2e.ts",
-      "e2e/army/local/chatgpt-local-assistant.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
-      "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
       "e2e/army/local/engine-v3-exports.e2e.ts",
       "e2e/army/local/engine-v3-import-optima.e2e.ts",
       "e2e/army/local/engine-v3-persistence.e2e.ts",
@@ -256,14 +235,7 @@
       "e2e/army/critical/hub-plans-card.e2e.ts",
       "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts",
       "e2e/army/critical/plan-center.e2e.ts",
-      "e2e/army/local/engine-v3-creators.e2e.ts",
-      "e2e/army/local/chatgpt-local-decisions.e2e.ts",
-      "e2e/army/local/chatgpt-local-assistant.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
-      "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
-      "e2e/army/local/chatgpt-local-takeoff.e2e.ts"
+      "e2e/army/local/engine-v3-creators.e2e.ts"
     ],
     "affaire-takeoff": [
       "e2e/army/critical/hub-launch-metre.e2e.ts",
@@ -687,6 +659,10 @@
         "@plans",
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",
         "e2e/army/local/chatgpt-local-decisions.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
         "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
         "e2e/army/takeoff/affaire-partial-send.e2e.ts",
         "e2e/army/takeoff/affaire-plan-analyses.e2e.ts",
@@ -842,12 +818,7 @@
         "e2e/army/critical/hub-launch-metre.e2e.ts",
         "e2e/army/critical/hub-plans-card.e2e.ts",
         "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts",
-        "e2e/army/local/chatgpt-local-assistant.e2e.ts",
         "e2e/army/local/chatgpt-local-decisions.e2e.ts",
-        "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
-        "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
-        "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
-        "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
         "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
         "e2e/army/takeoff/contracts.e2e.ts",
         "e2e/army/takeoff/worker-lifecycle.e2e.ts"
@@ -1020,7 +991,25 @@
         "e2e/army/critical/intake-content-identity.e2e.ts",
         "e2e/army/critical/dogfood-dpgf-plans.e2e.ts",
         "e2e/army/takeoff/intake-dossier.e2e.ts",
-        "e2e/army/local/intake-cad.e2e.ts",
+        "e2e/army/local/intake-cad.e2e.ts"
+      ]
+    },
+    {
+      "id": "chatgpt-local-intake",
+      "note": "Parcours ChatGPT local du dossier d'affaire (classification, brief, OCR/Word, lancement automatique, reprise) : sélectionnés seulement quand le dossier/intake IA change.",
+      "paths": [
+        "src/lib/affaires/intake.ts",
+        "src/lib/affaires/intake-*.ts",
+        "src/lib/pdf/**",
+        "src/components/affaires/Brief*.tsx",
+        "src/components/affaires/Intake*.tsx",
+        "src/app/api/affaires/[projectId]/intake/**",
+        "src/lib/workflows/intake-launch-recovery.ts",
+        "src/lib/workflows/local-host-pulse.ts",
+        "e2e/army/local/chatgpt-local-intake-support.ts",
+        "e2e/army/local/automatic-start-support.ts"
+      ],
+      "journeys": [
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
@@ -1275,7 +1264,6 @@
       ],
       "journeys": [
         "e2e/army/local/chatgpt-local-decisions.e2e.ts",
-        "e2e/army/local/chatgpt-local-assistant.e2e.ts",
         "e2e/army/local/engine-v3-fo-provision.e2e.ts",
         "e2e/army/local/engine-v3-unified-kfo.e2e.ts",
         "e2e/army/local/engine-v3-price-reuse.e2e.ts",
@@ -1284,15 +1272,31 @@
     },
     {
       "id": "material-request-photo-analysis",
-      "note": "Analyse IA des photos d'une demande de matériel : la photo lue sur le forfait ChatGPT devient des lignes en brouillon, ajoutées ou à la place des brouillons au choix du bureau (parcours MRIA01 de chatgpt-local-decisions.e2e.ts, fournisseur en fixture).",
+      "note": "Analyse IA des photos et comparaison de devis d'une demande de matériel : la photo lue sur le forfait ChatGPT devient des lignes en brouillon et le devis fournisseur est comparé sans modifier les lignes (parcours MRIA01 et MRIA02 de chatgpt-local-assistant.e2e.ts, fournisseur en fixture).",
       "paths": [
         "src/lib/material-requests/photo-analysis{,-server}.ts",
+        "src/lib/material-requests/document-analysis-server.ts",
+        "src/lib/material-requests/quote-comparison-server.ts",
         "src/app/api/affaires/[projectId]/material-requests/[requestId]/files/[fileId]/analysis/**",
         "src/components/material-requests/MaterialRequestOriginal.tsx"
       ],
       "journeys": [
+        "e2e/army/local/chatgpt-local-assistant.e2e.ts"
+      ]
+    },
+    {
+      "id": "chatgpt-local-assistant",
+      "note": "Assistant conversationnel, voix et WebMCP : sélectionne les parcours ChatGPT local qui exercent l'assistant (ASSIST01-07, INTOCR02).",
+      "paths": [
+        "src/lib/assistant/**",
+        "src/components/assistant/**",
+        "src/app/api/assistant/**"
+      ],
+      "journeys": [
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",
-        "e2e/army/local/chatgpt-local-decisions.e2e.ts"
+        "e2e/army/local/chatgpt-local-decisions.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts"
       ]
     },
     {
@@ -1311,11 +1315,7 @@
         "scripts/dev-chatgpt-local.mjs",
         "scripts/dev-local.mjs",
         "e2e/army/local/chatgpt-server-support.ts",
-        "e2e/army/local/chatgpt-local-journey-support.ts",
-        "e2e/army/local/engine-v3-takeoff-journey.ts",
-        "e2e/army/local/engine-v3-creators.e2e.ts",
-        "e2e/army/local/engine-v3-creators-support.ts",
-        "e2e/army/local/engine-v3-price-reuse-support.ts"
+        "e2e/army/local/chatgpt-local-journey-support.ts"
       ],
       "journeys": [
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",
@@ -1384,7 +1384,6 @@
         "e2e/army/local/takeoff-lab-support.ts"
       ],
       "journeys": [
-        "e2e/army/local/chatgpt-local-assistant.e2e.ts",
         "e2e/army/local/chatgpt-local-decisions.e2e.ts",
         "e2e/army/local/takeoff-lab.e2e.ts"
       ]

@@ -1,17 +1,14 @@
 "use client";
 
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
-import { quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { lineConfidence, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 
 const LABELS = { high: "Élevée", medium: "Moyenne", low: "Faible" } as const;
 
 export function ConfidenceHeader({ globalConfidence, items }: { globalConfidence: number | null; items: ReviewItem[] }) {
   const included = items.filter(item => !item.is_excluded);
   const counts = { high: 0, medium: 0, low: 0 };
-  for (const item of included) {
-    const reasons = (item.rule_results ?? []).filter(rule => rule.status === "fail").map(rule => rule.reason);
-    counts[quantityConfidence(item.confidence, reasons)] += 1;
-  }
+  for (const item of included) counts[lineConfidence(item).level] += 1;
   const global = quantityConfidence(globalConfidence, []);
   return <section role="region" aria-label="Indicateurs de confiance du métré"
     className="space-y-3 rounded-lg border border-border bg-surface px-5 py-4 text-sm">

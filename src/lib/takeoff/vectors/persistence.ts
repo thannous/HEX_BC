@@ -5,9 +5,11 @@ import { dimensionTolerance, parseCote } from "@/lib/takeoff/vectors/scale";
 import { NETWORK_CODES, MATERIAL_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { takeoffTextPrintsLevel } from "@/lib/takeoff/page-triage";
 import { CANDIDATE_FILTER_REASONS } from "@/lib/takeoff/vectors/candidate-filter";
-import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { pointsToGeometryMetres, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
-import { pricedSurfaceQuantity, surfaceWording, VECTOR_ITEM_CONFIDENCE } from "@/lib/takeoff/vectors/items";
+import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
+import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
+import { pricedSurfaceQuantity, surfaceWording, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, vectorLineConfidence } from "@/lib/takeoff/vectors/items";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES, printedSize, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
@@ -224,6 +226,11 @@ export function vectorPageRecord(reading: VectorPageReading, location: VectorPag
 export type VectorItemRecord = {
   /** The item, as the worker inserts it into takeoff_items. */
   item: { designation: string; quantity: number; unit: string; confidence: number; evidence: string; category: string };
+  /**
+   * The doubts of the line (TI-749, vectors/doubts.ts), every one computed, retained or not: a length's and its
+   * insulation's those of their total, a room's none. The worker writes them in `metadata.confidence`.
+   */
+  doubts: ConfidenceDoubtCode[];
   geometry: VectorItemGeometry;
   /** A room: the label and surface printed in it, carried to its rule inputs (TI-664), never persisted with the geometry. */
   room?: { label: string; printed_m2: number };
@@ -277,7 +284,7 @@ function partOf(index: number, count: number) {
 export function vectorItemRecords(reading: VectorPageReading, location: VectorPageRecord["location"]): VectorItemRecord[] {
   const denominator = reading.scale.denominator ?? reading.scale.calibration?.denominator ?? null;
   if (denominator === null || reading.mode === "raster") return [];
-  const metres = (value: number) => round((value * MM_PER_POINT * denominator) / 1000, 4);
+  const metres = (value: number) => pointsToGeometryMetres(value, denominator);
   const segmentOf = ({ segment }: NetworkRun) => [metres(segment.x0), metres(segment.y0), metres(segment.x1), metres(segment.y1)] as [number, number, number, number];
   const scale = `1/${round(denominator, 2)} (${reading.scale.status})`;
   // The groups the length comes from: a model's proposal under its accepted confidence is not measured (isMeasuredNetwork), never named.
@@ -290,8 +297,10 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
   const records: VectorItemRecord[] = [];
   for (const total of reading.networks?.totals ?? []) {
     if (total.length_m === null || total.length_m < 0.01) continue;
-    const runs = (reading.networks?.runs ?? []).filter((run) => run.network === total.network && run.material === total.material
-      && run.dn === total.dn && (run.notation ?? null) === (total.notation ?? null));
+    const runs = totalRuns(reading.networks?.runs ?? [], total);
+    // The doubts and confidence of vectorItems (items.ts), on every part of a split length and on its insulation.
+    const doubts = vectorTotalDoubts(reading, total);
+    const confidence = vectorLineConfidence(doubts);
     const material = total.material ? MATERIAL_LABELS[total.material] ?? total.material : null;
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
     // A reading of before the notation was kept has none to carry: its sizes stay « DN n », read either way.
@@ -305,10 +314,10 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
       records.push({
         item: {
           designation: [code, material, size].filter(Boolean).join(" "),
-          quantity: part.quantity, unit: "ml", category: "réseau (lecture vectorielle)",
-          confidence: total.dn !== null && total.material !== null ? VECTOR_ITEM_CONFIDENCE.labelled : VECTOR_ITEM_CONFIDENCE.review,
+          quantity: part.quantity, unit: "ml", category: "réseau (lecture vectorielle)", confidence,
           evidence: `Lecture vectorielle : ${count} tronçon${count > 1 ? "s" : ""} d’axe${partOf(index, pipes.length)}, échelle ${scale}.`,
         },
+        doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "network", ...base, segments_m: part.runs.map(segmentOf), length_m: part.length_m }),
         ...notation,
       });
@@ -317,10 +326,10 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
       const insulated = lengthParts(runs.filter((run) => run.insulated), total.insulated_m, denominator);
       insulated.forEach((part, index) => records.push({
         item: {
-          designation: `${code} calorifuge ${size}`, quantity: part.quantity, unit: "ml", category: "calorifuge (lecture vectorielle)",
-          confidence: VECTOR_ITEM_CONFIDENCE.labelled,
+          designation: `${code} calorifuge ${size}`, quantity: part.quantity, unit: "ml", category: VECTOR_INSULATION_CATEGORY, confidence,
           evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge${partOf(index, insulated.length)}, échelle ${scale}.`,
         },
+        doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "insulation", ...base, material: "calorifuge",
           segments_m: part.runs.map(segmentOf), length_m: part.length_m }),
         ...notation,
@@ -355,6 +364,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         designation: `Surface « ${cutToCodeUnits(surface.room, 120)} »`, quantity: pricedSurfaceQuantity(surface)!, unit: "m2", ...surfaceWording(surface, scale),
         confidence: VECTOR_ITEM_CONFIDENCE.labelled,
       },
+      doubts: [],
       geometry: StoredVectorItemGeometrySchema.parse({ schema_version: 1, kind: "surface", network: null, material: null, dn: null,
         zone: location.zone, level: location.level, groups: [cutToCodeUnits(surface.outline.group, 120)], segments_m: [], polygon_m: polygon,
         ...(bounds ? { bounds_m: bounds.map(metres) } : {}), ...(calibrationOutline ? { calibration_outline_m: calibrationOutline } : {}),

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { PageAnchorsSchema, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
-import { buildTakeoffVectorPersistence } from "@/lib/takeoff/vectors/worker-persistence-server";
+import { buildTakeoffVectorPersistence, storableVectorOutcomes } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "@/lib/takeoff/hypothesis";
 
 // TI-677 (Codex #160, thread 4467830243), prerequisite of MERGEONE_TAKEOFF_RULES=1: the page row was inserted with
@@ -71,7 +71,7 @@ describe("source selection with an hypothesis that arrived excluded", () => {
       document: source, fileName: "plan-fictif.pdf", page: 1, record, error: null,
       items: [{
         item: { designation: "EF cuivre DN 22", quantity: 58, unit: "ml", confidence: 0.9,
-          evidence: "Lecture vectorielle", category: "réseau (lecture vectorielle)" },
+          evidence: "Lecture vectorielle", category: "réseau (lecture vectorielle)" }, doubts: [],
         geometry: { kind: "network", network: "EF", material: "cuivre", dn: 22 },
       } as never],
     }], [estimate]);
@@ -87,5 +87,29 @@ describe("source selection with an hypothesis that arrived excluded", () => {
       expect.objectContaining({ id: payload.items[0].id, origin: "vector", excluded: false }),
     ]));
     expect(payload.choices[0].comparison).toMatchObject({ vector_quantity: 58, model_quantity: 60, delta: -2 });
+  });
+});
+
+// TI-749: the doubts travel with the line. Ways they could be lost: the row keeps its confidence without the doubts
+// that set it, keeps only the retained ones (the bench counts the others too), or loses the rule version that read them;
+// or the database's checks of the row leave it out with them.
+describe("the doubts of a vector line written with it", () => {
+  it("records every doubt of the line, retained or not, with the rule version, in a row the database stores", () => {
+    const record = { location: { zone: null, level: null, source: null }, mode: "layers", to_review: 0, scale: { status: "verified" },
+      labels: { incomplete: 0 } } as unknown as VectorPageRecord;
+    const page = {
+      document: { kind: "job_upload" as const, job_id: JOB.id }, fileName: "plan-fictif.pdf", page: 1, record, error: null,
+      items: [{
+        item: { designation: "EF cuivre DN 22", quantity: 12, unit: "ml", confidence: 0.5, evidence: "Lecture vectorielle",
+          category: "réseau (lecture vectorielle)" },
+        doubts: ["NETWORK_PARTLY_UNSIZED" as const, "DN_FROM_NEIGHBOUR_ONLY" as const],
+        geometry: { schema_version: 1 as const, kind: "network" as const, network: "EF" as const, material: "cuivre" as const, dn: 22, zone: null,
+          level: null, groups: [], segments_m: [[0, 0, 12, 0] as [number, number, number, number]], polygon_m: null, length_m: 12, area_m2: null,
+          transform: null },
+      }],
+    };
+    const payload = buildTakeoffVectorPersistence([page], []);
+    expect(payload.items[0].metadata.confidence).toEqual({ rule_version: 1, doubts: ["NETWORK_PARTLY_UNSIZED", "DN_FROM_NEIGHBOUR_ONLY"] });
+    expect(storableVectorOutcomes([page])).toEqual({ outcomes: [page], leftOut: [] });
   });
 });

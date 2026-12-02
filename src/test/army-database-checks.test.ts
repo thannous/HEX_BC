@@ -98,13 +98,24 @@ describe("the check the Army jobs of a pull request delegate to", () => {
   const workflow = read(".github/workflows/e2e-rls-matrix.yml");
   const job = workflow.slice(workflow.indexOf("\n  rls-matrix:\n"));
 
-  // A scope that skipped the database checks for "documentation only" let Army jobs delegate to a check that
-  // ran nothing: the label army-full, an empty diff and a selector fail-safe all start Army jobs on such a diff.
-  it("runs the complete database checks on every event, with no condition to skip them", () => {
+  // A naive path scope that skipped the database checks for "documentation only" let Army jobs delegate to a check
+  // that ran nothing. Only the cryptographic main-proof check (ci-main-proof.mjs, verifying SHA-256 of every DB input
+  // against a completed green push run on main) may reuse a prior main verdict; every other condition is forbidden.
+  it("runs the complete database checks on every event unless a verified main proof matches byte-for-byte", () => {
     expect(workflow).toMatch(/\n {2}pull_request:\n {4}branches: \["main"\]\n/u);
     expect(workflow).not.toMatch(/\n {2}pull_request:\n(?: {4}.*\n)* {4}paths(?:-ignore)?:/u);
-    expect(job).not.toMatch(/^\s+if:/mu);
+    expect(job).not.toMatch(/^ {4}if:/mu);
     expect(job).not.toContain("steps.scope");
+    const proofStep = steps(job).find((step) => step.includes("run: node scripts/ci-main-proof.mjs rls-matrix"));
+    expect(proofStep).toBeDefined();
+    expect(proofStep).not.toMatch(/^\s+if:/mu);
+    // Every step-level `if:` inside rls-matrix must strictly be a cryptographic proof / cache / main-marker guard.
+    const stepIfs = [...job.matchAll(/^ {8}if: (.+)$/gmu)].map((match) => match[1].trim());
+    for (const condition of stepIfs) {
+      expect(condition).toMatch(
+        /^(?:steps\.rls_proof\.outputs\.reused != 'true'(?: && steps\.node_modules_cache\.outputs\.cache-hit != 'true')?|github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.supabase_stack_cache\.outputs\.cache-hit != 'true'|\$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.migration_guard\.conclusion == 'success' && steps\.db_ci_local\.conclusion == 'success' && steps\.rls_proof\.outputs\.digest != '' \}\})$/u
+      );
+    }
     // The whole pgTAP folder, the CI statement ceilings and the RLS matrix: no --files, no --skip-rls.
     expect(job).toMatch(/^ {8}run: npm run db:ci:local$/mu);
     expect(job.match(/db:ci:local/gu)).toHaveLength(1);

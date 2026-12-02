@@ -64,8 +64,10 @@ export async function saveTakeoffCalibrationCheck(jobId: string, pageId: string,
     supabase: writer, jobId, tenantId, projectId: job.project_id, versionId: job.estimate_version_id, pageId, check,
     scale: { ...reading.scale, calibration: { ...calibration, checks: [...checks, check] } },
   });
-  if (!review) {
-    throw conflict("Cette lecture ne contient pas le contour complet d’une surface. Relancez la lecture de cette révision pour vérifier sa zone.");
+  if ("unresolved" in review) {
+    throw conflict(review.unresolved === "outline_limit"
+      ? "Écart hors tolérance. Le contour d’une surface dépasse la limite de lecture. Son rattachement à cette zone reste indéterminé."
+      : "Écart hors tolérance. Le contour d’une surface manque dans cette lecture. Relancez l’analyse de cette révision pour situer la surface.");
   }
   const saved = await writer.rpc("save_takeoff_calibration_check", {
     p_tenant_id: tenantId, p_job_id: jobId, p_project_id: job.project_id, p_version_id: job.estimate_version_id, p_page_id: pageId,

@@ -73,6 +73,7 @@ it("reopens a large surface when a contradictory zone intersects its floor, incl
   };
   expect(verdict(40, 100)).toBe("fail"); // The check is fully inside the floor.
   expect(verdict(100, 160)).toBe("fail"); // The zone crosses the floor's edge.
+  expect(verdict(120, 230)).toBe("pass"); // The zone only shares a boundary with the floor.
   expect(verdict(160, 230)).toBe("pass"); // The indentation is outside the floor despite its bounding box.
 });
 

@@ -5,8 +5,12 @@
 // installs, what the audit accepts or how it judges; otherwise its findings become a warning, and the daily
 // audit of main (scripts/dependency-audit-alert.ts) follows them in one issue.
 //
-// Every doubt blocks: a manual or local run, a first or forced push, a base that cannot be
-// read. The inputs come from the workflow step's environment:
+// Every doubt blocks: a strict run (DEPENDENCY_AUDIT_STRICT=1), a non-PR/non-push CI run,
+// a first or forced push, or a base that cannot be read. Locally (when CI and
+// DEPENDENCY_AUDIT_EVENT are unset and DEPENDENCY_AUDIT_STRICT !== "1"), the audit aligns
+// with CI's PR policy by comparing against origin/main's merge-base (including staged,
+// unstaged, and untracked edits). The inputs come from the environment:
+//   DEPENDENCY_AUDIT_STRICT  "1" to force blocking regardless of diff (e.g. check:release);
 //   DEPENDENCY_AUDIT_EVENT   the GitHub event (pull_request, push, anything else);
 //   DEPENDENCY_AUDIT_BASE    the pull request's base commit, or the push's `before`;
 //   DEPENDENCY_AUDIT_FORCED  "true" for a push GitHub flags as forced.
@@ -46,6 +50,53 @@ function runGit(rootDirectory: string, args: string[]): GitResult {
 
 const blocking = (reason: string): DependencyAuditScope => ({ blocking: true, changedFiles: [], reason });
 
+function parseNullSeparatedPaths(stdout: string): string[] {
+  return stdout.split("\0").filter(Boolean);
+}
+
+function resolveLocalDependencyAuditScope(git: (...args: string[]) => GitResult): DependencyAuditScope {
+  const originMain = git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}");
+  const originMainSha = originMain.stdout.trim().toLowerCase();
+  if (originMain.status !== 0 || !SHA1_PATTERN.test(originMainSha)) {
+    return blocking("base locale origin/main introuvable : l'audit bloque");
+  }
+
+  const mergeBase = git("merge-base", originMainSha, "HEAD");
+  const diffBase = mergeBase.stdout.trim().toLowerCase();
+  if (mergeBase.status !== 0 || !SHA1_PATTERN.test(diffBase)) {
+    return blocking("aucune base commune locale avec origin/main : l'audit bloque");
+  }
+
+  const committed = git("diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", diffBase, "HEAD", "--", ...DEPENDENCY_AUDIT_TRIGGER_FILES);
+  const staged = git("diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", "-z", diffBase, "--", ...DEPENDENCY_AUDIT_TRIGGER_FILES);
+  const workingTree = git("diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", diffBase, "--", ...DEPENDENCY_AUDIT_TRIGGER_FILES);
+  const untracked = git("ls-files", "--others", "--exclude-standard", "-z", "--", ...DEPENDENCY_AUDIT_TRIGGER_FILES);
+  if (committed.status !== 0 || staged.status !== 0 || workingTree.status !== 0 || untracked.status !== 0) {
+    return blocking("modifications locales illisibles : l'audit bloque");
+  }
+
+  const changedFiles = [
+    ...new Set([
+      ...parseNullSeparatedPaths(committed.stdout),
+      ...parseNullSeparatedPaths(staged.stdout),
+      ...parseNullSeparatedPaths(workingTree.stdout),
+      ...parseNullSeparatedPaths(untracked.stdout),
+    ]),
+  ].sort();
+
+  return changedFiles.length
+    ? {
+        blocking: true,
+        changedFiles,
+        reason: `la branche locale modifie ${changedFiles.join(", ")} par rapport à origin/main : l'audit bloque`,
+      }
+    : {
+        blocking: false,
+        changedFiles,
+        reason: `la branche locale ne modifie ni les dépendances ni l'audit par rapport à origin/main (${DEPENDENCY_AUDIT_TRIGGER_FILES.join(", ")}) ; définir DEPENDENCY_AUDIT_STRICT=1 pour bloquer`,
+      };
+}
+
 export function resolveDependencyAuditScope(options: {
   environment?: Record<string, string | undefined>;
   rootDirectory?: string;
@@ -53,9 +104,16 @@ export function resolveDependencyAuditScope(options: {
   const environment = options.environment ?? process.env;
   const rootDirectory = options.rootDirectory ?? process.cwd();
   const git = (...args: string[]) => runGit(rootDirectory, args);
+  if (environment.DEPENDENCY_AUDIT_STRICT === "1") {
+    return blocking("mode strict activé (DEPENDENCY_AUDIT_STRICT=1) : l'audit bloque");
+  }
+
   const event = environment.DEPENDENCY_AUDIT_EVENT ?? "";
   if (event !== "pull_request" && event !== "push") {
-    return blocking(`exécution « ${event || "locale"} », hors d'une pull request ou d'un push : l'audit bloque`);
+    if (event || environment.CI) {
+      return blocking(`exécution « ${event || "CI"} », hors d'une pull request ou d'un push : l'audit bloque`);
+    }
+    return resolveLocalDependencyAuditScope(git);
   }
 
   const base = (environment.DEPENDENCY_AUDIT_BASE ?? "").trim().toLowerCase();

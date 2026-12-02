@@ -73,7 +73,7 @@ import {
 } from "@/lib/takeoff/rules/zone-overlap";
 import { isTakeoffAreaUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
 import { calibrationZone, type CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
-import { pointInRing, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
+import { pointInRing, pointsToGeometryMetres, segmentEntersBox } from "@/lib/takeoff/vectors/geometry";
 import { byText } from "@/lib/text/compare";
 
 // Runs the fixed rules on the lines of one estimate version (TI-664): every
@@ -310,8 +310,10 @@ function nonObservable(line: RuleLine, inputs: TakeoffRuleInputs): TakeoffRuleRe
 function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<CalibrationCheck["zone"]>, denominator: number) {
   if (!geometry) return false;
   const { x0, y0, x1, y1 } = calibrationZone(zone);
-  const perimeter = [x0, y0, x1, y1].map(point => pointsToMetres(point, denominator)) as Perimeter;
+  const perimeter = [x0, y0, x1, y1].map(point => pointsToGeometryMetres(point, denominator)) as Perimeter;
   if (geometry.segments_m.length) return lengthWithin({ segments: geometry.segments_m }, [perimeter], 0) > 0;
+  const [left, top, right, bottom] = perimeter;
+  if (left >= right || top >= bottom) return false;
 
   const polygon = geometry.polygon_m ?? geometry.calibration_outline_m;
   if (!polygon) {
@@ -320,18 +322,19 @@ function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<
     // containment or disjointness. A partial overlap requires the full outline.
     const bounds = geometry.bounds_m;
     if (!bounds) return null;
-    if (bounds[0] >= perimeter[0] && bounds[1] >= perimeter[1] && bounds[2] <= perimeter[2] && bounds[3] <= perimeter[3]) return true;
-    if (bounds[0] > perimeter[2] || bounds[1] > perimeter[3] || bounds[2] < perimeter[0] || bounds[3] < perimeter[1]) return false;
+    if (bounds[0] >= left && bounds[1] >= top && bounds[2] <= right && bounds[3] <= bottom) return true;
+    if (bounds[0] >= right || bounds[1] >= bottom || bounds[2] <= left || bounds[3] <= top) return false;
     return null;
   }
+  const box = { x0: left, y0: top, x1: right, y1: bottom };
   for (const ring of [polygon, ...(geometry.holes_m ?? [])]) {
     const points = polygonPoints(ring);
-    const edges: Centreline[] = points.map(([x, y], i) => [x, y, ...points[(i + 1) % points.length]]);
-    if (lengthWithin({ segments: edges }, [perimeter], 0) > 0) return true;
+    if (points.length >= 3 && points.some(([x, y], i) => segmentEntersBox(x, y, ...points[(i + 1) % points.length], box))) return true;
   }
-  const corner: Point = { x: perimeter[0], y: perimeter[1] };
-  return pointInRing(corner, polygon, 0, polygon.length / 2) &&
-    !(geometry.holes_m ?? []).some(ring => pointInRing(corner, ring, 0, ring.length / 2));
+  // Without a boundary in the box interior, the centre decides whether it lies on the floor or in a hole.
+  const centre = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  return pointInRing(centre, polygon, 0, polygon.length / 2) &&
+    !(geometry.holes_m ?? []).some(ring => pointInRing(centre, ring, 0, ring.length / 2));
 }
 
 /** True for a dependent line and null when its saved floor cannot be located in the check's zone. */

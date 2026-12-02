@@ -230,7 +230,9 @@ export async function planCalibrationReview(input: { supabase: ServiceClient; te
   for (const line of evaluated?.lines ?? []) {
     if (denominator === undefined || line.job_id !== jobId || line.page_key !== pageId) continue;
     const applies = calibrationCheckApplies(line, input.check, denominator);
-    if (applies === null) return null;
+    if (applies === null) {
+      return { unresolved: line.geometry?.bounds_m ? "outline_limit" : "missing_outline" } as const;
+    }
     if (applies) affected.add(line.id);
   }
   const writes: RuleResultWrite[] = [];
