@@ -13,12 +13,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export type AffaireConfirmDialogProps = {
   open: boolean;
   title: string;
   message: string;
   confirmLabel?: string;
+  contentClassName?: string;
   variant?: "danger" | "default";
   confirmDisabled?: boolean;
   cancelDisabled?: boolean;
@@ -40,6 +42,7 @@ export function AffaireConfirmDialog({
   title,
   message,
   confirmLabel = "Confirmer",
+  contentClassName,
   variant = "default",
   confirmDisabled = false,
   cancelDisabled = false,
@@ -59,7 +62,7 @@ export function AffaireConfirmDialog({
       }}
     >
       {open ? (
-        <AlertDialogContent className={secondaryAction ? "max-h-[90dvh] overflow-y-auto data-[size=default]:sm:max-w-2xl" : undefined}>
+        <AlertDialogContent className={cn(secondaryAction && "max-h-[90dvh] overflow-y-auto data-[size=default]:sm:max-w-2xl", contentClassName)}>
           <AlertDialogHeader>
             <AlertDialogTitle>{title}</AlertDialogTitle>
             <AlertDialogDescription>{message}</AlertDialogDescription>
