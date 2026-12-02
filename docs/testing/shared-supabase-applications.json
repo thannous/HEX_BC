@@ -1557,6 +1557,19 @@
         "The receipt table forces row level security and its read policy follows the visible vector page. The invoker view is read-only for authenticated users. Among the application roles, only the service role can execute the two functions. Both use SECURITY INVOKER and a pg_catalog search path. The catalog matches the merged function bodies, including the verified-view replacement.",
         "The empty receipt projection and the version stamp for an empty scope succeeded in read-only probes. The security advisor returned the same four findings before and after application. None names the new objects."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Métré · proposition de postes depuis les plans (TI-734, PR #912)",
+      "migrations": [
+        "20261202212933_takeoff_dossier_item_list"
+      ],
+      "checks": [
+        "La PR https://github.com/thannous/HEX_BC/pull/912 a passé les six contrôles obligatoires et a été fusionnée dans main au commit 2303ca708c3ccdfd8813755979a5b23711f15bdf.",
+        "Le Supabase partagé a enregistré la version 20261202224921 à 22:49:21 UTC. Le registre est passé de 510 à 511 entrées et contient toutes les paires version et nom antérieures. Le SQL relu forme un seul bloc de 1096 octets et son empreinte SHA-256 699c90cce9a5be18bd6a18df5aa34613eb1c48e9a0102bd1ffa7cbb3684feb48 correspond au fichier fusionné.",
+        "Les contraintes d’origine de takeoff_list_items et takeoff_list_revision_entries acceptent dossier. Les deux tables ont conservé leur configuration RLS. Le corps de record_takeoff_list_revision correspond au remplacement attendu (MD5 0fa0e3fcd41b0ca434bb548a6d0ce889) et son droit EXECUTE reste réservé à service_role parmi les rôles API anon, authenticated et service_role.",
+        "Le projet a indiqué ACTIVE_HEALTHY avant et après l’application. Le conseiller de sécurité a retourné les mêmes quatre constats et aucun ne vise les objets modifiés. Le parcours fonctionnel a été testé sur une instance locale avec des plans fictifs."
+      ]
     }
   ]
 }
