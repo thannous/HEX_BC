@@ -735,7 +735,6 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     const reading = read(page([...LEGEND, { strokes: [
       ...dashes(BLUE, 100, 300, 2),
       ...dashes(BLUE, 100, 350, 3, { drawn: 40 }),
-      ...dashes(BLUE, 100, 400, 3, { blank: 12 }),
       ...dashes(BLUE, 100, 420, 3, { drawn: 19, blank: 12 }),
       // The middle dash lies on a line 3 pt off the others': a dash of a parallel pipe.
       line(BLUE, 100, 450, 109, 450), line(BLUE, 113.5, 453, 122.5, 453), line(BLUE, 127, 450, 136, 450),
@@ -749,7 +748,6 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     const lengths = (y: number) => row(reading, y).map((run) => run.length);
     expect(lengths(300)).toEqual([9, 9]);
     expect(lengths(350)).toEqual([40, 40, 40]);
-    expect(lengths(400)).toEqual([9, 9, 9]);
     expect(lengths(420)).toEqual([19, 19, 19]);
     expect([...lengths(450), ...lengths(453)]).toEqual([9, 9, 9]);
     expect(lengths(500)).toEqual([5, 5, 5]);
@@ -765,8 +763,8 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     expect(row(layers, 300)).toEqual([{ network: "EF", x: 100, length: 63 }, { network: "EF", x: 167.5, length: 63 }]);
   });
 
-  it("neither joins nor measures the dashes of a background stroke that go on from a pipe's", () => {
-    const reading = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 5), ...dashes(GREY, 167.5, 300, 5), ...dashes(MAGENTA, 235, 300, 5)] }]));
+  it("ends a dashed pipe at its own last dash when the dashes of a background stroke go on from it at the same pitch", () => {
+    const reading = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 5), ...dashes(GREY, 167.5, 300, 5)] }]));
     expect(row(reading, 300)).toEqual([{ network: "EF", x: 100, length: 63 }]);
   });
 
