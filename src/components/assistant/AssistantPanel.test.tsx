@@ -259,3 +259,43 @@ it("sends the takeoff item whose detail is shown with a written question", async
   await waitFor(() => expect(post).toHaveBeenCalled());
   expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toMatchObject({ page: "takeoff", takeoffItemId: itemId });
 });
+
+// TI-744: on the affaire's page, the « Affaire » tab sends the open draft a written correction aims at, as the card shows
+// it when the question leaves; none while a save waits, nor without a draft.
+it("sends the open material draft as the card shows it with a written question, and none while a save waits or without a draft", async () => {
+  const user = userEvent.setup();
+  const projectId = "33333333-3333-4333-8333-333333333350";
+  const view = { id: "33333333-3333-4333-8333-3333333333c1", lines: [{ id: 0, productType: "Coude cuivre" }, { id: 3, productType: "Té cuivre" }] };
+  let blocked: "open" | "pending" | undefined = "open";
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
+  const post = vi.fn<typeof fetch>(async () => new Response(`data: ${JSON.stringify({ type: "done", message: null, error: null })}\n\n`));
+  vi.stubGlobal("fetch", post);
+  vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: { id: "fixture-thread" }, messages: [] } } as never);
+  render(<SWRConfig value={{ provider: () => swrCache }}>
+    <AssistantInteractionContext.Provider value={{ selection: null, materialDraftOnPage: true, showWorkflow: () => true,
+      materialDraftBlocked: () => blocked, materialDraftView: () => view }}>
+      <AssistantPanel scope={{ projectId, screen: { screen: "affaire" } }} activeThreadId="fixture-thread"
+        onActiveThreadChange={vi.fn()} onClose={vi.fn()} embedded owner={{ userId: "fixture-member", tenantId: "fixture-tenant" }}
+        voiceContext={`/dashboard/affaires/${projectId}`} />
+    </AssistantInteractionContext.Provider>
+  </SWRConfig>);
+  const sent = async (question: string, index: number) => {
+    await user.type(screen.getByRole("textbox", { name: "Votre question" }), question);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Envoyer" }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(index + 1));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre question" })).toBeEnabled());
+    return JSON.parse(String(post.mock.calls[index]?.[1]?.body)) as Record<string, unknown>;
+  };
+  expect(await sent("La deuxième, c’est 8.", 0)).toMatchObject({ materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: view });
+  blocked = "pending";
+  const waiting = await sent("La première, c’est 15.", 1);
+  expect(waiting).toMatchObject({ materialDraftBlocked: "pending" });
+  expect(waiting).not.toHaveProperty("materialDraft");
+  blocked = undefined;
+  const none = await sent("Ajoute 4 tés.", 2);
+  expect(none).toMatchObject({ materialDraftOnPage: true });
+  expect(none).not.toHaveProperty("materialDraftBlocked");
+  expect(none).not.toHaveProperty("materialDraft");
+});
