@@ -33,6 +33,8 @@ import { calcV3Scope } from "./calc-v3-phases.ts";
 import { durationWarnings, measuredSeconds } from "./file-durations.ts";
 import { journeyOutcomes, quarantineProblems } from "./journey-outcomes.ts";
 
+import { makeSharedReceipt, sharedDiscovery, sharedFiles, verifySharedReceipt, type SharedReceipt, type SharedSource } from "./shared-journeys.ts";
+
 export type AggregateSuite = "critical" | "takeoff" | "full" | "calc-v3";
 export type AggregateInput = {
   suite: AggregateSuite;
@@ -50,6 +52,7 @@ export type AggregateInput = {
   results: Record<string, string>;
   /** The tested commit (GITHUB_SHA). */
   revision?: string;
+  sharing?: { runId: string; receipt?: unknown };
 };
 export type AggregateResult = {
   status: "passed" | "failed" | "not-run";
@@ -64,6 +67,7 @@ export type AggregateResult = {
   durationWarnings: string[];
   /** The aggregate evidence directory to retain, null when nothing was planned. */
   evidence: string | null;
+  sharedReceipt?: SharedReceipt;
 };
 
 type PlannedShard = { shard: number; total: number; files: string[] };
@@ -89,7 +93,8 @@ type UnitRecord = {
   journeyFiles?: string[];
   phases?: string[];
   reports?: Report[];
-  source?: { revision: unknown; diffSha256: unknown; inputsSha256: string };
+  sharedReceipt?: SharedReceipt;
+  source?: SharedSource;
 };
 
 const SETUP = "e2e/army/critical/auth.setup.e2e.ts";
@@ -230,7 +235,7 @@ function plannedUnits(input: AggregateInput, problems: string[]): { units: Unit[
     }
     if (selection.mode === "none" && plan.shards.length) problems.push("A none selection plans no shard.");
     if (selection.mode !== "none" && plan.shards.length === 0) problems.push(`A ${String(selection.mode)} selection plans at least one shard.`);
-    if (selection.mode === "files" && plan.files.length && !same(plan.files, strings(selection.files) ?? [])) {
+    if (selection.mode === "files" && plan.files.length && !same([...plan.files, ...sharedFiles(selection.shared)], strings(selection.files) ?? [])) {
       problems.push("The plan does not cover the selection: its files differ from the selected journeys.");
     }
     scope = selection.mode === "files" && plan.files.length ? "filtered-critical" : "critical";
@@ -390,7 +395,8 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
   const source = record(manifest.source);
   const result: UnitRecord = {
     id: unit.id, artifact: unit.artifact, kind: unit.kind, status: "passed", manifestSha256: sha256(bytes), scope: String(manifest.scope),
-    source: { revision: source.revision, diffSha256: source.diffSha256, inputsSha256: sha256(JSON.stringify(source.inputs ?? null)) },
+    source: { revision: source.revision, diffSha256: source.diffSha256, inputsSha256: Array.isArray(source.inputs) && source.inputs.length ? sha256(JSON.stringify(source.inputs)) : "",
+      ...(source.sharedInputs ? { sharedInputs: source.sharedInputs } : {}) },
   };
   if (unit.kind === "calc-v3") {
     const planned = unit.phases!;
@@ -424,8 +430,29 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
     // a quarantine without a ticket is refused here as in the phase.
     // A phase that stopped before its journeys has no report and names none.
     for (const phase of sorted(result.phases).filter((name) => PHASE_NAME.test(name))) {
+      const reportFile = path.join(directory, phase, "sdk", "report.json");
       let run: Record<string, unknown>;
-      try { run = record(record(readJson(path.join(directory, phase, "sdk", "report.json"))).run); } catch { continue; /* no readable report */ }
+      try { run = record(record(readJson(reportFile)).run); } catch {
+        if (phases.some((entry) => entry.phase === phase && entry.status === "passed")) problems.push(`${where} calc-v3 ${phase}: a passed phase lacks its native report.`);
+        continue;
+      }
+      if (phases.some((entry) => entry.phase === phase && entry.status === "passed")) {
+        const selected = (Array.isArray(run.results) ? run.results : []).filter((row) => record(row).selected === true).length;
+        const summary = record(run.summary);
+        if (!selected || run.exitCode !== 0 || ["selected", "executed", "passed"].some((key) => summary[key] !== selected) ||
+            ["failed", "skipped", "flaky", "interrupted"].some((key) => (summary[key] ?? 0) !== 0)) {
+          problems.push(`${where} calc-v3 ${phase}: native counts do not prove that the selected journeys passed.`);
+        }
+      }
+      if (phase === "journeys" && input.sharing) {
+        try {
+          result.sharedReceipt = makeSharedReceipt(input.sharing.runId, result.source!, run,
+            record(readJson(path.join(directory, phase, "phase.json"))), sha256(fs.readFileSync(reportFile)));
+        } catch (error) {
+          // A valid standalone Calc phase may use a different profile. Critical will reject a missing receipt if it delegated.
+          console.log(`Calc journeys cannot supply shared evidence: ${String(error)}`);
+        }
+      }
       const outcomes = nameJourneys(run, `calc-v3 ${phase}`, journeys);
       // On its own, whatever status the phase recorded: the e2e CLI exits 0 on a journey that needed its retry.
       const red = outcomes.notPassed;
@@ -452,6 +479,15 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
     result.phases = phases.map((phase) => String(phase.phase));
     if (!same(result.phases, wanted) || phases.length !== wanted.length || phases.some((phase) => phase.status !== "passed")) {
       problems.push(`${where} phases ${phases.map((phase) => `${String(phase.phase)} ${String(phase.status)}`).join(", ") || "none"}, expected ${wanted.join(", ")} passed.`);
+    }
+    if (input.suite === "critical" && record(input.plan).shared !== undefined) {
+      try {
+        if (phases[0]?.serverMode !== "production") throw new Error("Shared journeys require a production-mode Critical server.");
+        const files = sharedFiles(record(input.plan).shared);
+        const run = record(record(readJson(path.join(directory, "critical", "report.json"))).run);
+        const profile = sharedDiscovery(run, files, false, input.revision);
+        verifySharedReceipt(input.sharing?.receipt, input.sharing?.runId ?? "", result.source!, profile);
+      } catch (error) { problems.push(`${where}: ${String(error)}`); }
     }
     result.reports = wanted.flatMap((phase) => checkReport(directory, phase, where, problems, journeys) ?? []);
     const ran = result.reports.find((report) => report.path === `${wanted[0]}/report.json`)?.files ?? [];
@@ -513,8 +549,9 @@ function checkAcrossUnits(input: AggregateInput, plan: Plan | undefined, records
   // unselected ones skipped: the listing must be exactly that discovery.
   const discoveries = records.filter((entry) => entry.kind === "shard" && entry.reports?.[0]).map((entry) => entry.reports![0].discovered);
   const discovered = sorted(discoveries.flat());
-  const unlisted = sorted(discoveries.flatMap((files) => files.filter((file) => !plan.files.includes(file))));
-  const undiscovered = sorted(discoveries.flatMap((files) => plan.files.filter((file) => !files.includes(file))));
+  const expectedDiscovery = [...plan.files, ...(input.suite === "critical" ? sharedFiles(record(input.plan).shared) : [])];
+  const unlisted = sorted(discoveries.flatMap((files) => files.filter((file) => !expectedDiscovery.includes(file))));
+  const undiscovered = sorted(discoveries.flatMap((files) => expectedDiscovery.filter((file) => !files.includes(file))));
   if (unlisted.length) problems.push(`The e2e CLI discovers journeys the plan does not list: ${unlisted.join(", ")}.`);
   if (undiscovered.length) problems.push(`The plan lists journeys the e2e CLI does not discover: ${undiscovered.join(", ")}.`);
   return { ...union, discovered };
@@ -525,6 +562,11 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
   const problems: string[] = [];
   const journeys: Journeys = { notPassed: [], quarantined: [], durationWarnings: [] };
   const { notPassed, quarantined } = journeys;
+  if (input.suite === "critical" && record(input.plan).shared !== undefined) {
+    const selection = record(input.plan);
+    if (!input.sharing || !input.revision || selection.head !== input.revision || selection.event !== "pull_request" || selection.mode === "none" ||
+        !strings(record(selection.shards).files)?.length) problems.push("Shared journeys require a proven pull request with local Critical evidence.");
+  }
   const { units, plan, scope, wholeSuite } = plannedUnits(input, problems);
   checkJobs(input, units, plan, problems);
   if (units.length === 0) {
@@ -539,6 +581,8 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
     const source = directories.get(unit)!;
     if (fs.existsSync(source)) fs.cpSync(source, path.join(input.out, "units", unit.artifact), { recursive: true });
   }
+  const sharedReceipt = records.find((unit) => unit.sharedReceipt)?.sharedReceipt;
+  const shared = input.suite === "critical" && record(input.plan).shared !== undefined ? { files: record(input.plan).shared, receipt: input.sharing?.receipt } : undefined;
   const status = problems.length ? "failed" : "passed";
   const manifest = {
     schemaVersion: "army-ci-aggregate-1", suite: input.suite, scope, status, revision: input.revision ?? null,
@@ -546,11 +590,11 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
     plan: input.suite === "calc-v3" ? { phases: record(input.plan).phases, groups: record(input.plan).groups } : { reason: plan?.reason, files: plan?.files, workers: plan?.workers,
       development: plan?.development, shards: plan?.shards },
     // notPassed: read by nightly-alert.ts to name the red journeys of a scheduled campaign.
-    units: records, ...(union ? { union } : {}), problems, notPassed, quarantined,
+    units: records, ...(shared ? { shared } : {}), ...(union ? { union } : {}), problems, notPassed, quarantined,
   };
   fs.mkdirSync(input.out, { recursive: true });
   fs.writeFileSync(path.join(input.out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  return { status, problems, ...journeys, evidence: input.out };
+  return { status, problems, ...journeys, evidence: input.out, ...(status === "passed" && sharedReceipt ? { sharedReceipt } : {}) };
 }
 
 function summary(input: AggregateInput, result: AggregateResult): string {
@@ -612,8 +656,14 @@ function main() {
   }
   const input: AggregateInput = { suite: suite as AggregateSuite, plan, evidence: path.resolve(values.get("--evidence")!),
     out: path.resolve(values.get("--out")!), results, revision: values.get("--revision") };
+  if (process.env.ARMY_SHARE_JOURNEYS === "true" && process.env.GITHUB_RUN_ID) {
+    input.sharing = { runId: process.env.GITHUB_RUN_ID, receipt: JSON.parse(process.env.ARMY_SHARED_RECEIPT || "null") };
+  }
   const result = aggregateEvidence(input);
   if (process.env.GITHUB_OUTPUT && result.evidence) fs.appendFileSync(process.env.GITHUB_OUTPUT, `evidence=${result.evidence}\n`);
+  if (process.env.GITHUB_OUTPUT && result.status === "passed" && result.sharedReceipt) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `shared_receipt=${JSON.stringify(result.sharedReceipt)}\n`);
+  }
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(input, result));
   for (const problem of result.problems) console.log(`::error title=TesterArmy aggregate::${problem.replace(/\r?\n/gu, " ")}`);
   for (const journey of result.quarantined) console.log(`::warning title=TesterArmy quarantine::${journey.replace(/\r?\n/gu, " ")}`);

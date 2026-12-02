@@ -2,9 +2,10 @@ import { expect, type Locator } from "e2e";
 
 import {
   apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, expectEditorSavedByShortcut, readEstimate, recordEvidence,
-  saveLineEditsWithShortcut, waitForAutoSave,
+  saveLineEditsWithShortcut,
   type ArmyEstimate, type ArmyItem, type ArmyState, type OwnedEstimate,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { createBlankEstimateFixture } from "./blank-estimate-fixture";
 import { signUpDedicatedOwner } from "./dedicated-owner";
 

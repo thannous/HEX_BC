@@ -27,6 +27,7 @@ const SHARD_PATTERN = /^[1-9]\d*\/[1-9]\d*$/u;
 
 const COMMON_FILES = [
   ".nvmrc",
+  ".npmrc",
   "package.json",
   "package-lock.json",
   "scripts/ci-main-proof.mjs",
@@ -232,6 +233,15 @@ export function collectImportClosure(entryFiles, root = process.cwd()) {
   return [...visited].sort((a, b) => a.localeCompare(b, "en"));
 }
 
+function readTestInventory(root, file, pattern) {
+  const tests = JSON.parse(readFileSync(path.join(root, file), "utf8"));
+  if (!Array.isArray(tests) || tests.length === 0 || tests.some((test) =>
+    typeof test !== "string" || !pattern.test(test) || test.split("/").includes("..")) || new Set(tests).size !== tests.length) {
+    throw new Error(`Invalid test inventory: ${file}`);
+  }
+  return tests;
+}
+
 export const SCOPES = {
   "rls-matrix": {
     workflowPath: ".github/workflows/e2e-rls-matrix.yml",
@@ -254,8 +264,11 @@ export const SCOPES = {
       for (const dir of [...COMMON_DIRECTORIES, "supabase"]) {
         for (const f of walkFiles(root, dir)) files.add(f);
       }
-      const integrationTests = walkFiles(root, "src", (rel) => /\.integration\.test\.[cm]?[jt]sx?$/u.test(rel));
+      const inventory = "config/database-integration-tests.json";
+      files.add(inventory);
+      const integrationTests = readTestInventory(root, inventory, /^src\/.+\.integration\.test\.[cm]?[jt]sx?$/u);
       const entries = [
+        "vitest.config.ts",
         "scripts/run-local-supabase-ci.ts",
         "scripts/guard-supabase-migrations.ts",
         "src/lib/estimates/rls.e2e.test.ts",
@@ -369,12 +382,13 @@ export const SCOPES = {
         /^src\/(?:components|hooks)\/.*\.test\.tsx?$/u.test(rel) ||
         /^src\/test\/.*\.test\.tsx$/u.test(rel);
       const jsdomTests = walkFiles(root, "src", isJsdomTest);
+      const inventory = "config/critical-coverage-tests.json";
+      files.add(inventory);
       const criticalEntries = [
+        "vitest.config.ts",
+        "vitest.critical.config.ts",
         "src/test/vitest.setup.ts",
-        "src/lib/auth/tenant-context.test.ts",
-        "src/lib/auth/session-check.test.ts",
-        "src/lib/supabase/service-role.test.ts",
-        "src/test/required-environment.test.ts",
+        ...readTestInventory(root, inventory, /^src\/.+\.test\.tsx?$/u),
         "src/lib/auth/tenant-context.ts",
         "src/lib/auth/session-check.ts",
         "src/lib/supabase/service-role.ts",
@@ -642,6 +656,13 @@ export async function readMainProof({
 export async function evaluateMainProof(scopeName, { root = process.cwd(), env = process.env, request = fetch } = {}) {
   const context = ciProofContext(scopeName, env, root);
   if (!context) return { reused: false, digest: "", reason: "not in eligible CI context" };
+  // The lean job covers affected tests from either full shard. Require both main proofs from one run.
+  if (scopeName === "tests-node" && context.mode === "verify" && env.SHARD === "1/1") {
+    const halves = await Promise.all(["1/2", "2/2"].map((SHARD) =>
+      evaluateMainProof(scopeName, { root, env: { ...env, SHARD }, request })));
+    if (halves.every((half) => half.reused && half.run === halves[0].run)) return halves[0];
+    return { reused: false, digest: "", reason: "no complete pair of verified main shards" };
+  }
   let computed;
   try {
     computed = computeScopeDigest(scopeName, { root, runnerImage: context.runnerImage, env });

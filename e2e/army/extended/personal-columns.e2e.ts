@@ -2,8 +2,9 @@ import { expect } from "e2e";
 
 import {
   armyTest, createEstimateViaWizard, createLineViaApi, readEstimate,
-  recordEvidence, setLineCoreValues, waitForAutoSave, type ArmyEstimate,
+  recordEvidence, setLineCoreValues, type ArmyEstimate,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 
 function financials(estimate: ArmyEstimate) {
   return {

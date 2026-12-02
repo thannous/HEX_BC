@@ -16,10 +16,10 @@ import {
   resolveDownload,
   saveLineEditsWithShortcut,
   setLineCoreValues,
-  waitForAutoSave,
   type ArmyEstimate,
   type ArmyState,
 } from "./fixtures";
+import { waitForAutoSave } from "./wait-for-auto-save";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0];
 type LineOracle = { title: string; quantity: number; price: number; ht: number; tax: number; ttc: number };

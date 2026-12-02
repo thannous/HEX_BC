@@ -2,8 +2,9 @@ import { expect } from "e2e";
 
 import {
   armyTest, createEstimateViaWizard, createLineViaApi, readEstimate,
-  recordEvidence, waitForAutoSave, type ArmyState,
+  recordEvidence, type ArmyState,
 } from "./fixtures";
+import { waitForAutoSave } from "./wait-for-auto-save";
 import { basisLaborRole, expectStoredTotals, reconcileStoredTotals, type StoredTotals } from "./version-totals-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0];

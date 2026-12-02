@@ -33,6 +33,7 @@ import {
 import {
   grepAlternativeProblems, listArmySelection, localJourneyCoverageProblems, selectionPreflightProblems,
 } from "./tester-army/journey-preflight.mjs";
+import { sharedExecutionInputs } from "./tester-army/shared-journeys";
 import { buildSourceEvidence, prepareArmyTypeScriptConfig, redactOutput, sqlInventory, untrackedJourneyInputs } from "./tester-army/local-recipe-common.mjs";
 import { ARMY_DEFAULT_APP_PORT, armyApplicationEnvironment } from "./tester-army/application-environment";
 import { buildOutputEvidence } from "./tester-army/build-local.mjs";
@@ -222,7 +223,8 @@ let loopState: LoopStateStore | undefined;
 
 /** The revision, tracked diff and application inputs, plus the untracked journey files the diff leaves out. */
 async function runSourceEvidence() {
-  return { ...await buildSourceEvidence(), untrackedJourneyInputs: untrackedJourneyInputs() };
+  return { ...await buildSourceEvidence(), untrackedJourneyInputs: untrackedJourneyInputs(),
+    ...(["critical", "calc-v3"].includes(suite) ? { sharedInputs: sharedExecutionInputs(suite === "critical" && process.env.E2E_ARMY_NATIVE_WEBMCP === "1") } : {}) };
 }
 
 function redact(value: string) {
@@ -733,7 +735,7 @@ async function runJourneys(phase: string, environment: NodeJS.ProcessEnv, contex
     throw new EvidenceRetentionError(`its evidence was not retained: ${redact(error instanceof Error ? error.message : String(error))}`);
   }
   const phases = (manifest.phases ??= []) as unknown[];
-  phases.push({ phase, status: "passed", result: run.summary, ...(outcomes.quarantined.length ? { quarantined: outcomes.quarantined } : {}) });
+  phases.push({ phase, status: "passed", serverMode: environment.E2E_ARMY_SERVER_MODE, result: run.summary, ...(outcomes.quarantined.length ? { quarantined: outcomes.quarantined } : {}) });
 }
 
 /** The journeys marked `test.fail` that a phase ran: kept in the manifest and printed with the run's result. */

@@ -2,6 +2,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+import criticalCoverageTests from "./config/critical-coverage-tests.json";
+
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
@@ -16,12 +18,7 @@ export default defineConfig({
     environment: "node",
     pool: "forks",
     maxWorkers: 2,
-    include: [
-      "src/lib/auth/tenant-context.test.ts",
-      "src/lib/auth/session-check.test.ts",
-      "src/lib/supabase/service-role.test.ts",
-      "src/test/required-environment.test.ts",
-    ],
+    include: criticalCoverageTests,
     coverage: {
       provider: "v8",
       include: [

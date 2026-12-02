@@ -363,7 +363,7 @@ describe("prebuilt build workflow wiring", () => {
     expect(run.includes("if: steps.need.outputs.build == 'true'")).toBe(selects);
     const upload = step(job, "Publish the production build to this run's jobs");
     expect(upload).toContain("if: steps.build.outcome == 'success'");
-    expect(upload).toContain("\n          name: army-prebuilt-build\n");
+    expect(upload).toContain(`\n          name: ${file.includes("calc-v3") ? "army-calc-v3-prebuilt-build" : "army-prebuilt-build"}\n`);
     expect(upload).toContain("\n          path: ${{ runner.temp }}/army-prebuilt\n");
     expect(upload).toContain("\n          retention-days: 1\n");
     expect(upload).toContain("\n          overwrite: true\n");
@@ -410,7 +410,7 @@ describe("prebuilt build workflow wiring", () => {
       }
       expect(download).toMatch(/^\s+continue-on-error: true$/mu);
       expect(download).toContain("uses: actions/download-artifact@");
-      expect(download).toContain("\n          name: army-prebuilt-build\n          path: ${{ runner.temp }}/army-prebuilt\n");
+      expect(download).toContain(`\n          name: ${file.includes("calc-v3") ? "army-calc-v3-prebuilt-build" : "army-prebuilt-build"}\n          path: \${{ runner.temp }}/army-prebuilt\n`);
       expect(step(unit, "Restore the Army Next build cache")).toContain("if: steps.prebuilt.outcome != 'success'");
       const order = steps(unit).map((value) => value.trimStart().split("\n")[0]);
       expect(order.indexOf("Download the production build of this run")).toBeLessThan(order.indexOf("Restore the Army Next build cache"));
