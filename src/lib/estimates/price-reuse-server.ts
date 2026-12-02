@@ -12,6 +12,7 @@ import {
   type PriceReuseApplyInput, type PriceReuseApplyResult, type PriceReuseArbitration, type PriceReuseArbitrationInput,
   type PriceReusePreview, type PriceReusePreviewInput,
 } from "@/lib/estimates/price-reuse-contracts";
+import { sectionPaths } from "@/lib/estimates/section-paths";
 import { matchPriceReuseLines, type PriceReuseMatch } from "@/lib/estimates/price-reuse-matching";
 import {
   hasPriceReuseInput, PRICE_REUSE_COPIED_FIELDS, planPriceReuseOperations, PriceReusePlanError, type PriceReuseRole,
@@ -29,7 +30,6 @@ type Context = Awaited<ReturnType<typeof getAuthenticatedContext>>;
 type Access = Awaited<ReturnType<typeof getVersionAccessOrThrow>>;
 
 const TARGET_STATUSES = new Set(["priced", "not_priced"]);
-const MAX_SECTION_DEPTH = 32;
 
 function assertV3(access: Access, role: "target" | "reference") {
   if (usesPerUnitLabor(resolveEstimateEngineVersion(access.version))) return;
@@ -37,21 +37,6 @@ function assertV3(access: Access, role: "target" | "reference") {
     ? "La reprise des prix est disponible pour les devis au moteur de calcul 3."
     : "Le devis de référence doit utiliser le moteur de calcul 3 : ses heures par unité et ses statuts sont repris tels quels.",
   undefined, "PRICE_REUSE_ENGINE_UNSUPPORTED");
-}
-
-function sectionPaths(items: readonly ItemRow[]) {
-  const byId = new Map(items.map((item) => [item.id, item]));
-  return (item: ItemRow) => {
-    const path: string[] = [];
-    let parentId = item.parent_id;
-    for (let depth = 0; parentId && depth < MAX_SECTION_DEPTH; depth += 1) {
-      const parent = byId.get(parentId);
-      if (!parent) break;
-      if (parent.item_type === "section") path.unshift(parent.title);
-      parentId = parent.parent_id;
-    }
-    return path;
-  };
 }
 
 const priceKey = (item: ItemRow) =>

@@ -1,10 +1,10 @@
 import { expect } from "e2e";
 
 import { armyTest, readEstimate, recordEvidence } from "../critical/fixtures";
-import { signUpCreatorOwner, type Ui } from "./engine-v3-creators-support";
-import { lineView, normalized, readConsistent } from "./engine-v3-editor-support";
+import { createV3Version, openPolicy3, seedLegacyAffaire, signUpCreatorOwner, type Ui } from "./engine-v3-creators-support";
+import { eur, lineView, normalized, readConsistent, versionView, waitForDraftLease } from "./engine-v3-editor-support";
 import {
-  openAndCompare, preparePriceReuseFixture, readRows, renameReferenceLine, rowCheckbox, verifyAppliedPrices,
+  openAndCompare, preparePriceReuseFixture, seedSection, supply, readRows, renameReferenceLine, rowCheckbox, verifyAppliedPrices,
 } from "./engine-v3-price-reuse-support";
 
 // Reprise des prix d'un devis de référence (docs/metier/reprise-des-prix.md), sans IA : l'application ne fait
@@ -62,4 +62,66 @@ armyTest("PRX01 reference prices are reused on identical articles after review, 
     await dialog.getByRole("button", "Appliquer 3 reprises", { exact: true }).tap();
     await expect(dialog).toBeHidden({ timeout: 60_000 });
     await verifyAppliedPrices(ui, army, fixture, "prx01", referenceBefore);
+  });
+
+armyTest("PRX03 the editor justifies different sale prices in the same quote and leaves commercial amounts intact",
+  options(240_000), async ({ app, screen, browser, army }) => {
+    const ui: Ui = { app, screen, browser };
+    const owner = await signUpCreatorOwner(ui, army);
+    const anchor = await seedLegacyAffaire(army, owner, `ARMY-PRX03-${army.runPrefix}`);
+    await openPolicy3(owner, army, "PRX03");
+    const versionId = await createV3Version(ui, army, anchor.projectId, "Distribution fictive", { sale_coefficient_fo: 1 });
+    await seedSection(ui, army, versionId, "RDC", [
+      supply("Tube PVC DN 40", "ml", 10, 1200, { k_fo: 1.5, k_fo_manual: true }),
+      supply("Tube PVC DN 50", "ml", 2, 3300),
+      supply("Tube PVC DN 40", "u", 1, 7700),
+      supply("Collier DN 40", "u", 5, 400),
+    ], "prx03-rdc");
+    await seedSection(ui, army, versionId, "R+1", [
+      supply("Tube PVC DN40", "ml", 3, 1200, { k_fo: 2, k_fo_manual: true }),
+      supply("Tube PVC DN40", "ml", 4, 0, { pricing_status: "included" }),
+      supply("Collier DN 40", "u", 8, 400),
+    ], "prx03-etage");
+    async function commercialState() {
+      const state = await readConsistent(ui, versionId);
+      return {
+        version: versionView(state), revision: state.version.content_revision,
+        lines: state.items.filter((item) => item.item_type === "line").sort((a, b) => a.id.localeCompare(b.id)).map(lineView),
+      };
+    }
+    const before = await commercialState();
+    expect(before.lines.filter((line) => line.unit === "ml" && line.prFo === 1200).map((line) => line.pu).sort())
+      .toEqual([1800, 2400]);
+    const dialog = screen.getByRole("dialog", "Écarts de prix", { exact: true });
+    async function openControl() {
+      await waitForDraftLease(ui);
+      await screen.getByRole("button", "Contrôles", { exact: false }).click();
+      await screen.getByRole("button", "Écarts de prix", { exact: true }).press("Enter");
+      await expect(dialog.getByRole("listitem")).toHaveCount(2);
+    }
+    await app.open(`/dashboard/estimates/${versionId}/edit`);
+    await openControl();
+    const entries = normalized(await dialog.getByRole("list").textContent());
+    expect(entries).toContain("RDC");
+    expect(entries).toContain("R+1");
+    expect(entries).toContain(eur(1800) + " / ml");
+    expect(entries).toContain(eur(2400) + " / ml");
+    const reason = "Accès en gaine occupée au R+1.";
+    await dialog.getByLabel("Motif de l’écart").fill(reason);
+    await dialog.getByRole("button", "Enregistrer le motif", { exact: true }).click();
+    await expect(dialog.getByRole("status")).toContainText(reason);
+    await browser.reload();
+    await openControl();
+    await expect(dialog.getByRole("status")).toContainText(reason);
+    await app.screenshot("prx03-motif-recharge");
+    await dialog.getByRole("button", "Fermer", { exact: true }).click();
+    await browser.setViewport({ width: 390, height: 844 });
+    await screen.getByTestId("estimate-mobile-display-button").click();
+    await screen.getByTestId("estimate-mobile-display-sheet").getByRole("button", "Écarts de prix").click();
+    await expect(dialog.getByRole("status")).toContainText(reason);
+    expect(normalized(await dialog.getByRole("list").textContent())).toBe(entries);
+    await app.screenshot("prx03-motif-mobile");
+    const after = await commercialState();
+    expect(after).toEqual(before);
+    await recordEvidence(army, "prx03-controle", { entries, reason, before, after });
   });

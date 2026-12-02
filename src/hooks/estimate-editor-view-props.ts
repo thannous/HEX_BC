@@ -165,6 +165,7 @@ export type EstimateSectionDuplicateTarget = {
 
 export type EstimateEditorTableProps = {
   projectId?: string;
+  projectIsArchived?: boolean;
   versionId: string;
   currency?: SupportedEstimateCurrency;
   items: EstimateItem[];
