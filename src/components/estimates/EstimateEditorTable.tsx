@@ -4,11 +4,10 @@ import { EstimateOuvrageInsertionPicker } from "@/components/estimates/component
 
 import { useEstimateTableTotals } from "@/components/estimates/hooks/useEstimateTableTotals";
 import { useEstimateAutomaticKfo } from "@/components/estimates/hooks/useEstimateAutomaticKfo";
-import { useEstimateAssistantTools } from "@/components/estimates/hooks/useEstimateAssistantTools";
+import { useEstimateAssistantSelection, useEstimateAssistantTools } from "@/components/estimates/hooks/useEstimateAssistantTools";
 import { EstimateAutomaticKfoNotice } from "@/components/estimates/components/EstimateAutomaticKfoNotice";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
-import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import dynamic from "next/dynamic";
 import {
   Fragment,
@@ -744,7 +743,8 @@ export function EstimateEditorTable({
   onToggleFinalizationPanel,
   onOpenSettings,
   onFlushDraftSave,
-}: EstimateEditorTableProps & { onFlushDraftSave?: () => void }) {
+  onFocusLine,
+}: EstimateEditorTableProps & { onFlushDraftSave?: () => void; onFocusLine?: (itemId: string) => void }) {
   const columnVisibility = useColumnVisibility();
   const columnOrder = useEstimateColumnOrder();
   const {
@@ -1997,25 +1997,9 @@ export function EstimateEditorTable({
     return spreadsheetNavigation.subscribe(syncInsertionAnchor);
   }, [itemByClientKey, spreadsheetNavigation]);
 
-  const reportAssistantSelection = useDashboardAssistant()?.setEstimateSelection;
-  useEffect(() => {
-    if (!reportAssistantSelection || !versionId) return;
-    const selectionPath = window.location.pathname;
-    const sync = () => {
-      const rowKey = spreadsheetNavigation.getActiveRowId();
-      const item = selectedLineIdList.length === 1 ? itemById.get(selectedLineIdList[0])
-        : selectedLineIdList.length === 0 && rowKey ? itemByClientKey.get(rowKey) : undefined;
-      const line = item?.item_type === "line" && visibleLineIds.has(item.id) && !isPendingCreateItem(item) ? item : null;
-      reportAssistantSelection({ pathname: selectionPath, versionId, lineId: line?.id ?? null, label: line?.title ?? null });
-    };
-    sync();
-    return spreadsheetNavigation.subscribe(sync);
-  }, [reportAssistantSelection, versionId, spreadsheetNavigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds]);
-  useEffect(() => {
-    if (!reportAssistantSelection || !versionId) return;
-    const pathname = window.location.pathname;
-    return () => reportAssistantSelection({ pathname, versionId, lineId: null });
-  }, [reportAssistantSelection, versionId]);
+  useEstimateAssistantSelection({
+    versionId, navigation: spreadsheetNavigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds,
+  });
 
   const isAssistantComparable = useCallback((item: EstimateItem) => !isPendingCreateItem(item) && !isItemConversionPending, [isItemConversionPending]);
   useEstimateAssistantTools({
@@ -2024,6 +2008,14 @@ export function EstimateEditorTable({
     compareSuppliers: openSupplierComparisonPanel, itemsByParent, collapsedSectionIds, expandSection: toggleSectionCollapsed,
     sendBlockers: assistantSendBlockers, quickFilteredItems, onSearchChange: setSearchTerm,
   });
+
+  const priceOutline = useMemo(() => onFocusLine ? {
+    itemsByParent,
+    qualityFlagsByItemId,
+    onFocusLine,
+    isFiltered: qualityFilter === "missing_price",
+    onToggleFilter: () => onQualityFilterChange(qualityFilter === "missing_price" ? "all_lines" : "missing_price"),
+  } : undefined, [itemsByParent, onFocusLine, onQualityFilterChange, qualityFilter, qualityFlagsByItemId]);
 
   const openSectionContextMenuForRow = useCallback(
     (sectionId: string, position: { x: number; y: number }) => {
@@ -2449,6 +2441,7 @@ export function EstimateEditorTable({
                   onShowFullTableChange={setShowFullTableOnMobile}
                   onColumnPresetChange={columnVisibility.setPreset}
                   onOpenLine={handleOpenMobileEditor}
+                  priceOutline={priceOutline}
                   onToggleSection={toggleSectionCollapsed}
                   onExpandAllSections={handleExpandAllSections}
                   onCollapseAllSections={handleCollapseAllSections}
@@ -2504,6 +2497,7 @@ export function EstimateEditorTable({
                 onOpenGeneratedOuvrageDialog={onOpenGeneratedOuvrageDialog}
                 onExpandAllSections={handleExpandAllSections}
                 onCollapseAllSections={handleCollapseAllSections}
+                priceOutline={priceOutline}
                 columnPreset={columnVisibility.preset}
                 columnPresetLabels={columnVisibility.presetLabels}
                 onColumnPresetChange={columnVisibility.setPreset}

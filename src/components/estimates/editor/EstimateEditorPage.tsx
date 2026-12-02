@@ -320,6 +320,7 @@ export function EstimateEditorPage({
               onUndo={undoHistory}
               onRedo={redoHistory}
               onFlushDraftSave={handleFlushDraftSave}
+              onFocusLine={showLine}
               scrollToItemId={scrollFocusItemId ?? editorTableProps.scrollToItemId}
               revealScrollTarget={Boolean(scrollFocusItemId)}
               onScrollToItemHandled={scrollFocusItemId ? handleScrollFocus : editorTableProps.onScrollToItemHandled}
@@ -330,7 +331,7 @@ export function EstimateEditorPage({
           </div>
         </EstimateV3GridProvider>
       ) : null,
-    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, totalsFooter, undoHistory, v3Grid]
+    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, showLine, totalsFooter, undoHistory, v3Grid]
   );
   const drawerRegion = useMemo(
     () =>

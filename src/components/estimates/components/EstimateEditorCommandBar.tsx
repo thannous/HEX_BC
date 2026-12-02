@@ -1,5 +1,6 @@
 "use client";
 
+import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { EstimateColumnOrderControls } from "@/components/estimates/components/EstimateColumnOrderControls";
 import { EstimateBulkSelectionBar, type BulkMoveDestination, type EstimateCategory, type LaborRole } from "@/components/estimates/components/EstimateBulkSelectionBar";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,7 @@ type EstimateEditorCommandBarProps = {
   onOpenGeneratedOuvrageDialog?: () => void;
   onExpandAllSections?: () => void;
   onCollapseAllSections?: () => void;
+  priceOutline?: MissingPriceOutlineProps;
   onOpenSettings?: () => void;
   columnPreset: ColumnPreset;
   columnPresetLabels: Record<ColumnPreset, string>;
@@ -181,6 +183,7 @@ export function EstimateEditorCommandBar({
   onOpenGeneratedOuvrageDialog,
   onExpandAllSections,
   onCollapseAllSections,
+  priceOutline,
   onOpenSettings,
   columnPreset,
   columnPresetLabels,
@@ -752,6 +755,15 @@ export function EstimateEditorCommandBar({
                     </Button>
                   ) : null}
                 </div>
+                {priceOutline ? (
+                  <MissingPriceOutline
+                    {...priceOutline}
+                    onFocusLine={(itemId) => {
+                      displayClose();
+                      priceOutline.onFocusLine(itemId);
+                    }}
+                  />
+                ) : null}
               </section>
               <section
                 aria-labelledby="estimate-display-columns-title"

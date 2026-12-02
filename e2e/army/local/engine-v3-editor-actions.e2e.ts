@@ -133,11 +133,12 @@ async function genericRefusalShown(ui: Ui) {
   return (await pageText(ui)).includes(apostrophes(BANNER));
 }
 
-async function seedSection(ui: Ui, army: ArmyState, draft: V3Draft, label: string, title: string, position: number) {
+async function seedSection(ui: Ui, army: ArmyState, draft: V3Draft, label: string, title: string, position: number,
+  parentId?: string) {
   await lockVersion(ui.browser, draft.versionId);
   const before = await readEstimate(ui.browser, draft.versionId);
   const response = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `/api/estimates/${draft.versionId}/items`,
-    { item_type: "section", position, title }, { "if-match": before.version.updated_at });
+    { item_type: "section", position, title, ...(parentId ? { parent_id: parentId } : {}) }, { "if-match": before.version.updated_at });
   await recordEvidence(army, `v3e-seed-${label}`, { versionId: draft.versionId, title, response });
   expect([response.status, response.body.ok]).toEqual([201, true]);
   await releaseVersion(ui.browser, draft.versionId);
@@ -1515,6 +1516,86 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     expect({ ...undoView, canSend: undoGating.canSend }, "the undo recreates the line without its internal columns, and never fails")
       .toEqual({ removed: true, recreated: { status: "out_of_scope", wasNotPriced: false, reason: null }, refusal: false, saved: "À jour",
         canSend: true });
+  });
+
+armyTest("V3E24 the lot index opens the first missing DPGF price and updates its lot after a correction",
+  options(240_000), async ({ app, screen, browser, army }) => {
+    const ui: Ui = { app, screen, browser };
+    const draft = await prepareV3Draft(ui, army, "V3E24");
+    await patchSettingsByApi(ui, army, draft, "v3e24-depth", { max_section_depth: 2 });
+    const mainLot = await seedSection(ui, army, draft, "v3e24-plumbing", "Lot 02 · Plomberie", 2);
+    const subLot = await seedSection(ui, army, draft, "v3e24-floor", "R+1 · Distribution", 1, mainLot.id);
+    // The included zero is deliberately first in the draft order, followed by two prices to be filled.
+    const source = { source_provider: "dpgf", source_file_name: "DPGF fictive.csv" };
+    const [other, included, first, next] = await seedLines(ui, army, draft, "v3e24-dpgf", [
+      supply("Isolation du lot 01", 1, 0, { ...source, position: 1 }),
+      { ...statusLine("Fixations incluses", "included", "supply_only"), ...source, parent_id: subLot.id, position: 1 },
+      supply("Tube cuivre DN 22", 2, 0, { ...source, parent_id: subLot.id, position: 2 }),
+      supply("Robinet DN 22", 1, 0, { ...source, parent_id: subLot.id, position: 3 }),
+    ]);
+    await openV3Editor(ui, army, draft, "v3e24");
+    await waitForDraftLease(ui);
+
+    const row = (id: string) => browser.locator(`[data-estimate-item-id="${id}"]`);
+    const lotIndex = screen.getByRole("region", "Sommaire par lot", { exact: true });
+    const lot = (title: string, priceLabel: string) => lotIndex.getByRole("button", `${title} ${priceLabel}`, { exact: true });
+    const openIndex = async () => {
+      await screen.getByRole("button", "Affichage", { exact: true }).press("Enter");
+      await expect(lotIndex).toBeVisible();
+    };
+    const hasFocus = (id: string) => browser.locator(`[data-estimate-item-id="${id}"]:focus-within`);
+    await row(subLot.id).getByRole("button", "Replier la section", { exact: true }).click();
+    await expect(row(first.id)).toBeHidden();
+    await openIndex();
+    await expect(lot(draft.sectionTitle, "1 prix manquant")).toBeVisible();
+    await expect(lot(mainLot.title, "2 prix manquants")).toBeVisible();
+    const filter = lotIndex.getByRole("button", "Filtrer les prix manquants", { exact: true });
+    await filter.click();
+    await expect(filter).toHaveAttribute("aria-pressed", "true");
+    await lot(mainLot.title, "2 prix manquants").press("Enter");
+    await expect(lotIndex).toBeHidden();
+    await expect(row(subLot.id).getByRole("button", "Replier la section", { exact: true })).toBeVisible();
+    await expect(hasFocus(first.id)).toHaveCount(1);
+    await expect(row(included.id)).toBeHidden();
+    // Clear the shared filter before editing, so the priced line remains available for the save shortcut.
+    await openIndex();
+    await filter.click();
+    await expect(filter).toHaveAttribute("aria-pressed", "false");
+    await screen.getByRole("button", "Affichage", { exact: true }).press("Enter");
+    await expect(row(included.id)).toBeVisible();
+
+    await fillCell(ui, `Prix d’achat unitaire HT pour ${first.title}`, "24");
+    await saveLineEditsWithShortcut(ui, draft.versionId, first.title);
+    const saved = await waitForAutoSave(ui, draft.versionId,
+      (estimate) => estimate.items.some((item) => item.id === first.id && item.unit_price_ht_cents === 2400), army);
+    expect([other, included, first, next].map(({ id }) => {
+      const row = saved.items.find((item) => item.id === id);
+      return [row?.pricing_status, row?.unit_price_ht_cents];
+    })).toEqual([["priced", 0], ["included", 0], ["priced", 2400], ["priced", 0]]);
+
+    await browser.reload();
+    await expect(grid(ui)).toBeVisible({ timeout: 60_000 });
+    await openIndex();
+    await expect(lot(draft.sectionTitle, "1 prix manquant")).toBeVisible();
+    await expect(lot(mainLot.title, "1 prix manquant")).toBeVisible();
+    await lot(mainLot.title, "1 prix manquant").click();
+    await expect(hasFocus(next.id)).toHaveCount(1);
+
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect(screen.getByTestId("estimate-mobile-list")).toHaveAttribute("data-mobile-view", "compact");
+    const mobileSection = browser.locator(`[data-estimate-mobile-item-id="${subLot.id}"]`);
+    const mobileLine = screen.getByRole("button", `Modifier la ligne ${next.title}`, { exact: true });
+    await mobileSection.getByRole("button", /Replier/).click();
+    await expect(mobileLine).toBeHidden();
+    await screen.getByTestId("estimate-mobile-display-button").click();
+    const mobileSheet = screen.getByTestId("estimate-mobile-display-sheet");
+    await mobileSheet.getByRole("button", `${mainLot.title} 1 prix manquant`, { exact: true }).click();
+    await expect(mobileSheet).toBeHidden();
+    await expect(mobileLine).toBeFocused();
+    await browser.setViewport({ width: 1280, height: 800 });
+
+    await recordEvidence(army, "V3E24-dpgf-prices-by-lot", { versionId: draft.versionId, lotId: mainLot.id,
+      includedZeroId: included.id, correctedItemId: first.id, nextItemId: next.id });
   });
 
 /**
