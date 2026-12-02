@@ -54,6 +54,8 @@ export type PdfPageState = {
   failure: PdfPageFailure | null;
   /** A failure attributed to the current document and page, including on the first render of a new request. */
   currentFailure: PdfPageFailure | null;
+  /** SHA-256 of the current document, read on demand for a decision tied to its exact revision. */
+  contentHash?: () => Promise<string>;
 };
 
 type LoadedDocument = { key: string; document: PDFDocumentProxy; previews: PdfPagePreviews };
@@ -367,5 +369,11 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     painted: painted !== null && painted.page === current && painted.scale === scale && !rendering && !pageFailure,
     failure: sourceFailure?.failure ?? pageFailure?.failure ?? null,
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
+    contentHash: current && document ? async () => {
+      const bytes = await document.document.getData();
+      const source = bytes.buffer instanceof ArrayBuffer ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice();
+      const digest = await crypto.subtle.digest("SHA-256", source);
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    } : undefined,
   };
 }

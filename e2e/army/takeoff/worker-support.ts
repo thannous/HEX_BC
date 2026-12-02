@@ -261,12 +261,13 @@ export async function launchWorkerVectorPlan(ui: WorkerUi) {
 // calibrated in the confirmed preparation. The plan prints no scale: only that calibration (100 mm on paper are
 // 5 m, 1/50) gives it one. The preparation names the upload `upload:<SHA-256 of its bytes>`, a direct upload's
 // identity; it is built by the product's own snapshot builder and seeded with the job on the owned stack.
-export async function launchWorkerVectorUpload(ui: WorkerUi) {
+export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensions = false) {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
-  const owner = await signUpWorkerOwner(ui, "VUP");
-  const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-TKW09`, title: "Plan vectoriel téléversé" }, ui.army);
+  const owner = await signUpWorkerOwner(ui, calibrationDimensions ? "VCD" : "VUP");
+  const journey = calibrationDimensions ? "TKW20" : "TKW09";
+  const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${journey}`, title: "Plan vectoriel téléversé" }, ui.army);
   const fileName = "plan-vectoriel-R+1-Z2.pdf";
-  const bytes = Buffer.from(await buildVectorPlanPdf({ printedScale: false }));
+  const bytes = Buffer.from(await buildVectorPlanPdf({ printedScale: false, calibrationDimensions }));
   const hash = createHash("sha256").update(bytes).digest("hex");
   const { client, tenantId } = await localTakeoffWorkerClient(ui.army, ids.versionId, owner.email, owner.password);
   expect(tenantId).toBe(owner.tenantId);
@@ -276,10 +277,13 @@ export async function launchWorkerVectorUpload(ui: WorkerUi) {
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF", "EU/EV"], confirmed: true };
   preparation.sources = [{ document_id: `upload:${hash}`, document_name: fileName, kind: "plan", revision: "A", source_version: hash,
-    content_hash: hash, pages: [1], active: true, confirmed: true, plan_set_id: null, file_path: null, page_count: null,
+    content_hash: hash, pages: [1], active: true, confirmed: true, plan_set_id: null, file_path: null,
+    page_count: calibrationDimensions ? 2 : null,
     logical_document_id: null, source_updated_at: null, mime_type: "application/pdf", page_triage: null }];
   preparation.conventions = { unit: "m", measurement_basis: "calibrated", purchase: null, confirmed: true,
-    calibration: { document_id: `upload:${hash}`, page: 1, reference_length: 5, reference_unit: "m", measured_span: 100, measured_span_unit: "paper_mm" } };
+    calibration: { document_id: `upload:${hash}`, page: 1,
+      reference_length: calibrationDimensions ? 4.8768 : 5, reference_unit: "m",
+      measured_span: calibrationDimensions ? 97.536 : 100, measured_span_unit: "paper_mm" } };
   preparation.destination = { ...preparation.destination, kind: "estimate_review", reviewer: "Réviseur ARMY", confirmed: true };
   preparation.processing = { level: "C", provider: "auto" };
   const confirmedAt = new Date().toISOString();
@@ -302,7 +306,7 @@ export async function launchWorkerVectorUpload(ui: WorkerUi) {
   expect(inserted.data).toEqual({ id: jobId, project_id: ids.projectId });
   const [job] = await ownedTakeoffJobs(ui.browser, ids).list();
   expect(job).toMatchObject({ id: jobId, estimate_version_id: ids.versionId, status: "pending", level: "C", source_file_name: fileName });
-  await recordEvidence(ui.army, "TKW09-vector-upload-created", { ids, jobId, tenantId, owner: owner.userId, sha256: hash,
+  await recordEvidence(ui.army, `${journey}-vector-upload-created`, { ids, jobId, tenantId, owner: owner.userId, sha256: hash,
     calibration: preparation.conventions.calibration,
     boundary: "The ordinary member uploads the fictional PDF before inserting the pending Level C job on the version. The insert omits the project ID." });
   return { ids, jobId, fileName, tenantId, sourcePath, sha256: hash, client, owner };

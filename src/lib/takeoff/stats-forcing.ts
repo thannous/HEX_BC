@@ -114,7 +114,7 @@ export function buildRuleForcingStats(input: {
     if (!forced) continue;
     forcedLines += 1;
     const blocking = new Set<TakeoffRuleId>(blockingRules(results, item.is_verified === true, leftOut)
-      .filter((entry) => !isQuantityWarning(entry.code)).map((entry) => entry.rule));
+      .filter((entry) => !isQuantityWarning(entry.code, entry.details)).map((entry) => entry.rule));
     const declared = forced.reason_code === "rule_false_positive" && Array.isArray(forced.false_positive_rules)
       ? new Set(forced.false_positive_rules as unknown[]) : new Set<unknown>();
     for (const rule of blocking) {

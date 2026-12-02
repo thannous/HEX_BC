@@ -161,7 +161,7 @@ export function checkApplyGuard(
     const reasons: ApplyGuardBlockReason[] = levelC ? [...getTakeoffVerificationReadiness(item).issues] : [];
 
     const failures = blockingRules(item.rule_results, item.is_verified, leftOut)
-      .filter((entry) => !isQuantityWarning(entry.code));
+      .filter((entry) => !isQuantityWarning(entry.code, entry.details));
     if (failures.length > 0) reasons.push("rule_failed");
     if (item.rules_stale) reasons.push("rules_stale");
 
@@ -180,14 +180,14 @@ export function checkApplyGuard(
       levelC &&
       !item.is_verified &&
       (conf === null || conf < Math.max(threshold, MEDIUM_CONFIDENCE_CEILING)
-        || item.rule_results?.some(entry => entry.status === "fail" && isQuantityWarning(entry.code)))
+        || item.rule_results?.some(entry => entry.status === "fail" && isQuantityWarning(entry.code, entry.details)))
     ) {
       medium_items.push({
         item_id: item.id,
         designation: item.designation,
         confidence: conf,
-        ...(item.rule_results?.some(entry => entry.status === "fail" && isQuantityWarning(entry.code)) ? {
-          rule_failures: item.rule_results.filter(entry => entry.status === "fail" && isQuantityWarning(entry.code))
+        ...(item.rule_results?.some(entry => entry.status === "fail" && isQuantityWarning(entry.code, entry.details)) ? {
+          rule_failures: item.rule_results.filter(entry => entry.status === "fail" && isQuantityWarning(entry.code, entry.details))
             .map(({ rule, code, reason, acceptable }) => ({ rule, code, reason, acceptable })),
           source_page: item.source_page,
           ...(item.source_file_name !== undefined ? { source_file_name: item.source_file_name } : {}),

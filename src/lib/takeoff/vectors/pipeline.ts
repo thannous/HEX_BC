@@ -90,11 +90,13 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   if (options.correspondences && options.correspondences.size > 0) {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
+  // Keep the measurements derived from a contradicted calibration as proposals for review.
+  const measurementDenominator = scale.denominator ?? scale.calibration?.denominator ?? null;
   const networks = mode === "raster" ? null : measureNetworks({
-    model, classes, legendBoxes: legend.boxes, labels, denominator: scale.denominator,
+    model, classes, legendBoxes: legend.boxes, labels, denominator: measurementDenominator,
   });
   // Raster pages give no wall to fill between.
-  const surfaces = readRoomSurfaces(extraction, scale.denominator, mode === "raster" ? undefined : { model, classes });
+  const surfaces = readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });
   const groups: VectorGroupReading[] = model.groups.map((group, position) => ({
     id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
     paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
