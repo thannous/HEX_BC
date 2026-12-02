@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { surfaceDeductionReportSchema, surfaceDeductionSheetSchema } from "@/lib/takeoff/surface-deduction-contracts";
+
 import { VectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 
 // Response of GET /api/takeoff/jobs/{jobId}/vector-pages (TI-662): the pages a
@@ -29,7 +31,13 @@ export const takeoffVectorReadingResponseSchema = z.object({
     source_file_name: z.string().nullable(),
     source_page: z.number().int().positive(),
     reading: VectorPageRecordSchema,
-    items: z.array(z.object({ takeoff_item_id: z.string().uuid(), geometry: VectorItemGeometrySchema }).strict()),
+    surface_sheet: surfaceDeductionSheetSchema.optional(),
+    items: z.array(z.object({
+      takeoff_item_id: z.string().uuid(),
+      geometry: VectorItemGeometrySchema,
+      can_deduct_surface: z.literal(true).optional(),
+      surface_deductions: surfaceDeductionReportSchema.optional(),
+    }).strict()),
   }).strict()).max(TAKEOFF_VECTOR_READ_LIMITS.pages),
 }).strict();
 

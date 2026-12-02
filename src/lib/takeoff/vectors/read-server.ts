@@ -14,9 +14,13 @@ import {
 import { buildPlanFileStoragePath, sanitizePlanPdfFilename } from "@/lib/takeoff/plan-file-display-name";
 import { PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
 import { parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
+import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
+import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
+import { mayEditSurfaceDeductions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { surfacePolygon } from "@/lib/takeoff/vectors/surface-deductions";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
-import { geometryWeight } from "@/lib/takeoff/vectors/persistence";
+import { geometryWeight, VectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import { TAKEOFF_VECTOR_READ_LIMITS, takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 // Reads a job's vector reading for the review viewer (TI-662) with the user's
@@ -29,11 +33,27 @@ import { TAKEOFF_VECTOR_READ_LIMITS, takeoffVectorReadingResponseSchema, type Ta
 // upload (no plan file) come with that PDF's signed URL, for the viewer.
 
 type PageRow = { id: string; plan_file_id: string | null; source_file_name: string | null; source_page: number; reading: unknown };
-type GeometryRow = { takeoff_item_id: string; vector_page_id: string; geometry: unknown };
+type GeometryRow = { takeoff_item_id: string; vector_page_id: string; geometry: unknown; surface_deductions: unknown };
 
 const GEOMETRY_PAGE_ROWS = 500;
 /** Life of a direct upload's signed URL, as a plan file's (plans.ts): the viewer opens the PDF as soon as it reads the pages. */
 const SOURCE_URL_TTL_SECONDS = 60 * 10;
+
+async function hasAttestedPlanScope(supabase: AuthenticatedTakeoffContext["supabase"], tenantId: string, jobId: string,
+  job: { plan_set_id?: string | null; estimate_version_id: string | null }) {
+  if (!job.plan_set_id) return false;
+  if (job.estimate_version_id === null) return true;
+  const { data: sent, error: sentError } = await supabase.rpc("has_takeoff_send_attestation", {
+    p_tenant_id: tenantId, p_job_id: jobId,
+  });
+  if (sentError) readError(jobId, "Impossible de lire l’envoi du métré.", sentError);
+  if (sent) return true;
+  // A poste send can also attach an affaire's original analysis to its first draft.
+  const byItem = await supabase.from("takeoff_item_send_receipts").select("id")
+    .eq("tenant_id", tenantId).eq("job_id", jobId).eq("command_kind", "send").limit(1).maybeSingle();
+  if (byItem.error) readError(jobId, "Impossible de lire l’envoi des postes du plan.", byItem.error);
+  return Boolean(byItem.data);
+}
 
 /**
  * Whether the attested bytes of a plan a takeoff sealed can be served to this member, and what they must be: the one rule
@@ -48,22 +68,8 @@ export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffCon
   const { data: job, error } = await supabase.from("takeoff_jobs").select("plan_set_id,preparation_snapshot,estimate_version_id")
     .eq("id", jobId).eq("tenant_id", tenantId).maybeSingle();
   if (error) readError(jobId, "Impossible de lire le métré du plan.", error);
-  if (!job?.plan_set_id || !job.preparation_snapshot) return { ok: false, reason: "not_attested" };
-  // Lot 2 M2: a takeoff sent from its affaire keeps serving the plans it attested to the readers it had (a director
-  // reads no plan object directly); a takeoff launched on a version never did.
-  if (job.estimate_version_id !== null) {
-    const { data: sent, error: sentError } = await supabase.rpc("has_takeoff_send_attestation", {
-      p_tenant_id: tenantId, p_job_id: jobId,
-    });
-    if (sentError) readError(jobId, "Impossible de lire l’envoi du métré.", sentError);
-    if (!sent) {
-      // An affaire's item send also attaches the job to its first draft. Only
-      // the original send receipt proves that origin for the attested sheet.
-      const byItem = await supabase.from("takeoff_item_send_receipts").select("id")
-        .eq("tenant_id", tenantId).eq("job_id", jobId).eq("command_kind", "send").maybeSingle();
-      if (byItem.error) readError(jobId, "Impossible de lire l’envoi des postes du plan.", byItem.error);
-      if (!byItem.data) return { ok: false, reason: "not_attested" };
-    }
+  if (!job?.plan_set_id || !job.preparation_snapshot || !await hasAttestedPlanScope(supabase, tenantId, jobId, job)) {
+    return { ok: false, reason: "not_attested" };
   }
 
   const snapshot = parsePreparationSnapshot(job.preparation_snapshot);
@@ -145,9 +151,10 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   if (pageRows.length > TAKEOFF_VECTOR_READ_LIMITS.pages) tooLarge(jobId);
   const geometryRows: GeometryRow[] = [];
   let segments = 0;
+  const surfacePages = new Set<string>();
   for (let start = 0; ; start += GEOMETRY_PAGE_ROWS) {
     const { data, error, count } = await context.supabase.from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id,vector_page_id,geometry" as never, { count: "exact" })
+      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions" as never, { count: "exact" })
       .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
       .order("takeoff_item_id" as never).range(start, start + GEOMETRY_PAGE_ROWS - 1);
     if (error) readError(jobId, "Impossible de charger la géométrie du métré.", error);
@@ -156,9 +163,11 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
     const batch = (data ?? []) as unknown as GeometryRow[];
     for (const row of batch) {
       // A room polygon counts one edge per x, y pair against the same budget as the centrelines (geometryWeight, as the worker's budget).
-      const geometry = row.geometry as { segments_m?: unknown; polygon_m?: unknown } | null;
-      segments += geometryWeight({ segments_m: Array.isArray(geometry?.segments_m) ? geometry.segments_m : [],
-        polygon_m: Array.isArray(geometry?.polygon_m) ? geometry.polygon_m : null });
+      const geometry = row.geometry as { kind?: string; segments_m?: unknown; polygon_m?: unknown; holes_m?: unknown } | null;
+      const polygon = Array.isArray(geometry?.polygon_m) ? geometry.polygon_m : null;
+      segments += geometryWeight({ segments_m: Array.isArray(geometry?.segments_m) ? geometry.segments_m : [], polygon_m: polygon,
+        holes_m: Array.isArray(geometry?.holes_m) ? geometry.holes_m.filter(Array.isArray) : undefined });
+      if (geometry?.kind === "surface" && polygon && polygon.length >= 6) surfacePages.add(row.vector_page_id);
     }
     if (segments > TAKEOFF_VECTOR_READ_LIMITS.segments) tooLarge(jobId);
     geometryRows.push(...batch);
@@ -168,26 +177,38 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   }
   // A takeoff of an affaire draws the plans it attested, before its send and after (lot 2 M2): its marks were measured
   // on those bytes, and a reader who cannot open the plan centre (a director) still sees them.
-  let attestedPlans = Boolean(job.plan_set_id) && job.estimate_version_id === null;
-  if (job.plan_set_id && job.estimate_version_id !== null) {
-    const { data: sent, error: sentError } = await context.supabase.rpc("has_takeoff_send_attestation", {
-      p_tenant_id: context.tenantId, p_job_id: jobId,
-    });
-    if (sentError) readError(jobId, "Impossible de lire l’envoi du métré.", sentError);
-    attestedPlans = Boolean(sent);
-  }
+  const attestedPlans = await hasAttestedPlanScope(context.supabase, context.tenantId, jobId, job);
+  const surfaceSources = surfacePages.size === 0 || !attestedPlans ? null : await readSurfaceDeductionSources(context, job);
+  const [revisionSelection, canEditSurface] = surfaceSources?.size
+    ? await Promise.all([readPlanRevisionSelection(context, job.project_id), mayEditSurfaceDeductions(context, job)])
+    : [null, false];
   const parsed = takeoffVectorReadingResponseSchema.safeParse({
     job_id: jobId,
     source_download_url: await jobUploadUrl(context, job, pageRows),
     attested_plans: attestedPlans,
-    pages: pageRows.map((page) => ({
-      id: page.id, plan_file_id: page.plan_file_id, source_file_name: page.source_file_name, source_page: page.source_page, reading: page.reading,
-      items: geometryRows.filter((row) => row.vector_page_id === page.id).map((row) => {
-        const stored = row.geometry as Record<string, unknown> | null;
-        const { calibration_outline_m, ...geometry } = stored ?? {};
-        return { takeoff_item_id: row.takeoff_item_id, geometry: calibration_outline_m === undefined ? stored : geometry };
-      }),
-    })),
+    pages: pageRows.map((page) => {
+      const source = surfaceSources && surfacePages.has(page.id) ? surfaceDeductionSource(surfaceSources, page) : undefined;
+      const scale = source ? VectorPageRecordSchema.parse(page.reading).scale : null;
+      const scaleUsable = Boolean(scale?.denominator && scale.status !== "unverified");
+      return {
+        id: page.id, plan_file_id: page.plan_file_id, source_file_name: page.source_file_name, source_page: page.source_page, reading: page.reading,
+        ...(source && revisionSelection && { surface_sheet: {
+          name: source.document_name, index: source.revision,
+          retained: revisionSelection(source).length === 0, can_edit: canEditSurface && scaleUsable, scale_usable: scaleUsable,
+        } }),
+        items: geometryRows.filter((row) => row.vector_page_id === page.id).map((row) => {
+          const saved = row.surface_deductions == null ? null : surfaceDeductionRecordSchema.parse(row.surface_deductions);
+          const mayHaveSurface = source && (row.geometry as { kind?: string } | null)?.kind === "surface";
+          const stored = row.geometry as Record<string, unknown> | null;
+          const { calibration_outline_m, ...visible } = stored ?? {};
+          const drawing = calibration_outline_m === undefined ? stored : visible;
+          const geometry = mayHaveSurface && scaleUsable ? VectorItemGeometrySchema.parse(drawing) : null;
+          return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
+            ...(geometry && surfacePolygon(geometry) && { can_deduct_surface: true as const }),
+            ...(saved && { surface_deductions: savedSurfaceDeductionReport(saved) }) };
+        }),
+      };
+    }),
   });
   if (!parsed.success) {
     throw new TakeoffError({ status: 500, code: TakeoffErrorCode.INTERNAL_ERROR, message: "Lecture vectorielle invalide en base.", retryable: false, jobId });

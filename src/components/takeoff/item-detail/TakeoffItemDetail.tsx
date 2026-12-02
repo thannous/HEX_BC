@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import useSWR from "swr";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
@@ -18,7 +19,7 @@ import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/cou
 import { CountMarksTools } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, CountSymbolSearchTools, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
-import { isTakeoffCountUnit } from "@/lib/takeoff/units";
+import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { ItemDetailEvidencePane } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
@@ -32,7 +33,7 @@ import {
   READING_ITEM_STATE, TAKEOFF_TOOL_GESTURES, TAKEOFF_TOOL_NOT_FOUND, UNKNOWN_ITEM_STATE, useTakeoffToolView, type TakeoffToolActions, type TakeoffToolPrefill, type TakeoffToolViews,
 } from "@/components/takeoff/takeoff-tool-view";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -54,6 +55,7 @@ import {
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyGesture } from "@/lib/takeoff/item-detail-keys";
 import { ITEM_DETAIL_OUTCOME_LABELS, formatItemDetailDate, itemDetailGestureRefusalLabel, itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
+import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
@@ -394,6 +396,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     : acceptedCounts.some((reading) => reading.answer && countRead?.historical.includes(reading.answer.answerId)) ? "historical"
       : !answer || countScope === "unconfirmed" ? "unconfirmed" : "current";
   const pagesOfInterest = itemDetailPagesOfInterest(answer, pagesRead);
+  const surfaceContribution = view?.document.kind === "attested" && view.reading?.jobId === answer?.jobId
+    ? answer?.observations.find((observation) => observation.page === opening.page
+      && observation.method === "vector_reading" && toUnitToken(observation.unit) === "m2" && observation.takeoffItemId)
+    : undefined;
 
   // The address the detail shows now: a move still waiting for a page does not act once another address arrived (the
   // member's, the router's or the page's).
@@ -769,7 +775,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               <ItemDetailPlanPane toolQuery={tableQuery} toolIdentity={toolPlanIdentity} resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
-                tools={<><CountMarksTools /><CountSymbolSearchTools /></>} layer={(frame) => (
+                tools={<>
+                  <CountMarksTools />
+                  <CountSymbolSearchTools />
+                  {surfaceContribution?.takeoffItemId && answer && (
+                    <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={takeoffReviewHref({
+                      projectId, jobId: answer.jobId, versionId: address.versionId, targeted: true, surface: surfaceContribution.takeoffItemId,
+                    })}>Déductions de surface</Link>
+                  )}
+                </>} layer={(frame) => (
                   <><CountMarksLayer frame={frame} /><CountSymbolSearchLayer frame={frame} /></>
                 )} />
               {!analysis && canReview && line && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (

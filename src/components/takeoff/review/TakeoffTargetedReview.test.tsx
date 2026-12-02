@@ -739,6 +739,23 @@ describe("TakeoffTargetedReview", () => {
       expect(group().textContent).toBe(counts);
     });
 
+    it.each(["zone", "surface"])("keeps a %s link until the reviewer chooses another line", async (kind) => {
+      const zoneQuery = kind === "zone" ? `&line=${NET.ef1}&zoneDeduite=${LINE(5)}` : "";
+      window.history.replaceState(null, "", `/review/targeted?versionId=${VERSION_ID}&surface=${NET.ef2}${zoneQuery}`);
+      serve();
+      let list = await openFiltered(4);
+      expect(within(list).getByRole("option", { name: /EF cuivre DN 28/ })).toHaveAttribute("aria-selected", "true");
+
+      choose(list, "EU PVC DN 100");
+      await waitFor(() => expect(new URLSearchParams(window.location.search).get("line")).toBe(NET.eu));
+      const address = new URLSearchParams(window.location.search);
+      expect([address.get("surface"), address.get("zoneDeduite")]).toEqual([null, null]);
+
+      cleanup();
+      list = await openFiltered(4);
+      expect(within(list).getByRole("option", { name: /EU PVC DN 100/ })).toHaveAttribute("aria-selected", "true");
+    });
+
     it("keeps the line whose quantity is being typed when a filter drops it, then lets it go", async () => {
       serve();
       const user = userEvent.setup();

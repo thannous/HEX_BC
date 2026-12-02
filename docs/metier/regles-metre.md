@@ -2302,6 +2302,33 @@ lu en chevauchement. Une pièce dessinée sur le sol du hall, hors du trou, éch
 toujours. Changement minimal dans le périmètre de TI-662 (`vectors/fill.ts`,
 `surfaces.ts`, `persistence.ts`) : le contour lui-même ne change pas.
 
+### Déduire une zone sur une feuille retenue
+
+Dans le lecteur vectoriel, choisir la page et la surface mesurée du poste.
+« Déduire une zone » propose le plus petit contour fermé lu sous le point choisi.
+On peut tracer le contour à la main, déplacer les sommets et enregistrer un motif.
+Chaque zone est liée à la ligne, à la page d’origine et à la révision attestée.
+Le rapport des surfaces retrouve son contour sur cette page, même si la révision
+est ensuite remplacée. Seule la révision retenue permet une nouvelle correction.
+Le lecteur exige un contour exploitable. Un contour historique au plafond de
+trous peut être incomplet et reste consultable. Les déductions ont leur propre
+limite de taille par métré. À cette limite, on peut encore retirer une zone ou
+réduire la taille d’un contour.
+
+Le moteur conserve la surface brute mesurée, trous d’origine compris dans son
+calcul. Il intersecte chaque déduction avec la surface utile puis calcule leur
+union. Le rapport donne l’aire intérieure et la part ajoutée à l’union pour chaque
+zone dans son ordre d’enregistrement. Corriger ou retirer une zone recalcule
+l’union à partir des contours conservés. Le plan et le rapport lisent le même
+bilan enregistré. La surface nette est mesurée hors pertes d’achat. L’envoi au
+devis suit sa décision de revue habituelle.
+
+Si une seconde cote contredit la calibration, le bilan enregistré de la surface
+touchée reste visible avec la mention « Échelle à revoir · bilan antérieur ».
+Tant que cette calibration est contredite, la zone reste consultable sur le
+plan et les écritures sont bloquées. Un contrôle limité à une zone d’échelle
+laisse les surfaces voisines hors zone modifiables.
+
 ### Baignoires, placards et gaines en boîtes fermées
 
 Échoue :

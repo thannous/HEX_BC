@@ -77,6 +77,14 @@ function roomLabel(text: VectorText, before: string, texts: readonly VectorText[
   return kept.map((line) => line.str.trim()).join(" ").replace(/\s+/g, " ").trim();
 }
 
+/** Closed outlines visible in the document's default layer configuration. */
+export function visibleClosedPaths(extraction: VectorPageExtraction, minimumPoints: number) {
+  const hidden = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
+  return extraction.paths.filter((path) => path.count >= minimumPoints
+    && (path.closed || returnsToStart(extraction.points, path.start, path.count))
+    && !hidden.has(extraction.groups[path.group]?.layer ?? ""));
+}
+
 /**
  * Room surfaces of a page: the smallest ring around each printed area first, else (given the page's groups and
  * classes) the floor filled between its walls.
@@ -84,11 +92,7 @@ function roomLabel(text: VectorText, before: string, texts: readonly VectorText[
 export function readRoomSurfaces(extraction: VectorPageExtraction, denominator: number | null,
   walls?: { model: PageModel; classes: readonly GroupClass[] }): RoomSurface[] {
   const surfaces: RoomSurface[] = [];
-  // A layer hidden by the document's default configuration is not printed: its outlines bound no room.
-  const hidden = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
-  // A ring: closed by its path, or drawn back to its first point and stroked without closePath (m, l… to the start, S).
-  const closed = extraction.paths.filter((path) => path.count >= 4 && (path.closed || returnsToStart(extraction.points, path.start, path.count))
-    && !hidden.has(extraction.groups[path.group]?.layer ?? ""));
+  const closed = visibleClosedPaths(extraction, 4);
   const lines = mergeTextLines(extraction.texts);
   const rooms = lines.flatMap((text) => {
     const match = AREA_PATTERN.exec(text.str);

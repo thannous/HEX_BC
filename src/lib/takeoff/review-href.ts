@@ -17,6 +17,7 @@ export type TakeoffReviewHrefInput = {
   compareWith?: string;
   threshold?: string;
   line?: string;
+  surface?: string;
 };
 
 export function takeoffReviewHref(input: TakeoffReviewHrefInput): string {
@@ -29,6 +30,7 @@ export function takeoffReviewHref(input: TakeoffReviewHrefInput): string {
     ["compareWith", input.compareWith],
     ["threshold", input.threshold],
     ["line", input.line],
+    ["surface", input.surface],
   ];
   const search = query
     .filter((entry): entry is [string, string] => entry[1] !== undefined)

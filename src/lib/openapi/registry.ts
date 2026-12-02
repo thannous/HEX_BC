@@ -3,6 +3,7 @@ import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
+import { surfaceDeductionCommandSchema, surfaceDeductionResponseSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
 import { takeoffLaunchPageContributionsRequestSchema, takeoffPageContributionsResponseSchema } from "@/lib/takeoff/page-contributions-contracts";
@@ -1997,6 +1998,9 @@ const apiTakeoffVectorReadingSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffVectorReadingResponse",
   takeoffVectorReadingResponseSchema
 );
+const apiTakeoffSurfaceDeductionSchemaDefinition = successResponseSchemaDefinition(
+  "ApiTakeoffSurfaceDeductionResponse", surfaceDeductionResponseSchema
+);
 const apiTakeoffJobCompareSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffJobCompareResponse",
   takeoffJobCompareDataSchema
@@ -3388,6 +3392,23 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
         "Lecture vectorielle trop volumineuse pour etre affichee (pages, geometries ou segments).",
         apiTakeoffFailureResponseSchemaDefinition
       ),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/takeoff/jobs/{jobId}/surface-deductions",
+    summary: "Proposer, corriger ou retirer une zone de déduction",
+    description: "La surface et la page proviennent de la lecture vectorielle. Une écriture exige la feuille retenue, une échelle utilisable pour la surface, la révision des déductions et une clé de geste.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter],
+    requestBody: jsonBody({
+      name: "TakeoffSurfaceDeductionCommand",
+      description: "Point à examiner ou correction d'un contour, en mètres depuis le coin supérieur gauche de la feuille.",
+      schema: surfaceDeductionCommandSchema,
+    }),
+    responses: {
+      "200": jsonResponse("Contour proposé ou rapport recalculé.", apiTakeoffSurfaceDeductionSchemaDefinition),
+      ...takeoffJobsErrorResponses,
     },
   },
   {
