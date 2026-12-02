@@ -1,9 +1,14 @@
+import { createHash } from "node:crypto";
+
+import { createClient } from "@supabase/supabase-js";
+
 import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
 import type { SymbolSearchResponse } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { apiRequest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { isOwnedLoopback } from "../local/owned-business-inputs";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { seedItemSendAffaire } from "./poste-send-support";
 import {
@@ -272,14 +277,19 @@ describe("Recherche de symboles par exemple", () => {
 
         // Select a new plan whose pages have yet to be read for this item.
         const unreadId = crypto.randomUUID();
-        const unreadHash = unreadId.replaceAll("-", "").repeat(2);
         const unreadName = "Nouveau-zonage-indice-D.pdf";
+        const unreadPath = [owner.tenantId, fixture.planSetId, unreadId, unreadName].join("/");
+        const unreadPdf = await symbolSearchPdf("vector", [{ ...ANNEX_ORACLE[0], x: 290 }]);
+        const unreadHash = createHash("sha256").update(unreadPdf).digest("hex");
+        const backend = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        if (!backend || !isOwnedLoopback(backend) || !process.env.E2E_ARMY_LOCAL_DB_URL) throw new Error("An owned test stack is required.");
+        const storage = createClient(backend, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }).storage.from("plan-files");
+        expect((await storage.upload(unreadPath, unreadPdf, { contentType: "application/pdf" })).error).toBeNull();
         await querySql(`insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash)
-          select '${unreadId}', tenant_id, plan_set_id, '${unreadName}', file_path || '.unread', file_type, file_size_bytes, page_count, '${unreadHash}'
-          from public.plan_files where id = '${mainPlan.fileId}';
+          values ('${unreadId}', '${owner.tenantId}', '${fixture.planSetId}', '${unreadName}', '${unreadPath}', 'application/pdf', ${unreadPdf.length}, 9, '${unreadHash}');
           update public.takeoff_preparations p set draft = jsonb_set(draft, '{sources}', (draft -> 'sources') || (
             select jsonb_build_array(source || jsonb_build_object('document_id', '${unreadId}', 'document_name', '${unreadName}',
-              'content_hash', '${unreadHash}', 'revision', 'D', 'pages', jsonb_build_array(2, 7)))
+              'file_path', '${unreadPath}', 'content_hash', '${unreadHash}', 'revision', 'D', 'pages', jsonb_build_array(2, 7)))
             from jsonb_array_elements(p.draft -> 'sources') as s(source)
             where source ->> 'document_id' = '${mainPlan.fileId}'
           )), revision = revision + 1, confirmed_snapshot = null, confirmed_at = null, confirmed_by = null
