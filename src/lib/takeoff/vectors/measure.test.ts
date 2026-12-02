@@ -10,7 +10,10 @@ import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 import { matchLegendColor, readLegend } from "@/lib/takeoff/vectors/legend";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
+import { BAND_GAP_PT, BAND_MAX_PT, bundle, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure";
+import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
+import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { classOfLayerName, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -709,6 +712,139 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     // A filled loop 300 pt by 20 pt drawn as one closed stroke: 640 pt of pipe.
     const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 20)] }]));
     expect(metres(reading, "EF")).toBeCloseTo(pointsToMetres(640, 50), 2);
+  });
+});
+
+describe("a pipe drawn as dashes one by one (TI-752)", () => {
+  type DashStyle = { drawn?: number; blank?: number } & Omit<Partial<Stroke>, "color" | "points" | "dash">;
+  /** `count` dashes along y from x, `drawn` pt long and `blank` pt apart: as a pipe, they end at x + count × (drawn + blank) − blank. */
+  const dashes = (color: string, x: number, y: number, count: number, { drawn = 9, blank = 4.5, ...style }: DashStyle = {}) =>
+    Array.from({ length: count }, (_, index) => line(color, x + index * (drawn + blank), y, x + index * (drawn + blank) + drawn, y, style));
+  /** The runs measured on the row y, left to right: network, start and length in points. */
+  const row = (reading: VectorPageReading, y: number) => (reading.networks?.runs ?? [])
+    .filter((run) => Math.abs(run.segment.y0 - y) < 1 && Math.abs(run.segment.y1 - y) < 1)
+    .map((run) => ({ network: run.network, x: Math.round(Math.min(run.segment.x0, run.segment.x1) * 100) / 100, length: Math.round(run.length_pt * 100) / 100 }))
+    .sort((left, right) => left.x - right.x);
+
+  it("measures dashes from the start of the first to the end of the last, and ends the pipe where a blank breaks their pitch", () => {
+    // 20 dashes every 13.5 pt (265.5 pt), 8 pt of paper, then 10 more (130.5 pt): two pipes end to end.
+    const reading = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 20), ...dashes(BLUE, 373.5, 300, 10)] }]));
+    expect(row(reading, 300)).toEqual([{ network: "EF", x: 100, length: 265.5 }, { network: "EF", x: 373.5, length: 130.5 }]);
+  });
+
+  it("makes no pipe of strokes that are no dashes: two alone, too long, too far apart, off one line, chords, two pens, or as long as their blanks", () => {
+    const reading = read(page([...LEGEND, { strokes: [
+      ...dashes(BLUE, 100, 300, 2),
+      ...dashes(BLUE, 100, 350, 3, { drawn: 40 }),
+      ...dashes(BLUE, 100, 420, 3, { drawn: 19, blank: 12 }),
+      // The middle dash lies on a line 3 pt off the others': a dash of a parallel pipe.
+      line(BLUE, 100, 450, 109, 450), line(BLUE, 113.5, 453, 122.5, 453), line(BLUE, 127, 450, 136, 450),
+      // Three chords of a curve, 2.5° apart, their joints 0.5 pt long: no blank.
+      line(BLUE, 100, 500, 105, 500), line(BLUE, 105.4995, 500.0218, 110.4947, 500.2399), line(BLUE, 110.9928, 500.2835, 115.9738, 500.7193),
+      // Each mark drawn in two pens: a pattern, not a dashed line.
+      ...dashes(BLUE, 100, 550, 3), ...dashes(BLUE, 100, 550, 3, { width: 1 }),
+      // Dashes as long as their blanks.
+      ...dashes(BLUE, 100, 600, 5, { blank: 9 }),
+    ] }]));
+    const lengths = (y: number) => row(reading, y).map((run) => run.length);
+    expect(lengths(300)).toEqual([9, 9]);
+    expect(lengths(350)).toEqual([40, 40, 40]);
+    expect(lengths(420)).toEqual([19, 19, 19]);
+    expect([...lengths(450), ...lengths(453)]).toEqual([9, 9, 9]);
+    expect(lengths(500)).toEqual([5, 5, 5]);
+    expect(lengths(550)).toEqual([9, 9, 9]);
+    expect(lengths(600)).toEqual([9, 9, 9, 9, 9]);
+  });
+
+  it("joins no dash of another network or another layer to a pipe, however regular their pitch", () => {
+    const colours = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 5), ...dashes(ORANGE, 167.5, 300, 5)] }]));
+    expect(row(colours, 300)).toEqual([{ network: "EF", x: 100, length: 63 }, { network: "EU", x: 167.5, length: 63 }]);
+    const layers = read(page([{ strokes: [...dashes(BLUE, 100, 300, 5, { layer: "1" }), ...dashes(BLUE, 167.5, 300, 5, { layer: "2" })] }],
+      [{ id: "1", name: "FICTIF_EF" }, { id: "2", name: "FICTIF_EF_EXISTANT" }]));
+    expect(row(layers, 300)).toEqual([{ network: "EF", x: 100, length: 63 }, { network: "EF", x: 167.5, length: 63 }]);
+  });
+
+  it("ends a dashed pipe at its own last dash when the dashes of a background stroke go on from it at the same pitch", () => {
+    const reading = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 5), ...dashes(GREY, 167.5, 300, 5)] }]));
+    expect(row(reading, 300)).toEqual([{ network: "EF", x: 100, length: 63 }]);
+  });
+
+  it("leaves as drawn the dashed edges of an insulation or of a band and a dashed centre line between two edges; dashes along half their length only are a pipe", () => {
+    const reading = read(page([{ strokes: [
+      // The dashed edges of an insulation, 4 pt on both sides of its pipe.
+      line(BLUE, 100, 300, 400, 300, { layer: "2" }), ...dashes(BLUE, 100, 296, 20, { layer: "2" }), ...dashes(BLUE, 100, 304, 20, { layer: "2" }),
+      // The parent's dashed centre line between a member's two edges, 6 pt apart.
+      line(BLUE, 100, 397, 400, 397, { layer: "2" }), line(BLUE, 100, 403, 400, 403, { layer: "2" }), ...dashes(BLUE, 100, 400, 20, { layer: "1" }),
+      // Two dashed edges of a band, 4 pt apart.
+      ...dashes(BLUE, 100, 500, 20, { layer: "2" }), ...dashes(BLUE, 100, 504, 20, { layer: "2" }),
+      // Dashed edges on both sides of a pipe 60 pt long: they pass it, and are two pipes.
+      line(BLUE, 100, 700, 160, 700, { layer: "2" }), ...dashes(BLUE, 100, 696, 20, { layer: "2" }), ...dashes(BLUE, 100, 704, 20, { layer: "2" }),
+    ] }], [{ id: "1", name: "FICTIF_HW" }, { id: "2", name: "FICTIF_HW-S" }]));
+    const lengths = (y: number) => row(reading, y).map((run) => run.length);
+    const dashed = Array.from({ length: 20 }, () => 9);
+    expect([...lengths(296), ...lengths(304)]).toEqual([...dashed, ...dashed]);
+    expect(lengths(400)).toEqual(dashed);
+    expect([...lengths(500), ...lengths(504)]).toEqual([...dashed, ...dashed]);
+    expect([...lengths(696), ...lengths(704)]).toEqual([265.5, 265.5]);
+  });
+
+  it("leaves as drawn dashes by the edge of a run of their network, where a band takes a stroke: one of its edges", () => {
+    // A band whose other edge and tint make one run, 2 pt wide, and the dashes of its last edge 2.3 pt beyond that run,
+    // as they reach the rule when the banding of the page leaves them out.
+    const stroke = (x0: number, y: number, x1: number) => ({ segment: { x0, y0: y, x1, y1: y }, network: "EF" as const, candidates: [], style: 0 });
+    const band = bundle([stroke(100, 597, 400), stroke(100, 599, 400)]);
+    const edge = bundle(Array.from({ length: 20 }, (_, index) => stroke(100 + 13.5 * index, 601.3, 109 + 13.5 * index)));
+    const runs = joinDashSeries([...band, ...edge], A3.width, { band: BAND_MAX_PT, edge: BAND_GAP_PT, gap: RUN_GAP_PT });
+    expect(runs.map((run) => Math.round((run.b - run.a) * 100) / 100)).toEqual([300, ...Array.from({ length: 20 }, () => 9)]);
+  });
+
+  it("lays the run of a gentle curve of dashes on its dashes, never on a straight line drifting away from them", () => {
+    // 40 chords 9 pt long, 4.5 pt apart, on a circle of radius 1000 pt: each is aligned with the next, not with the tenth.
+    const centre = { x: 600, y: 1300 }, radius = 1000;
+    const at = (arc: number) => ({ x: centre.x + radius * Math.sin(arc / radius - 0.27), y: centre.y - radius * Math.cos(arc / radius - 0.27) });
+    const stroke = (from: number) => ({ segment: { x0: at(from).x, y0: at(from).y, x1: at(from + 9).x, y1: at(from + 9).y }, network: "EF" as const,
+      candidates: [], style: 0 });
+    const runs = joinDashSeries(bundle(Array.from({ length: 40 }, (_, index) => stroke(13.5 * index))), A3.width,
+      { band: BAND_MAX_PT, edge: BAND_GAP_PT, gap: RUN_GAP_PT });
+    const off = (x: number, y: number) => Math.abs(Math.hypot(x - centre.x, y - centre.y) - radius);
+    const worst = Math.max(...runs.map(runSegment).map(({ x0, y0, x1, y1 }) => Math.max(off(x0, y0), off(x1, y1), off((x0 + x1) / 2, (y0 + y1) / 2))));
+    expect(worst).toBeLessThan(1);
+    expect(runs.reduce((sum, run) => sum + run.b - run.a, 0)).toBeLessThanOrEqual(535.5);
+  });
+
+  it("measures a dashed return beside a solid supply of the same colour, each with its own label, as a pipe of its own", () => {
+    // ECS and CS share red in the legend: both runs could be either, and only their labels tell them apart.
+    const reading = read(page([legendRow("ECS", 0, [RED]), legendRow("CS", 1, [RED]), {
+      strokes: [line(RED, 100, 300, 400, 300), ...dashes(RED, 100, 305, 20)],
+      texts: [text("ECS cuivre DN 22", 150, 294), text("CS cuivre DN 16", 150, 318)],
+    }]));
+    expect(totals(reading).map(({ network, dn, length_m }) => ({ network, dn, length_m }))).toEqual([
+      { network: "ECS", dn: 22, length_m: expect.closeTo(pointsToMetres(300, 50), 3) },
+      { network: "CS", dn: 16, length_m: expect.closeTo(pointsToMetres(265.5, 50), 3) },
+    ]);
+  });
+
+  it("measures a dashed return beside its supply as a pipe when a third line of the colour lies beyond the supply but never beside the return", () => {
+    // The third segment, 5 pt beyond the supply, starts at x 380, past the return's last dash (365.5); or it starts
+    // there at x 100 and leaves the supply at 25°.
+    for (const third of [line(RED, 380, 295, 410, 295), line(RED, 100, 295, 300, 200)]) {
+      const reading = read(page([legendRow("ECS", 0, [RED]), legendRow("CS", 1, [RED]), {
+        strokes: [line(RED, 100, 300, 400, 300), ...dashes(RED, 100, 305, 20), third],
+        texts: [text("ECS cuivre DN 22", 150, 294), text("CS cuivre DN 16", 150, 318)],
+      }]));
+      expect(row(reading, 305)).toEqual([{ network: "CS", x: 100, length: 265.5 }]);
+      expect(totals(reading).filter(({ network }) => network === "CS").map(({ dn, length_m }) => ({ dn, length_m })))
+        .toEqual([{ dn: 16, length_m: expect.closeTo(pointsToMetres(265.5, 50), 3) }]);
+    }
+  });
+
+  it("cuts a dashed pipe whose labels change size at the end of the dash nearest their middle", () => {
+    // 20 dashes from 100 to 365.5; the labels' middle (229.75) falls in the dash 221.5 to 230.5.
+    const reading = read(page([...LEGEND, { strokes: dashes(BLUE, 100, 300, 20),
+      texts: [text("EF cuivre DN 22", 110, 294), text("EF cuivre DN 28", 300, 294)] }]));
+    expect(totals(reading).map(({ dn, length_m }) => ({ dn, length_m })).sort((left, right) => (left.dn ?? 0) - (right.dn ?? 0))).toEqual([
+      { dn: 22, length_m: expect.closeTo(pointsToMetres(130.5, 50), 3) }, { dn: 28, length_m: expect.closeTo(pointsToMetres(135, 50), 3) },
+    ]);
   });
 });
 
