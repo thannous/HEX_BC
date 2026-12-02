@@ -904,6 +904,14 @@ function fullOnlyFailSafe(event: string, map: ImpactMap | undefined, repositoryF
   return { mode: "all", reason: "fail-safe: the full-only journeys cannot be listed for the runner; the whole full selection runs", files: [] };
 }
 
+/**
+ * Maximum combined measured duration (worker-seconds across critical and takeoff)
+ * for which a selection already fitting in at most one critical shard and at most
+ * one takeoff shard skips the LLM decision model: installing dependencies and
+ * waiting for the model costs more wall time than running those journeys directly.
+ */
+export const DECISION_SKIP_MAX_SECONDS = 250;
+
 /** Why the decision model does not narrow this selection, or null when it may. */
 export function decisionSkipped(selection: Selection): string | null {
   if (selection.schemaVersion !== "army-impact-selection-4") return "the selection is unreadable";
@@ -917,6 +925,23 @@ export function decisionSkipped(selection: Selection): string | null {
   const core = selection.changedPaths.find((decision) => (decision.class === "full" || decision.class === "unmapped")
     && !SELECTION_DATA.includes(decision.path));
   if (core) return `${core.path} runs every journey (${core.reason})`;
+  // Small impact selection: <= 1 critical shard and <= 1 takeoff shard with known measured duration <= 250 s.
+  // Never skip a "full" selection or a plan without measured durations (whole-suite / unusable army-shards.json).
+  if (selection.mode !== "full") {
+    const criticalShardsCount = selection.shards.shards.length;
+    const takeoffShardsCount = selection.takeoffShards.shards.length;
+    const criticalMeasured = criticalShardsCount === 0
+      || (selection.shards.durationsSha256 !== null && selection.shards.shards.every((shard) => shard.files.length > 0));
+    const takeoffMeasured = takeoffShardsCount === 0
+      || (selection.takeoffShards.durationsSha256 !== null && selection.takeoffShards.shards.every((shard) => shard.files.length > 0));
+    if (criticalShardsCount <= 1 && takeoffShardsCount <= 1 && criticalMeasured && takeoffMeasured) {
+      const totalSeconds = selection.shards.shards.reduce((sum, shard) => sum + shard.seconds, 0)
+        + selection.takeoffShards.shards.reduce((sum, shard) => sum + shard.seconds, 0);
+      if (totalSeconds <= DECISION_SKIP_MAX_SECONDS) {
+        return `selection already small (${criticalShardsCount} critical shard(s), ${takeoffShardsCount} takeoff shard(s), ${totalSeconds} s <= ${DECISION_SKIP_MAX_SECONDS} s)`;
+      }
+    }
+  }
   return null;
 }
 

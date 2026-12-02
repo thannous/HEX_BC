@@ -10,17 +10,30 @@ Les commandes et versions de référence sont dans [package.json](../package.jso
 | Modification | Commande / preuve attendue |
 | --- | --- |
 | Documentation seule | Cohérence du contenu, liens et `git diff --check` |
-| Code applicatif | Contrôles locaux ciblés, puis `quality-gate` sur la PR |
+| Boucle rapide (niveau 1) | `npm run verify:fast` (`--base <ref>`, `--verbose`) : gardes statiques hors ligne, `next typegen` conditionnel + `typecheck` TS7, ESLint sur fichiers modifiés et `vitest --changed` (`vitest related` sur déclencheurs globaux) |
+| Parité locale / PR transverse (niveau 2) | `npm run verify:pr` (ajouter `-- --with-build` en cas de changement de routes, configuration ou bundling Next.js) |
 | Parcours utilisateur | `npm run e2e:army:local -- --grep '<motif>'` |
 | SQL, RLS ou migration | `npm run db:ci:local`, puis parcours affectés ; voir [Supabase](../supabase/README.md) |
-| Publication préparée | `npm run check:release` ; cela ne déploie rien |
+| Publication préparée | `npm run check:release` (`check-quality.mjs --strict-audit` puis `verify:production`) ; cela ne déploie rien |
 | Régression de performance | [Mesures navigateur](../docs/testing/tester-army-performance.md) et [budgets SQL](../docs/testing/large-estimate-statement-budget.md) |
 
-Pour diagnostiquer un échec de CI ou obtenir un verdict local complet,
-`npm run verify:pr` exécute les audits de dépendances et de signatures,
-l'hygiène du dépôt, les types de base, l'architecture, OpenAPI, le typage, le lint,
-les gardes Army, Vitest node/jsdom et la couverture critique. Les protections
-GitHub et leur sélection sont décrites dans le [guide CI](../docs/testing/tester-army-ci.md).
+En niveau 2 ou pour diagnostiquer un échec de CI, `npm run verify:pr` exécute
+`supabase:migrations:git-guard`, les audits de dépendances et de signatures,
+l'hygiène du dépôt, les types de base, l'architecture, OpenAPI, le typage
+(avec `next typegen` préalable si `src/app/**` ou `next.config.*` a changé sans
+`.next/types`), le lint, les gardes Army, Vitest node/jsdom et la couverture
+critique. Hors CI, `audit:signatures` réutilise pendant 24 h son reçu
+`.next/cache/audit/signatures-verified.json` (`-- --fresh` ou
+`MERGEONE_AUDIT_SIGNATURES_FRESH=1` pour re-vérifier) et `audit:dependencies`
+aligne sa portée sur la CI PR (bloquant seulement si un fichier déclencheur de
+dépendances a changé par rapport à `origin/main` ; `DEPENDENCY_AUDIT_STRICT=1`
+ou `-- --strict-audit` force le blocage, `DEPENDENCY_AUDIT_ONLINE=1` exécute
+l'audit en avertissement non bloquant). Activer le hook local une fois par clone
+(`git config core.hooksPath .githooks`) pour que `scripts/pre-push.mjs` contrôle
+sur un instantané propre `git diff --check`, ESLint sur fichiers modifiés,
+`check:repository-hygiene`, `supabase:migrations:git-guard` et `typecheck`
+conditionnels. Les protections GitHub et leur sélection sont décrites dans le
+[guide CI](../docs/testing/tester-army-ci.md).
 
 ## Démarrer un parcours local
 
@@ -30,7 +43,11 @@ le [démarrage local de MergeOne](../README.md#démarrer).
 Utiliser le Node de `.nvmrc`, un checkout sans `.env` ni variables Supabase/DB
 héritées, avec ses dépendances installées dans sa racine. Sur un nouveau worktree,
 essayer `clone_deps.sh` du Storage Guard, puis utiliser `npm ci` si aucune
-installation ne correspond. Si le checkout de travail utilise un backend partagé,
+installation ne correspond, et amorcer
+`.next/cache/{eslint,typecheck,verify-pr-node-compile,audit}` depuis un checkout
+à jour quand c'est possible (`eslint`, `verify-pr-node-compile` et `audit` sont
+portables entre worktrees ; `typecheck` est lié au chemin courant) afin d'éviter
+un démarrage à froid. Si le checkout de travail utilise un backend partagé,
 préparer un worktree de vérification isolé sous `~/Projects/.workspaces/mergeone/`
 et laisser les secrets dans le checkout d'origine.
 

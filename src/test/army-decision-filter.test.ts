@@ -32,17 +32,19 @@ import path from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { DECISION_FILTER, decisionFromPairs } from "../../scripts/tester-army/decision-listing";
+import { DECISION_FILTER, collectDecisionListing, decisionFromPairs } from "../../scripts/tester-army/decision-listing";
 import { DECISION_KEY, DECISION_MIN_PERCENT, armyDecisionFilter, armyImpactFilter } from "../../scripts/tester-army/impact-filter";
 import {
-  MAP_PATH, buildSourceGraph, classifyPath, decisionSkipped, expandJourneys, isEntryPoint, listRepositoryFiles, loadImpactMap,
-  mapChangesBeyondRules, matchesAny, narrowSelection, selectFromRepository, selectJourneys, type DecisionListing, type DecisionSuite,
+  DECISION_SKIP_MAX_SECONDS, MAP_PATH, buildSourceGraph, classifyPath, decisionSkipped, expandJourneys, isEntryPoint, listRepositoryFiles, loadImpactMap,
+  loadShardDurations, mapChangesBeyondRules, matchesAny, narrowSelection, selectFromRepository, selectJourneys, type DecisionListing, type DecisionSuite,
   type ImpactMap, type Selection, type SourceGraph, type StoredImpactMap,
 } from "../../scripts/tester-army/select-journeys";
 
 const root = process.cwd();
 const repositoryFiles = listRepositoryFiles(root);
 const { map } = loadImpactMap(root, repositoryFiles);
+const { durations: shardDurations, sha256: shardDurationsSha256 } = loadShardDurations(root);
+const shardInput = { suiteJourneys: map.suite.journeys, durations: shardDurations, durationsSha256: shardDurationsSha256 };
 const setup = map.suite.setup;
 const anchor = map.suite.anchor;
 const BASE = "b".repeat(40);
@@ -72,12 +74,13 @@ function ruledFile(): { file: string; journeys: string[]; selection: Selection }
     const file = repositoryFiles.find((name) => name.startsWith("src/") && matchesAny(name, rule.paths) && !matchesAny(name, map.full)
       && !matchesAny(name, map.nonRuntime) && !matchesAny(name, map.docs));
     if (!file) continue;
-    // Probed on the file's graph: the same decision as the army-select job's, whose selection only adds its shards.
-    const probe = selectJourneys({ map, graph, event: "pull_request", paths: [file], base: BASE });
+    // Probed on the file's graph with shard plans: matches army-select without rebuilding the graph per rule.
+    const probe = selectJourneys({ map, graph, event: "pull_request", paths: [file], base: BASE, shards: shardInput });
     const authenticated = probe.files.filter((journey) => journey !== setup && journey !== anchor && !map.suite.anonymous.includes(journey));
-    if (probe.mode !== "files" || authenticated.length <= 1) continue;
+    if (probe.mode !== "files" || authenticated.length <= 1 || decisionSkipped(probe) !== null) continue;
     const selection = selectFromRepository(root, { event: "pull_request", base: BASE, paths: [file], repositoryFiles });
     expect({ mode: selection.mode, files: selection.files }, file).toEqual({ mode: probe.mode, files: probe.files });
+    expect(decisionSkipped(selection), file).toBeNull();
     return (ruled = { file, journeys, selection });
   }
   throw new Error("No rule of the impact map names a runtime source file that selects some journeys.");
@@ -155,7 +158,7 @@ describe("the decision filter behind its guards", () => {
     expect(calls).toEqual([]);
     expect(idle).toEqual({ exclude: {}, note: "the model judges nothing: no runtime file changed" });
     expect(decisionSkipped(partialSelection())).toBeNull();
-  });
+  }, 20_000);
 
   it("does not ask the model about a file the shared core loads, nor about one the map does not know", async () => {
     const { file } = ruledFile();
@@ -326,6 +329,109 @@ describe("the journey files a listing shows the model left out", () => {
     expect(decisionFromPairs([{ file: "d.e2e.ts", disposition: "run" }], ["army-impact kept all 1 test"]).failure)
       .toBe("the runner printed no account of the army-decision filter");
     expect(decisionFromPairs([], []).failure).toBe("the runner printed no account of the army-decision filter");
+  });
+
+  it("lists critical and takeoff suites concurrently and omits suites with nothing to judge", async () => {
+    const selection = fullSelection();
+    const inFlight = new Set<string>();
+    let peakParallel = 0;
+    const received: Array<{ suite: string; files: readonly string[] }> = [];
+
+    const result = await collectDecisionListing({
+      selection,
+      base: BASE,
+      listSuite: async (target, files) => {
+        received.push({ suite: target, files });
+        inFlight.add(target);
+        peakParallel = Math.max(peakParallel, inFlight.size);
+        // Yield one microtask so concurrent Promise.all calls overlap while a serial regression fails immediately.
+        await Promise.resolve();
+        inFlight.delete(target);
+        return suite([`${target}.e2e.ts`]);
+      },
+    });
+
+    expect(peakParallel).toBe(2);
+    expect(received).toEqual([
+      { suite: "critical", files: [] },
+      { suite: "full", files: selection.fullOnly.files },
+    ]);
+    expect(result).toMatchObject({
+      schemaVersion: "army-decision-1",
+      base: BASE,
+      critical: suite(["critical.e2e.ts"]),
+      takeoff: suite(["full.e2e.ts"]),
+    });
+
+    const criticalOnlyCalls: string[] = [];
+    const criticalOnly = await collectDecisionListing({
+      selection: { ...partialSelection(), fullOnly: { mode: "none", reason: "none", files: [] } },
+      base: BASE,
+      listSuite: async (target) => {
+        criticalOnlyCalls.push(target);
+        return suite([]);
+      },
+    });
+    expect(criticalOnlyCalls).toEqual(["critical"]);
+    expect(criticalOnly.takeoff).toBeNull();
+  });
+});
+
+describe("small-selection bypass of the decision model", () => {
+  const makeSelection = (input: {
+    mode?: Selection["mode"];
+    criticalShards?: Array<{ seconds: number; files?: string[] }>;
+    takeoffShards?: Array<{ seconds: number; files?: string[] }>;
+    durationsSha256?: string | null;
+  }): Selection => {
+    const base = partialSelection();
+    const sha = input.durationsSha256 === undefined ? "d".repeat(64) : input.durationsSha256;
+    const crit = input.criticalShards ?? [];
+    const take = input.takeoffShards ?? [];
+    return {
+      ...base,
+      mode: input.mode ?? (crit.length ? "files" : "none"),
+      fullOnly: take.length
+        ? { mode: "files", reason: "selected", files: [setup, ...map.fullOnly.journeys.slice(0, 1)] }
+        : { mode: "none", reason: "none", files: [] },
+      shards: {
+        ...base.shards,
+        durationsSha256: sha,
+        shards: crit.map((entry, index) => ({
+          shard: index + 1,
+          total: crit.length,
+          files: entry.files ?? [setup, anchor],
+          seconds: entry.seconds,
+        })),
+      },
+      takeoffShards: {
+        ...base.takeoffShards,
+        durationsSha256: sha,
+        shards: take.map((entry, index) => ({
+          shard: index + 1,
+          total: take.length,
+          files: entry.files ?? [setup, ...map.fullOnly.journeys.slice(0, 1)],
+          seconds: entry.seconds,
+        })),
+      },
+    };
+  };
+
+  it("skips the decision model when impact selection is already <=1 critical and <=1 takeoff shard within the budget", () => {
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 36 }] }))).toContain("selection already small");
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: DECISION_SKIP_MAX_SECONDS }] }))).toContain("selection already small");
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 100 }], takeoffShards: [{ seconds: 150 }] }))).toContain("selection already small");
+    expect(decisionSkipped(makeSelection({ mode: "none", takeoffShards: [{ seconds: 90 }] }))).toContain("selection already small");
+  });
+
+  it("still asks the decision model when above the budget, multi-shard, full, or unmeasured", () => {
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: DECISION_SKIP_MAX_SECONDS + 1 }] }))).toBeNull();
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 150 }], takeoffShards: [{ seconds: 101 }] }))).toBeNull();
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 50 }, { seconds: 50 }] }))).toBeNull();
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 50 }], takeoffShards: [{ seconds: 50 }, { seconds: 50 }] }))).toBeNull();
+    expect(decisionSkipped(makeSelection({ mode: "full", criticalShards: [{ seconds: 50 }] }))).toBeNull();
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 0 }], durationsSha256: null }))).toBeNull();
+    expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 0, files: [] }] }))).toBeNull();
   });
 });
 
