@@ -2838,11 +2838,293 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
   définition au seuil par défaut (0,5).
 - **Revue de validation** (`ValidationReviewPanel`) : elle n'affiche pas les règles, la
   revue ciblée le fait. Son filtre « Confiance à confirmer » (anciennement « Hypothèses
-  ouvertes », D18f) retient, comme avant, les lignes non vérifiées qui ont une preuve et
-  une confiance sous 0,8 ou aucune. Chaque ligne porte au plus un badge de confiance :
-  « Confiance faible » sous le seuil bas, sinon « Confiance inconnue » sans confiance,
-  sinon « Confiance moyenne », le score à côté ; une ligne qui n'est pas signalée sur sa
-  confiance garde son score pour badge.
+  ouvertes », D18f) retient les lignes non vérifiées qui ont une preuve et dont le niveau
+  n'est pas « élevée », ou qui n'ont pas de confiance. Le niveau est celui de
+  `lineConfidence` (TI-749) : un doute retenu ou une règle en échec le retire, quel que
+  soit le score. Chaque ligne porte au plus un badge de confiance, sans score :
+  « Confiance faible » sous le seuil bas, « Confiance faible · score absent » pour une
+  ligne à confirmer sans confiance, « Confiance inconnue » pour toute autre ligne sans
+  confiance ; sinon son niveau (élevée, moyenne ou faible), le même que dans la grille et
+  le panneau de preuve.
+
+## Confiance élevée fondée sur les erreurs observées (TI-749)
+
+Une longueur lue sur les vecteurs n'est à haute confiance que si aucun doute retenu ne la
+touche. La règle est en version 1 (`CONFIDENCE_RULE_VERSION`).
+
+Avant elle, une ligne vectorielle valait 0,9 dès que son DN et son matériau étaient lus,
+0,5 sinon. Cette constante laissait passer des erreurs à haute confiance. Désormais, une
+longueur et son calorifuge valent 0,9 sans doute retenu, 0,5 avec. Une surface n'a aucun
+doute en version 1 : elle garde 0,9. Le garde d'application et le SQL lisent toujours le
+seul nombre `confidence`, sans changement : la règle n'ajoute aucun blocage. Le banc compte
+une ligne à haute confiance à partir de 0,8 (section « Banc »).
+
+### Les doutes
+
+Le lecteur calcule les doutes de chaque total de la page
+([`vectors/doubts.ts`](../../src/lib/takeoff/vectors/doubts.ts)). Pour un total T (réseau
+n, matériau, DN, notation) :
+
+- ses tronçons sont ceux de mêmes réseau, matériau, DN et notation ; L est leur longueur ;
+- sa famille, ce sont les tronçons d'un réseau apparenté à n : n lui-même, son parent, ses
+  membres, ses frères (`PARENT_NETWORK` : EU et EV de EUV, aller et retour d'un réseau).
+
+« Dépasse » est strict : une part égale au seuil n'est pas un doute.
+
+| Code | Présent quand | Retenu en v1 | Libellé |
+| --- | --- | --- | --- |
+| `DN_NOT_READ` | T n'a pas de DN | oui | Diamètre non lu sur le plan. |
+| `MATERIAL_NOT_READ` | T n'a pas de matériau | oui | Matériau non lu sur le plan. |
+| `NETWORK_PARTLY_UNSIZED` | T a un DN, et les tronçons de sa famille sans DN dépassent 10 % de L | oui | Une partie de ce réseau reste sans diamètre sur la page : cette longueur peut être incomplète. |
+| `LENGTH_IN_FRAGMENTS` | ses tronçons d'au plus 14 pt dépassent 50 % de L | oui | Longueur faite surtout de très courts tronçons : le tracé est peut-être en tirets ou lu par morceaux. |
+| `PARALLEL_TWIN_RUNS` | la longueur jumelle dépasse 10 % de L | oui | Des tronçons parallèles très proches sont comptés chacun : la conduite est peut-être comptée deux fois. |
+| `SHARED_COLOUR_UNRESOLVED` | les tronçons sans réseau dont un candidat est apparenté à n dépassent 10 % de L | oui | Des tracés d’une couleur partagée avec ce réseau ne sont pas attribués : cette longueur peut être incomplète. |
+| `SCALE_NOT_CHECKED` | l'échelle de la page n'est ni vérifiée ni calibrée | non | Échelle non contrôlée par une cote. |
+| `DN_FROM_NEIGHBOUR_ONLY` | T a un DN, et aucun de ses tronçons ne porte son propre libellé | non | Diamètre repris d’un tronçon voisin, sans libellé sur cette conduite. |
+| `DASHED_STROKE` | un groupe mesuré de classe n est tracé avec un motif de tirets du PDF | non | Tracé en tirets. |
+| `LABEL_CONFLICT` | un tronçon de la famille porte des libellés qui se contredisent au même endroit | non | Des libellés se contredisent sur ce réseau. |
+| `CLASS_FROM_MODEL` | un groupe mesuré de classe n tient sa classe d'un modèle | non | Réseau classé par un modèle. |
+
+Longueur jumelle : pour chaque tronçon a de T, le plus long recouvrement le long de a avec
+un autre tronçon de la famille, parallèle à 3° près, dont les deux bouts sont à au plus
+7 pt de la droite de a et à au moins 0,05 pt (pas le même axe). Ces recouvrements, chacun
+borné à la longueur de a, s'additionnent. Deux tronçons de T côte à côte comptent donc
+chacun.
+
+Un doute **retenu** a été vu au moins une fois avec une erreur sur une clé jugée au trait
+ou au générateur. Il retire la haute confiance. Un doute non retenu est calculé, enregistré
+et compté par le banc ; il ne change pas le niveau. La liste des doutes retenus est une
+donnée de la version 1, écrite à un seul endroit (`RETAINED_DOUBTS` de
+[`confidence-doubts.ts`](../../src/lib/takeoff/confidence-doubts.ts)). La changer, c'est
+passer à la version 2.
+
+Les libellés sont ceux que l'utilisateur lira. Aucun ne contient « illisible », « peu
+lisible » ni « non observable » : la revue rendrait sinon la quantité « faible ».
+
+### Les constantes
+
+- **10 % de L** (`DOUBT_LENGTH_SHARE`) : la tolérance du banc sur les longueurs. Une part
+  plus petite ne peut pas, seule, sortir une clé de sa tolérance.
+- **50 % de L** (`FRAGMENT_SHARE`) : une longueur faite surtout de morceaux. Choix de la
+  version 1.
+- **14 pt** (`FRAGMENT_MAX_PT`) : deux fois `BAND_MAX_PT` (7 pt, la bande la plus large que
+  la mesure lit), soit environ 5 mm de papier. La mesure traite déjà un tronçon aussi
+  court comme un possible embout ou un contour de raccord.
+- **3°** (`TWIN_ANGLE_DEG`) : l'étendue d'une classe d'angle de la mesure.
+- **7 pt et 0,05 pt** : la largeur d'une bande, et l'écart sous lequel deux tronçons sont
+  sur le même axe (`TWIN_MIN_OFFSET_PT`, choix de la version 1).
+
+### Ce que la ligne enregistre
+
+Le worker écrit sur chaque ligne vectorielle
+`metadata.confidence = { rule_version: 1, doubts: [...] }`, avec tous les doutes présents,
+retenus ou non, dans l'ordre du tableau. Une longueur découpée en plusieurs lignes (plus
+de 4 000 axes) et son calorifuge portent les doutes de leur total ; une surface, une liste
+vide.
+
+Pour la lecture, [`confidence-doubts.ts`](../../src/lib/takeoff/confidence-doubts.ts)
+donne :
+
+- `readConfidenceDoubts(metadata)` : `{ rule_version, doubts }`, ou `null` quand l'objet
+  manque ou est mal formé ; un code inconnu est ignoré ;
+- `confidenceReasons(metadata)` : les libellés des doutes retenus de la ligne. Une ligne
+  vectorielle (`metadata.vector`) sans `metadata.confidence` a été lue avant la règle : sa
+  seule raison est « Lecture antérieure à la règle de confiance : relisez le plan pour
+  établir son niveau. » (`RULE_NOT_APPLIED`, jamais écrit par le lecteur). Une surface
+  (`metadata.vector.kind`) fait exception : elle n'a aucun doute en version 1, la relire
+  ne changerait rien, elle n'a donc pas cette raison.
+
+### Ce que les écrans montrent
+
+Un écran qui montre la confiance d'une ligne de métré montre un niveau (Élevée, Moyenne,
+Faible) et ses raisons, jamais un pourcentage ni une barre proportionnelle au score. Dans
+la revue du métré, le niveau et les raisons viennent d'une seule fonction,
+`lineConfidence(item)` de
+[`quantity-review-policy.ts`](../../src/lib/takeoff/quantity-review-policy.ts) :
+
+- **raisons** : celles des règles en échec de la ligne, puis `confidenceReasons(metadata)`,
+  chacune une fois, dans cet ordre ;
+- **niveau** : `quantityConfidence(confidence, raisons)` (cadre TI-681). Faible sous 0,5,
+  sans score, ou quand une raison dit la quantité illisible ou non observable ; moyenne
+  sous 0,8 ou dès qu'il y a une raison ; élevée sinon.
+
+Une ligne vectorielle à 0,5 avec un doute retenu est donc moyenne et liste ses doutes ;
+une longueur ou un calorifuge lu avant la règle (0,9, sans `metadata.confidence`) est
+moyenne, avec la raison « Lecture antérieure à la règle de confiance… » ; une surface lue
+avant la règle garde son niveau ; une ligne d'un modèle se
+lit comme avant, sur son score et ses règles en échec. Le niveau ne bloque rien : aucun
+bouton n'est désactivé, le garde d'application et le SQL ne changent pas.
+
+Une conséquence passe par le nombre, pas par le niveau. Une longueur dont le DN et le
+matériau sont lus mais qui porte un doute retenu, et le calorifuge de toute longueur à 0,5,
+valent maintenant 0,5 au lieu de 0,9. Elles se comportent comme le faisait déjà une
+longueur sans DN ou sans matériau :
+
+- au seuil bas par défaut (0,5), en niveau C et non vérifiées, elles entrent dans les
+  lignes à confirmer du garde (`medium_items` : confiance sous 0,8) : « incertaine » dans
+  la revue ciblée, avertissement « confiance à confirmer » à l'application, réserve « à
+  revoir » à l'envoi. Rien de cela ne bloque l'application ;
+- si un tenant active `TAKEOFF_LOW_CONFIDENCE_THRESHOLD` au-dessus de 0,5, elles passent
+  en plus sous son seuil : anomalie « Confiance faible », sortie de l'acceptation groupée,
+  preuve à confirmer pour retenir la mesure. Au 2 décembre 2026, aucun tenant de
+  production n'a ce drapeau.
+
+Les écrans qui le lisent :
+
+- l'en-tête de confiance du métré (`ConfidenceHeader`) compte les lignes par niveau ; sa
+  confiance globale reste un niveau sans raisons ;
+- la grille de revue (`TakeoffReviewTable`) montre le niveau ; son badge ouvre le panneau
+  de preuve, qui liste les raisons. Son filtre « Confiance » propose Élevée, Moyenne,
+  Faible et Non évaluée, et retient les lignes dont le badge montre ce niveau ;
+- la revue de validation (`ValidationReviewPanel`) lit le même niveau pour son badge et
+  pour son filtre « Confiance à confirmer » ;
+- le panneau de preuve (`EvidencePanel`) et la carte de revue assistée (`ReviewItemCard`)
+  montrent le niveau et la liste des raisons ;
+- la revue ciblée montre le niveau et, à côté, les raisons qui ne sont pas déjà une règle
+  en échec affichée plus bas (les doutes de la lecture).
+
+Une contribution retenue sur un poste (« Retenir cette mesure ») montre « Confiance ·
+faible / moyenne / élevée » (son score et ses contrôles en échec), et le seuil de preuve
+sans chiffre : « Confiance sous le seuil qui demande de vérifier la preuve. » Une
+observation du tableau des postes et du détail d'un poste montre le niveau de son score
+seul (`quantityConfidence(score, [])`) : ces vues ne lisent pas les métadonnées de la
+ligne.
+
+Ces vues, le comparatif DPGF (`takeoff-dpgf-compare-view`) et la couverture du périmètre
+(`scope-coverage.ts`) lisent donc le score, et pour certaines les règles en échec, sans les
+doutes. Une ligne vectorielle relue porte un score qui suit ses doutes : elles montrent le
+même niveau que la revue, sauf pour une règle en échec que le comparatif ne lit pas (écart
+antérieur à cette règle). Une longueur ou un calorifuge lu avant la règle (0,9) y reste
+« élevée » alors que la revue la montre « moyenne » : c'est l'écart connu, il disparaît
+quand le plan est relu.
+
+### Ce que le banc publie
+
+Avec des lignes vectorielles, chaque passe de `takeoff:bench -- --pipeline vector` écrit
+`rules.doubts` dans `report.json`, à côté de `rules.confidence`
+([`bench/doubt-counts.ts`](../../src/lib/takeoff/bench/doubt-counts.ts)) :
+
+- `keys` : une ligne par clé lue ou attendue d'un périmètre noté, avec sa référence, son
+  issue, son niveau sans la règle et avec, l'union des doutes de ses lignes et les plans
+  sur lesquels elles sont lues (`read_on`).
+  - **Référence** : `generator` quand le jeu porte un `generator.json` à sa racine (la
+    vérité vient du générateur, les clés absentes de la vérité sont jugées aussi) ;
+    `measured` quand la clé a une longueur dans `truth/measured` de son plan (jugée contre
+    cette mesure, à la tolérance des longueurs) ; `provisional` quand elle repose sur une
+    convention provisoire (TI-748) ; `devis` sinon, y compris une clé absente de la vérité
+    d'un plan mesuré.
+  - **Issue** : `within`, `out_of_tolerance`, `missed`, `absent_from_truth` (clé inventée
+    ou ligne illisible, chacune sa propre clé), `out_of_score`.
+  - **Niveau** : `high` quand toutes les lignes de la clé le sont après les règles fixes,
+    sinon `uncertain` ou `rejected` selon sa pire ligne ; rien pour une clé sans ligne.
+    « Sans la règle » rend à chaque ligne vectorielle l'ancienne constante.
+- `summary`, par rôle et par référence : les clés par issue, le nombre de plans, les clés à
+  haute confiance sans la règle et avec, et parmi elles les erreurs (hors tolérance ou
+  absentes de la vérité, les erreurs silencieuses), le nombre de plans d'où viennent les
+  clés à haute confiance avec la règle, la couverture (clés justes à haute
+  confiance sans la règle, et celles que la règle y garde), l'intervalle exact de
+  Clopper–Pearson à 95 % des erreurs parmi les clés à haute confiance avec la règle, et
+  par doute les clés qui le portent et celles en erreur. Les clés hors score ne comptent
+  nulle part.
+
+`report.md` publie ces effectifs dans « Doutes et confiance élevée », sans aucune
+longueur. Les clés d'un même plan ne sont pas des preuves indépendantes : la section le dit
+et donne le nombre de plans notés et celui des plans sur lesquels sont lues les clés à
+haute confiance.
+
+Relancer sur le jeu fictif, sans modèle ni dépense
+([plans fictifs](../testing/takeoff-fictional-plans.md)) :
+
+```sh
+npm run takeoff:bench -- --pipeline vector --dataset docs/test-fixtures/takeoff-fictional-plans \
+  --docs all --out <run_path de storage-guard>
+```
+
+### Mesures à la version 1
+
+Mesures du 2 décembre 2026 sur la lecture de `main` (TI-751, TI-755 et TI-760 compris), par
+mots-clés seuls, sans appel de modèle ni dépense : les
+pages que la lecture vectorielle ne lit pas reprennent les sorties d'un passage enregistré
+(`--baseline`). Le jeu de développement privé n'est pas dans le dépôt : seuls ses effectifs
+sont donnés ici, aucune longueur.
+
+**Ce qui fonde la liste.** Le 1er décembre, quand la règle a été figée, 24 clés jugées
+au trait ou au générateur étaient à haute confiance après les règles fixes : 23 du jeu
+fictif (graine 747, 8 planches) et 1 d'un plan réel relevé au trait. Trois étaient
+fausses, chacune ouverte sur sa page :
+
+| Clé | Lu | Attendu | Cause sur la page | Doutes présents |
+| --- | --- | --- | --- | --- |
+| `d-plan-73`, EU PVC DN 100 | 46,37 m | 35,51 m | conduite dessinée par son contour, les deux bords comptés | `PARALLEL_TWIN_RUNS` |
+| `d-plan-74`, ECS cuivre DN 16 | 0,62 m | 34,9 m | tirets dessinés un par un, lus par morceaux ; le reste sans diamètre | `NETWORK_PARTLY_UNSIZED`, `LENGTH_IN_FRAGMENTS` |
+| plan réel, EU/EV PVC DN 40 | loin sous la longueur relevée | relevé au trait | réseau surtout sans diamètre, tracés d'une couleur partagée non attribués | `NETWORK_PARTLY_UNSIZED`, `LENGTH_IN_FRAGMENTS`, `PARALLEL_TWIN_RUNS`, `SHARED_COLOUR_UNRESOLVED` |
+
+`DN_NOT_READ` et `MATERIAL_NOT_READ` reprennent l'ancienne constante : sur le jeu fictif,
+les 2 clés qui les portent sont fausses. Les candidats non retenus : `DASHED_STROKE` (1 clé
+jugée, juste) ; `SCALE_NOT_CHECKED`, `DN_FROM_NEIGHBOUR_ONLY`, `LABEL_CONFLICT` et
+`CLASS_FROM_MODEL` (aucune clé jugée à haute confiance ne les porte).
+
+**Les deux critères.** Une clé est à haute confiance quand toutes ses lignes le sont après
+les règles fixes. Une erreur silencieuse est une clé à haute confiance hors tolérance ou
+absente de la vérité.
+
+| Jeu | Référence | Plans | Clés | Haute confiance sans la règle (erreurs) | Haute confiance avec la règle (erreurs) | Erreurs silencieuses avec la règle, IC 95 % | Clés justes qui gardent « élevée » |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fictif, graine 747 | générateur | 10 | 36 | 26 (1) | 24 (0) sur 9 plans | 0,0 à 14,2 % | 24 sur 25 |
+| développement privé | relevé au trait | 1 | 2 | 1 (1) | 0 (0) sur 0 plan | – | 0 sur 0 |
+| contrôle, autre graine | générateur | 10 | 36 | 26 (1) | 24 (0) sur 9 plans | 0,0 à 14,2 % | 24 sur 25 |
+
+Depuis le gel, la lecture de `main` a changé deux fois sur le jeu fictif. Elle lit une
+planche de plus (la légende dont l'échantillon précède le libellé, TI-755) : trois clés
+justes, sans doute. Et elle mesure une fois la conduite dessinée par son contour (TI-751) :
+la clé de `d-plan-73` est devenue juste et ne porte plus `PARALLEL_TWIN_RUNS`, qui reste
+retenu pour l'erreur du plan réel. La liste des doutes n'a pas changé ; au gel, la règle
+laissait 20 clés à haute confiance sur 8 planches, sans erreur.
+
+- **Zéro erreur silencieuse** sur les clés jugées au trait ou au générateur, avec la règle.
+- **Couverture restante** : sur le jeu fictif, 24 des 25 clés justes gardent « élevée » ;
+  la clé perdue porte `NETWORK_PARTLY_UNSIZED`. Sur les quatre plans réels dont la lecture
+  vectorielle mesure des longueurs (trois hors réserve, un de la réserve v1 passée au
+  développement), aucune longueur ne garde « élevée » : chacune porte au moins un doute
+  retenu, le plus souvent `NETWORK_PARTLY_UNSIZED`. Sur ces plans, la lecture
+  vectorielle ne propose donc aujourd'hui aucune longueur à haute confiance.
+
+L'intervalle est exact (Clopper–Pearson) et traite les clés comme indépendantes. Elles ne
+le sont pas : les 24 clés viennent de 9 planches. Zéro erreur sur 24 clés ne permet pas de
+dire que moins de 1 % des clés à haute confiance sont fausses ; la borne haute est 14,2 %.
+
+**Le contrôle après le gel.** La règle a été figée, puis un tirage du générateur avec une
+autre graine a été lu une seule fois, sans retouche : 20 clés à haute confiance sur 8
+planches, aucune erreur, comme le jeu de développement ce jour-là. Relu sur la lecture de
+`main`, sans toucher à la règle, il donne les effectifs du tableau. Une
+autre graine déplace les conduites dans leurs couloirs et change leurs longueurs, les dix
+cas restent les mêmes : ce contrôle montre que la règle ne tient pas à des coordonnées
+précises, pas qu'elle tient sur une situation jamais dessinée.
+
+**Publié à part, sans effet sur la règle.** Les clés jugées contre le seul devis ne
+disent pas si la lecture ou le périmètre du devis est en cause.
+
+| Jeu de développement privé | Plans | Clés | Haute confiance sans la règle (erreurs) | Haute confiance avec la règle (erreurs) |
+| --- | --- | --- | --- | --- |
+| hors réserve, devis | 5 | 111 | 9 (9) | 4 (4) sur 1 plan |
+| réserve v1 passée au développement, devis | 3 | 43 | 9 (9) | 4 (4) sur 1 plan |
+
+Les 8 clés qui restent à haute confiance sont des comptes du passage enregistré d'un
+modèle (niveau C), sans organe reconnu : elles sortent de la vérité du devis. Aucune clé de ce passage ne
+repose sur la seule convention provisoire (TI-748).
+
+**Limites.**
+
+- **Niveau C** : aucune clé d'un modèle n'est jugée au trait ni au générateur. Son niveau
+  reste le nombre que le modèle déclare ; la règle ne dit rien de lui. Les écrans montrent
+  ce niveau, sans raison tirée de la lecture.
+- **Surfaces** : aucune n'est jugée au trait ni au générateur. Une surface garde 0,9 ;
+  sur le jeu de développement, les règles fixes en retirent déjà la haute confiance.
+- **Calorifuges** : ils suivent les doutes de leur longueur, sans mesure propre.
+- **Une cause vue, pas encore observable** : un compte d'organe qui prend le diamètre de
+  la conduite voisine. La lecture ne le voit pas ; aucun doute ne le porte.
+- Rouvrir « élevée » sur les plans réels demande d'autres plans relevés au trait : un seul
+  l'est aujourd'hui, avec deux clés.
 
 ## Banc
 
@@ -2851,12 +3133,16 @@ et à haute confiance, avant puis après les règles :
 
 - **Rejetée** : dans `blocked_items` ; après les règles, aussi une ligne bloquée par une règle en échec.
 - **Incertaine** : dans `medium_items`.
-- **Haute confiance** : ni l'une ni l'autre, avec une confiance ≥ 0,8.
+- **Haute confiance** : ni l'une ni l'autre, avec une confiance ≥ 0,8. Une ligne
+  vectorielle n'atteint 0,8 que sans doute retenu (section précédente, TI-749).
 
 Elle rend aussi, par rôle, les clés à haute confiance et celles en erreur :
 
 - **Clé à haute confiance** : toutes ses lignes le sont.
 - **Erreur** : clé hors tolérance, ou inventée (tout groupe de faux positifs ; chaque ligne illisible compte comme sa propre clé).
+
+Avec des lignes vectorielles, elle rend aussi le compte des doutes (`rules.doubts`,
+section précédente).
 
 Avec `--baseline`, la lecture niveau C de la baseline est re-notée avec les règles
 lues dans les désignations.

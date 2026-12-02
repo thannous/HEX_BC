@@ -253,6 +253,32 @@ it("keeps the editor's CCTP card where it was when the chip was used on the requ
   expect(card()).toHaveAccessibleName("Exigence à arbitrer 1 / 3");
 });
 
+it("keeps the cards asked before the editor names its affaire in the estimate's conversation, not in general help", async () => {
+  const user = userEvent.setup();
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: { status: "none", reason: "Suggestion désactivée." } });
+  vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
+  // The chatbox opens on the route's estimate while the editor is still loading: the chips are there already.
+  const { rerender } = render(<Panel interaction={base()} />);
+  const actions = screen.getByRole("group", { name: "Actions de la page" });
+  await user.click(within(actions).getByRole("button", { name: "3 exigences CCTP à arbitrer" }));
+  await user.click(within(actions).getByRole("button", { name: "Expliquer ce calcul" }));
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(await within(log).findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
+  expect(within(log).getByRole("article", { name: "Exigence à arbitrer 1 / 3" })).toBeVisible();
+
+  // The editor has read the estimate and names its affaire: the same page, the same estimate, the same conversation.
+  const editor = { kind: "project" as const, projectId: "2d394786-f391-4cc7-9052-c48f8f104206",
+    screen: { screen: "estimate_editor" as const, versionId } };
+  rerender(<Panel interaction={base()} context={editor} />);
+  expect(within(log).getAllByRole("article").map((card) => card.getAttribute("aria-label")))
+    .toEqual(["Calcul de la ligne Tube cuivre 42×1,5", "Exigence à arbitrer 1 / 3"]);
+
+  rerender(<Panel interaction={base()} context={{ kind: "help" }} />);
+  expect(within(log).queryByRole("article")).not.toBeInTheDocument();
+  rerender(<Panel interaction={base()} context={editor} />);
+  expect(within(log).getAllByRole("article")).toHaveLength(2);
+});
+
 it("draws the saved calculation of the selected line in the conversation without saving it or sending it to the model", async () => {
   const user = userEvent.setup();
   const detail = estimateLineDetail(reading, lineId);
@@ -608,7 +634,7 @@ it("sends the line its chip names with a written question, and opens only a well
     { type: "done", message: { content: text, status: "complete" } },
   ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
   ask.mockResolvedValueOnce(answer("Aucune exigence sans lien.")).mockResolvedValueOnce(answer("Sélectionnez une ligne."));
-  const { rerender } = render(<Panel interaction={base({ showWorkflow, materialDraftOnPage: true })} />);
+  const { rerender } = render(<Panel interaction={base({ showWorkflow, materialDraftOnPage: true, materialDraftBlocked: () => "pending" })} />);
   expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
   const field = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
   await user.type(field, "Pourquoi ce prix pour cette ligne ?");
@@ -618,6 +644,7 @@ it("sends the line its chip names with a written question, and opens only a well
   expect(showWorkflow).toHaveBeenCalledExactlyOnceWith(workflow);
   expect(JSON.parse(String(ask.mock.calls[0]?.[1].body))).toMatchObject({
     context: { kind: "estimate", versionId }, page: "estimate", selectedLineId: lineId, materialDraftOnPage: true,
+    materialDraftBlocked: "pending",
   });
 
   // Without a selected line the chip promises none, and the question carries none.
@@ -629,4 +656,5 @@ it("sends the line its chip names with a written question, and opens only a well
   const second = JSON.parse(String(ask.mock.calls[1]?.[1].body));
   expect(second).toMatchObject({ selectedLineId: null });
   expect(second).not.toHaveProperty("materialDraftOnPage");
+  expect(second).not.toHaveProperty("materialDraftBlocked");
 });

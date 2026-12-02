@@ -20,6 +20,7 @@ import {
 } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
+import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { toNonEmptyString } from "@/lib/value-guards";
 
@@ -35,25 +36,6 @@ type EvidencePanelProps = {
   requiresLocalizedProof?: boolean;
   readOnly?: boolean;
 };
-
-function getConfidenceLabel(confidence: number | null): {
-  label: string;
-  variant: "success" | "warning" | "danger" | "neutral";
-} {
-  if (confidence === null) return { label: "Non évaluée", variant: "neutral" };
-  const pct = Math.round(confidence * 100);
-  if (pct >= 80) return { label: "Élevée", variant: "success" };
-  if (pct >= 50) return { label: "Moyenne", variant: "warning" };
-  return { label: "Faible", variant: "danger" };
-}
-
-function getBarClass(confidence: number | null): string {
-  if (confidence === null) return "bg-border-strong";
-  const pct = confidence * 100;
-  if (pct >= 80) return "bg-success";
-  if (pct >= 50) return "bg-warning";
-  return "bg-danger";
-}
 
 const SIGNED_DOCUMENT_URL_KEYS = [
   "signed_document_url",
@@ -263,9 +245,7 @@ export function EvidencePanel({
   }, [item.evidence, item.source_page]);
 
   const anomalies = detectAnomalies(item);
-  const { label: confLabel, variant: confVariant } = getConfidenceLabel(item.confidence);
-  const pct = item.confidence !== null ? Math.round(item.confidence * 100) : null;
-  const barClass = getBarClass(item.confidence);
+  const confidence = lineConfidence(item);
   const signedDocumentUrl = resolveSignedDocumentUrl(item.metadata);
   const signedDocumentHref = signedDocumentUrl
     ? buildSignedDocumentHref(signedDocumentUrl, item.source_page)
@@ -332,18 +312,17 @@ export function EvidencePanel({
             <p className="text-xs font-medium uppercase text-muted-foreground">
               Confiance
             </p>
-            <div className="mt-2 flex items-center gap-3">
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${barClass}`}
-                  style={{ width: pct !== null ? `${pct}%` : "0%" }}
-                />
-              </div>
-              <Badge variant={confVariant} size="sm">
-                {pct !== null ? `${pct} %` : "—"}
+            <div className="mt-2">
+              <Badge variant={CONFIDENCE_LEVEL_VARIANTS[confidence.level]} size="sm">
+                {CONFIDENCE_LEVEL_LABELS[confidence.level]}
+                {item.confidence === null ? " · non évaluée" : ""}
               </Badge>
-              <span className="text-xs text-muted-foreground">{confLabel}</span>
             </div>
+            {confidence.reasons.length > 0 ? (
+              <ul aria-label="Raisons du niveau de confiance" className="mt-2 list-disc space-y-1 pl-5 text-xs text-foreground-secondary">
+                {confidence.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+              </ul>
+            ) : null}
           </div>
 
           {(item.source_file_name || item.source_page !== null || signedDocumentHref) && (

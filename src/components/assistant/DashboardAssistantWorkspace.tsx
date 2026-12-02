@@ -13,13 +13,17 @@ import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { assistantModeLabel, isAssistantShortcut, modalDialogOpen, type AssistantConversationMode } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { assistantContextForPath, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
-import { assistantWorkflowScope, type AssistantCctpReview as CctpWorkflow, type AssistantWorkflow } from "@/lib/assistant/workflow-contract";
+import {
+  assistantWorkflowScope, type AssistantCctpReview as CctpWorkflow, type AssistantMaterialDraftBlocked, type AssistantWorkflow,
+} from "@/lib/assistant/workflow-contract";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
 import { useAssistantWorkflowWebMcpTools } from "./assistant-workflow-webmcp";
 import { AssistantContextTabs, type AssistantContextTab } from "./AssistantContextTabs";
 import { AssistantInteractionContext } from "./interaction-context";
+import type { MaterialDraftMemory } from "./AssistantMaterialDraft";
+import { materialReceiptKey, rememberedAttempt } from "./material-draft-receipt";
 import {
   AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools, type WorkbookStatus,
 } from "./dock-context";
@@ -29,6 +33,7 @@ const noSubscription = () => () => undefined;
 const isMacPlatform = () => /mac|iphone|ipad|ipod/i.test(navigator.userAgent);
 
 const WORKBOOK_PATH = "/dashboard/products/import-workbook";
+const MATERIAL_PENDING_NOTICE = "Votre nouvelle demande n’a pas été ouverte : un enregistrement précédent attend. Retrouvez la demande ou abandonnez l’enregistrement d’abord.";
 const AssistantPanel = dynamic(() => import("./AssistantPanel"), { ssr: false });
 const AssistantSessionPanel = dynamic(() => import("./AssistantSessionPanel"), { ssr: false });
 const AssistantCctpReview = dynamic(() => import("./AssistantCctpReview"), { ssr: false });
@@ -94,30 +99,123 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const { versionId, materialProjectId } = assistantWorkflowScope(registered ? { kind: "project", ...registered } : routeContext, routePage);
   const workflowScope = useMemo(() => ({ pathname, userId, tenantId, versionId, materialProjectId }),
     [pathname, userId, tenantId, versionId, materialProjectId]);
-  type Presentation = { scope: typeof workflowScope; id: string; workflow: AssistantWorkflow; notice?: string };
+  type Presentation = { scope: typeof workflowScope; id: string; workflow: AssistantWorkflow; notice?: string; saved?: boolean };
+  /**
+   * A material draft belongs to its affaire, for this member and this company: it follows them across the affaire's
+   * pages that offer the dictation (TI-744). A CCTP review stays with its page.
+   */
+  const materialHere = useCallback((shown: Presentation | null) => shown?.workflow.kind === "material"
+    && shown.scope.userId === workflowScope.userId && shown.scope.tenantId === workflowScope.tenantId
+    && shown.workflow.projectId === workflowScope.materialProjectId, [workflowScope]);
   const presented = useRef<Presentation | null>(null);
   const [presentation, setPresentation] = useState<Presentation | null>(null);
   const showWorkflow = useCallback((workflow: AssistantWorkflow) => {
     if (window.location.pathname !== workflowScope.pathname) return false;
     if (workflow.kind === "cctp" ? workflow.versionId !== workflowScope.versionId
       : workflow.projectId !== workflowScope.materialProjectId) return false;
-    if (presented.current?.scope === workflowScope && presented.current.workflow.kind === "material") {
-      const current = { ...presented.current, notice: "Terminez ce brouillon avant de reformuler la nouvelle demande." };
+    const shown = presented.current;
+    if (shown && materialHere(shown) && !shown.saved) {
+      const waiting = workflow.kind === "material"
+        && rememberedAttempt(materialReceiptKey(workflowScope, workflow.projectId), workflow.projectId);
+      const current = { ...shown, notice: waiting ? MATERIAL_PENDING_NOTICE : "Terminez ce brouillon avant de reformuler la nouvelle demande." };
       presented.current = current;
       setPresentation(current);
       return false;
     }
-    const next = { scope: workflowScope, id: crypto.randomUUID(), workflow };
+    // An earlier save whose outcome is unknown comes first: its card opens, the new dictation does not.
+    const pending = workflow.kind === "material"
+      && rememberedAttempt(materialReceiptKey(workflowScope, workflow.projectId), workflow.projectId);
+    const next = { scope: workflowScope, id: crypto.randomUUID(), workflow, ...(pending ? { notice: MATERIAL_PENDING_NOTICE } : {}) };
     presented.current = next;
     setPresentation(next);
-    return true;
-  }, [workflowScope]);
-  const activeWorkflow = canShow && presentation?.scope === workflowScope ? presentation : null;
+    // The material draft is a card of the chatbox: it opens the chatbox to be seen.
+    if (workflow.kind === "material") {
+      setVisited(true);
+      setOpen(true);
+    }
+    return !pending;
+  }, [workflowScope, materialHere]);
+  const materialDraftBlocked = useCallback((): AssistantMaterialDraftBlocked | undefined => {
+    const projectId = workflowScope.materialProjectId;
+    if (!projectId) return undefined;
+    // An earlier save waiting comes first, even with its card shown: that is what the member must settle.
+    if (rememberedAttempt(materialReceiptKey(workflowScope, projectId), projectId)) return "pending";
+    const shown = presented.current;
+    return materialHere(shown) && !shown?.saved ? "open" : undefined;
+  }, [workflowScope, materialHere]);
+  const activeWorkflow = canShow && (presentation?.scope === workflowScope || materialHere(presentation)) ? presentation : null;
+  // Leaving the affaire (or changing member or company) drops its material draft, as before; nothing is saved.
+  const routeAffaire = registered?.projectId
+    ?? (routeContext.kind === "project" || routeContext.kind === "materials" ? routeContext.projectId : undefined);
+  useEffect(() => {
+    const shown = presented.current;
+    if (shown?.workflow.kind !== "material") return;
+    if (shown.workflow.projectId === routeAffaire && shown.scope.userId === userId && shown.scope.tenantId === tenantId) return;
+    presented.current = null;
+    setPresentation(null);
+    materialKept.current.clear();
+    materialMemories.current.clear();
+  }, [routeAffaire, userId, tenantId]);
+  // An earlier save whose outcome is unknown, its card gone (a reload, a return to the affaire): its card of recovery
+  // comes back on its own, built from what the tab kept, without the model. It only offers to find the request, send
+  // it again or abandon it; nothing is sent without one of those gestures.
+  useEffect(() => {
+    if (!canShow || !materialProjectId || presentation) return;
+    const attempt = rememberedAttempt(materialReceiptKey({ userId, tenantId }, materialProjectId), materialProjectId);
+    if (!attempt) return;
+    const next = { scope: workflowScope, id: crypto.randomUUID(), workflow: {
+      kind: "material" as const, projectId: materialProjectId, draft: {
+        lines: attempt.lines.map((line) => ({ ...line, check: { quantity: "found" as const, dimension: line.dimension ? "found" as const : "none" as const } })),
+        urgent: attempt.urgent, neededOn: attempt.neededOn, technicianId: attempt.technicianId, technicianName: null,
+      },
+    } };
+    presented.current = next;
+    setPresentation(next);
+  }, [canShow, materialProjectId, presentation, userId, tenantId, workflowScope]);
+  const materialCard = activeWorkflow?.workflow.kind === "material" ? { ...activeWorkflow, workflow: activeWorkflow.workflow } : null;
+  const materialCardOpen = Boolean(materialCard);
+  /**
+   * A saved draft leaves room for the next dictation: the card that saved it, and none other. A save that ends once the
+   * member has moved on to another draft (another affaire) marks nothing.
+   */
+  const markMaterialSaved = useCallback((id: string) => {
+    if (presented.current?.id === id && presented.current.workflow.kind === "material") presented.current = { ...presented.current, saved: true };
+  }, []);
   function closeWorkflow() {
     if (!activeWorkflow || presented.current?.id !== activeWorkflow.id) return;
     presented.current = null;
     setPresentation(null);
+    materialKept.current.clear();
+    materialMemories.current.clear();
   }
+  // Where each panel's conversation ends: the card is drawn in the visible one. Drawn elsewhere, it is mounted
+  // again, so what the member corrected is kept here, by card, for the time of the card.
+  const [cardSlots, setCardSlots] = useState<Partial<Record<"page" | "project", HTMLElement>>>({});
+  const materialCardSlot = useCallback((panel: "page" | "project", element: HTMLElement | null) => {
+    setCardSlots((current) => current[panel] === (element ?? undefined) ? current : { ...current, [panel]: element ?? undefined });
+  }, []);
+  const materialKept = useRef(new Map<string, unknown>());
+  const materialMemories = useRef(new Map<string, MaterialDraftMemory>());
+  /** One memory per card, the same object for all its drawings: how a save ended reaches the card drawn now. */
+  const materialMemory = (id: string) => {
+    const known = materialMemories.current.get(id);
+    if (known) return known;
+    const listeners = new Set<() => void>();
+    const memory: MaterialDraftMemory = {
+      read: () => materialKept.current.get(id),
+      write: (value) => { materialKept.current.set(id, value); },
+      settle: (outcome) => {
+        materialKept.current.set(id, { ...(materialKept.current.get(id) as object), ...outcome });
+        listeners.forEach((listener) => listener());
+      },
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+      },
+    };
+    materialMemories.current.set(id, memory);
+    return memory;
+  };
   // The open estimate's CCTP requirements still to arbitrate: the review's first page, read when the chatbox opens
   // on it, again once the review closes and again on coming back to the estimate. A refused read shows no chip.
   const reviewOpen = activeWorkflow?.workflow.kind === "cctp";
@@ -137,7 +235,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
     estimateTools: tools && tools.versionId === versionId ? tools : null, cctp,
-  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp]);
+    materialCardSlot, materialCardOpen, materialDraftBlocked,
+  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, materialCardSlot, materialCardOpen, materialDraftBlocked]);
   useAssistantWorkflowWebMcpTools({
     enabled: canShow, pathname, userId, tenantId, versionId,
     canSelectLine: Boolean(registeredVersion) || routePage === "estimate", materialProjectId, selection, showWorkflow,
@@ -257,6 +356,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const dock = useMemo(() => ({
     register, setEstimateSelection, registerEstimateTools, setHeaderTarget, setWorkbookStatus, workbookControls, workbookActive, openWorkbook,
   }), [register, setEstimateSelection, registerEstimateTools, workbookControls, workbookActive, openWorkbook]);
+  const materialSlot = cardSlots[showProject ? "project" : "page"];
   const voiceActive = (pageVoice && !showProject && !showWorkbook) || (projectVoice && showProject);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
 
@@ -265,10 +365,6 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       {children}
       {activeWorkflow?.workflow.kind === "cctp" ? (
         <AssistantCctpReview key={activeWorkflow.id} owner={{ userId, tenantId }} workflow={activeWorkflow.workflow} onClose={closeWorkflow} />
-      ) : null}
-      {activeWorkflow?.workflow.kind === "material" ? (
-        <AssistantMaterialDraft key={activeWorkflow.id} owner={{ userId, tenantId }} workflow={activeWorkflow.workflow}
-          notice={activeWorkflow.notice} onClose={closeWorkflow} />
       ) : null}
       {canShow && headerTarget ? createPortal(
         <Button
@@ -332,6 +428,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                 <Minus aria-hidden="true" />
               </Button>
             </header>
+            {/* The material draft card, in the visible conversation, as the other cards of the chatbox. */}
+            {materialCard && materialSlot ? createPortal(
+              <AssistantMaterialDraft key={materialCard.id} owner={{ userId, tenantId }} workflow={materialCard.workflow}
+                notice={materialCard.notice} onSaved={() => markMaterialSaved(materialCard.id)} memory={materialMemory(materialCard.id)}
+                onClose={() => { closeWorkflow(); focusComposer(); }} />,
+              materialSlot,
+            ) : null}
             <AssistantInteractionContext.Provider value={interaction}>
               {visited || onHome ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId} pathname={pathname}
                 onHome={onHome} openHome={() => openPanel("page")}

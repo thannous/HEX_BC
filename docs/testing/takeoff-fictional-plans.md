@@ -84,7 +84,7 @@ jugement à ±10 % de la longueur du générateur) :
 | `d-plan-71` témoin | Rien : trois réseaux d'un trait, légende de codes, échelle de cartouche, cote de contrôle | 3 longueurs sur 3, au centimètre | |
 | `d-plan-72` barre graduée | Une barre d'échelle 0, 2, 4, 6 m | 3 sur 3, au centimètre | |
 | `d-plan-73` contour et remplissage | EF d'un trait recouvert d'un trait clair, ECS de deux bords autour d'une âme teintée, EU d'un contour fermé sur un polygone rempli | 3 sur 3, EU au centimètre (à +31 % avant TI-751) | |
-| `d-plan-74` pointillés | EF au motif de tirets du PDF, ECS en tirets dessinés un par un | EF lue ; ECS à −98 %, le reste sans DN | TI-752 |
+| `d-plan-74` pointillés | EF au motif de tirets du PDF, ECS en tirets dessinés un par un | 3 sur 3, au centimètre (ECS à −98 % avant TI-752) | |
 | `d-plan-75` deux échelles | Un détail encadré au 1/50 d'une zone laissée vide sur le plan | 0 sur 6 : échelle ambiguë | TI-753 |
 | `d-plan-76` hors liste | Un réseau « eau mitigée » (EM) en légende et sur le plan | 3 sur 3 ; EM reste « à revoir » | |
 | `d-plan-77` leurres | Axes de trame, traits de fond, gaine d'air, eau froide existante d'une teinte plus claire | 3 sur 3 ; l'existant ajoute 20,8 m sans DN | TI-754 |
@@ -113,7 +113,9 @@ Ce tableau date : `reading.test.ts` dit ce que la lecture réussit aujourd'hui.
 
 [`reading.test.ts`](../../src/lib/takeoff/bench/fictional-plans/reading.test.ts)
 passe le jeu par le banc (extraction réelle, lecture, score) et garde chaque
-cas réussi. Un cas en échec n'y a ni test rouge ni test désactivé : son ticket
+cas réussi. Il garde aussi les doutes de la règle de confiance (TI-749) : aucun sur
+le témoin, et la haute confiance retirée aux longueurs comptées deux fois
+(`d-plan-73`) ou lues par morceaux (`d-plan-74`). Un cas en échec n'y a ni test rouge ni test désactivé : son ticket
 ajoute son test avec son correctif.
 
 ## Ajouter une planche

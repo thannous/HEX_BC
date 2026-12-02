@@ -215,7 +215,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(rendered.at(-1)).toEqual({ url: attested(JOB_RDC, COPY_RDC), page: 2 });
     expect(screen.getByText("Poste 1 sur 5")).toBeTruthy();
     const rows = within(evidence().getByRole("table", { name: "Observations" })).getAllByRole("row").slice(1).map((row) => row.textContent);
-    expect(rows).toEqual(["2 u2ComptéeSymbole lavabo, sanitaires hommes92 %", "1 u7ComptéeSymbole lavabo, local ménage88 %"]);
+    expect(rows).toEqual(["2 u2ComptéeSymbole lavabo, sanitaires hommesÉlevée", "1 u7ComptéeSymbole lavabo, local ménageÉlevée"]);
     expect(evidence().getByText(new RegExp(`^Accepté par ${MEMBER_NAME}, le `))).toBeTruthy();
     expect(within(evidence().getByTestId(`poste-historique-${ITEMS.basin}`)).getByText(new RegExp(`^Accepté · Plan RDC · ${MEMBER_NAME}`)))
       .toBeTruthy();

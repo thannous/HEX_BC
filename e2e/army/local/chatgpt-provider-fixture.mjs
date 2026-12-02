@@ -235,9 +235,14 @@ globalThis.fetch = async (input, init) => {
       assert(pageTool && tools.includes(pageTool), `The page tool of « ${question} » must be offered.`);
       assert(rules.includes(`appelle ${pageTool}`), "The page tool's rule must reach the plan request.");
       assert(!tools.some(name => /modifier|supprimer|ecrire|enregistrer|appliquer/.test(name)), "No tool writes.");
+      // TI-744: three lines read from the question. « six » is said in words: the server keeps that quantity to check.
       if (outputs.length === 0) return call(pageTool, pageTool === "preparer_demande_materiel" ? {
-        intention: "nouvelle_demande", productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50", neededOn: "2026-12-03",
-        sourceText: "Texte choisi par le modèle",
+        intention: "nouvelle_demande", urgent: true, neededOn: "2026-12-03", technicianName: /, pour ([^,]+)\.$/.exec(question)?.[1],
+        lines: [
+          { productType: "Coude cuivre", quantity: 12, unit: "u", dimension: "42" },
+          { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" },
+          { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "42×1,5" },
+        ],
       } : {});
       assert.equal(outputs.length, 1);
       const [result] = outputs;

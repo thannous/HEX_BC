@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { loadBenchDataset } from "@/lib/takeoff/bench/dataset";
 import { FICTIONAL_PLANS_CONTROL_FILE, FICTIONAL_PLANS_DIRECTORY, type FictionalControl, type FictionalControlCase } from "@/lib/takeoff/bench/fictional-plans/dataset";
+import type { DocumentRun } from "@/lib/takeoff/bench/run";
 import { buildScoreScopes, scoreScopes, type ScopeScore } from "@/lib/takeoff/bench/score";
 import { runVectorBench, type VectorReadingSummary } from "@/lib/takeoff/bench/vector-run";
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
@@ -15,13 +16,13 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 // ±10 % of the length the generator computed. Each test below names a way of drawing the reading gets right, and
 // turns red when it stops doing so.
 // The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
-// its fix. On 1 Dec 2026: the dashes drawn one by one (TI-752), the two scales on one sheet (TI-753), the existing
-// pipe in a lighter tint (TI-754), and the return loop in the tint of its hot water (TI-756).
+// its fix. On 1 Dec 2026: the two scales on one sheet (TI-753), the existing pipe in a lighter tint (TI-754), and the
+// return loop in the tint of its hot water (TI-756).
 
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
 const EXACT_M = 0.02;
 
-type Sheet = { entry: FictionalControlCase; score: ScopeScore; reading: VectorReadingSummary };
+type Sheet = { entry: FictionalControlCase; score: ScopeScore; reading: VectorReadingSummary; run: DocumentRun };
 const sheets = new Map<string, Sheet>();
 
 beforeAll(async () => {
@@ -34,12 +35,14 @@ beforeAll(async () => {
     groups: dataset.groups, repeat: 1,
   });
   const [pass] = result.run.couples[0].passes;
-  const scores = scoreScopes(buildScoreScopes(dataset.truthFiles, dataset.manifest.documents), new Map(pass.documents.map((document) => [document.id, document.items])));
+  const scores = scoreScopes(buildScoreScopes(dataset.truthFiles, dataset.manifest.documents), new Map(pass.documents.map((document) => [document.id, document.items])),
+    { itemRefs: true });
   for (const entry of control.cases) {
     const score = scores.find((scope) => scope.documents.includes(entry.document));
     const reading = result.vector.passes[0].documents.find((document) => document.id === entry.document)?.pages[0].reading;
-    if (!score || !reading) throw new Error(`${entry.document} was not read.`);
-    sheets.set(entry.case, { entry, score, reading });
+    const run = pass.documents.find((document) => document.id === entry.document);
+    if (!score || !reading || !run) throw new Error(`${entry.document} was not read.`);
+    sheets.set(entry.case, { entry, score, reading, run });
   }
 }, 120_000);
 
@@ -116,6 +119,13 @@ describe("the vector reading of the fictional plumbing set", () => {
     expectRead("pointilles", ["EF DN 22", "EU DN 100"]);
   });
 
+  it("reads the whole axis of a pipe drawn as dashes one by one, blanks included, with the size of its labels (TI-752)", () => {
+    // To the centimetre: the generator puts a dash at each end of every segment, so the axis runs from dash end to dash end.
+    expectRead("pointilles", ["ECS DN 16"]);
+    // No dash is left without the size of the pipe it belongs to: no « ECS » line without DN.
+    expect(sheet("pointilles").score.false_positives).toEqual([]);
+  });
+
   it("leaves a network outside the list « à revoir » and gives its length to no network of the list", () => {
     const { entry, score } = sheet("hors-liste");
     if (entry.outside_truth.length === 0) throw new Error("The sheet draws no network outside the list.");
@@ -141,5 +151,32 @@ describe("the vector reading of the fictional plumbing set", () => {
     expect(reading.mode).toBe("layers");
     expectRead("calques", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
     expect(score.false_positives).toEqual([]);
+  });
+
+  // The rule's own criterion, on every sheet of the set (TI-749): a length the generator proves wrong, or that it
+  // never drew, is not left at high confidence. It holds whatever the reading gets right: a sheet whose error a later
+  // fix removes (the closed outline of TI-751, the dashes of TI-752) keeps it, with a key that is then right. The
+  // doubts themselves are tested on hand-built readings (vectors/doubts.test.ts). Ways it fails: a line takes its
+  // confidence from its DN and material alone, or a retained doubt stops lowering it.
+  it("leaves at high confidence no length the generator proves wrong, and doubts none of the witness sheet's (TI-749)", () => {
+    const { run: witness } = sheet("temoin");
+    expect(witness.items.map((item, index) => [item.confidence, witness.item_doubts?.[index]])).toEqual([[0.9, []], [0.9, []], [0.9, []]]);
+
+    const silent: string[] = [];
+    let wrong = 0;
+    for (const [name, { score, run }] of sheets) {
+      const groups = [
+        ...score.keys.filter((key) => key.status === "out_of_tolerance").map((key) => ({ label: `${key.key.network} ${key.key.dn}`, refs: key.item_refs ?? [] })),
+        ...score.false_positives.map((group) => ({ label: group.key ? `${group.key.network} ${group.key.dn}` : String(group.reason), refs: group.item_refs ?? [] })),
+      ];
+      for (const { label, refs } of groups) {
+        wrong += 1;
+        expect(refs.length, `${name} ${label}: its lines are named`).toBeGreaterThan(0);
+        if (refs.every((ref) => (run.items[ref.index].confidence ?? 0) >= 0.8)) silent.push(`${name} ${label}`);
+      }
+    }
+    expect(silent).toEqual([]);
+    // The set still draws what the reading gets wrong: without a wrong length this test would prove nothing.
+    expect(wrong).toBeGreaterThan(0);
   });
 });

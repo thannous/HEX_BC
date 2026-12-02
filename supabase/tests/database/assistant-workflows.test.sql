@@ -188,5 +188,98 @@ select is((select count(*) from public.material_requests where id in (
   '29500000-0000-4000-8000-000000000802', '29500000-0000-4000-8000-000000000803')),
   0::bigint, 'denied and failed saves leave no empty requests');
 
+-- TI-744: one confirmation saves a request and all its dictated lines, or nothing.
+insert into public.material_request_technicians (id, tenant_id, name, is_active) values
+  ('29500000-0000-4000-8000-000000000702', current_setting('test.tenant_id')::uuid, 'Camille Richard', false),
+  ('29500000-0000-4000-8000-000000000703', (select tenant_id from public.tenant_memberships
+    where user_id = '29500000-0000-4000-8000-000000000005' limit 1), 'Alex Martin', true);
+create function pg_temp.material_lines(p_count integer) returns jsonb language sql as $$
+  select jsonb_agg(jsonb_build_object('product_type', 'Article ' || n, 'quantity', n, 'unit', 'u', 'dimension', null) order by n)
+  from generate_series(1, p_count) n
+$$;
+create function pg_temp.save_request(p_id uuid, p_actor uuid, p_lines jsonb,
+  p_technician uuid default '29500000-0000-4000-8000-000000000701', p_urgent boolean default true) returns text language sql as $$
+  select pg_temp.ro29_call(p_actor, format(
+    'select public.save_assistant_material_request(p_id => %L, p_project_id => %L, p_lines => %L::jsonb, '
+      'p_technician_id => %L, p_needed_on => %L, p_is_urgent => %L)',
+    p_id, '29500000-0000-4000-8000-000000000010', p_lines, p_technician, '2026-12-03', p_urgent));
+$$;
+create temporary table dictated as select '[
+  {"product_type":"Coude cuivre","quantity":12,"unit":"u","dimension":"42"},
+  {"product_type":" Vanne à sphère ","quantity":6,"unit":"u","dimension":"DN 50"},
+  {"product_type":"Tube cuivre","quantity":30.5,"unit":"m","dimension":" 42×1,5 "}
+]'::jsonb as lines;
+
+select is(pg_temp.save_request('29500000-0000-4000-8000-000000000811', '29500000-0000-4000-8000-000000000001',
+  (select lines from dictated)), '29500000-0000-4000-8000-000000000811', 'the affaire owner saves a request of three lines');
+select results_eq($$
+  select request.technician_id, request.needed_on, request.is_urgent, request.source_text, line.position, line.product_type,
+    line.quantity, line.unit, line.dimension, line.status, line.quantity_doubtful, line.original_text
+  from public.material_requests request join public.material_request_lines line on line.request_id = request.id
+  where request.id = '29500000-0000-4000-8000-000000000811' order by line.position
+$$, $$values
+  ('29500000-0000-4000-8000-000000000701'::uuid, date '2026-12-03', true, null::text, 1, 'Coude cuivre', 12::numeric, 'u', '42', 'draft', false, null::text),
+  ('29500000-0000-4000-8000-000000000701'::uuid, date '2026-12-03', true, null::text, 2, 'Vanne à sphère', 6::numeric, 'u', 'DN 50', 'draft', false, null::text),
+  ('29500000-0000-4000-8000-000000000701'::uuid, date '2026-12-03', true, null::text, 3, 'Tube cuivre', 30.5::numeric, 'm', '42×1,5', 'draft', false, null::text)
+$$, 'the request keeps the technician, the date, the urgency and the lines in the dictated order, without the dictated words');
+select is(pg_temp.save_request('29500000-0000-4000-8000-000000000811', '29500000-0000-4000-8000-000000000001',
+  (select lines from dictated)), '29500000-0000-4000-8000-000000000811', 'resending the same confirmation returns the saved request');
+select results_eq($$
+  select pg_temp.save_request('29500000-0000-4000-8000-000000000811', '29500000-0000-4000-8000-000000000001', variant.lines,
+    variant.technician, variant.urgent)
+  from (values
+    (1, (select jsonb_set(lines, '{1,quantity}', '8') from dictated), '29500000-0000-4000-8000-000000000701'::uuid, true),
+    (2, (select lines - 2 from dictated), '29500000-0000-4000-8000-000000000701'::uuid, true),
+    (3, (select jsonb_build_array(lines->1, lines->0, lines->2) from dictated), '29500000-0000-4000-8000-000000000701'::uuid, true),
+    (4, (select lines from dictated), '29500000-0000-4000-8000-000000000701'::uuid, false),
+    (5, (select lines from dictated), null::uuid, true)
+  ) as variant(n, lines, technician, urgent) order by variant.n
+$$, $$values ('23505 ASSISTANT_MATERIAL_DRAFT_CONFLICT'), ('23505 ASSISTANT_MATERIAL_DRAFT_CONFLICT'),
+  ('23505 ASSISTANT_MATERIAL_DRAFT_CONFLICT'), ('23505 ASSISTANT_MATERIAL_DRAFT_CONFLICT'), ('23505 ASSISTANT_MATERIAL_DRAFT_CONFLICT')$$,
+  'a resend that changes a quantity, a line, the order, the urgency or the technician is a conflict');
+select results_eq($$
+  select count(*), sum(line.quantity) from public.material_request_lines line
+  where line.request_id = '29500000-0000-4000-8000-000000000811'
+$$, $$values (3::bigint, 48.5::numeric)$$, 'resends and conflicts leave the saved lines as they were');
+
+select is(pg_temp.save_request('29500000-0000-4000-8000-000000000812', '29500000-0000-4000-8000-000000000001',
+  pg_temp.material_lines(50), null), '29500000-0000-4000-8000-000000000812', 'fifty lines without a technician are saved');
+select is((select count(*) from public.material_request_lines where request_id = '29500000-0000-4000-8000-000000000812'),
+  50::bigint, 'the fiftieth line is saved');
+select is(pg_temp.save_request('29500000-0000-4000-8000-000000000813', '29500000-0000-4000-8000-000000000001',
+  pg_temp.material_lines(51)), '22023 ASSISTANT_MATERIAL_DRAFT_LINE_LIMIT', 'a dictated request holds fifty lines at most');
+select is(pg_temp.save_request('29500000-0000-4000-8000-000000000814', '29500000-0000-4000-8000-000000000001',
+  (select jsonb_set(lines, '{1,quantity}', '0') from dictated)), '22023 ASSISTANT_MATERIAL_DRAFT_INVALID',
+  'an invalid line in the middle refuses the whole request');
+select matches(pg_temp.save_request('29500000-0000-4000-8000-000000000815', '29500000-0000-4000-8000-000000000004',
+  (select lines from dictated)), '^42501 ',
+  'a member who cannot write the affaire''s requests saves nothing');
+-- A director reads the affaire and its requests but writes none: the project check passes, the insert is refused.
+update public.tenant_memberships set is_default = false where user_id = '29500000-0000-4000-8000-000000000003';
+update public.tenant_memberships set role = 'director'::public.tenant_role, is_default = true
+  where user_id = '29500000-0000-4000-8000-000000000003' and tenant_id = current_setting('test.tenant_id')::uuid;
+select is(pg_temp.ro29_call('29500000-0000-4000-8000-000000000003', $$
+  select count(*)::text from public.estimate_projects where id = '29500000-0000-4000-8000-000000000010'
+$$), '1', 'the director reads the affaire');
+select is(pg_temp.save_request('29500000-0000-4000-8000-000000000819', '29500000-0000-4000-8000-000000000003',
+  (select lines from dictated)), '42501 new row violates row-level security policy for table "material_requests"',
+  'a member who reads the affaire without writing its requests saves nothing');
+select results_eq($$
+  select pg_temp.save_request(('29500000-0000-4000-8000-00000000081' || n)::uuid, '29500000-0000-4000-8000-000000000001',
+    (select lines from dictated), technician)
+  from (values (6, '29500000-0000-4000-8000-000000000703'::uuid), (7, '29500000-0000-4000-8000-000000000702'::uuid))
+    as candidate(n, technician) order by n
+$$, $$values ('22023 ASSISTANT_MATERIAL_DRAFT_TECHNICIAN'), ('22023 ASSISTANT_MATERIAL_DRAFT_TECHNICIAN')$$,
+  'a technician of another company or an inactive one is refused');
+update public.tenant_memberships set is_default = false where user_id = '29500000-0000-4000-8000-000000000002';
+update public.tenant_memberships set is_default = true
+  where user_id = '29500000-0000-4000-8000-000000000002' and tenant_id <> current_setting('test.tenant_id')::uuid;
+select is(pg_temp.save_request('29500000-0000-4000-8000-000000000818', '29500000-0000-4000-8000-000000000002',
+  (select lines from dictated), null), '42501 ASSISTANT_MATERIAL_DRAFT_AFFAIRE',
+  'an admin of both companies cannot save into the affaire of the inactive one');
+select is((select count(*) from public.material_requests where id between
+  '29500000-0000-4000-8000-000000000813' and '29500000-0000-4000-8000-000000000819'), 0::bigint,
+  'no refusal leaves a request');
+
 select * from finish();
 rollback;
