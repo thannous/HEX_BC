@@ -109,28 +109,35 @@ type LegendRow<T> = {
 type SampleSide = "after" | "before";
 
 type PlacedLegendText = { text: VectorText; sign: number; cu: number; start: number; end: number; h: number };
+type PlacedLegendLabel<T> = PlacedLegendText & { value: T; continuation?: readonly PlacedLegendText[] };
+
+function adjacentText(left: PlacedLegendText, right: PlacedLegendText, height: number) {
+  const gap = right.start - left.end;
+  return gap >= 0 && gap <= height;
+}
 
 /** Recover a name and a scope status split into adjacent PDF text fragments before their sample. */
 function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text: string) => T | null) {
-  const labels: (PlacedLegendText & { value: T })[] = [];
-  for (const tail of placed) {
-    const token = normalizeToken(tail.text.str).trim();
+  const labels: PlacedLegendLabel<T>[] = [];
+  for (const marker of placed) {
+    const token = normalizeToken(marker.text.str).trim();
     const hasStatus = token.search(NON_PROJECT_STATUS) >= 0 || /^(?:DEPOSER|CONSERVER)\.?$/.test(token);
-    if (!hasStatus || nonProjectOf(tail.text.str)?.network) continue;
-    const preceding = placed.filter((entry) => entry.sign === tail.sign && entry.end <= tail.start
-      && entry.end > tail.start - 40 * tail.h && Math.abs(entry.cu - tail.cu) <= 0.6 * tail.h)
-      .sort((left, right) => right.end - left.end);
-    let start = tail.start;
-    let phrase = tail.text.str;
-    for (const entry of preceding) {
-      if (entry.end > start) continue;
-      if (start - entry.end > tail.h) break;
-      phrase = `${entry.text.str} ${phrase}`;
-      start = entry.start;
-      if (!nonProjectOf(phrase)?.network) continue;
-      const value = codeOf(phrase);
-      if (value !== null) labels.push({ ...entry, end: tail.end, value });
-      break;
+    if (!hasStatus || nonProjectOf(marker.text.str)?.network) continue;
+    const row = placed.filter((entry) => entry.sign === marker.sign && Math.abs(entry.start - marker.start) <= 40 * marker.h
+      && Math.abs(entry.cu - marker.cu) <= 0.6 * marker.h).sort((left, right) => left.start - right.start);
+    const at = row.indexOf(marker);
+    let first = at, last = at;
+    while (first > 0 && adjacentText(row[first - 1], row[first], marker.h)) first--;
+    while (last + 1 < row.length && adjacentText(row[last], row[last + 1], marker.h)) last++;
+    for (let from = at; from >= first; from--) {
+      for (let to = at; to <= last; to++) {
+        if (from === to) continue;
+        const continuation = row.slice(from + 1, to + 1);
+        const phrase = [row[from], ...continuation].map(({ text }) => text.str).join(" ");
+        if (!nonProjectOf(phrase)?.network) continue;
+        const value = codeOf(phrase);
+        if (value !== null) labels.push({ ...row[from], end: row[to].end, value, continuation });
+      }
     }
   }
   return labels;
@@ -153,7 +160,7 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     // In the code's frame: its row's centre line half a height above its baseline, its end one width along it.
     return [{ text, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, start, end: start + text.width, h: text.height }];
   });
-  const codes: (PlacedLegendText & { value: T })[] = placed.flatMap((entry) => {
+  const codes: PlacedLegendLabel<T>[] = placed.flatMap((entry) => {
     const value = codeOf(entry.text.str);
     return value === null ? [] : [{ ...entry, value }];
   });
@@ -210,9 +217,11 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     const sample = samples[index];
     if (sample.styles.size > 0 && sample.last - sample.first <= LEGEND_SAMPLE_MAX_HEIGHTS * code.h) rowStarts.set(code.text, index);
   });
+  const continuations = new Set([...rowStarts.values()].flatMap((index) => codes[index].continuation?.map(({ text }) => text) ?? []));
   const rows: LegendRow<T>[] = [];
   for (const index of rowStarts.values()) {
     const code = codes[index];
+    if (continuations.has(code.text)) continue;
     const sample = samples[index];
     const fragments: string[] = [];
     let end = Infinity;

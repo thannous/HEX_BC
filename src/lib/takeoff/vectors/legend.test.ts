@@ -196,9 +196,10 @@ describe("legend evidence from text fragments and parallel ink", () => {
     expect(readVectorPage(extraction).groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, legendReview: "non_project" });
   });
 
-  it.each(["whole", "name and status", "first word and remainder", "three fragments"])("keeps statuses in their own code-first legend column (%s)", (layout) => {
+  it.each(["whole", "name and status", "first word and remainder", "three fragments", "leading status"])("keeps statuses in their own code-first legend column (%s)", (layout) => {
     const existing = (name: string, status: string, y: number) => {
       if (layout === "whole") return [text(`${name} ${status}`, 250, y)];
+      if (layout === "leading status") return [text(status, 250, y), text(name, 297, y)];
       if (layout === "name and status") return [text(name, 250, y), text(status, 297, y)];
       const [first, second] = name.split(" ");
       if (layout === "first word and remainder") return [text(first, 250, y), text(`${second} ${status}`, 269, y)];
