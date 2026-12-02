@@ -165,8 +165,10 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     const shown = presented.current;
     if (shown?.workflow.kind !== "material" || !materialHere(shown) || correction.projectId !== shown.workflow.projectId) return false;
     const memory = materialMemory(shown.id);
-    const kept = (memory.read() as KeptDraft | undefined) ?? initialKeptDraft(shown.workflow);
-    const pending = Boolean(rememberedAttempt(materialReceiptKey(workflowScope, shown.workflow.projectId), shown.workflow.projectId));
+    const waiting = rememberedAttempt(materialReceiptKey(workflowScope, shown.workflow.projectId), shown.workflow.projectId);
+    // A card not drawn yet starts as it will be drawn, a card of recovery included: nothing recorded here undoes its save.
+    const kept = (memory.read() as KeptDraft | undefined) ?? initialKeptDraft(shown.workflow, waiting);
+    const pending = Boolean(waiting);
     const result = applyMaterialCorrection(kept, correction, {
       id: shown.id, projectId: shown.workflow.projectId, saved: Boolean(shown.saved), pending,
     });

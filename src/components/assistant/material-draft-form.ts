@@ -47,10 +47,14 @@ export function initialDraftForm({ draft }: AssistantMaterialDraft, attempt: Ass
   };
 }
 
-/** A card the member has not seen drawn yet: its form as the model proposed it. */
-export function initialKeptDraft(workflow: AssistantMaterialDraft): KeptDraft {
-  const form = initialDraftForm(workflow, undefined);
-  return { form, current: null, saved: null, recoveryStep: "pending", nextId: form.rows.length, attempt: null };
+/**
+ * A card no drawing recorded yet: its form as the model proposed it or, with a save of its affaire waiting in the tab,
+ * that save's confirmation (a card of recovery). The card starts from it, and so does a correction that reaches the
+ * card before it is drawn: what the page records for the card is always what the card would show.
+ */
+export function initialKeptDraft(workflow: AssistantMaterialDraft, attempt?: AssistantMaterialSubmit): KeptDraft {
+  const form = initialDraftForm(workflow, attempt);
+  return { form, current: null, saved: null, recoveryStep: "pending", nextId: form.rows.length, attempt: attempt ?? null };
 }
 
 /** What the card shows of its lines, as a question carries it: each line's identity and article, in their order. */

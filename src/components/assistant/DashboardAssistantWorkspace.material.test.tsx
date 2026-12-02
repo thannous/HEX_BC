@@ -15,7 +15,9 @@ const projectId = "6d1f0000-0000-4000-8000-000000000001";
 const martin = { id: "6d1f0000-0000-4000-8000-000000000002", name: "L. Martin" };
 const route = vi.hoisted(() => ({ path: "" }));
 /** What the conversation receives from the page: how a question reads the draft, and how an answer reaches it. */
-const harness = vi.hoisted(() => ({ interaction: null as null | import("react").ContextType<typeof import("./interaction-context").AssistantInteractionContext> }));
+const harness = vi.hoisted(() => ({ interaction: null as null | import("react").ContextType<typeof import("./interaction-context").AssistantInteractionContext>,
+  /** When set, the conversation offers no place for the card: it is presented but not drawn. */
+  slotless: false }));
 vi.mock("./AssistantCctpReview", () => ({ default: () => <div role="dialog" aria-label="Revue du CCTP" /> }));
 vi.mock("next/navigation", () => ({
   usePathname: () => route.path,
@@ -46,7 +48,7 @@ vi.mock("./AssistantSessionPanel", () => ({
     return <div hidden={!visible}>
       <div role="log" aria-label="Conversation">
         <p>Question précédente</p>
-        <div key={drawing} ref={slot} />
+        <div key={drawing} ref={harness.slotless ? undefined : slot} />
       </div>
       <textarea aria-label="Votre message à l’assistant" />
       <button type="button" onClick={() => setDrawing((count) => count + 1)}>Changer de conversation</button>
@@ -75,7 +77,10 @@ function visit(path: string) {
   window.history.replaceState(null, "", path);
 }
 beforeEach(() => visit(MATERIALS));
-afterEach(() => sessionStorage.clear());
+afterEach(() => {
+  sessionStorage.clear();
+  harness.slotless = false;
+});
 
 function Page() {
   const dock = useDashboardAssistant();
@@ -468,6 +473,30 @@ describe("a correction of the open draft", () => {
     expect(deliver(eight)).toBe(false);
     expect(report(screen.getByRole("form", DRAFT))).toContain("un enregistrement de ce brouillon est en cours ou attend");
     expect(second()).toHaveAccessibleName("Ligne 2 : Vanne à sphère, à vérifier");
+    expect(saveAssistantMaterialFromPage).not.toHaveBeenCalled();
+  });
+
+  it("starts a card not drawn yet as it would be drawn: a late correction reaching an earlier save's card keeps that save", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(`assistant-material-draft:fixture-tenant:fixture-user:${projectId}`, JSON.stringify({
+      id: "6d1f0000-0000-4000-8000-0000000000a4", projectId, technicianId: null, neededOn: null, urgent: false,
+      lines: [{ productType: "Manchon cuivre", quantity: 4, unit: "u", dimension: null }],
+    }));
+    harness.slotless = true;
+    render(workspace());
+    await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+    await screen.findByRole("button", { name: "Dicter la demande" });
+    expect(screen.queryByRole("form", DRAFT)).not.toBeInTheDocument();
+    // An answer about a draft replaced since reaches the card of recovery before it is drawn.
+    expect(deliver(correction({ id: "6d1f0000-0000-4000-8000-0000000000c9", lines: [{ id: 0, productType: "Coude cuivre" }] },
+      [{ type: "remove", lineId: 0 }]))).toBe(false);
+
+    harness.slotless = false;
+    await user.click(screen.getByRole("button", { name: "Changer de conversation" }));
+    const card = await screen.findByRole("form", DRAFT);
+    expect(within(card).getByRole("button", { name: "Retrouver la demande" })).toBeVisible();
+    expect(within(card).queryByRole("button", { name: "Enregistrer le brouillon" })).not.toBeInTheDocument();
+    expect(within(card).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Manchon cuivre4u"]);
     expect(saveAssistantMaterialFromPage).not.toHaveBeenCalled();
   });
 

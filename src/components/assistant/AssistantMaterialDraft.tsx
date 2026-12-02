@@ -20,7 +20,7 @@ import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 import { AssistantCard, AssistantCardButton, AssistantCardLink } from "./AssistantCard";
-import { initialDraftForm, type DraftCorrection, type DraftRow, type KeptDraft as Kept } from "./material-draft-form";
+import { initialKeptDraft, type DraftCorrection, type DraftRow, type KeptDraft as Kept } from "./material-draft-form";
 import { forgetAttempt, materialReceiptKey, rememberAttempt, rememberedAttempt } from "./material-draft-receipt";
 
 const SAVE_UNCONFIRMED = "L’enregistrement n’a pas été confirmé. Vous pouvez réessayer avec les mêmes informations.";
@@ -99,23 +99,24 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   const fieldId = useId();
   const { projectId, draft } = workflow;
   const receiptKey = materialReceiptKey(owner, projectId);
-  const [kept] = useState(() => memory?.read() as Kept | undefined);
   // Drawn again, the card holds the confirmation it had, even once the tab's copy went with a save that succeeded.
-  const [attempt, setAttempt] = useState(() => kept ? kept.attempt ?? undefined : rememberedAttempt(receiptKey, projectId));
-  const [recoveryStep, setRecoveryStep] = useState(kept?.recoveryStep ?? "pending");
-  const [form, setForm] = useState(() => kept?.form ?? initialDraftForm(workflow, attempt));
-  const [current, setCurrent] = useState(kept?.current ?? null);
-  const [saved, setSaved] = useState(kept?.saved ?? null);
-  const nextId = useRef(kept?.nextId ?? form.rows.length);
+  // Drawn first, it starts as the page would apply a correction to it: from the save waiting in the tab, if any.
+  const [kept] = useState(() => (memory?.read() as Kept | undefined) ?? initialKeptDraft(workflow, rememberedAttempt(receiptKey, projectId)));
+  const [attempt, setAttempt] = useState(kept.attempt ?? undefined);
+  const [recoveryStep, setRecoveryStep] = useState(kept.recoveryStep);
+  const [form, setForm] = useState(kept.form);
+  const [current, setCurrent] = useState(kept.current);
+  const [saved, setSaved] = useState(kept.saved);
+  const nextId = useRef(kept.nextId);
   const focusAfter = useRef<string | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [discovering, setDiscovering] = useState(false);
-  const [error, setError] = useState(kept?.error);
+  const [error, setError] = useState(kept.error);
   // The corrections said or written to the chatbox (TI-744), applied by the page to what this card keeps.
-  const [correction, setCorrection] = useState<DraftCorrection | undefined>(kept?.correction);
-  const corrections = useRef(kept?.corrections ?? 0);
+  const [correction, setCorrection] = useState<DraftCorrection | undefined>(kept.correction);
+  const corrections = useRef(kept.corrections ?? 0);
   // Each card reads the technicians when it opens: never the list of an earlier card, which may miss the one prefilled.
   const [reading] = useState(() => crypto.randomUUID());
   const { data: options, error: optionsError, mutate } = useSWR(
