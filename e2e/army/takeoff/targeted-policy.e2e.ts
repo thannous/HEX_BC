@@ -245,6 +245,8 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   await expected();
   await expect(ui.browser).toHaveURL(/[?&]large=1(&|$)/);
   await expect(ui.browser).toHaveURL(/[?&]network=EF(&|$)/);
+  // The selected line is written after focus settles, separately from the filters.
+  await expect(ui.browser).toHaveURL(new RegExp(`[?&]line=${idOf("EF cuivre DN 22")}(&|$)`));
   const desktop = await ui.app.screenshot("ti701-targeted-filters-1440");
 
   await ui.browser.reload();
