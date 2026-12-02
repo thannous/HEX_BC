@@ -3,7 +3,9 @@ import { z } from "zod";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), access: vi.fn(), model: vi.fn(), session: vi.fn(), readLine: vi.fn(), readCctp: vi.fn(), prepareMaterial: vi.fn(),
+  takeoffRight: vi.fn(),
 }));
+vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: mocks.takeoffRight, readAssistantTakeoffGaps: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/conversation", async (original) => ({ ...await original<object>(), resolveAssistantAccess: mocks.access }));
 vi.mock("@/lib/assistant/model", async (original) => ({ ...await original<object>(), createAssistantModel: mocks.model }));
@@ -101,6 +103,19 @@ it("stages one material draft checked against the member's question, never again
   expect(offered).toEqual(["preparer_demande_materiel"]);
   expect(mocks.prepareMaterial).toHaveBeenCalledExactlyOnceWith(member, projectId, args, content);
   expect(sent.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{ kind: "material", projectId, draft }]);
+});
+
+// TI-745: on the takeoff page, a written « écarte-le » asks the page to open « Écarter » on the item it showed.
+it("asks the takeoff page to open a confirmation on the item shown when the question was written", async () => {
+  const itemId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0007";
+  mocks.takeoffRight.mockResolvedValue(true);
+  script = { call: ["preparer_decision_poste", { geste: "ecarter", motif: "doublon" }], answer: (output) => String(output.message ?? output.erreur) };
+  const context = { kind: "project", projectId, screen: { screen: "takeoff_review" } };
+  const sent = await events(await ask({ content: "Écarte-le, c’est un doublon.", context, page: "takeoff", takeoffItemId: itemId }));
+  expect(offered).toEqual(expect.arrayContaining(["lire_ecarts_metre", "revoir_ecarts_metre", "poste_suivant", "preparer_decision_poste"]));
+  expect(sent.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{
+    kind: "takeoff", projectId, action: { type: "prepare", gesture: "set_aside", prefill: { reason: "duplicate" }, itemId },
+  }]);
 });
 
 it("reads the line the composer's chip names, and asks for one when the page has none selected", async () => {

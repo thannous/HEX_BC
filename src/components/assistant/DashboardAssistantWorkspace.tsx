@@ -24,6 +24,7 @@ import { AssistantContextTabs, type AssistantContextTab } from "./AssistantConte
 import { AssistantInteractionContext } from "./interaction-context";
 import type { MaterialDraftMemory } from "./AssistantMaterialDraft";
 import { materialReceiptKey, rememberedAttempt } from "./material-draft-receipt";
+import { runTakeoffWorkflow } from "./takeoff-review-state";
 import {
   AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
   type RegisteredTakeoffReview, type WorkbookStatus,
@@ -119,11 +120,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const showWorkflow = useCallback((workflow: AssistantWorkflow) => {
     if (window.location.pathname !== workflowScope.pathname) return false;
     // The takeoff page acts itself, in its own views: nothing is presented over it.
-    if (workflow.kind === "takeoff") {
-      if (takeoffReview?.projectId !== workflow.projectId) return false;
-      void takeoffReview.run(workflow.action);
-      return true;
-    }
+    if (workflow.kind === "takeoff") return runTakeoffWorkflow(takeoffReview, workflow);
     if (workflow.kind === "cctp" ? workflow.versionId !== workflowScope.versionId
       : workflow.projectId !== workflowScope.materialProjectId) return false;
     const shown = presented.current;

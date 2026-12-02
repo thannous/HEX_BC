@@ -10,6 +10,8 @@ import {
 } from "@/lib/takeoff/item-table.test-fixtures";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
+import { AssistantDockContext } from "@/components/assistant/dock-context";
+
 import { TakeoffPageTools } from "./TakeoffPageTools";
 import {
   type TakeoffToolActions, type TakeoffToolGesture, type TakeoffToolQueue, type TakeoffToolViews, useTakeoffToolView,
@@ -114,6 +116,21 @@ describe("Outils WebMCP du métré", () => {
     await waitFor(() => expect(model.tools.size).toBe(ALL_TOOLS.length));
     unmount();
     expect(model.tools.size).toBe(0);
+  });
+
+  // TI-745 : la revue guidée de l’assistant lit les vues de la page sans WebMCP.
+  it("donne à l’assistant seul les vues de la page et sa revue, sans déclarer d’outil WebMCP", async () => {
+    const model = fakeModelContext();
+    const registerTakeoffReview = vi.fn<(value: { controller: { store: { read(): Partial<TakeoffToolViews> } } }) => () => void>(
+      () => () => undefined);
+    const detail = { ...detailFacts(), query: query(), line: lavabo, planName: "sanitaires.pdf",
+      planIdentity: { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: null }, decision: { shown: true as const } };
+    render(<AssistantDockContext.Provider value={{ registerTakeoffReview } as never}>
+      {page(<Screen detail={detail} />, false)}
+    </AssistantDockContext.Provider>);
+    await waitFor(() => expect(registerTakeoffReview).toHaveBeenCalled());
+    expect(registerTakeoffReview.mock.calls[0]![0].controller.store.read().detail).toMatchObject({ line: { itemId: lavabo.itemId } });
+    expect(model.registerTool).not.toHaveBeenCalled();
   });
 
   it("retrouve une section sans accents ni casse et rend les faits de la page après son affichage", async () => {

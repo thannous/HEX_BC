@@ -3,6 +3,17 @@
 import { useSyncExternalStore } from "react";
 
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
+import type { TakeoffReviewWorkflow } from "@/lib/assistant/takeoff-review-contract";
+
+/**
+ * A request of the written assistant or of the voice for the takeoff page: run by the page's review only when it is this
+ * affaire's (a late answer of another affaire, arrived after a change of page, acts on nothing). False: nothing ran.
+ */
+export function runTakeoffWorkflow(review: TakeoffReviewController | null, workflow: TakeoffReviewWorkflow) {
+  if (!review || review.projectId !== workflow.projectId) return false;
+  void review.run(workflow.action);
+  return true;
+}
 
 const noSubscription = () => () => undefined;
 

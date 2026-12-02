@@ -86,6 +86,7 @@ export const takeoffReviewWorkflowSchema = z.strictObject({
   projectId: z.uuid(),
   action: takeoffReviewActionSchema,
 });
+export type TakeoffReviewWorkflow = z.infer<typeof takeoffReviewWorkflowSchema>;
 
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr")
   .replace(/[’'`]/g, " ").replace(/\s+/g, " ");
