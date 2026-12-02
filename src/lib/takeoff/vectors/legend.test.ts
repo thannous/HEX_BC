@@ -281,6 +281,23 @@ describe("legend evidence from text fragments and parallel ink", () => {
     expect(result.networks?.totals).toMatchObject([{ network: "EF", dn: null, material: null, length_pt: 400 }]);
   });
 
+  it.each([{ labelY: 355, dn: null }, { labelY: 353, dn: 22 }])(
+    "uses the cold-water DN only when the label at y=$labelY points to project ink beside a shared tint", ({ labelY, dn }) => {
+      const tint = "#8080ff";
+      const existing = codeFirst("EU", "Eaux usées existantes", 1, BLUE);
+      existing.strokes[0].dash = "6,3@0";
+      const extraction = page([codeFirst("EF", "Eau froide", 0, BLUE), existing, {
+        texts: [text("EF - cuivre DN 22", 200, labelY)], strokes: [
+          stroke(BLUE, 100, 349, 500, 349), { ...stroke(BLUE, 100, 353, 500, 353), dash: "6,3@0" },
+          stroke(tint, 100, 351, 500, 351),
+        ],
+      }]);
+      const result = readVectorPage(extraction);
+      expect(result.groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, legendReview: "non_project" });
+      expect(result.networks?.totals).toMatchObject([{ network: "EF", dn, material: dn === null ? null : "cuivre", length_pt: 400 }]);
+    },
+  );
+
   it("keeps incomplete support in review when a straight tint path is subdivided", () => {
     const tint = "#8080ff";
     const partial = Array.from({ length: 100 }, (_, index) => stroke(BLUE, 100 + 4 * index, 350, 102 + 4 * index, 350));

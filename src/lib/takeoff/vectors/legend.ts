@@ -511,9 +511,8 @@ export function matchLegendGroups(legend: PageLegend, model: PageModel): Array<L
   for (const [id, { bases, matches }] of pending) {
     const supporting = [...matches].filter((match) => bases.has(match.color));
     if (supporting.length === 0) continue;
-    const excluded = supporting.filter((base) => base.review === "non_project");
-    if (excluded.length > 0) {
-      exact[id] = heldLegendMatch(model.groups[id].key.color, "non_project", excluded.flatMap(({ candidates }) => candidates));
+    if (supporting.some((base) => base.review === "non_project")) {
+      exact[id] = heldLegendMatch(model.groups[id].key.color, "non_project", supporting.flatMap(({ candidates }) => candidates));
       continue;
     }
     const networks = supporting.flatMap((match) => match.network ? [match.network] : match.candidates);
