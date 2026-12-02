@@ -1,6 +1,6 @@
 # Outils de navigateur du métré
 
-La page Métrés d’une affaire déclare quatre outils WebMCP quand
+La page Métrés d’une affaire déclare ses outils WebMCP quand
 `MERGEONE_WEBMCP=1` est défini côté serveur, que le membre peut lire l’affaire,
 que son module Métré est activé et que le navigateur propose WebMCP. Le
 paramètre est désactivé par défaut.
@@ -45,10 +45,28 @@ indique la relecture et les quantités sont masquées. Les libellés et noms de
 plans proviennent des documents du dossier et sont signalés à l’agent comme
 contenu non fiable.
 
+Dans le lecteur vectoriel, choisir une surface sur une feuille retenue, avec le
+PDF affiché et les droits de modification. Deux outils se rendent disponibles.
+
+- `lire_surface_metre` renvoie les identifiants de la surface et de la feuille,
+  le nom du plan, son indice, sa page et les surfaces brute et nette enregistrées.
+- `proposer_deduction_metre` attend `surface`, `feuille`, `point_m` et `motif`.
+  Le point est donné en mètres depuis le coin supérieur gauche de la feuille.
+  Le moteur cherche le contour fermé autour du point et recalcule le net proposé
+  avec les déductions existantes. Le chiffreur peut déplacer les sommets et
+  modifier le motif avant de valider la zone dans le lecteur.
+
+Le chiffreur peut ouvrir le poste depuis **Ouvrir le métré de cette ligne** dans
+le menu d’une ligne DPGF du devis. Le report de surface nette part du bilan de
+la feuille et exige une contribution unique de sol net liée à cette géométrie.
+Le chiffreur retient ensuite la mesure sur le poste, puis confirme l’envoi au
+brouillon du devis. Le prix unitaire reste celui de la ligne. Les règles d’envoi
+s’appliquent en présence d’une quantité DPGF, d’une saisie ou d’un apport antérieur.
+Une révision écartée conserve son bilan antérieur et affiche la relecture requise.
+
 Dans l’application ChatGPT, ouvrir **Outils du site** dans la barre
 d’adresse. Dans Chrome avec WebMCP activé, ouvrir **DevTools › Application ›
-WebMCP**. Les outils se retirent en quittant la vue du tableau ou du
-détail.
+WebMCP**. Chaque outil se retire quand la vue qui le publie est quittée.
 
 La chatbox de l’assistant (`MERGEONE_ASSISTANT=1`) mène la même revue sans
 WebMCP, par sa pastille, l’écrit et la voix : voir

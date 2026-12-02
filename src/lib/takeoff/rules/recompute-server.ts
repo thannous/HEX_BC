@@ -13,6 +13,7 @@ import { resolveTakeoffLinePage } from "@/lib/takeoff/page-contributions";
 import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { calibrationCheckApplies, evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
+import { surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { prepareRuleResultWrite } from "@/lib/takeoff/rules/result-identity";
 import { PageAnchorsSchema } from "@/lib/takeoff/rules/registration";
 import { ruleLinePage, type RulePageCandidate } from "@/lib/takeoff/rules/recompute-pages";
@@ -57,7 +58,7 @@ type ItemRow = {
 };
 type PageRow = { id: string; job_id: string; plan_file_id: string | null; source_file_name: string | null; source_page: number; reading: unknown;
   rule_anchors: unknown };
-type GeometryRow = { takeoff_item_id: string; job_id: string; vector_page_id: string; geometry: unknown };
+type GeometryRow = { takeoff_item_id: string; job_id: string; vector_page_id: string; geometry: unknown; surface_deductions: unknown };
 
 /** The documents of a takeoff's preparation (content hash, plan reference), as the page decision reads them. */
 const SourcesSchema = z.array(z.object({
@@ -80,7 +81,7 @@ async function readGeometries(supabase: ServiceClient, tenantId: string, jobIds:
     const chunk = jobIds.slice(start, start + IN_FILTER_CHUNK_SIZE);
     for (let offset = 0; ; offset += GEOMETRY_PAGE) {
       const { data, error } = await supabase.from("takeoff_item_geometries" as never)
-        .select("takeoff_item_id, job_id, vector_page_id, geometry" as never)
+        .select("takeoff_item_id, job_id, vector_page_id, geometry, surface_deductions" as never)
         .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never)
         .order("takeoff_item_id" as never, { ascending: true }).range(offset, offset + GEOMETRY_PAGE - 1);
       if (error) failed("Impossible de lire la géométrie des lignes pour les règles.", error);
@@ -330,7 +331,8 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   if (pageError) failed("Impossible de lire les pages vectorielles pour les règles.", pageError as { message?: string });
   const geometries = new Map((await readGeometries(supabase, tenantId, vectorJobs)).flatMap((row) => {
     const geometry = StoredVectorItemGeometrySchema.safeParse(row.geometry);
-    return geometry.success ? [[row.takeoff_item_id, { page: row.vector_page_id, geometry: geometry.data }] as const] : [];
+    const deductions = surfaceDeductionRecordSchema.safeParse(row.surface_deductions).data?.zones ?? [];
+    return geometry.success ? [[row.takeoff_item_id, { page: row.vector_page_id, jobId: row.job_id, geometry: geometry.data, deductions }] as const] : [];
   }));
 
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
@@ -378,7 +380,12 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   }
 
   const vectorJobIds = new Set(vectorJobs);
+  const linkedSurface = z.object({ surface_deductions: z.object({ geometry_id: z.uuid(), page_id: z.uuid() }) });
   const lines: RuleLine[] = items.filter(({ item, inputs }) => inputs !== null || vectorJobIds.has(item.job_id)).map(({ item, inputs }) => {
+    const linked = linkedSurface.safeParse(item.metadata);
+    const proof = linked.data?.surface_deductions;
+    const referenced = proof ? geometries.get(proof.geometry_id) : null;
+    const appliedGeometry = referenced?.jobId === item.job_id && referenced.page === proof?.page_id ? referenced : null;
     const stored = geometries.get(item.id);
     return {
       id: item.id, job_id: item.job_id, designation: item.designation, unit: item.unit, quantity: Number(item.quantity),
@@ -388,8 +395,9 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       quantity_reductions: quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [],
       inputs,
       // A line read by the model belongs to the vector page of its own document and page, when the job read one (scale rule).
-      page_key: stored?.page ?? ruleLinePage(item, candidates),
-      ambiguousCalibrationSource: !stored && ruleLinePage(item, candidates, true) === null,
+      page_key: stored?.page ?? appliedGeometry?.page ?? ruleLinePage(item, candidates),
+      ambiguousCalibrationSource: !stored && !appliedGeometry && ruleLinePage(item, candidates, true) === null,
+      calibrationSurface: appliedGeometry ? { geometry: appliedGeometry.geometry, deductions: appliedGeometry.deductions } : undefined,
       geometry: stored ? { segments_m: stored.geometry.segments_m, polygon_m: stored.geometry.polygon_m, holes_m: stored.geometry.holes_m ?? null,
         calibration_outline_m: stored.geometry.calibration_outline_m, bounds_m: stored.geometry.bounds_m,
         length_m: stored.geometry.length_m, area_m2: stored.geometry.area_m2 } : null,

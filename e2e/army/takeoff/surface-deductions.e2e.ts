@@ -12,7 +12,7 @@ import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
-import { seedItemSendAffaire } from "./poste-send-support";
+import { seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 
 const W = 1190.55;
 const H = 841.89;
@@ -35,6 +35,8 @@ async function fictionalSheet(revision: "A" | "B", calibrated = false) {
     if (number === 2 || number === 7) {
       rectangle(1, 1, 10, 10);
       rectangle(2, 2, 2, 2, rgb(0.65, 0.12, 0.12));
+      // The uncalibrated sheet has two candidates at the witness point.
+      if (!calibrated && revision === "B" && number === 7) rectangle(2, 2, 1.9, 2, rgb(0.35, 0.35, 0.35));
       rectangle(3, 3, 3, 1, rgb(0.65, 0.12, 0.12));
       const room = number === 7 ? "Sol fictif" : "Sol témoin";
       page.drawText(`${room} 100 m²`, { font, x: 7 * PT_PER_M, y: H - 5 * PT_PER_M, size: 12 });
@@ -55,8 +57,7 @@ async function fictionalSheet(revision: "A" | "B", calibrated = false) {
   return Buffer.from(await pdf.save());
 }
 
-async function publishVectorSurface(tenantId: string, plan: { fileId: string; jobId: string; name: string },
-  pdf: Buffer, sourcePage: number, calibrated = false) {
+function readFictionalSurfaces(name: string, pdf: Buffer, sourcePage: number, calibrated: boolean) {
   // Seed the completed read, using the worker's real vector extraction and persistence shapes.
   const child = spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "--input-type=module", "--eval", `
     import { readFileSync } from "node:fs";
@@ -73,13 +74,26 @@ async function publishVectorSurface(tenantId: string, plan: { fileId: string; jo
       reading: vectorPageRecord(source, location),
       records: vectorItemRecords(source, location).filter((item) => item.geometry.kind === "surface")
     }));
-  `, "--", String(sourcePage), plan.name, String(calibrated)], { input: pdf, encoding: "utf8", timeout: 20_000, env: { PATH: process.env.PATH, NODE_ENV: "test" } });
+  `, "--", String(sourcePage), name, String(calibrated)], { input: pdf, encoding: "utf8", timeout: 20_000, env: { PATH: process.env.PATH, NODE_ENV: "test" } });
   const result = child.stdout?.split("\n").find((line) => line.startsWith("ARMY_SURFACE "))?.slice("ARMY_SURFACE ".length);
   if (child.status !== 0 || !result) throw new Error(`Fixture vectorielle indisponible (${child.status}) : ${child.stderr}`);
   const { reading, records } = JSON.parse(result) as { reading: VectorPageRecord; records: VectorItemRecord[] };
   expect(reading.scale.denominator).toBe(50);
   if (calibrated) expect(reading.scale.calibration?.multiple_scales).toBe(true);
-  const items = (calibrated ? [100, 25] : [100]).map((area) => {
+  return { reading, records };
+}
+
+function readVectorSurface(name: string, pdf: Buffer, sourcePage: number, itemLabel?: string) {
+  const { reading, records } = readFictionalSurfaces(name, pdf, sourcePage, false);
+  const record = records.find((item) => item.geometry.area_m2 === 100);
+  if (!record) throw new Error("Aucun contour de 100 m² trouvé sur le plan témoin.");
+  return { vectorId: randomUUID(), pageId: randomUUID(), page: sourcePage, itemLabel, reading, record };
+}
+
+async function publishVectorSurface(tenantId: string, plan: { fileId: string; jobId: string; name: string },
+  pdf: Buffer, sourcePage: number) {
+  const { reading, records } = readFictionalSurfaces(plan.name, pdf, sourcePage, true);
+  const items = [100, 25].map((area) => {
     const record = records.find((item) => item.geometry.area_m2 === area);
     if (!record) throw new Error(`Fixture vectorielle sans surface de ${area} m² : ${records.map(r => r.geometry.area_m2)}`);
     return { id: randomUUID(), ...record };
@@ -130,11 +144,17 @@ describe("Déductions de surface sur le plan", () => {
     const { app, army, browser, screen } = ui;
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "SURFACE" });
     const [pdfA, pdfB] = await Promise.all([fictionalSheet("A"), fictionalSheet("B")]);
+    const label = "Sol fictif";
+    const old = readVectorSurface(planA, pdfA, 7);
+    const target = readVectorSurface(planB, pdfB, 7, label);
+    const neighbor = readVectorSurface(planB, pdfB, 2);
     const seeded = await seedItemSendAffaire(owner, {
-      name: `${army.runPrefix}-SURFACES`, labels: ["Sol fictif"],
+      name: `${army.runPrefix}-SURFACES`, labels: [label], unit: "m2",
+      dpgfLabels: [label], referenceQuantities: { [label]: 90 },
       plans: [
-        { name: planA, revision: "A", pdf: pdfA, measures: {} },
-        { name: planB, revision: "B", pdf: pdfB, measures: {} },
+        { name: planA, revision: "A", pdf: pdfA, measures: {}, vectorSurfaces: [old] },
+        { name: planB, revision: "B", pdf: pdfB, measures: { [label]: { quantity: 100, page: 7 } },
+          vectorSurfaces: [neighbor, target] },
       ],
     });
     const [a, b] = seeded.plans;
@@ -148,9 +168,11 @@ describe("Déductions de surface sur le plan", () => {
         right: { document_id: b.fileId, content_hash: b.digest }, choice: "right",
       }])}) where project_id = ${text(seeded.projectId)};
       commit;`);
-    const displacedRevision = await publishVectorSurface(owner.tenantId, a, pdfA, 7);
-    await publishVectorSurface(owner.tenantId, b, pdfB, 2);
-    const target = await publishVectorSurface(owner.tenantId, b, pdfB, 7);
+    const item = seeded.items[label];
+    const quote = await seedRetainDestination(seeded.projectId, item, owner.tenantId, owner.userId, 90, { label, unit: "m2", pu: 5000, initialQuantity: 100, saleCoefficientFo: 1 });
+    const heldPrice = () => querySql(`select quantity, line_total_ht_cents from public.estimate_items where id = ${text(quote.line)};`);
+    const quoteHref = `/dashboard/estimates/${quote.version}/edit?focusItemId=${quote.line}`;
+    const takeoffHref = `/dashboard/affaires/${seeded.projectId}/takeoff`;
 
     const review = (jobId: string) => `/dashboard/affaires/${seeded.projectId}/takeoff/${jobId}/review/targeted`;
     const open = async (jobId: string) => {
@@ -179,20 +201,16 @@ describe("Déductions de surface sur le plan", () => {
         .getByRole("button", "Retirer la déduction", { exact: true }).click();
       await expect(map.getByRole("button", new RegExp(reason))).toHaveCount(0);
     }
-    async function chooseB() {
-      await planPage.selectOption({ value: target.pageId });
-      await surface.selectOption({ value: target.itemId });
-      await expect(map).toContainText("Révision B · page 7");
-    }
-
     await open(a.jobId);
-    await surface.selectOption({ value: displacedRevision.itemId });
+    await surface.selectOption({ value: old.vectorId });
     await expect(map).toContainText("Révision A · page 7");
     await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toHaveCount(0);
 
     await open(b.jobId);
-    await chooseB();
-    await addZone(ui, "Trémie", 2.5, 2.5);
+    await planPage.selectOption({ value: target.pageId });
+    await surface.selectOption({ value: target.vectorId });
+    await expect(map).toContainText("Révision B · page 7");
+    await addZone(ui, "Trémie", 3.95, 2.5);
     await expectAreas("100", "4", "96");
     await addZone(ui, "Réservation", 5, 3.5);
     await expectAreas("100", "6", "94");
@@ -209,23 +227,28 @@ describe("Déductions de surface sur le plan", () => {
     await expect(report.getByRole("listitem").filter({ hasText: "Trémie" })).toContainText("4 m² dans la surface · 4 m² déduits");
     await expect(report.getByRole("listitem").filter({ hasText: "Réservation technique" })).toContainText("3 m² dans la surface · 2 m² déduits");
     await expect(report).toContainText("hors pertes d’achat");
+    await expect.poll(() => browser.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      return dialog ? getComputedStyle(dialog).opacity : null;
+    })).toBe("1");
+    const reportScreenshot = await app.screenshot("metre-94-m2-rapport");
     await report.getByRole("link", "Voir « Réservation technique » sur le plan", { exact: true }).click();
     await expect(planPage).toHaveValue(target.pageId);
-    await expect(surface).toHaveValue(target.itemId);
+    await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");
     await expect(selected).toBeVisible();
     const linkedReview = await browser.evaluate(() => window.location.pathname + window.location.search);
     const linkedParams = new URL(linkedReview, app.baseUrl!).searchParams;
     expect(linkedParams.get("zoneDeduite")).toBe(await selected.getAttribute("data-zone"));
-    expect(linkedParams.get("surface")).toBe(target.itemId);
+    expect(linkedParams.get("surface")).toBe(target.vectorId);
     await app.open(linkedReview);
     await waitForHydration(browser);
     await expect(planPage).toHaveValue(target.pageId);
-    await expect(surface).toHaveValue(target.itemId);
+    await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");
     await expect(selected).toBeVisible();
     await expectAreas("100", "6", "94");
-    const savedNet = await querySql(`select surface_deductions ->> 'net_m2' from public.takeoff_item_geometries where takeoff_item_id = ${text(target.itemId)};`);
+    const savedNet = await querySql(`select surface_deductions ->> 'net_m2' from public.takeoff_item_geometries where takeoff_item_id = ${text(target.vectorId)};`);
     expect(savedNet.map(Number)).toEqual([94]);
 
     await map.getByRole("button", "Modifier la zone", { exact: true }).click();
@@ -263,7 +286,7 @@ describe("Déductions de surface sur le plan", () => {
 
     // Refit after coming from the report so these coordinates denote the original sheet again.
     await screen.getByRole("button", "Ajuster", { exact: true }).click();
-    await addZone(ui, "Trémie", 2.5, 2.5);
+    await addZone(ui, "Trémie", 3.95, 2.5);
     await addZone(ui, "Réservation", 5, 3.5);
     await expectAreas("100", "6", "94");
     await remove("Trémie");
@@ -271,12 +294,193 @@ describe("Déductions de surface sur le plan", () => {
     await remove("Réservation");
     await expectAreas("100", "0", "100");
 
-    const persisted = await querySql(`select quantity from public.takeoff_items where id = ${text(target.itemId)};`);
+    const persisted = await querySql(`select quantity from public.takeoff_items where id = ${text(target.vectorId)};`);
     expect(persisted.map(Number)).toEqual([100]);
+
+    await planPage.selectOption({ value: neighbor.pageId });
+    await surface.selectOption({ value: neighbor.vectorId });
+    await screen.getByRole("button", "Ajuster", { exact: true }).click();
+    await addZone(ui, "Local témoin", 3.95, 2.5);
+    await expectAreas("100", "4", "96");
+
+    await app.open(quoteHref);
+    await waitForHydration(browser);
+    const started = Date.now();
+    const quantity = screen.getByLabel(`Quantité pour ${label}`, { exact: true });
+    await expect(quantity).toHaveValue("100");
+    expect(await heldPrice()).toEqual(["100.000|500000"]);
+    await screen.getByRole("button", `Plus d'actions pour ${label}`, { exact: true }).click();
+    await screen.getByRole("menuitem", "Ouvrir le métré de cette ligne", { exact: true }).click();
+    await expect(screen.getByRole("region", "Plan du poste", { exact: true })).toContainText(planB);
+    await screen.getByRole("link", "Déductions de surface", { exact: true }).click();
+    await expect(surface).toHaveValue(target.vectorId);
+    await expect(map).toContainText("Révision B · page 7");
+    const nativeWebMcp = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
+    if (nativeWebMcp) {
+      await expect.poll(async () => (await browser.webmcp.tools()).map(({ name }) => name)).toContain("proposer_deduction_metre");
+      expect(await browser.webmcp.callTool("lire_surface_metre")).toMatchObject({ surface: target.vectorId, feuille: target.pageId,
+        plan: planB, revision: "B", page: 7, surface_brute_m2: 100, surface_nette_m2: 100 });
+      const staged = await browser.webmcp.callTool("proposer_deduction_metre", {
+        surface: target.vectorId, feuille: target.pageId, point_m: [2.5, 2.5], motif: "Ouverture",
+      });
+      expect(staged).toMatchObject({ surface: target.vectorId, feuille: target.pageId, surface_nette_proposee_m2: 96.2 });
+      const outline = screen.getByTestId("deduction-draft-outline");
+      await expect(outline).toBeVisible();
+      const shape = await outline.getAttribute("d");
+      const rightVertices = await browser.evaluate(() => {
+        const handles = Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label^="Déplacer le sommet "]'));
+        const right = Math.max(...handles.map((handle) => Number.parseFloat(handle.style.left)));
+        return handles.filter((handle) => Math.abs(Number.parseFloat(handle.style.left) - right) < 0.1)
+          .map((handle) => handle.getAttribute("aria-label")!);
+      });
+      expect(rightVertices).toHaveLength(2);
+      for (const handle of rightVertices) await screen.getByRole("button", handle, { exact: true }).press("Shift+ArrowRight");
+      await expect.poll(() => outline.getAttribute("d")).not.toBe(shape);
+      await map.getByLabel("Motif de la déduction").fill("Trémie");
+      await expectAreas("100", "0", "100");
+      await map.getByRole("button", "Valider la déduction", { exact: true }).click();
+      await expect(map.getByRole("button", /Trémie/)).toBeVisible();
+    } else await addZone(ui, "Trémie", 3.95, 2.5);
+    await expectAreas("100", "4", "96");
+    await addZone(ui, "Réservation technique", 5, 3.5);
+    await expectAreas("100", "6", "94");
+    const surfaceHref = await browser.evaluate(() => window.location.pathname + window.location.search);
+    await app.open(surfaceHref);
+    await waitForHydration(browser);
+    await expectAreas("100", "6", "94");
+    if (nativeWebMcp) {
+      await expect.poll(async () => (await browser.webmcp.tools()).map(({ name }) => name)).toContain("lire_surface_metre");
+    }
+    const nativeReload = nativeWebMcp ? await browser.webmcp.callTool("lire_surface_metre") : null;
+    if (nativeWebMcp) expect(nativeReload).toMatchObject({ surface: target.vectorId, feuille: target.pageId,
+      plan: planB, revision: "B", page: 7, surface_brute_m2: 100, surface_nette_m2: 94 });
+    const beforeReportCheck = Date.now();
+    const linkMeasure = map.getByRole("button", "Reporter la surface nette au poste", { exact: true });
+    await expect(linkMeasure).toBeVisible();
+    const linkedTarget = new URL(surfaceHref, app.baseUrl!).searchParams;
+    const currentDeductionRevision = await querySql(`select surface_deductions ->> 'revision' from public.takeoff_item_geometries where takeoff_item_id = ${text(target.vectorId)};`);
+    const wrongContribution = await apiRequest(browser, "POST", `/api/takeoff/jobs/${b.jobId}/surface-deductions`, {
+      action: "link_net", item_id: target.vectorId, page_id: target.pageId, answer_id: linkedTarget.get("reponse"),
+      contribution_id: target.vectorId, revision: Number(currentDeductionRevision[0]),
+    });
+    expect(wrongContribution.status).toBe(409);
+    expect(await querySql(`select quantity from public.takeoff_items where id = ${text(linkedTarget.get("contribution")!)};`)).toEqual(["100.000"]);
+    await reportButton.click();
+    await report.getByRole("link", "Voir « Local témoin » sur le plan", { exact: true }).click();
+    await expect(surface).toHaveValue(neighbor.vectorId);
+    await expect(map).toContainText("Révision B · page 2");
+    await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toBeVisible();
+    await expect(linkMeasure).toHaveCount(0);
+    await expect(screen.getByRole("link", "Revenir au poste", { exact: true })).toBeVisible();
+    expect(await heldPrice()).toEqual(["100.000|500000"]);
+    await app.open(surfaceHref);
+    await waitForHydration(browser);
+    await expectAreas("100", "6", "94");
+    const reportGuardMs = Date.now() - beforeReportCheck;
+    await map.getByRole("button", "Reporter la surface nette au poste", { exact: true }).click();
+    await expect(map).toContainText("Surface nette reportée");
+    expect(await heldPrice()).toEqual(["100.000|500000"]);
+
+    const exclusionTestStarted = Date.now();
+    const excludeContribution = (excluded: boolean) => querySql(`update public.takeoff_items set is_excluded = ${excluded},
+      exclusion_reason = ${excluded ? text("Exclusion du cas témoin") : "null"}
+      where id = (select o.takeoff_item_id from public.takeoff_item_answer_observations o
+        join public.takeoff_item_answers a on a.id = o.answer_id and a.tenant_id = o.tenant_id
+        where a.job_id = ${text(b.jobId)} and a.item_id = ${text(item)}
+          and o.role = 'contribution' and o.page = 7);`);
+    await excludeContribution(true);
+    await remove("Trémie");
+    await expectAreas("100", "3", "97");
+    await excludeContribution(false);
+    await screen.getByRole("link", "Revenir au poste", { exact: true }).click();
+    await expect(screen.getByText(/La surface reportée est à revoir/).first()).toBeVisible();
+    await expect(screen.getByRole("button", "Retenir cette mesure", { exact: true })).toHaveCount(0);
+    expect(await heldPrice()).toEqual(["100.000|500000"]);
+    await app.open(surfaceHref);
+    await waitForHydration(browser);
+    await screen.getByRole("button", "Ajuster", { exact: true }).click();
+    await addZone(ui, "Trémie", 3.95, 2.5);
+    await expectAreas("100", "6", "94");
+    await map.getByRole("button", "Reporter la surface nette au poste", { exact: true }).click();
+    await expect(map).toContainText("Surface nette reportée");
+    const exclusionGuardMs = Date.now() - exclusionTestStarted;
+
+    const switchRevision = (choice: "left" | "right") => querySql(`update public.takeoff_preparations set revision = revision + 1,
+      confirmed_snapshot = null, confirmed_at = null, confirmed_by = null,
+      draft = jsonb_set(draft, '{plan_revision_decisions,0,choice}', ${json(choice)}) where project_id = ${text(seeded.projectId)};`);
+    const returnToPost = () => screen.getByRole("link", "Revenir au poste", { exact: true }).click();
+    const retain = screen.getByRole("button", "Retenir cette mesure", { exact: true });
+    const retention = screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
+    async function prepareAcknowledgement() {
+      await returnToPost();
+      await retain.click();
+      await expect(retention).toContainText(/Quantité observée · 94 m[²2]/);
+      await retention.getByRole("checkbox", /écart à la DPGF/).check();
+    }
+    const approve = () => retention.getByRole("button", "Retenir cette mesure", { exact: true }).click();
+    const retainedQuantity = screen.getByText(/^Retenu sur ce plan · 94 m[²2]$/);
+    const sending = screen.getByRole("dialog", `Envoyer le plan « ${planB} » au devis`, { exact: true });
+    const send = sending.getByRole("button", new RegExp(`^Envoyer « ${planB} »`));
+    async function prepareSending() {
+      await app.open(takeoffHref);
+      await waitForHydration(browser);
+      await screen.getByRole("button", `Envoyer ce plan au devis : « ${planB} »`, { exact: true }).click();
+      await sending.getByRole("radio", /^Retenir le métré/).check();
+      await expect(sending.getByTestId(`item-send-line-${item}-dpgf`)).toContainText(/94 m[²2]/);
+      const gap = sending.getByRole("checkbox", /vérifié le rapprochement/);
+      if (await gap.count()) await gap.check();
+    }
+    async function confirmRevisionB() {
+      await switchRevision("right");
+      await app.open(surfaceHref);
+      await waitForHydration(browser);
+      await map.getByRole("button", "Reporter la surface nette au poste", { exact: true }).click();
+      await expect(map).toContainText("Surface nette reportée");
+      await prepareAcknowledgement();
+      await approve();
+      await expect(retainedQuantity).toBeVisible();
+    }
+
+    await prepareAcknowledgement();
+    const beforeRevisionTests = Date.now();
+    // Change the selected revision after the operator has seen and checked the acknowledgement.
+    await switchRevision("left");
+    await approve();
+    await expect(screen.getByText(/La surface reportée est à revoir/).first()).toBeVisible();
+    expect(await heldPrice()).toEqual(["100.000|500000"]);
+    await confirmRevisionB();
+    await prepareSending();
+    // Change the selected revision after the preview has enabled confirmation.
+    await switchRevision("left");
+    await send.click();
+    await expect(sending.getByText(/Rouvrez l’aperçu puis confirmez de nouveau/).first()).toBeVisible();
+    expect(await heldPrice()).toEqual(["100.000|500000"]);
+    await confirmRevisionB();
+    await prepareSending();
+    const revisionGuardMs = Date.now() - beforeRevisionTests;
+    await send.click();
+    await expect(browser).toHaveURL(new RegExp(`/dashboard/estimates/${quote.version}/edit`));
+    await app.open(quoteHref);
+    await waitForHydration(browser);
+    await expect(screen.getByLabel(`Quantité pour ${label}`, { exact: true })).toHaveValue("94");
+    await expect(screen.getByText(/4[\s\u202f]+700,00/).first()).toBeVisible();
+    expect(await heldPrice()).toEqual(["94.000|470000"]);
+    const journeyMs = Date.now() - started;
+    const priceScreenshot = await app.screenshot("metre-4700-euros-devis-recharge");
+
+    await switchRevision("left");
+    await open(b.jobId);
+    await planPage.selectOption({ value: target.pageId });
+    await surface.selectOption({ value: target.vectorId });
+    await expect(map).toContainText("Révision à revoir, bilan antérieur");
+    await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toHaveCount(0);
+    await reportButton.click();
+    await expect(report).toContainText("Révision à revoir, bilan antérieur");
+    expect(await heldPrice()).toEqual(["94.000|470000"]);
     await recordEvidence(army, "surface-deductions", {
-      fixture: "Sol 10 m × 10 m · révision B p. 7", gross: 100, deducted: 6, net: 94,
+      nativeWebMcp, nativeReload, screenshots: [reportScreenshot, priceScreenshot], fixture: "Sol 10 m × 10 m · révision B p. 7", gross: 100, deducted: 6, net: 94,
       report: [{ reason: "Trémie", inside: 4, deducted: 4 }, { reason: "Réservation technique", inside: 3, deducted: 2 }],
-      corrected, persistedNet: Number(savedNet[0]), linkedReview, removeReservationThenOpening: [96, 100], removeOpeningThenReservation: [97, 100], target,
+      journeyMs, reportGuardMs, exclusionGuardMs, revisionGuardMs, totalHtCents: 470000, corrected, persistedNet: Number(savedNet[0]), linkedReview, removeReservationThenOpening: [96, 100], removeOpeningThenReservation: [97, 100], target,
     });
   });
 
@@ -292,7 +496,7 @@ describe("Déductions de surface sur le plan", () => {
       calibration: { planName: planB, page: 7, referenceMetres: 4, paperMillimetres: 80 },
     });
     const [plan] = seeded.plans;
-    const { pageId, itemId, neighbourId } = await publishVectorSurface(owner.tenantId, plan, pdf, 7, true);
+    const { pageId, itemId, neighbourId } = await publishVectorSurface(owner.tenantId, plan, pdf, 7);
     if (!neighbourId) throw new Error("La seconde surface fictive manque sur la feuille.");
     await querySql(`update public.takeoff_items set is_verified = true, verified_at = now(), verified_by = ${text(owner.userId)}
       where id in (${text(itemId)}, ${text(neighbourId)});`);

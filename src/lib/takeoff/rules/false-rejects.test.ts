@@ -5,9 +5,12 @@ import { evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeof
 import { ruleInputsFromDesignation, ruleInputsFromVectorRecord } from "@/lib/takeoff/rules/inputs";
 import type { PageAnchors } from "@/lib/takeoff/rules/registration";
 import type { TakeoffRuleInputs, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
+import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
+import type { SurfaceZone } from "@/lib/takeoff/surface-deduction-contracts";
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import type { VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { geometryWeight, vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
+import { geometryWeight, vectorItemRecords, type VectorItemGeometry } from "@/lib/takeoff/vectors/persistence";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // False rejects of the fixed rules (TI-677, PR B), written before the fixes. Each rejects a right line (the safe
@@ -58,6 +61,7 @@ it("reopens a large surface when a contradictory zone intersects its floor, incl
     .find((record) => record.room?.label === "Hall")!;
   const hall = line("hall", { unit: room.item.unit, quantity: room.item.quantity, geometry: room.geometry,
     inputs: ruleInputsFromVectorRecord(room) });
+  const priced = line("prix", { unit: "m2", quantity: 21, inputs: null, calibrationSurface: { geometry: room.geometry, deductions: [] } });
   const calibration = { denominator: 50, source: "fixture" };
   const verdict = (y0: number, y1: number) => {
     const check: CalibrationCheck = {
@@ -66,15 +70,43 @@ it("reopens a large surface when a contradictory zone intersects its floor, incl
       check_line: [{ x: 171, y: y0 + 2 }, { x: 218, y: y0 + 2 }],
       comparison: { text: "2,4384 m", value_m: 2.4384, measured_m: 2.5146, consistent: false, tolerance: 0.0488, tolerance_rate: 0.02 },
     };
-    const { results } = evaluateTakeoffRules({ lines: [hall], pages: [page(hall.page_key!, {
+    const { results } = evaluateTakeoffRules({ lines: [hall, priced], pages: [page(hall.page_key!, {
       scale: { status: "calibrated", reason: null, calibration: { ...calibration, checks: [check] } },
     })] });
-    return rule(results, hall.id, "scale_dimension")?.status;
+    return [hall, priced].map(item => rule(results, item.id, "scale_dimension")?.status);
   };
-  expect(verdict(40, 100)).toBe("fail"); // The check is fully inside the floor.
-  expect(verdict(100, 160)).toBe("fail"); // The zone crosses the floor's edge.
-  expect(verdict(120, 230)).toBe("pass"); // The zone only shares a boundary with the floor.
-  expect(verdict(160, 230)).toBe("pass"); // The indentation is outside the floor despite its bounding box.
+  expect(verdict(40, 100)).toEqual(["fail", "fail"]); // The check is fully inside the floor.
+  expect(verdict(100, 160)).toEqual(["fail", "fail"]); // The zone crosses the floor's edge.
+  expect(verdict(120, 230)).toEqual(["pass", undefined]); // The zone only shares a boundary with the floor.
+  expect(verdict(160, 230)).toEqual(["pass", undefined]); // The indentation is outside the floor despite its bounding box.
+});
+
+it("only reopens the net contribution when the control zone counts toward its price", () => {
+  const room: VectorItemGeometry = { schema_version: 1, kind: "surface", network: null, material: null,
+    dn: null, zone: null, level: null, groups: [], segments_m: [], polygon_m: [0, 0, 10, 0, 10, 10, 0, 10],
+    length_m: null, area_m2: 100, transform: null };
+  const deductions: SurfaceZone[] = [
+    { id: "opening", reason: "Trémie", outline: [[2, 2], [4, 2], [4, 6], [2, 6]] },
+    { id: "reserve", reason: "Réservation", outline: [[3, 2], [6, 2], [6, 6], [3, 6]] },
+  ];
+  const pt = (metres: number) => metres / pointsToMetres(1, 50);
+  const check: CalibrationCheck = {
+    id: "1".repeat(64), zone: [{ x: pt(2.5), y: pt(3) }, { x: pt(5.1), y: pt(5) }],
+    calibration_line: [{ x: pt(2.5), y: pt(3) }, { x: pt(4.9384), y: pt(3) }],
+    check_line: [{ x: pt(2.5), y: pt(4) }, { x: pt(5.0146), y: pt(4) }],
+    expected: "2.4384", unit: "m",
+    comparison: { text: "2,4384 m", value_m: 2.4384, measured_m: 2.5146, consistent: false, tolerance: 0.0488, tolerance_rate: 0.02 },
+  };
+  const scale = { status: "calibrated" as const, reason: null, denominator: 50, cartouche: null,
+    format: { cartouche: null, page_mm: [240, 240] as [number, number], matches: null }, cotes: [],
+    calibration: { denominator: 50, source: "fixture", checks: [check] } };
+  const verdict = (zones: SurfaceZone[]) => {
+    const priced = line("prix", { unit: "m2", quantity: 84, inputs: null, calibrationSurface: { geometry: room, deductions: zones } });
+    const { results } = evaluateTakeoffRules({ lines: [priced], pages: [page(priced.page_key!, { scale })] });
+    return [surfaceDeductionScaleUsable(scale, room, zones), rule(results, priced.id, "scale_dimension")?.code];
+  };
+  expect(verdict(deductions)).toEqual([true, undefined]);
+  expect(verdict(deductions.slice(1))).toEqual([false, "SCALE_DIMENSION_MISMATCH"]);
 });
 
 describe("quoted plan text read as the reader reads it", () => {

@@ -44,13 +44,14 @@ function ZoneAmounts({ zone }: { zone: SurfaceDeductionReport["zones"][number] }
   </span>;
 }
 
-export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, selectZone, reload }: {
+export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, selectZone, reload, reportTarget }: {
   surface: MeasuredSurface;
   zoneId: string | null;
   canEdit: boolean;
   editor: ReturnType<typeof useSurfaceDeductionEditor>;
   selectZone: (id: string) => void;
   reload: () => void;
+  reportTarget?: { answerId: string; contributionId: string };
 }) {
   const reasonId = useId();
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -77,6 +78,8 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
     {!draft && canEdit && <div className="flex flex-wrap gap-1.5">
       <Button type="button" size="sm" disabled={pending || stale || zones.length >= SURFACE_DEDUCTION_LIMITS.zones}
         onClick={() => editor.start("find")}>Déduire une zone</Button>
+      {reportTarget && report && report.net_m2 > 0 && <Button type="button" size="sm" variant="outline"
+        disabled={pending || stale || editor.linked} onClick={() => void editor.linkNet(reportTarget.answerId, reportTarget.contributionId)}>Reporter la surface nette au poste</Button>}
       {selectedZone && <>
         <Button type="button" size="sm" variant="outline" disabled={pending || stale} onClick={() => editor.edit(selectedZone)}>Modifier la zone</Button>
         <Button type="button" size="sm" variant="ghost" disabled={pending || stale} onClick={() => setRemovingId(selectedZone.id)}>Retirer la zone</Button>
@@ -111,6 +114,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
         <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={editor.clear}>Annuler</Button>
       </div>
     </form>}
+    {editor.linked && <p role="status">Surface nette reportée. Revenez au poste pour vérifier et retenir la mesure.</p>}
     {editor.error && <p role="alert" className="text-xs text-danger">{editor.error}</p>}
     {stale && <Button type="button" size="sm" variant="outline" onClick={reload}>Recharger les déductions</Button>}
     <Dialog open={removing !== undefined} onOpenChange={(open) => { if (!open) setRemovingId(null); }}>

@@ -71,6 +71,8 @@ const observationSchema = z.object({
   confidence: confidence.nullable(),
   method: z.string().nullable(),
   takeoffItemId: uuid.nullable().describe("La ligne de l’analyse qu’une contribution est : ce que la revue ciblée corrige."),
+  vectorItemId: uuid.optional().describe("La géométrie attestée qui étaye cette lecture vectorielle."),
+  measurementBasis: z.string().optional(),
   row: z.object({ quantity, unit, isVerified: z.boolean(), isExcluded: z.boolean() }).strict().nullable()
     .describe("Cette ligne telle qu’elle est revue : ce qu’une acceptation vérifie et ce que le tableau retient."),
 }).strict();

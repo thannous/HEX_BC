@@ -2,6 +2,10 @@ import { z } from "zod";
 
 export const SURFACE_DEDUCTION_LIMITS = { zones: 24, vertices: 96, reason: 500 } as const;
 
+export function hasExplicitNetFloorBasis(value: string | null | undefined) {
+  return ["sol net", "surface nette au sol", "surface nette de sol"].includes((value ?? "").trim().toLowerCase().replace(/\s+/gu, " "));
+}
+
 export const surfacePointSchema = z.tuple([z.number().nonnegative(), z.number().nonnegative()]);
 export const surfaceOutlineSchema = z.array(surfacePointSchema).min(3).max(SURFACE_DEDUCTION_LIMITS.vertices);
 const surfaceZoneSchema = z.object({
@@ -15,6 +19,7 @@ const target = { item_id: z.uuid(), page_id: z.uuid() };
 const mutation = { ...target, revision, intent: z.uuid() };
 export const surfaceDeductionCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("propose"), ...target, point: surfacePointSchema }).strict(),
+  z.strictObject({ action: z.literal("link_net"), ...target, revision, answer_id: z.uuid(), contribution_id: z.uuid() }),
   z.object({ action: z.literal("save"), ...mutation, zone: surfaceZoneSchema }).strict(),
   z.object({ action: z.literal("remove"), ...mutation, zone_id: z.uuid() }).strict(),
 ]);
@@ -53,6 +58,8 @@ export function savedSurfaceDeductionReport(record: SurfaceDeductionRecord): Sur
 }
 
 export const surfaceDeductionResponseSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("propose"), outline: surfaceOutlineSchema.nullable() }).strict(),
+  z.object({ action: z.literal("propose"), outline: surfaceOutlineSchema.nullable(), revision,
+    proposed_net_m2: z.number().nonnegative().nullable() }).strict(),
+  z.strictObject({ action: z.literal("linked") }),
   z.object({ action: z.literal("saved"), report: surfaceDeductionReportSchema }).strict(),
 ]);

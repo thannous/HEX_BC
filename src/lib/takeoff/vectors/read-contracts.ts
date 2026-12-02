@@ -36,6 +36,7 @@ export const takeoffVectorReadingResponseSchema = z.object({
       takeoff_item_id: z.string().uuid(),
       geometry: VectorItemGeometrySchema,
       can_deduct_surface: z.literal(true).optional(),
+      surface_scale_usable: z.boolean().optional(),
       surface_deductions: surfaceDeductionReportSchema.optional(),
     }).strict()),
   }).strict()).max(TAKEOFF_VECTOR_READ_LIMITS.pages),

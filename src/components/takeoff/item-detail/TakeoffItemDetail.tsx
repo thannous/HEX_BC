@@ -55,6 +55,7 @@ import {
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyGesture } from "@/lib/takeoff/item-detail-keys";
 import { ITEM_DETAIL_OUTCOME_LABELS, formatItemDetailDate, itemDetailGestureRefusalLabel, itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
+import { hasExplicitNetFloorBasis } from "@/lib/takeoff/surface-deduction-contracts";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
@@ -396,10 +397,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     : acceptedCounts.some((reading) => reading.answer && countRead?.historical.includes(reading.answer.answerId)) ? "historical"
       : !answer || countScope === "unconfirmed" ? "unconfirmed" : "current";
   const pagesOfInterest = itemDetailPagesOfInterest(answer, pagesRead);
-  const surfaceContribution = view?.document.kind === "attested" && view.reading?.jobId === answer?.jobId
-    ? answer?.observations.find((observation) => observation.page === opening.page
-      && observation.method === "vector_reading" && toUnitToken(observation.unit) === "m2" && observation.takeoffItemId)
-    : undefined;
+  const surfaceObservations = view?.document.kind === "attested" && view.reading?.jobId === answer?.jobId
+    ? answer?.observations.filter((observation) => observation.page === opening.page && toUnitToken(observation.unit) === "m2") ?? []
+    : [];
+  const vectorSurfaces = surfaceObservations.filter(({ vectorItemId }) => vectorItemId);
+  const contributions = surfaceObservations.filter(({ takeoffItemId, role }) => takeoffItemId && role === "contribution");
+  const surface = vectorSurfaces.length === 1 ? vectorSurfaces[0] : null;
+  const surfaceId = surface?.vectorItemId ?? surfaceObservations.find((observation) =>
+    observation.method === "vector_reading" && observation.takeoffItemId)?.takeoffItemId;
+  const surfaceContribution = surface?.role === "alternative" && contributions.length === 1
+    && hasExplicitNetFloorBasis(contributions[0].measurementBasis) ? contributions[0] : null;
 
   // The address the detail shows now: a move still waiting for a page does not act once another address arrived (the
   // member's, the router's or the page's).
@@ -778,10 +785,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 tools={<>
                   <CountMarksTools />
                   <CountSymbolSearchTools />
-                  {surfaceContribution?.takeoffItemId && answer && (
+                  {surfaceId && answer && (
                     <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={takeoffReviewHref({
-                      projectId, jobId: answer.jobId, versionId: address.versionId, targeted: true, surface: surfaceContribution.takeoffItemId,
-                    })}>Déductions de surface</Link>
+                      projectId, jobId: answer.jobId, targeted: true, line: surfaceId, surface: surfaceId,
+                      versionId: surface?.vectorItemId ? undefined : address.versionId,
+                    }) + (surfaceContribution?.takeoffItemId ? `&${new URLSearchParams({
+                      reponse: answer.answerId, contribution: surfaceContribution.takeoffItemId, surfacePoste: surfaceId,
+                      ...(address.versionId && { devis: address.versionId }),
+                    })}` : "")}>
+                      Déductions de surface</Link>
                   )}
                 </>} layer={(frame) => (
                   <><CountMarksLayer frame={frame} /><CountSymbolSearchLayer frame={frame} /></>

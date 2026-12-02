@@ -1,7 +1,7 @@
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { countOwnedReceipts, fictionalSendPlanPdf, readOwnedLines, readOwnedParts, seedItemSendAffaire } from "./poste-send-support";
+import { countOwnedReceipts, fictionalSendPlanPdf, readOwnedLines, readOwnedParts, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
@@ -88,41 +88,6 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   expect(await readOwnedParts(seeded.projectId)).toEqual([{ job_id: plan.jobId, estimate_item_id: line,
     item_id: item, quantity: 3, state: "live" }]);
   expect(await countOwnedReceipts(seeded.projectId)).toBe(1);
-}
-
-/** The imported draft has the same raw and mapped row as the item the worker read. */
-async function seedRetainDestination(project: string, item: string, tenant: string, actor: string, reference: number) {
-  const { randomUUID } = await import("node:crypto");
-  const version = randomUUID(), section = randomUUID(), line = randomUUID();
-  await querySql(`begin;
-    insert into public.estimate_versions(id,tenant_id,project_id,version_number,calc_engine_version,status,
-      max_section_depth,currency,margin_mode,margin_multiplier,margin_bp,global_coefficient,discount_bp,discount_mode,tax_rate_bp,
-      rounding_mode,rounding_step_cents,sale_coefficient_fo,sale_coefficient_mo,gross_ht_cents,discount_applied_cents,
-      commercial_rounding_cents,total_ht_cents,total_tax_cents,total_ttc_cents)
-    values ('${version}','${tenant}','${project}',1,3,'draft',3,'EUR','fixed',1,0,1,0,'simple',2000,'none',1,1.3,1.2,0,0,0,0,0,0);
-    insert into public.dpgf_imports(id,tenant_id,project_id,user_id,filename,source_format,status,row_count,parse_mode)
-      select (origin->>'importId')::uuid,'${tenant}','${project}','${actor}','sanitaires.xlsx','xlsx','completed',1,'server'
-      from public.takeoff_list_revision_entries where item_id='${item}';
-    insert into public.dpgf_rows_raw(id,tenant_id,import_id,row_index,payload)
-      select (origin->>'rawRowId')::uuid,'${tenant}',(origin->>'importId')::uuid,1,'{"designation":"Lavabo"}'
-      from public.takeoff_list_revision_entries where item_id='${item}';
-    insert into public.dpgf_rows_mapped(id,tenant_id,import_id,raw_row_id,payload,status)
-      select (origin->>'mappedRowId')::uuid,'${tenant}',(origin->>'importId')::uuid,(origin->>'rawRowId')::uuid,
-        jsonb_build_object('designation','Lavabo','quantity',${reference},'unit','u'),'mapped'
-      from public.takeoff_list_revision_entries where item_id='${item}';
-    select set_config('miaouffrage.estimate_v3_writer','${version}',true);
-    insert into public.estimate_items(id,tenant_id,version_id,item_type,position,title)
-      values ('${section}','${tenant}','${version}','section',1,'Appareils sanitaires');
-    insert into public.estimate_items(id,tenant_id,version_id,parent_id,item_type,position,title,quantity,unit_code,
-      unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents,
-      fo_provision,source_provider,source_metadata)
-      select '${line}','${tenant}','${version}','${section}','line',1,'Lavabo',${reference},'u',
-        1000,2000,1,0,1,1000,${reference * 1000},${reference * 200},${reference * 1200},1,'dpgf',
-        jsonb_build_object('import_id',origin->>'importId','mapped_row_id',origin->>'mappedRowId','dpgf_source_quantity',${reference})
-      from public.takeoff_list_revision_entries where item_id='${item}';
-    select public.estimate_v3_complete_entry_for_writer('${version}',array['${line}'::uuid]);
-    commit;`);
-  return { version, line };
 }
 
 test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, puis rouvre une mesure modifiée", options, async ({ ui }) => {

@@ -60,6 +60,7 @@ import {
   V3LineStateControls,
   V3UnitCell,
 } from "@/components/estimates/v3/V3LineCells";
+import { OpenEstimateTakeoffMenuItem } from "@/components/estimates/components/estimate-editor-row/OpenEstimateTakeoffMenuItem";
 import { LineMoreMenuBody } from "@/components/estimates/components/estimate-editor-row/LineMoreMenuBody";
 import {
   type CataloguePriceSuggestion,
@@ -1153,6 +1154,7 @@ export function LineRow({
               <EllipsisVerticalIcon aria-hidden="true" className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-[230px] p-1.5">
+              {projectId && item.source_provider === "dpgf" && <OpenEstimateTakeoffMenuItem versionId={versionId} lineId={item.id} />}
               <DropdownMenuItem className="px-2.5 py-2" disabled={!item.product_id} onClick={() => onOpenArticle(item.id)}>
                 Fiche article
               </DropdownMenuItem>
