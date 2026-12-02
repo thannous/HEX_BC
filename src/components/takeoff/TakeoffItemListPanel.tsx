@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { DossierItemProposalForm } from "@/components/takeoff/DossierItemProposalForm";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { TakeoffItemListAddForm, TakeoffItemListProposalForm } from "@/components/takeoff/TakeoffItemListActions";
 import {
@@ -71,6 +72,7 @@ function sourceLocation(origin: {
 function originText(item: Poste, list: AffaireItemListView, sourceFormat: string | undefined) {
   const { origin } = item;
   if (origin.kind === "dpgf") return sourceLocation(origin, sourceFormat);
+  if (origin.kind === "dossier") return origin.evidence.map(({ name, page, indication }) => `${name} · page ${page} · ${indication}`).join(" / ");
   if (origin.kind === "template") return `Gabarit, version ${origin.version}`;
   const author = list.names[origin.addedBy];
   return `Ajouté${author ? ` par ${author}` : ""} le ${dateFormat.format(new Date(origin.addedAt))}`;
@@ -173,8 +175,8 @@ function Omissions({ omissions, sourceFormat, label }: {
  * propose (accepted by an operator, never applied on its own) and the items. `compact` keeps one line on the takeoff
  * page of an affaire that already has an estimate, with a link to the whole list.
  */
-export async function TakeoffItemListPanel({ projectId, query, compact = false, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
-  projectId: string; query: Query; compact?: boolean; pathname?: string;
+export async function TakeoffItemListPanel({ projectId, query, planSets = [], dossierOrder = false, compact = false, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
+  projectId: string; query: Query; planSets?: { id: string; name: string }[]; dossierOrder?: boolean; compact?: boolean; pathname?: string;
 }) {
   if (compact && query.postes !== "liste") {
     // One line from the stored revision: the sources and the proposal are read when the whole list is opened.
@@ -197,7 +199,9 @@ export async function TakeoffItemListPanel({ projectId, query, compact = false, 
       </JourneyPanel>
     );
   }
-  const items = list.current?.items ?? list.proposal?.items ?? [];
+  const prepareFromDossier = dossierOrder && list.canProposeFromPlans && list.canWrite;
+  const proposal = prepareFromDossier && !list.current && list.sources.kind === "template" ? null : list.proposal;
+  const items = list.current?.items ?? proposal?.items ?? [];
 
   const sourceFormat = list.sources.kind === "dpgf" || list.sources.kind === "prepare"
     ? list.sources.sourceFormat ?? undefined : undefined;
@@ -210,7 +214,6 @@ export async function TakeoffItemListPanel({ projectId, query, compact = false, 
   const end = start + PAGE_SIZE;
   const pageHref = (target: number) => ({ pathname, query: { ...query, postesPage: target }, hash: "postes-a-mesurer" });
   const expectedRevision = list.current?.revision ?? 0;
-  const proposal = list.proposal;
   const byId = new Map([...(list.current?.items ?? []), ...(proposal?.items ?? [])].map((item) => [item.id, item]));
   const currentById = new Map((list.current?.items ?? []).map((item) => [item.id, item]));
   const proposedById = new Map((proposal?.items ?? []).map((item) => [item.id, item]));
@@ -222,13 +225,20 @@ export async function TakeoffItemListPanel({ projectId, query, compact = false, 
   ] : [];
   const sectionChoices = [...new Map((list.current?.items ?? []).filter(({ sections }) => sections.length)
     .map((item) => [sectionPath(item), { itemId: item.id, label: sectionPath(item) }])).values()];
+  const offerFallback = !list.fallbackConfirmed;
+  const preferred = planSets.find(({ id }) => id === query.dossierPlans)?.id;
   const author = list.current ? list.names[list.current.created_by] : null;
 
   return (
     <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
       <div className="journey-panel-body space-y-3">
         {list.originLine && <p className="text-sm">{list.originLine}</p>}
-        <SourceLine list={list} />
+        {(!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans) && <SourceLine list={list} />}
+        {prepareFromDossier && (planSets.length > 0 || offerFallback) && (
+          <DossierItemProposalForm key={`${expectedRevision}:${preferred ?? ""}`} projectId={projectId}
+            planSets={planSets} initialPlanSetId={preferred} revision={expectedRevision}
+            offerFallback={offerFallback} />
+        )}
         {list.current ? (
           <p className="text-sm">
             Liste enregistrée · révision {list.current.revision} · {list.current.items.length} postes · le{" "}

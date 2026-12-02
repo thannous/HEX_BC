@@ -42,7 +42,7 @@ async function post(url: string, body: unknown, unanswered: string): Promise<Pos
 }
 
 /** A new list revision updates both the open item table and the server-rendered list panel. */
-function useRefreshItemList(projectId: string) {
+export function useRefreshItemList(projectId: string) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
   return async () => {

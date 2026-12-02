@@ -46,6 +46,10 @@ export type PosteOrigin = DpgfPosteOrigin | Readonly<{
   familyId: string;
   lineId: string;
 }> | Readonly<{
+  kind: "dossier";
+  key: string;
+  evidence: readonly Readonly<{ documentId: string; name: string; page: number; indication: string }>[];
+}> | Readonly<{
   kind: "manual";
   intentId: string;
   addedBy: string;
@@ -102,6 +106,7 @@ function sourceKey(origin: PosteOrigin): string {
   switch (origin.kind) {
     case "dpgf": return canonical(["dpgf", origin.importId, origin.rawRowId]);
     case "template": return canonical(["template", origin.templateId, origin.lineId]);
+    case "dossier": return canonical(["dossier", origin.key]);
     case "manual": return canonical(["manual", origin.intentId]);
   }
 }

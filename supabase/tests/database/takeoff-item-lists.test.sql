@@ -1098,5 +1098,18 @@ select ok(not has_function_privilege('authenticated', 'public.takeoff_item_list_
   and not has_table_privilege('authenticated', 'private.takeoff_item_list_keys', 'select'),
   'a member reads no notes key');
 
+-- TI-734: a validated proposal records its own origin and the plan evidence through the revision writer.
+select results_eq($$ select revision, replayed from pg_temp.record(2, 1, 209, 'proposal', jsonb_build_array(
+  pg_temp.entry(111, '["dossier","cta-1"]', 'Centrale de traitement d’air',
+    '{"kind":"dossier","key":"cta-1","evidence":[{"name":"CVC.pdf","page":4,"indication":"CTA-1"}]}'::jsonb,
+    null)), project => 21) $$, $$ values (2, false) $$, 'plan-derived entries use the existing revision writer');
+select results_eq($$
+  select entry.origin #>> '{evidence,0,indication}', entry.origin #>> '{evidence,0,page}', item.origin_kind
+  from public.takeoff_list_revision_entries entry
+  join public.takeoff_list_revisions revision on revision.id = entry.revision_id
+  join public.takeoff_list_items item on item.id = entry.item_id
+  where revision.project_id = pg_temp.fx(21) and revision.revision = 2
+$$, $$ values ('CTA-1', '4', 'dossier') $$, 'the recorded poste and its evidence survive rereading');
+
 select * from finish();
 rollback;

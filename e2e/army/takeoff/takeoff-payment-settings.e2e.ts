@@ -9,7 +9,7 @@ import { hydratedUi, waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
 import { takeoffZone } from "../critical/preparation-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
-import { activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
+import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
 import { type WorkerOwner } from "./worker-support";
 import { ownedPlanChoices, readOwnedAffaireJobs, readOwnedBrief, readOwnedLaunchRequests } from "../local/automatic-start-support";
 import { querySql } from "../local/calculation-gate-support";
@@ -251,6 +251,7 @@ describe("Paid takeoff request settings", () => {
       const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "remesure");
       subscription = await writePlanFixture(owner.email, null, false);
       await prepareItemList(owner.userId);
+      await acceptOwnedTemplate(ui.browser, ids.projectId);
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email, "empty", "classified", undefined,
         await fictionalPlanPdf("Plan plomberie fictif", 1));
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();

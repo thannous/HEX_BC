@@ -27,7 +27,7 @@ import { hasCyclicPlanRevisionDecisions, readPlanTitleBlock } from "@/lib/takeof
 import { getPreparationSourcesFingerprint, reconcilePreparationSources } from "@/lib/takeoff/preparation-sources";
 import {
   assertPreparationProjectAccess, persistPreparationRecord, preparationConflict,
-  readPreparationRecord, readPreparationSourceRows, readPreparationSources, type PreparationDocumentRow,
+  readPreparationRecord, readPreparationSourceRows, readPreparationSources, type PreparationDocumentRow, type PreparationSourceRows,
 } from "@/lib/takeoff/preparation-repository";
 import type { Json } from "@/types/database";
 import { generateTakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance-server";
@@ -109,9 +109,9 @@ async function selectionForConfirmation(context: AuthenticatedTenantContext, inp
  * through the server's own client, without saving it over the member's draft.
  */
 export async function loadPreparation(context: Pick<AuthenticatedTenantContext, "supabase" | "tenantId"> &
-  Partial<Pick<AuthenticatedTenantContext, "userId">>, projectId: string, planSetId?: string) {
+  Partial<Pick<AuthenticatedTenantContext, "userId">>, projectId: string, planSetId?: string, sourceRows?: PreparationSourceRows) {
   const [record, availableSources] = await Promise.all([
-    readPreparationRecord(context, projectId), readPreparationSources(context, projectId),
+    readPreparationRecord(context, projectId), sourceRows ? Promise.resolve(sourceRows.sources) : readPreparationSources(context, projectId),
   ]);
   const saved = record ? restorePlanSetOptions(takeoffPreparationSchema.parse(record.draft)) : createEmptyTakeoffPreparation();
   const { draft: reconciled, changedSourceIds } = reconcilePreparationSources(saved, availableSources);
@@ -305,6 +305,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
   /** What each dossier document's row records of its stored file: its size and the upload its key names. */
   documents: ReadonlyMap<string, PreparationDocumentRow>;
   onReferenceIssue: "throw" | "omit";
+  onSourceRead?: (source: TakeoffPreparationSource, file: { bytes: Uint8Array; mimeType: string }) => void;
 }): Promise<{ omittedReferences: PreparationSealOmission[];
   assertReadPlans: (read: TakeoffPreparation, bounds: { maxPages: number; perPlan?: boolean }) => void;
   /** The pages of each plan it opened, counted on its bytes: one analysis per plan weighs a whole plan by them. */
@@ -378,8 +379,9 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     source.content_hash = sha256Hex(bytes);
     if (row) {
       try {
-        await readPreparationReference({ bytes: Buffer.from(bytes), format: formats.get(source)!,
+        const reference = await readPreparationReference({ bytes: Buffer.from(bytes), format: formats.get(source)!,
           document: { file_name: source.document_name, mime_type: source.mime_type }, pages: source.pages }, budget);
+        options.onSourceRead?.(source, { bytes: reference.data, mimeType: reference.mimeType });
       } catch (refusal) {
         if (!(refusal instanceof PreparationReferenceRefusal)) throw refusal;
         leaveOut(source, refusal.reason);
@@ -387,6 +389,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
       }
       admitPreparationReferenceFile(budget, row.size_bytes);
     } else {
+      options.onSourceRead?.(source, { bytes, mimeType: "application/pdf" });
       // Opened as the worker opens it, its real size and pages counted. The worker never opens a version the revision
       // choices set aside (it only compares its bytes), and an identical copy set aside gives its pages to the plan
       // kept: what it reads is checked once the choices apply (`assertReadPlans`).

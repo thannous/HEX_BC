@@ -342,7 +342,7 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
         sectionPath: sectionTitles(row.sections),
         referenceQuantity: row.reference_quantity === null ? null : Number(row.reference_quantity),
         dpgfReference: row.dpgf_reference,
-        origin: row.origin_kind === "dpgf" || row.origin_kind === "template" ? row.origin_kind : "manual",
+        origin: row.origin_kind === "dpgf" || row.origin_kind === "template" || row.origin_kind === "dossier" ? row.origin_kind : "manual",
       },
       state: row.state,
       coverage: { expected: row.expected, answered: row.answered, inFlight: row.in_flight, ended: row.ended },

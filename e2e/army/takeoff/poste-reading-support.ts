@@ -5,9 +5,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { parseTakeoffItemPlanReading, type TakeoffItemPlanReading } from "@/lib/takeoff/item-answers";
 import { PLUMBING_TEMPLATE } from "@/lib/takeoff/plumbing-template";
 
+import { apiRequest } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { assertOwnedCampaign } from "./plan-dispatch-support";
-import type { WorkerOwner } from "./worker-support";
+import type { WorkerOwner, WorkerUi } from "./worker-support";
 
 // The second measuring order (lot 4) on the owned worker stack: its activation for the duration of a journey, the list of
 // an affaire without a DPGF taken from its tenant's published template (a dedicated owner's own tenant), and the stored
@@ -53,6 +54,18 @@ export async function publishOwnedItemTemplate(setup: SupabaseClient, owner: Wor
   const published = await setup.rpc("publish_takeoff_item_template", { p_tenant_id: owner.tenantId, p_actor: owner.userId,
     p_template_key: "plomberie", p_expected_token: token, p_intent_key: randomUUID(), p_shipped_line_ids: shipped });
   if (published.error) throw new Error(`template publication: ${published.error.message}`);
+}
+
+/** Existing template-seeded journeys explicitly accept their fixture's published list before asking for a measurement. */
+export async function acceptOwnedTemplate(browser: WorkerUi["browser"], projectId: string) {
+  const url = `/api/affaires/${projectId}/takeoff/item-list`;
+  const view = await apiRequest<{ data: { proposal: { digest: string } | null } }>(browser, "GET", url);
+  const digest = view.body?.data?.proposal?.digest;
+  if (view.status !== 200 || !digest) throw new Error("The test template could not be proposed.");
+  const accepted = await apiRequest(browser, "POST", `${url}/revisions`, {
+    expected_revision: 0, proposal_digest: digest, intent_key: randomUUID(), continuities: [],
+  });
+  if (accepted.status !== 200) throw new Error(`The test template could not be accepted (${accepted.status}).`);
 }
 
 export type OwnedItemReading = { label: string; state: string; coverage: { expected: number; answered: number; inFlight: number; ended: number };

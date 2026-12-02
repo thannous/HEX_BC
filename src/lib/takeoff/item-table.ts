@@ -60,7 +60,7 @@ export type ItemTablePoste = {
   referenceQuantity: number | null;
   /** The DPGF row's own reference (« 3.1.2 »), for an item of the DPGF. */
   dpgfReference: string | null;
-  origin: "dpgf" | "template" | "manual";
+  origin: "dpgf" | "template" | "manual" | "dossier";
 };
 
 export type ItemTablePlan = {

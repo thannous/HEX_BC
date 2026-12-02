@@ -6,7 +6,7 @@ import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, readOwnedPlanJobs, runOwnedPlanDispatch,
   runOwnedTakeoffCommand, seedPlanDossier } from "../takeoff/plan-dispatch-support";
-import { activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "../takeoff/poste-reading-support";
+import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "../takeoff/poste-reading-support";
 import { ownedWorkerHostId, signUpWorkerOwner } from "../takeoff/worker-support";
 
 armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfait du membre et reconnus à la relecture",
@@ -24,6 +24,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       const [plan] = dossier.plans;
       await publishOwnedItemTemplate(dossier.setup,owner,["Lavabo","Vanne","Robinet"].map((label,i) =>
         ({ id: `poste-${i}`, label, expectedUnit: "u" })));
+      await acceptOwnedTemplate(ui.browser, project);
       const launch = await runOwnedTakeoffCommand(owner,["launch",project,dossier.planSetId,randomUUID(),"1",plan.id]);
       expect(launch.result?.outcome).toBe("admitted");
       const [initial] = await readOwnedPlanJobs(project);
@@ -212,6 +213,7 @@ armyTest("TKFIND02 relire une seule page conserve les ouvrages des autres pages 
       const [plan] = dossier.plans;
       await publishOwnedItemTemplate(dossier.setup, owner, ["Lavabo", "Vanne", "Robinet"].map((label, i) =>
         ({ id: `poste-${i}`, label, expectedUnit: "u" })));
+      await acceptOwnedTemplate(ui.browser, dossier.projectId);
       const read = async (revision: number, finds: Array<{ designation: string; page: number; evidence: string }>,
         predecessor?: string, unreadablePages?: number[]) => {
         const launch = await runOwnedTakeoffCommand(owner, ["launch", dossier.projectId, dossier.planSetId, randomUUID(),

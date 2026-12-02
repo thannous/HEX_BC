@@ -141,7 +141,7 @@ const lineSchema = z.object({
   expectedUnit: z.string().nullable(),
   sectionPath: z.array(z.string()),
   family: z.string().nullable(),
-  origin: z.enum(["dpgf", "template", "manual"]),
+  origin: z.enum(["dpgf", "template", "manual", "dossier"]),
   reference: z.object({ quantity, dpgfReference: z.string().nullable() }).strict().nullable(),
   state: z.enum(ITEM_AGGREGATE_STATES).describe(
     "to_measure (aucun plan interrogé), reading (un plan en file ou en lecture), incomplete (un plan terminé sans réponse), "

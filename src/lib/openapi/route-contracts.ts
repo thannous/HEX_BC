@@ -622,7 +622,7 @@ const administrationContracts: RouteContract[] = [
   {
     id: "get-affaire-takeoff-item-list", method: "get", path: "/api/affaires/{projectId}/takeoff/item-list",
     summary: "Lire la liste des postes d'une affaire", tags: ["Takeoff"],
-    description: "Lecteurs de l'affaire. La révision enregistrée de la liste (immuable), son historique, ses sources (l'import DPGF de l'affaire et les décisions de structure de sa confirmation, ou la version du gabarit) résolues par le serveur sous la règle de l'affaire, les continuités acceptées, et la révision que les sources proposent maintenant, jamais appliquée seule. Aucun prix n'est lu.",
+    description: "Lecteurs de l'affaire. La révision enregistrée de la liste (immuable), son historique, ses sources (l'import DPGF de l'affaire et les décisions de structure de sa confirmation, la version du gabarit ou l’origine plan et page des postes validés) résolues par le serveur sous la règle de l'affaire, les continuités acceptées, et la révision que les sources proposent maintenant, jamais appliquée seule. Aucun prix n'est lu.",
     pathParameters: [projectIdParameter],
   },
   {

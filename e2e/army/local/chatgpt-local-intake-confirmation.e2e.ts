@@ -1,10 +1,11 @@
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch } from "../takeoff/plan-dispatch-support";
+import { activateOwnedItemListOrder, deactivateOwnedItemListOrder } from "../takeoff/poste-reading-support";
 import { readFile, rm } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { PDFDocument, PDFName } from "pdf-lib";
+import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { afterAll, beforeAll, test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
@@ -777,6 +778,81 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
       boundary: "Fictional dossier and ChatGPT transport fixture on an owned local backend; no API key or other provider." });
   } finally {
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
+    await deactivateOwnedPlanDispatch();
+    await rm(store, { force: true });
+  }
+});
+
+if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived posts before detailed measurement", {
+  tags: ["critical", "local", "chatgpt", "intake", "premetre"], session: "army", trace: "off", timeout: 300_000,
+}, async ({ app, screen, browser }) => {
+  const owner = await createLocalChatGptOwner();
+  const store = await writePlanFixture(owner.email, null, false);
+  await activateOwnedPlanDispatch();
+  await activateOwnedItemListOrder();
+  try {
+    await signInAs({ app, screen, browser }, owner.email);
+    const prefix = "ARMY-TI734-" + Date.now();
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    const { projectId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Métré CVC" }, army);
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const page = pdf.addPage();
+    page.node.set(PDFName.of("ArmyPlanChoice"), PDFName.of("TI734-CVC"));
+    page.drawText("LEGENDE CVC : CTA-01 centrale, CV-1 colonne, CE-1 comptage,\n"
+      + "SD-1 distribution soufflage, UI-1 cassette interieure\n\n"
+      + "Local technique : CTA-01. Gaine G1 : CV-1.\nR+1 : CE-1, SD-1, UI-1.", { x: 45, y: 760, font, lineHeight: 20 });
+    const name = prefix + "-plan-CVC-indice-A.pdf";
+    await uploadDossierPlan(ui, projectId, name, owner.email, "empty", "classified", undefined, await pdf.save());
+    await waitForDossierAnalysis(ui, projectId);
+    page.node.set(PDFName.of("ArmyPlanChoice"), PDFName.of("TI734-version-ecartee"));
+    await uploadDossierPlan(ui, projectId, prefix + "-plan-CVC-indice-B.pdf", owner.email, "opened", "classified", undefined, await pdf.save());
+    const confirm = await openBriefConfirmation(ui, projectId, owner.userId, true);
+    await confirm.click();
+    const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+    await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+    await dialog.getByRole("checkbox", /plan-CVC-indice-A\.pdf/).check();
+    await dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+
+    await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(({ state, reason_code }) => [state, reason_code]),
+      DEV_SERVER_WORK).toEqual([["blocked", "ITEM_LIST_TO_PREPARE"]]);
+    const revisions = () => owner.client.from("takeoff_list_revisions").select("id, revision, item_count, sources").eq("project_id", projectId);
+    expect((await revisions()).data).toEqual([]);
+    expect(await readOwnedAffaireJobs(projectId)).toEqual([]);
+
+    const listUrl = "/dashboard/affaires/" + projectId + "/takeoff?postes=liste";
+    await ui.app.open(listUrl);
+    const generate = screen.getByRole("button", "Proposer les postes depuis les plans", { exact: true });
+    await expect(generate).toBeVisible(DEV_SERVER_WORK);
+    await generate.click();
+    await expect(screen.getByRole("heading", "Proposition de métré · 5 postes", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByRole("group", "Distribution verticale et gaines techniques", { exact: true })).toContainText("Colonne de ventilation");
+    await expect(screen.getByText(name + " · page 1 · CTA-01 dans le local technique", { exact: true })).toBeVisible();
+    expect((await revisions()).data).toEqual([]);
+    expect(await readOwnedAffaireJobs(projectId)).toEqual([]);
+
+    await screen.getByRole("checkbox", /Panoplie de comptage thermique/).uncheck();
+    await screen.getByRole("button", "Valider les postes retenus", { exact: true }).click();
+    await expect.poll(async () => (await revisions()).data?.map(({ revision, item_count }) => [revision, item_count]), DEV_SERVER_WORK)
+      .toEqual([[1, 4]]);
+    const [recorded] = (await revisions()).data!;
+    expect(recorded.sources).toMatchObject({ kind: "dossier", cctp: [], plans: [{ name, pages: [1] }] });
+    await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(({ state, outcome }) => [state, outcome]),
+      { timeout: 180_000 }).toEqual([["closed", "success"]]);
+    const [job] = await readOwnedAffaireJobs(projectId);
+    const measurement = await owner.client.from("takeoff_items").select("designation, quantity").eq("job_id", job.id);
+    expect(measurement.data?.find(({ designation }) => designation === "Cassette intérieure quatre voies")?.quantity).toBe(1);
+    expect(measurement.data?.some(({ designation }) => designation === "Panoplie de comptage thermique")).toBe(false);
+
+    await ui.app.open(listUrl);
+    await browser.reload();
+    await expect(screen.getByRole("table", "Postes à mesurer")).toContainText("Cassette intérieure quatre voies", DEV_SERVER_WORK);
+    await expect(screen.getByRole("table", "Postes à mesurer")).not.toContainText("Panoplie de comptage thermique");
+    await recordEvidence(army, "TI734-validation-proposition", { projectId, jobId: job.id, revision: recorded.revision,
+      itemCount: recorded.item_count, cctp: 0, transport: "fixture ChatGPT locale" });
+  } finally {
+    await deactivateOwnedItemListOrder();
     await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }

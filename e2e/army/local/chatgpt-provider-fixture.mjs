@@ -562,6 +562,49 @@ globalThis.fetch = async (input, init) => {
     ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
   }
   const userParts = body.input.find(entry => entry.role === "user")?.content;
+
+  const planPrompt = Array.isArray(userParts) ? userParts.find(part => part.type === "input_text")?.text : null;
+  const dossierProposal = planPrompt?.startsWith("Propose les postes mesurables d'un métré de bâtiment");
+  const dossierMeasurement = planPrompt?.includes('"label":"Cassette intérieure quatre voies"');
+  if (dossierProposal || dossierMeasurement) {
+    const { PDFDocument, PDFName } = await import("pdf-lib");
+    // A reply is only given after the fictional CVC page itself has arrived at the model transport.
+    assert(pdf, "The CVC plan must reach the model as a PDF.");
+    const document = await PDFDocument.load(Buffer.from(pdf.file_data.split(",")[1], "base64"));
+    assert.equal(document.getPages()[0]?.node.get(PDFName.of("ArmyPlanChoice"))?.decodeText(), "TI734-CVC");
+    const fields = { network: null, material: null, diameter: null, scope: null, unit: "u" };
+    const detected = [
+      { stage: "terminals", label: "Cassette intérieure quatre voies", indication: "UI-1 au R+1" },
+      { stage: "technical_rooms", label: "Centrale de traitement d’air", indication: "CTA-01 dans le local technique" },
+      { stage: "risers", label: "Colonne de ventilation", indication: "CV-1 dans la gaine G1" },
+      { stage: "metering", label: "Panoplie de comptage thermique", indication: "CE-1 au R+1" },
+      { stage: "floor_distribution", label: "Réseau de soufflage", indication: "SD-1 au R+1" },
+    ];
+    let answer;
+    if (dossierProposal) {
+      assert.equal(userParts.filter(part => part.type === "input_file").length, 1, "The plans suffice for this proposal.");
+      assert.equal(document.getPageCount(), 1, "Only the plan selected in the brief reaches the proposal.");
+      answer = { items: detected.map(({ indication, ...post }) => ({ ...post, ...fields, evidence: [{ page: 1, indication }] })) };
+    } else {
+      const lines = planPrompt.split("\n");
+      const manifest = JSON.parse(lines[lines.indexOf("MANIFESTE") + 1]);
+      assert.equal(manifest.requested_posts.length, 4);
+      assert(!manifest.requested_posts.some(({ label }) => label === "Panoplie de comptage thermique"));
+      answer = { schema_version: manifest.schema_version, prompt_version: manifest.prompt_version, chunk_id: manifest.chunk_id,
+        responses: manifest.requested_posts.map(({ post_id }) => ({
+          post_id, outcome: "measured", searched_pages: manifest.page_scope.owned_pages, reason_code: null, reason_text: null,
+          observations: [{ page: 1, quantity: 1, unit: "u", evidence: "Repère présent sur le plan CVC",
+            method: "symbol_count", confidence: 0.9, measurement_basis: null, counts_as: "distinct", basis_as_requested: false }],
+        })), unreadable_pages: [], unlisted_findings: [], warnings: [] };
+    }
+    await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({
+      ...transportEntry("chatgpt-fixture"), task: dossierProposal ? "ti734-proposal" : "ti734-measurement",
+    }) + "\n");
+    return new Response([
+      { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: JSON.stringify(answer) },
+      { type: "response.completed", response: { status: "completed", output: [], usage: { input_tokens: 24, output_tokens: 18, total_tokens: 42 } } },
+    ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+  }
   const briefPrompt = Array.isArray(userParts) && userParts.find(part =>
     part.type === "input_text" && part.text.includes("Tu produis un brief affaire BTP"))?.text;
   // Observe only these fictional dossiers. Record the send before returning the held answer.

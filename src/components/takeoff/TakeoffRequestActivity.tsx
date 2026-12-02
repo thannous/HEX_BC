@@ -232,7 +232,10 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
 
   return (
     <>
-      {reason ? <p className="text-sm text-foreground-secondary">{reason}</p> : null}
+      {reason ? <p className="text-sm text-foreground-secondary">{reason}
+        {request.reason?.code === "ITEM_LIST_TO_PREPARE" && <> <Link className="underline"
+          href={`/dashboard/affaires/${projectId}/takeoff?postes=liste#postes-a-mesurer`}>Préparer la liste des postes</Link></>}
+      </p> : null}
       {action && (action.kind === "take_on" || action.kind === "resume") && action.label ? (
         <TakeoffAssumeControls key={`${request.id}:${action.mandateRevision}`} projectId={projectId} requestId={request.id}
           revision={action.mandateRevision} action={action.kind} label={action.label} busyLabel="Enregistrement…" onChanged={onChanged}

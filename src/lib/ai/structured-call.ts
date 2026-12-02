@@ -2,6 +2,8 @@ import type { z } from "zod";
 
 import type { TakeoffLevel } from "@/lib/takeoff/types";
 
+export const CHATGPT_TEXT_BASE64_MAX_LENGTH = 2 * 1024 * 1024;
+
 export type StructuredCallFile = {
   data: string;
   mimeType: string;

@@ -19,6 +19,7 @@ import type { TenantRole } from "@/lib/auth/tenant-context";
 import { buildTakeoffLaunchContext } from "@/lib/takeoff/launch-context";
 import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
 import { withoutTakeoffLinkNotice } from "@/lib/takeoff/review-link";
 import { notFoundOrRethrow } from "../_lib/not-found";
@@ -63,6 +64,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
 
   const project = projectResult.value;
   const planDispatch = planDispatchResult.status === "fulfilled" && planDispatchResult.value;
+  const dossierOrder = planDispatch && (await createServiceRoleClient().rpc("takeoff_item_list_order_is_active")).data === true;
   const versions =
     versionsResult.status === "fulfilled" ? versionsResult.value : [];
   const planSets =
@@ -148,7 +150,10 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       analysisOverview={details ? undefined : { canManageTemplate: viewerRole === "admin", only: overviewOnly }}
       itemList={!overviewOnly && versionsResult.status === "fulfilled" ? (
         <Suspense>
-          <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} pathname={pathname} />
+          <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} pathname={pathname}
+            dossierOrder={dossierOrder} planSets={planSets.filter(({ file_count }) => file_count > 0).sort((a, b) =>
+              Number(b.id === plansSummary?.defaultPlanSetId) - Number(a.id === plansSummary?.defaultPlanSetId))
+              .map(({ id, name }) => ({ id, name }))} />
         </Suspense>
       ) : null}
       help={overviewOnly ? null : <TakeoffFlowHierarchyPanel />}
