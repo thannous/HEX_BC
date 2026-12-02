@@ -45,6 +45,36 @@ export function decisionFromPairs(pairs: readonly Pair[], notes: readonly string
     failure: warning ?? (answered ? null : `the runner printed no account of the ${DECISION_FILTER} filter`) };
 }
 
+/**
+ * Lists the selected critical and takeoff suites concurrently so both LLM
+ * decision calls overlap instead of running serially.
+ */
+export async function collectDecisionListing(input: {
+  selection: Selection;
+  base: string;
+  listSuite: (suite: "critical" | "full", files: readonly string[]) => Promise<DecisionSuite>;
+}): Promise<DecisionListing> {
+  const { selection, base, listSuite } = input;
+  const [critical, takeoff] = await Promise.all([
+    // "full": no positional file, the runner lists its whole critical suite.
+    selection.mode === "none"
+      ? Promise.resolve(null)
+      : listSuite("critical", selection.mode === "files" ? selection.files : []),
+    // A fail-safe "all" without a list is the whole full selection: not narrowed.
+    selection.fullOnly.mode === "none" || selection.fullOnly.files.length === 0
+      ? Promise.resolve(null)
+      : listSuite("full", selection.fullOnly.files),
+  ]);
+  return {
+    schemaVersion: "army-decision-1",
+    model: DECISION_MODEL,
+    minPercent: DECISION_MIN_PERCENT,
+    base,
+    critical,
+    takeoff,
+  };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const option = (name: string) => { const index = args.indexOf(name); return index === -1 ? undefined : args[index + 1]; };
@@ -58,19 +88,14 @@ async function main() {
   if (!process.env[DECISION_KEY]?.trim()) throw new Error(`${DECISION_KEY} is not set.`);
   const base = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${selection.base}^{commit}`], { cwd: root, encoding: "utf8" });
   if (base.status !== 0) throw new Error(`The selection's base ${selection.base} is not in this checkout.`);
+  const baseSha = base.stdout.trim();
   const env = { ...process.env, E2E_ARMY_DECISION_FILTER: "1" };
   const list = async (suite: "critical" | "full", files: readonly string[]) => {
     let notes: string[] = [];
-    const pairs = await listArmySelection({ root, suite, files, env, changedSince: base.stdout.trim(), onNotes: (lines) => { notes = lines; } });
+    const pairs = await listArmySelection({ root, suite, files, env, changedSince: baseSha, onNotes: (lines) => { notes = lines; } });
     return decisionFromPairs(pairs, notes);
   };
-  const listing: DecisionListing = {
-    schemaVersion: "army-decision-1", model: DECISION_MODEL, minPercent: DECISION_MIN_PERCENT, base: base.stdout.trim(),
-    // "full": no positional file, the runner lists its whole critical suite.
-    critical: selection.mode === "none" ? null : await list("critical", selection.mode === "files" ? selection.files : []),
-    // A fail-safe "all" without a list is the whole full selection: not narrowed.
-    takeoff: selection.fullOnly.mode === "none" || selection.fullOnly.files.length === 0 ? null : await list("full", selection.fullOnly.files),
-  };
+  const listing = await collectDecisionListing({ selection, base: baseSha, listSuite: list });
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, `${JSON.stringify(listing, null, 2)}\n`);
   for (const [name, suite] of [["critical", listing.critical], ["takeoff", listing.takeoff]] as const) {

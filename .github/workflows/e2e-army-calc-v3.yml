@@ -47,6 +47,7 @@ on:
           - batch-client
           - assembly-totals
           - mobile
+  merge_group:
   pull_request:
     branches: [main]
   # Every push to main that is not documentation only: main is otherwise
@@ -173,7 +174,7 @@ jobs:
   # the Next build cache on a push to main.
   army-calc-v3-build:
     name: army-calc-v3-build
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
     timeout-minutes: 25
     # A failed build only makes the shards build their application (the step below
@@ -272,9 +273,22 @@ jobs:
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Install dependencies
+      - name: Restore node_modules cache
+        id: node_modules_cache
         if: steps.need.outputs.build == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+      - name: Install dependencies
+        if: steps.need.outputs.build == 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
+      - name: Restore Supabase native stack cache
+        if: steps.need.outputs.build == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.supabase/cache/stack
+          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
       # Next's webpack cache of the Army build (.build/tester-army/next/cache, outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
@@ -317,7 +331,7 @@ jobs:
     needs: [army-calc-v3-plan, army-calc-v3-build]
     # A failed or empty army-calc-v3-build only makes the group build its application.
     if: ${{ !cancelled() && needs.army-calc-v3-plan.result == 'success' && needs.army-calc-v3-plan.outputs.groups != '[]' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 80
     strategy:
       fail-fast: false
@@ -394,8 +408,25 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
+      - name: Restore Supabase native stack cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.supabase/cache/stack
+          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+      - name: Restore Playwright Chromium cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@e2e-dev/web/package.json', 'node_modules/@e2e-dev/web/node_modules/playwright-core/browsers.json', 'node_modules/playwright-core/browsers.json') }}
       - name: Install TesterArmy Chromium
         run: npx @e2e-dev/web install chromium
       # The production build of this run, from army-build: the runner serves it only

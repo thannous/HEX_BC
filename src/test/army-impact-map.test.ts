@@ -393,13 +393,69 @@ describe("TesterArmy critical impact map", () => {
     }
     for (const shared of ["scripts/dev-chatgpt-local.mjs", "scripts/dev-supabase-env.mjs", "scripts/dev-local.mjs",
       "e2e/army/local/chatgpt-server-support.ts", "e2e/fixtures/sample-plan.pdf",
-      "src/app/dashboard/estimates/new/page.tsx", "src/app/dashboard/affaires/page.tsx", "src/app/dashboard/affaires/[projectId]/page.tsx",
-      "src/app/dashboard/affaires/[projectId]/plans/page.tsx", "src/components/takeoff/TakeoffPreparationPanel.tsx"]) {
+      "src/components/takeoff/TakeoffPreparationPanel.tsx"]) {
       expect(fileSet.has(shared), shared).toBe(true);
       expect(select([shared]).files, shared).toEqual(expect.arrayContaining([CHATGPT_TAKEOFF, CHATGPT_DECISIONS]));
     }
     // PRX02 (price reuse arbitration) lives in the Decisions file.
     expect(select(["src/components/estimates/PriceReuseDialog.tsx"]).files).toContain(CHATGPT_DECISIONS);
+  });
+
+  it("keeps cold ChatGPT dev-server journeys out of broad UI PRs while selecting them for AI, assistant, intake and shared-core changes", () => {
+    const broadUiPaths = [
+      "src/app/dashboard/estimates/new/page.tsx",
+      "src/app/dashboard/estimates/[versionId]/edit/page.tsx",
+      "src/app/dashboard/affaires/page.tsx",
+      "src/app/dashboard/affaires/[projectId]/page.tsx",
+      "src/app/dashboard/affaires/[projectId]/plans/page.tsx",
+      "src/components/affaires/AffaireHub.tsx",
+      "src/components/affaires/AffairesDenseTable.tsx",
+      "src/components/affaires/AffaireRegisterCard.tsx",
+    ];
+    for (const uiPath of broadUiPaths) {
+      expect(fileSet.has(uiPath), uiPath).toBe(true);
+      const selection = select([uiPath]);
+      expect(selection.mode, uiPath).toBe("files");
+      expect(selection.files.filter((file) => CHATGPT_JOURNEYS.includes(file)), uiPath).toEqual([]);
+    }
+
+    // Domain-scoped AI / ChatGPT / intake-AI / photo-analysis / price-reuse / takeoff-preparation paths keep coverage.
+    expect(select(["src/components/ai/ChatGptConnectionCard.tsx"]).files).toEqual(expect.arrayContaining(CHATGPT_JOURNEYS));
+    for (const intakeUi of ["src/components/affaires/IntakeDropzone.tsx", "src/components/affaires/BriefDraftCard.tsx"]) {
+      const filesForIntake = select([intakeUi]).files;
+      expect(filesForIntake, intakeUi).toEqual(expect.arrayContaining(CHATGPT_INTAKE));
+      expect(filesForIntake, intakeUi).not.toContain(CHATGPT_TAKEOFF);
+    }
+    const photo = select(["src/components/material-requests/MaterialRequestOriginal.tsx"]).files;
+    expect(photo).toContain(CHATGPT_ASSISTANT);
+    expect(photo).not.toContain(CHATGPT_DECISIONS);
+
+    const priceReuse = select(["src/components/estimates/PriceReuseDialog.tsx"]).files;
+    expect(priceReuse).toContain(CHATGPT_DECISIONS);
+    expect(priceReuse).not.toContain(CHATGPT_ASSISTANT);
+
+    const prep = select(["src/components/takeoff/TakeoffPreparationPanel.tsx"]).files;
+    expect(prep).toEqual(expect.arrayContaining([CHATGPT_TAKEOFF, CHATGPT_DECISIONS]));
+    expect(prep).not.toContain(CHATGPT_ASSISTANT);
+
+    // Assistant / WebMCP paths always reach the assistant ChatGPT journeys (explicit rule + full shell where imported).
+    const assistantRule = map.rules.find((rule) => rule.id === "chatgpt-local-assistant");
+    expect(assistantRule).toBeDefined();
+    expect(assistantRule!.journeys).toEqual(expect.arrayContaining([CHATGPT_ASSISTANT, CHATGPT_DECISIONS]));
+    for (const assistantPath of [
+      "src/components/assistant/assistant-page-webmcp.ts",
+      "src/lib/assistant/conversation.ts",
+      "src/app/api/assistant/session/messages/route.ts",
+    ]) {
+      expect(fileSet.has(assistantPath), assistantPath).toBe(true);
+      expect(matchesAny(assistantPath, assistantRule!.paths), assistantPath).toBe(true);
+      const selection = select([assistantPath]);
+      expect(selection.mode === "full" || selection.files.includes(CHATGPT_ASSISTANT), assistantPath).toBe(true);
+    }
+
+    // Full suite (army-full label and main/nightly full) always retains every ChatGPT local journey.
+    expect(selectJourneys({ map, graph, event: "pull_request", paths: [broadUiPaths[0]], forceFull: "label army-full" }).mode).toBe("full");
+    expect(fullSelection).toEqual(expect.arrayContaining(CHATGPT_JOURNEYS));
   });
 
   it("runs every takeoff journey a pull request reaches, and all of them when unsure", () => {

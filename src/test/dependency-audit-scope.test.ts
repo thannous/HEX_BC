@@ -155,9 +155,50 @@ describe("which runs of the dependency audit block", () => {
     }
   });
 
-  it("keeps blocking outside a pull request or a push: a manual run, a schedule, a local gate", () => {
+  it("keeps blocking outside a pull request or a push: a manual run, a schedule, CI without event, or local without origin/main", () => {
     for (const event of ["workflow_dispatch", "schedule", "", undefined]) {
       expect(scopeAt(sha.source, { DEPENDENCY_AUDIT_EVENT: event, DEPENDENCY_AUDIT_BASE: sha.base }).blocking, String(event)).toBe(true);
+    }
+    expect(scopeAt(sha.source, { CI: "true" }).blocking).toBe(true);
+  });
+
+  it("aligns local runs with origin/main and blocks on committed, staged, or unstaged dependency edits", () => {
+    git(repository, "update-ref", "refs/remotes/origin/main", sha.mainDeps);
+    try {
+      // origin/main changed package.json after the branch started; local branch only changed src/a.ts.
+      const untouched = scopeAt(sha.source, {});
+      expect(untouched).toMatchObject({ blocking: false, changedFiles: [] });
+      expect(untouched.reason).toContain("DEPENDENCY_AUDIT_STRICT=1");
+
+      // Committed lockfile change blocks locally.
+      expect(scopeAt(sha.lock, {})).toMatchObject({ blocking: true, changedFiles: ["package-lock.json"] });
+
+      // Unstaged working-tree edit to package.json blocks locally.
+      git(repository, "checkout", "-q", "--detach", sha.source);
+      const originalPackageJson = fs.readFileSync(path.join(repository, "package.json"), "utf8");
+      fs.writeFileSync(path.join(repository, "package.json"), '{"name":"fixture","version":"1.0.1"}\n');
+      expect(resolveDependencyAuditScope({ environment: {}, rootDirectory: repository }))
+        .toMatchObject({ blocking: true, changedFiles: ["package.json"] });
+
+      // Staged-only edit (even after restoring working tree to HEAD) still blocks locally.
+      git(repository, "add", "package.json");
+      fs.writeFileSync(path.join(repository, "package.json"), originalPackageJson);
+      expect(resolveDependencyAuditScope({ environment: {}, rootDirectory: repository }))
+        .toMatchObject({ blocking: true, changedFiles: ["package.json"] });
+
+      // Strict mode and CI always block even when dependency files are untouched.
+      git(repository, "reset", "-q", "--hard", sha.source);
+      expect(resolveDependencyAuditScope({ environment: { DEPENDENCY_AUDIT_STRICT: "1" }, rootDirectory: repository }).blocking).toBe(true);
+      expect(resolveDependencyAuditScope({ environment: { CI: "true" }, rootDirectory: repository }).blocking).toBe(true);
+      expect(
+        resolveDependencyAuditScope({
+          environment: { DEPENDENCY_AUDIT_EVENT: "pull_request", DEPENDENCY_AUDIT_BASE: sha.base, DEPENDENCY_AUDIT_STRICT: "1" },
+          rootDirectory: repository,
+        }).blocking,
+      ).toBe(true);
+    } finally {
+      git(repository, "reset", "-q", "--hard", sha.source);
+      git(repository, "update-ref", "-d", "refs/remotes/origin/main");
     }
   });
 });
@@ -249,6 +290,77 @@ describe("the Quality Gate audit step", () => {
       expect(lockfile.stderr).toContain("high vulnerability: left-pad source 1234");
       expect(lockfile.summary).toContain("modifie package-lock.json");
     } finally {
+      fs.rmSync(bin, { force: true, recursive: true });
+    }
+  });
+
+  it("locally skips untouched dependency audits by default, warns when online, and blocks when touched or strict", () => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "dependency-audit-local-npm-"));
+    git(repository, "update-ref", "refs/remotes/origin/main", sha.base);
+    try {
+      const report = {
+        auditReportVersion: 2,
+        vulnerabilities: { "left-pad": { name: "left-pad", severity: "high", via: [{ dependency: "left-pad", name: "left-pad", severity: "high", source: 1234, title: "ReDoS", url: "https://example.test/1234" }] } },
+        metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 1, critical: 0, total: 1 } },
+      };
+      const callsLog = path.join(bin, "calls.log");
+      fs.writeFileSync(callsLog, "");
+      fs.writeFileSync(path.join(bin, "report.json"), JSON.stringify(report));
+      fs.writeFileSync(
+        path.join(bin, "npm"),
+        `#!/bin/sh\necho "called" >> "${callsLog}"\nif [ "$FAKE_OFFLINE" = "1" ]; then echo '{"error":{"code":"ENOAUDIT"}}'; exit 1; fi\ncat "${path.join(bin, "report.json")}"\nexit 1\n`,
+      );
+      fs.chmodSync(path.join(bin, "npm"), 0o755);
+
+      const runLocal = (extraEnv: Record<string, string | undefined> = {}) =>
+        spawnSync(
+          process.execPath,
+          ["--import", path.join(root, "node_modules/tsx/dist/loader.mjs"), path.join(root, "scripts/check-dependency-audit.ts")],
+          {
+            cwd: repository,
+            encoding: "utf8",
+            env: {
+              NODE_ENV: "test",
+              PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+              HOME: process.env.HOME,
+              ...extraEnv,
+            },
+          },
+        );
+      const callCount = () => fs.readFileSync(callsLog, "utf8").trim().split("\n").filter(Boolean).length;
+
+      // Untouched local branch: skips network audit and exits 0.
+      git(repository, "checkout", "-q", "--detach", sha.source);
+      const skipped = runLocal();
+      expect(skipped.status, skipped.stdout + skipped.stderr).toBe(0);
+      expect(callCount()).toBe(0);
+      expect(skipped.stdout).toContain("Dependency audit skipped locally");
+      expect(skipped.stdout).toContain("DEPENDENCY_AUDIT_STRICT=1");
+
+      // Untouched local branch with DEPENDENCY_AUDIT_ONLINE=1 and offline error: warns non-blocking.
+      const onlineOffline = runLocal({ DEPENDENCY_AUDIT_ONLINE: "1", FAKE_OFFLINE: "1" });
+      expect(onlineOffline.status, onlineOffline.stdout + onlineOffline.stderr).toBe(0);
+      expect(callCount()).toBe(1);
+      expect(onlineOffline.stderr).toContain("Dependency audit warning (non-blocking):");
+      expect(onlineOffline.stdout).toContain("DEPENDENCY_AUDIT_STRICT=1");
+
+      // Untouched local branch with DEPENDENCY_AUDIT_STRICT=1: runs npm and blocks.
+      const strict = runLocal({ DEPENDENCY_AUDIT_STRICT: "1" });
+      expect(strict.status, strict.stdout + strict.stderr).toBe(1);
+      expect(callCount()).toBe(2);
+      expect(strict.stderr).toContain("high vulnerability: left-pad source 1234");
+      expect(strict.stderr).toContain("DEPENDENCY_AUDIT_STRICT=1");
+
+      // Touched dependency file (unstaged edit): runs npm and blocks.
+      fs.writeFileSync(path.join(repository, "package.json"), '{"name":"fixture","version":"9.9.9"}\n');
+      const touched = runLocal();
+      expect(touched.status, touched.stdout + touched.stderr).toBe(1);
+      expect(callCount()).toBe(3);
+      expect(touched.stderr).toContain("high vulnerability: left-pad source 1234");
+      expect(touched.stderr).toContain("package.json");
+    } finally {
+      git(repository, "reset", "-q", "--hard", sha.source);
+      git(repository, "update-ref", "-d", "refs/remotes/origin/main");
       fs.rmSync(bin, { force: true, recursive: true });
     }
   });

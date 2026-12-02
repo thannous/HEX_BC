@@ -40,6 +40,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+  merge_group:
   # No push trigger: the full campaign that follows every push to main
   # (e2e-army-full.yml) runs every critical journey on the same commit
   # (docs/testing/tester-army-ci.md, "Campagnes de main après un push").
@@ -130,13 +131,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A push can publish several commits: its previous main tip is not
-          # necessarily a parent of HEAD. Keep it available for impact selection.
-          fetch-depth: 0
+          # The pull request merge commit and its two parents, for impact selection and --changed-since.
+          fetch-depth: 2
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          cache: npm
       # Plain Node, no install: a "none" selection starts no shard. A selector
       # error selects the full suite; a missing or empty output also runs it,
       # since only an explicit "none" skips the journeys.
@@ -229,7 +230,7 @@ jobs:
   # When this job fails or builds nothing, those shards build for themselves.
   army-build:
     name: army-build
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
     timeout-minutes: 25
     # A failed build only makes the shards build their application (the step below
@@ -330,9 +331,22 @@ jobs:
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Install dependencies
+      - name: Restore node_modules cache
+        id: node_modules_cache
         if: steps.need.outputs.build == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+      - name: Install dependencies
+        if: steps.need.outputs.build == 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
+      - name: Restore Supabase native stack cache
+        if: steps.need.outputs.build == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.supabase/cache/stack
+          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
       # Next's webpack cache of the Army build (.build/tester-army/next/cache, outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
@@ -376,7 +390,7 @@ jobs:
     # Only an explicit "none" starts no shard; an empty output fails the matrix.
     # A failed or empty army-build only makes the shard build its application.
     if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.mode != 'none' && github.event_name != 'pull_request' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy: &critical-shard-strategy
       fail-fast: false
@@ -452,8 +466,20 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
+      - name: Restore Supabase native stack cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.supabase/cache/stack
+          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
       # In the background: Chromium installs while the stack, the database
       # checks and the build run (about 20 s off the job). The runner waits for
       # the exit-code file before the journeys and fails with install.log when
@@ -571,7 +597,7 @@ jobs:
     name: *critical-shard-name
     needs: [army-select]
     if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.mode != 'none' && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy: *critical-shard-strategy
     env:
@@ -594,7 +620,7 @@ jobs:
     name: army-takeoff shard ${{ matrix.shard }}/${{ matrix.total }}
     needs: [army-select, army-build]
     if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.full_only_mode != 'none' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -669,8 +695,20 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
+      - name: Restore Supabase native stack cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.supabase/cache/stack
+          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
       # In the background, as in the critical shards.
       - name: Install TesterArmy Chromium
         run: |

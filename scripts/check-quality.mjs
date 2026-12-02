@@ -7,17 +7,18 @@
 // gate returns the first failing lane's code, with lint ahead of Army recipes.
 //
 // A green check prints one line; a red one prints its whole output. Pass
-// --verbose to print every output.
+// --verbose to print every output, --with-build to also run verify:production,
+// or --strict-audit to force live blocking dependency & fresh signature audits.
 //
 // On workstations with spare cores and memory, start both Vitest projects
 // immediately and give the larger Node project more workers.
 //
 // Guarded by src/test/ci-guardrails.test.ts: every check exactly once, a red
 // check never hidden by, nor hiding, another one.
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { availableParallelism, loadavg, totalmem } from "node:os";
-import { resolve as resolvePath } from "node:path";
+import { dirname, resolve as resolvePath } from "node:path";
 
 const gib = 1024 ** 3;
 const cores = availableParallelism();
@@ -34,6 +35,7 @@ const LANES = [
   {
     name: "static",
     commands: [
+      "supabase:migrations:git-guard",
       "audit:dependencies", "audit:signatures", "check:repository-hygiene", "check:database-types",
       "check:architecture", "validate-openapi", ...(workstation ? [] : ["typecheck"]),
       "check:army-recipes",
@@ -44,13 +46,69 @@ const LANES = [
   { name: "node", commands: ["test:ci:node"] },
 ];
 
+const ALLOWED_ARGS = new Set(["--verbose", "--with-build", "--strict-audit"]);
 const args = new Set(process.argv.slice(2));
-const unknown = [...args].filter((arg) => arg !== "--verbose");
+const unknown = [...args].filter((arg) => !ALLOWED_ARGS.has(arg));
 if (unknown.length) {
-  console.error(`check:quality : argument inconnu ${unknown.join(" ")} (--verbose).`);
+  console.error(`check:quality : argument inconnu ${unknown.join(" ")} (--verbose, --with-build, --strict-audit).`);
   process.exit(2);
 }
 const verbose = args.has("--verbose");
+const withBuild = args.has("--with-build");
+const strictAudit = args.has("--strict-audit");
+
+const NEXT_CONFIG_PATTERN = /^next\.config\.(?:ts|mjs|js|cjs)$/u;
+
+function resolveNextBin() {
+  const pkgPath = resolvePath("node_modules/next/package.json");
+  if (!existsSync(pkgPath)) return null;
+  try {
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+    const rel = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.next;
+    if (!rel) return null;
+    const resolved = resolvePath(dirname(pkgPath), rel);
+    return existsSync(resolved) ? resolved : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs `next typegen` before `typecheck` when `src/app/**` or `next.config.*`
+ * changed relative to `origin/main` and `.next/types` is absent (for example in
+ * a fresh worktree). Generated route types are deterministic and remain
+ * compatible with `scripts/typecheck-cache.mjs`.
+ */
+function needsRouteTypegen() {
+  if (existsSync(resolvePath(".next/types"))) return false;
+  if (!resolveNextBin()) return false;
+  try {
+    const git = (gitArgs) =>
+      spawnSync("git", ["--no-replace-objects", ...gitArgs], {
+        encoding: "utf8",
+        maxBuffer: 8 * 1024 * 1024,
+        windowsHide: true,
+      });
+    const base = git(["rev-parse", "--verify", "origin/main^{commit}"]);
+    if (base.status !== 0 || !base.stdout.trim()) return false;
+    const baseSha = base.stdout.trim();
+    const mergeBaseResult = git(["merge-base", baseSha, "HEAD"]);
+    const diffBase = mergeBaseResult.status === 0 && mergeBaseResult.stdout.trim() ? mergeBaseResult.stdout.trim() : baseSha;
+    const diff = git(["diff", "--name-only", "-z", diffBase, "--"]);
+    const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]);
+    const changed = [
+      ...(diff.status === 0 ? diff.stdout.split("\0") : []),
+      ...(untracked.status === 0 ? untracked.stdout.split("\0") : []),
+    ]
+      .filter(Boolean)
+      .map((file) => file.replace(/\\/gu, "/"));
+    return changed.some((file) => file.startsWith("src/app/") || NEXT_CONFIG_PATTERN.test(file));
+  } catch {
+    return false;
+  }
+}
+
+const runRouteTypegen = needsRouteTypegen();
 
 const running = new Set();
 for (const signal of ["SIGINT", "SIGTERM"]) {
@@ -66,6 +124,10 @@ function run(command) {
     const startedAt = Date.now();
     const chunks = [];
     const env = { ...process.env };
+    if (strictAudit) {
+      env.DEPENDENCY_AUDIT_STRICT = "1";
+      env.MERGEONE_AUDIT_SIGNATURES_FRESH = "1";
+    }
     if (command === "test:ci:node") {
       if (process.env.NODE_COMPILE_CACHE === undefined) {
         env.NODE_COMPILE_CACHE = resolvePath(".next/cache/verify-pr-node-compile");
@@ -89,24 +151,57 @@ function run(command) {
   });
 }
 
+function runNextTypegen() {
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const chunks = [];
+    const nextBin = resolveNextBin();
+    const child = spawn(process.execPath, [nextBin, "typegen"], {
+      env: { ...process.env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    running.add(child);
+    child.stdout.on("data", (chunk) => chunks.push(chunk));
+    child.stderr.on("data", (chunk) => chunks.push(chunk));
+    const done = (code, extra = "") => {
+      running.delete(child);
+      resolve({ command: "next typegen", code, output: `${Buffer.concat(chunks).toString("utf8")}${extra}`, seconds: (Date.now() - startedAt) / 1000 });
+    };
+    child.on("error", (error) => done(1, `${error.message}\n`));
+    child.on("close", (code, signal) => done(code ?? 1, signal ? `Interrompu par ${signal}.\n` : ""));
+  });
+}
+
+function logResult(laneName, result) {
+  const status = result.code === 0 ? "ok" : `échec (code ${result.code})`;
+  // Vitest's own count, kept on the line of a green suite: the figure a report quotes.
+  const tests = /^\s*Tests\s+(.+)$/mu.exec(result.output)?.[1].trim();
+  console.log(`check:quality [${laneName}] ${result.command} : ${status}, ${result.seconds.toFixed(1)} s${tests ? `, tests ${tests}` : ""}`);
+  if (result.code !== 0 || verbose) process.stdout.write(result.output.endsWith("\n") || !result.output ? result.output : `${result.output}\n`);
+}
+
 async function runLane(lane) {
   const results = [];
   for (const command of lane.commands) {
+    if (command === "typecheck" && runRouteTypegen) {
+      const typegenResult = await runNextTypegen();
+      results.push(typegenResult);
+      logResult(lane.name, typegenResult);
+    }
     const result = await run(command);
     results.push(result);
-    const status = result.code === 0 ? "ok" : `échec (code ${result.code})`;
-    // Vitest's own count, kept on the line of a green suite: the figure a report quotes.
-    const tests = /^\s*Tests\s+(.+)$/mu.exec(result.output)?.[1].trim();
-    console.log(`check:quality [${lane.name}] ${command} : ${status}, ${result.seconds.toFixed(1)} s${tests ? `, tests ${tests}` : ""}`);
-    if (result.code !== 0 || verbose) process.stdout.write(result.output.endsWith("\n") || !result.output ? result.output : `${result.output}\n`);
+    logResult(lane.name, result);
   }
   return results;
 }
 
 const startedAt = Date.now();
 const results = (await Promise.all(LANES.map(runLane))).flat();
+if (withBuild) {
+  results.push(...await runLane({ name: "build", commands: ["verify:production"] }));
+}
 const red = results.filter((result) => result.code !== 0);
-const total = LANES.reduce((count, lane) => count + lane.commands.length, 0);
+const total = results.length;
 const seconds = ((Date.now() - startedAt) / 1000).toFixed(0);
 if (red.length === 0) {
   console.log(`check:quality : ${total} contrôles au vert en ${seconds} s.`);

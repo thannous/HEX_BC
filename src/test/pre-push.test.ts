@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -96,5 +97,201 @@ it("requires a tracking base for the remote receiving a new branch", { timeout: 
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain("Fetch main from other");
     expect(callGit(other, "show-ref", "--verify", "--quiet", "refs/heads/topic").status).toBe(1);
+  });
+});
+
+it("runs repository hygiene on the pushed snapshot without leaking dirty working-tree state", { timeout: 25_000 }, () => {
+  withRepository((repo, remote) => {
+    copyFileSync(join(root, "scripts/check-repository-hygiene.mjs"), join(repo, "scripts/check-repository-hygiene.mjs"));
+    git(repo, "add", "scripts/check-repository-hygiene.mjs");
+    git(repo, "commit", "-m", "Add repository hygiene script");
+    git(repo, "push", "--no-verify", "origin", "main");
+
+    // Clean commit + dirty local secret in working tree: push must succeed because snapshot is isolated.
+    writeFileSync(join(repo, "docs.md"), "# Clean doc\n");
+    git(repo, "add", "docs.md");
+    git(repo, "commit", "-m", "Add clean doc");
+    const cleanCommit = git(repo, "rev-parse", "HEAD");
+    writeFileSync(join(repo, ".env.local"), "SECRET=local-only\n");
+    const allowed = git(repo, "push", "origin", "HEAD:refs/heads/topic-hygiene");
+    expect(allowed).toContain("repository hygiene");
+    expect(git(remote, "rev-parse", "refs/heads/topic-hygiene")).toBe(cleanCommit);
+    rmSync(join(repo, ".env.local"));
+
+    // Committed secret + removed in working tree without committing: push must still be refused.
+    const fakeToken = ["ghp_", "A".repeat(40)].join("");
+    writeFileSync(join(repo, "leak.txt"), `${fakeToken}\n`);
+    git(repo, "add", "leak.txt");
+    git(repo, "commit", "-m", "Commit secret");
+    writeFileSync(join(repo, "leak.txt"), "scrubbed only in working tree\n");
+    const refused = callGit(repo, "push", "origin", "HEAD:refs/heads/topic-hygiene");
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("Repository hygiene failed");
+    expect(refused.stderr).toContain("leak.txt");
+    expect(git(remote, "rev-parse", "refs/heads/topic-hygiene")).toBe(cleanCommit);
+  });
+});
+
+it("runs supabase migration git-guard only when migrations change and blocks immutable edits", { timeout: 30_000 }, () => {
+  withRepository((repo, remote) => {
+    mkdirSync(join(repo, "src/test"), { recursive: true });
+    mkdirSync(join(repo, "supabase/migrations"), { recursive: true });
+    copyFileSync(join(root, "scripts/guard-supabase-migrations.ts"), join(repo, "scripts/guard-supabase-migrations.ts"));
+    copyFileSync(join(root, "src/test/supabase-migration-git-guard.ts"), join(repo, "src/test/supabase-migration-git-guard.ts"));
+    copyFileSync(join(root, "src/test/supabase-migrations.ts"), join(repo, "src/test/supabase-migrations.ts"));
+    writeFileSync(join(repo, "supabase/config.toml"), "[db.seed]\nenabled = false\n[db.migrations]\n");
+    writeFileSync(
+      join(repo, "tsconfig.json"),
+      JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }),
+    );
+    const initialSql = "select 1;\n";
+    const initialName = "20260101000000_initial.sql";
+    const tombstoneName = "20260718014058_protect_takeoff_replace_with_recovery.sql";
+    writeFileSync(join(repo, "supabase/migrations", initialName), initialSql);
+    writeFileSync(join(repo, "supabase/migrations", tombstoneName), "");
+    writeFileSync(
+      join(repo, "supabase/migrations.manifest.json"),
+      JSON.stringify({
+        algorithm: "sha256",
+        migrations: {
+          [initialName]: createHash("sha256").update(initialSql).digest("hex"),
+          [tombstoneName]: createHash("sha256").update("").digest("hex"),
+        },
+      }, null, 2) + "\n",
+    );
+    git(repo, "add", ".");
+    git(repo, "commit", "-m", "Add baseline migration");
+    git(repo, "push", "--no-verify", "origin", "main");
+
+    // Non-migration change: migration guard is NOT triggered.
+    writeFileSync(join(repo, "feature.mjs"), "export const x = 1;\n");
+    git(repo, "add", "feature.mjs");
+    git(repo, "commit", "-m", "Non-migration change");
+    const nonMigCommit = git(repo, "rev-parse", "HEAD");
+    const nonMigOut = git(repo, "push", "origin", "HEAD:refs/heads/topic-mig");
+    expect(nonMigOut).not.toContain("migration git-guard");
+    expect(git(remote, "rev-parse", "refs/heads/topic-mig")).toBe(nonMigCommit);
+
+    // Modifying a deployed migration must be refused even if reverted in the working tree.
+    const editedSql = "select 2;\n";
+    writeFileSync(join(repo, "supabase/migrations", initialName), editedSql);
+    writeFileSync(
+      join(repo, "supabase/migrations.manifest.json"),
+      JSON.stringify({
+        algorithm: "sha256",
+        migrations: {
+          [initialName]: createHash("sha256").update(editedSql).digest("hex"),
+          [tombstoneName]: createHash("sha256").update("").digest("hex"),
+        },
+      }, null, 2) + "\n",
+    );
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Mutate deployed migration");
+    // Revert in working tree (uncommitted) to prove snapshot isolation.
+    writeFileSync(join(repo, "supabase/migrations", initialName), initialSql);
+    const refused = callGit(repo, "push", "origin", "HEAD:refs/heads/topic-mig");
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("deployed migration is immutable");
+    expect(git(remote, "rev-parse", "refs/heads/topic-mig")).toBe(nonMigCommit);
+
+    // Reset back to nonMigCommit and add a valid append-only migration + manifest entry.
+    git(repo, "reset", "--hard", nonMigCommit);
+    const nextSql = "select 3;\n";
+    const nextName = "20260719000000_append_only.sql";
+    writeFileSync(join(repo, "supabase/migrations", nextName), nextSql);
+    writeFileSync(
+      join(repo, "supabase/migrations.manifest.json"),
+      JSON.stringify({
+        algorithm: "sha256",
+        migrations: {
+          [initialName]: createHash("sha256").update(initialSql).digest("hex"),
+          [tombstoneName]: createHash("sha256").update("").digest("hex"),
+          [nextName]: createHash("sha256").update(nextSql).digest("hex"),
+        },
+      }, null, 2) + "\n",
+    );
+    git(repo, "add", "supabase");
+    git(repo, "commit", "-m", "Add append-only migration");
+    const validMigCommit = git(repo, "rev-parse", "HEAD");
+    const allowed = git(repo, "push", "origin", "HEAD:refs/heads/topic-mig");
+    expect(allowed).toContain("migration git-guard");
+    expect(git(remote, "rev-parse", "refs/heads/topic-mig")).toBe(validMigCommit);
+  });
+});
+
+it("runs typecheck in root on clean HEAD for cache reuse, isolates in snapshot when dirty, and skips for non-TS changes", { timeout: 25_000 }, () => {
+  withRepository((repo, remote) => {
+    const cwdLog = join(repo, "..", "typecheck-cwd.log");
+    writeFileSync(join(repo, "tsconfig.json"), '{"compilerOptions":{"noEmit":true}}\n');
+    writeFileSync(
+      join(repo, "scripts/typecheck.mjs"),
+      [
+        'import fs from "node:fs";',
+        `fs.appendFileSync(${JSON.stringify(cwdLog)}, process.cwd() + "\\n");`,
+        'const source = fs.existsSync("feature.ts") ? fs.readFileSync("feature.ts", "utf8") : "";',
+        'if (source.includes("TYPE_ERROR")) { process.stderr.write("simulated type error\\n"); process.exit(1); }',
+      ].join("\n") + "\n",
+    );
+    git(repo, "add", "tsconfig.json", "scripts/typecheck.mjs");
+    git(repo, "commit", "-m", "Add typecheck fixture");
+    git(repo, "push", "--no-verify", "origin", "main");
+
+    // 1. Non-TS change skips typecheck completely.
+    writeFileSync(join(repo, "README.md"), "# Doc only\n");
+    git(repo, "add", "README.md");
+    git(repo, "commit", "-m", "Doc change");
+    const docOut = git(repo, "push", "origin", "HEAD:refs/heads/topic-tc");
+    expect(docOut).not.toContain("typecheck");
+    expect(callGit(repo, "rev-parse", "HEAD").stdout.trim()).toBe(git(remote, "rev-parse", "refs/heads/topic-tc"));
+
+    // 2. Clean HEAD with TS change runs typecheck in root (enabling TS7 receipt reuse).
+    writeFileSync(join(repo, "feature.ts"), "export const ok = 1;\n");
+    git(repo, "add", "feature.ts");
+    git(repo, "commit", "-m", "Add valid TS");
+    const cleanTip = git(repo, "rev-parse", "HEAD");
+    const cleanOut = git(repo, "push", "origin", "HEAD:refs/heads/topic-tc");
+    expect(cleanOut).toContain("typecheck");
+    const loggedCwdsAfterClean = readFileSync(cwdLog, "utf8").trim().split("\n");
+    expect(realpathSync(loggedCwdsAfterClean.at(-1)!)).toBe(realpathSync(repo));
+
+    // 3. Committed TS error + uncommitted fix in working tree: must run inside snapshot and refuse push.
+    writeFileSync(join(repo, "feature.ts"), "export const bad = TYPE_ERROR;\n");
+    git(repo, "add", "feature.ts");
+    git(repo, "commit", "-m", "Commit TS error");
+    writeFileSync(join(repo, "feature.ts"), "export const fixedLocally = 1;\n");
+    const refused = callGit(repo, "push", "origin", "HEAD:refs/heads/topic-tc");
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("simulated type error");
+    const loggedCwdsAfterDirty = readFileSync(cwdLog, "utf8").trim().split("\n");
+    const dirtyCwd = loggedCwdsAfterDirty.at(-1)!;
+    expect(dirtyCwd).not.toBe(realpathSync(repo));
+    expect(dirtyCwd).toContain("mergeone-pre-push-");
+    expect(git(remote, "rev-parse", "refs/heads/topic-tc")).toBe(cleanTip);
+  });
+});
+
+it("waits for child checks and reports both failures when ESLint throws during config load", { timeout: 25_000 }, () => {
+  withRepository((repo, remote) => {
+    writeFileSync(join(repo, "tsconfig.json"), '{"compilerOptions":{"noEmit":true}}\n');
+    writeFileSync(
+      join(repo, "scripts/typecheck.mjs"),
+      [
+        'setTimeout(() => { process.stderr.write("child typecheck finished after eslint throw\\n"); process.exit(1); }, 150);',
+      ].join("\n") + "\n",
+    );
+    git(repo, "add", "tsconfig.json", "scripts/typecheck.mjs");
+    git(repo, "commit", "-m", "Add delayed failing typecheck fixture");
+    git(repo, "push", "--no-verify", "origin", "main");
+
+    writeFileSync(join(repo, "eslint.config.mjs"), 'throw new Error("broken eslint config");\n');
+    writeFileSync(join(repo, "broken.ts"), "export const x = 1;\n");
+    git(repo, "add", "eslint.config.mjs", "broken.ts");
+    git(repo, "commit", "-m", "Break eslint config alongside failing typecheck");
+
+    const refused = callGit(repo, "push", "origin", "HEAD:refs/heads/topic-throw");
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("broken eslint config");
+    expect(refused.stderr).toContain("child typecheck finished after eslint throw");
+    expect(callGit(remote, "show-ref", "--verify", "--quiet", "refs/heads/topic-throw").status).toBe(1);
   });
 });
