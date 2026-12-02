@@ -1,6 +1,7 @@
 import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
-import type { RawSegment } from "@/lib/takeoff/vectors/measure";
+import { clipToRun } from "@/lib/takeoff/vectors/pipe-strokes";
+import type { RawSegment, Run } from "@/lib/takeoff/vectors/measure";
 
 type Spec = LabelBlock["label"];
 
@@ -9,7 +10,7 @@ export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelB
   tips: (block: LabelBlock) => readonly Point[], accepts: (stroke: RawSegment, network: Spec["network"]) => boolean) {
   const described = labels.filter(({ label }) => label.dn !== null || label.material !== null || label.insulated);
   let marks: Map<Segment, Spec[]> | undefined;
-  return (strokes: readonly RawSegment[]) => {
+  return (rails: readonly (readonly RawSegment[])[]) => {
     if (described.length < 2) return false;
     if (!marks) {
       marks = new Map();
@@ -53,9 +54,37 @@ export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelB
         }
       }
     }
-    const marked = strokes.map(stroke => marks!.get(stroke.segment) ?? []);
+    const marked = rails.map(fragments => fragments.flatMap(stroke => marks!.get(stroke.segment) ?? []));
     return marked.some((left, i) => left.some(a => marked.slice(i + 1).some(right => right.some(b =>
       (a.dn !== null && b.dn !== null && a.dn !== b.dn) || (a.material !== null && b.material !== null && a.material !== b.material)
       || (a.notation != null && b.notation != null && a.notation !== b.notation) || a.insulated !== b.insulated))));
+  };
+}
+
+/** Locate a leader on an axis or its original printed rails. A rail can belong to two touching jackets. */
+export function leaderRunTargets(runs: readonly Run[], axes: SegmentIndex, width: number) {
+  const rails = runs.flatMap((run, id) => (run.labelRails ?? [])
+    .flatMap(stroke => clipToRun(stroke, run).map(ink => ({ id, style: ink.style, segment: ink.segment }))));
+  const index = rails.length ? new SegmentIndex([...axes.segments, ...rails.map(rail => rail.segment)], width) : axes;
+  return (tips: readonly Point[], reach: number, accepts: (id: number, style?: number) => boolean) => {
+    let best: { id: number; distance: number; at: Point } | null = null;
+    let bestIsRail = false, shared = false;
+    for (const at of tips) {
+      for (const member of index.near(at, reach)) {
+        const rail = member < runs.length ? undefined : rails[member - runs.length];
+        const id = rail?.id ?? member;
+        if (!accepts(id, rail?.style)) continue;
+        const distance = distanceToSegment(at, index.segments[member]);
+        if (distance > reach) continue;
+        if (!best || distance < best.distance - 1e-7) {
+          best = { id, distance, at };
+          bestIsRail = !!rail;
+          shared = false;
+        } else if (id !== best.id && (rail || bestIsRail) && Math.abs(distance - best.distance) <= 1e-7) {
+          shared = true;
+        }
+      }
+    }
+    return shared ? "shared" as const : best;
   };
 }

@@ -3,6 +3,7 @@ import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Poin
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { RawSegment } from "@/lib/takeoff/vectors/measure";
 
+export type IndependentRails = (rails: readonly (readonly RawSegment[])[]) => boolean;
 export type ProjectedStroke = { lo: number; hi: number; offset: number; member: RawSegment; printedOffset?: number; jacket?: true };
 type Span = [number, number];
 export type MonochromeBand = { axis: Segment; pen: number; bore: number; jacket: number; ends: Point[][]; elbows: Point[][]; accept: () => void };
@@ -68,7 +69,7 @@ function continuousStrokes(input: readonly ProjectedStroke[], direction: Point) 
  * ends (including a mitred elbow). A single pair, a parallel neighbour, and a crossing give no match.
  * The station of a centre dash is enough to identify a longer, continuous pair of tube walls. */
 export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], direction: Point, monochrome: MonochromeBand[],
-  independentlyMarked?: (strokes: readonly RawSegment[]) => boolean, scopeReview?: Set<NetworkCode>): () => readonly ProjectedStroke[] {
+  independentlyMarked?: IndependentRails, scopeReview?: Set<NetworkCode>): () => readonly ProjectedStroke[] {
   if (projected.length < 5) return () => projected;
   const { whole, originals } = continuousStrokes(projected, direction);
   const eligible = whole.filter(stroke => stroke.member.band === undefined && stroke.member.network !== null && stroke.hi - stroke.lo >= 1);
@@ -79,6 +80,13 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
   const rows = new Map<number, Set<ProjectedStroke>>();
   const aligned = new Map<ProjectedStroke, (Pair & { spans: Span[] })[]>();
   const protectedStrokes = new Set<ProjectedStroke>();
+  const outerAxes = new Map<ProjectedStroke, { axis: number; span: Span }[]>();
+  const resolveLabels: (() => void)[] = [];
+  const sharedEdge = (stroke: ProjectedStroke, span: Span) => {
+    const station = (span[0] + span[1]) / 2;
+    const owners = outerAxes.get(stroke)?.filter(owner => owner.span[0] <= station && station <= owner.span[1]);
+    return !!owners?.some(owner => owner.axis < stroke.offset - INK_TOLERANCE) && owners.some(owner => owner.axis > stroke.offset + INK_TOLERANCE);
+  };
   const save = (pair: Pair, span: Span) => {
     for (const stroke of [pair.low, pair.high]) {
       const matches = aligned.get(stroke) ?? [];
@@ -138,25 +146,37 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
     if (!consistentEnd("lo", sameStart) || !consistentEnd("hi", sameEnd)) continue;
     if (walls.low.member.style === jacket.low.member.style && !(sameStart && sameEnd)) continue;
     const motif = [centre, walls.low, walls.high, jacket.low, jacket.high];
-    if (independentlyMarked?.(motif.flatMap(stroke => (originals.get(stroke) ?? [stroke]).map(piece => piece.member)))) {
-      for (const stroke of motif) protectedStrokes.add(stroke);
-      continue;
-    }
     const common: Span = [Math.max(walls.from, jacket.from), Math.min(walls.to, jacket.to)];
     if (common[1] <= common[0]) continue;
     const accept = () => {
-      // One marked original stroke identifies that ink only. Its neighbours still describe one physical pipe.
-      if (scopeReview && centre.member.network && motif.some(stroke => stroke.member.retained)) scopeReview.add(centre.member.network);
-      save(walls, common);
-      save({ ...jacket, jacket: true }, common);
+      const jackets = [{ ...jacket, jacket: true as const }];
       // The two boundaries can be printed twice where two jackets touch.
       for (const side of ["low", "high"] as const) {
         const edge = jacket[side];
         for (const copy of nearby) {
           if (copy !== edge && copy.member.style === edge.member.style && Math.abs(copy.offset - edge.offset) < 0.05
-            && Math.abs(copy.lo - edge.lo) < 0.05 && Math.abs(copy.hi - edge.hi) < 0.05) save({ ...jacket, [side]: copy, jacket: true }, common);
+            && Math.abs(copy.lo - edge.lo) < 0.05 && Math.abs(copy.hi - edge.hi) < 0.05) jackets.push({ ...jacket, [side]: copy, jacket: true });
         }
       }
+      for (const pair of jackets) {
+        for (const edge of [pair.low, pair.high]) {
+          const axes = outerAxes.get(edge) ?? [];
+          axes.push({ axis: pair.axis, span: common });
+          outerAxes.set(edge, axes);
+        }
+      }
+      resolveLabels.push(() => {
+        // A single shared boundary between two attested jackets is neither a third axis nor an independent callout target.
+        if (sharedEdge(centre, common)) return;
+        const distinct = motif.filter(stroke => !sharedEdge(stroke, common));
+        if (independentlyMarked?.(distinct.map(stroke => (originals.get(stroke) ?? [stroke]).map(piece => piece.member)))) {
+          for (const stroke of distinct) protectedStrokes.add(stroke);
+          return;
+        }
+        if (scopeReview && centre.member.network && motif.some(stroke => stroke.member.retained)) scopeReview.add(centre.member.network);
+        save(walls, common);
+        for (const pair of jackets) save(pair, common);
+      });
     };
     const samePen = centre.member.style === walls.low.member.style || centre.member.style === jacket.low.member.style;
     if (!samePen) { accept(); continue; }
@@ -175,7 +195,7 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
     });
     monochrome.push({ axis: centre.member.segment, pen: centre.member.style, bore: walls.radius, jacket: jacket.radius, ends, elbows, accept });
   }
-  return () => !aligned.size ? projected : whole.flatMap(stroke => {
+  const locate = (stroke: ProjectedStroke): ProjectedStroke[] => {
     const pieces = originals.get(stroke) ?? [stroke];
     const pairs = aligned.get(stroke);
     if (!pairs || protectedStrokes.has(stroke)) return pieces;
@@ -215,7 +235,11 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
       const hi = i === pieces.length - 1 ? part.hi : Math.min(part.hi, piece.hi);
       return hi > lo ? [{ ...part, member: piece.member, lo, hi }] : [];
     }));
-  });
+  };
+  return () => {
+    for (const resolve of resolveLabels) resolve();
+    return aligned.size ? whole.flatMap(locate) : projected;
+  };
 }
 
 function mergeSpans(spans: Span[]): Span[] {

@@ -247,6 +247,7 @@ export function joinDashSeries(runs: readonly Run[], width: number, { band, edge
         a, b, offset: offset / weight, width: Math.max(...members.map((member) => member.width)), u: axis.u, n: axis.n,
         network: reference.network, candidates: [...new Set(members.flatMap((member) => member.candidates))],
         styles: [...new Set(members.flatMap((member) => member.styles))], printed: members.flatMap((member) => member.printed),
+        labelRails: members.flatMap(member => member.labelRails ?? []),
         // A size may change at the end of any dash, as at the end of any stroke.
         breaks: series.flatMap(({ lo, hi }) => [lo, hi]).filter((value) => value > a && value < b),
       };

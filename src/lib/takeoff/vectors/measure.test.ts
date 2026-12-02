@@ -657,6 +657,40 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
       .toEqual([[null, 200], [20, 200]]);
   });
 
+  it("keeps a single axis when consecutive collinear parts of it have different size labels", () => {
+    const strokes = insulatedSection(100, 500, 300, 4, 8).map(stroke => stroke.width === 0.45
+      ? { ...stroke, points: [100, 300, 300, 300, 500, 300] } : stroke);
+    const reading = read(page([...LEGEND, { strokes },
+      leaderLabel("EF - cuivre DN 20", 105, 200, { x: 200, y: 300 }),
+      leaderLabel("EF - cuivre DN 32", 405, 380, { x: 400, y: 300 })]));
+    expect(reading.networks!.totals.toSorted((a, b) => (a.dn ?? 0) - (b.dn ?? 0)).map(t => [t.dn, t.length_pt]))
+      .toEqual([[20, 200], [32, 200]]);
+  });
+
+  it("preserves a separate parent pipe inside its child's insulation envelope", () => {
+    const strokes = insulatedSection(100, 300, 300, 4, 8).map(stroke => ({...stroke, layer: "1"}));
+    const reading = read(page([{ strokes: [...strokes, line(BLUE, 100, 306, 300, 306, { layer: "2" })] }],
+      [{ id: "1", name: "FICTIF_CHW-S" }, { id: "2", name: "FICTIF_CHW" }]));
+    expect(reading.networks!.totals.map(t => [t.network, t.length_pt]).sort()).toEqual([["CHW", 200], ["CHW-S", 200]].sort());
+  });
+
+  it("attaches a size leader on the printed jacket beyond the reach of the measured axis", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 2, 11.5) },
+      leaderLabel("EF - cuivre DN 108", 70, 220, { x: 150, y: 288.5 })]));
+    expect(reading.networks!.runs.map(run => [run.dn, run.material, run.length_pt, run.segment.y0]))
+      .toEqual([[108, "cuivre", 200, 300]]);
+  });
+
+  it.each([1, 2])("keeps a shared jacket printed %i time(s) from becoming a third pipe or assigning its size", copies => {
+    const upper = insulatedSection(100, 300, 300, 2, 11.5);
+    const lower = insulatedSection(100, 300, 323, 2, 11.5).filter(stroke => copies === 2 || stroke.points[1] !== 311.5);
+    const reading = read(page([...LEGEND, { strokes: [...upper, ...lower] },
+      leaderLabel("EF - cuivre DN 108", 70, 220, { x: 150, y: 311.5 }),
+      leaderLabel("EF - cuivre DN 22", 225, 380, { x: 250, y: 323 })]));
+    const axes = reading.networks!.runs.toSorted((a, b) => a.segment.y0 - b.segment.y0);
+    expect(axes.map(run => [run.segment.y0, run.dn, run.length_pt])).toEqual([[300, null, 200], [323, 22, 200]]);
+  });
+
   it("recognises the five arms of a monochrome elbow across harmless extra PDF vertices", () => {
     const strokes = [-8, -4, 0, 4, 8].map(offset => {
       const x = 400 - offset, y = 300 + offset;
