@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const measureRefusals = {
+  plan_revision_changed: "La surface reportée est à revoir. Vérifiez la feuille retenue, puis reportez de nouveau sa surface.",
   answer_changed: "La lecture de ce poste a changé. Rouvrez son détail.",
   sent: "Ce plan a déjà été envoyé. Ouvrez le reçu pour réviser son apport.",
   coverage_incomplete: "Attendez la fin de la lecture ou reprenez la lecture incomplète.",

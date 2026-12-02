@@ -54908,6 +54908,15 @@
                                               ],
                                               "description": "La ligne de l’analyse qu’une contribution est : ce que la revue ciblée corrige."
                                             },
+                                            "vectorItemId": {
+                                              "description": "La géométrie attestée qui étaye cette lecture vectorielle.",
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "measurementBasis": {
+                                              "type": "string"
+                                            },
                                             "row": {
                                               "anyOf": [
                                                 {
@@ -56537,6 +56546,15 @@
                                           }
                                         ],
                                         "description": "La ligne de l’analyse qu’une contribution est : ce que la revue ciblée corrige."
+                                      },
+                                      "vectorItemId": {
+                                        "description": "La géométrie attestée qui étaye cette lecture vectorielle.",
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "measurementBasis": {
+                                        "type": "string"
                                       },
                                       "row": {
                                         "anyOf": [
@@ -58519,6 +58537,7 @@
                   {
                     "type": "string",
                     "enum": [
+                      "plan_revision_changed",
                       "answer_changed",
                       "sent",
                       "coverage_incomplete",
@@ -140888,6 +140907,49 @@
             "properties": {
               "action": {
                 "type": "string",
+                "const": "link_net"
+              },
+              "item_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "page_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "answer_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "contribution_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "action",
+              "item_id",
+              "page_id",
+              "revision",
+              "answer_id",
+              "contribution_id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
                 "const": "save"
               },
               "item_id": {
@@ -141051,11 +141113,42 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "proposed_net_m2": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
                   "action",
-                  "outline"
+                  "outline",
+                  "revision",
+                  "proposed_net_m2"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "const": "linked"
+                  }
+                },
+                "required": [
+                  "action"
                 ],
                 "additionalProperties": false
               },
@@ -142522,6 +142615,9 @@
                           "can_deduct_surface": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "surface_scale_usable": {
+                            "type": "boolean"
                           },
                           "surface_deductions": {
                             "type": "object",

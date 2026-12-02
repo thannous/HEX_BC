@@ -157,6 +157,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const [items, setItems] = useState<TakeoffJobItem[]>([]);
   const answerId = searchParams.get("reponse");
   const contribution = searchParams.get("contribution");
+  const returnVersion = searchParams.get("devis");
+  const postSurfaceId = searchParams.get("surfacePoste");
   const retainedLine = contribution ? items.find(item => item.id === contribution) : null;
   const retention = useSWR(answerId && retainedLine ? ["targeted-measure", viewerKey, projectId, answerId, retainedLine.updated_at] : null,
     () => fetchMeasureReview(projectId, answerId!), { shouldRetryOnError: false });
@@ -617,7 +619,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           }}>Rouvrir la contribution pour la justifier à nouveau</Button>}
         {lineErrors[retainedLine.id] && current?.item.id !== retainedLine.id && <p role="alert">{lineErrors[retainedLine.id]}</p>}
         <Link className="block underline" href={takeoffItemDetailHref({ projectId, jobId, itemId: returnReview.item_id,
-          planKey: returnReview.plan_id, answerId: returnReview.answer_id, versionId })}>Revenir au poste</Link>
+          planKey: returnReview.plan_id, page: returnRow?.page, answerId: returnReview.answer_id, versionId: returnVersion ?? versionId })}>Revenir au poste</Link>
       </div>}
       {job ? (
         <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={applied} className="mx-4 mt-2"
@@ -727,6 +729,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             {level === "C" ? (
               <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId}
                 editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")}
+                surfaceReportTarget={returnReview && returnRow?.id && postSurfaceId ? {
+                  surfaceId: postSurfaceId, answerId: returnReview.answer_id, contributionId: returnRow.id,
+                } : undefined}
                 reviewQuery={writeTargetedReviewFilters(new URLSearchParams(searchParams.toString()), filters).toString()}
                 surfaceLabels={items} focusRevision={focusRevision} onLocateSurface={(itemId) => focusPlanItem(itemId, true)}
                 fill

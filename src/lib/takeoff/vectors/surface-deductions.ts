@@ -1,4 +1,4 @@
-import { intersection, union } from "polyclip-ts";
+import { difference, intersection, union } from "polyclip-ts";
 
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import {
@@ -26,6 +26,15 @@ function multiArea(polygons: SurfacePoint[][][]) {
     const area = ringArea(ring.flat(), 0, ring.length);
     return subtotal + (index === 0 ? area : -area);
   }, 0), 0);
+}
+
+export function netSurfaceHasAreaInZone(geometry: VectorItemGeometry, zones: readonly SurfaceZone[], outline: SurfacePoint[]) {
+  const floor = surfacePolygon(geometry);
+  if (!floor) return null;
+  const overlap = intersection(floor, [outline]);
+  if (overlap.length === 0) return false;
+  const remaining = zones.length > 0 ? difference(overlap, ...zones.map(zone => [zone.outline])) : overlap;
+  return multiArea(remaining) > 0;
 }
 
 /** Incremental contributions always add to the union, even after rounding or removing its first zone. */

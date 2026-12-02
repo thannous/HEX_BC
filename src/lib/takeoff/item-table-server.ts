@@ -164,6 +164,8 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
     confidence: observation.confidence,
     method: observation.method,
     takeoffItemId: observation.takeoffItemId,
+    ...(observation.vectorItemId && { vectorItemId: observation.vectorItemId }),
+    ...(observation.measurementBasis && { measurementBasis: observation.measurementBasis }),
     row: (() => {
       const reviewed = observation.role === "contribution" && observation.takeoffItemId ? rows.get(observation.takeoffItemId) : undefined;
       return reviewed ? { quantity: reviewed.quantity, unit: reviewed.unit, isVerified: reviewed.isVerified,

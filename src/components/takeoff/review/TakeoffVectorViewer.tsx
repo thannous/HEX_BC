@@ -5,6 +5,7 @@ import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
+import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
 import { useSurfaceDeductionEditor } from "@/components/takeoff/review/useSurfaceDeductionEditor";
 import { captureLabels, TakeoffScaleCheck, type ScaleCapture } from "@/components/takeoff/review/TakeoffScaleCheck";
 import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
@@ -16,8 +17,8 @@ import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
 import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
 import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
-import { calibrationZone, saveCalibrationCheckResultSchema, surfaceScaleUsable, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
-import { MM_PER_POINT, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
+import { calibrationZone, saveCalibrationCheckResultSchema, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
+import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 
@@ -128,11 +129,12 @@ async function readJson(url: string) {
  * tool layout panel instead of its fixed frame.
  */
 export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, fill = false, attestedPlan: attestedByScreen = false,
-  editDeductions = false, initialSurfaceId = null, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
+  editDeductions = false, initialSurfaceId = null, surfaceReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
   onCalibrationSaved, calibrationDisabled = false }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
   editDeductions?: boolean;
   initialSurfaceId?: string | null;
+  surfaceReportTarget?: { surfaceId: string; answerId: string; contributionId: string };
   reviewQuery?: string;
   surfaceLabels?: readonly { id: string; designation: string }[];
   onLocateSurface?: (itemId: string) => void;
@@ -239,14 +241,16 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     return (reading?.pages ?? []).flatMap((sheet) => {
       const source = sheet.surface_sheet;
       if (!source) return [];
-      const sheetLabel = `${source.name} · Révision ${source.index ?? "non renseignée"} · page ${sheet.source_page}`;
+      const revisionState = source.retained ? "" : " · Révision à revoir, bilan antérieur";
+      const sheetLabel = `${source.name} · Révision ${source.index ?? "non renseignée"} · page ${sheet.source_page}${revisionState}`;
       return sheet.items.flatMap((item): MeasuredSurface[] => {
         const itemId = item.takeoff_item_id;
         const report = newReports.get(itemId) ?? item.surface_deductions ?? null;
         if ((!item.can_deduct_surface && !report) || !item.geometry.area_m2) return [];
-        return [{ pageId: sheet.id, itemId, title: labels.get(itemId) ?? "Surface mesurée", sheetLabel,
-          scaleUsable: surfaceScaleUsable(sheet.reading.scale, item.geometry),
-          gross: report?.gross_m2 ?? item.geometry.area_m2, report }];
+        const usable = item.surface_scale_usable ?? source.scale_usable;
+        return [{ pageId: sheet.id, itemId, title: labels.get(itemId) ?? "Surface mesurée",
+          sheetLabel: usable ? sheetLabel : `${sheetLabel} · Échelle à revoir, bilan antérieur`,
+          scaleUsable: usable, gross: report?.gross_m2 ?? item.geometry.area_m2, report }];
       });
     });
   }, [newReports, reading, surfaceLabels]);
@@ -333,13 +337,21 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     return () => element.removeEventListener("wheel", onWheel);
   }, [reading, pageId]);
 
+  const capture = captureDraft?.pageId === pageId ? captureDraft : null;
+  const canEditSurface = editDeductions && !capture && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && !planWarning && plan.painted;
+  useSurfaceProposalTools(canEditSurface && page && selectedSurface && page.surface_sheet ? {
+    id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
+    revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,
+    propose: editor.proposeFromTool,
+  } : null);
+
   if (error && !reading) return <p className="text-sm text-danger">{error}</p>;
   if (!reading) return <p className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>;
   if (reading.pages.length === 0) return null;
 
   // Page metres back to sheet points, then to screen pixels.
-  const toScreen = (metres: number) => (geometryDenominator ? ((metres * 1000) / geometryDenominator / MM_PER_POINT) * scale : 0);
-  const capture = captureDraft?.pageId === pageId ? captureDraft : null;
+  const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
+  const toScreen = (metres: number) => metres * pixelsPerMetre;
   const pointing = Boolean(capture && capture.points.length < captureLabels(capture.zoned).length && plan.painted);
   const setCapture = (next: ScaleCapture | null) => {
     setKeyboardPoint(null);
@@ -374,6 +386,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         calibration: { ...currentCalibration, checks: [...(currentCalibration.checks ?? []), check] } } } };
     }) });
     if (!check.comparison.consistent) {
+      setReadRevision(revision => revision + 1);
       setError("");
       try {
         await onCalibrationSaved();
@@ -396,8 +409,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     Math.round(Math.max(0, Math.min(point[1], pageBounds[1])) * 1e4) / 1e4,
   ];
   const zones = selectedSurface?.report?.zones ?? [];
-  const canEditSurface = editDeductions && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true
-    && page.surface_sheet.can_edit && !capture && !planWarning && plan.painted;
   function locateZone(surface: MeasuredSurface, zone: SurfaceDeductionReport["zones"][number]) {
     setPageId(surface.pageId);
     setSelection({ pageId: surface.pageId, itemId: surface.itemId, zoneId: zone.id });
@@ -494,7 +505,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           </NativeSelect>
         </div>}
         {selectedSurface && <SurfaceDeductionPanel key={selectedSurface.itemId} surface={selectedSurface} zoneId={zoneId}
-          canEdit={canEditSurface} editor={editor} selectZone={(id) => {
+          canEdit={canEditSurface} reportTarget={selectedSurface.itemId === surfaceReportTarget?.surfaceId ? surfaceReportTarget : undefined}
+          editor={editor} selectZone={(id) => {
             const zone = zones.find((candidate) => candidate.id === id);
             if (zone) locateZone(selectedSurface, zone);
           }}

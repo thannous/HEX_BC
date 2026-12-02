@@ -4,6 +4,7 @@ import type { Browser } from "@e2e-dev/web";
 import { createClient } from "@supabase/supabase-js";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
+import type { VectorItemRecord, VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { createEmptyTakeoffPreparation } from "@/lib/takeoff/preparation";
 
 import { querySql } from "../local/calculation-gate-support";
@@ -21,6 +22,8 @@ export type SendSeedPlan = {
   name: string;
   /** What it measured, by item label: a quantity on a page; an item it does not name is not found on it. */
   measures: Record<string, { quantity: number; page: number }>;
+  vectorSurfaces?: Array<{ page: number; pageId: string; vectorId: string; itemLabel?: string;
+    reading: VectorPageRecord; record: VectorItemRecord }>;
   /** The bytes of the plan, stored where the dossier stores them (a location is attested on them). */
   pdf?: Buffer;
   revision?: string;
@@ -51,7 +54,7 @@ const PAGES = [2, 7];
 export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: string; labels: string[]; plans: SendSeedPlan[];
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
-  sectionPaths?: Record<string, string[]>; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
+  sectionPaths?: Record<string, string[]>; unit?: "u" | "m2"; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
   calibration?: { planName: string; page: number; referenceMetres: number; paperMillimetres: number };
 }): Promise<SeededSend> {
   const ids = { project: randomUUID(), upload: randomUUID(), brief: randomUUID(), planSet: randomUUID(), revision: randomUUID(),
@@ -59,12 +62,13 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   const host = `urn:uuid:${randomUUID()}`;
   const items = Object.fromEntries(input.labels.map((label) => [label, randomUUID()]));
   const dpgfImport = randomUUID();
+  const unit = input.unit ?? "u";
   const listSource = input.shippedTemplateSource
     ? { kind: "template", templateKey: "plomberie", title: "Plomberie", version: 1, publicationId: null } : {};
   const originOf = (label: string, intent: string) => (input.dpgfLabels ?? []).includes(label)
     ? { kind: "dpgf", importId: dpgfImport, mappingId: randomUUID(), rawRowId: randomUUID(), mappedRowId: randomUUID(), rowIndex: 1,
       sheetName: null, sourceRowNumber: 2, sourcePage: null, tableIndex: null, documentId: null,
-      reference: input.dpgfReferences?.[label] ?? "1.1", sourceUnit: "u",
+      reference: input.dpgfReferences?.[label] ?? "1.1", sourceUnit: unit,
       measurementNotesDigest: null, factsDigest: "f".repeat(64) }
     // Each item added by hand, as the list's write function records it (its intent, its author, in which revision).
     : { kind: "manual", intentId: intent, addedBy: owner.userId, addedAt: new Date().toISOString(), addedInRevision: 1 };
@@ -86,10 +90,11 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   const selection = { profileId: "profil-fictif", model: "modele-fictif", reasoningEffort: null, hostId: host,
     authorizationId: "autorisation-fictive" };
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: null });
-  preparation.objective = "count";
+  preparation.objective = unit === "m2" ? "measure_area" : "count";
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], confirmed: true };
-  preparation.conventions = { ...preparation.conventions, unit: "u", confirmed: true };
+  preparation.conventions = { ...preparation.conventions, unit, confirmed: true,
+    ...(unit === "m2" && { measurement_basis: "dimensioned" as const }) };
   if (input.calibration) {
     const { planName, page, referenceMetres, paperMillimetres } = input.calibration;
     const source = plans.find(plan => plan.name === planName);
@@ -119,7 +124,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
       item_count: input.labels.length } },
     dispatch: { order: "display_name", version: 1 },
     units: plans.map((plan, index) => ({ key: `plan:${plan.fileId}`, ordinal: index + 1, plans: [plan.fileId], pages: PAGES, page_count: 9,
-      vector_pages: 0, budget: unitBudget })),
+      vector_pages: plan.spec.vectorSurfaces?.length ?? 0, budget: unitBudget })),
     plans: plans.map((plan) => ({ entry_key: plan.fileId, plan_file_id: plan.fileId, name: plan.name, logical_id: plan.fileId,
       intake_document_id: null, generation: "generation-fictive-1", content_sha256: plan.digest, pages: PAGES, page_count: 9 })),
     // The request's budget is its plans' (the seal compares the sum of the units' budgets with it).
@@ -142,18 +147,34 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
           reasons: [{ code: "NO_INDICATION", by: "model", text: "Aucun indice sur les pages lues (fictif).", chunk_id: "f1-b1" }] };
       }
       const rowId = randomUUID();
-      rows.push({ id: rowId, designation: label, quantity: measure.quantity, unit: "u", confidence: 0.9, evidence: "Symboles relevés (fictif)",
+      const evidence = unit === "m2" ? "Sol net fictif, contour et réservations visibles sur la feuille" : "Symboles relevés (fictif)";
+      const basis = unit === "m2" ? "sol net" : null;
+      rows.push({ id: rowId, designation: label, quantity: measure.quantity, unit, confidence: 0.9, evidence,
         source_file_name: plan.name, source_page: measure.page, metadata: {} });
-      return { ...base, outcome: "measured", reasons: [], quantity: { value: measure.quantity, unit: "u" }, observations: [{ page: measure.page,
-        evidence: "Symboles relevés (fictif)", method: "symbol_count", confidence: 0.9, quantity: measure.quantity, unit: "u",
-        measurement_basis: null, role: "contribution", source: "model", chunk_id: "f1-b1", vector_key: null, takeoff_item_id: rowId }] };
+      const alternatives = (plan.spec.vectorSurfaces ?? []).filter(({ itemLabel }) => itemLabel === label).map((vector) => ({
+        page: vector.page, evidence: vector.record.item.evidence ?? evidence, method: "vector_reading", confidence: 0.9,
+        quantity: vector.record.item.quantity, unit, measurement_basis: null, role: "alternative", source: "vector",
+        chunk_id: null, vector_key: vector.vectorId, takeoff_item_id: null,
+      }));
+      return { ...base, outcome: "measured", reasons: [], quantity: { value: measure.quantity, unit }, observations: [{ page: measure.page,
+        evidence, method: unit === "m2" ? "area_measurement" : "symbol_count", confidence: 0.9, quantity: measure.quantity, unit,
+        measurement_basis: basis, role: "contribution", source: "model", chunk_id: "f1-b1", vector_key: null, takeoff_item_id: rowId }, ...alternatives] };
     });
+    const vectors = plan.spec.vectorSurfaces;
+    const vector = vectors?.length ? literal({
+      pages: vectors.map(({ pageId, page, reading }) => ({ id: pageId, plan_file_id: plan.fileId, source_file_name: plan.name,
+        source_page: page, reading, schema_version: 1 })),
+      items: vectors.map(({ vectorId, record, page }) => ({ ...record.item, id: vectorId, source_file_name: plan.name, source_page: page,
+        is_excluded: true, exclusion_reason: "Lecture vectorielle", rules_stale: false })),
+      geometries: vectors.map(({ vectorId, pageId, record }) => ({ takeoff_item_id: vectorId, vector_page_id: pageId,
+        geometry: record.geometry, schema_version: 1 })), choices: [],
+    }) : "null";
     return `select job_id from public.dispatch_next_takeoff_host_job(${text(host)});
 select count(*) from public.claim_observed_local_takeoff_job('${plan.jobId}', '${owner.tenantId}', ${text(host)}, clock_timestamp(),
   '${plan.token}', clock_timestamp() + interval '30 minutes', 'modele-fictif', 'fixture', 'pending', 0);
 select answer_count from public.publish_takeoff_item_answers('${plan.jobId}', '${plan.token}', now(), 'modele-fictif',
   'takeoff-c-postes-v1', '{"schema_version":"v2","prompt_version":"takeoff-c-postes-v1"}'::jsonb, array[${PAGES.join(", ")}], ${literal(answers)},
-  '[]'::jsonb, ${literal(result)}, ${literal(rows)}, null);
+  '[]'::jsonb, ${literal(result)}, ${literal(rows)}, ${vector});
 -- The server evaluated the rules of the rows: none fails.
 update public.takeoff_items set rules_stale = false, rules_evaluated_at = now(), rule_results = '[]'::jsonb where job_id = '${plan.jobId}';`;
   });
@@ -181,7 +202,7 @@ values ('${ids.revision}', '${owner.tenantId}', '${ids.project}', 1, 'item_added
 insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label, expected_unit,
   sections, origin_kind, origin, reference_quantity)
 select '${ids.revision}', '${owner.tenantId}', '${ids.project}', (entry ->> 'id')::uuid, (position - 1)::integer, 'manual:' || (entry ->> 'id'),
-  entry ->> 'label', 'u', entry -> 'sections', entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric
+  entry ->> 'label', '${unit}', entry -> 'sections', entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric
 from jsonb_array_elements(${literal(input.labels.map((label) => ({ id: items[label], label, reference: input.referenceQuantities?.[label],
     origin: originOf(label, randomUUID()), sections: input.sectionPaths?.[label]?.map((title, index) => ({ id: title, title, order: index + 1 }))
       ?? [{ id: "appareils", title: "Appareils sanitaires", order: 1 }] })))})
@@ -324,4 +345,40 @@ export async function deliverEditorDepartureReleases(browser: Browser, lockUrl: 
     }
     return results;
   }, { path: lockUrl, editor: editorSession });
+}
+
+/** The imported draft has the same raw and mapped row as the item the worker read. */
+export async function seedRetainDestination(project: string, item: string, tenant: string, actor: string, reference: number,
+  { label = "Lavabo", unit = "u", pu = 1000, initialQuantity = reference, saleCoefficientFo = 1.3 }:
+    { label?: string; unit?: string; pu?: number; initialQuantity?: number; saleCoefficientFo?: number } = {}) {
+  const version = randomUUID(), section = randomUUID(), line = randomUUID();
+  await querySql(`begin;
+    insert into public.estimate_versions(id,tenant_id,project_id,version_number,calc_engine_version,status,
+      max_section_depth,currency,margin_mode,margin_multiplier,margin_bp,global_coefficient,discount_bp,discount_mode,tax_rate_bp,
+      rounding_mode,rounding_step_cents,sale_coefficient_fo,sale_coefficient_mo,gross_ht_cents,discount_applied_cents,
+      commercial_rounding_cents,total_ht_cents,total_tax_cents,total_ttc_cents)
+    values ('${version}','${tenant}','${project}',1,3,'draft',3,'EUR','fixed',1,0,1,0,'simple',2000,'none',1,${saleCoefficientFo},1.2,0,0,0,0,0,0);
+    insert into public.dpgf_imports(id,tenant_id,project_id,user_id,filename,source_format,status,row_count,parse_mode)
+      select (origin->>'importId')::uuid,'${tenant}','${project}','${actor}','chiffrage-temoin.xlsx','xlsx','completed',1,'server'
+      from public.takeoff_list_revision_entries where item_id='${item}';
+    insert into public.dpgf_rows_raw(id,tenant_id,import_id,row_index,payload)
+      select (origin->>'rawRowId')::uuid,'${tenant}',(origin->>'importId')::uuid,1,${literal({ designation: label })}
+      from public.takeoff_list_revision_entries where item_id='${item}';
+    insert into public.dpgf_rows_mapped(id,tenant_id,import_id,raw_row_id,payload,status)
+      select (origin->>'mappedRowId')::uuid,'${tenant}',(origin->>'importId')::uuid,(origin->>'rawRowId')::uuid,
+        jsonb_build_object('designation',${text(label)},'quantity',${reference},'unit',${text(unit)}),'mapped'
+      from public.takeoff_list_revision_entries where item_id='${item}';
+    select set_config('miaouffrage.estimate_v3_writer','${version}',true);
+    insert into public.estimate_items(id,tenant_id,version_id,item_type,position,title)
+      values ('${section}','${tenant}','${version}','section',1,'Appareils sanitaires');
+    insert into public.estimate_items(id,tenant_id,version_id,parent_id,item_type,position,title,quantity,unit_code,
+      unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents,
+      fo_provision,source_provider,source_metadata)
+      select '${line}','${tenant}','${version}','${section}','line',1,${text(label)},${initialQuantity},${text(unit)},
+        ${pu},2000,1,0,1,${pu},${initialQuantity * pu},${Math.round(initialQuantity * pu / 5)},${Math.round(initialQuantity * pu * 1.2)},1,'dpgf',
+        jsonb_build_object('import_id',origin->>'importId','mapped_row_id',origin->>'mappedRowId','dpgf_source_quantity',${reference})
+      from public.takeoff_list_revision_entries where item_id='${item}';
+    select public.estimate_v3_complete_entry_for_writer('${version}',array['${line}'::uuid]);
+    commit;`);
+  return { version, line };
 }

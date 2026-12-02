@@ -82,6 +82,8 @@ export type ItemObservationView = {
   method: string | null;
   /** A contribution's row of the job (what the targeted review corrects). */
   takeoffItemId: string | null;
+  vectorItemId?: string;
+  measurementBasis?: string;
   /** That row as it now is, once reviewed: what an acceptance verifies and the table retains (null: not a contribution, or not readable). */
   row: ItemReviewedRow | null;
 };

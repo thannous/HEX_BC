@@ -16,11 +16,12 @@ import { PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
 import { parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
+import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
 import { mayEditSurfaceDeductions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
 import { surfacePolygon } from "@/lib/takeoff/vectors/surface-deductions";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
-import { geometryWeight, VectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
+import { geometryWeight, StoredVectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import { TAKEOFF_VECTOR_READ_LIMITS, takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 // Reads a job's vector reading for the review viewer (TI-662) with the user's
@@ -202,9 +203,11 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
           const stored = row.geometry as Record<string, unknown> | null;
           const { calibration_outline_m, ...visible } = stored ?? {};
           const drawing = calibration_outline_m === undefined ? stored : visible;
-          const geometry = mayHaveSurface && scaleUsable ? VectorItemGeometrySchema.parse(drawing) : null;
+          const geometry = mayHaveSurface ? StoredVectorItemGeometrySchema.parse(stored) : null;
+          const usable = geometry && scale ? surfaceDeductionScaleUsable(scale, geometry, saved?.zones ?? []) : false;
           return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
-            ...(geometry && surfacePolygon(geometry) && { can_deduct_surface: true as const }),
+            ...(geometry && { surface_scale_usable: usable }),
+            ...(geometry && usable && surfacePolygon(geometry) && { can_deduct_surface: true as const }),
             ...(saved && { surface_deductions: savedSurfaceDeductionReport(saved) }) };
         }),
       };

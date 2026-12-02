@@ -34,6 +34,9 @@ import {
   roomsOverlap,
   sharedArea,
 } from "@/lib/takeoff/rules/rooms";
+import { netSurfaceTouchesCalibrationZone } from "@/lib/takeoff/surface-deduction-scale";
+import type { SurfaceZone } from "@/lib/takeoff/surface-deduction-contracts";
+import type { VectorItemGeometry } from "@/lib/takeoff/vectors/persistence";
 import type {
   NonObservableCause,
   TakeoffFrameTransform,
@@ -160,6 +163,7 @@ export type RuleLine = {
   inputs: TakeoffRuleInputs | null;
   /** Vector geometry in page metres (TI-662); a filled room's holes (TI-677): what its floor leaves out inside its polygon. */
   ambiguousCalibrationSource?: boolean;
+  calibrationSurface?: { geometry: VectorItemGeometry; deductions: readonly SurfaceZone[] };
   geometry: { segments_m: readonly Centreline[]; polygon_m: readonly number[] | null; holes_m?: ReadonlyArray<readonly number[]> | null;
     calibration_outline_m?: readonly number[]; bounds_m?: Perimeter; length_m: number | null; area_m2: number | null } | null;
 };
@@ -320,7 +324,11 @@ function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<
 
 /** True for a dependent line and null when its saved floor cannot be located in the check's zone. */
 export function calibrationCheckApplies(line: RuleLine, check: CalibrationCheck, denominator: number): boolean | null {
-  return !line.ambiguousCalibrationSource && (check.zone === null || checkTouchesGeometry(line.geometry, check.zone, denominator));
+  if (line.ambiguousCalibrationSource) return false;
+  if (check.zone === null) return true;
+  const linked = line.calibrationSurface;
+  const measured = linked ? netSurfaceTouchesCalibrationZone(linked.geometry, linked.deductions, check.zone, denominator) : null;
+  return measured ?? checkTouchesGeometry(linked?.geometry ?? line.geometry, check.zone, denominator);
 }
 
 function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRuleResult | null {
