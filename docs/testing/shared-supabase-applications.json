@@ -1542,6 +1542,21 @@
         "The catalog contains the nullable calibration_check_head text column with the expected format constraint. Both function bodies match the merged SQL. Their signatures, search paths and effective execution grants are unchanged, and both use SECURITY INVOKER. RLS and the page policy are unchanged.",
         "The read-only version stamp returned the expected result for an empty scope. The security advisor returned the same 4 findings before and after application, with zero findings for the affected functions or table."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Takeoff pipe tracing and verified detail scales (#891)",
+      "migrations": [
+        "20261202162854_takeoff_pipe_trace_receipts",
+        "20261202164142_takeoff_pipe_trace_verified_view"
+      ],
+      "checks": [
+        "PR https://github.com/thannous/HEX_BC/pull/891 merged as b4b8eeaefd36bc8e2115cdc24fa4b88b2b6ef955. The shared project reported ACTIVE_HEALTHY before and after application.",
+        "Preflight confirmed the 42 required columns and both helper functions. The preceding calibration migration matched its recorded SQL. The receipt table, view, history index and both pipe trace functions were absent.",
+        "The receipt migration was recorded as 20261202182535 in one statement (7987 bytes, SHA-256 f4dd76cbb543a21f32ed0395f44a8213fef02cf4e2046a547838f95924babfe2). The verified-view migration was recorded as 20261202182631 in one statement (5649 bytes, SHA-256 b76de9957b4d53e1ed2f84fffedb7cb9102dc038c6028ea2929049b41511a0a9). Both match the merged manifest. The registry kept its 508 original version and name pairs and contains 510 after these two additions.",
+        "The receipt table forces row level security and its read policy follows the visible vector page. The invoker view is read-only for authenticated users. Among the application roles, only the service role can execute the two functions. Both use SECURITY INVOKER and a pg_catalog search path. The catalog matches the merged function bodies, including the verified-view replacement.",
+        "The empty receipt projection and the version stamp for an empty scope succeeded in read-only probes. The security advisor returned the same four findings before and after application. None names the new objects."
+      ]
     }
   ]
 }
