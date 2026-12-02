@@ -16,12 +16,15 @@ import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 // even where a branch joins them), are two pipes, and an outline wider than a band, or shorter than twice its
 // width, keeps its strokes.
 // The measure then takes a band's sides together with the strokes of its network lying between them, alongside
-// them (its axis, its core): one pipe (outlineBandClusters). Two bands whose sides lie on each other's and that
-// overlap or meet along are one pipe too: an outline drawn twice, or one whose sides are cut at different points.
-// Strokes between them in two groups or more, further
-// apart than two strokes of one band, are pipes in a sleeve: the outline is no band, its edges are strokes again.
-// Limits: the turnaround edges of a band folded back on itself are measured as pipe, and a corner sharper than a
-// right angle is not cut, its outer edges running past the axis's turn.
+// them (its axis, its core), and those just outside its sides as any band takes them (a redrawn edge, a second
+// outline line, a tint): one pipe (outlineBandClusters). A band whose width lies within another's and that
+// overlaps or meets it along is the same pipe: an outline drawn twice, one whose sides are cut at different
+// points, an insulation outline around its pipe, the two sections of a reducer. Two pipes between its sides
+// (inner outlines apart, or strokes further apart than two strokes of one band) make the outline a sleeve: it is
+// no band, its edges are strokes again.
+// Limits: the turnaround edges of a band folded back on itself are measured as pipe, a corner sharper than a
+// right angle is not cut, its outer edges running past the axis's turn, and a branch of a T or a cross drawn as
+// one polygon stops at the edge of the bar, half a band width short of its axis.
 
 /** An edge of a closed outline that is a side of the band `band`, re-cut to where the band's axis ends or turns. */
 export type OutlineSide = { band: number; segment: Segment };
@@ -139,10 +142,12 @@ export function closedOutlineBands(model: PageModel, measured: ReadonlySet<numbe
         const gap = across(facing.x, facing.y);
         if (gap < MIN_BAND_PT || gap > limits.width || high - low < 2 * gap) continue;
         // Another edge of the outline anywhere between the two, along all their overlap, puts its outside between
-        // them: the outer edges of two legs, side by side or joined by a branch.
+        // them: the outer edges of two legs, side by side or joined by a branch. Strictly between: further than
+        // MIN_BAND_PT from both and from both ends of the overlap, so that the caps, a branch leaving one side
+        // and the next leg at a corner do not count.
         const bLow = onB(low), bHigh = onB(high);
-        const strip = { x0: low + MIN_BAND_PT / 2, y0: MIN_BAND_PT / 2, x1: high - MIN_BAND_PT / 2,
-          y1: Math.min(across(bLow.x, bLow.y), across(bHigh.x, bHigh.y)) - MIN_BAND_PT / 2 };
+        const strip = { x0: low + MIN_BAND_PT, y0: MIN_BAND_PT, x1: high - MIN_BAND_PT,
+          y1: Math.min(across(bLow.x, bLow.y), across(bHigh.x, bHigh.y)) - MIN_BAND_PT };
         const corners = [a.segment.x0 + low * a.ux, a.segment.y0 + low * a.uy, a.segment.x0 + high * a.ux, a.segment.y0 + high * a.uy,
           bLow.x, bLow.y, bHigh.x, bHigh.y];
         const x0 = Math.min(corners[0], corners[2], corners[4], corners[6]), x1 = Math.max(corners[0], corners[2], corners[4], corners[6]);
@@ -180,22 +185,28 @@ export function closedOutlineBands(model: PageModel, measured: ReadonlySet<numbe
 type Projected = { lo: number; hi: number; offset: number; member: { band?: number } };
 
 /**
- * The bands of one angle class drawn as outlines, each one cluster: the sides of the band and the strokes lying
- * between them (to MIN_BAND_PT of a side) that overlap them along. A band whose strictly inner strokes fall in two
- * groups or more across, further apart than `gap`, holds pipes (a sleeve): it is no band, and its sides stay in
- * `rest` with every stroke no band holds, in their order, for the measure's ordinary clusters. Two bands are
- * never one, whatever their widths share, unless both their sides lie on each other's (to MIN_BAND_PT) and they
- * overlap or meet along; a stroke held by two goes to the first.
+ * The bands of one angle class drawn as outlines, each one cluster. A band whose offsets across lie within
+ * another's (to MIN_BAND_PT), and that overlaps or meets it along, is the same pipe: an outline drawn twice, the
+ * pieces of one whose sides are cut at different points, an insulation outline around its pipe, the two sections
+ * of a reducer. A band holding, strictly between its sides, two pipes or more is a sleeve: it is no band, and its
+ * sides are free strokes again. Its pipes are the inner bands, apart unless one lies within the other, and the
+ * free strokes inside, further than `limits.gap` from those bands and from each other.
+ * Each band then takes the free strokes lying between its sides (to MIN_BAND_PT) that overlap it along, then, as
+ * any band of strokes does, the free strokes alongside it: within `limits.gap` of a side or of a stroke it took,
+ * the whole no wider than `limits.width`, unless another band lies between them or holds them. A stroke two
+ * bands may take goes to the first. What no band takes stays in `rest`, in its order, for the measure's ordinary
+ * clusters.
  */
-export function outlineBandClusters<T extends Projected>(projected: readonly T[], gap: number): { bands: T[][]; rest: T[] } {
-  type Extent = { low: number; high: number; from: number; to: number; sides: T[]; held: T[] };
+export function outlineBandClusters<T extends Projected>(projected: readonly T[], limits: { gap: number; width: number }):
+  { bands: T[][]; rest: T[] } {
+  type Extent = { low: number; high: number; from: number; to: number; sides: T[] };
   const extents = new Map<number, Extent>();
   for (const entry of projected) {
     const { band } = entry.member;
     if (band === undefined) continue;
     const known = extents.get(band);
     if (!known) {
-      extents.set(band, { low: entry.offset, high: entry.offset, from: entry.lo, to: entry.hi, sides: [entry], held: [] });
+      extents.set(band, { low: entry.offset, high: entry.offset, from: entry.lo, to: entry.hi, sides: [entry] });
       continue;
     }
     known.low = Math.min(known.low, entry.offset);
@@ -205,23 +216,70 @@ export function outlineBandClusters<T extends Projected>(projected: readonly T[]
     known.sides.push(entry);
   }
   if (extents.size === 0) return { bands: [], rest: [...projected] };
-  // Two bands whose sides lie on each other's and that overlap or meet along are one pipe: an outline drawn twice
-  // over itself, or the pieces of one outline whose two sides are cut at different points.
-  const sorted = [...extents.values()].sort((left, right) => left.low - right.low);
-  const parent = sorted.map((_, index) => index);
+  const { gap, width } = limits;
+  /** Whether `inner`'s offsets lie within `outer`'s. */
+  const within = (inner: Extent, outer: Extent) => inner.low >= outer.low - MIN_BAND_PT && inner.high <= outer.high + MIN_BAND_PT;
+  /** Whether two extents overlap or meet along. */
+  const meets = (left: Extent, right: Extent) => left.from <= right.to + MIN_BAND_PT && right.from <= left.to + MIN_BAND_PT;
+  /** Whether a stroke overlaps an extent along. */
+  const along = (entry: T, extent: Extent) => entry.hi > extent.from && entry.lo < extent.to;
+  /** First position in `list`, sorted by offset, whose offset is at least `value`. */
+  const lowerBound = (list: readonly T[], value: number) => {
+    let first = 0, past = list.length;
+    while (first < past) {
+      const middle = (first + past) >> 1;
+      if (list[middle].offset < value) first = middle + 1;
+      else past = middle;
+    }
+    return first;
+  };
+  const free = projected.filter((entry) => entry.member.band === undefined).sort((left, right) => left.offset - right.offset);
+  const outlines = [...extents.values()];
+  // A sleeve holds two pipes or more strictly between its sides: inner bands apart, or free strokes apart from them.
+  const sleeves = new Set(outlines.filter((outer) => {
+    const inner = outlines.filter((other) => other !== outer && meets(other, outer) && within(other, outer) && !within(outer, other));
+    let pipes = 0;
+    const seen = new Set<Extent>();
+    for (const first of inner) {
+      if (seen.has(first)) continue;
+      pipes += 1;
+      const queue = [first];
+      seen.add(first);
+      while (queue.length > 0) {
+        const current = queue.pop()!;
+        for (const other of inner) {
+          if (!seen.has(other) && (within(other, current) || within(current, other))) {
+            seen.add(other);
+            queue.push(other);
+          }
+        }
+      }
+    }
+    let last = -Infinity;
+    for (let at = lowerBound(free, outer.low + MIN_BAND_PT); at < free.length && free[at].offset < outer.high - MIN_BAND_PT; at += 1) {
+      const entry = free[at];
+      if (entry.offset <= outer.low + MIN_BAND_PT || !along(entry, outer)) continue;
+      if (inner.some((band) => entry.offset >= band.low - gap && entry.offset <= band.high + gap)) continue;
+      if (entry.offset - last > gap) pipes += 1;
+      last = entry.offset;
+    }
+    return pipes >= 2;
+  }));
+  // The bands left, one within another and meeting it along, are one pipe.
+  const kept = outlines.filter((extent) => !sleeves.has(extent)).sort((left, right) => left.low - right.low);
+  const parent = kept.map((_, index) => index);
   const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
-  for (let i = 0; i < sorted.length; i += 1) {
-    for (let j = i + 1; j < sorted.length && sorted[j].low <= sorted[i].low + MIN_BAND_PT; j += 1) {
-      if (Math.abs(sorted[j].high - sorted[i].high) <= MIN_BAND_PT && sorted[j].from <= sorted[i].to + MIN_BAND_PT
-        && sorted[i].from <= sorted[j].to + MIN_BAND_PT) parent[find(j)] = find(i);
+  for (let i = 0; i < kept.length; i += 1) {
+    for (let j = i + 1; j < kept.length && kept[j].low <= kept[i].high + MIN_BAND_PT; j += 1) {
+      if ((within(kept[i], kept[j]) || within(kept[j], kept[i])) && meets(kept[i], kept[j])) parent[find(j)] = find(i);
     }
   }
   const merged = new Map<number, Extent>();
-  sorted.forEach((extent, index) => {
+  kept.forEach((extent, index) => {
     const root = find(index);
     const known = merged.get(root);
     if (!known) {
-      merged.set(root, extent);
+      merged.set(root, { ...extent, sides: [...extent.sides] });
       return;
     }
     known.low = Math.min(known.low, extent.low);
@@ -230,28 +288,44 @@ export function outlineBandClusters<T extends Projected>(projected: readonly T[]
     known.to = Math.max(known.to, extent.to);
     known.sides.push(...extent.sides);
   });
-  const free = projected.filter((entry) => entry.member.band === undefined).sort((left, right) => left.offset - right.offset);
-  const bands: T[][] = [];
+  const bands = [...merged.values()];
+  // A sleeve's sides are free strokes again.
+  const loose = [...free, ...[...sleeves].flatMap((sleeve) => sleeve.sides)].sort((left, right) => left.offset - right.offset);
   const taken = new Set<T>();
-  for (const extent of merged.values()) {
-    let first = 0, past = free.length;
-    while (first < past) {
-      const middle = (first + past) >> 1;
-      if (free[middle].offset < extent.low - MIN_BAND_PT) first = middle + 1;
-      else past = middle;
+  const clusters = bands.map((band) => {
+    const cluster = [...band.sides];
+    for (let at = lowerBound(loose, band.low - MIN_BAND_PT); at < loose.length && loose[at].offset <= band.high + MIN_BAND_PT; at += 1) {
+      const entry = loose[at];
+      if (taken.has(entry) || !along(entry, band)) continue;
+      taken.add(entry);
+      cluster.push(entry);
     }
-    const inner: number[] = [];
-    for (let at = first; at < free.length && free[at].offset <= extent.high + MIN_BAND_PT; at += 1) {
-      const entry = free[at];
-      if (entry.hi <= extent.from || entry.lo >= extent.to) continue;
-      extent.held.push(entry);
-      if (entry.offset > extent.low + MIN_BAND_PT && entry.offset < extent.high - MIN_BAND_PT) inner.push(entry.offset);
+    return cluster;
+  });
+  // Then the strokes alongside, nearest first on either hand, as two strokes of one band are taken together.
+  bands.forEach((band, index) => {
+    let low = band.low, high = band.high;
+    /** Whether another band lies between this one and a stroke at `offset` beyond its side, or holds it. */
+    const barred = (entry: T) => bands.some((other) => other !== band && along(entry, other) && (entry.offset > band.high
+      ? other.low < entry.offset + MIN_BAND_PT && other.high > band.high + MIN_BAND_PT
+      : other.high > entry.offset - MIN_BAND_PT && other.low < band.low - MIN_BAND_PT));
+    for (let at = lowerBound(loose, band.high + MIN_BAND_PT); at < loose.length; at += 1) {
+      const entry = loose[at];
+      if (entry.offset - high > gap || entry.offset - low > width) break;
+      if (taken.has(entry) || !along(entry, band) || barred(entry)) continue;
+      taken.add(entry);
+      clusters[index].push(entry);
+      high = entry.offset;
     }
-    // Inner offsets come sorted: two of them further apart than `gap` are two pipes inside the outline.
-    if (inner.some((offset, index) => index > 0 && offset - inner[index - 1] > gap)) continue;
-    const cluster = [...extent.sides, ...extent.held.filter((entry) => !taken.has(entry))];
-    for (const entry of cluster) taken.add(entry);
-    bands.push(cluster);
-  }
-  return { bands, rest: projected.filter((entry) => !taken.has(entry)) };
+    for (let at = lowerBound(loose, band.low - MIN_BAND_PT) - 1; at >= 0; at -= 1) {
+      const entry = loose[at];
+      if (low - entry.offset > gap || high - entry.offset > width) break;
+      if (taken.has(entry) || !along(entry, band) || barred(entry)) continue;
+      taken.add(entry);
+      clusters[index].push(entry);
+      low = entry.offset;
+    }
+  });
+  for (const cluster of clusters) for (const entry of cluster) taken.add(entry);
+  return { bands: clusters, rest: projected.filter((entry) => !taken.has(entry)) };
 }

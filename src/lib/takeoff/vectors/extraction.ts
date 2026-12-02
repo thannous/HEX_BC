@@ -404,10 +404,14 @@ async function main() {
             }
           }
           end(false);
+          const insideClip = (own) => {
+            const box = state.clip;
+            return own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE;
+          };
           // Only a fill its clip shows whole lies under a stroke of its ring: one it hides or cuts covers none or part of it.
           if (fillUnder) for (const sub of subpaths) {
-            const box = boxOf(sub.coords), clip = state.clip;
-            if (box[0] >= clip[0] - EDGE && box[1] >= clip[1] - EDGE && box[2] <= clip[2] + EDGE && box[3] <= clip[3] + EDGE) rememberFill(box);
+            const box = boxOf(sub.coords);
+            if (insideClip(box)) rememberFill(box);
           }
           if (stroked || filled) {
             const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
@@ -442,10 +446,6 @@ async function main() {
             // The fill of this paint lies under its own stroke; a fill-only paint before it under a stroke of its ring.
             const ownFill = FILL.has(paint) && state.fillAlpha > 0;
             const closedFlag = (sub) => (!sub.closed ? 0 : ownFill || overFill(sub.box) ? 2 : 1);
-            const insideClip = (own) => {
-              const box = state.clip;
-              return own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE;
-            };
             const isSmallFill = (own) => own[2] - own[0] <= 64 && own[3] - own[1] <= 64 && insideClip(own);
             const bounded = subpaths.map((sub) => {
               for (let k = 0; k < sub.coords.length; k += 2) inRange(sub.coords[k], sub.coords[k + 1]);

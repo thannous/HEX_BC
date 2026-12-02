@@ -34,9 +34,12 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // - the edges of a closed outline drawn over its own fill that face each other across its inside are the sides
 //   of one band, however far apart within BAND_MAX_PT, cut where its axis ends or turns (TI-751,
 //   pipe-outlines.ts); the edges closing it then lie across its end, dropped as caps below. The strokes of its
-//   network between its sides and along them are the band's; in two groups further apart than BAND_GAP_PT,
-//   they are pipes in a sleeve and its edges are ordinary strokes. Two outlines are two bands, and a band takes
-//   no stroke outside its sides. Without a fill, a closed stroke keeps its strokes (a loop of single-line pipe);
+//   network between its sides and along them are the band's, and so are those just outside its sides, within
+//   BAND_GAP_PT, the whole within BAND_MAX_PT, as for any band. An outline lying within another and meeting it
+//   along (drawn twice, an insulation outline, a reducer's two sections) is the same band; two outlines whose
+//   widths only partly overlap are two. Two pipes inside an outline (inner outlines, or strokes further apart
+//   than BAND_GAP_PT) make it a sleeve: its edges are ordinary strokes. Without a fill, a closed stroke keeps
+//   its strokes (a loop of single-line pipe);
 // - a run no longer than 2 × BAND_MAX_PT lying across a longer run of its own
 //   network (centre within its half width plus 1 pt, at 30° or more) is a cap
 //   or a fitting outline, not pipe; a short pipe of another network is kept;
@@ -248,12 +251,14 @@ type Projected = { lo: number; hi: number; offset: number; member: RawSegment };
  * offset within itself only. An unrelated parallel stroke elsewhere on the
  * sheet never moves where a band starts. A filled outline's band is first taken
  * apart (pipe-outlines.ts): its sides and the strokes lying between them, at any
- * distance from a side, are one cluster; two such bands are never one, and a
- * band never takes a stroke outside its sides. An outline holding two groups of
- * strokes (a sleeve) is no band: its edges are clustered as any strokes.
+ * distance from a side, are one cluster, with the strokes alongside it as any
+ * band takes them (within BAND_GAP_PT of a side, the whole within BAND_MAX_PT);
+ * an outline within another and meeting it along is the same band, two outlines
+ * whose widths only partly overlap are two. An outline holding two pipes (a
+ * sleeve) is no band: its edges are clustered as any strokes.
  */
 function localClusters(projected: readonly Projected[]): Projected[][] {
-  const { bands, rest } = outlineBandClusters(projected, BAND_GAP_PT);
+  const { bands, rest } = outlineBandClusters(projected, { gap: BAND_GAP_PT, width: BAND_MAX_PT });
   const parent = rest.map((_, index) => index);
   const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
   const bins = new Map<number, number[]>();
