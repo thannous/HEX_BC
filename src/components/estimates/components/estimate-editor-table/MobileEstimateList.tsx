@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { Modal } from "@/components/ui-legacy/Modal";
 import { useVirtualList } from "@/hooks/useVirtualList";
 import type { ColumnPreset } from "@/hooks/useColumnVisibility";
@@ -51,6 +52,7 @@ type MobileEstimateListProps = {
   onShowFullTableChange: (show: boolean) => void;
   onColumnPresetChange: (preset: ColumnPreset) => void;
   onOpenLine: (itemId: string) => void;
+  priceOutline?: MissingPriceOutlineProps;
   onToggleSection: (sectionId: string) => void;
   onExpandAllSections: () => void;
   onCollapseAllSections: () => void;
@@ -105,6 +107,7 @@ export function MobileEstimateList({
   onShowFullTableChange,
   onColumnPresetChange,
   onOpenLine,
+  priceOutline,
   onToggleSection,
   onExpandAllSections,
   onCollapseAllSections,
@@ -118,6 +121,13 @@ export function MobileEstimateList({
     null,
   );
   const [displaySheetOpen, setDisplaySheetOpen] = useState(false);
+  const pendingPriceLine = useRef<string | null>(null);
+  useEffect(() => {
+    if (displaySheetOpen || !pendingPriceLine.current) return;
+    const itemId = pendingPriceLine.current;
+    pendingPriceLine.current = null;
+    priceOutline?.onFocusLine(itemId);
+  }, [displaySheetOpen, priceOutline]);
   const { scrollRef, virtualItems, totalSize, measureElement, scrollToIndex, isVirtualized } =
     useVirtualList({
       count: rows.length,
@@ -496,6 +506,15 @@ export function MobileEstimateList({
               Tout replier
             </button>
           </div>
+          {priceOutline && displaySheetOpen ? (
+            <MissingPriceOutline
+              {...priceOutline}
+              onFocusLine={(itemId) => {
+                pendingPriceLine.current = itemId;
+                setDisplaySheetOpen(false);
+              }}
+            />
+          ) : null}
         </section>
       </BottomSheet>
     </section>

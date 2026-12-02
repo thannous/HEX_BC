@@ -5,6 +5,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from "rea
 import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate-line-focus-context";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import type { GridNavigationResult } from "@/hooks/useGridNavigation";
+import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
 import type { Database } from "@/types/database";
 
@@ -169,4 +170,36 @@ export function useEstimateAssistantTools({
       compareSuppliers,
     });
   }, [register, versionId, missingPrices, showMissingPrices, showLine, sendBlockerCount, itemById, isComparable, compareSuppliers]);
+}
+
+
+export function useEstimateAssistantSelection({
+  versionId, navigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds,
+}: {
+  versionId: string | null | undefined;
+  navigation: Pick<GridNavigationResult, "getActiveRowId" | "subscribe">;
+  selectedLineIdList: readonly string[];
+  itemById: ReadonlyMap<string, EstimateItem>;
+  itemByClientKey: ReadonlyMap<string, EstimateItem>;
+  visibleLineIds: ReadonlySet<string>;
+}) {
+  const reportAssistantSelection = useDashboardAssistant()?.setEstimateSelection;
+  useEffect(() => {
+    if (!reportAssistantSelection || !versionId) return;
+    const pathname = window.location.pathname;
+    const sync = () => {
+      const rowKey = navigation.getActiveRowId();
+      const item = selectedLineIdList.length === 1 ? itemById.get(selectedLineIdList[0])
+        : selectedLineIdList.length === 0 && rowKey ? itemByClientKey.get(rowKey) : undefined;
+      const line = item?.item_type === "line" && visibleLineIds.has(item.id) && !isPendingCreateEstimateItem(item) ? item : null;
+      reportAssistantSelection({ pathname, versionId, lineId: line?.id ?? null, label: line?.title ?? null });
+    };
+    sync();
+    return navigation.subscribe(sync);
+  }, [reportAssistantSelection, versionId, navigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds]);
+  useEffect(() => {
+    if (!reportAssistantSelection || !versionId) return;
+    const pathname = window.location.pathname;
+    return () => reportAssistantSelection({ pathname, versionId, lineId: null });
+  }, [reportAssistantSelection, versionId]);
 }
