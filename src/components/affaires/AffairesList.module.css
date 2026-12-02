@@ -88,6 +88,10 @@
   color: var(--primary);
 }
 
+.filterChips {
+  display: contents;
+}
+
 .filters button[aria-pressed],
 .chip {
   height: auto;
@@ -163,11 +167,77 @@
     gap: var(--space-3);
     margin-block-end: var(--space-4);
   }
+}
 
-  .filters button[aria-pressed],
-  .chip,
+@media (width <= 48rem) {
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+  }
+
+  .searchField {
+    grid-column: 1 / -1;
+  }
+
+  .filterChips {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    overflow-x: auto;
+    padding: var(--space-1);
+  }
+
+  .filterChips [role="group"] {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .filterChips button[aria-pressed] {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* Keep the outline inside the chip, including at the edges of the scrollport. */
+  .filterChips button[aria-pressed]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -4px;
+  }
+
+  .filterChips button[aria-pressed="true"]:focus-visible {
+    outline-color: var(--primary-foreground);
+  }
+
+  .filters :global(.sort-control) {
+    inline-size: auto;
+  }
+
+  .filterChips button[aria-pressed],
   .filters :global(.sort-button),
-  .filters :global(.table-filter-bar__search-input) {
+  .filters :global(.table-filter-bar__search-input),
+  .filters :global(.table-filter-bar__search-clear),
+  .page :global(.table-filter-bar__clear),
+  .sortMenu [role="menuitemradio"] {
     min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+  }
+
+  .filters :global(.table-filter-bar__search-input) {
+    padding-inline-end: 2.75rem;
+  }
+
+  .filters :global(.table-filter-bar__search-clear) {
+    inset-inline: auto 0;
+  }
+}
+
+@media (width < 32rem) {
+  .filters :global(.sort-button) {
+    padding-inline: var(--space-2);
+  }
+
+  .filters :global(.sort-button__label),
+  .filters :global(.sort-button__arrow) {
+    display: none;
   }
 }
