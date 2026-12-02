@@ -1,5 +1,5 @@
 import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
-import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { clipToRun } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { RawSegment, Run } from "@/lib/takeoff/vectors/measure";
 
@@ -30,11 +30,9 @@ export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelB
         }
         // An inline specification printed on one parallel rail is also a direction to that pipe.
         if (hits.length === 0 && !block.superposed) {
-          for (const id of index.near(block.centre, 1)) {
+          for (const { id, distance } of inlineLabelStrokes(block, index)) {
             const stroke = raw[id];
-            if (!accepts(stroke, block.label.network) || orientationGap(orientation(stroke.segment), block.angle) > Math.PI / 18) continue;
-            const distance = distanceToSegment(block.centre, stroke.segment);
-            if (distance > 1) continue;
+            if (!accepts(stroke, block.label.network)) continue;
             hits.push({ segment: stroke.segment, distance });
             nearest = Math.min(nearest, distance);
           }
@@ -61,21 +59,21 @@ export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelB
   };
 }
 
-/** Locate a leader on an axis or its original printed rails. A rail can belong to two touching jackets. */
-export function leaderRunTargets(runs: readonly Run[], axes: SegmentIndex, width: number) {
+/** Attach a specification to measured or original ink. A jacket rail may belong to two touching pipes. */
+export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width: number) {
   const rails = runs.flatMap((run, id) => (run.labelRails ?? [])
     .flatMap(stroke => clipToRun(stroke, run).map(ink => ({ id, style: ink.style, segment: ink.segment }))));
   const index = rails.length ? new SegmentIndex([...axes.segments, ...rails.map(rail => rail.segment)], width) : axes;
-  return (tips: readonly Point[], reach: number, accepts: (id: number, style?: number) => boolean) => {
+  type Candidate = { id: number; distance: number };
+  type Accepts = (id: number, style?: number) => boolean;
+  const closest = (points: readonly Point[], near: (point: Point) => Candidate[], accepts: Accepts) => {
     let best: { id: number; distance: number; at: Point } | null = null;
     let bestIsRail = false, shared = false;
-    for (const at of tips) {
-      for (const member of index.near(at, reach)) {
+    for (const at of points) {
+      for (const { id: member, distance } of near(at)) {
         const rail = member < runs.length ? undefined : rails[member - runs.length];
         const id = rail?.id ?? member;
         if (!accepts(id, rail?.style)) continue;
-        const distance = distanceToSegment(at, index.segments[member]);
-        if (distance > reach) continue;
         if (!best || distance < best.distance - 1e-7) {
           best = { id, distance, at };
           bestIsRail = !!rail;
@@ -86,5 +84,14 @@ export function leaderRunTargets(runs: readonly Run[], axes: SegmentIndex, width
       }
     }
     return shared ? "shared" as const : best;
+  };
+  return {
+    leader: (tips: readonly Point[], reach: number, accepts: Accepts) => closest(tips, at =>
+      index.near(at, reach).flatMap(id => {
+        const distance = distanceToSegment(at, index.segments[id]);
+        return distance <= reach ? [{ id, distance }] : [];
+      }), accepts),
+    inline: (block: LabelBlock, accepts: Accepts) =>
+      closest([block.centre], () => inlineLabelStrokes(block, index), accepts),
   };
 }

@@ -478,6 +478,9 @@ est une constante nommée et versionnée dans le code.
        extrémités, y compris au coude. Deux libellés qui désignent des rives
        distinctes protègent les deux conduites. La portée d’une flèche est celle
        du lecteur (8 pt), et une cible à égale distance de deux conduites reste ambiguë.
+       Un libellé sans flèche peut désigner la paroi ou l’enveloppe imprimée la
+       plus proche, à une distance maximale de 2,5 hauteurs de texte et un angle maximal de 10°.
+       Une rive partagée laisse le diamètre à vérifier.
        La largeur du tube sert à reconnaître les raccordements. Son enveloppe
        peut toucher une conduite voisine sans lui transmettre son diamètre. Une
        flèche peut viser une rive réellement imprimée, même si elle est éloignée

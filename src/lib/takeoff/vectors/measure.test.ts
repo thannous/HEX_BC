@@ -691,6 +691,15 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(axes.map(run => [run.segment.y0, run.dn, run.length_pt])).toEqual([[300, null, 200], [323, 22, 200]]);
   });
 
+  it("keeps an inline size on a shared jacket ambiguous beside an explicitly named pipe", () => {
+    const upper = insulatedSection(100, 300, 300, 2, 11.5);
+    const lower = insulatedSection(100, 300, 323, 2, 11.5).filter(stroke => stroke.points[1] !== 311.5);
+    const reading = read(page([...LEGEND, { strokes: [...upper, ...lower], texts: [text("EF - cuivre DN 108", 138, 314.5)] },
+      leaderLabel("EF - cuivre DN 22", 225, 380, { x: 250, y: 323 })]));
+    const axes = reading.networks!.runs.toSorted((a, b) => a.segment.y0 - b.segment.y0);
+    expect(axes.map(run => [run.segment.y0, run.dn, run.length_pt])).toEqual([[300, null, 200], [323, 22, 200]]);
+  });
+
   it("recognises the five arms of a monochrome elbow across harmless extra PDF vertices", () => {
     const strokes = [-8, -4, 0, 4, 8].map(offset => {
       const x = 400 - offset, y = 300 + offset;
@@ -711,6 +720,21 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     for (const dn of [20, 32]) {
       expect(reading.networks?.totals.find(total => total.dn === dn)?.length_pt).toBeCloseTo(200, 2);
     }
+  });
+
+  it("preserves independent pipes specified by inline text beside different rails", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 4, 8),
+      texts: [text("EF - cuivre DN 20", 138, 301.5), text("EF - cuivre DN 32", 238, 309.5)] }]));
+    for (const dn of [20, 32]) {
+      expect(reading.networks?.totals.find(total => total.dn === dn)?.length_pt).toBeCloseTo(200, 2);
+    }
+  });
+
+  it("uses the nearest printed jacket for an inline size beyond the reach of the axis", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 2, 11.5),
+      texts: [text("EF - cuivre DN 108", 138, 280)] }]));
+    expect(reading.networks!.runs.map(run => [run.dn, run.material, run.length_pt, run.segment.y0]))
+      .toEqual([[108, "cuivre", 200, 300]]);
   });
 
   it("stops a labelled diameter at a reduction inside a constant jacket", () => {

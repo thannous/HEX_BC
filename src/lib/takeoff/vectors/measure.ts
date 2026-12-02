@@ -18,11 +18,11 @@ import {
   type Segment,
 } from "@/lib/takeoff/vectors/geometry";
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
-import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
+import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
-import { leaderRunTargets, railCallouts } from "@/lib/takeoff/vectors/pipe-callouts";
+import { railCallouts, runLabelTargets } from "@/lib/takeoff/vectors/pipe-callouts";
 import { locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type IndependentRails, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { tubeWidth, passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
@@ -829,23 +829,19 @@ function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels: readon
   groupOf: PageModel["groupOf"], leadersOnly = false) {
   const segments = runs.map(runSegment);
   const index = new SegmentIndex(segments, width);
-  const leaderAt = leaderRunTargets(runs, index, width);
+  const targets = runLabelTargets(runs, index, width);
   const attached = runs.map(() => [] as Attachment[]);
   let count = 0;
   for (const block of labels) {
     const target = block.unlistedTarget;
     if (block.label.network === null && !target) continue;
     const tips = target ? [target.tip] : traceLeaderTips(block, leaders, "size").map(({ tip }) => tip);
-    let best = leaderAt(tips, LEADER_REACH_PT, (id, style) =>
+    const accepts = (id: number, style?: number) =>
       (!target || (style === undefined ? runs[id].styles : [style]).some(pen => target.groups.includes(groupOf[pen])))
-      && (block.label.network !== null || runs[id].network === null) && fitsNetwork(runs[id], block.label.network));
-    if (best === "shared") continue;
-    if (!best && !leadersOnly && !target) {
-      for (const { id, distance } of inlineLabelStrokes(block, index)) {
-        if (fitsNetwork(runs[id], block.label.network) && (!best || distance < best.distance)) best = { id, distance, at: block.centre };
-      }
-    }
-    if (!best) continue;
+      && (block.label.network !== null || runs[id].network === null) && fitsNetwork(runs[id], block.label.network);
+    const best = targets.leader(tips, LEADER_REACH_PT, accepts)
+      ?? (!leadersOnly && !target ? targets.inline(block, accepts) : null);
+    if (!best || best === "shared") continue;
     count += 1;
     const run = runs[best.id];
     const at = best.at;
