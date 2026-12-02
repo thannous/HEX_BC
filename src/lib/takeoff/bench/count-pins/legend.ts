@@ -17,6 +17,15 @@ export const INTERACTING_FILL_CONTOURS = "interacting_fill_contours";
 
 const boxOf = ([x0, y0, x1, y1]: [number, number, number, number]): Box => ({ x0, y0, x1, y1 });
 
+/** Only a visible, unambiguous drawing fully inside the example can seed the matcher. */
+export function legendSymbolPaths(page: VectorPageExtraction, index: ReturnType<typeof indexSymbolPage>, box: Box) {
+  const paths = index.inside(box);
+  if (!paths.length || paths.length > 256) return null;
+  const groups = paths.map((id) => page.groups[page.paths[id].group]);
+  if (groups.some((group) => group.ambiguousFill) || groups.every((group) => group.knockout || isNearWhite(group.color))) return null;
+  return paths;
+}
+
 export function countLegendSymbols(page: VectorPageExtraction, examples: LegendExamples) {
   const index = indexSymbolPage(page);
   const seeds = ORGAN_CODES.flatMap((organ) => {
@@ -27,10 +36,8 @@ export function countLegendSymbols(page: VectorPageExtraction, examples: LegendE
   const found: Array<{ organ: OrganCode; x: number; y: number; pathIds: number[]; ambiguousFill: boolean }> = [];
   const undecodable: string[] = [];
   for (const { organ, box } of seeds) {
-    const paths = index.inside(box);
-    const groups = paths.length <= 256 ? paths.map((id) => page.groups[page.paths[id].group]) : [];
-    if (!paths.length || paths.length > 256 || groups.some((group) => group.ambiguousFill)
-      || groups.every((group) => group.knockout || isNearWhite(group.color))) {
+    const paths = legendSymbolPaths(page, index, box);
+    if (!paths) {
       undecodable.push(organ);
       continue;
     }

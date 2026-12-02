@@ -191,7 +191,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
             </Button>
           </nav>
         ) : null}
-        <div role="toolbar" aria-label="Zoom du plan" className="ml-auto flex items-center gap-1">
+        <div role="toolbar" aria-label="Zoom du plan" className="ml-auto flex min-w-0 flex-wrap items-center gap-1">
           <Button size="icon-xs" variant="outline" aria-label="Zoom arrière" onClick={() => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25) }))}>
             <Minus className="size-4" />
           </Button>

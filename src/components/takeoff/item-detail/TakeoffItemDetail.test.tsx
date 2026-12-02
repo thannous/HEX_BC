@@ -741,6 +741,36 @@ describe("TakeoffItemDetail, the keyboard of the list", () => {
 // Review of #485, written before the fixes: the counted marks of an earlier reading read the current answer's over the
 // earlier plan; a save that reopens the item's acceptance left its decision shown.
 describe("the counted marks of the item", () => {
+  it("keeps the count unconfirmed while its search scope is still being read", async () => {
+    const request = Promise.withResolvers<Response>();
+    let marksRead = request.promise;
+    const fetch = vi.fn<(url: RequestInfo | URL) => Promise<Response>>((url) => new URL(String(url), "https://app.test")
+      .pathname.endsWith("/count-marks") ? marksRead : Promise.resolve(new Response(null, { status: 404 })));
+    vi.stubGlobal("fetch", fetch);
+    const answerId = basinLine.readings[0]!.answer!.answerId;
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }), { readings: DETAIL_READINGS.map((reading) =>
+      reading.answer?.answerId === answerId ? { ...reading,
+        verifiedMarks: { revision: 1, verified: true, counted: true, quantity: 2, unit: "u", pages: [2] } } : reading) });
+    await settle();
+    expect(evidence().getByText("Périmètre du comptage à confirmer")).toBeInTheDocument();
+    expect(evidence().queryByText(/Comptage vérifié/)).toBeNull();
+    expect(fetch.mock.calls.some(([url]) => new URL(String(url), "https://app.test").searchParams.get("recherchePoste") === ITEMS.basin)).toBe(true);
+    const view = {
+      answerId, page: 2, viewerId: MEMBER, revision: 1, geometry: null, total: 0, loaded: 0, nextAfter: null, marks: [], names: {},
+      summary: { revision: 1, unit: "u", counted: true, proposed: 0, toAttribute: 0, retained: 2, removed: 0, pending: 0, reread: 2,
+        scopePages: 1, verifiedPages: 1, quantity: 2, state: "verified", pages: [] },
+      edit: { allowed: true, reason: null },
+    };
+    await act(async () => request.resolve(Response.json({ ok: true, data: { ...view, symbolSearch: { stale: null, verifiedTotal: null,
+      added: 0, answerIds: [], report: { example: { answerId, page: 2, box: { x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 } },
+        exclusions: [], elapsedMs: 200, plans: [], omittedPlans: 0 } } } })));
+    expect(screen.getByTestId("symbol-search-report")).toHaveTextContent("Le périmètre de cette recherche reste à confirmer.");
+    expect(evidence().queryByText(/Comptage vérifié/)).toBeNull();
+    marksRead = Promise.resolve(Response.json({ ok: true, data: { ...view, symbolSearch: null } }));
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(await evidence().findByText("Comptage vérifié · 2 u")).toBeInTheDocument();
+  });
+
   // Follow-ups of lot 5: an earlier reading showed no marks. Once the server proves the answer that job gave for the item
   // on that plan, its own marks are shown on its own copy, read only, with the way to the current reading.
   it("show an earlier reading's own marks, read only, on its own copy, and the way to the current one", async () => {

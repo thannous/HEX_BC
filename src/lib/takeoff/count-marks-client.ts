@@ -29,11 +29,12 @@ export function createCountMarksReader(projectId: string) {
   const base = `/api/affaires/${encodeURIComponent(projectId)}/takeoff/count-marks`;
   return {
     /** A lot of the marks of an answer on a page, with its count and what the member may do. */
-    readPage(input: { answerId: string; page: number; after?: string | null; states?: readonly TakeoffCountMarkState[]; limit?: number }) {
+    readPage(input: { answerId: string; page: number; after?: string | null; states?: readonly TakeoffCountMarkState[]; limit?: number; symbolSearchItemId?: string }) {
       const query = new URLSearchParams({ reponse: input.answerId, page: String(input.page) });
       if (input.after) query.set("apres", input.after);
       if (input.states?.length) query.set("etats", input.states.join(","));
       if (input.limit) query.set("limite", String(input.limit));
+      if (input.symbolSearchItemId) query.set("recherchePoste", input.symbolSearchItemId);
       return call(`${base}?${query}`, { method: "GET" }, countMarksViewSchema, READ_FAILURE, TAKEOFF_READ_REQUEST_TIMEOUT_MS);
     },
     /** The command of a correction session; the same intention key with the same content is a replay. */

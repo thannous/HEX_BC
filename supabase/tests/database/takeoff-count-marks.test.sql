@@ -998,6 +998,27 @@ select results_eq($$select p ->> 'source_key', p ->> 'method', p ->> 'method_ver
     2::numeric, 'u'::text, 'Symboles LAV fictifs'::text, 'symbol_count'::text)$$,
   'what supported a retained mark is read with the decision that retained it, after its job is gone');
 reset role;
+
+-- A reader of the attested marks does not necessarily see the plans of this affaire that have never been read.
+set local session_replication_role = replica;
+insert into public.takeoff_count_mark_commands (tenant_id, project_id, kind, intent_key, actor_id, content_sha256, revisions, result)
+values (pg_temp.f(10), pg_temp.f(20), 'edit', pg_temp.f(879), pg_temp.f(1), repeat('a', 64), '{}'::jsonb,
+  jsonb_build_object('symbol_item_id', pg_temp.f(880), 'report', '{"plans":[{"planName":"Plan attesté fictif"}],"unreadPlans":[{"planName":"Plan à lire fictif"}]}'::jsonb));
+set local session_replication_role = origin;
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(public.read_takeoff_symbol_search(pg_temp.f(10), pg_temp.f(20), pg_temp.f(880)) #>> '{report,unreadPlans,0,planName}',
+  'Plan à lire fictif', 'the affaire owner reads the unsearched plan names');
+reset role;
+select pg_temp.sign_in(3);
+set local role authenticated;
+select results_eq($$select r #>> '{report,plans,0,planName}', r #> '{report,unreadPlans}'
+  from public.read_takeoff_symbol_search(pg_temp.f(10), pg_temp.f(20), pg_temp.f(880)) r$$,
+  $$values ('Plan attesté fictif'::text, null::jsonb)$$, 'the director reads the report without the unsearched plan names');
+select pg_temp.sign_in(5);
+select is(public.read_takeoff_symbol_search(pg_temp.f(10), pg_temp.f(20), pg_temp.f(880)), null::jsonb,
+  'a member of another tenant reads no report');
+reset role;
 select lives_ok($$select pg_temp.delete_and_check(format('delete from public.estimate_projects where id = %L', pg_temp.f(20)))$$,
   'the affaire is deleted with every mark');
 select is(pg_temp.counts(), array[0, 0, 0, 0, 0, 0], 'nothing of its marks is left');

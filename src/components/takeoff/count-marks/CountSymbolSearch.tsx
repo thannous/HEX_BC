@@ -1,0 +1,393 @@
+"use client";
+
+import { ScanSearch } from "lucide-react";
+import {
+  createContext, useContext, useEffect, useId, useMemo, useRef, useState,
+  type KeyboardEvent, type PointerEvent, type ReactNode,
+} from "react";
+
+import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { Button } from "@/components/ui/button";
+import {
+  callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS,
+} from "@/lib/takeoff/client-http";
+import {
+  symbolAreaSchema, symbolSearchRequestSchema, symbolSearchResponseSchema,
+  type SymbolArea, type SymbolSearchPageStatus, type SymbolSearchResponse,
+} from "@/lib/takeoff/count-marks-symbol-contracts";
+import { nudgeCountPoint, type CountMarkPoint } from "@/lib/takeoff/count-marks-view";
+import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
+import type { Box } from "@/lib/takeoff/vectors/geometry";
+
+type AreaKind = "example" | "exclusion";
+type Place = Pick<SymbolArea, "answerId" | "page">;
+export type SymbolCountScopeRead = Place & { confirmed: boolean; historical: readonly string[] };
+type Selection = { example: SymbolArea | null; exclusions: SymbolArea[] };
+type Plan = SymbolSearchResponse["report"]["plans"][number];
+const EMPTY: Selection = { example: null, exclusions: [] };
+
+type SearchContext = {
+  source: Place | null;
+  current: Place | null;
+  selection: Selection;
+  selecting: AreaKind | null;
+  start: (kind: AreaKind) => void;
+  cancel: () => void;
+  addArea: (box: Box) => void;
+  clearExclusions: () => void;
+  busy: boolean;
+  canRun: boolean;
+  search: () => void;
+  result: SymbolSearchResponse | null;
+  error: string | null;
+  verifiedTotal: number | null;
+  previousSearch: boolean;
+  historicalCounts: readonly string[];
+  checkingScope: boolean;
+  openPage: (plan: Plan, page: number) => void;
+};
+const Context = createContext<SearchContext | null>(null);
+export const useCountSymbolSearch = () => useContext(Context);
+const samePage = (a: Place | null, b: Place) => a?.answerId === b.answerId && a.page === b.page;
+
+export function CountSymbolSearchScope({ projectId, itemId, source, readings, onSaved, onScopeRead, onPage, children }: {
+  projectId: string;
+  itemId: string;
+  source: Place | null;
+  readings: readonly ItemDetailReading[];
+  onSaved: (answerIds: string[]) => void;
+  onScopeRead: (value: SymbolCountScopeRead | null) => void;
+  onPage: (plan: Plan, page: number) => void;
+  children: ReactNode;
+}) {
+  const marks = useCountMarks();
+  const [last, setLast] = useState<SymbolSearchResponse | null>(null);
+  const [confirmedOutside, setConfirmedOutside] = useState<Place | null>(null);
+  const [draft, setDraft] = useState<Selection | null>(null);
+  const [mode, setMode] = useState<({ kind: AreaKind } & Place) | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sent = useRef<AbortController | null>(null);
+  const searchVersion = useRef(0);
+  const path = `/api/affaires/${encodeURIComponent(projectId)}/takeoff/count-marks/symbol-search`;
+  const hasReadings = readings.some(({ answer }) => answer !== null);
+  const outside = marks?.status === "outside";
+  const loadedSearch = marks?.loaded?.view.symbolSearch;
+  const refreshPage = marks?.readAgain;
+  const result = hasReadings ? last : null;
+  const answerId = marks?.answer?.answerId;
+  const page = marks?.page;
+  const current = answerId && page ? { answerId, page } : null;
+  const confirmed = last?.stale !== null && (outside ? Boolean(current && samePage(confirmedOutside, current))
+    : loadedSearch !== undefined && loadedSearch === last && !marks?.reloading && !marks?.readFailed);
+  const selection = draft ?? result?.report ?? EMPTY;
+  const selecting = mode && samePage(source, mode) && marks?.mode.kind === "idle" ? mode.kind : null;
+  const canRun = !busy && !selecting && !marks?.saving && !marks?.draft?.entries.length
+    && selection.example !== null && readings.some(({ answer, sent }) => !sent && answer?.answerId === selection.example?.answerId);
+
+  useEffect(() => {
+    if (loadedSearch !== undefined && hasReadings) setLast(loadedSearch);
+  }, [hasReadings, loadedSearch]);
+  useEffect(() => {
+    if (!hasReadings || !outside || !answerId || !page) return;
+    let controller: AbortController | null = null;
+    const query = new URLSearchParams({ poste: itemId });
+    const refresh = () => {
+      setConfirmedOutside(null);
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      const version = searchVersion.current;
+      void callTakeoffApi(`${path}?${query}`, { signal, cache: "no-store" }, symbolSearchResponseSchema.nullable(),
+        "Impossible de relire la recherche de symboles.", TAKEOFF_READ_REQUEST_TIMEOUT_MS).then((value) => {
+          if (!signal.aborted && version === searchVersion.current) {
+            setLast(value);
+            setConfirmedOutside({ answerId, page });
+          }
+        }, () => {});
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => { window.removeEventListener("focus", refresh); controller?.abort(); };
+  }, [path, itemId, hasReadings, outside, answerId, page]);
+  useEffect(() => {
+    if (!hasReadings || outside || !refreshPage) return;
+    window.addEventListener("focus", refreshPage);
+    return () => window.removeEventListener("focus", refreshPage);
+  }, [hasReadings, outside, refreshPage]);
+  useEffect(() => () => sent.current?.abort(), []);
+
+  function start(kind: AreaKind) {
+    if (!source || busy) return;
+    if (kind === selecting) {
+      setMode(null);
+      return;
+    }
+    marks?.cancelMode();
+    setError(null);
+    setMode({ ...source, kind });
+  }
+
+  function addArea(box: Box) {
+    if (!source || !selecting) return;
+    const area = symbolAreaSchema.safeParse({ ...source, box });
+    if (!area.success || (selecting === "example" && (box.x1 - box.x0 > 0.35 || box.y1 - box.y0 > 0.35))) {
+      setError(selecting === "example" ? "Encadrez de près un seul symbole." : "Encadrez la zone de légende à exclure.");
+      setMode(null);
+      return;
+    }
+    setDraft(selecting === "example"
+      ? { example: area.data, exclusions: selection.exclusions }
+      : { example: selection.example, exclusions: [...selection.exclusions, area.data] });
+    setMode(null);
+  }
+
+  async function search() {
+    if (!canRun || !source || sent.current) return;
+    const request = symbolSearchRequestSchema.safeParse({ example: selection.example, exclusions: selection.exclusions, itemId, intentKey: crypto.randomUUID() });
+    if (!request.success) return;
+    const controller = new AbortController();
+    sent.current = controller;
+    setBusy(true);
+    setError(null);
+    searchVersion.current++;
+    try {
+      const result = await callTakeoffApi(path, { method: "POST", body: JSON.stringify(request.data), signal: controller.signal },
+        symbolSearchResponseSchema, "La recherche a été interrompue. Réessayez.", TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
+      if (controller.signal.aborted) return;
+      setLast(result);
+      setDraft(null);
+      marks?.setPanelOpen(true);
+      marks?.readAgain();
+      if (result.answerIds.length) onSaved(result.answerIds);
+    } catch (caught) {
+      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "La recherche a été interrompue.");
+    } finally {
+      if (sent.current === controller) sent.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  const hasOlderReading = result?.report.plans.some((plan) => plan.pages.some(({ status }) =>
+    status === "vector" || status === "raster" || status === "limited")
+    && readings.some(({ planKey, answer }) => planKey === plan.planKey && answer && answer.answerId !== plan.answerId));
+  const previousSearch = Boolean(result?.stale || hasOlderReading);
+  const historicalCounts = useMemo(() => result?.report.plans.filter((plan) => previousSearch
+    || plan.pages.some(({ status }) => status === "outside" || status === "not_read" || status === "revision" || status === "revision_unresolved" || status === "duplicate"))
+    .map(({ answerId }) => answerId) ?? [], [result, previousSearch]);
+  useEffect(() => {
+    onScopeRead(hasReadings && answerId && page ? { answerId, page, confirmed, historical: historicalCounts } : null);
+  }, [answerId, page, hasReadings, confirmed, historicalCounts, onScopeRead]);
+  const verifiedTotal = previousSearch || !confirmed ? null : result?.verifiedTotal ?? null;
+
+  return (
+    <Context.Provider value={{ source, current, selection, selecting, start, cancel: () => setMode(null), addArea,
+      clearExclusions: () => setDraft({ example: selection.example, exclusions: selection.exclusions.filter((area) => !samePage(current, area)) }),
+      busy, canRun: Boolean(canRun), search: () => void search(), result, error, verifiedTotal, previousSearch,
+      historicalCounts, checkingScope: hasReadings && !confirmed, openPage: onPage }}>
+      {children}
+    </Context.Provider>
+  );
+}
+
+export function CountSymbolSearchTools() {
+  const state = useCountSymbolSearch();
+  const marks = useCountMarks();
+  if (!state?.source) return null;
+  const painted = marks?.planFrame?.painted && marks.planFrame.geometry && marks.planFrame.page === state.source.page;
+  const example = state.selection.example;
+  const excluding = state.selecting === "exclusion";
+  const selecting = state.selecting === "example";
+  return (
+    <>
+      <Button size="xs" variant={selecting ? "primary" : "outline"} aria-pressed={selecting} disabled={!painted || state.busy}
+        onClick={() => state.start("example")}>
+        <ScanSearch className="mr-1 size-4" />{selecting ? "Annuler le rectangle" : example ? "Changer d’exemple" : "Encadrer le symbole"}
+      </Button>
+      {example ? (
+        <>
+          <Button size="xs" variant={excluding ? "primary" : "ghost"} aria-pressed={excluding}
+            disabled={!painted || state.busy || state.selection.exclusions.length >= 24} onClick={() => state.start("exclusion")}>
+            {excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
+          </Button>
+          {state.selection.exclusions.some((area) => samePage(state.current, area)) ? (
+            <Button size="xs" variant="ghost" disabled={state.busy} onClick={state.clearExclusions}>Effacer les zones de cette page</Button>
+          ) : null}
+          <Button size="xs" variant="outline" disabled={!state.canRun} onClick={state.search}>
+            {state.result ? "Relancer la recherche" : "Rechercher les occurrences"}
+          </Button>
+        </>
+      ) : null}
+      {state.selecting ? <p className="basis-full text-xs text-muted-foreground" role="status">
+        {selecting ? "Tracez un rectangle serré autour du symbole de la légende." : "Encadrez la légende à écarter sur cette page."}
+      </p> : null}
+      {state.busy ? <p className="text-xs text-muted-foreground" role="status">Recherche sur les feuilles retenues…</p> : null}
+      {excluding && state.result ? <p className="basis-full text-xs text-muted-foreground">
+        La zone écarte les nouvelles détections. Retirez les repères déjà enregistrés dans la liste.
+      </p> : null}
+      {state.error ? <p className="basis-full text-xs text-danger" role="alert">{state.error}</p> : null}
+    </>
+  );
+}
+
+const COVERAGE: Record<SymbolSearchPageStatus, string> = {
+  vector: "dessin vectoriel", raster: "image du plan", limited: "recherche partielle",
+  unreadable: "non traitée · page ou symbole illisible", not_read: "non traitée · page sans lecture pour ce poste",
+  limit: "non traitée · limite de recherche",
+  revision: "écartée · révision non retenue", revision_unresolved: "non traitée · révision indisponible ou à confirmer",
+  sent: "non traitée · plan envoyé",
+  duplicate: "écartée · copie identique", outside: "écartée · hors périmètre",
+};
+
+export function CountSymbolSearchSummary() {
+  const state = useCountSymbolSearch();
+  if (!state?.result) return null;
+  const { report, added } = state.result;
+  return (
+    <section className="space-y-1 border-b border-border px-3 py-2 text-xs" aria-label="Recherche par exemple" data-testid="symbol-search-report">
+      {state.previousSearch ? <p role="status" className="font-medium text-warning" data-testid="symbol-search-stale">
+        Recherche précédente · la sélection des feuilles ou des révisions a changé.
+      </p> : state.result.stale === null ? <p role="status" className="text-muted-foreground">
+        Le périmètre de cette recherche reste à confirmer.
+      </p> : null}
+      <p role="status" className="font-medium">
+        {added === 1 ? "1 nouveau repère proposé" : `${added} nouveaux repères proposés`}
+        {" · "}{(report.elapsedMs / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s
+      </p>
+      {state.verifiedTotal !== null ? (
+        <p data-testid="symbol-search-verified-total">Total vérifié du périmètre · {state.verifiedTotal}</p>
+      ) : null}
+      {report.plans.map((plan) => (
+        <div key={plan.answerId} data-plan={plan.fileId} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="font-medium">{plan.planName}{plan.revision ? ` · indice ${plan.revision}` : ""}</span>
+          {plan.pages.filter(({ status }) => status === "vector" || status === "raster" || status === "limited").map((page) => (
+            <Button size="xs" variant="ghost" key={page.page} onClick={() => state.openPage(plan, page.page)}
+              aria-current={samePage(state.current, { answerId: plan.answerId, page: page.page }) ? "page" : undefined}>
+              Page {page.page} · {page.matches} {page.matches === 1 ? "détection" : "détections"} · {COVERAGE[page.status]}
+            </Button>
+          ))}
+          {Object.entries(COVERAGE).filter(([status]) => !["vector", "raster", "limited"].includes(status)).map(([status, label]) => {
+            const pages = plan.pages.filter((page) => page.status === status).map(({ page }) => page);
+            return pages.length ? <span className="text-muted-foreground" key={status}>
+              {pages.length === 1 ? "Page" : "Pages"} {pages.join(", ")} · {label}
+            </span> : null;
+          })}
+          {plan.omitted ? <span className="text-muted-foreground">{plan.omitted} pages au-delà de la limite</span> : null}
+        </div>
+      ))}
+      {report.unreadPlans?.map((plan) => (
+        <p key={plan.fileId} className="text-muted-foreground">
+          <span className="font-medium text-foreground">{plan.planName}{plan.revision ? ` · indice ${plan.revision}` : ""}</span>
+          {plan.pages?.length ? ` · ${plan.pages.length === 1 ? "Page" : "Pages"} ${plan.pages.join(", ")}` : " · Pages non recensées"}
+          {` · ${COVERAGE.not_read}`}{plan.omitted ? ` · ${plan.omitted} pages au-delà de la limite` : ""}
+        </p>
+      ))}
+      {report.omittedPlans ? <p className="text-muted-foreground">{report.omittedPlans} autres plans sans recherche.</p> : null}
+    </section>
+  );
+}
+
+function rectangle(from: CountMarkPoint, to: CountMarkPoint): Box {
+  return { x0: Math.min(from.x, to.x), y0: Math.min(from.y, to.y), x1: Math.max(from.x, to.x), y1: Math.max(from.y, to.y) };
+}
+
+function Outline({ box, exclusion }: { box: Box; exclusion?: boolean }) {
+  return (
+    <span aria-hidden="true" className={exclusion ? "pointer-events-none absolute border-2 border-dashed border-warning"
+      : "pointer-events-none absolute border-2 border-primary"}
+      style={{ left: `${box.x0 * 100}%`, top: `${box.y0 * 100}%`,
+        width: `${(box.x1 - box.x0) * 100}%`, height: `${(box.y1 - box.y0) * 100}%` }} />
+  );
+}
+
+function SymbolRectangle({ frame, kind, onAdd, onCancel }: {
+  frame: ItemDetailPageFrame; kind: AreaKind; onAdd: (box: Box) => void; onCancel: () => void;
+}) {
+  const layer = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ pointerId: number; x: number; y: number; point: CountMarkPoint } | null>(null);
+  const help = useId();
+  const [start, setStart] = useState<CountMarkPoint | null>(null);
+  const [cursor, setCursor] = useState<CountMarkPoint | null>(null);
+  const size = { width: frame.size.width * frame.scale, height: frame.size.height * frame.scale };
+  useEffect(() => { layer.current?.focus({ preventScroll: true }); }, []);
+  const point = cursor ?? { x: Math.max(0, Math.min(1, (frame.frame.width / 2 - frame.offset.x) / size.width)),
+    y: Math.max(0, Math.min(1, (frame.frame.height / 2 - frame.offset.y) / size.height)) };
+
+  function pointAt(event: PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) };
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
+    if (event.key === "Escape" || event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") onCancel();
+      else if (start) onAdd(rectangle(start, point));
+      else { setStart(point); setCursor(point); }
+      return;
+    }
+    const next = nudgeCountPoint(point, event, frame.size);
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setCursor(next);
+    frame.centre(next);
+  }
+
+  return (
+    <div ref={layer} role="group" tabIndex={0} aria-label={kind === "example" ? "Rectangle de l’exemple" : "Rectangle de la légende"}
+      aria-describedby={help} className="absolute left-0 top-0 z-20 touch-none select-none cursor-crosshair focus-visible:outline-ring"
+      data-testid="symbol-search-rectangle"
+      style={size} onKeyDown={onKeyDown}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        event.stopPropagation();
+        const point = pointAt(event);
+        drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, point };
+        setCursor(point);
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (event.isPrimary) setCursor(pointAt(event));
+      }}
+      onLostPointerCapture={() => { drag.current = null; }}
+      onPointerUp={(event) => {
+        const down = drag.current;
+        if (!down || down.pointerId !== event.pointerId) return;
+        event.stopPropagation();
+        drag.current = null;
+        const to = pointAt(event);
+        if (Math.hypot(event.clientX - down.x, event.clientY - down.y) >= 4) onAdd(rectangle(down.point, to));
+        else if (start) onAdd(rectangle(start, to));
+        else setStart(to);
+      }}>
+      <p id={help} className="sr-only">Glissez ou cliquez sur deux coins. Au clavier, déplacez la cible avec les flèches et confirmez chaque coin avec Entrée. Échap annule.</p>
+      {start || drag.current ? <Outline box={rectangle(start ?? drag.current!.point, point)} exclusion={kind === "exclusion"} /> : null}
+      <span aria-hidden="true" className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary"
+        style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }} />
+    </div>
+  );
+}
+
+export function CountSymbolSearchLayer({ frame }: { frame: ItemDetailPageFrame }) {
+  const state = useCountSymbolSearch();
+  if (!state?.current || state.current.page !== frame.page || !frame.painted) return null;
+  const example = state.selection.example;
+  const exclusions = state.selection.exclusions.filter((area) => samePage(state.current, area));
+  return (
+    <>
+      {example && samePage(state.current, example) || exclusions.length ? (
+        <div className="pointer-events-none absolute left-0 top-0" style={{ width: frame.size.width * frame.scale, height: frame.size.height * frame.scale }}>
+          {example && samePage(state.current, example) ? <Outline box={example.box} /> : null}
+          {exclusions.map(({ box }, index) => <Outline key={index} box={box} exclusion />)}
+        </div>
+      ) : null}
+      {state.selecting ? <SymbolRectangle key={`${state.current.answerId}:${frame.page}:${state.selecting}`}
+        frame={frame} kind={state.selecting} onAdd={state.addArea} onCancel={state.cancel} /> : null}
+    </>
+  );
+}
