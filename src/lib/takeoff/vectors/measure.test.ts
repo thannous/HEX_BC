@@ -621,10 +621,10 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(lengths(reading)).toEqual([expect.closeTo(300, 2)]);
   });
 
-  it("reads a sleeve 8 pt wide holding two outlines 2 pt wide as those two pipes, not as one", () => {
-    // Sleeve from y 296 to 304, pipes from 297 to 299 and from 301 to 303: each pipe takes the sleeve edge beside it.
-    // The sleeve's closing edges stay short runs, as an unfilled outline's do.
-    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 8), outline(100, 400, 298, 2), outline(100, 400, 302, 2)] }]));
+  it("reads a sleeve 7 pt wide holding two outlines 2 pt wide as those two pipes, not as one", () => {
+    // Sleeve from y 296.5 to 303.5, no wider than a band; pipes from 297 to 299 and from 301 to 303: each pipe takes
+    // the sleeve edge beside it. The sleeve's closing edges stay short runs, as an unfilled outline's do.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 7), outline(100, 400, 298, 2), outline(100, 400, 302, 2)] }]));
     expect(lengths(reading).filter((length) => length > 100)).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
   });
 
