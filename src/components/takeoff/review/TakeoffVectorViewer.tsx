@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
+import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
+import { receiptMatchesPage, resolveValidatedPipePath } from "./validated-pipe-path";
 import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/PipeTracePanel";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
@@ -126,15 +128,22 @@ async function readJson(url: string) {
   return response.json() as Promise<{ data?: unknown }>;
 }
 
+function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | undefined, pdfHash: string | undefined) {
+  return useMemo(() => page && receipt && pdfHash !== undefined ? resolveValidatedPipePath(page, receipt, pdfHash) : null,
+    [page, receipt, pdfHash]);
+}
+
 /**
  * In the targeted review, `focusItemIds` turns to the page
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
-export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, fill = false, attestedPlan: attestedByScreen = false,
+export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, proofSelection, workshopLayout = false, toolsCollapsed = false, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, initialSurfaceId = null, surfaceReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
   onCalibrationSaved, calibrationDisabled = false }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
+  workshopLayout?: boolean; sourcePage?: number; sourceName?: string; toolsCollapsed?: boolean;
+  proofSelection?: { id: string | null; select: (id: string) => void };
   editDeductions?: boolean;
   initialSurfaceId?: string | null;
   surfaceReportTarget?: { surfaceId: string; answerId: string; contributionId: string };
@@ -169,15 +178,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       .then((body) => {
         const parsed = takeoffVectorReadingResponseSchema.parse(body.data);
         if (!active) return;
-        setReading(parsed);
-        setPageId((current) => parsed.pages.some((entry) => entry.id === current) ? current : parsed.pages[0]?.id ?? null);
+        const matching = sourcePage === undefined ? parsed.pages : parsed.pages.filter(entry =>
+          entry.source_page === sourcePage && entry.source_file_name === sourceName);
+        const pages = sourcePage !== undefined && matching.length !== 1 ? [] : matching;
+        setReading({ ...parsed, pages });
+        setPageId(current => pages.some(entry => entry.id === current) ? current : pages[0]?.id ?? null);
         setError("");
       })
       .catch(() => active && setError("La lecture vectorielle de ce métré n’a pas pu être chargée."));
     return () => {
       active = false;
     };
-  }, [jobId, readRevision]);
+  }, [jobId, readRevision, sourcePage, sourceName]);
 
   // The page of the first focused line that has geometry, turned to when the reading or the focus changes; a line
   // without geometry leaves the page as it is. Settled while rendering, so the page list shows it: an effect ran after
@@ -343,6 +355,24 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
+  const availableReceipts = proofSelection && page ? trace.receipts.filter(receipt => receiptMatchesPage(page, receipt)) : [];
+  const linkedReceipts = availableReceipts.filter(receipt => receipt.segments.some(segment => focus.has(segment.itemId)));
+  const selectableReceipts = focus.size ? linkedReceipts : availableReceipts;
+  const selectedReceipt = proofSelection?.id ? selectableReceipts.find(receipt => receipt.id === proofSelection.id)
+    : !trace.more && linkedReceipts.length === 1 ? linkedReceipts[0] : undefined;
+  const hashDocument = selectedReceipt && !trace.active && plan.painted && !planWarning ? plan.contentHash : undefined;
+  const [checkedPdf, setCheckedPdf] = useState<{ read: () => Promise<string>; hash: string } | null>(null);
+  useEffect(() => {
+    if (!hashDocument) return;
+    let active = true;
+    void hashDocument().then(hash => { if (active) setCheckedPdf({ read: hashDocument, hash }); })
+      .catch(() => { if (active) setCheckedPdf({ read: hashDocument, hash: "" }); });
+    return () => { active = false; };
+  }, [hashDocument]);
+  const pdfHash = hashDocument && checkedPdf?.read === hashDocument ? checkedPdf.hash : undefined;
+  const confirmedPath = useConfirmedPath(page, selectedReceipt, pdfHash);
+  const visibleProof = confirmedPath && selectedReceipt && !hidden.has(selectedReceipt.network) ? selectedReceipt : null;
+  const metres = (length: number) => length.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " m";
   const traceAvailable = !capture && !editor.draft && !editor.pending && !planWarning && plan.painted && !!plan.contentHash;
   const tracing = trace.active && traceAvailable && !trace.pending;
   const canEditSurface = editDeductions && !trace.active && !capture && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && !planWarning && plan.painted;
@@ -354,6 +384,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
 
   if (error && !reading) return <p className="text-sm text-danger">{error}</p>;
   if (!reading) return <p className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>;
+  if (sourcePage && !page) return <p role="status">Lecture vectorielle indisponible sur la page {sourcePage}.</p>;
   if (reading.pages.length === 0) return null;
 
   // Page metres back to sheet points, then to screen pixels.
@@ -502,12 +533,15 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const reviewCount = page?.reading.to_review ?? 0;
 
   return (
-    <section aria-label="Lecture vectorielle du plan" className={fill
+    <section data-workshop-viewer={workshopLayout || undefined} data-tools-hidden={toolsCollapsed || undefined} aria-label="Lecture vectorielle du plan" onKeyDown={(event) => {
+      if (event.key === "Escape" && trace.active && !trace.pending) { event.stopPropagation(); trace.cancel(); }
+    }} className={toolsCollapsed && fill ? "grid h-full min-h-0 grid-cols-1 bg-surface p-3" : fill
       ? "grid h-full min-h-0 grid-cols-[16rem_1fr] gap-3 bg-surface p-3 max-xl:h-96 max-sm:grid-cols-1 max-sm:grid-rows-[8rem_minmax(0,1fr)]"
       : "grid gap-3 rounded-lg border border-border bg-surface p-3 lg:grid-cols-[18rem_1fr]"}>
-      <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto" : "flex min-w-0 flex-col gap-3"}>
+      <div data-workshop-tools={workshopLayout || undefined} className={toolsCollapsed ? "hidden" : fill ? "flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto" : "flex min-w-0 flex-col gap-3"}>
+        {workshopLayout && <h2>Preuve et décision</h2>}
         <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
-        <NativeSelect id={`vector-page-${jobId}`} size="sm" value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
+        <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
           {reading.pages.map((entry) => (
             <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
           ))}
@@ -558,9 +592,23 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
               : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
             : <>Échelle non vérifiée ({pageScale?.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</>}</p>
         ) : null}
+        {proofSelection && selectableReceipts.length > 0 && !trace.active && <label className="grid gap-1 text-xs font-medium">
+          {focus.size ? "Preuve du poste sur le plan" : "Parcours validés de la feuille"}
+          <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => proofSelection.select(event.target.value)}>
+            <option value="" disabled>Choisir un parcours validé</option>
+            {selectableReceipts.map(receipt => <option key={receipt.id} value={receipt.id}>
+              {receipt.network} · {metres(receipt.length_m)} · {receipt.reason}
+            </option>)}
+          </NativeSelect>
+        </label>}
         {page?.pipe_trace_sheet && <PipeTracePanel review={trace} pageNumber={page.source_page} startDisabled={!traceAvailable}
           start={() => { trace.start(); setKeyboardPoint(null); }}
-          validate={() => { if (traceAvailable && plan.contentHash) void trace.save(plan.contentHash); }} />}
+          validate={() => {
+            if (traceAvailable && plan.contentHash) {
+              if (proofSelection?.id) proofSelection.select("");
+              void trace.save(plan.contentHash);
+            }
+          }} />}
         {page && calibration && <TakeoffScaleCheck key={page.id} scale={page.reading.scale} capture={capture}
           canStart={Boolean(onCalibrationSaved)} disabled={calibrationDisabled || trace.active || editor.draft !== null || editor.pending
             || !plan.contentHash || !plan.painted}
@@ -606,8 +654,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           {(page?.items ?? []).filter((item) => !hidden.has(toggleOf(item))).length} / {page?.items.length ?? 0} éléments affichés
         </p>
       </div>
-      <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
+      <div data-workshop-plan={workshopLayout || undefined} className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
         <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Zoom du plan">
+          {workshopLayout && <h2 className="mr-auto">Plan</h2>}
           <Button size="icon-sm" variant="outline" aria-label="Zoom arrière" onClick={() => changeView((view) => zoomed(view, 1 / 1.25))}><Minus className="size-4" /></Button>
           <Button size="sm" variant="outline" onClick={() => changeView((view) => ({ ...view, zoom: 1 }))}>100 %</Button>
           <Button size="icon-sm" variant="outline" aria-label="Zoom avant" onClick={() => changeView((view) => zoomed(view, 1.25))}><Plus className="size-4" /></Button>
@@ -619,6 +668,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             locateZone(surface, zone);
             onLocateSurface?.(surface.itemId);
           }} />}
+          {visibleProof && <p className="ml-2 flex flex-wrap items-center gap-2 text-sm" role="status">
+            <strong className="inline-flex items-center gap-1">
+              <svg width="26" height="10" aria-hidden="true">
+                <path d="M3 5H23" stroke="var(--color-foreground)" strokeWidth="7" strokeLinecap="round" />
+                <path d="M3 5H23" stroke="var(--color-surface)" strokeWidth="2" strokeDasharray="5 7" />
+              </svg>Parcours validé · {metres(visibleProof.length_m)}
+            </strong>
+            <span>Réseau {visibleProof.network} détecté · {metres(networks.find(entry => entry.name === visibleProof.network)?.length ?? 0)}</span>
+          </p>}
+          {proofSelection && !trace.active && ((proofSelection.id && !selectedReceipt && trace.receipts.length > 0)
+            || (selectedReceipt && pdfHash !== undefined && !confirmedPath)) && <p role="status" className="ml-2 text-sm">
+            {trace.more && !selectedReceipt ? "Chargez les parcours précédents pour retrouver cette preuve." : "Cette preuve ne peut pas être située sur la feuille affichée."}</p>}
           {rendering ? <LoaderCircle aria-label="Rendu du plan" className="ml-2 size-4 animate-spin text-muted-foreground" /> : null}
         </div>
         <div ref={frame} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
@@ -672,7 +733,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
                     const position = localScale ? (metres: number) => metres * scale / pointsToMetres(1, localScale.denominator) : toScreen;
                     return (
                       <g key={item.takeoff_item_id} data-network={networkLabel(item)} data-focus={focus.has(item.takeoff_item_id) || undefined}
-                        stroke={colorOf.get(networkLabel(item)) ?? PALETTE[0]} strokeWidth={focus.has(item.takeoff_item_id) ? 7 : 3} strokeLinecap="round"
+                        stroke={colorOf.get(networkLabel(item)) ?? PALETTE[0]} strokeWidth={visibleProof ? 2 : focus.has(item.takeoff_item_id) ? 7 : 3} strokeLinecap="round"
                         strokeOpacity={focus.size > 0 && !focus.has(item.takeoff_item_id) ? 0.35 : 1}>
                         {item.geometry.segments_m.map(([x0, y0, x1, y1], index) => (
                           <line key={index} x1={position(x0)} y1={position(y0)} x2={position(x1)} y2={position(y1)} />
@@ -680,6 +741,17 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
                       </g>
                     );
                   })}
+                {visibleProof && confirmedPath && <g aria-label={"Parcours validé · " + metres(visibleProof.length_m)} pointerEvents="none">
+                  {confirmedPath.map(segment => {
+                    const [x1, y1, x2, y2] = segment.segment_m.map(value => value * scale / pointsToMetres(1, visibleProof.scale.denominator));
+                    const ends = { x1, y1, x2, y2 };
+                    return <g key={segment.id} strokeLinecap="round">
+                      <line {...ends} stroke="var(--color-surface)" strokeWidth={11} />
+                      <line {...ends} data-validated-segment={segment.id} stroke="var(--color-foreground)" strokeWidth={7} />
+                      <line {...ends} stroke="var(--color-surface)" strokeWidth={2} strokeDasharray="5 7" />
+                    </g>;
+                  })}
+                </g>}
                 <PipeTraceHighlight review={trace} pixelsPerPoint={scale} />
                 <SurfaceDeductionPaths zones={zones} zoneId={zoneId} editor={editor} toScreen={toScreen} />
                 {capture && referenceLine && <line x1={referenceLine[0].x * scale} y1={referenceLine[0].y * scale}

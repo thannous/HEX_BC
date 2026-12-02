@@ -1,0 +1,133 @@
+.workshop {
+  font-family: var(--font-geist), sans-serif;
+  font-size: var(--type-body);
+  line-height: var(--line-height-normal);
+  color: var(--foreground);
+  margin-inline: auto;
+  max-width: 108rem;
+  padding: var(--layout-page-inset);
+}
+
+.workshop > nav, .workshop .caption, .workshop :global(.text-xs) {
+  font-size: var(--type-caption);
+  line-height: var(--line-height-reading);
+}
+
+.workshop > header { margin-block: var(--space-2) var(--layout-zone-gap); padding-block-end: var(--layout-zone-gap); border-bottom: var(--layout-edge); }
+.workshop h1, .workshop h2 {
+  font-family: inherit;
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  letter-spacing: var(--tracking-heading);
+}
+.workshop h1 { font-size: var(--type-screen-title); }
+.workshop h2 { font-size: var(--type-panel-title); }
+.workshop :global(.text-sm), .workshop header p {
+  font-size: var(--type-body);
+  line-height: var(--line-height-normal);
+}
+.workshop :is(button, input, select) {
+  font-family: inherit;
+  font-size: var(--type-action);
+  line-height: var(--line-height-compact);
+}
+.workshop [data-proof-quantity], .workshop [data-proof-reason] { font-size: var(--type-body); line-height: var(--line-height-normal); }
+.workshop [data-proof-quantity] { font-variant-numeric: tabular-nums; }
+.workshop :is(button, input:not([type="checkbox"]), select) { border-radius: var(--layout-component-radius); }
+.workshop button { font-weight: var(--font-weight-medium); }
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+  gap: var(--layout-zone-gap);
+  height: max(32rem, calc(100dvh - 13rem));
+}
+.workspace[data-posts-hidden] { grid-template-columns: minmax(0, 1fr); }
+
+.posts, .workspace [data-workshop-tools], .workspace [data-workshop-plan] {
+  background: var(--surface);
+  border: var(--layout-edge);
+  border-radius: var(--layout-panel-radius);
+  min-inline-size: 0;
+  padding: var(--layout-panel-inset);
+}
+.posts { overflow: auto; }
+.gap { color: var(--warning); font-weight: var(--font-weight-medium); }
+.posts .caption { color: var(--muted-foreground); margin-block: var(--space-1) var(--layout-zone-gap); }
+
+.workspace [data-workshop-viewer] {
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 17rem);
+  grid-template-areas: "plan proof";
+  height: 100%;
+  gap: var(--layout-zone-gap);
+  background: transparent;
+  padding: 0;
+}
+.workspace [data-workshop-viewer][data-tools-hidden] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "plan";
+}
+.workspace [data-workshop-tools] { grid-area: proof; gap: var(--layout-zone-gap); overflow-wrap: anywhere; }
+.workspace [data-workshop-plan] { grid-area: plan; gap: var(--layout-zone-gap); }
+
+.table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: calc(100% + var(--layout-panel-inset) + var(--layout-panel-inset));
+  margin-inline: calc(-1 * var(--layout-panel-inset));
+}
+.table tr > :first-child { padding-inline-start: var(--layout-panel-inset); }
+.table tr > :last-child { padding-inline-end: var(--layout-panel-inset); }
+.table th, .table td, .table .postLink {
+  font-family: inherit;
+  font-size: var(--type-table);
+  line-height: var(--line-height-compact);
+  text-align: start;
+}
+.table th, .table td { border-bottom: var(--layout-edge); padding: var(--layout-row-block) var(--layout-row-inline); }
+.table tbody th { overflow-wrap: anywhere; }
+.table th { font-weight: var(--font-weight-medium); }
+.table td { white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
+.table thead th { color: var(--muted-foreground); }
+.table thead th:not(:first-child) { text-align: end; }
+.table tr[aria-current] { background: var(--info-subtle); }
+.table tr[aria-current] th { position: relative; color: var(--primary); }
+.table tr[aria-current] th::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--space-1);
+  background: var(--info);
+  pointer-events: none;
+}
+.table .postLink { max-inline-size: 100%; font-size: var(--type-action); height: auto; white-space: normal; justify-content: start; padding: 0; }
+
+.table tr:has(.postLink:focus-visible) { position: relative; }
+.table tr:has(.postLink:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-1);
+  inset-inline: var(--space-2);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.table tr:has(.postLink:focus-visible) .postLink:focus-visible { outline: none; }
+.table th:has(.postLink ~ .postLink) .postLink:focus-visible { text-decoration: underline; }
+
+@media (max-width: 68rem) {
+  .workspace { grid-template-columns: minmax(14rem, 15rem) minmax(0, 1fr); }
+  .workspace [data-workshop-viewer] { grid-template-columns: minmax(0, 1fr) 14rem; }
+}
+@media (max-width: 56rem) {
+  .workshop > header { flex-wrap: wrap; gap: var(--space-2); }
+  .workshop > header > div { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+  .workspace, .workspace [data-workshop-viewer] {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace [data-workshop-viewer] { grid-template-areas: "plan" "proof"; grid-template-rows: auto; }
+  .workspace [data-workshop-plan] { min-height: 28rem; }
+}

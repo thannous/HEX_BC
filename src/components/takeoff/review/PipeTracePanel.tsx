@@ -76,10 +76,10 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
       <ul className="grid gap-1">{review.receipts.map(receipt => {
         const start = receipt.segments.find(segment => segment.id === receipt.seed_id);
         return <li key={receipt.id} className="break-words rounded border border-border p-2 text-xs">
-          <strong>{receipt.network} · {metres(receipt.length_m)}</strong><br />
+          <strong data-proof-quantity>{receipt.network} · {metres(receipt.length_m)}</strong><br />
           {(!sheet.retained || !sheet.scale_usable || receipt.revision !== sheet.revision) && <>Parcours antérieur · à revérifier<br /></>}
           {receipt.source_name} · Révision {receipt.source_index ?? "sans indice (PDF " + receipt.source_sha256.slice(0, 10) + ")"} · page {receipt.source_page} · 1/{formatDenominator(receipt.scale.denominator)}{receipt.scale.zone && " · " + receipt.scale.zone}<br />
-          {start && <>Repère de départ · {repere(start)}<br /></>}{receipt.reason}
+          {start && <>Repère de départ · {repere(start)}<br /></>}<span data-proof-reason>{receipt.reason}</span>
         </li>;
       })}</ul>
       {review.more && <Button size="sm" variant="outline" disabled={review.loadingMore} onClick={() => void review.previous()}>

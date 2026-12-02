@@ -47,6 +47,8 @@
   --sidebar-width: 280px;
   --sidebar-collapsed-width: 72px;
 
+  --border-width-thin: 1px;
+
   /* Spacing scale */
   --space-1: 4px;
   --space-2: 8px;
@@ -70,6 +72,15 @@
   --font-size-2xl: 1.75rem;    /* 28px — h1 / KPI */
   --font-size-3xl: 2.25rem;    /* 36px — display */
   --font-size-4xl: 3rem;       /* 48px — rare hero */
+
+  /* Semantic roles for screens adopting the workshop typography pilot. */
+  --type-caption: var(--font-size-2xs);
+  --type-table: var(--font-size-xs);
+  --type-body: var(--font-size-sm);
+  --type-action: var(--type-body);
+  --type-panel-title: var(--font-size-lg);
+  --type-screen-title: var(--font-size-xl);
+  --type-summary-title: var(--font-size-2xl);
 
   --font-weight-regular: 400;
   --font-weight-medium: 500;
@@ -165,6 +176,18 @@
   --z-popover: 110;
   --z-toast: 120;
   --z-tooltip: 130;
+}
+
+/* Resolve these roles on the adopting screen so they follow its active density. */
+:where([data-layout="workbench"]) {
+  --layout-page-inset: var(--space-4);
+  --layout-zone-gap: min(var(--space-3), var(--density-gap));
+  --layout-panel-inset: min(var(--space-4), var(--density-card-p));
+  --layout-row-block: min(var(--space-2), var(--density-cell-py));
+  --layout-row-inline: min(var(--space-2), var(--density-cell-px));
+  --layout-panel-radius: var(--radius-lg);
+  --layout-component-radius: var(--radius-control);
+  --layout-edge: var(--border-width-thin) solid var(--border);
 }
 
 /* Compact density profile */
