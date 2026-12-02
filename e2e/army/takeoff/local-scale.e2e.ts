@@ -37,12 +37,20 @@ armyTest("TI-753 ouvre les six métrés à leur échelle et repère la conduite 
   const inspect = () => browser.evaluate(({ paperWidth, paperHeight }) => {
     const svg = document.querySelector<SVGSVGElement>('svg[aria-label="Géométrie mesurée"]')!;
     const line = svg.querySelector<SVGLineElement>("line[data-scale-crossing]")!;
+    // Sample the original blue PDF stroke under the dashed overlay, 120 pt along the crossing.
+    const canvas = svg.parentElement?.querySelector("canvas");
+    const context = canvas?.getContext("2d");
+    const x = Math.round(970 / paperWidth * (canvas?.width ?? 0));
+    const y = Math.round((1 - 437.5 / paperHeight) * (canvas?.height ?? 0));
+    const pixels = x > 3 && y > 3 ? context?.getImageData(x - 3, y - 3, 7, 7).data : undefined;
+    const pdfInk = pixels?.some((value, i) => i % 4 === 2 && value - pixels[i - 2] > 45 && value - pixels[i - 1] > 15) ?? false;
     const toPt = paperWidth / svg.width.baseVal.value;
     const axisLength = Array.from(svg.querySelectorAll<SVGLineElement>('g[data-network="EF"] line')).reduce((n, l) => n + l.getTotalLength() * toPt, 0);
     return { x0: line.x1.baseVal.value * toPt, x1: line.x2.baseVal.value * toPt,
-      y: paperHeight - line.y1.baseVal.value * toPt, axisLength, screenWidth: svg.width.baseVal.value,
+      y: paperHeight - line.y1.baseVal.value * toPt, axisLength, screenWidth: svg.width.baseVal.value, pdfInk,
       painted: getComputedStyle(line).stroke !== "none" && Number.parseFloat(getComputedStyle(line).strokeWidth) > 0 };
   }, { paperWidth: page.reading.size_pt[0], paperHeight: page.reading.size_pt[1] });
+  await expect.poll(async () => (await inspect()).pdfInk, { timeout: 30_000 }).toBe(true);
   const overlay = await inspect();
   expect(overlay.painted).toBe(true);
   expect(overlay.x0).toBeCloseTo(850, 1);
@@ -58,6 +66,7 @@ armyTest("TI-753 ouvre les six métrés à leur échelle et repère la conduite 
   await expect(browser.locator('label:has(input[aria-label="Afficher EF"])')).toContainText("53.20 m");
   await button.click();
   await expect(drawn).toBeVisible();
+  await expect.poll(async () => (await inspect()).pdfInk, { timeout: 30_000 }).toBe(true);
   const screenshot = await app.screenshot("TI-753-traversee-deux-echelles");
   await recordEvidence(army, "TI-753-echelles-locales", { jobId, lengths, crossing: overlay, screenshot });
 });
