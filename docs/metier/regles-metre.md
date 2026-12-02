@@ -2823,9 +2823,10 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
   n'est pas « élevée », ou qui n'ont pas de confiance. Le niveau est celui de
   `lineConfidence` (TI-749) : un doute retenu ou une règle en échec le retire, quel que
   soit le score. Chaque ligne porte au plus un badge de confiance, sans score :
-  « Confiance faible » sous le seuil bas, sinon « Confiance faible · score absent » sans
-  confiance, sinon « Confiance moyenne » ; une ligne qui n'est pas signalée sur sa
-  confiance porte son niveau (élevée, moyenne ou faible).
+  « Confiance faible » sous le seuil bas, « Confiance faible · score absent » pour une
+  ligne à confirmer sans confiance, « Confiance inconnue » pour toute autre ligne sans
+  confiance ; sinon son niveau (élevée, moyenne ou faible), le même que dans la grille et
+  le panneau de preuve.
 
 ## Confiance élevée fondée sur les erreurs observées (TI-749)
 

@@ -181,19 +181,18 @@ function matchesFilter(flagged: FlaggedItem, filter: ValidationFilter): boolean 
 type ConfidenceBadge = { label: string; variant: "success" | "warning" | "danger" | "neutral"; score: string | null };
 
 /**
- * The one confidence badge of a line (D18f). A line flagged on its confidence reads « Confiance faible » under the low
- * threshold, else « Confiance inconnue » without a confidence, else « Confiance moyenne », its score beside the badge as
- * plain text; any other line shows its score as the badge.
+ * The one confidence badge of a line (D18f), never a score. A line flagged on its confidence reads « Confiance faible »
+ * under the low threshold, « Confiance faible · score absent » when it is to confirm without a confidence; any other
+ * line without a confidence « Confiance inconnue »; every other line the level all screens show (lineConfidence).
  */
 function confidenceBadge(item: ReviewItem, issues: readonly string[]): ConfidenceBadge {
   const score = null;
   if (issues.includes("low_confidence")) return { label: "Confiance faible", variant: "danger", score };
-  if (issues.includes("confidence_to_confirm")) {
-    return item.confidence === null
-      ? { label: "Confiance faible · score absent", variant: "danger", score: null }
-      : { label: "Confiance moyenne", variant: "warning", score };
+  if (issues.includes("confidence_to_confirm") && item.confidence === null) {
+    return { label: "Confiance faible · score absent", variant: "danger", score: null };
   }
   if (item.confidence === null) return { label: "Confiance inconnue", variant: "neutral", score: null };
+  // A line to confirm reads its own level too: a reason that says the quantity cannot be read makes it low, not medium.
   const { level } = lineConfidence(item);
   return { label: `Confiance ${CONFIDENCE_LEVEL_LABELS[level].toLowerCase()}`, variant: CONFIDENCE_LEVEL_VARIANTS[level], score: null };
 }

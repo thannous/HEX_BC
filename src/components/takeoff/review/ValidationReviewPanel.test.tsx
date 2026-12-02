@@ -132,4 +132,25 @@ describe("ValidationReviewPanel", () => {
     expect(screen.getByText("EF cuivre DN 22")).toBeTruthy();
     expect(screen.queryByText("EF cuivre DN 28")).toBeNull();
   });
+
+  // The badge of a line to confirm reads the level the grid and the evidence panel show. Way it fails: it says
+  // « Confiance moyenne » for a line a failed rule makes low (its quantity cannot be observed on the plan).
+  it("shows a line to confirm at the level its failed rule gives, low when the quantity is not observable", () => {
+    const rule = (reason: string) => [{ rule: "R", code: "C", status: "fail" as const, reason, details: {}, acceptable: false }];
+    render(
+      <ValidationReviewPanel
+        items={[
+          makeItem({ id: "unseen", designation: "Vanne DN 20", confidence: 0.9, is_verified: false,
+            rule_results: rule("Quantité non observable sur le plan (hors plan) : à saisir, jamais proposée par la lecture.") as ReviewItem["rule_results"] }),
+          makeItem({ id: "series", designation: "Vanne DN 25", confidence: 0.9, is_verified: false,
+            rule_results: rule("Diamètre hors série.") as ReviewItem["rule_results"] }),
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Tous les signaux" }));
+    const confidenceBadges = (designation: string) =>
+      within(screen.getByRole("article", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
+    expect(confidenceBadges("Vanne DN 20")).toEqual(["Confiance faible"]);
+    expect(confidenceBadges("Vanne DN 25")).toEqual(["Confiance moyenne"]);
+  });
 });
