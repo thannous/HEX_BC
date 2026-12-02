@@ -164,7 +164,7 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     const value = codeOf(entry.text.str);
     return value === null ? [] : [{ ...entry, value }];
   });
-  if (side === "after") codes.push(...splitStatusLabels(placed, codeOf));
+  codes.push(...splitStatusLabels(placed, codeOf));
   if (codes.length === 0) return [];
   // The other texts of a code's row, in its frame.
   const rowTexts = (code: (typeof codes)[number]) => extraction.texts
@@ -235,7 +235,10 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     // The top of the code's glyphs at its start: they rise along (sin, −cos) of its frame.
     extendBox(box, code.text.x + code.sign * sheet.sin * code.h, code.text.y - code.sign * sheet.cos * code.h);
     // A sample before its text: the box reaches the end of the text's baseline, past the sample.
-    if (side === "before") extendBox(box, code.text.x + code.sign * sheet.cos * code.text.width, code.text.y + code.sign * sheet.sin * code.text.width);
+    if (side === "before") {
+      const width = code.end - code.start;
+      extendBox(box, code.text.x + code.sign * sheet.cos * width, code.text.y + code.sign * sheet.sin * width);
+    }
     const strokes = [...sample.styles.values()];
     rows.push({ text: code.text, value: code.value, description: fragments.join(" "), strokes,
       colors: [...new Set(strokes.map((stroke) => stroke.color))].sort(), box, sampleLength_pt: sample.last - sample.first,
