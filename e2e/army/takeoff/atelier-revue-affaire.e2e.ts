@@ -172,7 +172,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     session: "army", tags: ["critical", "local"], trace: "off", timeout: 180_000,
   }, async ({ ui }) => {
     const { app, army, browser, screen } = ui;
-    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "ATELIERPDF" });
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "ATLPDF" });
     const name = "P-202-indice-B.pdf";
     const label = "Conduite sans lecture vectorielle";
     const collars = "Colliers de fixation";
