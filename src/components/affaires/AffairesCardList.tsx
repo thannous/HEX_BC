@@ -7,7 +7,8 @@ import { formatCurrency } from "@/lib/money";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardTitle } from "@/components/ui/card";
+import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
 import { AffaireApprovalBadge, AffaireStatusBadges } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
@@ -42,6 +43,7 @@ export function AffairesCardList({
   if (items.length === 0) {
     return emptyVariant === "no-data" ? (
       <EmptyState
+        className={styles.empty}
         icon={<FolderIcon aria-hidden="true" />}
         title="Créez votre première affaire"
         description="Démarrez un nouveau projet pour lancer votre premier chiffrage."
@@ -55,6 +57,7 @@ export function AffairesCardList({
       />
     ) : (
       <EmptyState
+        className={styles.empty}
         icon={<SearchIcon aria-hidden="true" />}
         title="Aucune affaire trouvée"
         description="Modifiez vos filtres ou votre recherche pour afficher des résultats."
@@ -64,7 +67,7 @@ export function AffairesCardList({
 
   return (
     <>
-      <AffaireConfirmDialog {...modalProps} />
+      <AffaireConfirmDialog {...modalProps} contentClassName={styles.popup} />
       <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3" aria-label="Affaires">
         {items.map((item) => {
           const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
@@ -80,36 +83,36 @@ export function AffairesCardList({
                   prefetch={false}
                   className="block flex-1 rounded-t-lg p-4 pb-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                 >
-                  <div className="mb-2 flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="truncate text-sm font-semibold text-foreground">
+                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <div className="min-w-0 flex-1 basis-48">
+                      <CardTitle className="wrap-anywhere text-(length:--type-panel-title) leading-snug">
                         {item.projectName}
-                      </h2>
+                      </CardTitle>
                       {item.projectClient && (
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        <p className="mt-1 wrap-anywhere text-(length:--type-body) text-muted-foreground">
                           {item.projectClient}
                         </p>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-2">
                       {item.hasDpgf && (
                         <Badge variant="info" size="sm">
                           DPGF
                         </Badge>
                       )}
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-(length:--type-caption) text-muted-foreground">
                         {item.versionCount} version{item.versionCount !== 1 ? "s" : ""}
                       </span>
                     </div>
                   </div>
 
                   {item.projectReference && (
-                    <p className="mb-2 truncate text-xs text-muted-foreground">
+                    <p className="mb-2 wrap-anywhere text-(length:--type-caption) text-muted-foreground">
                       Réf. {item.projectReference}
                     </p>
                   )}
 
-                  <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
                     {hasCurrentVersion ? (
                       <AffaireStatusBadges
                         currentVersionNumber={item.currentVersionNumber!}
@@ -117,28 +120,28 @@ export function AffairesCardList({
                         acceptedVersionNumber={item.acceptedVersionNumber}
                       />
                     ) : (
-                      <span className="text-xs font-medium text-muted-foreground">
+                      <span className="text-(length:--type-caption) font-medium text-muted-foreground">
                         Aucun chiffrage
                       </span>
                     )}
                     <AffaireApprovalBadge approvalStatus={item.currentApprovalStatus} />
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-foreground-secondary">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
+                    <span className="text-(length:--type-body) font-medium text-foreground-secondary">
                       {item.currentTotalHtCents !== null && item.currentCurrency !== null
                         ? `${formatCurrency(item.currentTotalHtCents, item.currentCurrency)} HT`
                         : "—"}
                     </span>
-                    <span className="text-muted-foreground">
+                    <span className="text-(length:--type-caption) text-muted-foreground">
                       {formatAffaireListDate(item.currentUpdatedAt)}
                     </span>
                   </div>
                 </Link>
 
-                <div className="flex items-center gap-1 border-t border-border-subtle px-3 py-2">
+                <div className="flex flex-wrap items-center gap-1 border-t border-border-subtle px-3 py-2">
                   {isDraftOnly && onToggleProjectSelection ? (
-                    <label className="mr-auto inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-1 text-xs text-muted-foreground sm:min-h-8">
+                    <label className="mr-auto inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-1 text-(length:--type-action) text-muted-foreground sm:min-h-8">
                       <input
                         type="checkbox"
                         className="h-4 w-4 rounded border-border-strong text-primary"

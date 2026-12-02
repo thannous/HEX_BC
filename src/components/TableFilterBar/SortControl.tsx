@@ -10,10 +10,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+import { cn } from "@/lib/utils";
 import type { SortDirection, SortOption, SortState } from "./types";
 
 type SortControlProps = {
   options: SortOption[];
+  menuClassName?: string;
   value: SortState;
   onSortChange: (key: string, direction?: SortDirection) => void;
   onDirectionToggle: () => void;
@@ -23,7 +25,7 @@ type SortControlProps = {
  * Sort menu (keyboard: arrows, Enter, Escape). Choosing the active criterion again flips
  * the direction, as before.
  */
-export function SortControl({ options, value, onSortChange, onDirectionToggle }: SortControlProps) {
+export function SortControl({ options, value, onSortChange, onDirectionToggle, menuClassName }: SortControlProps) {
   const currentOption = options.find((o) => o.key === value?.key);
   const displayLabel = currentOption?.label ?? "Trier par";
   const isDesc = value?.direction === "desc";
@@ -48,7 +50,7 @@ export function SortControl({ options, value, onSortChange, onDirectionToggle }:
           <span className="sort-button__label">{displayLabel}</span>
           <ChevronUpIcon aria-hidden="true" className="sort-button__arrow" size={14} />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-48">
+        <DropdownMenuContent align="end" className={cn("w-auto min-w-48", menuClassName)}>
           <DropdownMenuRadioGroup value={value?.key ?? ""} aria-label="Options de tri">
             {options.map((option) => {
               const isSelected = value?.key === option.key;

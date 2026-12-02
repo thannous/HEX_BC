@@ -25,6 +25,7 @@ import { FilterSearch } from "@/components/TableFilterBar/FilterSearch";
 import { SortControl } from "@/components/TableFilterBar/SortControl";
 import { ResultCount } from "@/components/TableFilterBar/ResultCount";
 import { EstimateStatusChips } from "@/components/estimates/EstimateStatusChips";
+import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
 import { AffairesCardList } from "./AffairesCardList";
 import { AffairesDenseTable } from "./AffairesDenseTable";
@@ -627,16 +628,16 @@ export function AffairesPageClient({
   }, [hasSelection]);
 
   return (
-    <div className="animate-fade-in">
-      <AffaireConfirmDialog {...bulkArchive.modalProps} />
-      <AffaireConfirmDialog {...bulkDelete.modalProps} />
+    <div className={cn(styles.page, "animate-fade-in")}>
+      <AffaireConfirmDialog {...bulkArchive.modalProps} contentClassName={styles.popup} />
+      <AffaireConfirmDialog {...bulkDelete.modalProps} contentClassName={styles.popup} />
       <JourneyPageHeader
         title="Affaires"
         context="Suivez vos affaires et leurs versions de chiffrage."
         actions={
           <Link
             href="/dashboard/affaires/new"
-            className={buttonVariants({ variant: "primary", size: "lg", className: "w-full sm:w-auto" })}
+            className={buttonVariants({ variant: "primary", size: "lg", className: "h-auto min-h-(--density-input-h) w-full whitespace-normal text-(length:--type-action) sm:w-auto" })}
           >
             <PlusIcon aria-hidden="true" />
             Nouvelle affaire
@@ -644,7 +645,7 @@ export function AffairesPageClient({
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className={cn(styles.filters, "mb-4 flex flex-wrap items-center gap-3")}>
         <div className="w-full min-w-0 sm:w-auto sm:min-w-64 sm:flex-1">
           <FilterSearch
             value={searchValue}
@@ -658,21 +659,18 @@ export function AffairesPageClient({
           selected={selectedStatuses as EstimateStatus[]}
           onChange={handleStatusChange}
         />
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={handleToggleFavoritesOnly}
-          className={cn(
-            "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-0",
-            favoritesOnly
-              ? "border-warning bg-warning text-warning-foreground"
-              : "border-border bg-surface text-foreground-secondary hover:border-border-strong hover:bg-surface-subtle"
-          )}
+          className={cn(styles.chip, "rounded-full")}
           aria-pressed={favoritesOnly}
+          leftIcon={<StarIcon fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" />}
         >
-          <StarIcon fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" size={14} className={favoritesOnly ? undefined : "text-warning"} />
           Favoris
-        </button>
+        </Button>
         <SortControl
+          menuClassName={cn(styles.popup, "min-w-[min(--spacing(48),var(--available-width))]")}
           options={SORT_OPTIONS}
           value={sortState}
           onSortChange={handleSortChange}
@@ -826,7 +824,7 @@ export function AffairesPageClient({
             <span className="ml-1">par page</span>
           </div>
 
-          <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
             <Button
               variant="outline"
               size="md"
