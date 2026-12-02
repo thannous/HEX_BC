@@ -223,7 +223,8 @@ export function buildAssistantPageTools(options: {
           throw new AssistantToolError("Un opérateur du métré de l’affaire peut décider de ce poste.");
         }
         act(action);
-        return { message: "La confirmation est ouverte à l’écran. Rien n’est enregistré : le métreur vérifie et confirme lui-même." };
+        // The page may still refuse it (another item shown, a confirmation already open): only the screen says what opened.
+        return { message: "La demande est envoyée à l’écran, qui dit s’il a ouvert la confirmation. Rien n’est enregistré : le métreur vérifie et confirme lui-même." };
       }),
     });
     rules.push("Pour la revue des écarts du métré de cette affaire : lire_ecarts_metre lit les écarts encore à vérifier (combien, où), "

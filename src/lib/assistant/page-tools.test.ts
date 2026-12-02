@@ -344,7 +344,10 @@ describe("the takeoff's guided review of the gaps", () => {
       question: "Écarte ce poste, c’est un doublon, et saisis 3 060." });
     await run(said.tools, "revoir_ecarts_metre", { section: "Plomberie" });
     await run(said.tools, "poste_suivant");
-    await run(said.tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
+    const sent = await run(said.tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
+    // The page may still refuse it: the answer never says the confirmation is open.
+    expect(JSON.parse(sent.output)).toEqual({ message:
+      "La demande est envoyée à l’écran, qui dit s’il a ouvert la confirmation. Rien n’est enregistré : le métreur vérifie et confirme lui-même." });
     await run(said.tools, "preparer_decision_poste", { geste: "saisir_quantite", quantite: 3060 });
     expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([
       { kind: "takeoff", projectId: AFFAIRE, action: { type: "start", section: "Plomberie" } },
