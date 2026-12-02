@@ -413,6 +413,10 @@ describe("a correction of the open draft", () => {
     expect(report(draft)).toContain("un enregistrement de ce brouillon est en cours ou attend");
     finish({ ok: true, data: "" });
     expect(await screen.findByRole("link", { name: "Ouvrir la demande" })).toBeVisible();
+    // Saved, the card says the correction is not in the request, and points to no gesture it no longer has.
+    expect([...document.querySelectorAll("[data-correction-report]")].map((zone) => zone.textContent)).toEqual([
+      "La dernière correction demandée n’a pas été appliquée : la demande enregistrée ne la contient pas. Pour la faire, ouvrez la demande.",
+    ]);
     expect(vi.mocked(saveAssistantMaterialFromPage).mock.calls.map(([, form]) => (form as { lines: unknown[] }).lines)).toEqual([[
       { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" },
     ]]);

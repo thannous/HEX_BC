@@ -74,6 +74,9 @@ function complete(row: DraftRow) {
   return Boolean(row.line.product_type?.trim()) && Boolean(row.quantity.trim()) && validReviewQuantity(row);
 }
 
+/** On a saved card, the last correction asked and refused: the request saved does not hold it. */
+const CORRECTION_NOT_SAVED = "La dernière correction demandée n’a pas été appliquée : la demande enregistrée ne la contient pas. Pour la faire, ouvrez la demande.";
+
 /** Why « Enregistrer le brouillon » waits, in words, or nothing. */
 function blockedBy(rows: DraftRow[]) {
   if (!rows.length) return "Ajoutez au moins une ligne.";
@@ -297,8 +300,10 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
           <p role="status">
             {form.rows.length === 1 ? "La demande et sa ligne sont enregistrées" : `La demande et ses ${form.rows.length} lignes sont enregistrées`} en brouillon.
           </p>
+          {/* A refusal said before the save ended no longer holds: its gestures are gone. What holds is that the request saved
+              lacks the correction last asked. */}
           <div aria-live="polite" aria-atomic="true" data-correction-report>
-            {correction && !correction.applied ? <p className="text-(--workbook-composer-muted)">{correction.message}</p> : null}
+            {correction && !correction.applied ? <p className="text-(--workbook-composer-muted)">{CORRECTION_NOT_SAVED}</p> : null}
           </div>
         </AssistantCard>
       </div>

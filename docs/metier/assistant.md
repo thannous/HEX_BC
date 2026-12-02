@@ -425,7 +425,11 @@ l'enregistrement reste « Enregistrer le brouillon ».
   quantité 8. ») ou pourquoi rien n'a changé, lue par les lecteurs d'écran. Une
   correction ne vole pas le focus ; si elle retire la ligne qui l'avait, il
   passe à la ligne suivante. Les autres lignes, et les doutes que le membre y
-  a levés, restent tels quels.
+  a levés, restent tels quels. Une fois la demande enregistrée, si la dernière
+  correction demandée a été refusée (par exemple arrivée pendant
+  l'enregistrement), la carte enregistrée dit seulement qu'elle n'a pas été
+  appliquée, que la demande enregistrée ne la contient pas, et d'ouvrir la
+  demande pour la faire.
 - **Le canal vers la voix.** Pendant une session vocale, la page tient le
   serveur à jour de son brouillon comme de la ligne sélectionnée d'un devis :
   ouvert ou non, enregistrement en attente ou non, et ses lignes. La voix
@@ -434,9 +438,9 @@ l'enregistrement reste « Enregistrer le brouillon ».
   ouvert pendant la session rend la correction possible. La voix dit qu'une
   correction est envoyée à l'écran, qui dit s'il l'a prise, sans compter les
   lignes à vérifier : l'outil ne rend aucun décompte, car seul l'écran sait
-  s'il a pris la correction. Une correction refusée affiche « La correction n'a pas été appliquée : le brouillon dit
-  pourquoi. » Si la page ne peut plus tenir le serveur à jour, la voix
-  s'arrête et le dit.
+  s'il a pris la correction. Une correction refusée affiche « La correction
+  n'a pas été appliquée : le brouillon dit pourquoi. » Si la page ne peut
+  plus tenir le serveur à jour, la voix s'arrête et le dit.
 - **Non vérifié.** Aucun essai en voix réelle : la forme réelle d'une
   correction dictée et de ses nombres dans la transcription reste inconnue.
 
