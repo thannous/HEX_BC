@@ -235,6 +235,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
 
   /** Sends a command from what is shown; `own`, the confirmation it was confirmed in (none for an inclusion). */
   const runCommand = async (command: ItemReviewCommand, done: string, own: Pending | null) => {
+    if (command.gesture === "accept_measured" && command.quantity_choice?.source === "verified_count" && shown?.countScope !== "current") return;
     // Addressed to what is shown now: this member, this scope, this item and reading.
     const completion = begin({ screen: screenKey, item: shown?.key ?? null });
     if (own) setInFlight((current) => [...current, own]);
@@ -338,7 +339,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
           <DialogContent><DialogHeader><DialogTitle>Quantité de ce poste sur le plan</DialogTitle></DialogHeader>
-            <ItemQuantityChoiceButtons options={active.line.quantityOptions} disabled={busy} onChoose={(choice) => void runCommand({
+            <ItemQuantityChoiceButtons options={active.line.quantityOptions} disabled={busy} countScope={shown?.countScope} onChoose={(choice) => void runCommand({
               ...base(active.line, active.intentKey), gesture: "accept_measured", quantity_choice: choice }, "accepté", pending)} />
           </DialogContent>
         </Dialog>

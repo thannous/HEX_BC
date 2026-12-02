@@ -23,6 +23,7 @@ export type SendSeedPlan = {
   measures: Record<string, { quantity: number; page: number }>;
   /** The bytes of the plan, stored where the dossier stores them (a location is attested on them). */
   pdf?: Buffer;
+  revision?: string;
   /** The plan whose bytes this one is a copy of: the same document, page for page, for the page guard. */
   copyOf?: string;
 };
@@ -50,7 +51,7 @@ const PAGES = [2, 7];
 export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: string; labels: string[]; plans: SendSeedPlan[];
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
-  sectionPaths?: Record<string, string[]>; shippedTemplateSource?: boolean }): Promise<SeededSend> {
+  sectionPaths?: Record<string, string[]>; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string] }): Promise<SeededSend> {
   const ids = { project: randomUUID(), upload: randomUUID(), brief: randomUUID(), planSet: randomUUID(), revision: randomUUID(),
     intent: randomUUID(), listIntent: randomUUID() };
   const host = `urn:uuid:${randomUUID()}`;
@@ -89,10 +90,18 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   preparation.conventions = { ...preparation.conventions, unit: "u", confirmed: true };
   preparation.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
   preparation.processing = { level: "C", provider: "chatgpt" };
-  preparation.sources = plans.map((plan) => ({ document_id: plan.fileId, document_name: plan.name, kind: "plan" as const, revision: "A",
+  preparation.sources = plans.map((plan) => ({ document_id: plan.fileId, document_name: plan.name, kind: "plan" as const, revision: plan.spec.revision ?? "A",
     source_version: "version-fictive-1", pages: PAGES, active: true, confirmed: true, plan_set_id: ids.planSet, file_path: plan.path,
     page_count: 9, logical_document_id: null, content_hash: plan.digest, source_updated_at: null, mime_type: "application/pdf",
     page_triage: null }));
+  if (input.initiallyDistinct) {
+    const [left, right] = input.initiallyDistinct.map((name) => {
+      const match = plans.find((plan) => plan.name === name);
+      if (!match) throw new Error("The revision decision must name seeded plans.");
+      return { document_id: match.fileId, content_hash: match.digest };
+    });
+    preparation.plan_revision_decisions = [{ left, right, choice: "distinct" }];
+  }
   const unitBudget = { tokens: 100_000, cost_cents: 500 };
   const manifest = {
     format_version: 2, intent: "initial",
@@ -147,9 +156,9 @@ insert into public.affaire_intake_uploads (id, project_id, created_by, status) v
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 values ('${ids.brief}', '${ids.project}', '${ids.upload}', 'confirme', 'Résumé fictif', 'Objet fictif', now(), '${owner.userId}');
 insert into public.plan_sets (id, tenant_id, project_id, name) values ('${ids.planSet}', '${owner.tenantId}', '${ids.project}', 'Plans du dossier');
-insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
-select (p ->> 'id')::uuid, '${owner.tenantId}', '${ids.planSet}', p ->> 'name', p ->> 'path', 'application/pdf', (p ->> 'size')::integer, 9
-from jsonb_array_elements(${literal(plans.map((plan) => ({ id: plan.fileId, name: plan.name, path: plan.path, size: plan.size })))}) as x(p);
+insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash)
+select (p ->> 'id')::uuid, '${owner.tenantId}', '${ids.planSet}', p ->> 'name', p ->> 'path', 'application/pdf', (p ->> 'size')::integer, 9, p ->> 'hash'
+from jsonb_array_elements(${literal(plans.map((plan) => ({ id: plan.fileId, name: plan.name, path: plan.path, size: plan.size, hash: plan.spec.pdf ? plan.digest : null })))}) as x(p);
 -- The list as its write function stores it (its digest is fictional: the seal compares it with itself).
 set local session_replication_role = replica;
 insert into public.takeoff_list_items (id, tenant_id, project_id, origin_kind, created_in_revision, created_by)

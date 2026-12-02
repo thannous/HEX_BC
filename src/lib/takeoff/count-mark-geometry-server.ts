@@ -3,9 +3,10 @@ import { countPageGeometry } from "./count-marks-view";
 
 // Match PDF.js's visible box: the intersection of CropBox and MediaBox, falling back
 // to MediaBox for a disjoint crop. The requested pages always refer to the original PDF.
-export async function countMarkPageFrames(bytes: Uint8Array, pages: readonly number[]) {
+export async function countMarkPageFrames(bytes: Uint8Array, pages: readonly number[], options: { omitUnreadable?: boolean } = {}) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-  return pages.map((number) => {
+  return pages.flatMap((number) => {
+    if (options.omitUnreadable && (number < 1 || number > doc.getPageCount())) return [];
     const page = doc.getPage(number - 1);
     const media = page.getMediaBox();
     const crop = page.getCropBox();
@@ -32,8 +33,9 @@ export async function countMarkPageFrames(bytes: Uint8Array, pages: readonly num
       !(geometry.height > 0 && geometry.height <= 10_000_000) ||
       geometry.view_box.some((coordinate) => Math.abs(coordinate) > 10_000_000)
     ) {
+      if (options.omitUnreadable) return [];
       throw new Error("La géométrie de la page dépasse les limites des repères.");
     }
-    return { page: number, geometry };
+    return [{ page: number, geometry }];
   });
 }

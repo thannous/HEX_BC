@@ -1,4 +1,4 @@
-// Local bench only. Match selected subpaths as a set within a larger drawing.
+// Match selected subpaths as a set within a larger drawing.
 // Shape identity ignores paint order, stroke style, surrounding clutter and text.
 import { isNearWhite } from "../../vectors/colors";
 import type { VectorPageExtraction } from "../../vectors/extraction";
@@ -7,7 +7,7 @@ import { pointInRing, type Box } from "../../vectors/geometry";
 const EPS = 0.08; // Sheet points. The extractor rounds vertices to hundredths of a point.
 const CELL = 12;
 type Pose = { a: number; b: number; parity: number; x: number; y: number };
-type Pin = { x: number; y: number; scale: number; angle: number; mirrored: boolean; pathIds?: number[] };
+type Pin = { x: number; y: number; scale: number; angle: number; mirrored: boolean; pathIds?: number[]; box?: Box };
 
 function mapX(t: Pose, x: number, y: number) {
   return t.x + t.a * x - t.parity * t.b * y;
@@ -103,7 +103,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     return ids;
   }
 
-  function match(seed: number[], options: { onePerPathSet?: boolean } = {}): Pin[] {
+  function pattern(seed: number[]) {
     if (
       !seed.length ||
       seed.length > 256 ||
@@ -147,6 +147,12 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       (Math.min(...seed.map((i) => bounds[4 * i])) + Math.max(...seed.map((i) => bounds[4 * i + 2]))) / 2 - x0;
     const py =
       (Math.min(...seed.map((i) => bounds[4 * i + 1])) + Math.max(...seed.map((i) => bounds[4 * i + 3]))) / 2 - y0;
+    return { shapes, far, ux, uy, norm, px, py };
+  }
+
+  type MatchOptions = { onePerPathSet?: boolean; maxAttempts?: number; maxMatches?: number; deadline?: number };
+  function matchPattern({ shapes, far, ux, uy, norm, px, py }: ReturnType<typeof pattern>, options: MatchOptions = {}) {
+    const first = shapes[0];
     const pins: Pin[] = [];
     const repeatedPathSets = new Set<string>();
     // Return each subpath in either traversal direction. Closed rings may
@@ -174,6 +180,14 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       }
       return false;
     }
+    let attempts = 0;
+    let limited = false;
+    function spend() {
+      attempts++;
+      limited ||= attempts > (options.maxAttempts ?? Infinity) || pins.length >= (options.maxMatches ?? Infinity)
+        || (options.deadline !== undefined && attempts % 64 === 1 && performance.now() >= options.deadline);
+      return !limited;
+    }
     // Assign one distinct printed path to each part, including coincident parts.
     function containsRest(anchorId: number, t: Pose) {
       const assigned = new Map<number, number>();
@@ -184,6 +198,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
         for (let bx = Math.floor((cx - EPS) / CELL); bx <= Math.floor((cx + EPS) / CELL); bx++) {
           for (let by = Math.floor((cy - EPS) / CELL); by <= Math.floor((cy + EPS) / CELL); by++) {
             for (const id of buckets.get(bucket(s.n, bx, by)) ?? []) {
+              if (!spend()) return false;
               if (
                 id === anchorId ||
                 seen.has(id) ||
@@ -206,11 +221,12 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       return shapes.every((_, k) => k === 0 || assign(k, new Set()))
         ? [anchorId, ...assigned.keys()].sort((a, b) => a - b) : null;
     }
-    paths.forEach((p, id) => {
+    search: for (const [id, p] of paths.entries()) {
       if (vertices[id] !== first.n || p.closed !== first.closed
-        || first.paint !== paint[p.group] || first.negative !== negative[p.group]) return;
+        || first.paint !== paint[p.group] || first.negative !== negative[p.group]) continue;
       for (let j = 0; j < (first.closed ? first.n : 1); j++)
         for (const step of [1, -1]) {
+          if (!spend()) break search;
           const start = step === 1 ? j : first.n - 1 - j;
           const base = vertex(id, start, step, 0),
             end = vertex(id, start, step, far);
@@ -224,22 +240,31 @@ export function indexSymbolPage(page: VectorPageExtraction) {
             const t = { a, b, parity, x: points[base], y: points[base + 1] };
             if (!aligned(0, id, t, start, step)) continue;
             const matched = containsRest(id, t);
+            if (limited) break search;
             if (!matched || hasUnmatchedHole(matched)) continue;
             let x = mapX(t, px, py), y = mapY(t, px, py);
+            let box: Box | undefined;
             if (options.onePerPathSet) {
               const key = matched.join(",");
               if (repeatedPathSets.has(key)) continue;
               repeatedPathSets.add(key);
-              x = (Math.min(...matched.map((i) => bounds[4 * i])) + Math.max(...matched.map((i) => bounds[4 * i + 2]))) / 2;
-              y = (Math.min(...matched.map((i) => bounds[4 * i + 1])) + Math.max(...matched.map((i) => bounds[4 * i + 3]))) / 2;
+              box = {
+                x0: Math.min(...matched.map((i) => bounds[4 * i])),
+                y0: Math.min(...matched.map((i) => bounds[4 * i + 1])),
+                x1: Math.max(...matched.map((i) => bounds[4 * i + 2])),
+                y1: Math.max(...matched.map((i) => bounds[4 * i + 3])),
+              };
+              x = (box.x0 + box.x1) / 2;
+              y = (box.y0 + box.y1) / 2;
             }
             if (options.onePerPathSet || !pins.some((pin) => Math.abs(pin.x - x) <= EPS && Math.abs(pin.y - y) <= EPS))
               pins.push({ x, y, scale, angle: Math.atan2(b, a), mirrored: parity < 0,
-                ...(options.onePerPathSet ? { pathIds: matched } : {}) });
+                ...(options.onePerPathSet ? { pathIds: matched, box } : {}) });
           }
         }
-    });
-    return pins;
+    }
+    return { pins, limited };
   }
-  return { inside, match };
+
+  return { inside, pattern, matchPattern, match: (seed: number[], options?: MatchOptions) => matchPattern(pattern(seed), options).pins };
 }

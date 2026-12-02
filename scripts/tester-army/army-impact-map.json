@@ -1150,11 +1150,16 @@
         "src/components/takeoff/count-marks/**",
         "src/app/api/affaires/[projectId]/takeoff/count-marks/**",
         "src/lib/takeoff/count-marks*.ts",
+        "src/lib/takeoff/count-mark-reading.ts",
+        "src/lib/takeoff/bench/count-pins/**",
+        "supabase/migrations/*_takeoff_symbol_example_search.sql",
         "supabase/migrations/*_takeoff_count_marks.sql",
-        "e2e/army/takeoff/count-marks-support.ts"
+        "e2e/army/takeoff/count-marks-support.ts",
+        "e2e/army/takeoff/symbol-search-support.ts"
       ],
       "journeys": [
-        "e2e/army/takeoff/count-marks.e2e.ts"
+        "e2e/army/takeoff/count-marks.e2e.ts",
+        "e2e/army/takeoff/symbol-search.e2e.ts"
       ]
     },
     {

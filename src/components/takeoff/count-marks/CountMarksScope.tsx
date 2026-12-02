@@ -164,6 +164,7 @@ export type CountMarksContextValue = {
   page: number;
   loaded: Loaded | null;
   reloading: boolean;
+  readFailed: boolean;
   shown: CountMarkShown[];
   removed: Removed | null;
   refusedQuestion: CountMarksRefusedQuestion | null;
@@ -238,7 +239,7 @@ export function useCountMarks() {
 const newKey = () => crypto.randomUUID();
 
 export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion,
-  onRefused, showPage, children }: {
+  onRefused, showPage, symbolSearchItemId, children }: {
   projectId: string;
   answer: CountMarksAnswer | null;
   page: number;
@@ -261,6 +262,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   onRefused?: (caught: unknown) => boolean;
   /** Shows another page of the plan (the question of a refusal names marks of the refused gesture's page). */
   showPage?: (page: number) => void;
+  symbolSearchItemId?: string;
   children: ReactNode;
 }) {
   const reader = useMemo(() => given ?? createCountMarksReader(projectId), [given, projectId]);
@@ -369,7 +371,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   }, [withdraw, withdrawForRight]);
 
   const readLots = useCallback((target: { answerId: string; page: number }, from: Loaded | null) =>
-    readCountMarkLots(reader, target, from), [reader]);
+    readCountMarkLots(reader, target, from, symbolSearchItemId), [reader, symbolSearchItemId]);
 
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
@@ -422,7 +424,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     } catch (error) {
       if (refusedBy(error, done) || !done.current()) return null;
       if (isChanging(error)) setNotice(TAKEOFF_COUNT_MARKS_READ_CHANGING_MESSAGE);
-      else setFailure("error");
+      setFailure(isChanging(error) ? "changing" : "error");
       return null;
     } finally {
       if (done.current()) setReloading(false);
@@ -1222,7 +1224,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     : current ? "ready" : failure === "error" ? "error" : failure === "changing" ? "changing" : "loading";
 
   const value: CountMarksContextValue = {
-    status, answer, page, loaded: current, reloading, shown, removed, draft, staleEntries, askWords, activeId, mode, question,
+    status, answer, page, loaded: current, reloading, readFailed: failure !== null, shown, removed, draft, staleEntries, askWords, activeId, mode, question,
     notice, announcement, saving, canEdit, pointingBlocked, planFrame: drawn, itemLabels, targets: shownTargets, historyVersion, pageSize,
     summary: current?.view.summary ?? null, reader, refusedQuestion, refusedNeighbours, centreOn, answerRefused, inFlight, loadMoreRemoved,
     retry: () => {
