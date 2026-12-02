@@ -773,6 +773,28 @@ describe("TakeoffTargetedReview", () => {
       expect(within(group()).queryByRole("button", { name: "Effacer les filtres" })).not.toBeInTheDocument();
     });
 
+    it("records a filter while loading and resolves the incoming line when the rows arrive", async () => {
+      const missing = LINE(9);
+      window.history.replaceState(null, "", `/review/targeted?versionId=${VERSION_ID}&line=${missing}`);
+      serve();
+      const gate = Promise.withResolvers<void>();
+      const load = vi.mocked(fetchTakeoffJobWithAllItems).getMockImplementation()!;
+      vi.mocked(fetchTakeoffJobWithAllItems).mockImplementationOnce(async (...args) => {
+        await gate.promise;
+        return load(...args);
+      });
+      render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+      fireEvent.click(within(group()).getByRole("button", { name: /^Incertaines/ }));
+      const loading = new URLSearchParams(window.location.search);
+      expect([loading.get("view"), loading.get("line")]).toEqual(["uncertain", missing]);
+      await act(async () => gate.resolve());
+      const selected = await screen.findByRole("option", { selected: true });
+      const ready = new URLSearchParams(window.location.search);
+      expect(ready.get("view")).toBe("uncertain");
+      expect(selected.id).toBe(`targeted-line-${ready.get("line")}`);
+      expect(ready.get("line")).not.toBe(missing);
+    });
+
     // Review of TI-701: written with another state, the address made the router restore the page, dropping a
     // navigation under way (a click on « Revue complète » while a decision's answer moved the focus).
     it("writes the address under the router's own history state", async () => {

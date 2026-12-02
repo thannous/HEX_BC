@@ -174,7 +174,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The filters and the line in focus live in the address (TI-701): a reload or a shared link shows the same lines.
   // Written in place, so the review is not navigated again; read once, the page holds them.
   const [filters, setFilters] = useState<TargetedReviewFilters>(() => readTargetedReviewFilters(new URLSearchParams(searchParams.toString())));
-  const addressFilters = useRef(filters);
+  const filtersWithResolvedFocus = useRef<TargetedReviewFilters | null>(filters);
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("line"));
   // A line opened on purpose (its link, a partner, a post): listed while in focus, even when the filters drop it.
   const [pinnedId, setPinnedId] = useState<string | null>(searchParams.get("line"));
@@ -303,9 +303,16 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   }, [job, selectedId]);
   // A filter can move focus. Commit both to the same address before paint so an immediate reload opens the visible line.
   useLayoutEffect(() => {
-    if (!job) return;
+    const filtersChanged = filters !== filtersWithResolvedFocus.current;
+    if (!job || pricingPending) {
+      // Keep the incoming line until the loaded rows determine focus.
+      if (filtersChanged) {
+        replaceAddress((params) => writeTargetedReviewFilters(params, filters));
+        filtersWithResolvedFocus.current = null;
+      }
+      return;
+    }
     const pathname = window.location.pathname;
-    const filtersChanged = filters !== addressFilters.current;
     const writeAddress = () => replaceAddress((params) => {
       const next = filtersChanged ? writeTargetedReviewFilters(params, filters) : params;
       if (selectedId) next.set("line", selectedId);
@@ -313,14 +320,14 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       return next;
     }, pathname);
     if (filtersChanged) {
-      addressFilters.current = filters;
+      filtersWithResolvedFocus.current = filters;
       writeAddress();
       return;
     }
     // Holding down an arrow key writes only the final line.
     const timer = window.setTimeout(writeAddress, 300);
     return () => window.clearTimeout(timer);
-  }, [filters, job, selectedId]);
+  }, [filters, job, pricingPending, selectedId]);
   // A line opened on purpose stays listed while it is in focus, not once the focus left it.
   if (pinnedId !== null && job && selectedId !== pinnedId && !pricingPending) setPinnedId(null);
   const current: Line | null = review.lines.find((line) => line.item.id === selectedId) ?? null;
