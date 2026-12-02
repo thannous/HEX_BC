@@ -940,6 +940,7 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
     const start = control.getByRole("button", "Vérifier une seconde cote", { exact: true });
     await expect(start).toBeEnabled({ timeout: 30_000 });
     await start.click();
+    await control.getByRole("checkbox", "Délimiter une zone d’échelle").check();
     const [reference] = CALIBRATION_DIMENSIONS;
     const end = (mark: { x: number; metres: number }) => mark.x + mark.metres * 1000 / VECTOR_PLAN.denominator * 72 / 25.4;
     // Exact viewport positions of the fixture's known line endpoints. This sends the same pointer events

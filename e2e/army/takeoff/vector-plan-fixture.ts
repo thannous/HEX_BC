@@ -66,7 +66,8 @@ export async function buildVectorPlanPdf({ printedScale = true, titleBlock = [],
   }
   content.push(text(room.label, room.x + 40, room.y + 100, 8), "EMC");
   if (calibrationDimensions) {
-    content.push(text("Echelle 1:50", 75, 750, 9), text("Echelle 1:100", 450, 260, 9));
+    // The operator checks a portion of one calibrated drawing. Each network and the room have known dimensions at 1/50.
+    content.push(text("Echelle 1:50", 75, 750, 9));
     for (const mark of CALIBRATION_DIMENSIONS) {
       const y = VECTOR_PLAN.pageSize[1] - mark.y;
       const end = mark.x + mark.metres * 1000 / VECTOR_PLAN.denominator * POINTS_PER_MM;
