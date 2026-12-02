@@ -1,9 +1,11 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
+import type { Browser } from "@e2e-dev/web";
 import { createClient } from "@supabase/supabase-js";
 
 import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
 import type { SymbolSearchResponse } from "@/lib/takeoff/count-marks-symbol-contracts";
+import type { ItemTableLine } from "@/lib/takeoff/item-table";
 import { apiRequest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
@@ -13,7 +15,7 @@ import { describe, expect, nativeTest as test } from "./native-ui";
 import { seedItemSendAffaire } from "./poste-send-support";
 import {
   ANNEX_ORACLE, EXAMPLE, FALSE_POSITIVE, LEGEND_COPY, MANUAL, OUTSIDE, RASTER_ORACLE, SYMBOL_SHEET, VECTOR_ORACLE,
-  symbolSearchPdf,
+  REVIEW_EQUIPMENT, REVIEW_EXAMPLE, REVIEW_LEGEND, REVIEW_LOOKALIKE, symbolSearchPdf,
 } from "./symbol-search-support";
 
 const OPTIONS = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
@@ -23,6 +25,19 @@ type Point = { x: number; y: number };
 
 const distance = (mark: Point, point: Point) =>
   Math.hypot(mark.x * SYMBOL_SHEET.width - point.x, mark.y * SYMBOL_SHEET.height - point.y);
+
+const previewInk = (browser: Browser, markId: string) => browser.evaluate((markId) => {
+  const preview = document.querySelector<HTMLCanvasElement>(`[data-mark="${markId}"][data-testid="repere-ligne"] [data-testid="symbol-review-candidate"] canvas`);
+  if (!preview) return { red: 0, dark: 0 };
+  const pixels = preview.getContext("2d")!.getImageData(0, 0, preview.width, preview.height).data;
+  let red = 0, dark = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3] < 128) continue;
+    if (pixels[i] > 170 && pixels[i + 1] < 100 && pixels[i + 2] < 100) red++;
+    if (pixels[i] < 90 && pixels[i + 1] < 90 && pixels[i + 2] < 90) dark++;
+  }
+  return { red, dark };
+}, markId);
 
 describe("Recherche de symboles par exemple", () => {
   for (const mode of ["vector", "raster"] as const) {
@@ -148,6 +163,7 @@ describe("Recherche de symboles par exemple", () => {
 
       const first = marks.find((mark) => mark.page === 2 && distance(mark, oracle[0]) <= 8)!;
       const markRow = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
+      if (!digital) await expect.poll(async () => (await previewInk(browser, first.markId)).dark).toBeGreaterThan(10);
       await markRow(first.markId).click();
       await expect(markRow(first.markId)).toHaveAttribute("aria-selected", "true");
       const alignment = () => browser.evaluate(({ frame, id, point, size }) => {
@@ -225,6 +241,11 @@ describe("Recherche de symboles par exemple", () => {
         await expect(screen.getByRole("img", `${annex}, page 7`, { exact: true })).toBeVisible();
         await verifyPage(additional.answerId, 7, 0);
         await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toContainText("5");
+        await app.open(`${detail}&postePlan=${plan.planKey}`);
+        await waitForHydration(browser);
+        await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
+        await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${additional.planKey}(?:&|$)`));
+        await expect(screen.getByRole("img", `${annex}, page 2`, { exact: true })).toBeVisible();
       }
 
       await app.open(detail);
@@ -337,4 +358,163 @@ describe("Recherche de symboles par exemple", () => {
       });
     });
   }
+
+  test("SYMBOLE-REVUE confirme le poste après avoir parcouru onze propositions sur deux feuilles", OPTIONS, async ({ ui }) => {
+    const { app, army, browser, screen } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "SYMREVUE" });
+    const name = "Vannes-installation-indice-D.pdf";
+    const pdf = await symbolSearchPdf("vector", [...REVIEW_EQUIPMENT, REVIEW_LEGEND, REVIEW_LOOKALIKE]);
+    const fixture = await seedItemSendAffaire(owner, {
+      name: `${army.runPrefix}-SYMBOLE-REVUE`, labels: [LABEL],
+      plans: [{ name, revision: "D", pdf, measures: { [LABEL]: { quantity: 13, page: 2 } } }],
+    });
+    const itemId = fixture.items[LABEL];
+    const [planFile] = fixture.plans;
+    const table = `/dashboard/affaires/${fixture.projectId}/takeoff`;
+    const detail = `${table}?poste=${itemId}&plan=${planFile.fileId}&page=2`;
+    const api = `/api/affaires/${fixture.projectId}/takeoff`;
+    const frame = '[data-testid="poste-detail-plan"]';
+    const report = ui.locator('[data-testid="symbol-search-report"]');
+    const total = ui.locator('[data-testid="reperes-quantite"]');
+    const retained = ui.locator('[data-testid="symbol-review-retained"]');
+    const row = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
+
+    await app.open(detail);
+    await waitForHydration(browser);
+    await screen.getByRole("button", "Encadrer le symbole", { exact: true }).click();
+    await expect(ui.locator('[data-testid="symbol-search-rectangle"]')).toBeVisible();
+    const rectangle = await browser.evaluate(({ frame, size, point }) => {
+      const sheet = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
+      return { x0: sheet.left + sheet.width * (point.x - 16) / size.width, x1: sheet.left + sheet.width * (point.x + 16) / size.width,
+        y0: sheet.top + sheet.height * (point.y - 15) / size.height, y1: sheet.top + sheet.height * (point.y + 13) / size.height };
+    }, { frame, size: SYMBOL_SHEET, point: REVIEW_EXAMPLE });
+    await browser.mouse.move(rectangle.x0, rectangle.y0);
+    await browser.mouse.down();
+    await browser.mouse.move(rectangle.x1, rectangle.y1);
+    await browser.mouse.up();
+    const countingExample = screen.getByRole("checkbox", "L’exemple est un équipement à compter");
+    await countingExample.click();
+    await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
+    await expect(report).toBeVisible({ timeout: 60_000 });
+    const readSearch = async () => {
+      const response = await apiRequest<Envelope<SymbolSearchResponse>>(browser, "GET", `${api}/count-marks/symbol-search?poste=${itemId}`);
+      expect(response.status).toBe(200);
+      return response.body.data;
+    };
+    const search = await readSearch();
+    expect(search.added).toBe(11);
+    await expect(report).toContainText("11 nouveaux repères proposés");
+    const [plan] = search.report.plans;
+    expect(plan).toMatchObject({ fileId: planFile.fileId, revision: "D", sha256: planFile.digest });
+    const readMarks = async (page: number, states = "") => {
+      const response = await apiRequest<Envelope<CountMarksView>>(browser, "GET", `${api}/count-marks?reponse=${plan.answerId}&page=${page}${states}`);
+      expect(response.status).toBe(200);
+      return response.body.data;
+    };
+    const sheets = await Promise.all([readMarks(2), readMarks(7)]);
+    const proposals = sheets.flatMap(({ page, marks }) => marks.map((mark) => ({ ...mark, page })));
+    const locate = (point: Point & { page: number }) => proposals.filter((mark) => mark.page === point.page && distance(mark, point) < 8);
+    const equipment = REVIEW_EQUIPMENT.map((point) => {
+      const matches = locate(point);
+      expect(matches, `position connue : page ${point.page}, ${point.x}, ${point.y}`).toHaveLength(1);
+      return matches[0];
+    });
+    const [lookalike] = locate(REVIEW_LOOKALIKE);
+    expect(locate(REVIEW_LOOKALIKE)).toHaveLength(1);
+    expect(locate(REVIEW_LEGEND)).toHaveLength(0);
+    expect(new Set([...equipment, lookalike].map(({ markId }) => markId)).size).toBe(proposals.length);
+    expect(proposals.every(({ state, proposals }) => state === "proposed" && proposals[0]?.method === "symbol_vector")).toBe(true);
+    expect(sheets[0].summary.quantity).toBeNull();
+
+    const excerpts = ui.locator('[data-testid="symbol-review-candidate"]');
+    await expect(excerpts).toHaveCount(proposals.filter(({ page }) => page === 2).length);
+    await expect.poll(async () => (await previewInk(browser, equipment[0].markId)).dark).toBeGreaterThan(10);
+    expect((await previewInk(browser, equipment[0].markId)).red).toBe(0);
+    await expect.poll(async () => (await previewInk(browser, lookalike.markId)).red).toBeGreaterThan(8);
+    const pixels = await previewInk(browser, lookalike.markId);
+    await row(lookalike.markId).getByRole("button", /Voir sur le plan/).click();
+    await expect(row(lookalike.markId)).toHaveAttribute("aria-selected", "true");
+    const alignment = () => browser.evaluate(({ frame, id, point, size }) => {
+      const viewport = document.querySelector(frame)!.getBoundingClientRect();
+      const sheet = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
+      const outline = document.querySelector(`[data-testid="symbol-review-outline"][data-mark="${id}"]`)?.getBoundingClientRect();
+      if (!outline) return { centre: Infinity, drawing: Infinity };
+      const x = outline.left + outline.width / 2, y = outline.top + outline.height / 2;
+      return { centre: Math.hypot(x - (viewport.left + viewport.width / 2), y - (viewport.top + viewport.height / 2)),
+        drawing: Math.hypot((x - sheet.left) / sheet.width * size.width - point.x, (y - sheet.top) / sheet.height * size.height - point.y) };
+    }, { frame, id: lookalike.markId, point: REVIEW_LOOKALIKE, size: SYMBOL_SHEET });
+    await expect.poll(async () => Math.max((await alignment()).centre, (await alignment()).drawing)).toBeLessThan(8);
+    const located = await alignment();
+    const reviewed = await app.screenshot("symbole-revue-sosie-localise");
+
+    await row(lookalike.markId).getByRole("button", /Retirer le repère/).click();
+    const dialog = screen.getByRole("dialog");
+    await dialog.getByRole("radio", "Pas ce poste").click();
+    await dialog.getByRole("button", "Retirer le repère", { exact: true }).click();
+    await row(equipment[0].markId).getByRole("button", /Retenir le repère/).click();
+    await expect(retained).toHaveText("1");
+    const openSheet = async (page: number) => {
+      await report.getByRole("button", new RegExp(`Page ${page} ·`)).click();
+      await expect(screen.getByRole("img", `${name}, page ${page}`, { exact: true })).toBeVisible();
+    };
+    await openSheet(7);
+    await expect(excerpts).toHaveCount(proposals.filter(({ page }) => page === 7).length);
+    await expect.poll(async () => (await previewInk(browser, equipment.find(({ page }) => page === 7)!.markId)).dark).toBeGreaterThan(10);
+    await openSheet(2);
+    await expect(row(equipment[0].markId)).toContainText("Retenu");
+    await expect(row(lookalike.markId)).toHaveCount(0);
+    expect((await readMarks(2)).summary.retained).toBe(0);
+
+    for (const page of [2, 7]) {
+      if (page === 7) await openSheet(page);
+      const remaining = equipment.filter((mark) => mark.page === page && mark !== equipment[0]);
+      for (const candidate of remaining) await row(candidate.markId).getByRole("button", /Retenir le repère/).click();
+      await report.getByRole("button", "Vérifier cette page", { exact: true }).click();
+      await screen.getByRole("button", `Enregistrer (${remaining.length + (page === 2 ? 3 : 1)})`, { exact: true }).click();
+      await expect.poll(async () => (await readMarks(page)).summary.pages.find((entry) => entry.page === page)?.state).toBe("verified");
+    }
+    await expect(total).toHaveText("10 u");
+    await screen.getByRole("link", "Confirmer le comptage du poste sur ce plan", { exact: true }).click();
+    await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${plan.planKey}(?:&|#|$)`));
+    await expect(screen.getByRole("img", `${name}, page 7`, { exact: true })).toBeVisible();
+    await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toHaveAttribute("data-narrow-collapsed", "false");
+    await screen.getByRole("button", "Retenir le comptage vérifié (10 u)", { exact: true }).click();
+    await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();
+    const confirmed = await app.screenshot("symbole-revue-quantite-confirmee");
+    await app.open(table);
+    await waitForHydration(browser);
+    await expect(ui.locator(`[data-testid="poste-${itemId}"]`)).toContainText("10 u comptage vérifié");
+    const posted = await apiRequest<Envelope<{ page: { lines: ItemTableLine[] } }>>(browser, "GET", `${api}/items`);
+    expect(posted.status).toBe(200);
+    const item = posted.body.data.page.lines.find((line) => line.itemId === itemId);
+    expect(item).toMatchObject({ observed: { quantity: 13 }, retained: { quantity: 10, source: "verified_count" } });
+    await app.open(detail);
+    await waitForHydration(browser);
+    await expect(total).toHaveText("10 u");
+    await expect(countingExample).toBeChecked();
+    await screen.getByRole("checkbox", /Afficher les repères retirés de la page/).click();
+    const removed = await readMarks(2, "&etats=removed");
+    expect(removed.marks.map(({ markId, state }) => [markId, state])).toEqual([[lookalike.markId, "removed"]]);
+    await screen.getByRole("button", /Voir sur le plan · repère retiré/).click();
+    await expect.poll(async () => (await alignment()).drawing).toBeLessThan(8);
+    await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
+    await expect(report).toContainText("0 nouveaux repères proposés", { timeout: 60_000 });
+    const intentKey = randomUUID();
+    const request = { itemId, intentKey, example: search.report.example, exclusions: search.report.exclusions };
+    const submit = (body: typeof request) => apiRequest<Envelope<SymbolSearchResponse>>(browser, "POST", `${api}/count-marks/symbol-search`, body);
+    const repeated = await submit(request);
+    expect(repeated.status).toBe(200);
+    expect((await submit({ ...request, example: { ...request.example, isEquipment: undefined } })).status).toBe(409);
+    const saved = await readMarks(2);
+    expect(saved.summary).toMatchObject({ proposed: 0, retained: 10, removed: 1, verifiedPages: 2, quantity: 10 });
+    expect(saved.marks.filter((mark) => distance(mark, REVIEW_EXAMPLE) < 8).map(({ markId }) => markId)).toEqual([equipment[0].markId]);
+    await expect(total).toHaveText("10 u");
+
+    await recordEvidence(army, "SYMBOLE-REVUE", { plan: name, revision: plan.revision, digest: planFile.digest,
+      expectedEquipment: REVIEW_EQUIPMENT.length, locationOracle: REVIEW_EQUIPMENT, proposed: proposals.length,
+      trueEquipmentProposed: equipment.length, falsePositives: proposals.length - equipment.length,
+      lookalike: REVIEW_LOOKALIKE, legend: REVIEW_LEGEND, illustrationCounted: false, exampleCountedOnce: true,
+      pixels, located, retained: saved.summary.retained, confirmed: item!.retained!.quantity,
+      afterRerun: (await readSearch()).added, searchMs: search.report.elapsedMs, sheets: plan.pages, screenshots: [reviewed, confirmed] });
+  });
 });

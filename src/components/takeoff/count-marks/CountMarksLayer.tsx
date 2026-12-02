@@ -12,6 +12,7 @@ import {
   inCountRegion,
   isDrawnCountMark,
   nudgeCountPoint,
+  symbolSearchProposal,
   visibleCountRegion,
   type CountMarkShown,
 } from "@/lib/takeoff/count-marks-view";
@@ -61,8 +62,8 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const hasRegion = shownRegion !== null;
   useEffect(() => {
     setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre: frame.centre,
-      visible: hasRegion ? { x0: rx0, y0: ry0, x1: rx1, y1: ry1 } : null, painted: frame.painted });
-  }, [frame.centre, frame.geometry, frame.page, frame.painted, frame.size, hasRegion, rx0, rx1, ry0, ry1, setPlanFrame]);
+      visible: hasRegion ? { x0: rx0, y0: ry0, x1: rx1, y1: ry1 } : null, painted: frame.painted, drawing: frame.drawing });
+  }, [frame.centre, frame.drawing, frame.geometry, frame.page, frame.painted, frame.size, hasRegion, rx0, rx1, ry0, ry1, setPlanFrame]);
   // A pointing mode takes the keyboard on the plan, wherever it was started from (the toolbar, the list).
   const pointing = marks?.mode.kind !== undefined && marks.mode.kind !== "idle";
   useEffect(() => {
@@ -80,6 +81,9 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const visible = margin ? shown.filter((mark) => isDrawnCountMark(mark) && inCountRegion(mark, margin)) : [];
   const drawn = visible.slice(0, DRAWN_AT_MOST);
   const total = loaded?.view.total ?? 0;
+  const active = activeId && frame.drawing?.answerId === marks.answer?.answerId && !marks.pointingBlocked
+    ? shown.find(({ markId }) => markId === activeId)?.mark ?? marks.removed?.marks.find(({ markId }) => markId === activeId) : null;
+  const box = symbolSearchProposal(active)?.box;
 
   const pointAt = (event: ReactMouseEvent) => {
     const box = layer.current?.getBoundingClientRect();
@@ -169,15 +173,12 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
           </span>
         );
       })}
-      {drawn.filter((mark) => mark.markId === activeId && !mark.unsaved && mark.mark?.positionRevision === 1
-        && mark.mark.proposals.some(({ method }) => method.startsWith("symbol_")))
-        .map((mark) => {
-          const box = mark.mark?.box;
-          return box ? <span key={mark.markId} aria-hidden="true"
-            className="pointer-events-none absolute rounded-sm border-2 border-primary"
-            style={{ left: `${box[0] * 100}%`, top: `${box[1] * 100}%`,
-              width: `${(box[2] - box[0]) * 100}%`, height: `${(box[3] - box[1]) * 100}%` }} /> : null;
-        })}
+      {box ? (
+        <span aria-hidden="true" data-testid="symbol-review-outline" data-mark={activeId}
+          className="pointer-events-none absolute rounded-sm border-2 border-primary"
+          style={{ left: `${box[0] * 100}%`, top: `${box[1] * 100}%`,
+            width: `${(box[2] - box[0]) * 100}%`, height: `${(box[3] - box[1]) * 100}%` }} />
+      ) : null}
       {mode.kind !== "idle" ? (
         <span data-testid="reperes-reticule" aria-hidden="true"
           className="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary"

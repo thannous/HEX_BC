@@ -13,11 +13,16 @@ export const symbolAreaSchema = z.strictObject({
 });
 export type SymbolArea = z.infer<typeof symbolAreaSchema>;
 
+const symbolExampleSchema = symbolAreaSchema.safeExtend({
+  isEquipment: z.literal(true).optional().describe("L’exemple est un équipement à compter sur sa feuille retenue."),
+});
+export type SymbolExample = z.infer<typeof symbolExampleSchema>;
+
 export const symbolSearchQuerySchema = z.strictObject({ poste: uuid });
 export const symbolSearchRequestSchema = z.strictObject({
   itemId: uuid,
   intentKey: uuid,
-  example: symbolAreaSchema.refine(({ box }) => box.x1 - box.x0 <= 0.35 && box.y1 - box.y0 <= 0.35),
+  example: symbolExampleSchema.refine(({ box }) => box.x1 - box.x0 <= 0.35 && box.y1 - box.y0 <= 0.35),
   exclusions: z.array(symbolAreaSchema).max(24),
 });
 export type SymbolSearchRequest = z.infer<typeof symbolSearchRequestSchema>;
@@ -29,7 +34,7 @@ export type SymbolSearchPageStatus = z.infer<typeof symbolSearchPageStatusSchema
 
 export const symbolSearchReportSchema = z.strictObject({
   scopeKey: z.string().regex(/^[0-9a-f]{64}$/).optional(),
-  example: symbolAreaSchema,
+  example: symbolExampleSchema,
   exclusions: z.array(symbolAreaSchema),
   elapsedMs: z.number().int().nonnegative(),
   plans: z.array(z.strictObject({

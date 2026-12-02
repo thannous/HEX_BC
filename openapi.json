@@ -6679,7 +6679,7 @@
         "tags": [
           "Takeoff"
         ],
-        "summary": "Rechercher les occurrences d’un symbole choisi dans la légende",
+        "summary": "Rechercher les occurrences d’un symbole encadré sur le plan",
         "description": "Propose des repères sur les pages et révisions retenues du poste. Les rectangles sont normalisés sur la page visible, depuis le coin supérieur gauche. La recherche locale conserve les corrections et journalise les nouvelles propositions. Une recherche partielle indique les pages à vérifier manuellement.",
         "parameters": [
           {
@@ -50700,6 +50700,11 @@
                                   "y1"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "isEquipment": {
+                                "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [
@@ -52210,6 +52215,11 @@
                               "y1"
                             ],
                             "additionalProperties": false
+                          },
+                          "isEquipment": {
+                            "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -52562,6 +52572,11 @@
                   "y1"
                 ],
                 "additionalProperties": false
+              },
+              "isEquipment": {
+                "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -52698,6 +52713,11 @@
                           "y1"
                         ],
                         "additionalProperties": false
+                      },
+                      "isEquipment": {
+                        "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [

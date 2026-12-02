@@ -380,11 +380,14 @@ type Names = Record<string, string>;
 const who = (actorId: string | null, names: Names, viewerId: string | null) =>
   actorId === null ? null : actorId === viewerId ? "vous" : names[actorId] ?? "un membre";
 
+export const symbolSearchProposal = (mark: Pick<TakeoffCountMark, "proposals"> | null | undefined) =>
+  mark?.proposals.find(({ method }) => method.startsWith("symbol_"));
+
 /** Where a mark comes from and who corrected it: « Ajouté par vous », « Proposé par l’analyse · Corrigé par … ». */
 export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "createdBy" | "movedBy"> & Partial<Pick<TakeoffCountMark, "proposals">>, names: Names,
   viewerId: string | null) {
   const sources = mark.proposals ?? [];
-  const byExample = sources.some((source) => source.method.startsWith("symbol_"));
+  const byExample = symbolSearchProposal({ proposals: sources });
   const origin = mark.origin === "manual"
     ? (mark.createdBy && mark.createdBy === viewerId ? "Ajouté par vous" : `${TAKEOFF_COUNT_MARK_ORIGIN_LABELS.manual}${mark.createdBy ? ` par ${who(mark.createdBy, names, viewerId)}` : ""}`)
     : byExample ? "Proposé par recherche d’un exemple" : TAKEOFF_COUNT_MARK_ORIGIN_LABELS.machine;
