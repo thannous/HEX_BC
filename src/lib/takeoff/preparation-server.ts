@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -735,7 +736,7 @@ export async function getTakeoffPreparationSourcePreview(input: { projectId: str
   const { data, error } = await context.supabase.storage.from(source.plan_set_id ? PLAN_FILES_BUCKET : AFFAIRE_INTAKE_BUCKET)
     .createSignedUrl(source.file_path, 120);
   if (error || !data?.signedUrl) throw mapSupabaseError({ code: "SOURCE_PREVIEW", message: error?.message ?? "Lien indisponible." }, "Impossible d'ouvrir la pièce source.");
-  return { url: `${data.signedUrl}${input.page ? `#page=${input.page}` : ""}`, name: source.document_name };
+  return { url: `${await browserStorageUrl(data.signedUrl)}${input.page ? `#page=${input.page}` : ""}`, name: source.document_name };
 }
 
 /** Every launch path consumes this gate; the worker retains the returned snapshot. */

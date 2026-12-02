@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
@@ -100,10 +101,10 @@ export async function GET(
     return NextResponse.json({ error: signedError.message }, { status: 500 });
   }
 
-  const items = devis.map((item, index) => {
-    const signedUrl = signedResults[index]?.data?.signedUrl ?? null;
+  const items = await Promise.all(devis.map(async (item, index) => {
+    const signedUrl = await browserStorageUrl(signedResults[index]?.data?.signedUrl ?? null);
     return toDevisResponseItem(item, signedUrl);
-  });
+  }));
 
   return NextResponse.json({ items });
 }
@@ -231,7 +232,7 @@ export async function POST(
     .from(DEVIS_BUCKET)
     .createSignedUrl(inserted.storage_path, SIGNED_URL_TTL_SECONDS);
 
-  const item = toDevisResponseItem(inserted, signedData?.signedUrl ?? null);
+  const item = toDevisResponseItem(inserted, await browserStorageUrl(signedData?.signedUrl ?? null));
 
   return NextResponse.json({ item }, { status: 201 });
 }

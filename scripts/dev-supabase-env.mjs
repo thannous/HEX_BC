@@ -92,8 +92,25 @@ function isPrivilegedKey(key) {
   }
 }
 
+function browserProxyOrigins(value) {
+  if (!value?.trim()) return [];
+  return [...new Set(value.split(",").map((entry) => {
+    const url = URL.parse(entry.trim());
+    if (!url || url.protocol !== "https:" || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash || isLoopback(url.hostname)) {
+      throw new Error("MERGEONE_DEV_HTTPS_ORIGINS must contain exact HTTPS origins.");
+    }
+    return url.origin;
+  }))];
+}
+
 export function supabaseDevEnvironment(mode, hostnames, environment) {
   const hosted = mode !== "local";
+  const proxyOrigins = browserProxyOrigins(environment.MERGEONE_DEV_HTTPS_ORIGINS);
+  if (proxyOrigins.length && (hosted || environment.E2E_ARMY === "1" ||
+    hostnames.some((host) => !isLoopback(host)))) {
+    throw new Error("HTTPS proxy origins require local Supabase and a loopback Next server outside TesterArmy.");
+  }
   if (hosted && (environment.E2E_ARMY === "1" || hostnames.some((host) => !isLoopback(host)))) {
     throw new Error("Production Supabase is available only in a loopback development server outside TesterArmy.");
   }
@@ -128,7 +145,8 @@ export function supabaseDevEnvironment(mode, hostnames, environment) {
   }
   return {
     MERGEONE_DEV_SUPABASE_TARGET: mode,
-    MERGEONE_DEV_QUICK_LOGIN: !hosted && environment.E2E_ARMY !== "1" && hostnames.every(isLoopback) ? "1" : "0",
+    MERGEONE_DEV_QUICK_LOGIN: !hosted && !proxyOrigins.length && environment.E2E_ARMY !== "1" && hostnames.every(isLoopback) ? "1" : "0",
+    NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigins.join(","),
     NEXT_PUBLIC_SUPABASE_URL: backend.origin,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: key,
     // An empty value prevents Next from filling in a service key from the other target.

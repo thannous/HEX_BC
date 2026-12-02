@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { randomUUID } from "node:crypto";
 
@@ -1157,10 +1158,10 @@ export async function listPlanFiles(input: {
   );
 
   return {
-    plan_files: planFiles.map((planFile, index) => ({
+    plan_files: await Promise.all(planFiles.map(async (planFile, index) => ({
       ...planFile,
-      download_url: signedResults[index]?.data?.signedUrl ?? null,
-    })),
+      download_url: await browserStorageUrl(signedResults[index]?.data?.signedUrl ?? null),
+    }))),
   };
 }
 
@@ -1305,7 +1306,7 @@ export async function createPlanFile(setId: string, input: CreatePlanFileInput) 
   return {
     plan_file: planFile,
     signed_upload: {
-      url: signedData.signedUrl,
+      url: await browserStorageUrl(signedData.signedUrl),
       method: "PUT" as const,
       path: signedData.path,
       token: signedData.token,
@@ -1372,7 +1373,7 @@ export async function getPlanFileDetail(input: {
   return {
     plan_file: {
       ...planFile,
-      download_url: signedData.signedUrl,
+      download_url: await browserStorageUrl(signedData.signedUrl),
     },
   };
 }

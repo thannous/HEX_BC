@@ -14,6 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+import styles from "./AffairesList.module.css";
 import { AffaireFavoriteButton } from "./AffaireFavoriteButton";
 import type { AffaireListItem } from "./types";
 
@@ -46,7 +47,7 @@ type AffaireRowActionsProps = {
   isFavoritePending: boolean;
   onToggleFavorite: () => void;
   onRequestDelete: () => void;
-  /** Larger touch targets for the card list on phones. */
+  /** Larger targets for the card list on phones and touch screens. */
   touch?: boolean;
 };
 
@@ -62,7 +63,7 @@ export function AffaireRowActions({
   touch = false,
 }: Readonly<AffaireRowActionsProps>) {
   const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
-  const sizeClass = touch ? "max-sm:size-11" : undefined;
+  const sizeClass = touch ? "max-sm:size-11 pointer-coarse:size-11" : undefined;
   const primaryAction = hasCurrentVersion
     ? item.currentStatus === "draft"
       ? {
@@ -102,7 +103,7 @@ export function AffaireRowActions({
           >
             {primaryAction.icon}
           </TooltipTrigger>
-          <TooltipContent>{primaryAction.tooltip}</TooltipContent>
+          <TooltipContent className={styles.tip}>{primaryAction.tooltip}</TooltipContent>
         </Tooltip>
       ) : null}
       <DropdownMenu>
@@ -113,7 +114,7 @@ export function AffaireRowActions({
         >
           <EllipsisIcon aria-hidden="true" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-52">
+        <DropdownMenuContent align="end" className={cn(styles.popup, "w-auto min-w-[min(--spacing(52),var(--available-width))]")}>
           <DropdownMenuItem
             className="min-h-10 px-2"
             render={<Link href={`/dashboard/affaires/${item.projectId}`} prefetch={false} />}
