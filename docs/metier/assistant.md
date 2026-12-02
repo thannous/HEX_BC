@@ -325,7 +325,13 @@ urgent, pour L. Martin » (TI-744).
   enregistrement n'est ni confirmé, ni retrouvé, ni abandonné
   (« Abandonner l'enregistrement »), une nouvelle dictée n'est pas ouverte : la
   carte de l'enregistrement en attente s'affiche et dit que la nouvelle demande
-  n'a pas été ouverte. La page en informe le serveur avec chaque question
+  n'a pas été ouverte. Cette carte de reprise revient d'elle-même, sans appel
+  au modèle, sur toute page de l'affaire qui offre la dictée (après un
+  rechargement, au retour sur l'affaire) : elle propose seulement « Retrouver
+  la demande », « Réessayer l'enregistrement » et « Abandonner
+  l'enregistrement », jamais « Fermer », et rien ne part sans l'un de ces
+  gestes. Un enregistrement qui se termine marque « enregistrée » sa propre
+  carte et aucune autre. La page en informe le serveur avec chaque question
   écrite et au démarrage de la voix : l'outil ne prépare alors rien et le dit
   au modèle. Pendant une session vocale déjà lancée, la page ne le lui dit
   pas : la voix annonce seulement un brouillon envoyé à l'écran, qui dit

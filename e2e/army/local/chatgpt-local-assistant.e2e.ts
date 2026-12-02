@@ -1041,6 +1041,29 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await expect(card).toHaveCount(0);
     await browser.setViewport({ width: 1280, height: 800 });
 
+    // A save whose answer was lost, then a reload: the tab still holds its confirmation, and its card of recovery is
+    // there on its own, with its gestures and no way to leave it unresolved. Nothing is sent without a gesture.
+    const savedBefore = (await requests()).length;
+    const affaire = await client.from("estimate_projects").select("tenant_id").eq("id", projectId).single();
+    expect(affaire.error).toBeNull();
+    await browser.evaluate((value) => {
+      const { key, attempt } = JSON.parse(String(value)) as { key: string; attempt: object };
+      window.sessionStorage.setItem(key, JSON.stringify(attempt));
+      return null;
+    }, JSON.stringify({ key: `assistant-material-draft:${affaire.data!.tenant_id}:${userId}:${projectId}`, attempt: {
+      id: randomUUID(), projectId, technicianId: null, neededOn: null, urgent: false,
+      lines: [{ productType: "Manchon ARMY", quantity: 4, unit: "u", dimension: null }],
+    } }));
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    for (const gesture of ["Retrouver la demande", "Réessayer l’enregistrement", "Abandonner l’enregistrement"]) {
+      await expect(card.getByRole("button", gesture, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    }
+    await expect(card.getByRole("button", "Fermer", { exact: true })).toHaveCount(0);
+    await card.getByRole("button", "Abandonner l’enregistrement", { exact: true }).click();
+    await expect(card).toHaveCount(0);
+    expect((await requests()).length).toBe(savedBefore);
+
     // The request it opened shows its three lines, its technician, its date and its urgency.
     await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${writtenId}`);
     // The request's summary list; its fields section bears the same name.
