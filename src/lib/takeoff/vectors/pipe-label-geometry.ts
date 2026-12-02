@@ -16,7 +16,7 @@ function near(a: Point, b: Point) {
 
 /** An outer mitre proves which two measured runs turn together. Their inner rails can
  * also meet, without overhanging either axis. An exact tie there still identifies one tube. */
-export function elbowRailMatch(rails: readonly Rail[]) {
+export function printedElbows(rails: readonly Rail[]) {
   const turns = new Map<number, Set<number>>();
   for (const { id, peer } of rails) {
     if (peer === undefined) continue;
@@ -24,7 +24,7 @@ export function elbowRailMatch(rails: readonly Rail[]) {
     adjacent.add(peer);
     turns.set(id, adjacent);
   }
-  return (left: Rail | undefined, right: Rail | undefined, at: Point, distance: number) => {
+  const sameCorner = (left: Rail | undefined, right: Rail | undefined, at: Point, distance: number) => {
     if (!left || !right) return false;
     if (left.peer === right.id && right.peer === left.id) return true;
     if (left.style !== right.style || !turns.get(left.id)?.has(right.id)) return false;
@@ -35,6 +35,23 @@ export function elbowRailMatch(rails: readonly Rail[]) {
     }
     return false;
   };
+  // Follow only unbranched turns attested by both sets of printed rails.
+  function samePipe(from: number, to: number) {
+    if (from === to) return true;
+    const visited = new Set([from]);
+    for (const id of visited) {
+      const next = turns.get(id);
+      if (!next || next.size > 2) continue;
+      for (const peer of next) {
+        const back = turns.get(peer);
+        if (!back?.has(id) || back.size > 2) continue;
+        if (peer === to) return true;
+        visited.add(peer);
+      }
+    }
+    return false;
+  }
+  return { sameCorner, samePipe };
 }
 
 /** A straight support stops at the measured axis end. At a mitre, two original rails actually

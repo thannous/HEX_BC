@@ -731,6 +731,16 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     ]);
   });
 
+  it("holds the diameter for review when one label points to two disconnected insulated pipes", () => {
+    const label = text("EF - cuivre DN 108", 154, 365, 7);
+    const reading = read(page([...LEGEND, { texts: [label], strokes: [
+      ...insulatedSection(100, 300, 300, 2, 11.5), ...insulatedSection(100, 400, 410, 2, 11.5),
+      line(BLACK, 170, 363, 175, 288.5), line(BLACK, 202, 363, 233, 421.5),
+    ] }]));
+    const pipes = reading.networks!.runs.toSorted((a, b) => a.length_pt - b.length_pt);
+    expect(pipes.map(run => [run.dn, run.material, run.length_pt])).toEqual([[null, null, 200], [null, null, 300]]);
+  });
+
   it("uses a single size label pointing to both sides of the same insulated U", () => {
     const strokes = [[-11.5, 0.22], [-2, 0.35], [0, 0.45], [2, 0.35], [11.5, 0.22]].map(([dy, width]) => ({
       color: BLUE, width, points: [100, 300 + dy, 400 - dy, 300 + dy, 400 - dy, 450 - dy, 100, 450 - dy],
