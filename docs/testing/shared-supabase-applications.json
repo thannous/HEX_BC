@@ -1399,6 +1399,21 @@
         "A read-only SQL call without a session returned SQLSTATE 42501 (SOURCE_COVERAGE_ACCESS_DENIED) and no data. Security advisors retained all 175 prior findings and added one authenticated_security_definer_function_executable warning for the new function. The project remained ACTIVE_HEALTHY.",
         "The separate 20261201083015_postgrest_schema_cache_load_timeout migration remains absent after its earlier SQLSTATE 42501 rejection for reserved roles. The CCTP migration is independent of it."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Decisions durable budget (#859) · 2 December 2026",
+      "migrations": [
+        "20261201234223_decisions_durable_budget"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/859 passed all six required checks and merged as b0a7e2e513447d211d53befe5f16e8a2e6b6b12f. The 00:46:03 UTC preflight found 496 history entries with no target match by name or version and no target objects. It verified the immediate, non-partial membership key, all three upstream deletion cascades, the column types used to resolve the active tenant, and the read committed default.",
+        "One apply_migration call used the exact 6,870-byte merged SQL, including its explicit transaction. Supabase recorded version 20261202004627 at 2026-12-02T00:46:27Z. The single stored statement matches the file and manifest SHA-256 a07975dd3b0d974f0edb8cf4a7278a44f5aa89deb30c9b5267fd3cb657728c10. History grew from 496 to 497 entries, and the prior version/name fingerprint remained 40d698a171ed8652dd1bdd8931357140704d4bbfadd544fde2d6fcd7be6b3a08.",
+        "The new private.decisions_budget_reservations table is empty, with the expected nine columns, seven constraints and three indexes, including the primary key index and the composite membership foreign key with ON DELETE CASCADE. RLS is enabled with zero policies. PUBLIC, anon, authenticated and service_role have no table or column privileges. The production PostgREST schema list was unavailable through the connector. Catalog checks confirmed that anon and authenticated lack USAGE on private.",
+        "The three functions each have one signature. Their body hashes match the merged SQL, they belong to postgres, and all have an empty search_path. The private helper is SECURITY INVOKER and denies execution to all API roles. Both public functions are SECURITY DEFINER and allow execution to service_role among the API roles. PUBLIC, anon and authenticated have no EXECUTE privilege. No new function was invoked.",
+        "Supabase retained all 176 earlier security findings and added one rls_enabled_no_policy notice for private.decisions_budget_reservations. The shared project remained ACTIVE_HEALTHY.",
+        "The separate 20261201083015_postgrest_schema_cache_load_timeout migration remains absent after its earlier SQLSTATE 42501 rejection. The Decisions migration is independent of it. The takeoff revision warning migration was already recorded as 20261201232306 and its stored SQL matches its manifest hash."
+      ]
     }
   ]
 }

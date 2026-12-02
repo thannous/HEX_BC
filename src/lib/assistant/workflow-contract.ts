@@ -38,26 +38,64 @@ export const assistantCctpReviewTool = {
   }),
 };
 
-const draftFields = z.strictObject({
+/** TI-744: the lines of one dictated request. The SQL function save_assistant_material_request holds the same cap. */
+export const ASSISTANT_MATERIAL_DRAFT_MAX_LINES = 50;
+
+const draftLineFields = z.strictObject({
   productType: z.string().trim().min(1).max(200),
   quantity: z.number().positive().max(MATERIAL_REQUEST_QUANTITY_MAX).multipleOf(0.001),
   unit: z.string().trim().min(1).max(20).nullable(),
   dimension: z.string().trim().min(1).max(80).nullable(),
-  neededOn: z.iso.date().nullable(),
-  sourceText: z.string().trim().min(1).max(2_000).nullable(),
 });
+const draftLines = <T extends z.ZodType>(line: T) => z.array(line).min(1).max(ASSISTANT_MATERIAL_DRAFT_MAX_LINES);
 
 export const assistantMaterialDraftTool = {
   name: "preparer_demande_materiel",
-  description: "Prépare l’aperçu modifiable d’une nouvelle demande de matériel dans l’affaire ouverte. Demande une précision en cas de doute ou de correction.",
-  input: draftFields.omit({ sourceText: true }).partial().extend({
+  description: "Prépare l’aperçu modifiable d’une nouvelle demande de matériel dans l’affaire ouverte, avec une ligne par article demandé. N’enregistre rien. Demande une précision en cas de doute ou de correction.",
+  input: z.strictObject({
     intention: z.enum(["nouvelle_demande", "correction", "a_preciser"]),
-    sourceText: draftFields.shape.sourceText.optional().describe("Texte exact de la demande, s’il est disponible."),
+    lines: draftLines(z.strictObject({
+      productType: draftLineFields.shape.productType.describe("L’article, tel qu’il a été demandé."),
+      quantity: draftLineFields.shape.quantity.optional().describe("La quantité demandée. Omise si elle n’a pas été dite."),
+      unit: draftLineFields.shape.unit.optional().describe("L’unité dite (u, m, kg…). Omise sinon."),
+      dimension: draftLineFields.shape.dimension.optional().describe("La dimension dite (DN 50, 42×1,5…). Omise sinon."),
+    })).optional().describe(`Une ligne par article, dans l’ordre de la demande, ${ASSISTANT_MATERIAL_DRAFT_MAX_LINES} au plus.`),
+    urgent: z.boolean().optional().describe("Vrai seulement si l’urgence a été dite."),
+    neededOn: z.iso.date().nullable().optional().describe("La date de besoin, si elle est certaine."),
+    technicianName: z.string().trim().min(1).max(120).optional().describe("Le nom du technicien, tel qu’il a été dit."),
   }),
 };
 
-export const assistantMaterialSubmitSchema = draftFields.omit({ sourceText: true }).extend({
-  id: z.uuid(), projectId: z.uuid(), technicianId: z.uuid(),
+/**
+ * Whether a proposed figure was found in the words of the request (`checkDictatedLine`): a quantity or a size not
+ * found stays to check until the member marks it checked on screen.
+ */
+const draftLineCheckSchema = z.strictObject({
+  quantity: z.enum(["found", "not_found", "missing"]),
+  dimension: z.enum(["found", "not_found", "none"]),
+});
+const proposedLineSchema = draftLineFields.extend({
+  quantity: draftLineFields.shape.quantity.nullable(),
+  check: draftLineCheckSchema,
+});
+export const assistantMaterialProposalSchema = z.strictObject({
+  lines: draftLines(proposedLineSchema),
+  urgent: z.boolean(),
+  neededOn: z.iso.date().nullable(),
+  /** Prefilled by `matchDictatedTechnician` among the active technicians the member reads, or none. */
+  technicianId: z.uuid().nullable(),
+  /** The name as it was said, to tell the member it matched nobody. Never saved. */
+  technicianName: z.string().max(120).nullable(),
+});
+
+/** What « Enregistrer le brouillon » sends, and what a retry resends under the same `id`. */
+export const assistantMaterialSubmitSchema = z.strictObject({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  technicianId: z.uuid().nullable(),
+  neededOn: z.iso.date().nullable(),
+  urgent: z.boolean(),
+  lines: draftLines(draftLineFields),
 });
 
 const cctpWorkflowSchema = z.strictObject({
@@ -71,13 +109,15 @@ const cctpWorkflowSchema = z.strictObject({
 const materialWorkflowSchema = z.strictObject({
   kind: z.literal("material"),
   projectId: z.uuid(),
-  fields: draftFields,
+  draft: assistantMaterialProposalSchema,
 });
 export const assistantWorkflowSchema = z.discriminatedUnion("kind", [cctpWorkflowSchema, materialWorkflowSchema]);
 
 export type AssistantCctpReview = z.infer<typeof cctpWorkflowSchema>;
 export type AssistantCctpCitation = z.infer<typeof citationSchema>;
 export type AssistantMaterialDraft = z.infer<typeof materialWorkflowSchema>;
+export type AssistantMaterialProposal = z.infer<typeof assistantMaterialProposalSchema>;
+export type AssistantMaterialSubmit = z.infer<typeof assistantMaterialSubmitSchema>;
 export type AssistantWorkflow = z.infer<typeof assistantWorkflowSchema>;
 
 /**
@@ -95,25 +135,20 @@ export function assistantWorkflowScope(context: AssistantSessionContext, page: A
   };
 }
 
+/**
+ * Why the page would refuse a new material draft: a draft open on screen, or an earlier save whose outcome is
+ * unknown (its request may exist). The page shows the refusal; the model is told the same, and prepares nothing.
+ */
+export const ASSISTANT_MATERIAL_DRAFT_BLOCKED = {
+  open: "Un brouillon de demande de matériel est déjà ouvert à l’écran : l’utilisateur doit le terminer ou l’abandonner avant une nouvelle demande. Rien n’a été préparé.",
+  pending: "Un enregistrement précédent de demande de matériel attend à l’écran : l’utilisateur doit retrouver cette demande ou abandonner l’enregistrement avant une nouvelle demande. Rien n’a été préparé.",
+} as const;
+export type AssistantMaterialDraftBlocked = keyof typeof ASSISTANT_MATERIAL_DRAFT_BLOCKED;
+
 /** What a question carries from its page, by voice or in writing. The server checks each against the conversation. */
 export const assistantPageRequestSchema = z.object({
   page: assistantPageSchema.optional(),
   selectedLineId: z.uuid().nullable().optional(),
   materialDraftOnPage: z.boolean().optional(),
+  materialDraftBlocked: z.enum(["open", "pending"]).optional(),
 });
-
-export function prepareAssistantMaterialFields(input: z.infer<typeof assistantMaterialDraftTool.input>, transcript?: string) {
-  if (input.intention !== "nouvelle_demande") return {
-    message: "S’agit-il d’une nouvelle demande ou d’une correction ? Vous pouvez corriger un brouillon depuis sa fiche.",
-  };
-  if (!input.productType || input.quantity === undefined) return {
-    message: "Quel article voulez-vous demander et en quelle quantité ?",
-  };
-  return {
-    fields: draftFields.parse({
-      productType: input.productType, quantity: input.quantity, unit: input.unit ?? null,
-      dimension: input.dimension ?? null, neededOn: input.neededOn ?? null,
-      sourceText: transcript?.trim().slice(0, 2_000) || input.sourceText || null,
-    }),
-  };
-}

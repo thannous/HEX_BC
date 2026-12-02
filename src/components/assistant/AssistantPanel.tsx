@@ -174,6 +174,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   const scroller = useRef<HTMLDivElement | null>(null);
   const sending = draft !== null;
   const interaction = useContext(AssistantInteractionContext);
+  const registerCardSlot = interaction?.materialCardSlot;
+  const materialCardSlot = useCallback((element: HTMLElement | null) => registerCardSlot?.("project", element), [registerCardSlot]);
   const root = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // The composer never belongs to the voice session: a new key connection, page or conversation ends the session, not the draft.
@@ -193,6 +195,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   const selectedLineId = selection?.lineId ?? null;
   const page = voiceContext ? assistantPageForPath(voiceContext) : undefined;
   const materialDraftOnPage = Boolean(interaction?.materialDraftOnPage);
+  const materialDraftBlocked = interaction?.materialDraftBlocked;
   const showWorkflow = interaction?.showWorkflow;
 
   useEffect(() => {
@@ -263,11 +266,14 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
         onActiveThreadChange(threadId);
         void threads.mutate();
       }
+      // Why this page would refuse a new material draft, read when the question leaves.
+      const blocked = materialDraftBlocked?.();
       const response = await fetch(`/api/assistant/threads/${threadId}/messages`, {
         method: "POST", credentials: "same-origin", signal: controller.signal,
         headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({ content: question, screen, aiSettings, ...(retryOf ? { retryOf } : {}), page,
-          ...(editing ? { selectedLineId } : {}), ...(materialDraftOnPage ? { materialDraftOnPage } : {}) }),
+          ...(editing ? { selectedLineId } : {}), ...(materialDraftOnPage ? { materialDraftOnPage } : {}),
+          ...(materialDraftOnPage && blocked ? { materialDraftBlocked: blocked } : {}) }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null;
@@ -328,7 +334,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       setDraft(null);
       void threads.mutate();
     }
-  }, [activeThreadId, ai, canSend, editing, loading, materialDraftOnPage, onActiveThreadChange, options, page, projectId, screen,
+  }, [activeThreadId, ai, canSend, editing, loading, materialDraftBlocked, materialDraftOnPage, onActiveThreadChange, options, page, projectId, screen,
     selectedLineId, settings, showWorkflow, threads, voice.active]);
 
   const lastQuestion = [...messages].reverse().find((message) => message.role === "user") ?? null;
@@ -485,7 +491,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
 
       {/* Announced once per answer: the streamed text itself would be read word by word. */}
       <p className="sr-only" role="status">{announcement}</p>
-      <div ref={scroller} className={cn("min-h-0 flex-1 space-y-2.5 overflow-y-auto px-[14px] pb-1 pt-3", voice.active && !shownMessages.length && !voice.activities.length && "hidden")}>
+      <div ref={scroller} className={cn("min-h-0 flex-1 space-y-2.5 overflow-y-auto px-[14px] pb-1 pt-3", voice.active && !shownMessages.length && !voice.activities.length && !interaction?.materialCardOpen && "hidden")}>
         {loading ? <div className="flex justify-center py-6"><Spinner /></div> : null}
         {empty ? (
           <div className="space-y-3" data-testid="assistant-empty">
@@ -545,6 +551,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
             Réessayer
           </Button>
         ) : null}
+        <div ref={materialCardSlot} className="empty:hidden" />
       </div>
 
       {voice.media}

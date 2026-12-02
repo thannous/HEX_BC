@@ -153,7 +153,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
     const run = { delivered: new Set<string>(), readings: 0 };
     const attempt = connectAssistantVoice({
       ...input, ...(selectedLineId === undefined ? {} : { selectedLineId }),
-      ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}), aiSettings,
+      ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
+      ...(interaction?.materialDraftOnPage && interaction.materialDraftBlocked?.() ? { materialDraftBlocked: interaction.materialDraftBlocked() } : {}),
+      aiSettings,
     }, audio.current, (next) => {
       if (!current.started) return;
       if (next.status === "ended" || next.status === "error") {

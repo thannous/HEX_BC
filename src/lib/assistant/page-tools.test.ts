@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
+vi.mock("@/lib/auth/tenant-context", () => {
+  const current = vi.fn();
+  return { getAuthenticatedContext: current, getAuthenticatedTenantContext: current };
+});
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/estimates/read-all-items-server", () => ({ readAllEstimateItems: vi.fn(), assertEstimateVersionUnchanged: vi.fn() }));
-vi.mock("@/lib/assistant/workflow-server", async (original) => ({
-  ...await original<object>(), requireAssistantMaterialAccess: vi.fn(),
-}));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { runAssistantTool, type AssistantTool } from "@/lib/assistant/loop";
 import { buildAssistantPageTools, resolveAssistantPageScope, toolForMember, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import { buildAssistantTools } from "@/lib/assistant/tools";
-import { requireAssistantMaterialAccess } from "@/lib/assistant/workflow-server";
+import { ASSISTANT_MATERIAL_DRAFT_BLOCKED } from "@/lib/assistant/workflow-contract";
 import { getAuthenticatedContext, type TenantRole } from "@/lib/auth/tenant-context";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
@@ -25,6 +25,17 @@ const VERSION = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0005";
 const OTHER_VERSION = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0006";
 const LINE = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0007";
 const REQUIREMENT = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0008";
+const OTHER_TENANT = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0009";
+const OTHER_USER = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0010";
+const technician = (id: string, name: string, extra: { tenant_id?: string; current_project_id?: string | null; is_active?: boolean } = {}) => ({
+  id: "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e01" + id, tenant_id: TENANT, name, current_project_id: null, is_active: true, ...extra,
+});
+const TECHNICIANS = [
+  technician("01", "Léa Martin"), technician("02", "René Duval"), technician("03", "Rene Duval"),
+  technician("04", "Hugo Petit", { current_project_id: AFFAIRE }),
+  // The same name in another company: never a homonym of this one.
+  technician("05", "Léa Martin", { tenant_id: OTHER_TENANT }),
+];
 
 const version = (id: string, projectId: string) => ({
   id, tenant_id: TENANT, project_id: projectId, status: "sent", calc_engine_version: 3, version_number: 1, variant_label: null,
@@ -42,9 +53,13 @@ const line = {
 const report = { items: [{ id: REQUIREMENT, prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null, canDecide: true };
 
 /** The member and the affaire's rows, read through a real client over in-memory tables. */
-function setup(role: TenantRole = "engineer") {
+function setup(role: TenantRole = "engineer", owner = USER) {
   const api = createInMemoryRestApi(
-    { estimate_versions: [version(VERSION, AFFAIRE), version(OTHER_VERSION, OTHER_AFFAIRE)] },
+    {
+      estimate_versions: [version(VERSION, AFFAIRE), version(OTHER_VERSION, OTHER_AFFAIRE)],
+      estimate_projects: [{ id: AFFAIRE, tenant_id: TENANT, user_id: owner, name: "Affaire", is_archived: false }],
+      material_request_technicians: TECHNICIANS,
+    },
     { "rpc/read_assistant_cctp_requirements_to_arbitrate": () => Response.json(report) },
   );
   const member = { userId: USER, tenantId: TENANT, tenantRole: role, supabase: api.client };
@@ -62,14 +77,14 @@ const run = (tools: AssistantTool[], name: string, args: unknown = {}) =>
 
 /** The page tools of one written question asked from `context`, with what its page said. */
 function pageTools(context: AssistantSessionContext, request: Parameters<typeof resolveAssistantPageScope>[1], options: {
-  role?: TenantRole; question?: string; publish?: (event: AssistantWorkflowEvent) => void;
+  role?: TenantRole; owner?: string; question?: string; publish?: (event: AssistantWorkflowEvent) => void;
 } = {}) {
-  const { member, requests } = setup(options.role);
+  const { member, requests } = setup(options.role, options.owner);
   const scope = resolveAssistantPageScope(context, request, member);
   const projectId = context.kind === "materials" ? undefined : AFFAIRE;
   const reads = projectId ? buildAssistantTools({ context: member as never, projectId }) : [];
   return { requests, ...buildAssistantPageTools({
-    member: member as never, projectId, selection: scope.selection, materialProjectId: scope.materialProjectId,
+    member: member as never, projectId, selection: scope.selection, materialProjectId: scope.materialProjectId, materialBlocked: scope.materialBlocked,
     readLine: toolForMember(member as never, reads.find(({ name }) => name === "lire_ligne_devis")), question: options.question ?? "Une question",
     today: "2026-12-01", output: "text", publish: options.publish ?? vi.fn(),
   }) };
@@ -133,29 +148,98 @@ describe("page tools of a written or spoken question", () => {
     expect(requests.map(({ table }) => table)).not.toContain("rpc/read_assistant_cctp_requirements_to_arbitrate");
   });
 
-  it("publishes one material draft per answer, with the member's question as its source, after checking the right to write", async () => {
-    const publish = vi.fn();
-    const question = "Prépare une demande de 12 coudes DN 50.";
-    const { tools } = pageTools({ kind: "materials", projectId: AFFAIRE }, { page: "materials", materialDraftOnPage: true }, { publish, question });
-    const args = { intention: "nouvelle_demande", productType: "Coude", quantity: 12, dimension: "DN 50", sourceText: "Texte du modèle" };
-    const first = await run(tools, "preparer_demande_materiel", args);
-    const second = await run(tools, "preparer_demande_materiel", args);
-    expect(JSON.parse(first.output).message).toContain("vérifier et confirmer");
-    expect(JSON.parse(second.output)).toEqual({ message: "Vérifiez le brouillon de cette demande à l’écran." });
-    expect(requireAssistantMaterialAccess).toHaveBeenCalledExactlyOnceWith(AFFAIRE, expect.objectContaining({ userId: USER, tenantId: TENANT }));
-    expect(publish).toHaveBeenCalledExactlyOnceWith({ type: "workflow", id: expect.any(String), workflow: {
-      kind: "material", projectId: AFFAIRE,
-      fields: { productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", neededOn: null, sourceText: question },
-    } });
+  describe("the material draft", () => {
+    const materials = { kind: "materials", projectId: AFFAIRE } as const;
+    const onPage = { page: "materials", materialDraftOnPage: true } as const;
+    const QUESTION = "Prépare 12 coudes cuivre 42, six vannes DN 50 et 30 m de tube 42×1,5 pour jeudi, urgent, pour Léa Martin.";
+    const coude = { productType: "Coude cuivre", quantity: 12, unit: "u", dimension: "42" };
+    const vanne = { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" };
+    const tube = { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "42x1,5" };
+    const published = (publish: ReturnType<typeof vi.fn>) => publish.mock.calls.map(([event]) => event.workflow.draft);
+    const pick = (draft: { technicianId: string | null; urgent: boolean; neededOn: string | null } | undefined) =>
+      ({ technicianId: draft?.technicianId, urgent: draft?.urgent, neededOn: draft?.neededOn });
+
+    it("publishes once per answer the lines in order, each figure checked against the question, after reading the technicians", async () => {
+      const publish = vi.fn();
+      const { tools, requests } = pageTools(materials, onPage, { publish, question: QUESTION });
+      const args = { intention: "nouvelle_demande", lines: [coude, vanne, tube], urgent: true, neededOn: "2026-12-03", technicianName: " lea  MARTIN " };
+      const first = await run(tools, "preparer_demande_materiel", args);
+      const second = await run(tools, "preparer_demande_materiel", args);
+      expect(JSON.parse(first.output)).toMatchObject({ lignes: 3, lignesAVerifier: 1 });
+      expect(JSON.parse(second.output)).toEqual({ message: "Vérifiez le brouillon de cette demande à l’écran." });
+      expect(publish).toHaveBeenCalledExactlyOnceWith({ type: "workflow", id: expect.any(String), workflow: {
+        kind: "material", projectId: AFFAIRE, draft: {
+          lines: [
+            { ...coude, check: { quantity: "found", dimension: "found" } },
+            { ...vanne, check: { quantity: "not_found", dimension: "found" } },
+            { ...tube, check: { quantity: "found", dimension: "found" } },
+          ],
+          urgent: true, neededOn: "2026-12-03", technicianId: TECHNICIANS[0].id, technicianName: "lea  MARTIN",
+        },
+      } });
+      const technicianRead = requests.find(({ table }) => table === "material_request_technicians");
+      expect(technicianRead?.url.searchParams.get("tenant_id")).toBe("eq." + TENANT);
+    });
+
+    it("prefills a technician only when one is certain", async () => {
+      const cases: Array<[string, string | undefined, string | null]> = [
+        ["two active technicians of that name", "rene duval", null],
+        ["a name that matches nobody", "Camille Richard", null],
+        ["no name said: the only one on this affaire", undefined, TECHNICIANS[3].id],
+      ];
+      for (const [why, technicianName, expected] of cases) {
+        const publish = vi.fn();
+        const { tools } = pageTools(materials, onPage, { publish, question: QUESTION });
+        await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", lines: [coude], technicianName });
+        // Neither said urgent nor dated: the draft is neither.
+        expect({ why, ...pick(published(publish)[0]) }).toEqual({ why, technicianId: expected, urgent: false, neededOn: null });
+      }
+    });
+
+    it("asks which draft a correction is about instead of showing one", async () => {
+      const publish = vi.fn();
+      const { tools, requests } = pageTools(materials, onPage, { publish, question: "La deuxième, c’est 8." });
+      const result = await run(tools, "preparer_demande_materiel", { intention: "correction", lines: [{ ...vanne, quantity: 8 }] });
+      expect(JSON.parse(result.output).message).toContain("nouvelle demande ou d’une correction");
+      expect(publish).not.toHaveBeenCalled();
+      expect(requests.map(({ table }) => table)).not.toContain("estimate_projects");
+    });
+
+    it("prepares nothing when the page already holds a draft or an earlier save, and tells the model why", async () => {
+      for (const blocked of ["open", "pending"] as const) {
+        const publish = vi.fn();
+        const { tools, requests } = pageTools(materials, { ...onPage, materialDraftBlocked: blocked }, { publish, question: QUESTION });
+        const result = await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", lines: [coude] });
+        expect({ blocked, output: JSON.parse(result.output) }).toEqual({ blocked, output: { message: ASSISTANT_MATERIAL_DRAFT_BLOCKED[blocked] } });
+        expect(publish).not.toHaveBeenCalled();
+        expect(requests.map(({ table }) => table)).not.toContain("material_request_technicians");
+      }
+    });
+
+    it("refuses more than fifty lines without showing a draft", async () => {
+      const publish = vi.fn();
+      const { tools } = pageTools(materials, onPage, { publish, question: QUESTION });
+      const result = await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", lines: Array.from({ length: 51 }, () => coude) });
+      expect(result.ok).toBe(false);
+      expect(publish).not.toHaveBeenCalled();
+    });
+
+    it("shows no draft to a member who may not write this affaire's requests", async () => {
+      const publish = vi.fn();
+      const { tools, requests } = pageTools(materials, onPage, { publish, question: QUESTION, owner: OTHER_USER });
+      const result = await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", lines: [coude] });
+      expect(JSON.parse(result.output)).toEqual({ erreur: "Accès refusé à cette affaire." });
+      expect(publish).not.toHaveBeenCalled();
+      expect(requests.map(({ table }) => table)).not.toContain("material_request_technicians");
+    });
   });
 
   it("checks that the member who asked is still the active one before each tool", async () => {
     const publish = vi.fn();
     const { tools } = pageTools({ kind: "materials", projectId: AFFAIRE }, { page: "materials", materialDraftOnPage: true }, { publish });
     vi.mocked(getAuthenticatedContext).mockResolvedValue({ userId: OTHER_AFFAIRE, tenantId: TENANT } as never);
-    const result = await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", productType: "Coude", quantity: 1 });
+    const result = await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 1 }] });
     expect(JSON.parse(result.output)).toEqual({ erreur: "La session active a changé." });
-    expect(requireAssistantMaterialAccess).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();
   });
 });
