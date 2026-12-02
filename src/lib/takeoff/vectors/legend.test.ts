@@ -219,10 +219,20 @@ describe("legend evidence from text fragments and parallel ink", () => {
     expect(result.networks?.totals).toMatchObject([{ network: "EF", length_pt: 400 }, { network: "EU", length_pt: 400 }]);
   });
 
-  it("recognises a sample-first legend made entirely of pipes outside the project", () => {
-    const extraction = page([sampleFirst("Eau froide existante", 0, BLUE), sampleFirst("Eaux usées conservées", 1, ORANGE),
-      { texts: [], strokes: [stroke(BLUE, 100, 350, 500, 350)] }]);
-    expect(readVectorPage(extraction).groups.find((group) => group.colors.includes(BLUE))).toMatchObject({ class: null, legendReview: "non_project" });
+  it.each(["whole", "name first", "status first"])("holds existing pipes in a sample-first legend (%s)", (layout) => {
+    const ef = sampleFirst("Eau froide existante", 0, BLUE);
+    const eu = sampleFirst("Eaux usées conservées", 1, ORANGE);
+    for (const [part, name, status] of [[ef, "Eau froide", "existante"], [eu, "Eaux usées", "conservées"]] as const) {
+      if (layout === "whole") continue;
+      const { x, y } = part.texts[0];
+      const [leading, trailing] = layout === "name first" ? [name, status] : [status, name];
+      const first = text(leading, x, y);
+      part.texts = [first, text(trailing, x + first.width + 2, y)];
+    }
+    const extraction = page([ef, eu, { texts: [], strokes: [stroke(BLUE, 100, 350, 500, 350), stroke(ORANGE, 100, 390, 500, 390)] }]);
+    const result = readVectorPage(extraction);
+    expect(result.groups.filter((group) => group.legendReview === "non_project").flatMap((group) => group.colors).sort()).toEqual([BLUE, ORANGE]);
+    expect(result.networks?.totals).toEqual([]);
   });
 
   it("keeps the overlay tint of an explicitly existing pipe out of the measured networks", () => {
