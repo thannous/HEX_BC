@@ -969,7 +969,7 @@ export function measureNetworks(input: {
   const tolerance = { angle: ANGLE_SPAN, band: BAND_MAX_PT, gap: RUN_GAP_PT };
   const repeated = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundle, independentlyLabelled);
   // Dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (pipe-dashes.ts).
-  const distinct = joinDashSeries(repeated, width, tolerance);
+  const distinct = joinDashSeries(repeated, width, { ...tolerance, edge: BAND_GAP_PT });
   const bundled = dropParentDoubles(distinct, width);
   const attached = attachLabels(bundled, leaders, input.labels, width, model.groupOf);
   const pieces = splitAtLabelChanges(bundled, attached.labels);

@@ -10,6 +10,8 @@ import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 import { matchLegendColor, readLegend } from "@/lib/takeoff/vectors/legend";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
+import { BAND_GAP_PT, BAND_MAX_PT, bundle, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure";
+import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
 import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { classOfLayerName, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
@@ -772,8 +774,8 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     const reading = read(page([{ strokes: [
       // The dashed edges of an insulation, 4 pt on both sides of its pipe.
       line(BLUE, 100, 300, 400, 300, { layer: "2" }), ...dashes(BLUE, 100, 296, 20, { layer: "2" }), ...dashes(BLUE, 100, 304, 20, { layer: "2" }),
-      // The parent's dashed centre line between a member's two edges, 4 pt apart.
-      line(BLUE, 100, 398, 400, 398, { layer: "2" }), line(BLUE, 100, 402, 400, 402, { layer: "2" }), ...dashes(BLUE, 100, 400, 20, { layer: "1" }),
+      // The parent's dashed centre line between a member's two edges, 6 pt apart.
+      line(BLUE, 100, 397, 400, 397, { layer: "2" }), line(BLUE, 100, 403, 400, 403, { layer: "2" }), ...dashes(BLUE, 100, 400, 20, { layer: "1" }),
       // Two dashed edges of a band, 4 pt apart.
       ...dashes(BLUE, 100, 500, 20, { layer: "2" }), ...dashes(BLUE, 100, 504, 20, { layer: "2" }),
       // Dashed edges on both sides of a pipe 60 pt long: they pass it, and are two pipes.
@@ -785,6 +787,16 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     expect(lengths(400)).toEqual(dashed);
     expect([...lengths(500), ...lengths(504)]).toEqual([...dashed, ...dashed]);
     expect([...lengths(696), ...lengths(704)]).toEqual([265.5, 265.5]);
+  });
+
+  it("leaves as drawn dashes by the edge of a run of their network, where a band takes a stroke: one of its edges", () => {
+    // A band whose other edge and tint make one run, 2 pt wide, and the dashes of its last edge 2.3 pt beyond that run,
+    // as they reach the rule when the banding of the page leaves them out.
+    const stroke = (x0: number, y: number, x1: number) => ({ segment: { x0, y0: y, x1, y1: y }, network: "EF" as const, candidates: [], style: 0 });
+    const band = bundle([stroke(100, 597, 400), stroke(100, 599, 400)]);
+    const edge = bundle(Array.from({ length: 20 }, (_, index) => stroke(100 + 13.5 * index, 601.3, 109 + 13.5 * index)));
+    const runs = joinDashSeries([...band, ...edge], A3.width, { band: BAND_MAX_PT, edge: BAND_GAP_PT, gap: RUN_GAP_PT });
+    expect(runs.map((run) => Math.round((run.b - run.a) * 100) / 100)).toEqual([300, ...Array.from({ length: 20 }, () => 9)]);
   });
 
   it("measures a dashed return beside a solid supply of the same colour, each with its own label, as a pipe of its own", () => {
