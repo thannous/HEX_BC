@@ -12,8 +12,8 @@ import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 // to the end of its last one, blanks included, and the size of a label on any of its dashes is the size of all of it.
 // - A dash is a run of a single pen no longer than DASH_MAX_PT; a blank is wider than the gap a run bridges by itself
 //   (the joints of a curve's chords are no blanks) and no wider than BLANK_MAX_PT.
-// - Two dashes follow each other when each is the nearest dash beyond the other's end, and the ends of each lie
-//   within ALIGN_PT of the other's line.
+// - A dash is followed, beyond each of its ends, by the nearest dash whose ends lie within ALIGN_PT of its line and
+//   that has its own ends within ALIGN_PT of the other's line.
 // - A series is MIN_DASHES dashes at least, its blanks within REGULAR of its first blank, its dashes INK times its
 //   blanks on average. A blank that breaks that pitch ends the series: what lies beyond it is another pipe. The
 //   dashes need not be equal: a drawing tool cuts the pattern at the ends of a line and fits it to each segment.
@@ -164,8 +164,7 @@ export function joinDashSeries(runs: readonly Run[], width: number, { band, edge
     beyond.set(id, nearest.map((entry) => entry?.id ?? null));
   }
   // Each dash and the dashes it follows and is followed by: a line of dashes has two ends.
-  const links = new Map(dashes.map((id) => [id, (beyond.get(id) ?? []).filter((other): other is number =>
-    other !== null && (beyond.get(other) ?? []).includes(id))]));
+  const links = new Map(dashes.map((id) => [id, (beyond.get(id) ?? []).filter((other): other is number => other !== null)]));
   const seen = new Set<number>();
   const found: Array<{ ids: number[]; pipe: Run }> = [];
   for (const head of dashes) {
