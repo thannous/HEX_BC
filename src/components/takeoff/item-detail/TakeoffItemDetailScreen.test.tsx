@@ -1072,6 +1072,22 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     expect(shown(views).queue).toMatchObject({ index: 1, total: 3 });
   });
 
+  // Test plan of TI-745: the card follows the detail's own moves too (its arrows, a click in its list), not only its own
+  // « Poste suivant ».
+  it("publishes each item the detail's own keys or list open, so that the card follows them", async () => {
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    await settle();
+    expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.notFound }, queue: { index: 1, total: 3 } });
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowUp" });
+    await settle();
+    expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.basin }, queue: { index: 0, total: 3 } });
+    fireEvent.click(within(screen.getByRole("listbox")).getAllByRole("option")[1]!);
+    await settle();
+    expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.notFound }, queue: { index: 1 } });
+  });
+
   it("gives a member who cannot decide no gesture to open", async () => {
     scenario.canReview = false;
     const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
