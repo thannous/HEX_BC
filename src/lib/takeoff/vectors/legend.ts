@@ -114,7 +114,9 @@ type PlacedLegendText = { text: VectorText; sign: number; cu: number; start: num
 function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text: string) => T | null) {
   const labels: (PlacedLegendText & { value: T })[] = [];
   for (const tail of placed) {
-    if (nonProjectOf(tail.text.str)?.network !== null && !/^(?:DEPOSER|CONSERVER)\.?$/.test(normalizeToken(tail.text.str).trim())) continue;
+    const token = normalizeToken(tail.text.str).trim();
+    const hasStatus = token.search(NON_PROJECT_STATUS) >= 0 || /^(?:DEPOSER|CONSERVER)\.?$/.test(token);
+    if (!hasStatus || nonProjectOf(tail.text.str)?.network) continue;
     const preceding = placed.filter((entry) => entry.sign === tail.sign && entry.end <= tail.start
       && entry.end > tail.start - 40 * tail.h && Math.abs(entry.cu - tail.cu) <= 0.6 * tail.h)
       .sort((left, right) => right.end - left.end);
@@ -151,7 +153,7 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     // In the code's frame: its row's centre line half a height above its baseline, its end one width along it.
     return [{ text, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, start, end: start + text.width, h: text.height }];
   });
-  const codes = placed.flatMap((entry) => {
+  const codes: (PlacedLegendText & { value: T })[] = placed.flatMap((entry) => {
     const value = codeOf(entry.text.str);
     return value === null ? [] : [{ ...entry, value }];
   });
