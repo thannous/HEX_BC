@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 
@@ -14,10 +14,12 @@ import { itemTableAddressParams, readItemTableAddress, withItemTableParams } fro
 import { UUID_PATTERN } from "@/lib/value-guards";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
+import { useDashboardAssistant } from "@/components/assistant/dock-context";
 
 import {
   createTakeoffToolViewStore, TakeoffToolViewContext, TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolRow,
 } from "./takeoff-tool-view";
+import { createTakeoffReviewController, takeoffReviewWebMcpTools } from "./takeoff-review-controller";
 
 const SECTION_INPUT = z.strictObject({ section: z.string().trim().pipe(itemTableSectionTitleSchema).optional() });
 const POSTE_INPUT = z.strictObject({ poste: z.string().regex(UUID_PATTERN) });
@@ -215,15 +217,26 @@ function TakeoffToolRegistration({ projectId, enabled, store }: { projectId: str
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
-  const tools = useMemo(() => makeTools(projectId, router, store), [projectId, router, store]);
-  useWebMcpTools(enabled && pathname === `/dashboard/affaires/${projectId}/takeoff` && !params.has(EARLIER_ANALYSIS_PARAM), tools);
+  const review = useMemo(() => createTakeoffReviewController(projectId, router, store), [projectId, router, store]);
+  const tools = useMemo(() => [...makeTools(projectId, router, store), ...takeoffReviewWebMcpTools(review)], [projectId, router, store, review]);
+  const onPage = pathname === review.pathname && !params.has(EARLIER_ANALYSIS_PARAM);
+  useWebMcpTools(enabled && onPage, tools);
+  // The assistant's card and its written and spoken tools follow the same page (no assistant: no dock, nothing declared).
+  const registerReview = useDashboardAssistant()?.registerTakeoffReview;
+  useEffect(() => {
+    if (registerReview && onPage) return registerReview({ pathname: review.pathname, controller: review });
+  }, [registerReview, onPage, review]);
   return null;
 }
 
+/**
+ * The takeoff page's views (takeoff-tool-view), its WebMCP tools (`enabled`, MERGEONE_WEBMCP) and the assistant's guided
+ * review of the gaps, which reads the same views.
+ */
 export function TakeoffPageTools({ projectId, enabled, children }: { projectId: string; enabled: boolean; children: ReactNode }) {
   const [store] = useState(createTakeoffToolViewStore);
   return (
-    <TakeoffToolViewContext.Provider value={enabled ? store : null}>
+    <TakeoffToolViewContext.Provider value={store}>
       <Suspense fallback={null}>
         <TakeoffToolRegistration projectId={projectId} enabled={enabled} store={store} />
       </Suspense>

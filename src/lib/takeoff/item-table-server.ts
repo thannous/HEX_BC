@@ -612,6 +612,11 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
   };
 }
 
+/** Whether the member may decide on the affaire's items (the table's `canReview`), asked by a reader of the affaire. */
+export async function readItemReviewRight(projectId: string) {
+  return reviewerRight(await requireAffaireAccess(projectId, "read"));
+}
+
 /** One item of the list on its own, outside any filter (a link of the radar, the detail of an item); null when absent. */
 export async function readAffaireItemLine(projectId: string, itemId: string, detail = false): Promise<ItemTableLineResponse | null> {
   const access = await requireAffaireAccess(projectId, "read");

@@ -4,6 +4,8 @@ import { createContext } from "react";
 
 import type { AssistantCctpReport, AssistantMaterialDraftBlocked, AssistantWorkflow } from "@/lib/assistant/workflow-contract";
 
+import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
+
 import type { EstimateSelection, EstimateTools } from "./dock-context";
 
 export const AssistantInteractionContext = createContext<{
@@ -23,4 +25,6 @@ export const AssistantInteractionContext = createContext<{
   materialCardOpen?: boolean;
   /** Why the page would refuse a new material draft now: one is open, or an earlier save waits (TI-744). */
   materialDraftBlocked?(): AssistantMaterialDraftBlocked | undefined;
+  /** The takeoff page's guided review of the gaps, on that page. */
+  takeoffReview?: TakeoffReviewController | null;
 } | null>(null);

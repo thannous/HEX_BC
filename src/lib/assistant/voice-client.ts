@@ -110,12 +110,20 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
   };
 }
 
+/** A voice session as the chatbox drives it: its end, and what the page selects while it runs. */
+export type VoiceConnection = {
+  stop(): void;
+  selectLine(lineId: string | null): void;
+  /** The item the takeoff page shows, on that page only. */
+  selectTakeoffItem?(itemId: string | null): void;
+};
+
 export function connectAssistantVoice(
   input: VoiceStart,
   audio: HTMLAudioElement,
   change: (view: VoiceView) => void,
   showWorkflow?: (workflow: AssistantWorkflow) => boolean,
-) {
+): VoiceConnection {
   const seenWorkflows = new Set<string>();
   const headers = { "content-type": "application/json" };
   const abort = new AbortController();
@@ -129,6 +137,12 @@ export function connectAssistantVoice(
   let syncedLine = desiredLine;
   let selectionRevision = 0;
   let syncingLine = false;
+  // The item shown by the takeoff page, for a page that has one (its guided review of the gaps).
+  const followsItem = input.takeoffItemId !== undefined;
+  let desiredItem = input.takeoffItemId ?? null;
+  let syncedItem = desiredItem;
+  let itemRevision = 0;
+  let syncingItem = false;
   let duration: ReturnType<typeof setTimeout> | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
   let durationEndsAt = Infinity;
@@ -212,6 +226,35 @@ export function connectAssistantVoice(
     }
   }
 
+  /** As the line: a question asked while the item changes waits, its microphone off, for the server to know it. */
+  async function syncItem() {
+    if (!session || !followsItem || syncingItem || stopping || desiredItem === syncedItem) return;
+    syncingItem = true;
+    const tracks = media?.getAudioTracks() ?? [];
+    for (const track of tracks) track.enabled = false;
+    display.selectingLine(true);
+    try {
+      while (!stopping && desiredItem !== syncedItem) {
+        const requested = desiredItem;
+        const response = await fetch(SESSION_URL, {
+          method: "PATCH", headers,
+          body: JSON.stringify({ id: session.id, takeoffItemId: requested, revision: ++itemRevision }),
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8_000)]),
+        });
+        if (!response.ok) throw new Error("Item refused");
+        syncedItem = requested;
+      }
+    } catch {
+      if (!stopping) void stop("Le poste affiché n’a pas pu être synchronisé. Redémarrez la voix.");
+    } finally {
+      syncingItem = false;
+      if (!stopping) {
+        for (const track of tracks) track.enabled = true;
+        display.selectingLine(false);
+      }
+    }
+  }
+
   function pageHide() { void stop(); }
   window.addEventListener("pagehide", pageHide);
   document.addEventListener("visibilitychange", checkLimits);
@@ -280,6 +323,7 @@ export function connectAssistantVoice(
         } else display.show(event);
       });
       await syncLine();
+      await syncItem();
       if (!stopping) await peer.setRemoteDescription({ type: "answer", sdp: session.sdp });
     } catch (error) {
       if (!stopping) void stop(error instanceof VoiceStartError ? error.message : CONNECTION_ERROR);
@@ -289,6 +333,11 @@ export function connectAssistantVoice(
   void open();
   return {
     stop: () => { void stop(); },
+    selectTakeoffItem(itemId: string | null) {
+      if (!followsItem || stopping) return;
+      desiredItem = itemId;
+      void syncItem();
+    },
     selectLine(lineId: string | null) {
       if (!estimateVersionId || stopping) return;
       desiredLine = lineId;

@@ -13,6 +13,7 @@ import { VOICE_KEY_PRICE, voiceEstimateVersion, type VoiceStart } from "@/lib/as
 import { cn } from "@/lib/utils";
 
 import { AssistantInteractionContext } from "./interaction-context";
+import { useTakeoffReviewState } from "./takeoff-review-state";
 
 const LABELS: Record<VoiceStatus, string> = {
   idle: "", connecting: "Connexion du micro…", listening: "À l’écoute", speaking: "L’assistant parle",
@@ -101,6 +102,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   const selectedLineId = versionId && interaction
     ? interaction.selection?.versionId === versionId ? interaction.selection.lineId : null
     : undefined;
+  // On the takeoff page, the item whose detail is shown: the server opens a preparation on that item only.
+  const takeoffReview = interaction?.takeoffReview ?? null;
+  const takeoffItemId = useTakeoffReviewState(takeoffReview).itemId;
   const audio = useRef<HTMLAudioElement>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
   const focusStop = useRef(false);
@@ -121,6 +125,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   useEffect(() => {
     if (selectedLineId !== undefined) session.current.connection?.selectLine(selectedLineId);
   }, [selectedLineId]);
+  useEffect(() => {
+    if (takeoffReview) session.current.connection?.selectTakeoffItem?.(takeoffItemId);
+  }, [takeoffReview, takeoffItemId]);
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
@@ -155,7 +162,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
       ...input, ...(selectedLineId === undefined ? {} : { selectedLineId }),
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
       ...(interaction?.materialDraftOnPage && interaction.materialDraftBlocked?.() ? { materialDraftBlocked: interaction.materialDraftBlocked() } : {}),
-      aiSettings,
+      ...(takeoffReview ? { takeoffItemId } : {}), aiSettings,
     }, audio.current, (next) => {
       if (!current.started) return;
       if (next.status === "ended" || next.status === "error") {

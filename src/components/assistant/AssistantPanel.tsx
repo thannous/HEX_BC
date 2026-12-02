@@ -32,6 +32,7 @@ import { voiceWorkflowEventSchema } from "@/lib/assistant/voice-contract";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import type { AssistantActivity, AssistantMessage } from "@/lib/assistant/threads-server";
 import { cn } from "@/lib/utils";
+import { useTakeoffReviewState } from "./takeoff-review-state";
 
 type Draft = { text: string; activity: AssistantActivity[]; running: string | null };
 /** `retryable`: the answer failed, so asking again makes sense; loading or deleting a conversation is not an answer. */
@@ -196,6 +197,9 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   const page = voiceContext ? assistantPageForPath(voiceContext) : undefined;
   const materialDraftOnPage = Boolean(interaction?.materialDraftOnPage);
   const materialDraftBlocked = interaction?.materialDraftBlocked;
+  // On the takeoff page, the item whose detail is shown: a preparation is opened on it only.
+  const takeoffReview = interaction?.takeoffReview ?? null;
+  const takeoffItemId = useTakeoffReviewState(takeoffReview).itemId;
   const showWorkflow = interaction?.showWorkflow;
 
   useEffect(() => {
@@ -273,7 +277,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
         headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({ content: question, screen, aiSettings, ...(retryOf ? { retryOf } : {}), page,
           ...(editing ? { selectedLineId } : {}), ...(materialDraftOnPage ? { materialDraftOnPage } : {}),
-          ...(materialDraftOnPage && blocked ? { materialDraftBlocked: blocked } : {}) }),
+          ...(materialDraftOnPage && blocked ? { materialDraftBlocked: blocked } : {}),
+          ...(takeoffReview ? { takeoffItemId } : {}) }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null;
@@ -335,7 +340,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       void threads.mutate();
     }
   }, [activeThreadId, ai, canSend, editing, loading, materialDraftBlocked, materialDraftOnPage, onActiveThreadChange, options, page, projectId, screen,
-    selectedLineId, settings, showWorkflow, threads, voice.active]);
+    selectedLineId, settings, showWorkflow, takeoffItemId, takeoffReview, threads, voice.active]);
 
   const lastQuestion = [...messages].reverse().find((message) => message.role === "user") ?? null;
   // A voice answer is shown for the page only: retrying follows the conversation's own last message.

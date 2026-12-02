@@ -10,6 +10,7 @@ vi.mock("@/lib/ai/chatgpt-local-store", () => ({
 vi.mock("@/lib/ai/request-settings-server", () => ({ resolveAiRequest: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
 vi.mock("@/lib/assistant/workflow-server", () => ({ readAssistantCctpReview: vi.fn(), prepareAssistantMaterialDraft: vi.fn() }));
+vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: vi.fn(), readAssistantTakeoffGaps: vi.fn() }));
 
 import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { resolveAiRequest } from "@/lib/ai/request-settings-server";
@@ -23,6 +24,7 @@ import { inConversationOrder } from "@/lib/assistant/thread-order";
 import { appendAssistantMessage, readAssistantThread, type AssistantMessage } from "@/lib/assistant/threads-server";
 import { prepareAssistantMaterialDraft, readAssistantCctpReview } from "@/lib/assistant/workflow-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { readAssistantTakeoffRight } from "@/lib/assistant/takeoff-review-server";
 
 const context = { userId: "user-1", tenantId: "tenant-1" };
 const project = { id: "project-1", name: "Chaufferie", reference: null, client_name: null };
@@ -408,6 +410,21 @@ describe("page tools in an affaire conversation", () => {
     expect(instructions).toContain("Date du jour : 2026-12-02.");
     expect(instructions).toContain("La date à Paris est 2026-12-02");
     expect(instructions).not.toContain("2026-12-01");
+  });
+
+  // TI-745: an affaire's thread asked from the takeoff page has the guided review's tools, and a preparation names the
+  // item the page showed when the question was asked.
+  it("asks the takeoff page to open a confirmation on the item it showed, from an affaire's thread", async () => {
+    const item = "8c0c5a63-5f29-4c6a-9a35-1f0c3c2a0001";
+    vi.mocked(readAssistantTakeoffRight).mockResolvedValue(true);
+    modelCalling("preparer_decision_poste", { geste: "ecarter", motif: "doublon" }, (output) => String(output.message ?? output.erreur));
+    const events = await reply(await prepareAssistantReply("thread-1", {
+      content: "Écarte-le, c’est un doublon.", screen: { screen: "takeoff_review" }, page: "takeoff", takeoffItemId: item,
+    }));
+    expect(events.filter((event) => event.type === "workflow").map((event) => (event as { workflow: unknown }).workflow)).toEqual([{
+      kind: "takeoff", projectId: expect.any(String),
+      action: { type: "prepare", gesture: "set_aside", prefill: { reason: "duplicate" }, itemId: item },
+    }]);
   });
 
   it("reads the line selected in the estimate on screen when the question says « cette ligne »", async () => {

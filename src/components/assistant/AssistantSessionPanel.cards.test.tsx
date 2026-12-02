@@ -12,6 +12,9 @@ import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
 
+import { createTakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
+import { createTakeoffToolViewStore } from "@/components/takeoff/takeoff-tool-view";
+
 import AssistantSessionPanel from "./AssistantSessionPanel";
 import { AssistantInteractionContext } from "./interaction-context";
 
@@ -657,4 +660,46 @@ it("sends the line its chip names with a written question, and opens only a well
   expect(second).toMatchObject({ selectedLineId: null });
   expect(second).not.toHaveProperty("materialDraftOnPage");
   expect(second).not.toHaveProperty("materialDraftBlocked");
+});
+
+// The takeoff's guided review of the gaps (TI-745): its chip reads nothing, counts the gaps only once the page shows them,
+// and its card follows the page; leaving the page drops it.
+it("counts the takeoff's gaps once the page shows them, reading nothing, and draws the review's card where it was started", async () => {
+  const user = userEvent.setup();
+  const projectId = "2d394786-f391-4cc7-9052-c48f8f104221";
+  const takeoffPath = `/dashboard/affaires/${projectId}/takeoff`;
+  window.history.replaceState(null, "", takeoffPath);
+  const store = createTakeoffToolViewStore();
+  const router = { push: vi.fn(), replace: vi.fn((href: string) => window.history.replaceState(null, "", href)) };
+  const controller = createTakeoffReviewController(projectId, router, store);
+  const interaction = base({ selection: null, estimateTools: null, cctp: null, takeoffReview: controller });
+  const context = { kind: "project", projectId, screen: { screen: "takeoff_review" } } as const;
+  const { rerender } = render(<Panel interaction={interaction} pathname={takeoffPath} context={context} />);
+  const actions = screen.getByRole("group", { name: "Actions de la page" });
+  expect(within(actions).getByRole("button")).toHaveTextContent(/^Écarts du métré à vérifier$/);
+
+  await user.click(within(actions).getByRole("button"));
+  expect(router.replace).toHaveBeenCalledWith(`${takeoffPath}?posteGap=review`, { scroll: false });
+  const card = screen.getByRole("article", { name: "Revue des écarts du métré" });
+  expect(card).toHaveTextContent("Ouverture de la revue des écarts…");
+  act(() => { store.publish("table", { query: "posteGap=review", page: { total: 3, lines: [] } }); });
+  expect(within(actions).getByRole("button")).toHaveTextContent(/^3 écarts du métré à vérifier$/);
+  expect(ask).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(storageKey) ?? "").not.toMatch(/écarts/);
+
+  // A written question carries the item whose detail is shown: the page opens a preparation on that item only.
+  const itemId = "2d394786-f391-4cc7-9052-c48f8f104222";
+  window.history.replaceState(null, "", `${takeoffPath}?posteGap=review&poste=${itemId}`);
+  act(() => { store.publish("detail", { query: `posteGap=review&poste=${itemId}`, line: { itemId } as never, planName: null,
+    planIdentity: { itemId, planRequest: "r1", page: 1, documentKey: null }, decision: { shown: true }, queue: null, canDecide: true,
+    confirming: false, offered: [], actions: { move: vi.fn(), prepare: vi.fn(() => false), evidence: vi.fn() } }); });
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeEnabled());
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Écarte-le, doublon.{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ page: "takeoff", takeoffItemId: itemId });
+
+  // Leaving the page drops the card; coming back shows none until the review is started again.
+  rerender(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null })} pathname="/dashboard/affaires" context={{ kind: "affaires" }} />);
+  rerender(<Panel interaction={interaction} pathname={takeoffPath} context={context} />);
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
 });
