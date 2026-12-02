@@ -1,3 +1,4 @@
+import { retainedExistingSegments } from "./retained-existing";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, type GroupClass } from "@/lib/takeoff/vectors/classify";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/takeoff/vectors/geometry";
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { railCallouts } from "@/lib/takeoff/vectors/pipe-callouts";
@@ -113,8 +115,9 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // 12: a closed outline drawn over its own fill is one band between the edges facing each other across its inside (TI-751).
 // 13: dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (TI-752).
 // 14: bound a pair of waste branches by their terminal marks and the faces of a mixed-bore fitting.
-// 15: a printed centre and both concentric rail pairs give one insulated pipe axis.
-export const MEASURE_RULE_VERSION = 15;
+// 15: remove only the explicitly retained original pipe from the measured scope.
+// 16: a printed centre and both concentric rail pairs give one insulated pipe axis.
+export const MEASURE_RULE_VERSION = 16;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
@@ -165,6 +168,7 @@ export type NetworkMeasure = {
   rule_version: number;
   runs: NetworkRun[];
   totals: MeasuredNetwork[];
+  scopeReviewNetworks?: NetworkCode[];
   excluded: { legend_boxes: Box[]; diagram_frames: Box[]; segments: number };
   labels: { blocks: number; attached: number; unattached: number; superposed: number; incomplete: number };
 };
@@ -686,31 +690,14 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   const printedNetworks = new Map<number, NetworkCode[]>();
   const targets = new Map<LabelBlock, NonNullable<LabelBlock["unlistedTarget"]>>();
   const heldLabels = new Set<LabelBlock>();
-  const heldGroups = new Map(classes.flatMap((entry, group) => entry.legendReview
-    && !isNetworkClass(correspondences?.get(model.groups[group].id) ?? null) ? [[group, entry.legendReview] as const] : []));
+  const heldGroups = heldLegendGroups(model, classes, correspondences);
   labels.forEach((block) => {
     const { network, unlistedFluid } = block.label;
     if (!network && !unlistedFluid) return;
     const neutralTraces = unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
     const best = landingHit(model, candidates, neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group"));
     if (!best) {
-      if (!network || heldGroups.size === 0) return;
-      let nearestProject = Infinity, nearestHeld = Infinity;
-      for (const { id, distance } of inlineLabelStrokes(block, candidates)) {
-        const group = model.segmentGroup[id];
-        const entry = classes[group];
-        const held = heldGroups.get(group);
-        const mapped = correspondences?.get(model.groups[group].id);
-        const assigned = mapped ?? entry.class ?? null;
-        if (!held && !entry.candidates.includes(network) &&
-          (!isNetworkClass(assigned) || commonNetwork([assigned, network]) !== assigned)) continue;
-        if (held) {
-          if (held === "non_project" || distance <= 0.1) nearestHeld = Math.min(nearestHeld, distance);
-        } else {
-          nearestProject = Math.min(nearestProject, distance);
-        }
-      }
-      if (Number.isFinite(nearestHeld) && nearestHeld <= nearestProject) heldLabels.add(block);
+      if (pointsAtHeldInlineStroke(block, candidates, model, classes, heldGroups, correspondences)) heldLabels.add(block);
       return;
     }
     const group = model.segmentGroup[best.id];
@@ -721,7 +708,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     }
     // A leader clearly pointing at held ink cannot supply the dimensions of another pipe. Its network name
     // can still corroborate other compatible strokes of its band through the ordinary voting rules.
-    if (held === "detached_tint" && best.distance <= 0.1) heldLabels.add(block);
+    if (held === "detached_tint" && best.distance <= DIRECT_TINT_LABEL_DISTANCE_PT) heldLabels.add(block);
     const band = best.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, best) : null;
     if (unlistedFluid) {
       if (!band || block.label.dn === null) return;
@@ -953,7 +940,7 @@ export function measureNetworks(input: {
   const { model, classes } = input;
   const frames = findDiagramFrames(model, classes, input.viewFrame);
   const excludedBoxes = [...input.legendBoxes, ...frames];
-  const read: number[] = [];
+  let read: number[] = [];
   let excluded = 0;
   model.segments.forEach((segment, id) => {
     const entry = classes[model.segmentGroup[id]];
@@ -967,6 +954,15 @@ export function measureNetworks(input: {
     }
     if (segmentLength(segment) > 1e-6) read.push(id);
   });
+  const width = Math.max(model.extraction.width, 1);
+  const leaders = darkLeaderIndex(model, classes, width);
+  const { excluded: retained, review: scopeReview } = retainedExistingSegments(model, classes, input.labels, read,
+    block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), LEADER_REACH_PT);
+  if (retained.size) {
+    const measured = read.filter(id => !retained.has(id));
+    excluded += read.length - measured.length;
+    read = measured;
+  }
   // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
   const outlines = closedOutlineBands(model, new Set(read), { angle: ANGLE_SPAN, width: BAND_MAX_PT });
   const straight = straightPathIds(model);
@@ -985,11 +981,9 @@ export function measureNetworks(input: {
     if (list) list.push(entry);
     else byNetwork.set(key, [entry]);
   }
-  const width = Math.max(model.extraction.width, 1);
   // A cap or a fitting outline lies across a pipe of its own network: another network's short pipe is pipe.
   // A parent's run on a member's axis is that member's pipe drawn again: it counts once, as the member.
   const terminals: TerminalMark[] = [];
-  const leaders = darkLeaderIndex(model, classes, width);
   const independentlyMarked = railCallouts(raw, input.labels, width, block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), fitsNetwork);
   const bundleMarked = (segments: readonly RawSegment[]) => bundle(segments, independentlyMarked);
   const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundleMarked(withoutTerminalSymbols(byNetwork.get(key) ?? [], model.extraction.groups, BAND_MAX_PT, terminals))));
@@ -1223,6 +1217,7 @@ export function measureNetworks(input: {
     insulated_m: input.denominator === null ? null : Math.round(pointsToMetres(total.insulated_pt, input.denominator) * 1000) / 1000,
   })).sort((left, right) => right.length_pt - left.length_pt);
   return {
+    ...(scopeReview.size && { scopeReviewNetworks: [...scopeReview].sort() }),
     rule_version: MEASURE_RULE_VERSION, runs: measuredRuns, totals: measured,
     excluded: { legend_boxes: [...input.legendBoxes], diagram_frames: frames, segments: excluded },
     labels: { blocks: input.labels.length, attached: attachedLabels, unattached: input.labels.length - attachedLabels,

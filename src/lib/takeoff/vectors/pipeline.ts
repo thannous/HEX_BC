@@ -31,9 +31,10 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 17 (TI-752): dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (measure rule 13).
 // 18: distinguish pipe up to a fitting face from terminal and fitting traces held for review.
 // 19 (TI-753): a dimensioned detail frame measures its own paths independently of the main view.
-// 20 (TI-754, TI-756): legend rule 5 with PDF dash patterns and restrained tint inheritance.
-// 21 (TI-762): measure the centre of an insulated pipe and preserve independently specified parallel pipes.
-export const VECTOR_READING_VERSION = 21;
+// 20: an explicitly retained original pipe is excluded before aggregation (measure rule 15).
+// 21 (TI-754, TI-756): legend rule 5 with PDF dash patterns and restrained tint inheritance.
+// 22 (TI-762): measure the centre of an insulated pipe and preserve independently specified parallel pipes.
+export const VECTOR_READING_VERSION = 22;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */

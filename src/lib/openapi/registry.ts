@@ -3,6 +3,7 @@ import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
+import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
 import { surfaceDeductionCommandSchema, surfaceDeductionResponseSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
@@ -3410,6 +3411,27 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       "200": jsonResponse("Contour proposé ou rapport recalculé.", apiTakeoffSurfaceDeductionSchemaDefinition),
       ...takeoffJobsErrorResponses,
     },
+  },
+  {
+    method: "get",
+    path: "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/pipe-traces",
+    summary: "Relire les parcours validés sur une feuille",
+    description: "Relit les preuves conservées sur la révision mesurée avec les droits de la feuille.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter, pathParameter({ name: "pageId", description: "Identifiant de la feuille lue.",
+      schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema }), queryParameter({name:"after", description:"Dernier reçu de la page précédente.",schemaName:"TakeoffPipeTraceCursor",schema:uuidSchema})],
+    responses: { "200": jsonResponse("Preuve du parcours sur la feuille.", successResponseSchemaDefinition("ApiTakeoffPipeTraceHistory", pipeTraceHistorySchema)), ...takeoffJobsErrorResponses },
+  },
+  {
+    method: "post",
+    path: "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/pipe-traces",
+    summary: "Valider le parcours d’une conduite",
+    description: "Reconstitue le parcours sur les axes attestés et conserve la preuve de la validation.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter, pathParameter({ name: "pageId", description: "Identifiant de la feuille lue.",
+      schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema })],
+    requestBody: jsonBody({ name: "TakeoffPipeTraceCommand", description: "Départ, choix aux bifurcations et révision contrôlée.", schema: pipeTraceCommandSchema }),
+    responses: { "200": jsonResponse("Preuve du parcours sur la feuille.", successResponseSchemaDefinition("ApiTakeoffPipeTraceValidation", pipeTraceValidationSchema)), ...takeoffJobsErrorResponses },
   },
   {
     method: "post",

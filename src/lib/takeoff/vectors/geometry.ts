@@ -117,6 +117,18 @@ export function segmentEntersBox(px: number, py: number, qx: number, qy: number,
   return t0 < t1;
 }
 
+export function pointScaleZone(frames: readonly Box[], point: Point) {
+  return 1 + frames.findIndex(frame => boxContains(frame, point));
+}
+
+/** The main view is zone zero. Entering a detail between two exterior endpoints also crosses its boundary. */
+export function segmentScaleZone(frames: readonly Box[], line: Segment) {
+  const start = pointScaleZone(frames, { x: line.x0, y: line.y0 });
+  if (start !== pointScaleZone(frames, { x: line.x1, y: line.y1 })) return -1;
+  if (start === 0 && frames.some(box => segmentEntersBox(line.x0, line.y0, line.x1, line.y1, box))) return -1;
+  return start;
+}
+
 /**
  * Uniform grid over segments for proximity queries (cotes, labels, legend, network runs): a segment is listed in
  * every cell its box touches. A long oblique segment, whose box would hold more than SEGMENT_INDEX_BOX_CELLS cells

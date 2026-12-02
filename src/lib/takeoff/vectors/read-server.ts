@@ -13,11 +13,14 @@ import {
 } from "@/lib/takeoff/job-read-server";
 import { buildPlanFileStoragePath, sanitizePlanPdfFilename } from "@/lib/takeoff/plan-file-display-name";
 import { PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
+import { readPreparationRecord } from "@/lib/takeoff/preparation-repository";
+import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
+import { ambiguousOldTraceItems, pipeTraceExcluded, pipeTraceSheet } from "@/lib/takeoff/pipe-trace-sheet-server";
 import { parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
-import { mayEditSurfaceDeductions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { getVectorReviewPermissions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
 import { surfacePolygon } from "@/lib/takeoff/vectors/surface-deductions";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
@@ -34,7 +37,7 @@ import { TAKEOFF_VECTOR_READ_LIMITS, takeoffVectorReadingResponseSchema, type Ta
 // upload (no plan file) come with that PDF's signed URL, for the viewer.
 
 type PageRow = { id: string; plan_file_id: string | null; source_file_name: string | null; source_page: number; reading: unknown };
-type GeometryRow = { takeoff_item_id: string; vector_page_id: string; geometry: unknown; surface_deductions: unknown };
+type GeometryRow = { takeoff_item_id: string; vector_page_id: string; geometry: unknown; surface_deductions: unknown; item?: { designation: string; exclusion_reason: string | null } | null };
 
 const GEOMETRY_PAGE_ROWS = 500;
 /** Life of a direct upload's signed URL, as a plan file's (plans.ts): the viewer opens the PDF as soon as it reads the pages. */
@@ -153,9 +156,10 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   const geometryRows: GeometryRow[] = [];
   let segments = 0;
   const surfacePages = new Set<string>();
+  const networkPages = new Set<string>();
   for (let start = 0; ; start += GEOMETRY_PAGE_ROWS) {
     const { data, error, count } = await context.supabase.from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions" as never, { count: "exact" })
+      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason)" as never, { count: "exact" })
       .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
       .order("takeoff_item_id" as never).range(start, start + GEOMETRY_PAGE_ROWS - 1);
     if (error) readError(jobId, "Impossible de charger la géométrie du métré.", error);
@@ -168,6 +172,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
       const polygon = Array.isArray(geometry?.polygon_m) ? geometry.polygon_m : null;
       segments += geometryWeight({ segments_m: Array.isArray(geometry?.segments_m) ? geometry.segments_m : [], polygon_m: polygon,
         holes_m: Array.isArray(geometry?.holes_m) ? geometry.holes_m.filter(Array.isArray) : undefined });
+      if (geometry?.kind === "network") networkPages.add(row.vector_page_id);
       if (geometry?.kind === "surface" && polygon && polygon.length >= 6) surfacePages.add(row.vector_page_id);
     }
     if (segments > TAKEOFF_VECTOR_READ_LIMITS.segments) tooLarge(jobId);
@@ -179,25 +184,46 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   // A takeoff of an affaire draws the plans it attested, before its send and after (lot 2 M2): its marks were measured
   // on those bytes, and a reader who cannot open the plan centre (a director) still sees them.
   const attestedPlans = await hasAttestedPlanScope(context.supabase, context.tenantId, jobId, job);
-  const surfaceSources = surfacePages.size === 0 || !attestedPlans ? null : await readSurfaceDeductionSources(context, job);
-  const [revisionSelection, canEditSurface] = surfaceSources?.size
-    ? await Promise.all([readPlanRevisionSelection(context, job.project_id), mayEditSurfaceDeductions(context, job)])
-    : [null, false];
+  const surfaceSources = (surfacePages.size === 0 && networkPages.size === 0) || !attestedPlans ? null : await readSurfaceDeductionSources(context, job);
+  const preparation = networkPages.size > 0 && surfaceSources?.size ? await readPreparationRecord(context, job.project_id) : undefined;
+  const draft = takeoffPreparationSchema.safeParse(preparation?.draft);
+  const currentSources = new Map(draft.success ? draft.data.sources.map(s => [s.document_id,s]) : []);
+  const [revisionSelection, permissions] = surfaceSources?.size
+    ? await Promise.all([readPlanRevisionSelection(context, job.project_id, preparation), getVectorReviewPermissions(context, job)])
+    : [null, null];
   const parsed = takeoffVectorReadingResponseSchema.safeParse({
     job_id: jobId,
     source_download_url: await jobUploadUrl(context, job, pageRows),
     attested_plans: attestedPlans,
     pages: pageRows.map((page) => {
-      const source = surfaceSources && surfacePages.has(page.id) ? surfaceDeductionSource(surfaceSources, page) : undefined;
-      const scale = source ? VectorPageRecordSchema.parse(page.reading).scale : null;
+      const validated = VectorPageRecordSchema.safeParse(page.reading);
+      if (!validated.success) readError(jobId, "Lecture vectorielle invalide en base.", validated.error);
+      const reading = validated.data;
+      const sheetSource = surfaceSources ? surfaceDeductionSource(surfaceSources, page) : undefined;
+      const source = surfacePages.has(page.id) ? sheetSource : undefined;
+      const hasNetworks = networkPages.has(page.id);
+      const networkSource = hasNetworks ? sheetSource : undefined;
+      const geometries = geometryRows.filter(row => row.vector_page_id === page.id);
+      const ambiguous = ambiguousOldTraceItems(geometries, reading.reading_version);
+      const rows = geometries.map(row => {
+        const excluded = ambiguous.has(row.takeoff_item_id)
+          || pipeTraceExcluded(row.item?.designation ?? null, row.item?.exclusion_reason ?? null, row.geometry);
+        return { ...row, ...(excluded && { pipe_trace_excluded: true as const }) };
+      });
+      const traceSheet = networkSource?.content_hash && revisionSelection
+        ? pipeTraceSheet(networkSource, currentSources.get(networkSource.document_id), page.id, page.source_page,
+          reading, revisionSelection(networkSource).length === 0, permissions?.canValidatePipeTrace === true, rows)
+        : null;
+      const scale = source ? reading.scale : null;
       const scaleUsable = Boolean(scale?.denominator && scale.status !== "unverified");
       return {
-        id: page.id, plan_file_id: page.plan_file_id, source_file_name: page.source_file_name, source_page: page.source_page, reading: page.reading,
+        id: page.id, plan_file_id: page.plan_file_id, source_file_name: page.source_file_name, source_page: page.source_page, reading,
+        ...(traceSheet && { pipe_trace_sheet: { ...traceSheet, requires_reread: ambiguous.size > 0 } }),
         ...(source && revisionSelection && { surface_sheet: {
           name: source.document_name, index: source.revision,
-          retained: revisionSelection(source).length === 0, can_edit: canEditSurface && scaleUsable, scale_usable: scaleUsable,
+          retained: revisionSelection(source).length === 0, can_edit: permissions?.canEditSurface === true && scaleUsable, scale_usable: scaleUsable,
         } }),
-        items: geometryRows.filter((row) => row.vector_page_id === page.id).map((row) => {
+        items: rows.map((row) => {
           const saved = row.surface_deductions == null ? null : surfaceDeductionRecordSchema.parse(row.surface_deductions);
           const mayHaveSurface = source && (row.geometry as { kind?: string } | null)?.kind === "surface";
           const stored = row.geometry as Record<string, unknown> | null;
@@ -206,6 +232,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
           const geometry = mayHaveSurface ? StoredVectorItemGeometrySchema.parse(stored) : null;
           const usable = geometry && scale ? surfaceDeductionScaleUsable(scale, geometry, saved?.zones ?? []) : false;
           return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
+            ...(row.pipe_trace_excluded && { pipe_trace_excluded: true }),
             ...(geometry && { surface_scale_usable: usable }),
             ...(geometry && usable && surfacePolygon(geometry) && { can_deduct_surface: true as const }),
             ...(saved && { surface_deductions: savedSurfaceDeductionReport(saved) }) };

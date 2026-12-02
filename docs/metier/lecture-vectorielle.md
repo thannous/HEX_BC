@@ -186,9 +186,10 @@ est une constante nommée et versionnée dans le code.
        d'un tuyau, est une étiquette du plan, pas une légende.
      - Une ligne ou sa description qui marque le réseau « existant », « conservé »
        ou « à déposer » laisse le style de son échantillon et les teintes qui le
-       longent à revoir. Les libellés et les réponses automatiques ne les reclassent pas.
-       Un libellé qui vise ces traits ne chiffre pas un tuyau du projet voisin. Une teinte (10 à 85 % de blanc)
-       ou une ombre (10 à 60 % de noir) sans entrée propre suit l'encre de base quand
+       longent à revoir. Un libellé de remplacement qui contredit cette légende
+       laisse la conduite en relecture. Un libellé qui vise ces traits ne chiffre
+       pas un tuyau du projet voisin. Une teinte (10 à 85 % de blanc) ou une ombre
+       (10 à 60 % de noir) sans entrée propre suit l'encre de base quand
        ses traits lui sont parallèles à 3° près et à 2,5 pt au plus sur le plan, hors
        échantillons. Leur projection doit couvrir le trajet, avec des joints de
        1 pt au plus et une tolérance de 2,5 pt à chaque bout. Un segment de 2,5 pt

@@ -196,6 +196,7 @@ describe("the vector reading of the fictional plumbing set", () => {
       }
     }
     expect(silent).toEqual([]);
+    // The independent wrong-quantity fixtures in doubt-counts.test.ts also exercise this rule when every drawn key is right.
   });
 
   it("lowers confidence on the witness when its cold-water labels are missing (TI-749)", async () => {
