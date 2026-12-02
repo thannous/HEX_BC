@@ -13,9 +13,10 @@ import * as XLSX from "xlsx";
 import { generatePdf, printText, readWorkbookRows, type WorkbookRow } from "./engine-v3-emission-support";
 import {
   BANNER, addGridLine, checkpoint, openLineStateControl, clickSaveSettings, closeSavedSettings, eur, fillCell, grid, lineView, lockVersion, normalized, openSettings,
-  openV3Editor, pause, prepareV3Draft, readConsistent, releaseVersion, seedLines, settingsDialog, switchToExpertMode,
+  openV3Editor, pause, prepareV3Draft, readConsistent, releaseVersion, seedLines, settingsDialog,
   waitForDraftLease, type Envelope, type LineView, type Ui, type V3Draft,
 } from "./engine-v3-editor-support";
+import { seedLegacyVersionInAffaire } from "./engine-v3-creators-support";
 import { insertProjectMarginRule } from "./engine-v3-persistence-support";
 
 // Lot 2, sous-lot 2.6 (revue du 18/10/2026) — actions de la grille et du tiroir d'une v3 autres que la saisie d'une
@@ -59,6 +60,10 @@ import { insertProjectMarginRule } from "./engine-v3-persistence-support";
 // Le refus générique du moteur 3 (bandeau de 2.1) n'est jamais une issue admise d'une action de la grille v3.
 const options = (timeout: number) => ({ session: "army", tags: ["critical", "local", "engine-v3"], timeout }) as const;
 
+function prepareActionDraft(ui: Ui, army: ArmyState, label: string, uiMode: "expert" | "simplified" = "expert") {
+  return prepareV3Draft(ui, army, label, { uiMode, withHistory: false });
+}
+
 type Totals = [number, number, number];
 const chips = (totals: Totals, rate = "20", extra: string[] = []) => [
   `Total HT : ${eur(totals[0])}`, `TVA ${rate} % : ${eur(totals[1])}`, `TTC à payer : ${eur(totals[2])}`, ...extra,
@@ -100,8 +105,10 @@ const LINE_INPUTS: Array<keyof LineView> = ["unit", "status", "quantity", "prFo"
 async function waitState(ui: Ui, versionId: string, ready: (state: ArmyEstimate) => boolean, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs;
   let state = await readConsistent(ui, versionId);
+  let interval = 60;
   while (!ready(state) && Date.now() < deadline) {
-    await pause(1_000);
+    await pause(interval);
+    interval = Math.min(interval * 2, 1_000);
     state = await readConsistent(ui, versionId);
   }
   return state;
@@ -193,7 +200,7 @@ armyTest("V3E05 a v3 line, an added line and a section are deleted, and a deleti
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E05");
+    const draft = await prepareActionDraft(ui, army, "V3E05");
     const title = (ref: string) => `${army.runPrefix} ${ref}`;
     // A : 2 u, 100,00 € + 1 h/u × 40 € → PU 179,30 € ; B 50,00 € → 65,65 € ; C 10,00 € → 13,13 € ; D (lot T) 20,00 € → 26,26 €.
     const [lineA, lineB, lineC] = await seedLines(ui, army, draft, "v3e05", [
@@ -205,12 +212,10 @@ armyTest("V3E05 a v3 line, an added line and a section are deleted, and a deleti
     const initial: Totals = [46728, 9346, 56074];
     const withoutC: Totals = [45402, 9080, 54482];
     const withoutT: Totals = [44076, 8815, 52891];
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e05");
     await waitForDraftLease(ui);
 
-    // F26-10 (complément de la revue) : une unité inconnue, puis un statut, sont refusés par leur nom ; la cellule se
-    // quitte (Tab) ; rien n'est écrit, unit_code reste « u ».
+    // A real Tab leaves the cell and an unknown unit cannot reach the stored line. V3UnitCell covers status tokens.
     const unitView = () => browser.evaluate((label) => {
       const input = Array.from(document.querySelectorAll("input")).find(node => node.getAttribute("aria-label") === label) ?? null;
       const describedBy = input?.getAttribute("aria-describedby") ?? null;
@@ -220,20 +225,14 @@ armyTest("V3E05 a v3 line, an added line and a section are deleted, and a deleti
         message: describedBy ? clean(document.getElementById(describedBy)?.textContent) : null, focusLeft: document.activeElement !== input,
       };
     }, `Unité pour ${lineB.title}`);
-    const refusals: Array<{ typed: string; expected: unknown; actual: unknown }> = [];
-    for (const [typed, message] of [
-      ["xyz", "Unité inconnue du référentiel : « xyz »."],
-      ["HL", "« HL » est un statut de ligne, pas une unité : choisissez-le dans la colonne Statut."],
-    ] as const) {
-      await fillCell(ui, `Unité pour ${lineB.title}`, typed);
-      refusals.push({ typed, expected: { value: typed, invalid: "true", message, focusLeft: true }, actual: await unitView() });
-    }
+    await fillCell(ui, `Unité pour ${lineB.title}`, "xyz");
+    const refusal = await unitView();
+    const afterRefusal = await readConsistent(ui, draft.versionId);
+    const persistedUnit = afterRefusal.items.find(item => item.id === lineB.id)?.unit_code ?? null;
+    await recordEvidence(army, "v3e05-unit-refusals", { versionId: draft.versionId, lineId: lineB.id, refusal, persistedUnit });
+    expect(refusal).toEqual({ value: "xyz", invalid: "true", message: "Unité inconnue du référentiel : « xyz ».", focusLeft: true });
+    expect(persistedUnit).toBe("u");
     await fillCell(ui, `Unité pour ${lineB.title}`, "u");
-    const afterRefusals = await readConsistent(ui, draft.versionId);
-    await recordEvidence(army, "v3e05-unit-refusals", { versionId: draft.versionId, lineId: lineB.id, refusals,
-      persistedUnit: afterRefusals.items.find(item => item.id === lineB.id)?.unit_code ?? null });
-    for (const refusal of refusals) expect(refusal.actual, `unit « ${refusal.typed} » is refused by name`).toEqual(refusal.expected);
-    expect(afterRefusals.items.find(item => item.id === lineB.id)?.unit_code).toBe("u");
 
     // A recreation can already occupy the right slot while its subsequent
     // reorder is rejected. Require the real request to succeed as well as the
@@ -408,7 +407,7 @@ armyTest("V3E06 bulk majoration, move and delete of v3 lines, and their undo, go
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E06");
+    const draft = await prepareActionDraft(ui, army, "V3E06");
     const title = (ref: string) => `${army.runPrefix} ${ref}`;
     const [lineA, lineB, lineC] = await seedLines(ui, army, draft, "v3e06", [
       withLabor(title("A"), 2, 10000, 1, draft.tuyauteurId), supply(title("B"), 1, 5000), supply(title("C"), 1, 1000)]);
@@ -417,7 +416,6 @@ armyTest("V3E06 bulk majoration, move and delete of v3 lines, and their undo, go
     // Majoration 150 % : A = 2 × (131,30 € + 1 h × 1,5 × 40 € × 1,2) = 406,60 € ; B sans heures, inchangée.
     const majorated: Totals = [48876, 9775, 58651];
     const onlyC: Totals = [1326, 265, 1591];
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e06");
     await waitForDraftLease(ui);
 
@@ -500,12 +498,11 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E07");
-    // L : 1 u, 200,00 € + 5 h/u : 40 €/h → PU 502,60 € ; 50 €/h → 262,60 € + 5 × 50 × 1,2 = 562,60 €.
+    const draft = await prepareV3Draft(ui, army, "V3E07", { uiMode: "expert", withHistory: true, currency: "USD" });
+    // USD draft, 5 labour hours: 40.00/h gives 505.20 before tax, 50.00/h gives 565.20.
     const [line] = await seedLines(ui, army, draft, "v3e07", [withLabor(`${army.runPrefix} L`, 1, 20000, 5, draft.tuyauteurId)]);
     expect([line.pu_ht_cents, line.line_total_ht_cents]).toEqual([50520, 50520]);
     const at50: Totals = [56520, 11304, 67824];
-    await switchToExpertMode(ui);
     const dialog = await openSettings(ui, draft.versionId);
 
     // F26-23 : le rôle enregistré, l'éditeur fait recalculer et stocker les lignes et les totaux (D12) ; sinon la fiche,
@@ -531,18 +528,9 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
     await openGrid(ui, draft.versionId);
     await checkpoint(ui, army, "v3e07-rate", draft.versionId, {
       api: { version: { totals: at50, gross: 56520 }, lines: { [line.id]: { pu: 56520, net: 56520 } } },
-      screen: { chips: chips(at50) },
+      screen: { chips: ["Total HT : $565.20", "TVA 20 % : $113.04", "TTC à payer : $678.24"] },
     });
-    await app.open(`/dashboard/estimates/${draft.versionId}`);
-    const readDetail = () => browser.evaluate(() => {
-      const term = Array.from(document.querySelectorAll("dt")).find(node => (node.textContent ?? "").trim() === "Total HT");
-      return term?.nextElementSibling ? (term.nextElementSibling.textContent ?? "").replace(/[\s  ]+/g, " ").trim() : null;
-    });
-    await expect.poll(readDetail, { timeout: 30_000 }).toBe(eur(at50[0]));
-    await recordEvidence(army, "v3e07-end", { versionId: draft.versionId, detailHt: await readDetail(), nativeDialogs: dialogs });
-
-    // Revue de la correction F2 : l'« Historique des versions » de la même fiche (V2 = ce brouillon v3, V1 = l'ancre historique
-    // vide, en euros). Chaque entrée : HT, écart avec la version précédente, TTC. Même devise : l'écart est affiché.
+    // The detail page reads the saved amounts in USD. Same-currency deltas run directly against EstimateTimeline in Vitest.
     const readTimeline = () => browser.evaluate(() => {
       const clean = (text: string | null | undefined) => (text ?? "").replace(/[\s  ]+/g, " ").trim();
       const entries = Array.from(document.querySelectorAll("section[aria-labelledby=\"estimate-timeline-title\"] li > a"));
@@ -558,15 +546,8 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
       });
     });
     const anchorEntry = { current: false, ht: eur(0), delta: null, ttc: eur(0) };
-    const expectedTimelineEur = [{ current: true, ht: eur(at50[0]), delta: `+${eur(at50[0])}`, ttc: eur(at50[2]) }, anchorEntry];
-    await becomes(async () => JSON.stringify(await readTimeline()) === JSON.stringify(expectedTimelineEur), 30_000);
-    const timelineEur = await readTimeline();
-    await recordEvidence(army, "v3e07-timeline-eur", { versionId: draft.versionId, anchorId: draft.anchorId, expected: expectedTimelineEur, actual: timelineEur });
-    expect(timelineEur, "the v3 detail timeline shows each version in euros and the HT delta between two euro versions").toEqual(expectedTimelineEur);
-
     // Revue Codex de la PR #44 (F2) : un brouillon v3 en dollars US affiche ses totaux d'en-tête dans la devise de la
     // version, comme son résumé (montants inchangés), jamais en euros.
-    await patchSettingsByApi(ui, army, draft, "v3e07-currency", { currency: "USD" });
     await app.open(`/dashboard/estimates/${draft.versionId}`);
     const readCurrencies = () => browser.evaluate(() => {
       const clean = (text: string | null | undefined) => (text ?? "").replace(/[\s  ]+/g, " ").trim();
@@ -602,7 +583,7 @@ armyTest("V3E08 the cost, margin and markup columns of a v3 line read the engine
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E08");
+    const draft = await prepareActionDraft(ui, army, "V3E08");
     // P : 2 ml, 15,00 € + 1 h/u (40 €/h) → brut 135,40 €, déboursé 110,30 € ; remise 10 % → net 121,86 €.
     // H : la même ligne « Hors lot » (déboursé et brut nuls) ; Q : 1 u, 10,00 €, sans heures, nature FO + MO.
     const [lineP, lineH, lineQ] = await seedLines(ui, army, draft, "v3e08", [
@@ -613,7 +594,6 @@ armyTest("V3E08 the cost, margin and markup columns of a v3 line read the engine
     await patchSettingsByApi(ui, army, draft, "v3e08-discount", { discount_amount_cents: null, discount_bp: 1000 });
     const discounted = await readConsistent(ui, draft.versionId);
     expect(totalsOf(discounted)).toEqual([13414, 2683, 16097]);
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e08");
     await waitForDraftLease(ui);
     await showPreset(ui, "Complet");
@@ -661,7 +641,7 @@ armyTest("V3E09 associating an article to a v3 line judges its offer in unit_cod
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E09");
+    const draft = await prepareActionDraft(ui, army, "V3E09");
     // A v3 line as the grid makes it: its unit in unit_code (D9), nothing in description.
     const [line] = await seedLines(ui, army, draft, "v3e09", [supply(`${army.runPrefix} tube à remplacer`, 2, 1500, { unit_code: "ml" })]);
     expect([line.unit_code, line.description ?? null, line.line_total_ht_cents]).toEqual(["ml", null, 3978]);
@@ -689,7 +669,6 @@ armyTest("V3E09 associating an article to a v3 line judges its offer in unit_cod
     const piece = await created<{ id: string }>("product-piece", "/api/products", {
       action: "create", item: { designation: `${army.runPrefix} tube cuivre piece`, reference: `${army.runPrefix}-piece`, unit: "u", unit_price_cents: 800 } });
     const inPiece = { designation: `${army.runPrefix} tube cuivre piece`, productId: piece.id };
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e09");
     await waitForDraftLease(ui);
 
@@ -770,10 +749,9 @@ armyTest("V3E10 the VAT propagation question opens from every save path of the v
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E10");
+    const draft = await prepareActionDraft(ui, army, "V3E10");
     const [line] = await seedLines(ui, army, draft, "v3e10", [supply(`${army.runPrefix} X`, 1, 10000)]);
     expect(line.line_total_ht_cents).toBe(13260);
-    await switchToExpertMode(ui);
     const propagation = () => screen.getByRole("alertdialog", /^Appliquer ce taux à toutes les lignes\s?\?$/);
     const persistedRates = async () => {
       const state = await readConsistent(ui, draft.versionId);
@@ -817,12 +795,11 @@ armyTest("V3E11 a 0 % discount saves without a pending state, a stored rounding 
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E11");
+    const draft = await prepareActionDraft(ui, army, "V3E11");
     // X : 1 u, 100,10 € → PU 131,43 € ; 10 % → 118,29 € ; palier inférieur de 2,50 € → 130,00 € (arrondi 1,43 €).
     const [line] = await seedLines(ui, army, draft, "v3e11", [supply(`${army.runPrefix} X`, 1, 10010)]);
     expect(line.line_total_ht_cents).toBe(13273);
     const initial: Totals = [13273, 2655, 15928];
-    await switchToExpertMode(ui);
     const status = () => screen.getByTestId("estimate-page-toolbar-autosave-status");
     const settingsOf = async () => {
       const state = await readConsistent(ui, draft.versionId);
@@ -922,7 +899,7 @@ armyTest("V3E15 the v3 editor offers the Excel, DPGF, CSV and BDC exports; Excel
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E15");
+    const draft = await prepareActionDraft(ui, army, "V3E15", "simplified");
     // X : 2 u à 100,00 € → PU 131,30 €, PT 262,60 € (provision FO 1,01, c_FO 1,30).
     const title = `${army.runPrefix} X`;
     const [line] = await seedLines(ui, army, draft, "v3e15", [supply(title, 2, 10000)]);
@@ -1010,7 +987,7 @@ armyTest("V3E12 bulk suggestions are applied to v3 lines and undone through the 
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E12");
+    const draft = await prepareActionDraft(ui, army, "V3E12");
     const title = (ref: string) => `${army.runPrefix} ${ref}`;
     // B porte seule le mot-clé de la règle : la règle est floue (suggestion-scoring), les désignations « A », « B »
     // et « C » d'un même préfixe se seraient toutes appariées (premier passage rouge : « Examiner 3 suggestions »).
@@ -1026,7 +1003,6 @@ armyTest("V3E12 bulk suggestions are applied to v3 lines and undone through the 
     await recordEvidence(army, "v3e12-rule", { versionId: draft.versionId, lineId: lineB.id, response: rule });
     expect([200, 201]).toContain(rule.status);
     expect(rule.body.ok).toBe(true);
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e12");
     await waitForDraftLease(ui);
 
@@ -1064,10 +1040,9 @@ armyTest("V3E13 pasting rows into a v3 grid writes their v3 inputs through the v
   options(300_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E13");
+    const draft = await prepareActionDraft(ui, army, "V3E13");
     const [line, tail] = await seedLines(ui, army, draft, "v3e13",
       [supply(`${army.runPrefix} ancre`, 1, 1000), supply(`${army.runPrefix} suite`, 1, 500)]);
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e13");
     await waitForDraftLease(ui);
     const before = await readConsistent(ui, draft.versionId);
@@ -1127,7 +1102,7 @@ armyTest("V3E14 a v3 settings save that applies its VAT rate to every line close
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E14");
+    const draft = await prepareActionDraft(ui, army, "V3E14");
     const title = (ref: string) => `${army.runPrefix} ${ref}`;
     // The lines of V3E12: B alone carries the rule's keyword.
     const [lineA, lineB, lineC] = await seedLines(ui, army, draft, "v3e14", [
@@ -1144,7 +1119,6 @@ armyTest("V3E14 a v3 settings save that applies its VAT rate to every line close
     await recordEvidence(army, "v3e14-rule", { versionId: draft.versionId, lineId: lineB.id, response: rule });
     expect([200, 201]).toContain(rule.status);
     expect(rule.body.ok).toBe(true);
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e14");
     await waitForDraftLease(ui);
     const itemOf = (state: ArmyEstimate, id: string) => state.items.find(item => item.id === id);
@@ -1264,7 +1238,7 @@ armyTest("V3E16 included, for-memory and out-of-scope v3 lines at 0 € raise no
   options(300_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E16");
+    const draft = await prepareActionDraft(ui, army, "V3E16", "simplified");
     const title = (ref: string) => `${army.runPrefix} ${ref}`;
     // P : 2 ml, 15,00 € + 1 h/u (40 €/h) = 135,40 € HT (V3E08) ; inc, PM, HL : statuts à 0 € (P-09), comme l'import d'OPTIMA.
     const [lineP, lineInc, linePm, lineHl] = await seedLines(ui, army, draft, "v3e16", [
@@ -1289,25 +1263,26 @@ armyTest("V3E16 included, for-memory and out-of-scope v3 lines at 0 € raise no
     });
 
     // Garde v1 : une ligne historique « HL » à 0 € (mention dans description) reste un prix manquant qui bloque l'envoi.
-    // Avant toute navigation : le bail de l'ancre historique, pris par ensureTuyauteur, appartient à la session de ce document.
-    await lockVersion(browser, draft.anchorId);
-    const anchor = await readEstimate(browser, draft.anchorId);
-    const section = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${draft.anchorId}/items`,
+    const legacyVersionId = await seedLegacyVersionInAffaire(army, draft.owner, draft.projectId, title("historique v1"));
+    await lockVersion(browser, legacyVersionId);
+    const anchor = await readEstimate(browser, legacyVersionId);
+    expect(anchor.version.calc_engine_version).toBe(1);
+    const section = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${legacyVersionId}/items`,
       { item_type: "section", position: 1, title: title("lot historique") }, { "if-match": anchor.version.updated_at });
     expect([section.status, section.body.ok]).toEqual([201, true]);
-    const afterSection = await readEstimate(browser, draft.anchorId);
-    const historicalLine = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${draft.anchorId}/items`,
+    const afterSection = await readEstimate(browser, legacyVersionId);
+    const historicalLine = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${legacyVersionId}/items`,
       { item_type: "line", parent_id: section.body.data.item.id, position: 1, title: title("HL historique"), description: "HL", quantity: 1,
         unit_price_ht_cents: 0, line_nature: "supply_only" }, { "if-match": afterSection.version.updated_at });
     expect([historicalLine.status, historicalLine.body.ok]).toEqual([201, true]);
-    await releaseVersion(browser, draft.anchorId);
-    const historicalGating = await readGating(ui, draft.anchorId);
+    await releaseVersion(browser, legacyVersionId);
+    const historicalGating = await readGating(ui, legacyVersionId);
     const historicalView = {
       blocking: historicalGating.blockingFlags.map(flag => flag.key).includes("missing_price"), canSend: historicalGating.canSend,
       missingPrice: flaggedIds(historicalGating, "missing_price", [historicalLine.body.data.item.id]),
       severity: historicalGating.blockingFlags.find(flag => flag.key === "missing_price")?.severity ?? null,
     };
-    await recordEvidence(army, "v3e16-historical-gating", { versionId: draft.anchorId, lineId: historicalLine.body.data.item.id, gating: historicalGating, actual: historicalView });
+    await recordEvidence(army, "v3e16-historical-gating", { versionId: legacyVersionId, lineId: historicalLine.body.data.item.id, gating: historicalGating, actual: historicalView });
     expect(historicalView, "an engine 1 line at 0 € still blocks the send by missing price").toEqual({
       blocking: true, canSend: false, missingPrice: [historicalLine.body.data.item.id], severity: "blocking",
     });
@@ -1330,7 +1305,7 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
   options(300_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E23");
+    const draft = await prepareActionDraft(ui, army, "V3E23", "simplified");
     const title = (ref: string) => `${army.runPrefix} ${ref}`;
     const note = "Lot CVC du marché, chiffré par un autre corps d'état";
     const exclusionRefs = ["N", "N2", "N3", "N4"];
@@ -1521,7 +1496,7 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
 armyTest("V3E24 the lot index opens the first missing DPGF price and updates its lot after a correction",
   options(240_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
-    const draft = await prepareV3Draft(ui, army, "V3E24");
+    const draft = await prepareActionDraft(ui, army, "V3E24", "simplified");
     await patchSettingsByApi(ui, army, draft, "v3e24-depth", { max_section_depth: 2 });
     const mainLot = await seedSection(ui, army, draft, "v3e24-plumbing", "Lot 02 · Plomberie", 2);
     const subLot = await seedSection(ui, army, draft, "v3e24-floor", "R+1 · Distribution", 1, mainLot.id);
@@ -1625,14 +1600,13 @@ armyTest("V3E17 at phone width the mobile line editor of a v3 writes unit_code f
   options(360_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E17");
+    const draft = await prepareActionDraft(ui, army, "V3E17");
     // L : 2 × 10,00 € (FO × 1,01 × 1,30 = 26,26 €), sans unité ni heures ; « ml » et 1,5 h/u à 40 €/h × 1,20 → 2 × 85,13 = 170,26 € HT.
     // HL : ligne de statut à 0 € (P-09), sans unité.
     const [line, outOfScope] = await seedLines(ui, army, draft, "v3e17", [
       { ...withLabor(`${army.runPrefix} mobile`, 2, 1000, 0, draft.tuyauteurId), unit_code: null },
       statusLine(`${army.runPrefix} mobile HL`, "out_of_scope")]);
     const typed: Totals = [17052, 3410, 20462];
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e17");
     await waitForDraftLease(ui);
     await browser.setViewport({ width: 375, height: 812 });
@@ -1703,13 +1677,12 @@ armyTest("V3E18 restoring a conflicting local draft on a v3 writes its v3 inputs
   options(300_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E18");
+    const draft = await prepareActionDraft(ui, army, "V3E18");
     // L : 2 u × (10,00 € × 1,01 × 1,30 + 1 h/u × 40 €/h × 1,20) = 122,26 € HT. Brouillon : « ml », 1,5 h/u → 2 × 85,13 = 170,26 €.
     const [line] = await seedLines(ui, army, draft, "v3e18", [withLabor(`${army.runPrefix} brouillon`, 2, 1000, 1, draft.tuyauteurId)]);
     const initial: Totals = [12252, 2450, 14702];
     const restored: Totals = [17052, 3410, 20462];
     // Mode Expert : le pied affiche les jetons TVA et TTC que le point de contrôle relit (comme V3E17 et V3E19).
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e18");
     await waitForDraftLease(ui);
     const before = await readConsistent(ui, draft.versionId);
@@ -1772,7 +1745,7 @@ armyTest("V3E19 a suggestion rule's unit is written to unit_code on a v3 in bulk
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E19");
+    const draft = await prepareActionDraft(ui, army, "V3E19");
     const title = (ref: string) => `${army.runPrefix} ${ref}`;
     // G, T et H sans unité (brouillon admis, D9) ; K, à 0 €, a déjà son unité (u) : une règle ne la remplace ni en lot
     // ni sur sa ligne (A15). La règle de K porte aussi un K FO : sa suggestion reste affichée et appliquée sans l'unité
@@ -1793,7 +1766,6 @@ armyTest("V3E19 a suggestion rule's unit is written to unit_code on a v3 in bulk
     }
     await releaseVersion(browser, draft.versionId);
     await recordEvidence(army, "v3e19-rules", { versionId: draft.versionId, rules });
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e19");
     await waitForDraftLease(ui);
     const unitOf = (state: ArmyEstimate, id: string) => {
@@ -1890,11 +1862,10 @@ armyTest("V3E20 a failed reorder after undo restores one line once and offers an
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E20");
+    const draft = await prepareActionDraft(ui, army, "V3E20");
     const [lineA, lineB] = await seedLines(ui, army, draft, "v3e20", [
       supply(`${army.runPrefix} A`, 1, 1000), supply(`${army.runPrefix} B`, 1, 2000), supply(`${army.runPrefix} C`, 1, 3000),
     ]);
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e20");
     await waitForDraftLease(ui);
     const before = await readConsistent(ui, draft.versionId);
@@ -2087,11 +2058,10 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
-    const draft = await prepareV3Draft(ui, army, "V3E21");
+    const draft = await prepareActionDraft(ui, army, "V3E21");
     const [lineA, lineB] = await seedLines(ui, army, draft, "v3e21", [
       supply(`${army.runPrefix} A`, 1, 1000), supply(`${army.runPrefix} B`, 1, 2000), supply(`${army.runPrefix} C`, 1, 3000),
     ]);
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e21");
     await waitForDraftLease(ui);
     const before = await readConsistent(ui, draft.versionId);
@@ -2277,11 +2247,10 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
 armyTest("V3E22 a queued line save cannot clear an undo recovery when its acknowledgement arrives after the failed reorder",
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
-    const draft = await prepareV3Draft(ui, army, "V3E22");
+    const draft = await prepareActionDraft(ui, army, "V3E22");
     const [lineA, lineB] = await seedLines(ui, army, draft, "v3e22", [
       supply(`${army.runPrefix} A`, 1, 1000), supply(`${army.runPrefix} B`, 1, 2000), supply(`${army.runPrefix} C`, 1, 3000),
     ]);
-    await switchToExpertMode(ui);
     await openV3Editor(ui, army, draft, "v3e22");
     await waitForDraftLease(ui);
     const before = await readConsistent(ui, draft.versionId);
