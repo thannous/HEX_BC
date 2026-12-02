@@ -28,7 +28,9 @@ describe("the values a spoken or written request starts a confirmation with", ()
     ["Saisis 1 200,5.", 1],
     ["La référence 5.2.1, saisis la quantité.", 521],
     ["La référence 5.2.1, saisis la quantité.", 1],
-  ])("prefills nothing from a number with a decimal part or a reference: « %s » is not %d", (question, proposed) => {
+    ["Saisis -5.", 5],
+    ["Saisis \u22125.", 5],
+  ])("prefills nothing from a number with a decimal part, a negative one or a reference: « %s » is not %d", (question, proposed) => {
     expect(quantity(question, proposed)).toEqual({});
   });
 

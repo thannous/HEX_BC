@@ -536,14 +536,21 @@ d'écart à vérifier.
 préremplie : « Écarter » avec un motif de la liste du dialogue, « Saisir une
 quantité » avec une quantité entière. Le motif ou la quantité ne part vers la
 page que si le membre l'a dit dans sa question : une valeur que le membre n'a
-pas dite ne remplit rien. Un motif nié (« ce n'est pas un doublon ») n'est pas
-un motif dit. Une quantité n'est reprise que si la question dit cet entier sans
-ambiguïté : « 1 200 » ou « 1200 » préremplissent 1200, « 12,5 », « 12.5 » ou
-« 1 200,5 » ne préremplissent rien. Limite : un entier que la question contient
-pour une autre raison (un numéro de lot, par exemple) peut préremplir la
-quantité ; c'est pourquoi le dialogue ne confirme jamais rien seul. Une valeur
-hors de la liste, non entière ou négative est ignorée : le dialogue s'ouvre
-vide. **La voix ne confirme aucun dialogue** et aucun outil ne coche les
+pas dite ne remplit rien. Un motif nié juste avant ses mots (« ce n'est pas un
+doublon ») n'est pas un motif dit. Une quantité n'est reprise que si la question
+dit cet entier : « 1 200 » ou « 1200 » préremplissent 1200 ; « 12,5 », « 12.5 »,
+« 1 200,5 » et « -5 » ne préremplissent rien. Une valeur hors de la liste du
+dialogue ou non entière est ignorée : le dialogue s'ouvre vide.
+
+Limites : la règle compare la valeur proposée aux mots de la question, sans en
+comprendre le sens. Un entier que la question contient pour une autre raison (un
+numéro de lot), une borne d'une plage (« 12 à 15 »), une partie d'une date
+(« le 12/03 ») ou un des deux nombres d'une phrase (« 1 200 mais pas 1 300 »)
+peuvent préremplir une quantité que le membre ne voulait pas ; une négation
+éloignée du motif (« je ne pense pas que ce soit un doublon ») ou d'une autre
+forme (« ce n'est plus un doublon ») peut présélectionner un motif nié. C'est
+pourquoi le dialogue ne confirme jamais rien seul : le métreur voit la valeur
+avant de confirmer. **La voix ne confirme aucun dialogue** et aucun outil ne coche les
 vérifications de « Retenir cette mesure ».
 
 La demande porte le poste dont la fiche était affichée quand le membre a posé

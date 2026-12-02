@@ -92,10 +92,11 @@ const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, 
   .replace(/[’'`]/g, " ").replace(/\s+/g, " ");
 /**
  * The whole numbers a sentence says without ambiguity, in digits: « 1200 » and « 1 200 » are 1200. A number with a decimal
- * part (« 12,5 », « 12.5 », « 1 200,5 ») or a part of a reference (« 5.2.1 ») says no whole number at all.
+ * part (« 12,5 », « 12.5 », « 1 200,5 »), a negative one (« -5 ») or a part of a reference (« 5.2.1 ») says no whole
+ * number at all.
  */
 function saidNumbers(text: string) {
-  const whole = /(?<![\d.,])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?![\d]|[.,]\d|[ \u00a0\u202f]\d)/g;
+  const whole = /(?<![\d.,\-\u2212])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?![\d]|[.,]\d|[ \u00a0\u202f]\d)/g;
   return new Set([...text.matchAll(whole)].map(([number]) => Number(number.replace(/\D/g, ""))));
 }
 
