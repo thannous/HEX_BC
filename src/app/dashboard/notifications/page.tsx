@@ -1,3 +1,5 @@
+import { CircleCheckIcon, CircleSlashIcon, CircleXIcon, MailWarningIcon, TriangleAlertIcon } from "lucide-react";
+
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,10 +13,18 @@ import { cn } from "@/lib/utils";
 import { markTakeoffCompletionRead } from "./actions";
 import styles from "./notifications.module.css";
 
-const deliveryLabels: Record<string, string> = {
+const deliveryLabels: Partial<Record<string, string>> = {
   unavailable: "Livraison indisponible",
   unknown: "Livraison à vérifier",
   failed: "Courriel non envoyé",
+};
+
+const noticeIcons = {
+  success: { Icon: CircleCheckIcon, color: "text-success" },
+  failure: { Icon: CircleXIcon, color: "text-danger" },
+  partial: { Icon: TriangleAlertIcon, color: "text-warning" },
+  canceled: { Icon: CircleSlashIcon, color: "text-muted-foreground" },
+  delivery: { Icon: MailWarningIcon, color: "text-warning" },
 };
 
 export default async function NotificationsPage({
@@ -55,25 +65,29 @@ export default async function NotificationsPage({
             // A cached activity page may still show the job as pending.
             const NoticeLink = !reviewHref && activityHref ? "a" : Link;
             const deliveryLabel = deliveryLabels[notice.delivery_state];
+            const { Icon, color } = noticeIcons[notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
             return (
               <li key={notice.id} id={notice.id} className={styles.row}>
                 <div className={styles.content}>
-                  <h2 className={styles.outcome}>
-                    <span data-outcome={notice.outcome}>{TAKEOFF_COMPLETION_LABELS[notice.outcome]}</span>
-                    {" · "}{notice.project?.name ?? "Affaire"}
-                  </h2>
-                  <p className={styles.metadata}>
-                    <time dateTime={notice.finished_at}>{formatTakeoffCompletionDate(notice.finished_at)}</time>
-                    <Badge variant={notice.read_at ? "neutral" : "brand"} size="sm" dot={!notice.read_at} className={styles.readStatus}>
-                      {notice.read_at ? "Lue" : "Non lue"}
-                    </Badge>
-                  </p>
-                  {notice.outcome === "failure" && (
-                    <p className={styles.detail}>
-                      {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}
+                  <Icon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, color)} />
+                  <div>
+                    <h2 className={styles.outcome}>
+                      {TAKEOFF_COMPLETION_LABELS[notice.outcome]}
+                      {" · "}{notice.project?.name ?? "Affaire"}
+                    </h2>
+                    <p className={styles.metadata}>
+                      <time dateTime={notice.finished_at}>{formatTakeoffCompletionDate(notice.finished_at)}</time>
+                      <Badge variant="neutral" size="sm" className={styles.readStatus}>
+                        {notice.read_at ? "Lue" : "Non lue"}
+                      </Badge>
                     </p>
-                  )}
-                  {deliveryLabel && <p className={styles.detail} data-delivery={notice.delivery_state}>{deliveryLabel}</p>}
+                    {notice.outcome === "failure" && (
+                      <p className={styles.detail}>
+                        {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}
+                      </p>
+                    )}
+                    {deliveryLabel && <p className={styles.detail}>{deliveryLabel}</p>}
+                  </div>
                 </div>
                 <div className={styles.actions}>
                   <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}>
