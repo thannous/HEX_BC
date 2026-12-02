@@ -63,7 +63,7 @@ describe("source selection with an hypothesis that arrived excluded", () => {
     const payload = buildTakeoffVectorPersistence([{
       document: { kind: "job_upload", job_id: JOB.id }, fileName: "waste-detail.pdf", page: 1, record, error: null,
       items: [{
-        reviewExtent: true,
+        reviewExtent: true, doubts: ["DN_NOT_READ", "MATERIAL_NOT_READ"],
         item: { designation: "EU · Tracé hors des faces mesurées, à vérifier", quantity: 0.4, unit: "ml",
           confidence: 0.5, evidence: "Raccord", category: "réseau" },
         geometry: { kind: "network", network: "EU", material: null, dn: null },

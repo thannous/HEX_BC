@@ -114,7 +114,8 @@ export function measureBranchesAtFaces(runs: readonly Run[], result: readonly Ne
     // can name an additional branch, on the very same layer and specification.
     // Abstain rather than booking only two branches of a three-branch drawing.
     if (axes.some(({ id }) => !used.has(id) && result[id].attached === "label" && result[id].length_pt >= bore)) continue;
-    if (axes.some(({ id, segment }) => !used.has(id) && ends(segment).some(p =>
+    // Even a used axis may continue well past the projected terminal.
+    if (axes.some(({ segment }) => ends(segment).some(p =>
       landmarks.every(c => distance(c, p) > 9 * bore) && steps.every(s => distanceToSegment(p, s.segment) > bore)))) continue;
     const pipeStyles = new Set(axes.flatMap(axis => runs[axis.id].styles));
     const supported = steps.every(({ id, segment }) => {

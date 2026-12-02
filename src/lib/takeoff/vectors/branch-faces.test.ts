@@ -15,7 +15,7 @@ const pens: VectorGroupKey[] = [
   { color: "#aa0000", width: 0.4, layer: "second floor", dash: null },
 ];
 
-function drawing(withCollar: boolean, sameLayerSpur = false) {
+function drawing(withCollar: boolean, sameLayerSpur = false, inletStart = 4) {
   function stroke(a: Point, b: Point, style: number): RawSegment {
     return { segment: edge(a, b), network: "EU", candidates: [], style };
   }
@@ -29,7 +29,7 @@ function drawing(withCollar: boolean, sameLayerSpur = false) {
       profileWidth, labelledWidths: profileWidth === undefined ? undefined : profile,
       network: "EU", styles, candidates: [], breaks: [], printed: [] };
   }
-  const runs = [section(pt(4, 0), pt(50, 0), 2), section(pt(50, 0), pt(58, 0), null),
+  const runs = [section(pt(inletStart, 0), pt(50, 0), 2), section(pt(50, 0), pt(58, 0), null),
     section(pt(58, 0), pt(90, 0), 3), section(side(-25), side(1)), section(pt(11, 1), sameLayerSpur ? pt(11, 9) : pt(19, 1), undefined, [sameLayerSpur ? 0 : 2])];
   const native: NetworkRun[] = runs.map((r, i) => {
     const segment: Segment = runSegment(r);
@@ -59,6 +59,10 @@ describe("mixed waste fitting with two marked terminals", () => {
   it("preserves a separately labelled spur close to a terminal on the same layer", () => {
     const spur = drawing(true, true).find(r => Math.abs(r.segment.x0 - 11) < 1e-6 && Math.abs(r.segment.x1 - 11) < 1e-6);
     expect(spur).toMatchObject({ dn: 32, material: "pvc", attached: "label", length_pt: 8 });
+  });
+  it("preserves a continuous pipe extending well beyond a marked terminal", () => {
+    const measured = drawing(true, false, -100);
+    expect(measured.find(run => run.segment.x0 === -100)).toMatchObject({ dn: 32, length_pt: 150 });
   });
   it("preserves the original axes when the side inlet has no confirmed collar", () => {
     expect(drawing(false).filter(r => r.dn === 32).reduce((sum, r) => sum + r.length_pt, 0)).toBeCloseTo(46 + 26 + 8, 6);
