@@ -203,9 +203,9 @@ export function TakeoffReviewFilters({
             onChange={(value) => onFiltersChange({ confidence: value as ConfidenceFilter })}
           >
             <option value="all">Toute confiance</option>
-            <option value="high">Fiable (&gt; 80 %)</option>
-            <option value="medium">À vérifier (50-80 %)</option>
-            <option value="low">Problématique (&lt; 50 %)</option>
+            <option value="high">Élevée</option>
+            <option value="medium">Moyenne</option>
+            <option value="low">Faible</option>
             <option value="missing">Non évaluée</option>
           </SecondarySelect>
 

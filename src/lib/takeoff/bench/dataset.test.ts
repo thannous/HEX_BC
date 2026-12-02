@@ -152,6 +152,12 @@ describe("takeoff bench dataset", () => {
     expect((await loadBenchDataset(dataset.root, ["a-plan-01"])).measured.map((file) => file.document)).toEqual(["a-plan-01"]);
   });
 
+  it("says whether a generator wrote the dataset: a generator.json at its root (TI-749 doubts count)", async () => {
+    expect((await loadBenchDataset(dataset.root, ["a-plan-01"])).generator).toBe(false);
+    await dataset.writeJson("generator.json", { generator: "fictional-plans", version: 1 });
+    expect((await loadBenchDataset(dataset.root, ["a-plan-01"])).generator).toBe(true);
+  });
+
   it("selects for a triage run every binary PDF with its page truth", async () => {
     const loaded = await loadBenchDataset(dataset.root, "all", { mode: "triage" });
     expect(loaded.selected.map(({ document }) => document.id)).toEqual(["a-plan-01", "a-plan-02", "c-plan-01", "d-plan-01", "load-plan-01"]);

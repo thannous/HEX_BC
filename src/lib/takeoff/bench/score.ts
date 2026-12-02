@@ -191,6 +191,8 @@ export type KeyScore = {
   sources: string[];
   plan_causes: PlanCause[];
   cause: BenchCause | null;
+  /** The lines attached to the key, when the scoring was asked for them (ScoreReadings.itemRefs, TI-749). */
+  item_refs?: ItemRef[];
   /**
    * On a key that rests on a provisional convention and is not out of score for another reason (TI-748): where its
    * conventions await their decision, and the answer read; null when it is none the conventions admit (scored as any).
@@ -210,7 +212,12 @@ export type FalsePositiveGroup = {
   cause: BenchCause;
   /** The missed key this group is one deviation with: the cause counts on that key only. */
   paired_with: KeyLabel | null;
+  /** Its lines, when the scoring was asked for them (ScoreReadings.itemRefs, TI-749). */
+  item_refs?: ItemRef[];
 };
+
+/** A line of a document's items, by its position in them. */
+export type ItemRef = { document: string; index: number };
 
 export type ScopeCounts = {
   items: number;
@@ -446,8 +453,8 @@ function locate(document: ManifestDocument, page: number | undefined, zones: Rea
   return { zone: zones.size === 0 ? null : zone, level: levels.size === 0 ? null : level };
 }
 
-/** `chunks`: the chunks (1-based) of its document that read the item; null when unknown. */
-type ScopedItem = { document: string; item: TakeoffItem; chunks: readonly number[] | null };
+/** `chunks`: the chunks (1-based) of its document that read the item; null when unknown. `index`: its position in its document's items. */
+type ScopedItem = { document: string; index: number; item: TakeoffItem; chunks: readonly number[] | null };
 type AttachedItem = ScopedItem & { key: LocatedKey };
 /** `key`: what the item read, where (null when not located); `among`: the networks or rooms it hesitates between. */
 type UnreadableItem = ScopedItem & { reason: FalsePositiveReason; key: LocatedKey | null; among: readonly string[] };
@@ -544,6 +551,8 @@ export type ScoreReadings = {
   chunks?: ReadonlyMap<string, ReadonlyArray<readonly number[]>>;
   /** Per document, the guard tier of each of its items, in the order of its items (TI-664). */
   tiers?: ReadonlyMap<string, readonly GuardTier[]>;
+  /** Name the lines of each key and false-positive group (`item_refs`, TI-749): the bench's doubts count needs them. */
+  itemRefs?: boolean;
 };
 
 type MissedKey = { key: TruthKey; score: KeyScore; reviewed: PlanCause | undefined; paired: boolean };
@@ -616,6 +625,8 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
   };
   const counts = result.counts;
   const indicative = result.indicative;
+  const refsOf = (entries: readonly ScopedItem[]) => (readings.itemRefs
+    ? { item_refs: entries.map(({ document, index }) => ({ document, index })) } : {});
   const addUnreadable = (reason: FalsePositiveReason, entry: ScopedItem, key: LocatedKey | null, among: readonly string[] = []) =>
     unreadable.push({ ...entry, reason, key, among });
   const outOfScore = (entry: ScopedItem) => {
@@ -627,7 +638,7 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
     const chunks = readings.chunks?.get(document.id);
     const tiers = readings.tiers?.get(document.id);
     for (const [index, item] of (items.get(document.id) ?? []).entries()) {
-      const entry: ScopedItem = { document: document.id, item, chunks: chunks?.[index] ?? null };
+      const entry: ScopedItem = { document: document.id, index, item, chunks: chunks?.[index] ?? null };
       if (confidence) {
         const tier = tiers?.[index] ?? "rejected";
         tierOf.set(item, tier);
@@ -711,6 +722,7 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
     const base: KeyScore = {
       key: key.label, status: "out_of_score", reason: null, expected: null, actual, tolerance: null, relative_deviation: null,
       items: attached.length, lines: key.lines.length, sources: key.lines.map(({ ref }) => ref), plan_causes: planCauses, cause: null,
+      ...refsOf(attached),
     };
     if (key.outOfScore !== null || key.unit === null) {
       counts.keys_out_of_score += 1;
@@ -806,7 +818,7 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
     result.false_positives.push({
       key: itemLabel(first), reason: null, items: entries.length, quantity: sum(entries.map(({ item }) => item.quantity)),
       pages: [...new Set(entries.map(pageOf))], designations: [...new Set(entries.map(({ item }) => item.designation))].slice(0, 5), cause,
-      paired_with: pair ? pair.miss.key.label : null,
+      paired_with: pair ? pair.miss.key.label : null, ...refsOf(entries),
     });
     if (confidence && allHigh(entries)) confidence.keys_high_confidence += 1;
     highError(itemLabel(first), "invented", entries, cause);
@@ -814,7 +826,7 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
   const unreadableGroup = (reason: FalsePositiveReason, entries: readonly UnreadableItem[], pairedWith: KeyLabel | null): FalsePositiveGroup => ({
     key: null, reason, items: entries.length, quantity: sum(entries.map(({ item }) => item.quantity)),
     pages: [...new Set(entries.map(pageOf))], designations: [...new Set(entries.map(({ item }) => item.designation))].slice(0, 5),
-    cause: { label: "indetermine:illisible", origin: "indetermine", reason }, paired_with: pairedWith,
+    cause: { label: "indetermine:illisible", origin: "indetermine", reason }, paired_with: pairedWith, ...refsOf(entries),
   });
   for (const reason of [...new Set(unreadable.map((entry) => entry.reason))].sort(byText)) {
     const entries = unreadable.filter((entry) => entry.reason === reason);
