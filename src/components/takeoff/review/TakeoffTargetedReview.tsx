@@ -1,5 +1,6 @@
 "use client";
 
+import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
 import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
 
@@ -7,7 +8,7 @@ import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Target } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
@@ -173,10 +174,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The filters and the line in focus live in the address (TI-701): a reload or a shared link shows the same lines.
   // Written in place, so the review is not navigated again; read once, the page holds them.
   const [filters, setFilters] = useState<TargetedReviewFilters>(() => readTargetedReviewFilters(new URLSearchParams(searchParams.toString())));
-  const updateFilters = useCallback((next: TargetedReviewFilters) => {
-    setFilters(next);
-    replaceAddress((params) => writeTargetedReviewFilters(params, next));
-  }, []);
+  const filtersWithResolvedFocus = useRef<TargetedReviewFilters | null>(filters);
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("line"));
   // A line opened on purpose (its link, a partner, a post): listed while in focus, even when the filters drop it.
   const [pinnedId, setPinnedId] = useState<string | null>(searchParams.get("line"));
@@ -188,7 +186,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // comes back with its new results.
   const [justification, setJustification] = useState<{ itemId: string } | null>(null);
   // A quantity to enter waiting for what it rests on (TI-686 D12): saved only with its category.
-  const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null } | null>(null);
+  const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null; reductionTarget?: QuantityReductionTarget } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -299,19 +297,37 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       ?? visible[Math.min(position.index, visible.length - 1)]?.item.id ?? null;
     if (next !== selectedId) setSelectedId(next);
   }
-  // It stays in view, and in the address once the focus rests (keys held down write it once): reloaded, the review
-  // opens on it.
+  // Keep the focused line in view when the job loads or the user moves the selection.
   useEffect(() => {
     if (selectedId) document.getElementById(`targeted-line-${selectedId}`)?.scrollIntoView?.({ block: "nearest" });
-    if (!job) return;
-    const pathname = window.location.pathname;
-    const timer = window.setTimeout(() => replaceAddress((params) => {
-      if (selectedId) params.set("line", selectedId);
-      else params.delete("line");
-      return params;
-    }, pathname), 300);
-    return () => window.clearTimeout(timer);
   }, [job, selectedId]);
+  // A filter can move focus. Commit both to the same address before paint so an immediate reload opens the visible line.
+  useLayoutEffect(() => {
+    const filtersChanged = filters !== filtersWithResolvedFocus.current;
+    if (!job || pricingPending) {
+      // Keep the incoming line until the loaded rows determine focus.
+      if (filtersChanged) {
+        replaceAddress((params) => writeTargetedReviewFilters(params, filters));
+        filtersWithResolvedFocus.current = null;
+      }
+      return;
+    }
+    const pathname = window.location.pathname;
+    const writeAddress = () => replaceAddress((params) => {
+      const next = filtersChanged ? writeTargetedReviewFilters(params, filters) : params;
+      if (selectedId) next.set("line", selectedId);
+      else next.delete("line");
+      return next;
+    }, pathname);
+    if (filtersChanged) {
+      filtersWithResolvedFocus.current = filters;
+      writeAddress();
+      return;
+    }
+    // Holding down an arrow key writes only the final line.
+    const timer = window.setTimeout(writeAddress, 300);
+    return () => window.clearTimeout(timer);
+  }, [filters, job, pricingPending, selectedId]);
   // A line opened on purpose stays listed while it is in focus, not once the focus left it.
   if (pinnedId !== null && job && selectedId !== pinnedId && !pricingPending) setPinnedId(null);
   const current: Line | null = review.lines.find((line) => line.item.id === selectedId) ?? null;
@@ -349,6 +365,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         previous.map((line) => (result?.success && line.id === result.item_id ? result.item : line)), response.rule_states));
       }
       if (!result?.success) {
+        if (fields.reduction_target) {
+          // A different retained sheet can invalidate this action while its saved rule still looks current.
+          setItems((previous) => previous.map((line) => line.id === item.id ? { ...line, rules_stale: true } : line));
+        }
         setLineErrors((previous) => ({ ...previous, [item.id]: result?.error ?? "Enregistrement refusé." }));
       } else {
         toast.success({ title: done, durationMs: 2000 });
@@ -584,10 +604,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={reviewContext.error} hasDestination={versionId !== null}
         onFocusItem={(itemId) => { entryFocus.current = null; setDraft(null); setSelectedId(itemId); setPinnedId(itemId); }} />
       <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
-      <TakeoffRulesRecovery jobId={jobId} pending={items.some((item) => item.rules_stale)} disabled={readOnly || busy}
+      <TakeoffRulesRecovery jobId={jobId} items={items} disabled={readOnly || busy}
         beginRevision={() => ++mutationRevision.current}
         getRevision={() => mutationRevision.current}
-        onRefreshed={(detail) => { setItems(detail.items.data); setDpgfRead((value) => value + 1); }} />
+        onRefreshed={(detail) => { setItems(detail.items.data); setLineErrors({}); setDpgfRead((value) => value + 1); }} />
 
       <div className="flex min-h-0 flex-1 max-xl:flex-none max-xl:flex-col">
         {leftOpen ? (
@@ -597,7 +617,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               <IconButton label="Replier les lignes" size="icon-xs" variant="ghost" icon={<PanelLeftClose />} onClick={() => { setLeftOpen(false); rootRef.current?.focus(); }} />
             </div>
             <TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
-              large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={updateFilters} />
+              large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />
             {keptLine ? (
               <p role="status" className="shrink-0 border-b border-border bg-warning-light px-3 py-1.5 text-xs text-foreground-secondary">
                 {`« ${keptLine.item.designation} » ne correspond pas aux filtres : elle reste affichée ${
@@ -733,15 +753,15 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                   onExclude={() => openExclusion(guidance?.remove_line ? duplicateExclusionReason(guidance) : "", guidance?.remove_line === true)}
                   onAccept={() => { accept(); focusList(); }}
                   onInclude={() => { include(); focusList(); }}
-                  onReduce={(to) => {
+                  onReduce={(to, reductionTarget) => {
                     // A reduced quantity to enter is entered too: with what it rests on (TI-686 D12).
                     if (hasToEnter(current.item)) {
                       setPendingEntry({ itemId: current.item.id, quantity: to, done: "Longueur retirée",
-                        expectedEvaluation: current.item.rules_evaluated_at ?? null });
+                        expectedEvaluation: current.item.rules_evaluated_at ?? null, reductionTarget });
                       return;
                     }
                     focusList();
-                    void decide(current.item, { quantity: to }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
+                    void decide(current.item, { quantity: to, reduction_target: reductionTarget }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
                   }}
                   onSelectPartner={(itemId) => { entryFocus.current = null; setDraft(null); setSelectedId(itemId); setPinnedId(itemId); focusList(); }}
                   partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
@@ -777,7 +797,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           onClose={() => { setPendingEntry(null); requestFocusList(); }}
           onConfirm={(value) => {
             // Entering an hypothesis's quantity with what it rests on is the decision that includes it (TI-682 D11).
-            void decide(enteredItem, { quantity: pendingEntry.quantity, quantity_entry: value,
+            void decide(enteredItem, { quantity: pendingEntry.quantity, quantity_entry: value, reduction_target: pendingEntry.reductionTarget,
               ...(isUndecidedHypothesis(enteredItem) ? { is_excluded: false, exclusion_reason: null } : {}) }, pendingEntry.done,
               pendingEntry.expectedEvaluation);
             setPendingEntry(null);
@@ -835,7 +855,7 @@ type LineDecisionProps = {
   onAccept: () => void;
   /** Includes an hypothesis that arrived excluded (TI-682 D11). */
   onInclude: () => void;
-  onReduce: (quantity: number) => void;
+  onReduce: (quantity: number, target: QuantityReductionTarget) => void;
   onSelectPartner: (itemId: string) => void;
   partnerListed: (itemId: string) => boolean;
   partnerHref: (jobId: string, itemId: string) => string;
@@ -962,7 +982,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             ) : (
               <p className="text-foreground-secondary">
                 {guidance.kind === "candidate" ? "Longueur commune à comparer" : guidance.kind !== "pair" ? "Longueur dessinée par les autres lignes"
-                  : guidance.partners.some((partner) => partner.differs) ? "Longueur dessinée au même endroit" : "Longueur comptée deux fois"} :{" "}
+                  : guidance.reduction_uncertain || guidance.partners.some((partner) => partner.differs) ? "Longueur dessinée au même endroit" : "Longueur comptée deux fois"} :{" "}
                 <span className="font-mono font-semibold tabular-nums text-foreground">{metres(guidance.overlap_m ?? 0)}</span>
               </p>
             )}
@@ -973,7 +993,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                   : "Corrigez ou excluez la ligne mal lue ; si ce sont deux tuyaux, acceptez (V) une fois vérifié."}
               </p>
             ) : null}
-            {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
+            {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && !guidance.reduction_uncertain && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
               <p className="text-xs text-foreground-secondary">
                 Cette ligne est sur le plan d’ensemble : le plan agrandi fait foi dans son périmètre. La longueur
                 commune se retire de cette ligne, pas de celle du plan agrandi.
@@ -1012,7 +1032,9 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                 ))}
               </ul>
             ) : null}
-            {guidance.kind === "group" ? (
+            {guidance.reduction_uncertain ? (
+              <p className="text-xs text-foreground-secondary">Vérifiez les quantités des lignes concernées : une réduction enregistrée peut déjà couvrir cette longueur.</p>
+            ) : guidance.kind === "group" ? (
               <p className="text-xs text-foreground-secondary">
                 Groupe de {guidance.group_size} lignes : une correction de quantité ne règle pas un groupe. Chaque ligne se tranche :
                 {guidance.remove_line
@@ -1021,8 +1043,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
               </p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              {guidance.reduce_to !== null ? (
-                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(guidance.reduce_to as number)}>
+              {guidance.reduce_to !== null && guidance.reduction_target ? (
+                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(guidance.reduce_to!, guidance.reduction_target!)}>
                   Retirer {metres(guidance.overlap_m ?? 0)} (→ {quantityText(guidance.reduce_to)} {item.unit})
                 </Button>
               ) : null}
@@ -1046,11 +1068,10 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             <p className="text-xs text-foreground-secondary">
               Cette ligne est sur le plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. Retirez cette
               longueur si le tronçon n’existe pas ; acceptez (V) la ligne s’il existe et manque au plan agrandi.
-              {coverage.duplicate_open ? " Réglez d’abord le doublon : une réduction le retire en premier." : ""}
-              {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
+                {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
             </p>
-            {coverage.reduce_to !== null ? (
-              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(coverage.reduce_to as number)}>
+            {coverage.reduce_to !== null && coverage.reduction_target ? (
+              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(coverage.reduce_to!, coverage.reduction_target!)}>
                 Retirer {metres(coverage.uncovered_m)} (→ {quantityText(coverage.reduce_to)} {item.unit})
               </Button>
             ) : null}

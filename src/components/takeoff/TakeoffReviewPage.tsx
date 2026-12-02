@@ -1095,7 +1095,7 @@ export default function TakeoffReviewPage({
           }
           actions={
             <>
-              <TakeoffRulesRecovery jobId={jobId} pending={items.some((item) => item.rules_stale)}
+              <TakeoffRulesRecovery jobId={jobId} items={items}
                 beginRevision={nextPatchSequence}
                 getRevision={() => patchSequence.current.sent}
                 disabled={!canEdit || hasAlreadyBeenApplied || hasDirtyOrSaving}

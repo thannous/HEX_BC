@@ -118059,6 +118059,61 @@
                               "details": {
                                 "type": "object",
                                 "properties": {
+                                  "reduction_target": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "duplicate"
+                                          },
+                                          "partner_item_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "partner_item_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "coverage"
+                                          },
+                                          "detail_page_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "detail_page_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "duplicate_reduction_uncertain": {
+                                    "type": "boolean"
+                                  },
                                   "partners": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -118185,6 +118240,74 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "quantity_reductions": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "duplicate"
+                                  },
+                                  "partner_item_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "partner_item_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "coverage"
+                                  },
+                                  "detail_page_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "detail_page_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -120383,6 +120506,61 @@
                               "details": {
                                 "type": "object",
                                 "properties": {
+                                  "reduction_target": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "duplicate"
+                                          },
+                                          "partner_item_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "partner_item_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "coverage"
+                                          },
+                                          "detail_page_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "detail_page_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "duplicate_reduction_uncertain": {
+                                    "type": "boolean"
+                                  },
                                   "partners": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -120509,6 +120687,74 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "quantity_reductions": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "duplicate"
+                                  },
+                                  "partner_item_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "partner_item_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "coverage"
+                                  },
+                                  "detail_page_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "detail_page_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -120742,6 +120988,61 @@
                               "details": {
                                 "type": "object",
                                 "properties": {
+                                  "reduction_target": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "duplicate"
+                                          },
+                                          "partner_item_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "partner_item_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "coverage"
+                                          },
+                                          "detail_page_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "detail_page_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "duplicate_reduction_uncertain": {
+                                    "type": "boolean"
+                                  },
                                   "partners": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -120868,6 +121169,74 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "quantity_reductions": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "duplicate"
+                                  },
+                                  "partner_item_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "partner_item_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "coverage"
+                                  },
+                                  "detail_page_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "detail_page_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -121097,6 +121466,61 @@
                               "details": {
                                 "type": "object",
                                 "properties": {
+                                  "reduction_target": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "duplicate"
+                                          },
+                                          "partner_item_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "partner_item_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "coverage"
+                                          },
+                                          "detail_page_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "detail_page_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "duplicate_reduction_uncertain": {
+                                    "type": "boolean"
+                                  },
                                   "partners": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -121223,6 +121647,74 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "quantity_reductions": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "duplicate"
+                                  },
+                                  "partner_item_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "partner_item_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "coverage"
+                                  },
+                                  "detail_page_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "detail_page_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -121434,6 +121926,61 @@
                               "details": {
                                 "type": "object",
                                 "properties": {
+                                  "reduction_target": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "duplicate"
+                                          },
+                                          "partner_item_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "partner_item_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "coverage"
+                                          },
+                                          "detail_page_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "detail_page_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "duplicate_reduction_uncertain": {
+                                    "type": "boolean"
+                                  },
                                   "partners": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -121560,6 +122107,74 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "quantity_reductions": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "duplicate"
+                                  },
+                                  "partner_item_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "partner_item_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "coverage"
+                                  },
+                                  "detail_page_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "detail_page_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -121861,6 +122476,61 @@
                               "details": {
                                 "type": "object",
                                 "properties": {
+                                  "reduction_target": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "duplicate"
+                                          },
+                                          "partner_item_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "partner_item_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "coverage"
+                                          },
+                                          "detail_page_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "detail_page_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "duplicate_reduction_uncertain": {
+                                    "type": "boolean"
+                                  },
                                   "partners": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -121987,6 +122657,74 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "quantity_reductions": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "duplicate"
+                                  },
+                                  "partner_item_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "partner_item_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "coverage"
+                                  },
+                                  "detail_page_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "detail_page_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -122198,6 +122936,61 @@
                               "details": {
                                 "type": "object",
                                 "properties": {
+                                  "reduction_target": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "duplicate"
+                                          },
+                                          "partner_item_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "partner_item_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason": {
+                                            "type": "string",
+                                            "const": "coverage"
+                                          },
+                                          "detail_page_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "geometry_key": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "reason",
+                                          "detail_page_id",
+                                          "geometry_key"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "duplicate_reduction_uncertain": {
+                                    "type": "boolean"
+                                  },
                                   "partners": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -122324,6 +123117,74 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "quantity_reductions": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "duplicate"
+                                  },
+                                  "partner_item_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "partner_item_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "const": "coverage"
+                                  },
+                                  "detail_page_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "geometry_key": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "removed_mm": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 999999999999
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "detail_page_id",
+                                  "geometry_key",
+                                  "removed_mm"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -130482,6 +131343,58 @@
                         "category"
                       ],
                       "additionalProperties": false
+                    },
+                    "reduction_target": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "reason": {
+                              "type": "string",
+                              "const": "duplicate"
+                            },
+                            "partner_item_id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "geometry_key": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "partner_item_id",
+                            "geometry_key"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "reason": {
+                              "type": "string",
+                              "const": "coverage"
+                            },
+                            "detail_page_id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "geometry_key": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "detail_page_id",
+                            "geometry_key"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -130717,6 +131630,61 @@
                                   "details": {
                                     "type": "object",
                                     "properties": {
+                                      "reduction_target": {
+                                        "oneOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "reason": {
+                                                "type": "string",
+                                                "const": "duplicate"
+                                              },
+                                              "partner_item_id": {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                              },
+                                              "geometry_key": {
+                                                "type": "string",
+                                                "pattern": "^[0-9a-f]{64}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "reason",
+                                              "partner_item_id",
+                                              "geometry_key"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "reason": {
+                                                "type": "string",
+                                                "const": "coverage"
+                                              },
+                                              "detail_page_id": {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                              },
+                                              "geometry_key": {
+                                                "type": "string",
+                                                "pattern": "^[0-9a-f]{64}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "reason",
+                                              "detail_page_id",
+                                              "geometry_key"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "duplicate_reduction_uncertain": {
+                                        "type": "boolean"
+                                      },
                                       "partners": {
                                         "maxItems": 50,
                                         "type": "array",
@@ -130843,6 +131811,74 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "quantity_reductions": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "reason": {
+                                        "type": "string",
+                                        "const": "duplicate"
+                                      },
+                                      "partner_item_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "geometry_key": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
+                                      },
+                                      "removed_mm": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 999999999999
+                                      }
+                                    },
+                                    "required": [
+                                      "reason",
+                                      "partner_item_id",
+                                      "geometry_key",
+                                      "removed_mm"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "reason": {
+                                        "type": "string",
+                                        "const": "coverage"
+                                      },
+                                      "detail_page_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "geometry_key": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
+                                      },
+                                      "removed_mm": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 999999999999
+                                      }
+                                    },
+                                    "required": [
+                                      "reason",
+                                      "detail_page_id",
+                                      "geometry_key",
+                                      "removed_mm"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
                             }
                           },
                           "required": [
@@ -131059,6 +132095,74 @@
                         "null"
                       ]
                     },
+                    "quantity_reductions": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "reason": {
+                                "type": "string",
+                                "const": "duplicate"
+                              },
+                              "partner_item_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "geometry_key": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "removed_mm": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 999999999999
+                              }
+                            },
+                            "required": [
+                              "reason",
+                              "partner_item_id",
+                              "geometry_key",
+                              "removed_mm"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "reason": {
+                                "type": "string",
+                                "const": "coverage"
+                              },
+                              "detail_page_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "geometry_key": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "removed_mm": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 999999999999
+                              }
+                            },
+                            "required": [
+                              "reason",
+                              "detail_page_id",
+                              "geometry_key",
+                              "removed_mm"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
                     "item_id": {
                       "type": "string",
                       "format": "uuid",
@@ -131110,6 +132214,61 @@
                           "details": {
                             "type": "object",
                             "properties": {
+                              "reduction_target": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "reason": {
+                                        "type": "string",
+                                        "const": "duplicate"
+                                      },
+                                      "partner_item_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "geometry_key": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "reason",
+                                      "partner_item_id",
+                                      "geometry_key"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "reason": {
+                                        "type": "string",
+                                        "const": "coverage"
+                                      },
+                                      "detail_page_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "geometry_key": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "reason",
+                                      "detail_page_id",
+                                      "geometry_key"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
+                              "duplicate_reduction_uncertain": {
+                                "type": "boolean"
+                              },
                               "partners": {
                                 "maxItems": 50,
                                 "type": "array",

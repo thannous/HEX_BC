@@ -60,6 +60,9 @@ export async function updateTakeoffItemWithExpectedTimestamp(
     ...(input.expectedRulesEvaluatedAt ? { p_expected_rules_evaluated_at: input.expectedRulesEvaluatedAt } : {}),
   } as never);
 
+  if (error?.code === "22023" && error.message === "TAKEOFF_REDUCTION_INVALID") {
+    return { success: false, error: "Ce retrait ne correspond plus à la longueur ou à la cible affichée. Rechargez la revue." };
+  }
   if (error) return { success: false, error: "Impossible de mettre à jour l'item." };
   const row = Array.isArray(data) ? (data[0] as Record<string, unknown> | undefined) : undefined;
   if (!row) return { success: false, error: TAKEOFF_ITEM_CONCURRENCY_ERROR };

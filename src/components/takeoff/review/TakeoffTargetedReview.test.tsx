@@ -49,8 +49,10 @@ function item(id: string, designation: string, quantity: number, rule_results: T
     rules_evaluated_at: "2026-11-04T10:00:01.000Z" };
 }
 const partner = (id: string, zone: string, resolved = false) => ({ item_id: id, job_id: JOB_ID, zone, designation: `EF ${zone}`, overlap_m: 1, resolved });
+const duplicateTarget = (id: string) => ({ reason: "duplicate", partner_item_id: id, geometry_key: "a".repeat(64) } as const);
+const coverageTarget = { reason: "coverage", detail_page_id: "33333333-3333-4333-8333-333333333339", geometry_key: "b".repeat(64) } as const;
 const duplicate = (other: string, zone: string): TakeoffRuleResult => ({ rule: "zone_overlap", status: "fail", code: "ZONE_OVERLAP_DUPLICATE", version: 101,
-  acceptable: true, reason: `Tronçon compté aussi sur ${zone}.`, details: { overlap_m: 1, partners: [partner(other, zone)] } });
+  acceptable: true, reason: `Tronçon compté aussi sur ${zone}.`, details: { overlap_m: 1, partners: [partner(other, zone)], reduction_target: duplicateTarget(other) } });
 const resolved = (other: string, zone: string): TakeoffRuleResult => ({ rule: "zone_overlap", status: "pass", code: "ZONE_OVERLAP_RESOLVED", version: 101,
   acceptable: true, reason: "Réglé.", details: { partners: [partner(other, zone, true)] } });
 
@@ -316,7 +318,7 @@ describe("TakeoffTargetedReview", () => {
   // TI-684, written before the code: a copy read with another DN showed like any duplicate, « counted twice » for sure.
   it("says what a copy drawn at the same place reads differently, and that it may be another pipe", async () => {
     const contradicting: TakeoffRuleResult = { ...duplicate(ids.z2, "Z2"),
-      details: { overlap_m: 1, partner_count: 1, partners: [{ ...partner(ids.z2, "Z2"), differs: ["network", "dn"] }] } };
+      details: { overlap_m: 1, partner_count: 1, reduction_target: duplicateTarget(ids.z2), partners: [{ ...partner(ids.z2, "Z2"), differs: ["network", "dn"] }] } };
     vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], item(ids.z1, "EF Z1", 5, [contradicting]), ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
@@ -339,7 +341,8 @@ describe("TakeoffTargetedReview", () => {
   // TI-684, enlarged plans (written before the code): nothing said that the enlarged plan prevails and whose line to correct.
   it("says that the enlarged plan prevails on an overview's line, and leaves it the correction", async () => {
     const yielding: TakeoffRuleResult = { ...duplicate(ids.z2, "Z2"),
-      details: { overlap_m: 1, partner_count: 1, partners: [{ ...partner(ids.z2, "Z2"), plan: "enlarged" }] } };
+      details: { overlap_m: 1, partner_count: 1, partners: [{ ...partner(ids.z2, "Z2"), plan: "enlarged" }],
+        reduction_target: duplicateTarget(ids.z2) } };
     vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], item(ids.z1, "EF Z1", 5, [yielding]), ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
@@ -371,7 +374,8 @@ describe("TakeoffTargetedReview", () => {
 
   it("names the plan a vector reading not retained faces, without asking a correction of an excluded line", async () => {
     const facing: TakeoffRuleResult = { ...duplicate(ids.z2, "Z2"),
-      details: { overlap_m: 1, partner_count: 1, partners: [{ ...partner(ids.z2, "Z2"), plan: "enlarged" }] } };
+      details: { overlap_m: 1, partner_count: 1, partners: [{ ...partner(ids.z2, "Z2"), plan: "enlarged" }],
+        reduction_target: duplicateTarget(ids.z2) } };
     const candidate = { ...item(ids.z1, "EF Z1", 5, [facing]), is_excluded: true, metadata: { vector: { kind: "network" } },
       exclusion_reason: "Lecture vectorielle : à comparer à la lecture du plan, non appliquée par défaut." };
     vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
@@ -391,7 +395,7 @@ describe("TakeoffTargetedReview", () => {
   // said how much to remove nor offered it.
   it("offers to remove what the enlarged plan does not draw of an overview's line, or to accept it", async () => {
     const uncovered: TakeoffRuleResult = { rule: "zone_coverage", status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 101,
-      acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2 } };
+      acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
     const overviewLine = item(ids.z1, "EF Z1", 5, [uncovered]);
     vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
@@ -407,12 +411,28 @@ describe("TakeoffTargetedReview", () => {
       fireEvent.click(within(section).getByRole("button", { name: /^Retirer 2,00 m/ }));
     });
     expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [{ item_id: ids.z1, updated_at: overviewLine.updated_at,
-      expected_rules_evaluated_at: overviewLine.rules_evaluated_at, fields: { quantity: 3 } }] });
+      expected_rules_evaluated_at: overviewLine.rules_evaluated_at, fields: { quantity: 3, reduction_target: coverageTarget } }] });
   });
 
-  it("asks to settle the duplicate first when the overview's line carries both failures", async () => {
+  it.each(["zone_overlap", "zone_coverage"] as const)("offers to recalculate a saved %s without a withdrawal target", async (rule) => {
+    const old: TakeoffRuleResult = rule === "zone_overlap"
+      ? { ...duplicate(ids.z2, "Z2"), details: { overlap_m: 1, partners: [partner(ids.z2, "Z2")] } }
+      : { rule, status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 201, acceptable: true,
+        reason: "Tronçon absent du détail.", details: { uncovered_m: 2 } };
+    const line = { ...item(ids.z1, "EF Z1", 5, [old]), rules_stale: false, quantity_reductions: [] };
+    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
+      items: { data: [ITEMS[0], line, ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
+    } as never);
+    choose(await open(), "EF Z1");
+    expect(screen.getByRole("button", { name: "Recalculer les règles" })).toBeEnabled();
+    expect(screen.queryByText("Règles à recalculer")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Retirer [0-9]/ })).toBeNull();
+  });
+
+  it("offers both identified removals when the overview carries both failures", async () => {
     const uncovered: TakeoffRuleResult = { rule: "zone_coverage", status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 101,
-      acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, owed_m: 1 } };
+      acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
     vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], item(ids.z1, "EF Z1", 5, [duplicate(ids.z2, "Z2"), uncovered]), ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
@@ -420,9 +440,13 @@ describe("TakeoffTargetedReview", () => {
     const list = await open();
     choose(list, "EF Z1");
     const section = screen.getByRole("region", { name: "Couverture des plans agrandis" });
-    expect(within(section).getByText(/Réglez d’abord le doublon/)).toBeInTheDocument();
-    expect(within(section).queryByRole("button", { name: /^Retirer/ })).toBeNull();
+    expect(within(section).getByRole("button", { name: /^Retirer 2,00 m/ })).toBeEnabled();
     expect(within(screen.getByRole("region", { name: "Doublon entre zones" })).getByRole("button", { name: /^Retirer 1,00 m/ })).toBeInTheDocument();
+    vi.mocked(patchTakeoffItems).mockResolvedValueOnce({ results: [{ item_id: ids.z1, success: false,
+      error: "Conflit de concurrence" }], succeeded: 0, failed: 1 });
+    await act(async () => { fireEvent.click(within(section).getByRole("button", { name: /^Retirer 2,00 m/ })); });
+    expect(screen.getByRole("button", { name: "Recalculer les règles" })).toBeEnabled();
+    expect(within(section).queryByRole("button", { name: /^Retirer/ })).toBeNull();
   });
 
   // TI-719, written before the fix: the screen chose its line in an effect, which runs after the lines are shown. A
@@ -479,7 +503,7 @@ describe("TakeoffTargetedReview", () => {
     });
 
     expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [{ item_id: ids.z1, updated_at: ITEMS[1].updated_at,
-      expected_rules_evaluated_at: ITEMS[1].rules_evaluated_at, fields: { quantity: 4 } }] });
+      expected_rules_evaluated_at: ITEMS[1].rules_evaluated_at, fields: { quantity: 4, reduction_target: duplicateTarget(ids.z2) } }] });
     await waitFor(() => expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual([
       expect.stringContaining("Soudures des réseaux"),
     ]));
@@ -688,7 +712,7 @@ describe("TakeoffTargetedReview", () => {
       expect(names(list)).toEqual(["EF cuivre DN 22", "EF cuivre DN 28", "EU PVC DN 100"]);
       // The line the address opened stays listed while in focus; another one chosen, it leaves.
       expect(screen.getByText("« EF cuivre DN 28 » ne correspond pas aux filtres : elle reste affichée tant qu’elle est ouverte.")).toBeInTheDocument();
-      choose(list, "EF cuivre DN 22");
+      choose(list, "EU PVC DN 100");
       await waitFor(() => expect(names(list)).toEqual(["EF cuivre DN 22", "EU PVC DN 100"]));
       // An estimate to rank the lines, never an HT total (owner review): no euro figure.
       expect(within(group()).getByText("Gros montants : 2 lignes du métré, 97 % du montant estimé (quantité × prix unitaire), dont 2 à revoir."))
@@ -702,8 +726,8 @@ describe("TakeoffTargetedReview", () => {
       expect([search.get("versionId"), search.get("large"), search.getAll("network")]).toEqual([VERSION_ID, "1", ["EF"]]);
       const counts = group().textContent;
       expect(within(group()).getByRole("button", { name: "Gros montants 1" })).toHaveAttribute("aria-pressed", "true");
-      // The line in focus reaches the address once the focus rests.
-      await waitFor(() => expect(new URLSearchParams(window.location.search).get("line")).toBe(NET.ef1));
+      // Reload immediately after the network filter moves focus from EU to EF.
+      expect(search.get("line")).toBe(NET.ef1);
 
       cleanup();
       list = await openFiltered(1);
@@ -747,6 +771,28 @@ describe("TakeoffTargetedReview", () => {
       // No filter left in the address, only the version (and the line in focus, once written).
       expect([...new URLSearchParams(window.location.search).keys()].filter((key) => key !== "line")).toEqual(["versionId"]);
       expect(within(group()).queryByRole("button", { name: "Effacer les filtres" })).not.toBeInTheDocument();
+    });
+
+    it("records a filter while loading and resolves the incoming line when the rows arrive", async () => {
+      const missing = LINE(9);
+      window.history.replaceState(null, "", `/review/targeted?versionId=${VERSION_ID}&line=${missing}`);
+      serve();
+      const gate = Promise.withResolvers<void>();
+      const load = vi.mocked(fetchTakeoffJobWithAllItems).getMockImplementation()!;
+      vi.mocked(fetchTakeoffJobWithAllItems).mockImplementationOnce(async (...args) => {
+        await gate.promise;
+        return load(...args);
+      });
+      render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+      fireEvent.click(within(group()).getByRole("button", { name: /^Incertaines/ }));
+      const loading = new URLSearchParams(window.location.search);
+      expect([loading.get("view"), loading.get("line")]).toEqual(["uncertain", missing]);
+      await act(async () => gate.resolve());
+      const selected = await screen.findByRole("option", { selected: true });
+      const ready = new URLSearchParams(window.location.search);
+      expect(ready.get("view")).toBe("uncertain");
+      expect(selected.id).toBe(`targeted-line-${ready.get("line")}`);
+      expect(ready.get("line")).not.toBe(missing);
     });
 
     // Review of TI-701: written with another state, the address made the router restore the page, dropping a

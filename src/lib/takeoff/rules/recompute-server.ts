@@ -10,6 +10,7 @@ import { IN_FILTER_CHUNK_SIZE } from "@/lib/supabase/in-chunks";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { resolveTakeoffLinePage } from "@/lib/takeoff/page-contributions";
+import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { calibrationCheckApplies, evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
 import { prepareRuleResultWrite } from "@/lib/takeoff/rules/result-identity";
@@ -17,7 +18,7 @@ import { PageAnchorsSchema } from "@/lib/takeoff/rules/registration";
 import { ruleLinePage, type RulePageCandidate } from "@/lib/takeoff/rules/recompute-pages";
 import { takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
 import type { PlanRevisionSource } from "@/lib/takeoff/rules/plan-revisions";
-import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
+import { readRulePlanRevisionSnapshot } from "@/lib/takeoff/rules/plan-revisions-server";
 import type { TakeoffFrameTransform, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { StoredVectorItemGeometrySchema, VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -51,7 +52,7 @@ type JobRow = { id: string; status: string; created_at: string; project_id: stri
 type ItemRow = {
   id: string; job_id: string; designation: string; unit: string; quantity: number; is_excluded: boolean; exclusion_reason: string | null; updated_at: string;
   metadata: unknown; source_file_name: string | null; source_page: number | null; rule_results: unknown; rules_stale: boolean;
-  rules_stale_at: string | null;
+  rules_stale_at: string | null; quantity_reductions: unknown;
   rules_evaluated_at: string | null; quantity_entry_category: string | null; is_verified: boolean;
 };
 type PageRow = { id: string; job_id: string; plan_file_id: string | null; source_file_name: string | null; source_page: number; reading: unknown;
@@ -309,7 +310,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   // By chunks of identifiers: the peers of a destination can be a thousand, more than one request's URL holds.
   const { data: itemData, error: itemError } = await readAllRowsInChunks(jobIds, (chunk) => supabase.from("takeoff_items" as never)
     .select(("id, job_id, designation, unit, quantity, is_excluded, exclusion_reason, updated_at, metadata, source_file_name, source_page, "
-      + "rule_results, rules_stale, rules_stale_at, rules_evaluated_at, quantity_entry_category, is_verified") as never, { count: "exact" })
+      + "rule_results, rules_stale, rules_stale_at, rules_evaluated_at, quantity_entry_category, is_verified, quantity_reductions") as never, { count: "exact" })
     .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never));
   if (itemError) failed("Impossible de lire les lignes de la version pour les règles.", itemError as { message?: string });
   const items = ((itemData ?? []) as unknown as ItemRow[]).map((item) => ({ item, inputs: readRuleInputs(item.metadata) }));
@@ -352,9 +353,9 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     }
     return { row, identity, projectId, preparedPlan };
   });
-  const projectIds = new Set(pageSources.flatMap(({ preparedPlan, projectId }) => preparedPlan && projectId ? [projectId] : []));
+  const projectIds = new Set(pageSources.flatMap(({ projectId }) => canCompareZones && projectId ? [projectId] : []));
   const revisionSelections = new Map(await Promise.all([...projectIds].map(async (projectId) =>
-    [projectId, await readPlanRevisionSelection({ supabase, tenantId }, projectId)] as const)));
+    [projectId, await readRulePlanRevisionSnapshot(supabase, tenantId, projectId)] as const)));
   const pages: RulePage[] = [];
   const candidates: RulePageCandidate[] = [];
   for (const { row, identity, projectId, preparedPlan } of pageSources) {
@@ -368,7 +369,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       zone: reading.success ? reading.data.location.zone : null,
       scale,
       denominator: scale?.denominator ?? null, anchors: anchors.success ? anchors.data : null,
-      revisionIssues: preparedPlan && projectId ? revisionSelections.get(projectId)?.(preparedPlan) : undefined,
+      revisionIssues: preparedPlan && projectId ? revisionSelections.get(projectId)?.select(preparedPlan) : undefined,
       // TI-682 (lot D): the plan page it reads, by its document (a plan file, or the job's upload) and its job's preparation.
       identity,
     });
@@ -384,6 +385,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       is_excluded: item.is_excluded, unselected_vector: Boolean(stored) && isUnselectedVectorReading(item), frozen: status.get(item.job_id) === "applied",
       // TI-686 D12: an entry is a quantity attested with its category, which survives the deletion of its author.
       quantity_entered: item.quantity_entry_category != null,
+      quantity_reductions: quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [],
       inputs,
       // A line read by the model belongs to the vector page of its own document and page, when the job read one (scale rule).
       page_key: stored?.page ?? ruleLinePage(item, candidates),
@@ -407,6 +409,14 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     quantityLines = withQuantityLineGroups(lines, (targets.data ?? []) as QuantityTargetLine[], (links.data ?? []) as QuantityLineLink[]);
   }
   const evaluation = evaluateTakeoffRules({ lines: quantityLines, pages });
+  for (const { item } of items) {
+    const projectId = jobsById.get(item.job_id)?.project_id;
+    const stamp = projectId ? revisionSelections.get(projectId)?.stamp : undefined;
+    if (!stamp) continue;
+    for (const rule of evaluation.results.get(item.id) ?? []) {
+      if (rule.details?.reduction_target) rule.details.reduction_revision_stamp = stamp;
+    }
+  }
   return { items, geometries, evaluation, status, lines };
 }
 
