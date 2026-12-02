@@ -1446,6 +1446,20 @@
         "Supabase security advisors retained all 177 prior findings and added one authenticated_security_definer_function_executable warning for the concurrent Takeoff function public.read_takeoff_symbol_search. The new material request function had no finding. The shared project remained ACTIVE_HEALTHY.",
         "The only unapplied migration in the refreshed main inventory was 20261201083015_postgrest_schema_cache_load_timeout, previously rejected with SQLSTATE 42501. Two historical migrations are represented by 11 separately recorded SQL fragments."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Takeoff calibration check against a second dimension (#876)",
+      "migrations": [
+        "20261202020748_takeoff_calibration_check"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/876 passed the six required checks and merged as 0d69859d59e46d2ed739b734d8596f42bb19fbf3. The shared project reported ACTIVE_HEALTHY before and after application.",
+        "Preflight found 500 history entries, zero entries matching the target name or repository version, and row-level security enabled on the five checked relations. The existing helper signatures matched their expected forms.",
+        "One apply_migration call used the exact merged SQL. The shared database recorded 20261202023454 at 2026-12-02T02:34:54Z. The single stored statement is 5,485 bytes with SHA-256 ca8c04181b267ebd06af7ea2a770db0583491d4ee23832ffa71a5eec10cad608. The 500 preceding version and name pairs retained their fingerprint.",
+        "The bodies of public.save_takeoff_calibration_check and private.takeoff_item_rule_blocked match the merged SQL. Both use SECURITY INVOKER with search_path set to pg_catalog, pg_temp. The three checked API roles grant effective EXECUTE only to service_role. PUBLIC is denied.",
+        "Security advisors showed 178 findings before and after application and reported none for either checked function. The shared checks inspected catalog and history metadata. The functional calibration scenario ran on an owned stack."
+      ]
     }
   ]
 }
