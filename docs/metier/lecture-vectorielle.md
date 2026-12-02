@@ -442,16 +442,48 @@ est une constante nommée et versionnée dans le code.
        blancs de plus de 1 pt et de 10 pt au plus, égaux au premier à 20 % près (ou
        0,5 pt), et dont les tirets font en moyenne au moins 1,5 fois les blancs, sont
        un seul tuyau : il va du début du premier tiret à la fin du dernier, blancs
-       compris, et le DN d'un libellé posé sur un tiret vaut pour tous. Un blanc qui
-       rompt le pas finit le tuyau : ce qui suit en est un autre. Ne s'y joignent
-       pas : deux traits isolés, des traits plus longs qu'un tiret, les cordes d'une
-       courbe, des marques de deux plumes, des tirets aussi longs que leurs blancs
-       (le bord d'une zone), des tirets d'un autre réseau ou d'un autre calque ; un
-       trait de fond n'est jamais mesuré. Une suite de tirets qui longe, sur la moitié
-       de sa longueur au moins et à moins de 7 pt, un tuyau plus long de son réseau
-       (ou de son parent ou membre) ou une autre suite du même réseau dessine ce tuyau
-       (bord de calorifuge, axe teinté, rives en tirets d'une bande) : elle reste en
-       tirets. Un retour en tirets le long d'un départ d'un autre réseau est un tuyau.
+       compris, et le DN d'un libellé posé sur un tiret vaut pour tous. Les tirets
+       n'ont pas à être égaux : un trait mixte (un long tiret, un point) est réuni
+       aussi. Un blanc qui rompt le pas finit le tuyau : ce qui suit en est un autre.
+       Ne s'y joignent pas : deux traits isolés, des traits plus longs qu'un tiret,
+       les cordes d'une courbe, des marques de deux plumes, des tirets aussi longs que
+       leurs blancs (le bord d'une zone), des tirets d'un autre réseau ou d'un autre
+       calque ; un trait de fond n'est jamais mesuré. Une suite de tirets reste en
+       tirets, sans faire un tuyau de plus, quand elle longe sur la moitié de sa
+       longueur au moins un trait de son réseau (ou de son parent ou membre, ou de la
+       même couleur partagée par plusieurs réseaux) : une autre suite à 7 pt au plus
+       (les deux rives en tirets d'une bande) ; un tronçon de plus de 20 pt dont elle
+       est à 2,5 pt au plus au-delà de la demi-largeur, l'écart où une bande prend un
+       trait (son axe, sa teinte, une rive que la bande n'a pas prise) ; ou un tronçon
+       de plus de 20 pt à 7 pt au plus au-delà de sa demi-largeur, quand un troisième
+       trait du réseau longe, à 7 pt au plus, ce tronçon de l'autre côté ou la suite
+       de l'autre côté (les rives en tirets d'un calorifuge de part et d'autre du
+       tuyau, l'axe entre les deux bords d'un tuyau). Seule à côté d'un tuyau, plus
+       loin, elle est un tuyau : un retour en tirets le long de son départ l'est aussi
+       quand une couleur partagée (ECS et CS) ne les distingue que par leurs libellés.
+       Limites : un angle qui tombe dans un blanc arrête le tuyau et le DN, et le
+       blanc est perdu (un L de 20 et 10 tirets lit 265,5 pt en DN 22 puis 130,5 pt
+       sans DN pour un axe de 400,5) ; une jambe de deux tirets (une baïonnette)
+       n'est pas réunie et le DN ne passe pas au-delà (130,5 pt sans DN après une
+       baïonnette de 22,5 pt) ; un tuyau du même réseau qui touche un tiret en son
+       milieu le fait écarter comme un embout : le tuyau est coupé là, ce tiret et
+       ses deux blancs sont perdus et la partie au-delà reste sans DN (103,5 pt en
+       DN 22, puis 144 pt sans DN, pour 265,5) ; des tirets de plus de 20 pt ou des
+       blancs de plus de 10 pt sur la feuille (7 mm et 3,5 mm sur le papier) ne sont
+       pas réunis (ni les tirets de 12,7 mm du trait interrompu ordinaire des outils
+       de dessin, ni ceux d'un trait d'axe), et deux segments bout à bout dont les
+       tirets d'extrémité se touchent font un tiret deux fois plus long, qui peut
+       passer 20 pt (deux segments en tirets de 12 pt lisent 120 pt en DN 22, un
+       tiret de 24 pt et 120 pt sans DN pour un axe de 276) ; des tirets en courbe ne sont pas réunis (un quart de cercle de 150 pt de
+       rayon lit 153 pt pour 235,6) ; des rives de calorifuge en tirets plus loin de
+       l'axe que la largeur d'une bande sont réunies et comptées (à 8 pt de part et
+       d'autre d'un tuyau de 300 pt, 885 pt lus, contre 696 avant TI-752) ; une ligne
+       de tirets inclinée de quelques degrés sur la direction de sa classe peut ne pas
+       être réunie (à 2,8° parmi des traits de la même plume de 0 à 2,4°, 179,8 pt
+       lus pour 265,5) ; un tuyau en tirets le long d'un tuyau de son réseau ou de sa
+       couleur reste en tirets dès qu'un troisième trait de ce réseau longe l'un ou
+       l'autre de l'autre côté, à 7 pt au plus (un retour entre son départ et un
+       autre tuyau rouge, à 5 pt de chacun, lit 180 pt pour 265,5).
        Voir [les tirets dessinés un par un](../../src/lib/takeoff/vectors/pipe-dashes.ts).
      - si deux contours s’écartent durablement de chaque côté d’un raccord,
        la mesure s’arrête à la face du changement de diamètre. Un coude ou un

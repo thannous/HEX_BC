@@ -30,9 +30,13 @@ import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 // sides of a tinted axis are already that pipe's edges. A band cut into sections by its width is no dash.
 // Background strokes are not measured, so they are never in a series.
 
-/** Longest dash: 7 mm on paper. Hidden lines of drawing tools draw 3.2 to 6.4 mm dashes, ISO dashed lines 12 pen widths. */
+/**
+ * Longest dash: 7 mm on paper. It holds the dashes of the usual hidden lines of drawing tools (3.2 to 6.4 mm) and of
+ * ISO dashed lines drawn with a pen of 0.5 mm at most (12 pen widths). The dashes of their plain dashed lines
+ * (12.7 mm), of their larger hidden lines and of centre lines are longer: those lines are not joined.
+ */
 const DASH_MAX_PT = 20;
-/** Longest blank: 3.5 mm on paper, the widest blank of those lines (3.2 mm). */
+/** Longest blank: 3.5 mm on paper, the widest blank of those hidden lines (3.2 mm). */
 const BLANK_MAX_PT = 10;
 /** The dashes of one line lie on it to the plotting precision; the next pipe beside it is at least a stroke width away. */
 const ALIGN_PT = 0.5;
