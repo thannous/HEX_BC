@@ -1,3 +1,5 @@
+import { confidenceReasons } from "@/lib/takeoff/confidence-doubts";
+
 /** Explicit quantity warnings; technical restrictions and unknown rules retain their protection. */
 const QUANTITY_WARNING_CODES = new Set([
   "DN_NETWORK_NETWORK_MISSING", "DN_NETWORK_MATERIAL_MISSING", "DN_NETWORK_DN_MISSING", "DN_NETWORK_DN_NOT_IN_SERIES",
@@ -36,4 +38,28 @@ export function financialReviewRecommended(postCents: number | null, lotCents: n
 export function quantityConfidence(score: number | null, reasons: readonly string[]): "high" | "medium" | "low" {
   if (score === null || score < 0.5 || reasons.some(reason => /illisible|peu lisible|non observable/i.test(reason))) return "low";
   return score < 0.8 || reasons.length > 0 ? "medium" : "high";
+}
+
+export type QuantityConfidenceLevel = ReturnType<typeof quantityConfidence>;
+
+/** How a screen names a confidence level: a word, never a share. */
+export const CONFIDENCE_LEVEL_LABELS: Record<QuantityConfidenceLevel, string> = { high: "Élevée", medium: "Moyenne", low: "Faible" };
+export const CONFIDENCE_LEVEL_VARIANTS = { high: "success", medium: "warning", low: "danger" } as const satisfies Record<QuantityConfidenceLevel, string>;
+
+/** What a screen reads to show a line's confidence: its level, and the reasons it is not higher. */
+export type LineConfidence = { level: QuantityConfidenceLevel; reasons: string[] };
+
+/**
+ * The confidence of a takeoff line as every screen shows it (TI-749): the reasons of its failed rules, then the
+ * retained doubts of its reading (or, for a vector line read before the rule, the one reason that says so), each
+ * once, in that order; and the level those reasons and its score give. Never a share, never a block.
+ */
+export function lineConfidence(item: {
+  confidence: number | null;
+  rule_results?: readonly { status: string; reason: string }[] | null;
+  metadata?: unknown;
+}): LineConfidence {
+  const failed = (item.rule_results ?? []).filter(rule => rule.status === "fail").map(rule => rule.reason);
+  const reasons = [...new Set([...failed, ...confidenceReasons(item.metadata)])];
+  return { level: quantityConfidence(item.confidence, reasons), reasons };
 }

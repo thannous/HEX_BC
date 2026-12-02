@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { OrganCode } from "@/lib/takeoff/bench/keys";
+import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import type { ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
@@ -108,6 +109,11 @@ export type DocumentRun = {
    * geometry and the other documents of its lot (vector pipeline). Absent: read in the items' designations.
    */
   item_rules?: TakeoffRuleResult[][];
+  /**
+   * The doubts of each item (TI-749, confidence-doubts.ts), in the order of `items`, when the run read them (vector
+   * pipeline): null for a line no vector length or room gives (a symbol count, a raster page's baseline line).
+   */
+  item_doubts?: Array<ConfidenceDoubtCode[] | null>;
   duplicate_items: number;
   deduplicated_items: number;
 };

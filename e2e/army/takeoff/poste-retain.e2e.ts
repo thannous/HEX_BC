@@ -192,6 +192,6 @@ test("POSTE-RETENIR05 montre la preuve corrigée sur la révision à confirmer",
   await expect(dialog.getByText("Contribution · page 7", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Contribution · page 2", { exact: true })).toHaveCount(0);
   await expect(dialog).toContainText("Repère bleu corrigé");
-  await expect(dialog).toContainText("Confiance · 17 %");
+  await expect(dialog).toContainText("Confiance · faible");
   await expect(dialog).toContainText("Quantité de la contribution · 3 u");
 });

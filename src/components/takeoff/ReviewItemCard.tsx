@@ -10,6 +10,7 @@ import {
   ANOMALY_LABELS,
 } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
+import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 
 type ReviewItemCardProps = {
   item: ReviewItem;
@@ -21,28 +22,6 @@ type ReviewItemCardProps = {
   onReject: () => void;
   onMarkForReview?: () => void;
 };
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function getConfidenceBarClass(confidence: number | null): string {
-  if (confidence === null) return "bg-border-strong";
-  const pct = confidence * 100;
-  if (pct >= 80) return "bg-success";
-  if (pct >= 50) return "bg-warning";
-  return "bg-danger";
-}
-
-function getConfidenceBadgeVariant(
-  confidence: number | null
-): "success" | "warning" | "danger" | "neutral" {
-  if (confidence === null) return "neutral";
-  const pct = confidence * 100;
-  if (pct >= 80) return "success";
-  if (pct >= 50) return "warning";
-  return "danger";
-}
 
 export function ReviewItemCard({
   item,
@@ -57,9 +36,7 @@ export function ReviewItemCard({
   const anomalies = useMemo(() => detectAnomalies(item), [item]);
   const isRejected = isReviewed && !isAccepted && !isMarkedForReview;
 
-  const confidencePct =
-    item.confidence !== null ? Math.round(item.confidence * 100) : null;
-  const badgeVariant = getConfidenceBadgeVariant(item.confidence);
+  const confidence = useMemo(() => lineConfidence(item), [item]);
 
   const cardClass = isMarkedForReview
     ? "border-l-4 border-l-warning bg-warning-subtle"
@@ -74,13 +51,6 @@ export function ReviewItemCard({
       aria-label={item.designation || "Item sans désignation"}
       className={`relative overflow-hidden rounded-lg transition-colors duration-200 ${cardClass}`}
     >
-      <div className="h-1 w-full bg-muted" aria-hidden="true">
-        <div
-          className={`h-full transition-all duration-300 ease-out ${getConfidenceBarClass(item.confidence)}`}
-          style={{ width: confidencePct !== null ? `${confidencePct}%` : "0%" }}
-        />
-      </div>
-
       <div className="p-3 sm:p-4">
         <div className="mb-2 flex items-start gap-2">
           <p
@@ -91,11 +61,18 @@ export function ReviewItemCard({
             {item.designation || "(sans désignation)"}
           </p>
 
-          <Badge variant={badgeVariant} size="sm" className="shrink-0">
-            {confidencePct !== null ? `${confidencePct} %` : "—"}
-            <span className="sr-only"> de confiance</span>
+          <Badge variant={CONFIDENCE_LEVEL_VARIANTS[confidence.level]} size="sm" className="shrink-0">
+            <span className="sr-only">Confiance </span>
+            {CONFIDENCE_LEVEL_LABELS[confidence.level]}
+            {item.confidence === null ? " · non évaluée" : ""}
           </Badge>
         </div>
+
+        {confidence.reasons.length > 0 ? (
+          <ul aria-label="Raisons du niveau de confiance" className="mb-3 list-disc space-y-0.5 pl-5 text-xs text-foreground-secondary">
+            {confidence.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+          </ul>
+        ) : null}
 
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span>

@@ -661,6 +661,14 @@ est une constante nommée et versionnée dans le code.
    Les items d'un métré restent dans ce que sa revue lit (5 000 géométries, 200 000
    axes ou côtés de polygone) : une page qui dépasserait garde sa lecture sans ses items,
    et la raison est journalisée. Une page garde au plus les 300 pièces de sa lecture.
+9. **Confiance des lignes** (TI-749, [`doubts.ts`](../../src/lib/takeoff/vectors/doubts.ts)).
+   Chaque total porte ses doutes : diamètre ou matériau non lu, réseau en partie sans
+   diamètre, longueur faite de morceaux, tronçons jumeaux, couleur partagée non attribuée,
+   et d'autres que la règle ne retient pas. Une longueur et son calorifuge valent 0,9 sans
+   doute retenu, 0,5 avec ; une pièce vaut 0,9. Les doutes s'enregistrent sur la ligne
+   (`metadata.confidence`). La règle, ses seuils et le compte du banc sont dans
+   [les règles fixes du métré](regles-metre.md), section « Confiance élevée fondée sur les
+   erreurs observées ».
 
 ## Decisions dans le métré
 
