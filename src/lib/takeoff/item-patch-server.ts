@@ -1,6 +1,9 @@
 import "server-only";
 
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
+import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
+import { takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
 import {
   getAuthenticatedTakeoffContext,
   getTakeoffJobDetailByIdOrThrow,
@@ -28,8 +31,11 @@ import {
 } from "@/lib/takeoff/server-helpers";
 import type {
   TakeoffItemBatchPatchResponse,
+  TakeoffItemBulkSelection,
   TakeoffItemPatchResult,
+  TakeoffJobItem,
 } from "@/lib/takeoff/types";
+import { asRecord } from "@/lib/value-guards";
 
 /** The saved lines as they stand after the rules ran; a line that cannot be read back keeps its saved answer. */
 async function readTakeoffItemsAfterRules(input: {
@@ -88,6 +94,24 @@ async function readTakeoffRuleStates(input: {
   return boundedRuleStates(states);
 }
 
+function bulkInclusionError(item: TakeoffJobItem, selection: TakeoffItemBulkSelection, level: string) {
+  const pending = takeoffArrivalReview(item);
+  const inputs = asRecord(asRecord(item.metadata)?.rule_inputs);
+  const cause = takeoffHypothesisCause(item);
+  if (pending && item.quantity_entry_category == null && (cause === "non_observable"
+    || (typeof inputs?.non_observable === "string" && inputs.non_observable !== "")
+    || item.rule_results?.some(({ code }) => code === "NON_OBSERVABLE_TO_ENTER"))) {
+    return "Saisissez la quantité et sa justification dans la revue.";
+  }
+  if (!pending || ((selection === "estimate" || pending.category === "hypothesis") && cause !== "estimated")) {
+    return "Cette ligne n’attend pas d’inclusion dans cette sélection.";
+  }
+  if (level === "C" && !getTakeoffVerificationReadiness(item).canVerify) {
+    return "Renseignez la page source et une preuve avant d’inclure la ligne.";
+  }
+  return null;
+}
+
 export async function batchUpdateTakeoffItems(
   jobId: string,
   body: unknown
@@ -135,8 +159,17 @@ export async function batchUpdateTakeoffItems(
         continue;
       }
 
+      const currentItem = normalizeTakeoffItemRow(current.item);
+      if (request.selection) {
+        const error = bulkInclusionError(currentItem, request.selection, jobRow.level);
+        if (error) {
+          results.push({ item_id: entry.item_id, success: false, error });
+          continue;
+        }
+      }
+
       const plan = prepareTakeoffItemPatch({
-        currentItem: normalizeTakeoffItemRow(current.item),
+        currentItem,
         entry,
         level: jobRow.level,
         userId,
@@ -151,6 +184,7 @@ export async function batchUpdateTakeoffItems(
         ...scope,
         expectedUpdatedAt: entry.updated_at,
         expectedRulesEvaluatedAt: entry.expected_rules_evaluated_at,
+        selection: request.selection,
         updatePayload: plan.updatePayload,
       });
       if (!updated.success) {

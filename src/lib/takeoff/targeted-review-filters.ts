@@ -1,3 +1,4 @@
+import type { TakeoffArrivalCategory } from "@/lib/takeoff/arrival-selection";
 import { quantityAmountCents } from "@/lib/money";
 import { takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
 import { TAKEOFF_PAGE_TRIAGE_UNKNOWN } from "@/lib/takeoff/page-triage";
@@ -30,15 +31,22 @@ export const TARGETED_REVIEW_VIEWS = ["all", "blocked", "rule_failed", "uncertai
 export type TargetedReviewView = (typeof TARGETED_REVIEW_VIEWS)[number];
 export const TARGETED_REVIEW_FLAGS = ["large", "hypotheses", "unpriced"] as const;
 export type TargetedReviewFlag = (typeof TARGETED_REVIEW_FLAGS)[number];
-export const TARGETED_REVIEW_FACETS = ["network", "location", "plan"] as const;
+export const TARGETED_REVIEW_FACETS = ["network", "location", "plan", "category"] as const;
 export type TargetedReviewFacet = (typeof TARGETED_REVIEW_FACETS)[number];
+
+export const TARGETED_REVIEW_CATEGORY_LABELS = {
+  vector: "Mesure vectorielle",
+  model_measure: "Mesure lue par le modèle",
+  count: "Comptage",
+  hypothesis: "Hypothèse",
+} satisfies Record<TakeoffArrivalCategory, string>;
 
 export type TargetedReviewFilters = {
   view: TargetedReviewView;
 } & Record<TargetedReviewFlag, boolean> & Record<TargetedReviewFacet, readonly string[]>;
 
 export const EMPTY_TARGETED_REVIEW_FILTERS: TargetedReviewFilters = Object.freeze({
-  view: "all", large: false, hypotheses: false, unpriced: false, network: [], location: [], plan: [],
+  view: "all", large: false, hypotheses: false, unpriced: false, network: [], location: [], plan: [], category: [],
 });
 
 /** What the filters read of one line of the review. */
@@ -207,6 +215,7 @@ export function targetedReviewFacts<T extends ApplyGuardItem & ValuedLine & { qu
     uncertain: line.tier === "uncertain",
     large: context.pricing.large.ids.has(line.item.id),
     hypotheses: takeoffHypothesisCause(line.item) !== null,
+    category: line.arrival?.category ?? (takeoffHypothesisCause(line.item) !== null ? "hypothesis" : null),
     unpriced: context.pricing.unpriced.has(line.item.id),
     ...targetedReviewLineValues(line.item, { sources: context.sources, lot: context.pricing.lots.get(line.item.id) ?? null }),
   }));
@@ -250,7 +259,7 @@ export function filterTargetedReview(lines: readonly TargetedReviewFacts[], requ
   context: { available: Record<TargetedReviewFlag, boolean>; kept: string | null }): TargetedReviewFilterResult {
   const held = new Set(TARGETED_REVIEW_FACETS.filter((facet) => lines.some((line) => line[facet] !== null)));
   const ignored = [...TARGETED_REVIEW_FLAGS.filter((flag) => requested[flag] && !context.available[flag]),
-    ...TARGETED_REVIEW_FACETS.filter((facet) => requested[facet].length > 0 && !held.has(facet))];
+    ...TARGETED_REVIEW_FACETS.filter((facet) => facet !== "category" && requested[facet].length > 0 && !held.has(facet))];
   const filters: TargetedReviewFilters = { ...requested, ...Object.fromEntries(ignored.map((kind) =>
     [kind, (TARGETED_REVIEW_FLAGS as readonly string[]).includes(kind) ? false : []])) };
   const kept = lines.find((line) => line.id === context.kept && !matches(line, filters, null))?.id ?? null;
@@ -282,7 +291,8 @@ const VALUE_MAX = 512;
 const VALUES_MAX = 50;
 
 function values(params: URLSearchParams, name: TargetedReviewFacet) {
-  return [...new Set(params.getAll(name).map((value) => value.trim()).filter((value) => value.length > 0 && value.length <= VALUE_MAX))]
+  return [...new Set(params.getAll(name).map((value) => value.trim()).filter((value) => value.length > 0 && value.length <= VALUE_MAX
+    && (name !== "category" || Object.hasOwn(TARGETED_REVIEW_CATEGORY_LABELS, value))))]
     .sort(compare).slice(0, VALUES_MAX);
 }
 

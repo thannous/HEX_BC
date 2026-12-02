@@ -4,6 +4,7 @@ import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions"
 import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
 import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
 
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -15,6 +16,7 @@ import { LoadingState } from "@/components/layout/loading-state";
 import { QuantityEntryDialog, quantityText } from "@/components/takeoff/review/QuantityEntryDialog";
 import { TakeoffReviewPolicyPanel, importantReviewItemIds, useTakeoffReviewContext } from "@/components/takeoff/review/TakeoffReviewPolicyPanel";
 import { SEND_CONTEXT_CHANGED_LABEL, TakeoffSendContextNotice, sendContextChangedItemIds } from "@/components/takeoff/review/TakeoffSendContextNotice";
+import { TargetedReviewBulkInclude, type IncludeReviewResult } from "@/components/takeoff/review/TargetedReviewBulkInclude";
 import { TargetedReviewFilterBar } from "@/components/takeoff/review/TargetedReviewFilters";
 import { TakeoffPagesAlreadyInEstimateBanner, useTakeoffJobPageContributions } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
 import { TargetedReviewUnit } from "@/components/takeoff/review/TargetedReviewUnit";
@@ -48,6 +50,7 @@ import { withRuleStates } from "@/lib/takeoff/rules/rule-states";
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
 import {
   LOT_VALUE_PREFIX,
+  TARGETED_REVIEW_CATEGORY_LABELS,
   filterTargetedReview,
   readTargetedReviewFilters,
   takeoffPricingIndex,
@@ -64,9 +67,10 @@ import {
   type TargetedReviewLine,
   type ZoneOverlapGuidance,
 } from "@/lib/takeoff/targeted-review";
-import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS, isUndecidedHypothesis } from "@/lib/takeoff/hypothesis";
+import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS, isUndecidedHypothesis, takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
 import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
-import type { TakeoffItemPatchField, TakeoffJobDetailResponse, TakeoffJobItem } from "@/lib/takeoff/types";
+import { TAKEOFF_ITEM_BATCH_MAX, type TakeoffItemBulkSelection, type TakeoffItemPatchField, type TakeoffJobDetailResponse,
+  type TakeoffJobItem } from "@/lib/takeoff/types";
 import { cn } from "@/lib/utils";
 import { asRecord } from "@/lib/value-guards";
 
@@ -132,7 +136,9 @@ function quantityInput(value: number) {
  * even before its rules were computed.
  */
 function hasToEnter(item: TakeoffJobItem) {
-  return (item.rule_results ?? []).some((entry) => entry.rule === "non_observable")
+  const nonObservable = asRecord(asRecord(item.metadata)?.rule_inputs)?.non_observable;
+  return (typeof nonObservable === "string" && nonObservable.length > 0)
+    || (item.rule_results ?? []).some((entry) => entry.rule === "non_observable")
     || (item.is_excluded && item.exclusion_reason === TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable);
 }
 
@@ -270,10 +276,11 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The amounts and the lots arrive with the review context: their filters wait for it, never shown unapplied.
   const pricingPending = versionId !== null && reviewContext.context === null && reviewContext.error === null
     && (filters.large || filters.unpriced || filters.network.some((value) => value.startsWith(LOT_VALUE_PREFIX)));
-  const sources = useMemo(() => {
-    const parsed = takeoffPreparationSchema.safeParse((asRecord((asRecord(providerMeta) ?? {}).preparation_snapshot) ?? {}).preparation);
-    return parsed.success ? parsed.data.sources : [];
+  const preparation = useMemo(() => {
+    const parsed = takeoffPreparationSchema.safeParse(asRecord(asRecord(providerMeta)?.preparation_snapshot)?.preparation);
+    return parsed.success ? parsed.data : null;
   }, [providerMeta]);
+  const sources = useMemo(() => preparation?.sources ?? [], [preparation]);
   const facts = useMemo(() => targetedReviewFacts(review.lines, { pricing, sources }), [pricing, review.lines, sources]);
   const available = useMemo(() => ({ large: pricing.large.ids.size > 0, unpriced: pricing.available, hypotheses: true }), [pricing]);
   const lots = useMemo(() => new Map([...pricing.lots.values()].map((lot) => [lot.id, lot.title])), [pricing]);
@@ -288,6 +295,11 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     return pricingPending ? [] : filtered.visible.map((id) => byId.get(id) as Line);
   }, [filtered.visible, pricingPending, review.lines]);
   const keptLine = filtered.kept ? visible.find((line) => line.item.id === filtered.kept) ?? null : null;
+  const displayedToInclude = filtered.ignored.length > 0 ? [] : visible.flatMap((line) =>
+    line.item.id !== filtered.kept && line.arrival && !hasToEnter(line.item) ? [line.item] : []);
+  const estimatesToInclude = preparation?.objective === "estimate" ? review.lines.flatMap((line) =>
+    (line.arrival || isUndecidedHypothesis(line.item)) && takeoffHypothesisCause(line.item) === "estimated"
+      && !hasToEnter(line.item) ? [line.item] : []) : [];
 
   // The line in focus: none chosen, the first line; a decided line leaves the list: the line that followed it (or, gone
   // too, the one now at its place); a line being saved keeps it. Settled while rendering, so the screen shows the lines
@@ -345,6 +357,18 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // One decision at a time: a partner's guidance is read from the answer of the decision before it, never guessed.
   const busy = saving.size > 0;
 
+  const patchDecisions = useCallback(async (request: Parameters<typeof patchTakeoffItems>[1]) => {
+    const response = await patchTakeoffItems(jobId, request);
+    if (response.rule_states_refresh_required) {
+      const detail = await fetchTakeoffJobWithAllItems(jobId);
+      setItems(detail.items.data);
+    } else {
+      const saved = new Map(response.results.flatMap((result) => result.success ? [[result.item_id, result.item] as const] : []));
+      setItems((previous) => withRuleStates(previous.map((line) => saved.get(line.id) ?? line), response.rule_states));
+    }
+    return response;
+  }, [jobId]);
+
   const decide = useCallback(async (item: TakeoffJobItem, fields: TakeoffItemPatchField, done: string, expectedEvaluation?: string | null) => {
     if (savingRef.current.size > 0) return false;
     mutationRevision.current += 1;
@@ -357,17 +381,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     });
     try {
       if (expectedEvaluation === null) throw new Error("Rechargez les règles avant cette décision.");
-      const response = await patchTakeoffItems(jobId, { items: [{ item_id: item.id, updated_at: item.updated_at, fields,
+      const response = await patchDecisions({ items: [{ item_id: item.id, updated_at: item.updated_at, fields,
         ...(expectedEvaluation ? { expected_rules_evaluated_at: expectedEvaluation } : {}) }] });
       const result = response.results[0];
-      if (response.rule_states_refresh_required) {
-        const detail = await fetchTakeoffJobWithAllItems(jobId);
-        setItems(detail.items.data);
-      } else {
-      // The saved line as the server holds it, its partners read again with it.
-      setItems((previous) => withRuleStates(
-        previous.map((line) => (result?.success && line.id === result.item_id ? result.item : line)), response.rule_states));
-      }
       if (!result?.success) {
         if (fields.reduction_target) {
           // A different retained sheet can invalidate this action while its saved rule still looks current.
@@ -387,7 +403,46 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       savingRef.current.delete(item.id);
       setSaving(new Set(savingRef.current));
     }
-  }, [jobId, toast]);
+  }, [patchDecisions, toast]);
+
+  const includeSelection = async (selection: TakeoffItemBulkSelection, candidates: readonly TakeoffJobItem[]): Promise<IncludeReviewResult> => {
+    if (readOnly || savingRef.current.size > 0) return { refused: [], error: "La revue a changé. Rechargez-la avant d’inclure ces lignes." };
+    mutationRevision.current += 1;
+    const candidateIds = new Set(candidates.map((item) => item.id));
+    savingRef.current = candidateIds;
+    setSaving(candidateIds);
+    const refused: IncludeReviewResult["refused"] = [];
+    let succeeded = 0;
+    try {
+      for (let offset = 0; offset < candidates.length; offset += TAKEOFF_ITEM_BATCH_MAX) {
+        const batch = candidates.slice(offset, offset + TAKEOFF_ITEM_BATCH_MAX);
+        try {
+          const response = await patchDecisions({ selection, items: batch.map((item) => ({ item_id: item.id,
+            updated_at: item.updated_at, fields: { is_excluded: false, exclusion_reason: null } })) });
+          const results = new Map(response.results.map((entry) => [entry.item_id, entry]));
+          for (const item of batch) {
+            const entry = results.get(item.id);
+            if (entry?.success) succeeded += 1;
+            else refused.push({ id: item.id, error: entry?.error ?? "La confirmation de cette ligne est indisponible. Rechargez la revue." });
+          }
+        } catch (error) {
+          const message = isTakeoffApiError(error) ? error.message : "L’inclusion ou sa relecture a échoué. Rechargez la revue.";
+          for (const item of candidates.slice(offset)) refused.push({ id: item.id, error: message });
+          break;
+        }
+      }
+      setLineErrors((previous) => ({ ...Object.fromEntries(Object.entries(previous).filter(([id]) => !candidateIds.has(id))),
+        ...Object.fromEntries(refused.map(({ id, error }) => [id, error])) }));
+      if (succeeded > 0) {
+        setDpgfRead((value) => value + 1);
+        toast.success({ title: succeeded === 1 ? "1 ligne incluse" : `${succeeded} lignes incluses`, durationMs: 2000 });
+      }
+      return { refused, error: null };
+    } finally {
+      savingRef.current = new Set();
+      setSaving(savingRef.current);
+    }
+  };
 
   const focusList = () => listRef.current?.focus();
   const requestFocusList = () => setTimeout(focusList, 0);
@@ -448,7 +503,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
 
   // TI-682 D11: an hypothesis arrives excluded; including it is its reviewer's decision.
   const include = useCallback(() => {
-    if (!current || readOnly || busy || (!isUndecidedHypothesis(current.item) && !isUnselectedVectorReading(current.item)) || hasToEnter(current.item)) return;
+    if (!current || readOnly || busy || (!current.arrival && !isUndecidedHypothesis(current.item) && !isUnselectedVectorReading(current.item)) || hasToEnter(current.item)) return;
     void decide(current.item, { is_excluded: false, exclusion_reason: null }, "Ligne incluse");
   }, [busy, current, decide, readOnly]);
 
@@ -557,7 +612,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     : applied ? "Ce métré a déjà été appliqué au chiffrage."
       : job.status !== "completed" ? "Le métré doit être terminé avant l’application."
         : saving.size > 0 ? "Enregistrement en cours…"
-          : included.length === 0 ? "Aucune ligne retenue : réintégrez au moins une ligne dans la revue complète."
+          : included.length === 0 ? "Incluez au moins une ligne avant l’envoi."
             : included.some(hasBlockingTakeoffAnomaly) ? "Corrigez les anomalies bloquantes (désignation vide, quantité nulle) dans la revue complète."
             : !review.guard.passed ? `${review.guard.blocked_items.length} ligne${review.guard.blocked_items.length > 1 ? "s" : ""} à trancher avant l’application.`
               // Lot 2 M2: no DPGF reconciliation to wait for without a version (the send's preview refuses a DPGF draft).
@@ -643,6 +698,13 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             </div>
             <TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
               large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />
+            {!readOnly ? <TargetedReviewBulkInclude displayed={displayedToInclude} estimated={estimatesToInclude}
+              disabled={busy} fallbackFocus={() => listRef.current} onInclude={includeSelection} /> : null}
+            {job && !versionId ? (
+              <p className="shrink-0 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+                Un devis chiffré doit être rattaché au métré pour présélectionner des lignes.
+              </p>
+            ) : null}
             {keptLine ? (
               <p role="status" className="shrink-0 border-b border-border bg-warning-light px-3 py-1.5 text-xs text-foreground-secondary">
                 {`« ${keptLine.item.designation} » ne correspond pas aux filtres : elle reste affichée ${
@@ -672,10 +734,11 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                     <span className="flex items-start gap-2">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-foreground" title={line.item.designation}>{line.item.designation}</span>
+                        {line.arrival ? <span className="block text-muted-foreground">{TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category]}</span> : null}
                         <span className="block text-muted-foreground">
                           {line.item.id === filtered.kept ? <Badge size="sm" variant="outline" className="mr-1">Hors filtres</Badge> : null}
                           {contextChangedIds.has(line.item.id) ? <Badge size="sm" variant="warning" className="mr-1">{SEND_CONTEXT_CHANGED_LABEL}</Badge> : null}
-                          {first ? TAKEOFF_RULE_LABELS[first.rule]
+                          {line.arrival ? line.arrival.reason : first ? TAKEOFF_RULE_LABELS[first.rule]
                             : hypothesis ? "Hypothèse non présélectionnée"
                             : line.tier === "uncertain" ? (scaleWarnings.has(line.item.id) ? "Échelle du plan de détail" : "Confiance moyenne")
                               : line.reasons.map((reason) => APPLY_GUARD_REASON_LABELS[reason]).join(" · ")}
@@ -685,7 +748,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                       <span className="shrink-0 text-right">
                         <span className="block font-mono tabular-nums text-foreground">{quantityText(line.item.quantity)} {line.item.unit}</span>
                         {saving.has(line.item.id) ? <Spinner aria-label="Enregistrement" className="ml-auto size-3" />
-                          : <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>}
+                          : <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : line.arrival ? "À inclure" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>}
                       </span>
                     </span>
                   </li>
@@ -830,7 +893,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           onConfirm={(value) => {
             // Entering an hypothesis's quantity with what it rests on is the decision that includes it (TI-682 D11).
             void decide(enteredItem, { quantity: pendingEntry.quantity, quantity_entry: value, reduction_target: pendingEntry.reductionTarget,
-              ...(isUndecidedHypothesis(enteredItem) ? { is_excluded: false, exclusion_reason: null } : {}) }, pendingEntry.done,
+              ...(isUndecidedHypothesis(enteredItem) || takeoffArrivalReview(enteredItem)?.category === "hypothesis"
+                ? { is_excluded: false, exclusion_reason: null } : {}) }, pendingEntry.done,
               pendingEntry.expectedEvaluation);
             setPendingEntry(null);
             requestFocusList();
@@ -885,7 +949,7 @@ type LineDecisionProps = {
   onStartEntry: () => void;
   onExclude: () => void;
   onAccept: () => void;
-  /** Includes an hypothesis that arrived excluded (TI-682 D11). */
+  /** Includes the selected line without accepting its controls. */
   onInclude: () => void;
   onReduce: (quantity: number, target: QuantityReductionTarget) => void;
   onSelectPartner: (itemId: string) => void;
@@ -912,7 +976,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
         <div className="space-y-1">
           <h2 className="text-base font-semibold text-foreground">{item.designation}</h2>
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>
+            <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : line.arrival ? "À inclure" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>
+            {line.arrival ? <span>{TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category]}</span> : null}
             <span>Confiance {({ high: "élevée", medium: "moyenne", low: "faible" } as const)[confidence.level]}</span>
             {item.source_page !== null ? <span>· p. {item.source_page}</span> : null}
             {item.is_verified ? <Badge size="sm" variant="info">Acceptée</Badge> : null}
@@ -976,8 +1041,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
               <p className="mt-1">Vous pouvez poursuivre la revue et appliquer le métré au devis.</p>
             </Alert>
           ) : null}
-          {hypothesis || alternative ? (
-            <p className="text-foreground-secondary">{item.exclusion_reason ? exclusionReasonText(item.exclusion_reason) : null}</p>
+          {line.arrival || hypothesis || alternative ? (
+            <p className="text-foreground-secondary">{line.arrival?.reason ?? (item.exclusion_reason ? exclusionReasonText(item.exclusion_reason) : null)}</p>
           ) : line.tier === "uncertain" && !detailScaleWarnings?.length ? (
             <p className="text-foreground-secondary">Confiance moyenne : contrôlez la ligne, puis acceptez-la (V) ou corrigez-la.</p>
           ) : null}
@@ -1124,7 +1189,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
         <div role="toolbar" aria-label="Décisions" className="flex flex-wrap gap-2">
           <Button size="sm" variant="danger" disabled={disabled} onClick={onExclude} aria-keyshortcuts="E">Exclure<Kbd>E</Kbd></Button>
           <Button size="sm" variant="outline" disabled={disabled} onClick={onStartEntry} aria-keyshortcuts="F2">{toEnter ? "Saisir" : "Corriger"}<Kbd>F2</Kbd></Button>
-          {(hypothesis || alternative) && !toEnter ? (
+          {(line.arrival || hypothesis || alternative) && !toEnter ? (
             <Button size="sm" variant="secondary" disabled={disabled} onClick={onInclude} aria-keyshortcuts="I">Inclure<Kbd>I</Kbd></Button>
           ) : null}
           <Button size="sm" variant="primary" disabled={disabled || !acceptance?.enabled} onClick={onAccept} aria-keyshortcuts="V">Accepter<Kbd>V</Kbd></Button>

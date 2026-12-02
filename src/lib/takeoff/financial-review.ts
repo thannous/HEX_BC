@@ -1,4 +1,11 @@
 import { financialReviewRecommended, quantitySourceComparison } from "@/lib/takeoff/quantity-review-policy";
+import { normalizeMeasurementUnit } from "@/lib/units/normalize";
+
+export function takeoffExactDestinationKey(designation: string, unit: string) {
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/\s+/g, " ").trim();
+  return `${normalize(designation)}|${normalizeMeasurementUnit(unit).unitCode ?? normalize(unit)}`;
+}
 
 type PricedItem = { id: string; parent_id: string | null; item_type: string; title: string;
   quantity: number | null; pricing_status: string | null };

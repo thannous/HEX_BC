@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import type { Database } from "@/types/database";
 
 import type { TakeoffAnalysisReview } from "./analysis-settings-contract";
@@ -51,9 +52,10 @@ async function readFreeReview(client: SupabaseClient<Database>, { tenantId, jobI
   const [measured, pending] = await Promise.all([
     client.from("takeoff_items").select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId).eq("is_excluded", false).in("job_id", jobIds).eq("is_verified", true).eq("rules_stale", false),
-    client.from("takeoff_items").select("id, designation, quantity, unit, rules_stale", { count: "exact" })
-      .eq("tenant_id", tenantId).eq("is_excluded", false).in("job_id", jobIds)
-      .or("is_verified.eq.false,rules_stale.eq.true").order("id").limit(PREVIEW_SIZE),
+    client.from("takeoff_items").select("id, designation, quantity, unit, rules_stale, metadata, is_excluded, exclusion_reason", { count: "exact" })
+      .eq("tenant_id", tenantId).in("job_id", jobIds)
+      .or("and(is_excluded.eq.false,or(is_verified.eq.false,rules_stale.eq.true)),and(is_excluded.eq.true,metadata->arrival_review.not.is.null)")
+      .order("id").limit(PREVIEW_SIZE),
   ]);
   const error = measured.error ?? pending.error;
   if (error) throw mapSupabaseError(error, READ_FAILURE);
@@ -64,7 +66,7 @@ async function readFreeReview(client: SupabaseClient<Database>, { tenantId, jobI
     notMeasured: 0,
     points: (pending.data ?? []).map((row) => ({
       id: row.id, label: row.designation, quantity: row.quantity, unit: row.unit,
-      reason: row.rules_stale ? "Contrôles à actualiser" : "Quantité proposée à vérifier",
+      reason: takeoffArrivalReview(row)?.reason ?? (row.rules_stale ? "Contrôles à actualiser" : "Quantité proposée à vérifier"),
     })),
   };
 }

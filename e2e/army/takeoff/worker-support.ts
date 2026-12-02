@@ -261,10 +261,10 @@ export async function launchWorkerVectorPlan(ui: WorkerUi) {
 // calibrated in the confirmed preparation. The plan prints no scale: only that calibration (100 mm on paper are
 // 5 m, 1/50) gives it one. The preparation names the upload `upload:<SHA-256 of its bytes>`, a direct upload's
 // identity; it is built by the product's own snapshot builder and seeded with the job on the owned stack.
-export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensions = false) {
+export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensions = false, objective: "measure_length" | "estimate" = "measure_length") {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
-  const owner = await signUpWorkerOwner(ui, calibrationDimensions ? "VCD" : "VUP");
-  const journey = calibrationDimensions ? "TKW20" : "TKW09";
+  const owner = await signUpWorkerOwner(ui, objective === "estimate" ? "EST" : calibrationDimensions ? "VCD" : "VUP");
+  const journey = objective === "estimate" ? "TKQ06" : calibrationDimensions ? "TKW20" : "TKW09";
   const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${journey}`, title: "Plan vectoriel téléversé" }, ui.army);
   const fileName = "plan-vectoriel-R+1-Z2.pdf";
   const bytes = Buffer.from(await buildVectorPlanPdf({ printedScale: false, calibrationDimensions }));
@@ -273,7 +273,7 @@ export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensio
   expect(tenantId).toBe(owner.tenantId);
   const userId = owner.userId;
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: ids.versionId });
-  preparation.objective = "measure_length";
+  preparation.objective = objective;
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF", "EU/EV"], confirmed: true };
   preparation.sources = [{ document_id: `upload:${hash}`, document_name: fileName, kind: "plan", revision: "A", source_version: hash,

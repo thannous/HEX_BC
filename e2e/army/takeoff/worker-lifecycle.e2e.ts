@@ -652,12 +652,14 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   expect(completed.providerCalls).toBe(1);
   expect(completed.resultIds).toHaveLength(1);
   const [resultId] = completed.resultIds;
-  // The level C reading (controlled provider) and the two networks measured on the vectors, side by side; the vector items are
-  // excluded by default with their reason, so applying the level C reading never counts a network twice.
+  // Both readings stay available as evidence. The model lines await inclusion, and the format-only
+  // scale keeps the vector lines as alternative readings.
   expect(completed.items.map(({ designation, quantity, unit, source_file_name, source_page, is_excluded, exclusion_reason }) =>
     ({ designation, quantity, unit, source_file_name, source_page, is_excluded, exclusion_reason }))).toEqual([
-    { designation: "ARMY worker pipe", quantity: 12.5, unit: "m", source_file_name: fileName, source_page: 1, is_excluded: false, exclusion_reason: null },
-    { designation: "ARMY worker valve", quantity: 3, unit: "u", source_file_name: fileName, source_page: 1, is_excluded: false, exclusion_reason: null },
+    { designation: "ARMY worker pipe", quantity: 12.5, unit: "m", source_file_name: fileName, source_page: 1,
+      is_excluded: true, exclusion_reason: expect.stringContaining("lue par le modèle") },
+    { designation: "ARMY worker valve", quantity: 3, unit: "u", source_file_name: fileName, source_page: 1,
+      is_excluded: true, exclusion_reason: expect.stringContaining("Comptage à vérifier") },
     ...VECTOR_PLAN.networks.map((entry) => ({ designation: entry.designation, quantity: entry.length_m, unit: "ml", source_file_name: fileName, source_page: 1,
       is_excluded: true, exclusion_reason: "Lecture vectorielle : à comparer à la lecture du plan, non appliquée par défaut." })),
     // The room: its closed polygon's area (4.00 × 3.50 m), never the printed 13.80 m².
@@ -823,6 +825,8 @@ armyTest("TKW09 a directly uploaded vector plan is measured at its confirmed cal
     // Classes read by keywords; without MERGEONE_TAKEOFF_DECISIONS, no Decisions summary (TI-662 L3d).
     sources: ["keyword", "keyword", "keyword"], confidences: [null, null, null], decisions: null }]);
   expect(completed.items.filter((item) => item.is_excluded).map(({ designation, quantity, unit }) => ({ designation, quantity, unit }))).toEqual([
+    { designation: "ARMY worker pipe", quantity: 12.5, unit: "m" },
+    { designation: "ARMY worker valve", quantity: 3, unit: "u" },
     ...VECTOR_PLAN.networks.map((entry) => ({ designation: entry.designation, quantity: entry.length_m, unit: "ml" })),
     { designation: VECTOR_PLAN.room.designation, quantity: VECTOR_PLAN.room.area_m2, unit: "m2" },
   ]);
@@ -1028,7 +1032,7 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
     confirmation: "Existing coded scale reason required" });
 });
 
-armyTest("TKW11 a quantity a plan cannot show arrives excluded with its reason, and the count beside it stays preselected", options, async ({ app, screen, browser, army }) => {
+armyTest("TKW11 a non-observable quantity awaits justified entry and a count awaits inclusion", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { ids, jobId } = await launchWorkerPdf(ui);
   const completed = await startOwnedWorker(ui, ids, jobId, "success", { rules: true, providerItems: [
@@ -1039,7 +1043,7 @@ armyTest("TKW11 a quantity a plan cannot show arrives excluded with its reason, 
   expect(completed.items.map(({ designation, quantity, is_excluded, exclusion_reason }) => ({ designation, quantity, is_excluded, exclusion_reason }))
     .sort((left, right) => right.designation.localeCompare(left.designation))).toEqual([
     { designation: "Soudures inox", quantity: 48, is_excluded: true, exclusion_reason: TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable },
-    { designation: "ARMY worker valve", quantity: 3, is_excluded: false, exclusion_reason: null },
+    { designation: "ARMY worker valve", quantity: 3, is_excluded: true, exclusion_reason: expect.stringContaining("Comptage à vérifier") },
   ]);
   const weld = completed.items.find((item) => item.designation === "Soudures inox")!;
 

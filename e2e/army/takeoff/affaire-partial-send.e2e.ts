@@ -34,6 +34,17 @@ const LINES = "Lignes du devis après l’envoi";
 const VALVE = "Vanne d'arrêt DN20";
 const NETWORK = "Réseau EF";
 
+async function includeReviewedReadings(ui: WorkerUi, projectId: string, jobId: string, count: number) {
+  await ui.app.open(takeoffReviewHref({ projectId, jobId, targeted: true }));
+  await waitForHydration(ui.browser);
+  const label = count === 1 ? "Inclure 1 ligne affichée" : `Inclure les ${count} lignes affichées`;
+  await ui.screen.getByRole("button", label, { exact: true }).click();
+  const confirm = ui.screen.getByRole("dialog", label, { exact: true });
+  await expect(confirm.getByRole("list", "Lignes concernées", { exact: true }).getByRole("listitem")).toHaveCount(count);
+  await confirm.getByRole("button", "Confirmer l’inclusion", { exact: true }).click();
+  await expect(confirm).toBeHidden();
+}
+
 async function openSend(ui: WorkerUi, projectId: string, jobId: string) {
   await ui.app.open(takeoffReviewHref({ projectId, jobId }));
   await waitForHydration(ui.browser);
@@ -72,6 +83,7 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
     await activateOwnedPlanDispatch();
     const barrier = mkdtempSync(join(tmpdir(), "army-partial-send-"));
     const release = join(barrier, "release-b");
+    let pass: ReturnType<typeof runOwnedPlanDispatch> | undefined;
     try {
       const dossier = await seedPlanDossier(ui, owner, [{ name: "plan-a.pdf", pages: 2 }, { name: "plan-b.pdf", pages: 1 },
         { name: "plan-c.pdf", pages: 1 }]);
@@ -83,15 +95,17 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
       expect([jobA.plans, jobB.plans, jobC.plans]).toEqual([[planA.id], [planB.id], [planC.id]]);
 
       // The Mac reads A, then holds B's reading until the journey releases it; C waits behind B.
-      const pass = runOwnedPlanDispatch(ui, owner, dossier.projectId, { modes: { [jobB.id]: "release" }, releaseFile: release, items: {
+      pass = runOwnedPlanDispatch(ui, owner, dossier.projectId, { modes: { [jobB.id]: "release" }, releaseFile: release, items: {
         [jobA.id]: [{ designation: NETWORK, quantity: 4, unit: "m", source_page: 1 }, { designation: VALVE, quantity: 3, unit: "u", source_page: 2 }],
         [jobB.id]: [{ designation: VALVE, quantity: 2, unit: "u", source_page: 1 }],
         [jobC.id]: [{ designation: "Robinet de puisage", quantity: 1, unit: "u", source_page: 1 }],
       } });
+      void pass.catch(() => undefined);
       await expect.poll(async () => (await readOwnedPlanJobs(dossier.projectId)).map((job) => job.status), { timeout: 60_000 })
         .toEqual(["completed", "processing", "pending"]);
 
       // A's preview while B is read: the plan sent, the plans not read yet, A's two lines; closed, it leaves nothing.
+      await includeReviewedReadings(ui, dossier.projectId, jobA.id, 2);
       let dialog = await openSend(ui, dossier.projectId, jobA.id);
       const scope = dialog.getByRole("region", "Contenu de l’envoi", { exact: true });
       await expect(scope.getByRole("heading", "Envoi du plan « plan-a.pdf »", { exact: true })).toBeVisible();
@@ -136,6 +150,8 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
       expect((await readOwnedPlanJobs(dossier.projectId)).map((job) => job.status)).toEqual(["applied", "completed", "completed"]);
 
       // B's preview: its valve adds to A's line (3 → 5); it is compared with C, read and not sent.
+      await includeReviewedReadings(ui, dossier.projectId, jobB.id, 1);
+      await includeReviewedReadings(ui, dossier.projectId, jobC.id, 1);
       dialog = await openSend(ui, dossier.projectId, jobB.id);
       const compared = dialog.getByRole("list", "Plans comparés", { exact: true }).getByRole("listitem");
       await expect(compared).toHaveCount(1);
@@ -223,6 +239,8 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
         boundary: "Fictional plans and a controlled local provider on an owned local backend, one analysis per plan active." });
     } finally {
       writeFileSync(release, "released");
+      // The worker still needs to see the release file and give back its host's slot if an assertion fails.
+      await pass?.catch(() => undefined);
       await deactivateOwnedPlanDispatch();
       rmSync(barrier, { recursive: true, force: true });
     }

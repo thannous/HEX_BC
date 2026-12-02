@@ -8,6 +8,7 @@ import { NETWORKS, NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-k
 import {
   EMPTY_TARGETED_REVIEW_FILTERS,
   LOT_VALUE_PREFIX,
+  TARGETED_REVIEW_CATEGORY_LABELS,
   TARGETED_REVIEW_FACETS,
   hasTargetedReviewFilters,
   largeAmountsSummary,
@@ -30,7 +31,7 @@ const VIEWS: ReadonlyArray<[TargetedReviewView, string]> = [
 ];
 const FLAGS: ReadonlyArray<[TargetedReviewFlag, string]> = [["large", "Gros montants"], ["hypotheses", "Hypothèses"], ["unpriced", "Non chiffré"]];
 export const TARGETED_REVIEW_FACET_LABELS: Record<TargetedReviewFacet, string> = {
-  network: "Réseau ou lot", location: "Niveau ou zone", plan: "Plan et indice",
+  network: "Réseau ou lot", location: "Niveau ou zone", plan: "Plan et indice", category: "Catégorie",
 };
 const FLAG_LABELS = Object.fromEntries(FLAGS) as Record<TargetedReviewFlag, string>;
 
@@ -40,6 +41,7 @@ export function targetedReviewValueLabel(facet: TargetedReviewFacet, value: stri
     if (value.startsWith(LOT_VALUE_PREFIX)) return `Lot · ${lots.get(value.slice(LOT_VALUE_PREFIX.length)) ?? "inconnu"}`;
     return (NETWORK_CODES as readonly string[]).includes(value) ? `${value} · ${NETWORKS[value as NetworkCode].label}` : value;
   }
+  if (facet === "category") return TARGETED_REVIEW_CATEGORY_LABELS[value as keyof typeof TARGETED_REVIEW_CATEGORY_LABELS] ?? value;
   const [first, second] = value.split("|");
   if (facet === "location") return [first, second].filter(Boolean).join(" · ") || value;
   return second ? `${first} · indice ${second}` : first;

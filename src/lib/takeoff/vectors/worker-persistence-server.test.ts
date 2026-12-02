@@ -66,10 +66,11 @@ describe("source selection with an hypothesis that arrived excluded", () => {
         reviewExtent: true, doubts: ["DN_NOT_READ", "MATERIAL_NOT_READ"],
         item: { designation: "EU · Tracé hors des faces mesurées, à vérifier", quantity: 0.4, unit: "ml",
           confidence: 0.5, evidence: "Raccord", category: "réseau" },
-        geometry: { kind: "network", network: "EU", material: null, dn: null },
+        geometry: { kind: "network", network: "EU", material: null, dn: null, segments_m: [[0, 0, 0.4, 0]] },
       } as never],
-    }], []);
+    }], [], { arrivalPolicy: true });
     expect(payload.items[0].is_excluded).toBe(true);
+    expect(payload.items[0].metadata).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: false } });
     expect(payload.choices.filter(choice => !choice.excluded)).toEqual([]);
   });
 

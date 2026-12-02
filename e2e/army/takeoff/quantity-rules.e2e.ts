@@ -234,6 +234,9 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
     expect((await apiRequest<{ data: { released: boolean } }>(ui.browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
     const targeted = (jobId: string) => `/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}`;
     for (const zone of ["Z2", "Z1"] as const) {
+      const valve = (await readItems(ui, jobs[zone])).find((item) => item.designation === "ARMY worker valve");
+      expect(valve?.is_excluded).toBe(true);
+      await patchItems(ui, jobs[zone], [{ item: valve!, fields: { is_excluded: false } }]);
       await ui.app.open(`${targeted(jobs[zone])}&line=${alternatives[zone].id}`);
       const candidate = screen.getByRole("region", "Décision sur la ligne", { exact: true });
       await expect(candidate).toContainText("ZONE_OVERLAP_DUPLICATE");
@@ -349,6 +352,10 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
         await expect(screen.getByRole("region", "Pages déjà au devis", { exact: true })).toHaveCount(0);
         await expect(list.getByRole("option")).toHaveCount(1);
         await list.getByRole("option", /^ARMY worker pipe/).click();
+        const included = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z2}/items`);
+        await screen.getByRole("region", "Décision sur la ligne", { exact: true }).getByRole("button", /^Inclure/).click();
+        expect((await included).status).toBe(200);
+        await expect(screen.getByRole("region", "Décision sur la ligne", { exact: true }).getByRole("button", /^Accepter/)).toBeEnabled();
         const accepted = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z2}/items`);
         await ui.browser.keyboard.press("v");
         const justification = screen.getByRole("dialog", "Justifier l’acceptation", { exact: true });
@@ -469,10 +476,11 @@ armyTest("TKR03 corrects a weld unit without attesting its quantity and reopens 
     await expect(panel).toContainText("ZONE_OVERLAP_DUPLICATE");
     expect(await ef(jobs.Z1)).toMatchObject({ is_verified: false });
     await panel.getByRole("button", /^Retirer 1,00 m/).click();
-    await expect(list.getByRole("option")).toHaveCount(0);
+    // The overlap is settled. The unrelated count still awaits its own inclusion decision.
+    await expect(list.getByRole("option", new RegExp(`^${ZONE_PLANS.designation}`))).toHaveCount(0);
     await ui.browser.reload();
-    await expect(list.getByRole("option")).toHaveCount(0);
-    await expect(screen.getByText("Aucune recommandation affichée. Vérifiez aussi la couverture du périmètre attendu.", { exact: true })).toBeVisible();
+    await expect(list.getByRole("option")).toHaveCount(1);
+    await expect(list.getByRole("option", /^ARMY worker valve/)).toContainText("Comptage");
     const final = await readItems(ui, jobs.Z1);
     expect(final.find((item) => item.id === weld.id)).toMatchObject({ unit: "u", quantity: 2,
       quantity_entry_category: "written_confirmation", quantity_entry_note: "Fiche atelier A-07",
@@ -490,6 +498,11 @@ armyTest("TKR04 complete review preserves an unchanged verification and never re
     const { ids, jobs, owner, client } = await seedZoneJobs(ui, "TKR04", "VRF", "Auteurs de la revue");
     const job = jobs.Z1;
     const readPipe = async () => (await readItems(ui, job)).find((item) => item.designation === "ARMY worker pipe")!;
+    const pending = (await readItems(ui, job)).filter((item) =>
+      item.designation === "ARMY worker pipe" || item.designation === "ARMY worker valve");
+    expect(pending.map((item) => item.is_excluded)).toEqual([true, true]);
+    // An included row is editable in the complete review. Start with A's inclusion before A's verification.
+    await patchItems(ui, job, pending.map((item) => ({ item, fields: { is_excluded: false } })));
     const pipe = await readPipe();
     await patchItems(ui, job, [{ item: pipe, fields: { is_verified: true, verification_justification: { reason_code: "system_documented", system_reference: "Fabricant fictif, gamme G, certificat C" } } }]);
     const original = await readPipe();
@@ -568,7 +581,7 @@ armyTest("TKR04 complete review preserves an unchanged verification and never re
     expect(events.filter((event) => event.action === "takeoff.item.excluded").map((event) => [event.actor, event.data.reason]))
       .toEqual([[b, reason]]);
     expect(events.filter((event) => event.data.field === "is_excluded").map((event) => [event.actor, event.data.next_value]))
-      .toEqual([[c, false]]);
+      .toEqual([[owner.userId, false], [c, false]]);
     await recordEvidence(ui.army, "TKR04-verifications", { ids, job, pipe: pipe.id, events });
   });
 

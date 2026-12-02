@@ -25,6 +25,8 @@ import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { StoredVectorItemGeometrySchema, VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { Database } from "@/types/database";
 import { withQuantityLineGroups, type QuantityTargetLine, type QuantityLineLink } from "@/lib/takeoff/rules/quantity-line-groups";
+import { asRecord } from "@/lib/value-guards";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 
 // Computes the fixed rules of one estimate version and writes them (TI-664
 // step 2), with the service role: after a job's reading (worker), after a
@@ -303,6 +305,7 @@ async function readVersionPeerJobs(supabase: ServiceClient, tenantId: string, ve
  */
 async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: string; jobs: JobRow[]; surfaceVersionId: string | null;
   planLevels?: ReadonlyMap<string, string>;
+  arrivalCandidates?: (rows: ItemRow[]) => ReadonlySet<string>;
   calibration?: { jobId: string; pageId: string; scale: VectorPageRecord["scale"] } }) {
   const { supabase, tenantId, jobs } = input;
   if (jobs.length === 0) return null;
@@ -315,6 +318,8 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never));
   if (itemError) failed("Impossible de lire les lignes de la version pour les règles.", itemError as { message?: string });
   const items = ((itemData ?? []) as unknown as ItemRow[]).map((item) => ({ item, inputs: readRuleInputs(item.metadata) }));
+  const arrivalCandidateIds = input.arrivalCandidates?.(items.filter(({ inputs }) => inputs !== null).map(({ item }) => item));
+  if (arrivalCandidateIds?.size === 0) return null;
   const vectorJobs = [...new Set(items.filter(({ item, inputs }) => inputs !== null ||
     item.job_id === input.calibration?.jobId || hasScaleFailure(item.rule_results)).map(({ item }) => item.job_id))];
   if (vectorJobs.length === 0) return null;
@@ -389,7 +394,8 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     const stored = geometries.get(item.id);
     return {
       id: item.id, job_id: item.job_id, designation: item.designation, unit: item.unit, quantity: Number(item.quantity),
-      is_excluded: item.is_excluded, unselected_vector: Boolean(stored) && isUnselectedVectorReading(item), frozen: status.get(item.job_id) === "applied",
+      is_excluded: item.is_excluded && !arrivalCandidateIds?.has(item.id),
+      unselected_vector: Boolean(stored) && isUnselectedVectorReading(item), frozen: status.get(item.job_id) === "applied",
       // TI-686 D12: an entry is a quantity attested with its category, which survives the deletion of its author.
       quantity_entered: item.quantity_entry_category != null,
       quantity_reductions: quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [],
@@ -426,6 +432,29 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     }
   }
   return { items, geometries, evaluation, status, lines };
+}
+
+/** Test the exact arrival candidates together, without writing provisional warnings onto any existing takeoff. */
+export async function evaluateTakeoffArrivalCandidates(input: {
+  supabase: ServiceClient; tenantId: string; versionId: string; jobId: string;
+  select: (rows: ReadonlyArray<Pick<ItemRow, "id" | "designation" | "unit" | "quantity">>) => ReadonlySet<string>;
+}) {
+  const { supabase, tenantId, versionId, jobId } = input;
+  const { data: stamp, error } = await supabase.rpc("takeoff_rule_version_stamp",
+    { p_tenant_id: tenantId, p_estimate_version_id: versionId });
+  if (error || typeof stamp !== "string") failed("Impossible de lire l’état du devis pour les règles.", error);
+  const { jobs } = await readVersionPeerJobs(supabase, tenantId, versionId);
+  let candidates: ReadonlySet<string> = new Set();
+  const evaluated = await evaluateRulesOfJobs({ supabase, tenantId, jobs, surfaceVersionId: versionId, arrivalCandidates(rows) {
+    candidates = input.select(rows.filter((item) => item.job_id === jobId
+      && !item.is_verified && item.quantity_entry_category === null
+      && asRecord(item.metadata)?.arrival_evidence === true && takeoffArrivalReview(item)?.category === "vector"));
+    return candidates;
+  } });
+  if (!evaluated) return null;
+  const clearIds = new Set([...candidates].filter((id) => evaluated.geometries.has(id)
+    && !(evaluated.evaluation.results.get(id) ?? []).some((result) => result.status === "fail")));
+  return { stamp, clearIds };
 }
 
 /** A page of the plan sent whose own reading names another level than the one an operator set for its plan revision. */

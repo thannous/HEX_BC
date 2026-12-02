@@ -110,6 +110,21 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   const targeted = takeoffReviewHref({ projectId, jobId, targeted: true });
   await ui.app.open(`/dashboard/affaires/${projectId}/plans`);
   await expect(ui.screen.getByRole("link", "Ouvrir les métrés", { exact: true })).toBeVisible();
+  await ui.app.open(targeted);
+  await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
+  await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
+  const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);
+  await expect(targetLine).toContainText(/12[.,]5 m/);
+  await targetLine.click();
+  const decision = ui.screen.getByRole("region", "Décision sur la ligne");
+  await expect(decision.getByRole("heading", "ARMY worker pipe", { exact: true })).toBeVisible();
+  await expect(decision.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
+  await expect(decision.getByText("· p. 1", { exact: true })).toBeVisible();
+  const targetedScreenshot = await ui.app.screenshot("takeoff-affaire-targeted-review");
+  await decision.getByRole("button", /^Inclure/).click();
+  await expect(ui.screen.getByText("Ligne incluse", { exact: true })).toBeVisible();
+
   await ui.app.open(full);
   await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
@@ -126,18 +141,6 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(proof.getByText(`${name} · page 1`, { exact: true })).toBeVisible();
   const fullScreenshot = await ui.app.screenshot("takeoff-affaire-complete-review");
 
-  await ui.app.open(targeted);
-  await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
-  await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
-  const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);
-  await expect(targetLine).toContainText(/12[.,]5 m/);
-  await targetLine.click();
-  const decision = ui.screen.getByRole("region", "Décision sur la ligne");
-  await expect(decision.getByRole("heading", "ARMY worker pipe", { exact: true })).toBeVisible();
-  await expect(decision.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
-  await expect(decision.getByText("· p. 1", { exact: true })).toBeVisible();
-  const targetedScreenshot = await ui.app.screenshot("takeoff-affaire-targeted-review");
   const reading = completed.items.find(item => item.designation === "ARMY worker valve");
   if (!reading) throw new Error("The controlled measure was not persisted.");
   const editable = await apiRequest<{ data: TakeoffJobDetailResponse }>(ui.browser, "GET", `/api/takeoff/jobs/${jobId}`);
@@ -161,7 +164,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   expect([detail.status, list.status, filtered.status, sameAffaire.status]).toEqual([200, 200, 200, 200]);
   expect(detail.body.data.job).toMatchObject({ id: jobId, project_id: projectId, estimate_version_id: null, status: "completed" });
   expect(detail.body.data.items.data.find(item => item.designation === "ARMY worker pipe")).toMatchObject({
-    quantity: 12.5, unit: "m", evidence: "Pipe row, page 1", source_page: 1,
+    quantity: 12.5, unit: "m", evidence: "Pipe row, page 1", source_page: 1, is_excluded: false,
     rules_stale: false, rules_evaluated_at: expect.any(String),
   });
   expect(detail.body.data.items.data.find(item => item.id === reading.id)).toMatchObject({
@@ -283,6 +286,15 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
       { designation: "ARMY envoi vanne", quantity: 3, unit: "u", source_page: 1, confidence: 0.99, evidence: "Valve row, page 1" },
     ],
   }).done;
+  const published = await apiRequest<{ data: TakeoffJobDetailResponse }>(ui.browser, "GET", `/api/takeoff/jobs/${jobId}`);
+  expect(published.status).toBe(200);
+  const modelItems = published.body.data.items.data.filter((item) =>
+    item.designation === "ARMY envoi tube" || item.designation === "ARMY envoi vanne");
+  expect(modelItems).toHaveLength(2);
+  const included = await apiRequest<{ data: { succeeded: number } }>(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, {
+    items: modelItems.map(({ id, updated_at }) => ({ item_id: id, updated_at, fields: { is_excluded: false } })),
+  });
+  expect([included.status, included.body.data.succeeded]).toEqual([200, 2]);
   const state = () => querySql(`select count(*) from public.estimate_versions where project_id = '${projectId}';
     select count(*) from public.estimate_items i join public.estimate_versions v on v.id = i.version_id
       where v.project_id = '${projectId}' and i.item_type = 'line';

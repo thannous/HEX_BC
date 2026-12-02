@@ -1,3 +1,4 @@
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import {
@@ -35,6 +36,7 @@ type ReviewItem = ApplyGuardItem & { exclusion_reason?: string | null };
 export type TargetedReviewLine<T extends ApplyGuardItem> = {
   item: T;
   tier: TargetedReviewTier;
+  arrival: ReturnType<typeof takeoffArrivalReview>;
   /** The guard's reasons for a rejected line; empty for an uncertain one. */
   reasons: ApplyGuardBlockReason[];
   rule_failures: NonNullable<GuardBlockedItem["rule_failures"]>;
@@ -46,22 +48,23 @@ export function targetedReviewLines<T extends ReviewItem>(items: readonly T[], t
   const guard: ApplyGuardResult = checkApplyGuard([...items], threshold, { level, leftOut: leftOutByPartners });
   const byId = new Map(items.map((item) => [item.id, item]));
   const lines: TargetedReviewLine<T>[] = [
-    ...guard.blocked_items.map((blocked) => ({ item: byId.get(blocked.item_id) as T, tier: "rejected" as const,
+    ...guard.blocked_items.map((blocked) => ({ item: byId.get(blocked.item_id) as T, tier: "rejected" as const, arrival: null,
       reasons: blocked.reasons, rule_failures: blocked.rule_failures ?? [] })),
-    ...guard.medium_items.map((medium) => ({ item: byId.get(medium.item_id) as T, tier: "uncertain" as const, reasons: [],
+    ...guard.medium_items.map((medium) => ({ item: byId.get(medium.item_id) as T, tier: "uncertain" as const, arrival: null, reasons: [],
       rule_failures: [] })),
   ];
   const listed = new Set(lines.map((line) => line.item.id));
   const important = new Set(importantIds);
   for (const item of items) {
     if (listed.has(item.id)) continue;
-    const undecided = isUndecidedHypothesis(item);
+    const arrival = takeoffArrivalReview(item);
+    const undecided = arrival !== null || isUndecidedHypothesis(item);
     const alternative = isUnselectedVectorReading(item) && (item.rule_results ?? []).some(entry => entry.status === "fail" && entry.code === "ZONE_OVERLAP_DUPLICATE");
     if (item.is_excluded && !undecided && !alternative) continue;
     const warnings = (item.rule_results ?? []).filter((entry) => entry.status === "fail" && isQuantityWarning(entry.code));
     const comparison = quantitySourceComparison("metadata" in item ? item.metadata : null);
     if (!undecided && ((warnings.length === 0 && !important.has(item.id) && !comparison?.delta) || item.is_verified)) continue;
-    lines.push({ item, tier: "uncertain", reasons: warnings.length ? ["rule_failed"] : [], rule_failures: warnings });
+    lines.push({ item, tier: "uncertain", arrival, reasons: warnings.length ? ["rule_failed"] : [], rule_failures: warnings });
   }
   for (const line of lines) {
     const warnings = (line.item.rule_results ?? []).filter((entry) => entry.status === "fail" && isQuantityWarning(entry.code));
@@ -82,6 +85,7 @@ const UNDECIDED_HYPOTHESIS_REASON = "Hypothèse non présélectionnée : V ne l�
 export function acceptanceOf(item: ReviewItem, level: string | null): Acceptance {
   if (isUnselectedVectorReading(item)) return { enabled: false, reason: "Lecture vectorielle non retenue : comparez les tracés, puis incluez la ligne si elle doit rejoindre le devis." };
   if (isUndecidedHypothesis(item)) return { enabled: false, reason: UNDECIDED_HYPOTHESIS_REASON };
+  if (takeoffArrivalReview(item)) return { enabled: false, reason: "Ligne à inclure dans le métré. Accepter (V) traite les contrôles de la ligne." };
   if (item.is_verified) return { enabled: false, reason: "Ligne déjà acceptée." };
   if (item.rules_stale) return { enabled: false, reason: STALE_REASON };
   const failures = blockingRules(item.rule_results, false);
