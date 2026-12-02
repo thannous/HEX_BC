@@ -57,6 +57,7 @@ import {
   sameCountPage,
   shownCountMarks,
   staleDraftEntries,
+  symbolSearchProposal,
   type CountMarkDraft,
   type CountMarkObjectAnswer,
   type CountMarkPageSize,
@@ -115,6 +116,7 @@ export type CountMarksPlanFrame = {
   /** Whether the sheet of this page is drawn (its render completed): a page is verified on its sheet only. */
   painted: boolean;
   drawing?: ItemDetailPageFrame["drawing"];
+  fittedByUser?: boolean;
 };
 
 export type CountMarksMode =
@@ -221,7 +223,7 @@ export type CountMarksContextValue = {
   decide: (op: "retain" | "restore", markId?: string | null) => void;
   reattribute: (markId: string, target: CountMarksTarget) => Promise<void>;
   verifyPage: () => void;
-  withoutEntry: (id: string) => void;
+  withoutEntry: (id: string) => boolean;
   giveDistinct: (id: string) => void;
   save: () => Promise<void>;
   discard: () => void;
@@ -651,7 +653,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     // A removed mark restored from the removed list is not in the page's lots: the session keeps it as read, to show it.
     const asRead = kind === "restore" && mark.mark && !current?.marks.some(({ markId }) => markId === mark.markId) ? mark.mark : null;
     updateDraft((value) => draftDecide(value, { id: newKey(), op: kind, markId: mark.markId, page, state: mark.state, restoredTo,
-      word, mark: asRead }, intentKey));
+      word, mark: asRead, symbolCandidate: kind === "retain" && symbolSearchProposal(mark.mark) ? true : undefined }, intentKey));
     setAnnouncement(word?.object === "same" ? "Même objet qu’un repère retenu, non enregistré."
       : kind === "retain" ? "Repère retenu, non enregistré." : "Repère rétabli, non enregistré.");
   }, [current, geometryForAdd, others, page, updateDraft]);
@@ -709,7 +711,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (refuseGesture() || touchesInFlight(markId)) return;
     const mark = markOf(markId);
     if (!mark) return;
-    updateDraft((value) => draftRemove(value, { id: newKey(), markId, page, state: mark.state, reason, note }, newKey()));
+    updateDraft((value) => draftRemove(value, { id: newKey(), markId, page, state: mark.state, reason, note,
+      symbolCandidate: symbolSearchProposal(mark.mark) ? true : undefined }, newKey()));
     setAnnouncement(`Repère retiré page ${page}, non enregistré.`);
   }, [markOf, page, refuseGesture, touchesInFlight, updateDraft]);
 
@@ -904,27 +907,29 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const withoutEntry = useCallback((id: string) => {
     if (inFlightRef.current.has(id)) {
       setNotice(IN_FLIGHT_NOTICE);
-      return;
+      return false;
     }
     // Undone, a gesture made on an undecided mark leaves it undecided again: its page's pending verification goes with
     // it (the command would refuse the whole batch), and the member is told.
     const value = sessionRef.current?.draft ?? null;
     const entry = value?.entries.find((candidate) => candidate.id === id);
-    const verification = entry && entry.gesture.op !== "verify"
-      ? value?.entries.find((candidate) => candidate.gesture.op === "verify" && candidate.page === entry.page) : undefined;
+    if (!entry || !value) return false;
+    const verification = entry.gesture.op !== "verify"
+      ? value.entries.find((candidate) => candidate.gesture.op === "verify" && candidate.page === entry.page) : undefined;
     // Only when the page really is undecided once the gesture is undone (a later gesture may still decide its mark); when
     // that cannot be told, when the undone gesture had decided an undecided mark.
-    const after = value && verification ? draftWithout(value, id, "") : null;
-    const left = after && entry ? undecidedOn(after, entry.page) : null;
-    const goes = Boolean(verification && entry && (left !== null ? left > 0
+    const after = verification ? draftWithout(value, id, "") : null;
+    const left = after ? undecidedOn(after, entry.page) : null;
+    const goes = Boolean(verification && (left !== null ? left > 0
       : entry.from !== null && UNDECIDED_STATES.includes(entry.from)));
     const undone = updateDraft((draftValue) => {
       const next = draftWithout(draftValue, id, newKey());
       return goes && verification ? draftWithout(next, verification.id, newKey()) : next;
     });
-    if (undone && goes && entry) {
+    if (undone && goes) {
       setNotice(`La déclaration de la page ${entry.page} vérifiée est retirée : un repère y redevient à décider.`);
     }
+    return undone;
   }, [undecidedOn, updateDraft]);
   const giveDistinct = useCallback((id: string) => {
     if (inFlightRef.current.has(id)) {

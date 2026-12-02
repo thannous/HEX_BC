@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { requestCache } from "@/lib/http/route-request-scope";
 
 import type { Database } from "@/types/database";
-import { getSupabasePublicEnv } from "@/lib/supabase/public-env";
+import { getSupabasePublicEnv, getSupabaseCookieOptions } from "@/lib/supabase/public-env";
 
 import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
 
@@ -12,7 +12,7 @@ const createCookieClient = requestCache(async (cookieMode?: "route") => {
   const { supabaseUrl, supabaseAnonKey } = getSupabasePublicEnv();
 
   return createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
-    cookieOptions: { secure: process.env.NODE_ENV === "production" },
+    cookieOptions: getSupabaseCookieOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll();

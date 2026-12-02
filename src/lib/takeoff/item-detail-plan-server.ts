@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -257,7 +258,7 @@ async function dossierPlan(context: Context, projectId: string, input: { key: st
 async function signForMember(context: Context, service: Service, file: { file_path: string; file_name: string },
   ): Promise<{ url: string } | { reason: "not_available_to_you" | "copy_missing" }> {
   const { data, error } = await createPlanFileDownloadUrl(context.supabase, file);
-  if (!error && data?.signedUrl) return { url: data.signedUrl };
+  if (!error && data?.signedUrl) return { url: await browserStorageUrl(data.signedUrl) };
   const status = getStorageErrorStatus(error);
   if (status === null || status >= 500) throw retryLater();
   const { error: infoError } = await service.storage.from(PLAN_FILES_BUCKET).info(file.file_path);

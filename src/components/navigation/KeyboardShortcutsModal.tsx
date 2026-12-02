@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { CalculatorIcon, KeyboardIcon, SearchIcon, SquareDashedIcon } from "lucide-react";
+import { CalculatorIcon, KeyboardIcon, ScanSearch, SearchIcon, SquareDashedIcon } from "lucide-react";
 
 type Shortcut = {
   keys: string[];
@@ -28,7 +28,7 @@ type ShortcutGroup = {
   shortcuts: Shortcut[];
 };
 
-type ShortcutContext = "navigation" | "editor" | "selection";
+type ShortcutContext = "navigation" | "editor" | "selection" | "takeoff";
 
 function useIsMac() {
   const [isMac] = useState(() =>
@@ -43,7 +43,7 @@ function modKey(isMac: boolean) {
   return isMac ? "⌘" : "Ctrl";
 }
 
-function buildShortcutGroups(isMac: boolean): ShortcutGroup[] {
+function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): ShortcutGroup[] {
   const mod = modKey(isMac);
   const alt = isMac ? "⌥" : "Alt";
 
@@ -81,6 +81,16 @@ function buildShortcutGroups(isMac: boolean): ShortcutGroup[] {
         { keys: [mod, "Maj", "A"], label: "Insérer un ouvrage" },
       ],
     },
+    ...(activeContext === "takeoff" ? [{
+      id: "takeoff",
+      title: "Métré · revue des symboles",
+      icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
+      shortcuts: [
+        { keys: ["R"], label: "Retenir le candidat" },
+        { keys: ["Suppr"], label: "Retirer le candidat" },
+        { keys: [mod, "Z"], label: "Annuler la dernière décision du brouillon de revue" },
+      ],
+    }] : []),
     {
       id: "selection",
       title: "Sélection",
@@ -123,7 +133,7 @@ export function KeyboardShortcutsModal({
   activeContext = "navigation",
 }: KeyboardShortcutsModalProps) {
   const isMac = useIsMac();
-  const groups = buildShortcutGroups(isMac);
+  const groups = buildShortcutGroups(isMac, activeContext);
 
   return (
     <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
@@ -138,7 +148,7 @@ export function KeyboardShortcutsModal({
           <div className="flex min-w-0 flex-col gap-0.5">
             <DialogTitle className="text-base font-semibold">Raccourcis clavier</DialogTitle>
             <DialogDescription className="text-xs">
-              Accélérez votre travail dans l’éditeur.
+              Retrouvez les commandes clavier de MergeOne.
             </DialogDescription>
           </div>
         </DialogHeader>

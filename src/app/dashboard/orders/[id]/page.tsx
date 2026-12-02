@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -256,7 +257,7 @@ export default async function OrderPage({
         mimeType: record.mime_type,
         createdAt: record.created_at,
         position: record.position,
-        downloadUrl: signedData?.signedUrl ?? null,
+        downloadUrl: await browserStorageUrl(signedData?.signedUrl ?? null),
       };
     })
   );

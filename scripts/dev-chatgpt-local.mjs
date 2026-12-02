@@ -193,6 +193,7 @@ export async function startDevServer({ args = process.argv.slice(2), chatgpt = f
       if (lockfile && !lockfile.isFile()) throw new Error("Could not read package-lock.json.");
       const target = createHash("sha256").update(JSON.stringify([
         mode, backend.NEXT_PUBLIC_SUPABASE_URL, backend.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+        backend.NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS,
       ])).digest("hex");
       if (lockfile && !(await prepareTurbopackCache(target))) {
         console.error("Could not prepare the Turbopack dev cache. Next is already running in this checkout.");

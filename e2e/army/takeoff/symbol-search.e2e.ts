@@ -24,6 +24,13 @@ const ANNEX_MISSING = { ...MANUAL, page: 7 };
 type Envelope<T> = { data: T; error?: { message?: string } };
 type Point = { x: number; y: number };
 
+const readingFrame = '[data-testid="poste-detail-plan"]';
+const viewOfPlan = (browser: Browser) => browser.evaluate((frame) => {
+  const viewport = document.querySelector(frame)!.getBoundingClientRect();
+  const paper = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
+  return { zoom: paper.width / viewport.width, x: paper.left - viewport.left, y: paper.top - viewport.top };
+}, readingFrame);
+
 const distance = (mark: Point, point: Point) =>
   Math.hypot(mark.x * SYMBOL_SHEET.width - point.x, mark.y * SYMBOL_SHEET.height - point.y);
 
@@ -272,6 +279,9 @@ describe("Recherche de symboles par exemple", () => {
         await waitForHydration(browser);
         const guided = screen.getByRole("region", "Revue guidée des symboles");
         await guided.getByRole("button", "Revoir les candidats", { exact: true }).click();
+        await screen.getByRole("button", "Zoom avant", { exact: true }).click();
+        await expect.poll(async () => (await viewOfPlan(browser)).zoom).toBeGreaterThan(1.2);
+        const sourceZoom = (await viewOfPlan(browser)).zoom;
         await guided.getByRole("button", "Retenir ce candidat", { exact: true }).click();
         await expect(guided).toContainText("Enregistrez les décisions pour passer au plan suivant.");
         expect((await read(plan.answerId, 7)).marks[0].state).toBe("proposed");
@@ -283,6 +293,7 @@ describe("Recherche de symboles par exemple", () => {
         const annexPage = await read(additional.answerId, 2);
         expect(annexPage.marks.map((mark) => distance(mark, ANNEX_ORACLE[0]))[0]).toBeLessThan(8);
         await expect(ui.locator('[data-testid="symbol-review-current"]')).toHaveAttribute("data-mark", annexPage.marks[0].markId);
+        await expect.poll(async () => Math.abs((await viewOfPlan(browser)).zoom - sourceZoom)).toBeLessThan(0.02);
         await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? "")).toBe("Retenir ce candidat");
         await guided.getByRole("button", "Retenir ce candidat", { exact: true }).click();
         await expect(screen.getByRole("img", `${annex}, page 7`, { exact: true })).toBeVisible();
@@ -510,12 +521,47 @@ describe("Recherche de symboles par exemple", () => {
     }, { frame, id: markId, point: oracle, size: SYMBOL_SHEET });
     await expect.poll(async () => Math.max((await alignment()).centre, (await alignment()).drawing)).toBeLessThan(8);
     const located = await alignment();
+    async function checkAlignment(markId: string, point: Point) {
+      await expect.poll(async () => {
+        const { centre, drawing } = await alignment(markId, point);
+        return Math.max(centre, drawing);
+      }).toBeLessThan(8);
+      return alignment(markId, point);
+    }
     const reviewed = await app.screenshot("symbole-revue-sosie-localise");
+    await screen.getByRole("button", "Afficher les raccourcis clavier", { exact: true }).click();
+    const help = screen.getByRole("dialog", "Raccourcis clavier");
+    const reviewHelp = help.getByRole("region", "Métré · revue des symboles");
+    await expect(reviewHelp).toContainText("Annuler la dernière décision du brouillon de revue");
+    await expect(reviewHelp).toContainText("Retenir le candidat");
+    await browser.keyboard.press("Escape");
 
     const guided = screen.getByRole("region", "Revue guidée des symboles");
     const current = ui.locator('[data-testid="symbol-review-current"]');
     await guided.getByRole("button", "Revoir les candidats", { exact: true }).click();
+    const keep = guided.getByRole("button", "Retenir ce candidat", { exact: true });
+    const zoomIn = screen.getByRole("button", "Zoom avant", { exact: true });
+    await zoomIn.click();
+    await expect.poll(async () => (await viewOfPlan(browser)).zoom).toBeGreaterThan(1.2);
+    const reviewZoom = (await viewOfPlan(browser)).zoom;
+    function knownLocation(id: string) {
+      const mark = proposals.find(({ markId }) => markId === id)!;
+      return [REVIEW_LOOKALIKE, ...REVIEW_EQUIPMENT].find((point) => point.page === mark.page && distance(mark, point) < 8)!;
+    }
+    async function decide(id: string) {
+      if (id !== lookalike.markId) {
+        await keep.press("r");
+        return;
+      }
+      await keep.press("Delete");
+      const dialog = screen.getByRole("dialog");
+      await dialog.getByRole("radio", "Pas ce poste").click();
+      await dialog.getByRole("button", "Retirer le repère", { exact: true }).click();
+    }
     const seen = new Set<string>();
+    let previousId: string | null = null;
+    let undoneRemoval: Awaited<ReturnType<typeof alignment>> | undefined;
+    let undoneAcrossSheets: Awaited<ReturnType<typeof alignment>> | undefined;
     let guidedPosition: Awaited<ReturnType<typeof alignment>> | undefined;
     while (seen.size < proposals.length) {
       await expect.poll(async () => {
@@ -528,19 +574,44 @@ describe("Recherche de symboles par exemple", () => {
       await expect(screen.getByRole("img", `${name}, page ${match.page}`, { exact: true })).toBeVisible();
       await expect(ui.locator(`[data-testid="symbol-review-outline"][data-mark="${id}"]`)).toBeVisible();
       if (match.page === 7 && !guidedPosition) {
-        const point = REVIEW_EQUIPMENT.find((at) => at.page === 7 && distance(match, at) < 8)!;
-        await expect.poll(async () => Math.max((await alignment(id, point)).centre, (await alignment(id, point)).drawing)).toBeLessThan(8);
-        guidedPosition = await alignment(id, point);
+        const point = knownLocation(id);
+        guidedPosition = await checkAlignment(id, point);
+        await expect.poll(async () => Math.abs((await viewOfPlan(browser)).zoom - reviewZoom)).toBeLessThan(0.02);
+        const undoId = previousId!;
+        expect(knownLocation(undoId).page).toBe(2);
+        await keep.press("Delete");
+        const removal = screen.getByRole("dialog");
+        const note = removal.getByRole("textbox", /Note/);
+        await note.fill("Essai de saisie");
+        await note.press("Control+z");
+        await expect(current).toHaveAttribute("data-mark", id);
+        await removal.getByRole("button", "Annuler", { exact: true }).click();
+        await zoomIn.press("Meta+z");
+        await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible();
+        await expect(current).toHaveAttribute("data-mark", undoId);
+        undoneAcrossSheets = await checkAlignment(undoId, knownLocation(undoId));
+        await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? "")).toBe("Retenir ce candidat");
+        await decide(undoId);
+        await expect(current).toHaveAttribute("data-mark", id);
+        await expect.poll(async () => Math.abs((await viewOfPlan(browser)).zoom - reviewZoom)).toBeLessThan(0.02);
         await app.screenshot("symbole-revue-guidee-feuille-suivante");
+        await screen.getByRole("button", "Ajuster", { exact: true }).click();
+        await expect.poll(async () => Math.abs((await viewOfPlan(browser)).zoom - 1)).toBeLessThan(0.02);
+        await expect(current).toHaveAttribute("data-mark", id);
+        await expect.poll(async () => {
+          const { zoom, x, y } = await viewOfPlan(browser);
+          return Math.abs(zoom - 1) < 0.02 && Math.abs(x) < 2 && Math.abs(y) < 2;
+        }).toBe(true);
       }
+      await decide(id);
       if (id === lookalike.markId) {
-        await guided.getByRole("button", "Retirer ce candidat", { exact: true }).click();
-        const dialog = screen.getByRole("dialog");
-        await dialog.getByRole("radio", "Pas ce poste").click();
-        await dialog.getByRole("button", "Retirer le repère", { exact: true }).click();
-      } else {
-        await guided.getByRole("button", "Retenir ce candidat", { exact: true }).click();
+        await expect.poll(async () => (await current.getAttribute("data-mark")) !== id).toBe(true);
+        await keep.press("Control+z");
+        await expect(current).toHaveAttribute("data-mark", id);
+        undoneRemoval = await checkAlignment(id, REVIEW_LOOKALIKE);
+        await decide(id);
       }
+      previousId = id;
     }
     await expect(current).toHaveText("Revue des candidats terminée");
     expect(seen).toEqual(new Set(proposals.map(({ markId }) => markId)));
@@ -555,6 +626,9 @@ describe("Recherche de symboles par exemple", () => {
       await expect.poll(async () => (await readMarks(page)).summary.pages.find((entry) => entry.page === page)?.state).toBe("verified");
     }
     await expect(total).toHaveText("10 u");
+    await guided.getByRole("button", "Quitter la revue guidée", { exact: true }).press("Control+z");
+    await expect(current).toHaveText("Revue des candidats terminée");
+    await expect(ui.locator('[data-testid="reperes-session"]')).toHaveCount(0);
     await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
     await expect(report).toContainText("0 nouveaux repères proposés", { timeout: 60_000 });
     await expect(guided.getByRole("button", "Revoir les candidats", { exact: true })).toBeVisible();
@@ -598,7 +672,7 @@ describe("Recherche de symboles par exemple", () => {
       expectedEquipment: REVIEW_EQUIPMENT.length, locationOracle: REVIEW_EQUIPMENT, proposed: proposals.length,
       trueEquipmentProposed: equipment.length, falsePositives: proposals.length - equipment.length,
       lookalike: REVIEW_LOOKALIKE, legend: REVIEW_LEGEND, illustrationCounted: false, exampleCountedOnce: true,
-      pixels, located, guidedPosition, retained: saved.summary.retained, confirmed: item!.retained!.quantity,
+      pixels, located, guidedPosition, reviewZoom, undoneRemoval, undoneAcrossSheets, retained: saved.summary.retained, confirmed: item!.retained!.quantity,
       afterRerun: (await readSearch()).added, searchMs: search.report.elapsedMs, sheets: plan.pages, screenshots: [reviewed, guidedReview, confirmed] });
   });
 });

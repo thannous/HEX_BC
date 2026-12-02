@@ -55,7 +55,7 @@ export function CommandPaletteLoader() {
     if (activated) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== "k" || (!event.metaKey && !event.ctrlKey)) {
+      if (event.key?.toLowerCase() !== "k" || (!event.metaKey && !event.ctrlKey)) {
         return;
       }
       if (isTextEditingTarget(event.target)) return;

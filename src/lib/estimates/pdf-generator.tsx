@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -539,7 +540,7 @@ async function createSignedUrlOrThrow(input: {
     );
   }
 
-  return data.signedUrl;
+  return browserStorageUrl(data.signedUrl);
 }
 
 async function getDocumentRow(input: {
