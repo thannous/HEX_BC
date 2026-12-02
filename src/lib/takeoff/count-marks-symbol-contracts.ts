@@ -23,11 +23,12 @@ export const symbolSearchRequestSchema = z.strictObject({
 export type SymbolSearchRequest = z.infer<typeof symbolSearchRequestSchema>;
 
 export const symbolSearchPageStatusSchema = z.enum([
-  "vector", "raster", "limited", "unreadable", "limit", "revision", "sent", "duplicate", "outside",
+  "vector", "raster", "limited", "unreadable", "not_read", "limit", "revision", "revision_unresolved", "sent", "duplicate", "outside",
 ]);
 export type SymbolSearchPageStatus = z.infer<typeof symbolSearchPageStatusSchema>;
 
 export const symbolSearchReportSchema = z.strictObject({
+  scopeKey: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   example: symbolAreaSchema,
   exclusions: z.array(symbolAreaSchema),
   elapsedMs: z.number().int().nonnegative(),
@@ -47,6 +48,13 @@ export const symbolSearchReportSchema = z.strictObject({
     })),
     omitted: z.number().int().nonnegative().optional(),
   })),
+  unreadPlans: z.array(z.strictObject({
+    fileId: z.string(),
+    planName: z.string(),
+    revision: z.string().nullable(),
+    pages: z.array(page).nullable(),
+    omitted: z.number().int().nonnegative().optional(),
+  })).optional(),
   omittedPlans: z.number().int().nonnegative(),
 });
 export type SymbolSearchReport = z.infer<typeof symbolSearchReportSchema>;
@@ -58,5 +66,5 @@ export const symbolSearchResultSchema = z.strictObject({
 });
 export type SymbolSearchResult = z.infer<typeof symbolSearchResultSchema>;
 
-export const symbolSearchResponseSchema = symbolSearchResultSchema.extend({ verifiedTotal: z.number().int().nonnegative().nullable() });
+export const symbolSearchResponseSchema = symbolSearchResultSchema.extend({ stale: z.boolean(), verifiedTotal: z.number().int().nonnegative().nullable() });
 export type SymbolSearchResponse = z.infer<typeof symbolSearchResponseSchema>;

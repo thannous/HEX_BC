@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
-import { CountSymbolSearchSummary } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHistory";
 import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/CountMarksTools";
 import { Alert } from "@/components/ui/alert";
@@ -78,8 +78,11 @@ function entryLabel(entry: CountMarkDraftEntry, numbers: Record<string, number>)
 }
 
 function CountSummary({ marks, sent }: { marks: CountMarksContextValue; sent: boolean }) {
+  const symbolSearch = useCountSymbolSearch();
+  const historicalCount = symbolSearch?.historicalCounts.includes(marks.answer?.answerId ?? "");
   const summary = marks.summary;
   if (!summary) return null;
+  const unconfirmed = symbolSearch?.checkingScope && !historicalCount && (summary.quantity !== null || summary.state === "no_mark_retained");
   const unit = summary.unit ?? "";
   const preview = marks.draft?.entries.length ? draftCountPreview(summary, marks.draft,
     new Map(marks.shown.flatMap((mark) => (mark.mark ? [[mark.markId, mark.mark.state] as const] : [])))) : null;
@@ -103,18 +106,21 @@ function CountSummary({ marks, sent }: { marks: CountMarksContextValue; sent: bo
           </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Quantité comptée</dt>
+          <dt className="text-muted-foreground">{historicalCount ? "Quantité de l’ancien périmètre" : "Quantité comptée"}</dt>
           <dd className="font-mono text-sm tabular-nums text-foreground" data-testid="reperes-quantite">
-            {summary.quantity === null ? "—" : `${summary.quantity}${unit ? ` ${unit}` : ""}`}
+            {unconfirmed || summary.quantity === null ? "—" : `${summary.quantity}${unit ? ` ${unit}` : ""}`}
           </dd>
         </div>
       </dl>
       <p className="font-medium text-foreground" data-testid="reperes-etat">
-        {takeoffCountMarkSummaryLabel(summary)}
+        {unconfirmed ? "Périmètre du comptage à confirmer"
+          : historicalCount && summary.state === "verified" ? "Repères vérifiés sur l’ancien périmètre" : takeoffCountMarkSummaryLabel(summary)}
         {summary.retained === 0 && summary.removed > 0 && summary.state !== "no_mark_retained" ? " · Aucun repère retenu" : ""}
       </p>
       <p className="text-muted-foreground">
-        {summary.counted && sent ? "Les repères corrigés changent le comptage du plan. Confirmez la correction pour modifier ce devis." : summary.counted
+        {unconfirmed ? "Relisez les repères pour confirmer les feuilles et les révisions retenues."
+          : historicalCount ? "La recherche sur les feuilles retenues donne le comptage du périmètre actuel."
+          : summary.counted && sent ? "Les repères corrigés changent le comptage du plan. Confirmez la correction pour modifier ce devis." : summary.counted
           ? "Le comptage vérifié peut être retenu pour le devis à l’acceptation du poste sur ce plan."
           : "Ces repères localisent les objets sur le plan."}
       </p>

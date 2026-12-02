@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { AnalysisReviewEvidence } from "@/lib/takeoff/analysis-review";
-import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
+import { ItemQuantityChoiceButtons, type ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
 import { forwardRef, useState } from "react";
 
@@ -62,6 +62,8 @@ type Props = {
   entryScopeActions?: React.ReactNode;
   measureRetention?: React.ReactNode;
   showPosteDecision: boolean;
+  countScope?: ItemCountScope;
+  retainedScope?: ItemCountScope;
   analysisReview?: { evidence: AnalysisReviewEvidence | null; detailsHref: string };
   onRefused: (caught: unknown) => boolean;
   /** The member and scope reading the journal (the detail's reader): a new reader reads its own. */
@@ -85,7 +87,7 @@ type Props = {
 /** The gestures offered as buttons, in the order of the list's keys (V, E, F2, I). */
 const PANE_GESTURES = ["accept_measured", "set_aside", "enter_quantity", "include_entry"] as const satisfies readonly ItemDetailOfferedGesture[];
 
-function DecisionButtons({ line, decide }: { line: ItemDetailLine; decide: Props["decide"] }) {
+function DecisionButtons({ line, decide, countScope }: { line: ItemDetailLine; decide: Props["decide"]; countScope: ItemCountScope }) {
   const offers = PANE_GESTURES.map((gesture) => ({ gesture, offer: decide.offer(gesture) }));
   if (offers.some(({ offer }) => !offer.offered && offer.reason === "reader")) {
     return (
@@ -101,7 +103,7 @@ function DecisionButtons({ line, decide }: { line: ItemDetailLine; decide: Props
   }
   return (
     <div role="group" aria-label="Décider du poste" className="flex flex-wrap gap-1.5 pt-1">
-      {open.includes("accept_measured") && line.quantityOptions ? <ItemQuantityChoiceButtons options={line.quantityOptions}
+      {open.includes("accept_measured") && line.quantityOptions ? <ItemQuantityChoiceButtons options={line.quantityOptions} countScope={countScope}
         onChoose={(choice) => decide.onGesture("accept_measured", choice)} /> : null}
       {open.filter((gesture) => gesture !== "accept_measured" || !line.quantityOptions).map((gesture) => (
         <Button key={gesture} size="xs" variant={gesture === "accept_measured" ? "primary" : "outline"} onClick={() => decide.onGesture(gesture)}>
@@ -188,7 +190,7 @@ function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, planNames, outsideFilter, historyVersion, onRefused, historyScope, onObservation, onPage, onPlan,
-    decide, entryScopeActions, measureRetention, showPosteDecision, analysisReview, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, showPosteDecision, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -373,12 +375,15 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         {line.reference && <p>Référence DPGF : {formatItemQuantity(line.reference.quantity, line.expectedUnit)}
           {line.reference.dpgfReference && ` (réf. ${line.reference.dpgfReference})`}</p>}
         <p>Observé : {line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—"}</p>
-        {reading?.verifiedMarks?.verified ? <p>{reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
-          `Comptage vérifié${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
+        {reading?.verifiedMarks?.verified ? <p>{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
+          : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
+          `${countScope === "historical" ? "Comptage de l’ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
         {wholeEntry ? <p>Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
           Ce total ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p> : null}
-        {showPosteDecision && <p>Retenu : {line.retained ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}` : "—"}</p>}
-        {showPosteDecision && line.reference && <p>Écart : {line.gap
+        {showPosteDecision && (retainedScope === "unconfirmed" ? <p>Quantité retenue · périmètre du comptage à confirmer</p>
+          : <p>{retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : "Retenu"} : {line.retained
+            ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}` : "—"}</p>)}
+        {showPosteDecision && retainedScope === "current" && line.reference && <p>Écart : {line.gap
           ? `${line.gap.quantity > 0 ? "+" : ""}${formatItemQuantity(line.gap.quantity, line.expectedUnit)}${line.gap.percent === null ? "" : ` (${formatItemPercent(line.gap.percent)})`}${line.gap.requiresReview ? " · à vérifier" : ""}`
           : "—"}</p>}
         {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map(itemReasonLabel))].join(" · ")}</p> : null}
@@ -404,7 +409,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
             {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} /></p> : null}
             {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} /></p> : null}
             {entryScopeActions}
-            <DecisionButtons line={line} decide={decide} />
+            <DecisionButtons line={line} decide={decide} countScope={countScope} />
             {answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry && !line.wholeEntry &&
               <p>Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.</p>}
             {measureRetention}

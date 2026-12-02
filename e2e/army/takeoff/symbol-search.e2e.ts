@@ -1,5 +1,5 @@
 import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
-import type { SymbolSearchResult } from "@/lib/takeoff/count-marks-symbol-contracts";
+import type { SymbolSearchResponse } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { apiRequest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
@@ -62,7 +62,12 @@ describe("Recherche de symboles par exemple", () => {
           right: { document_id: mainPlan.fileId, content_hash: mainPlan.digest }, choice: "right" }]);
         await querySql(`update public.takeoff_preparations set draft = jsonb_set(draft, '{plan_revision_decisions}', '${decision}'::jsonb),
           revision = revision + 1, confirmed_snapshot = null, confirmed_at = null, confirmed_by = null
-          where project_id = '${fixture.projectId}';`);
+          where project_id = '${fixture.projectId}';
+          -- This outdated answer has already left the takeoff. Only its state is needed by the search.
+          begin;
+          set local session_replication_role = replica;
+          update public.takeoff_jobs set status = 'applied' where id = '${old.jobId}';
+          commit;`);
       }
       const itemId = fixture.items[LABEL];
       const detail = `/dashboard/affaires/${fixture.projectId}/takeoff?poste=${itemId}&plan=${mainPlan.fileId}&page=2`;
@@ -100,7 +105,7 @@ describe("Recherche de symboles par exemple", () => {
       await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
       await expect(report).toBeVisible({ timeout: 60_000 });
       const readSearch = async () => {
-        const result = await apiRequest<Envelope<SymbolSearchResult>>(browser, "GET", `${base}/symbol-search?poste=${itemId}`);
+        const result = await apiRequest<Envelope<SymbolSearchResponse>>(browser, "GET", `${base}/symbol-search?poste=${itemId}`);
         expect(result.status).toBe(200);
         return result.body.data;
       };
@@ -232,10 +237,73 @@ describe("Recherche de symboles par exemple", () => {
       expect(restored && distance(restored, MANUAL)).toBeLessThan(3);
       const expectedCount = oracle.length + (annex ? ANNEX_ORACLE.length : 0);
       const final = await app.screenshot(`symbole-${mode}-verifie`);
+      if (annex && older) {
+        const previous = await readSearch();
+        expect(previous).toMatchObject({ stale: false, verifiedTotal: 5 });
+        const old = fixture.plans.find((entry) => entry.name === older)!;
+        const showPreviousScope = async (lastTotal: number) => {
+          await app.open(detail);
+          await waitForHydration(browser);
+          await expect(ui.locator('[data-testid="symbol-search-stale"]')).toBeVisible();
+          await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveCount(0);
+          await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText("Quantité de l’ancien périmètre");
+          await expect(ui.locator('[data-testid="reperes-etat"]')).toContainText("Repères vérifiés sur l’ancien périmètre");
+          await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toContainText("Comptage de l’ancien périmètre");
+          const historic = await readSearch();
+          expect(historic).toMatchObject({ stale: true, verifiedTotal: null });
+          expect(historic.report.plans.find(({ fileId }) => fileId === mainPlan.fileId)?.answerId).toBe(plan.answerId);
+          expect((await read(plan.answerId, 2)).summary).toMatchObject({ quantity: lastTotal, revision: saved.revision });
+        };
+        // Choose fewer sheets of the same B copy, without publishing any replacement answer.
+        await querySql(`update public.takeoff_preparations p set draft = jsonb_set(draft, '{sources}', (
+          select jsonb_agg(case when source ->> 'document_id' = '${mainPlan.fileId}'
+            then jsonb_set(source, '{pages}', '[2]'::jsonb) else source end order by ordinal)
+          from jsonb_array_elements(p.draft -> 'sources') with ordinality as s(source, ordinal)
+        )), revision = revision + 1, confirmed_snapshot = null, confirmed_at = null, confirmed_by = null
+          where project_id = '${fixture.projectId}';`);
+        await showPreviousScope(4);
+        await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
+        await expect(ui.locator('[data-testid="symbol-search-stale"]')).toHaveCount(0, { timeout: 60_000 });
+        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 4");
+        const narrowed = await readSearch();
+        expect(narrowed).toMatchObject({ stale: false, verifiedTotal: 4, added: 0 });
+        expect(narrowed.report.plans.find(({ fileId }) => fileId === mainPlan.fileId)?.pages.map(({ page, status }) => [page, status]))
+          .toEqual([[2, "vector"], [7, "outside"]]);
+
+        // Select a new plan whose pages have yet to be read for this item.
+        const unreadId = crypto.randomUUID();
+        const unreadHash = unreadId.replaceAll("-", "").repeat(2);
+        const unreadName = "Nouveau-zonage-indice-D.pdf";
+        await querySql(`insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash)
+          select '${unreadId}', tenant_id, plan_set_id, '${unreadName}', file_path || '.unread', file_type, file_size_bytes, page_count, '${unreadHash}'
+          from public.plan_files where id = '${mainPlan.fileId}';
+          update public.takeoff_preparations p set draft = jsonb_set(draft, '{sources}', (draft -> 'sources') || (
+            select jsonb_build_array(source || jsonb_build_object('document_id', '${unreadId}', 'document_name', '${unreadName}',
+              'content_hash', '${unreadHash}', 'revision', 'D', 'pages', jsonb_build_array(2, 7)))
+            from jsonb_array_elements(p.draft -> 'sources') as s(source)
+            where source ->> 'document_id' = '${mainPlan.fileId}'
+          )), revision = revision + 1, confirmed_snapshot = null, confirmed_at = null, confirmed_by = null
+          where project_id = '${fixture.projectId}';`);
+        await showPreviousScope(4);
+        await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
+        await expect(report).toContainText(`${unreadName} · indice D · Pages 2, 7 · non traitée`, { timeout: 60_000 });
+        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveCount(0);
+        expect(await readSearch()).toMatchObject({ stale: false, verifiedTotal: null,
+          report: { unreadPlans: [{ fileId: unreadId, pages: [2, 7] }], omittedPlans: 0 } });
+
+        // Retain A instead of B over the same pair of answers.
+        const decision = JSON.stringify([{ left: { document_id: old.fileId, content_hash: old.digest },
+          right: { document_id: mainPlan.fileId, content_hash: mainPlan.digest }, choice: "left" }]);
+        await querySql(`update public.takeoff_preparations set draft = jsonb_set(draft, '{plan_revision_decisions}', '${decision}'::jsonb),
+          revision = revision + 1, confirmed_snapshot = null, confirmed_at = null, confirmed_by = null
+          where project_id = '${fixture.projectId}';`);
+        await showPreviousScope(4);
+      }
       await recordEvidence(army, `SYMBOLE-${mode}`, {
         plan: name, digest: mainPlan.digest, format: digital ? "PDF vectoriel fictif" : "Scan de test fabriqué, images JPEG, sans couche vectorielle ou texte",
         expected: expectedCount, correctProposals: expectedCount - missing.length, missed: missing.length, falsePositives: falsePositives.length,
         corrected: saved.summary.quantity! + (annex ? 1 : 0), searchMs: search.report.elapsedMs,
+        ...(annex && { changedScope: { pageSelection: "ancien total signalé", newVerifiedTotal: 4, revisionSelection: "ancien total signalé", unreadPlan: "pages 2 et 7 signalées", sameAnswer: true } }),
         coverage: search.report.plans.map(({ planName, revision, pages }) => ({ planName, revision, pages })), final,
       });
     });

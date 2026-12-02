@@ -2,7 +2,7 @@
 
 import { ScanSearch } from "lucide-react";
 import {
-  createContext, useContext, useEffect, useId, useRef, useState,
+  createContext, useContext, useEffect, useId, useMemo, useRef, useState,
   type KeyboardEvent, type PointerEvent, type ReactNode,
 } from "react";
 
@@ -22,6 +22,7 @@ import type { Box } from "@/lib/takeoff/vectors/geometry";
 
 type AreaKind = "example" | "exclusion";
 type Place = Pick<SymbolArea, "answerId" | "page">;
+export type SymbolCountScopeRead = Place & { confirmed: boolean; historical: readonly string[] };
 type Selection = { example: SymbolArea | null; exclusions: SymbolArea[] };
 type Plan = SymbolSearchResponse["report"]["plans"][number];
 const EMPTY: Selection = { example: null, exclusions: [] };
@@ -41,23 +42,28 @@ type SearchContext = {
   result: SymbolSearchResponse | null;
   error: string | null;
   verifiedTotal: number | null;
+  previousSearch: boolean;
+  historicalCounts: readonly string[];
+  checkingScope: boolean;
   openPage: (plan: Plan, page: number) => void;
 };
 const Context = createContext<SearchContext | null>(null);
 export const useCountSymbolSearch = () => useContext(Context);
 const samePage = (a: Place | null, b: Place) => a?.answerId === b.answerId && a.page === b.page;
 
-export function CountSymbolSearchScope({ projectId, itemId, source, readings, onSaved, onPage, children }: {
+export function CountSymbolSearchScope({ projectId, itemId, source, readings, onSaved, onScopeRead, onPage, children }: {
   projectId: string;
   itemId: string;
   source: Place | null;
   readings: readonly ItemDetailReading[];
   onSaved: (answerIds: string[]) => void;
+  onScopeRead: (value: SymbolCountScopeRead | null) => void;
   onPage: (plan: Plan, page: number) => void;
   children: ReactNode;
 }) {
   const marks = useCountMarks();
   const [last, setLast] = useState<SymbolSearchResponse | null>(null);
+  const [confirmedOutside, setConfirmedOutside] = useState<Place | null>(null);
   const [draft, setDraft] = useState<Selection | null>(null);
   const [mode, setMode] = useState<({ kind: AreaKind } & Place) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,24 +72,50 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
   const searchVersion = useRef(0);
   const path = `/api/affaires/${encodeURIComponent(projectId)}/takeoff/count-marks/symbol-search`;
   const hasReadings = readings.some(({ answer }) => answer !== null);
-  const verifiedRevision = readings.map(({ answer, verifiedMarks }) => `${answer?.answerId ?? ""}:${verifiedMarks?.revision ?? 0}`).join("/");
-  const current = marks?.answer ? { answerId: marks.answer.answerId, page: marks.page } : null;
-  const selection = draft ?? last?.report ?? EMPTY;
+  const outside = marks?.status === "outside";
+  const loadedSearch = marks?.loaded?.view.symbolSearch;
+  const refreshPage = marks?.readAgain;
+  const result = hasReadings ? last : null;
+  const answerId = marks?.answer?.answerId;
+  const page = marks?.page;
+  const current = answerId && page ? { answerId, page } : null;
+  const confirmed = outside ? Boolean(current && samePage(confirmedOutside, current))
+    : loadedSearch !== undefined && loadedSearch === last && !marks?.reloading && !marks?.readFailed;
+  const selection = draft ?? result?.report ?? EMPTY;
   const selecting = mode && samePage(source, mode) && marks?.mode.kind === "idle" ? mode.kind : null;
   const canRun = !busy && !selecting && !marks?.saving && !marks?.draft?.entries.length
     && selection.example !== null && readings.some(({ answer, sent }) => !sent && answer?.answerId === selection.example?.answerId);
 
   useEffect(() => {
-    if (!hasReadings) return;
-    const controller = new AbortController();
-    const version = searchVersion.current;
+    if (loadedSearch !== undefined && hasReadings) setLast(loadedSearch);
+  }, [hasReadings, loadedSearch]);
+  useEffect(() => {
+    if (!hasReadings || !outside || !answerId || !page) return;
+    let controller: AbortController | null = null;
     const query = new URLSearchParams({ poste: itemId });
-    void callTakeoffApi(`${path}?${query}`, { signal: controller.signal, cache: "no-store" }, symbolSearchResponseSchema.nullable(),
-      "Impossible de relire la recherche de symboles.", TAKEOFF_READ_REQUEST_TIMEOUT_MS).then((value) => {
-        if (!controller.signal.aborted && version === searchVersion.current) setLast(value);
-      }, () => {});
-    return () => controller.abort();
-  }, [path, itemId, hasReadings, verifiedRevision]);
+    const refresh = () => {
+      setConfirmedOutside(null);
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      const version = searchVersion.current;
+      void callTakeoffApi(`${path}?${query}`, { signal, cache: "no-store" }, symbolSearchResponseSchema.nullable(),
+        "Impossible de relire la recherche de symboles.", TAKEOFF_READ_REQUEST_TIMEOUT_MS).then((value) => {
+          if (!signal.aborted && version === searchVersion.current) {
+            setLast(value);
+            setConfirmedOutside({ answerId, page });
+          }
+        }, () => {});
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => { window.removeEventListener("focus", refresh); controller?.abort(); };
+  }, [path, itemId, hasReadings, outside, answerId, page]);
+  useEffect(() => {
+    if (!hasReadings || outside || !refreshPage) return;
+    window.addEventListener("focus", refreshPage);
+    return () => window.removeEventListener("focus", refreshPage);
+  }, [hasReadings, outside, refreshPage]);
   useEffect(() => () => sent.current?.abort(), []);
 
   function start(kind: AreaKind) {
@@ -137,15 +169,23 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
     }
   }
 
-  const hasOlderReading = last?.report.plans.some((plan) => plan.pages.some(({ status }) =>
+  const hasOlderReading = result?.report.plans.some((plan) => plan.pages.some(({ status }) =>
     status === "vector" || status === "raster" || status === "limited")
-    && !readings.some(({ answer }) => answer?.answerId === plan.answerId));
-  const verifiedTotal = hasOlderReading ? null : last?.verifiedTotal ?? null;
+    && readings.some(({ planKey, answer }) => planKey === plan.planKey && answer && answer.answerId !== plan.answerId));
+  const previousSearch = Boolean(result?.stale || hasOlderReading);
+  const historicalCounts = useMemo(() => result?.report.plans.filter((plan) => previousSearch
+    || plan.pages.some(({ status }) => status === "outside" || status === "not_read" || status === "revision" || status === "revision_unresolved" || status === "duplicate"))
+    .map(({ answerId }) => answerId) ?? [], [result, previousSearch]);
+  useEffect(() => {
+    onScopeRead(hasReadings && answerId && page ? { answerId, page, confirmed, historical: historicalCounts } : null);
+  }, [answerId, page, hasReadings, confirmed, historicalCounts, onScopeRead]);
+  const verifiedTotal = previousSearch || !confirmed ? null : result?.verifiedTotal ?? null;
 
   return (
     <Context.Provider value={{ source, current, selection, selecting, start, cancel: () => setMode(null), addArea,
       clearExclusions: () => setDraft({ example: selection.example, exclusions: selection.exclusions.filter((area) => !samePage(current, area)) }),
-      busy, canRun: Boolean(canRun), search: () => void search(), result: last, error, verifiedTotal, openPage: onPage }}>
+      busy, canRun: Boolean(canRun), search: () => void search(), result, error, verifiedTotal, previousSearch,
+      historicalCounts, checkingScope: hasReadings && !confirmed, openPage: onPage }}>
       {children}
     </Context.Provider>
   );
@@ -193,8 +233,10 @@ export function CountSymbolSearchTools() {
 
 const COVERAGE: Record<SymbolSearchPageStatus, string> = {
   vector: "dessin vectoriel", raster: "image du plan", limited: "recherche partielle",
-  unreadable: "non traitée · page ou symbole illisible", limit: "non traitée · limite de recherche",
-  revision: "écartée · révision indisponible ou non retenue", sent: "non traitée · plan envoyé",
+  unreadable: "non traitée · page ou symbole illisible", not_read: "non traitée · page sans lecture pour ce poste",
+  limit: "non traitée · limite de recherche",
+  revision: "écartée · révision non retenue", revision_unresolved: "non traitée · révision indisponible ou à confirmer",
+  sent: "non traitée · plan envoyé",
   duplicate: "écartée · copie identique", outside: "écartée · hors périmètre",
 };
 
@@ -204,6 +246,9 @@ export function CountSymbolSearchSummary() {
   const { report, added } = state.result;
   return (
     <section className="space-y-1 border-b border-border px-3 py-2 text-xs" aria-label="Recherche par exemple" data-testid="symbol-search-report">
+      {state.previousSearch ? <p role="status" className="font-medium text-warning" data-testid="symbol-search-stale">
+        Recherche précédente · la sélection des feuilles ou des révisions a changé.
+      </p> : null}
       <p role="status" className="font-medium">
         {added === 1 ? "1 nouveau repère proposé" : `${added} nouveaux repères proposés`}
         {" · "}{(report.elapsedMs / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s
@@ -228,6 +273,13 @@ export function CountSymbolSearchSummary() {
           })}
           {plan.omitted ? <span className="text-muted-foreground">{plan.omitted} pages au-delà de la limite</span> : null}
         </div>
+      ))}
+      {report.unreadPlans?.map((plan) => (
+        <p key={plan.fileId} className="text-muted-foreground">
+          <span className="font-medium text-foreground">{plan.planName}{plan.revision ? ` · indice ${plan.revision}` : ""}</span>
+          {plan.pages?.length ? ` · ${plan.pages.length === 1 ? "Page" : "Pages"} ${plan.pages.join(", ")}` : " · Pages non recensées"}
+          {` · ${COVERAGE.not_read}`}{plan.omitted ? ` · ${plan.omitted} pages au-delà de la limite` : ""}
+        </p>
       ))}
       {report.omittedPlans ? <p className="text-muted-foreground">{report.omittedPlans} autres plans sans recherche.</p> : null}
     </section>

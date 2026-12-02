@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -17,7 +19,8 @@ import { readCountMarkSummariesForAccess } from "./count-marks-server";
 import { makeSymbolReader } from "./count-marks-symbol-reader-server";
 import { readAffaireItemLine } from "./item-table-server";
 import { getAuthenticatedTakeoffContext } from "./job-read-server";
-import { readPreparationRecord } from "./preparation-repository";
+import { takeoffPreparationSchema, type TakeoffPreparationSource } from "./preparation";
+import { readPreparationRecord, type PreparationRecordRow } from "./preparation-repository";
 import { parsePreparationSnapshot } from "./preparation-source-loader";
 import { readPlanRevisionSelection } from "./rules/plan-revisions-server";
 import { isTakeoffCountUnit } from "./units";
@@ -40,10 +43,36 @@ function sealedPlans(snapshot: unknown) {
   }
 }
 
+function currentSymbolSelection(preparation: PreparationRecordRow | null) {
+  const draft = takeoffPreparationSchema.safeParse(preparation?.draft);
+  const plans = draft.success ? draft.data.sources.filter((source) => source.kind === "plan") : sealedPlans(preparation?.confirmed_snapshot);
+  const selected = plans.map((plan) => [
+    plan.document_id, plan.document_name, plan.source_version, plan.content_hash, plan.revision, plan.plan_set_id,
+    plan.logical_document_id, plan.declared_logical_document_id, plan.inferred_logical_reference, plan.plan_identity,
+    plan.active, plan.confirmed, plan.page_count, [...new Set(plan.pages)].sort((a, b) => a - b),
+  ]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const decisions = (draft.success ? draft.data.plan_revision_decisions ?? [] : []).map(({ left, right, choice }) => {
+    const key = (plan: typeof left) => plan.document_id + ":" + plan.content_hash;
+    const pair = [key(left), key(right)];
+    if (choice === "distinct") return ["distinct", ...pair.sort()].join("|");
+    if (choice === "right") pair.reverse();
+    return ["retained", ...pair].join("|");
+  }).sort();
+  const fallbackRevision = draft.success ? null : preparation?.revision ?? null;
+  const scopeKey = createHash("sha256").update(JSON.stringify([selected, decisions, fallbackRevision])).digest("hex");
+  return { scopeKey, sources: new Map(plans.map((plan) => [plan.document_id, plan])) };
+}
+
+function selectedPages(source: TakeoffPreparationSource, pageCount: number | null) {
+  return source.pages.length ? source.pages : pageCount === null ? null
+    : Array.from({ length: Math.min(pageCount, MAX_REPORTED_PAGES) }, (_, index) => index + 1);
+}
+
 async function verifiedSearchTotal(access: AffaireAccess, result: SymbolSearchResult) {
-  const { plans, omittedPlans } = result.report;
-  if (omittedPlans || plans.some((plan) => plan.omitted)
-    || (plans.length < 2 && !plans.some((plan) => plan.pages.some(({ status }) => status === "outside")))) return null;
+  const { plans, unreadPlans, omittedPlans } = result.report;
+  if (omittedPlans || unreadPlans?.length
+    || plans.some((plan) => plan.omitted || !plan.pages.length || plan.pages.some(({ status }) => status === "revision_unresolved"))
+    || (plans.length < 2 && !plans.some((plan) => plan.pages.some(({ status }) => status === "outside" || status === "not_read")))) return null;
   const pages = new Map<string, { answerId: string; page: number; read: boolean }>();
   for (const { answerId, sha256, pages: sheets } of plans) {
     for (const { page, status } of sheets) {
@@ -66,8 +95,25 @@ async function verifiedSearchTotal(access: AffaireAccess, result: SymbolSearchRe
   return total;
 }
 
+async function isCurrentSearchCopy(access: AffaireAccess, plan: Plan) {
+  const { data, error } = await access.context.supabase.rpc("read_takeoff_plan_location_source", {
+    p_project_id: access.project.id, p_plan_file_id: plan.fileId,
+  });
+  if (error) throw mapSupabaseError(error, FAILURE);
+  return data?.[0]?.current_copy === true;
+}
+
+async function currentSearchResult(access: AffaireAccess, result: SymbolSearchResult, scopeKey: string) {
+  const stale = result.report.scopeKey !== scopeKey
+    || (await Promise.all(result.report.plans
+      .filter((plan) => plan.pages.some(({ status }) => status === "vector" || status === "raster" || status === "limited"))
+      .map((plan) => isCurrentSearchCopy(access, plan)))).some((current) => !current);
+  return { ...result, stale, verifiedTotal: stale ? null : await verifiedSearchTotal(access, result) };
+}
+
 export async function readSymbolSearch(projectId: string, itemId: string) {
-  const { supabase, tenantId } = await getAuthenticatedTakeoffContext();
+  const context = await getAuthenticatedTakeoffContext();
+  const { supabase, tenantId } = context;
   const access = await requireAffaireAccess(projectId, "read");
   const { data, error } = await supabase.rpc("read_takeoff_symbol_search", {
     p_tenant_id: tenantId, p_project_id: projectId, p_item_id: itemId,
@@ -75,7 +121,8 @@ export async function readSymbolSearch(projectId: string, itemId: string) {
   if (error) throw mapSupabaseError(error, "Impossible de relire la recherche de symboles.");
   if (data === null) return null;
   const result = symbolSearchResultSchema.parse(data);
-  return { ...result, verifiedTotal: await verifiedSearchTotal(access, result) };
+  const preparation = await readPreparationRecord(context, projectId);
+  return currentSearchResult(access, result, currentSymbolSelection(preparation).scopeKey);
 }
 
 export async function searchCountSymbols(projectId: string, command: SymbolSearchRequest) {
@@ -90,8 +137,8 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   if (!detail) throw notFound("Poste de métré introuvable.");
   if (!detail.canReview) throw forbidden("Votre rôle ne permet pas de proposer des repères sur ce poste.");
   if (!isTakeoffCountUnit(detail.line.expectedUnit)) throw badRequest("Ce poste doit être compté en pièces.");
-  const currentSources = new Map(sealedPlans(preparation?.confirmed_snapshot).map((source) => [source.document_id, source]));
-  const searchAnswers = detail.line.readings.flatMap(({ answer, planName, sent }) => answer ? [{ ...answer, planName, sent }] : []);
+  const current = currentSymbolSelection(preparation);
+  const searchAnswers = detail.line.readings.flatMap(({ answer, planName, sent, planKey }) => answer ? [{ ...answer, planName, sent, planKey }] : []);
   const anchor = searchAnswers.find(({ answerId }) => answerId === command.example.answerId);
   if (!anchor || anchor.sent) throw conflict(SCOPE_CHANGED);
 
@@ -116,29 +163,27 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
     const job = byJob.get(row.job_id);
     const source = sealedPlans(job?.preparation_snapshot).find((candidate) =>
       candidate.document_id === row.plan_file_id && candidate.active && candidate.confirmed);
-    const pages = [...new Set([...row.searched_pages, ...row.unreadable_pages])].sort((a, b) => a - b);
+    const scope = new Set([...row.searched_pages, ...row.unreadable_pages]);
+    const saved = current.sources.get(row.plan_file_id);
+    const prepared = saved && (saved.content_hash?.toLowerCase() === row.plan_content_sha256
+      || (!saved.content_hash && saved.source_version === source?.source_version)) ? saved : undefined;
+    const pageCount = prepared?.page_count ?? source?.page_count ?? null;
+    const kept = prepared ? selectedPages(prepared, pageCount) : null;
+    const pages = [...new Set([...scope, ...(kept ?? [])])].sort((a, b) => a - b);
+    const totalPages = prepared && !prepared.pages.length ? Math.max(pages.length, pageCount ?? 0) : pages.length;
     const plan: Plan = {
       answerId: row.id, planKey: row.plan_logical_id, fileId: row.plan_file_id, jobId: row.job_id,
       generation: row.plan_generation, sha256: row.plan_content_sha256, planName: answer.planName, revision: source?.revision ?? null,
-      pages: [], ...(pages.length > MAX_REPORTED_PAGES && { omitted: pages.length - MAX_REPORTED_PAGES }),
+      pages: [], ...(totalPages > MAX_REPORTED_PAGES && { omitted: totalPages - MAX_REPORTED_PAGES }),
     };
-    const confirmed = currentSources.get(plan.fileId);
-    return [{ plan, pages: pages.slice(0, MAX_REPORTED_PAGES), source,
-      confirmed: confirmed?.content_hash === plan.sha256 ? confirmed : undefined, sent: answer.sent || job?.status === "applied" }];
+    return [{ plan, pages: pages.slice(0, MAX_REPORTED_PAGES), scope, source, prepared, kept,
+      sent: answer.sent || job?.status === "applied" }];
   });
 
   const first = entries.find(({ plan }) => plan.answerId === anchor.answerId);
   if (!first?.source || first.source.content_hash !== first.plan.sha256 || retainedRevision(first.source).length
-    || first.confirmed?.active === false) throw conflict(SCOPE_CHANGED);
-
-  const readCopy = async (plan: Plan) => {
-    const { data, error } = await supabase.rpc("read_takeoff_plan_location_source", {
-      p_project_id: projectId, p_plan_file_id: plan.fileId,
-    });
-    if (error) throw mapSupabaseError(error, FAILURE);
-    return data?.[0]?.current_copy === true;
-  };
-  if (!await readCopy(first.plan)) throw conflict(SCOPE_CHANGED);
+    || first.prepared?.active === false) throw conflict(SCOPE_CHANGED);
+  if (!await isCurrentSearchCopy(access, first.plan)) throw conflict(SCOPE_CHANGED);
   const sourceBytes = await readAttestedTakeoffPlan(first.plan.jobId, first.plan.fileId)
     .then((bytes) => new Uint8Array(bytes), () => null);
   if (!sourceBytes) throw conflict("Le plan de l’exemple est indisponible.");
@@ -147,28 +192,55 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   const search = await makeSymbolReader({ bytes: sourceBytes, ...sourceFrame }, command.example.box, deadline);
   if (!search) throw badRequest(UNSUITABLE);
 
-  const report: SymbolSearchReport = { example: command.example, exclusions: command.exclusions, elapsedMs: 0,
-    plans: entries.map(({ plan }) => plan), omittedPlans: detail.line.readings.length - entries.length };
+  const reportedAnswers = new Set(entries.map(({ plan }) => plan.answerId));
+  const omittedAnswers = searchAnswers.filter(({ answerId }) => !reportedAnswers.has(answerId));
+  const omittedPlanKeys = new Set(omittedAnswers.map(({ planKey }) => planKey));
+  const unreadSources = [...current.sources.values()].filter((saved) => saved.active
+    && !omittedPlanKeys.has(saved.document_id) && !omittedPlanKeys.has(saved.logical_document_id ?? "")
+    && !retainedRevision(saved).some(({ issue }) => issue === "replaced")
+    && !entries.some(({ plan, prepared }) => plan.fileId === saved.document_id && prepared));
+  const unreadPlans = unreadSources.slice(0, SYMBOL_SEARCH_LIMITS.plans).map((source) => {
+    const pages = selectedPages(source, source.page_count);
+    const total = source.pages.length || source.page_count || 0;
+    return { fileId: source.document_id, planName: source.document_name, revision: source.revision,
+      pages: pages?.slice(0, MAX_REPORTED_PAGES) ?? null, ...(total > MAX_REPORTED_PAGES && { omitted: total - MAX_REPORTED_PAGES }) };
+  });
+  const report: SymbolSearchReport = { scopeKey: current.scopeKey, example: command.example, exclusions: command.exclusions, elapsedMs: 0,
+    plans: entries.map(({ plan }) => plan), ...(unreadPlans.length && { unreadPlans }),
+    omittedPlans: omittedAnswers.length + unreadSources.length - unreadPlans.length };
   // Results sharing the same bytes and page are the same drawing, including copies stored in another set.
   const seen = new Set<string>();
   const writes: Array<{ answerId: string; page: number; geometry: Geometry; marks: SearchResult["marks"] }> = [];
   let pagesStarted = 0;
-  for (const { plan, pages, source, confirmed, sent } of entries) {
-    if (sent || !source || confirmed?.active === false || source.content_hash !== plan.sha256 || retainedRevision(source).length
-      || (plan !== first.plan && !await readCopy(plan))) {
-      plan.pages = pages.map((page) => ({ page, status: sent ? "sent" : "revision", matches: 0 }));
+  for (const { plan, pages, scope, source, prepared, kept, sent } of entries) {
+    const selected = kept ? new Set(kept) : null;
+    const issues = source ? retainedRevision(source) : [];
+    if (prepared?.active === false || issues.some(({ issue }) => issue === "replaced")) {
+      plan.pages = pages.map((page) => ({ page, status: "revision", matches: 0 }));
+      continue;
+    }
+    if (!source || source.content_hash !== plan.sha256 || issues.length
+      || (plan !== first.plan && !await isCurrentSearchCopy(access, plan))) {
+      plan.pages = pages.map((page) => ({ page, status: selected && !selected.has(page) ? "outside" : "revision_unresolved", matches: 0 }));
       continue;
     }
     const sealed = new Set(source.pages);
-    const kept = new Set(confirmed?.pages);
-    const withinSelection = (page: number) => (!sealed.size || sealed.has(page)) && (!kept.size || kept.has(page));
+    const withinSeal = (page: number) => scope.has(page) && (!sealed.size || sealed.has(page));
     let bytes = plan === first.plan ? sourceBytes : undefined;
     let frames: Map<number, Geometry> | undefined;
     for (const page of pages) {
       const row: Plan["pages"][number] = { page, status: "unreadable", matches: 0 };
       plan.pages.push(row);
-      if (!withinSelection(page)) {
+      if (selected && !selected.has(page)) {
         row.status = "outside";
+        continue;
+      }
+      if (!withinSeal(page)) {
+        row.status = selected ? "not_read" : "outside";
+        continue;
+      }
+      if (sent) {
+        row.status = "sent";
         continue;
       }
       const key = plan.sha256 + ":" + page;
@@ -185,7 +257,7 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
         bytes ??= await readAttestedTakeoffPlan(plan.jobId, plan.fileId)
           .then((buffer) => new Uint8Array(buffer), () => undefined);
         const wanted = pages.slice(pages.indexOf(page)).filter((number) =>
-          withinSelection(number) && !seen.has(plan.sha256 + ":" + number))
+          withinSeal(number) && (!selected || selected.has(number)) && !seen.has(plan.sha256 + ":" + number))
           .slice(0, SYMBOL_SEARCH_LIMITS.pages - pagesStarted + 1);
         const found = bytes ? await countMarkPageFrames(bytes, wanted, { omitUnreadable: true }).catch(() => []) : [];
         frames = new Map(found.map((frame) => [frame.page, frame.geometry]));
@@ -216,5 +288,5 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   if (error?.message === "TAKEOFF_SYMBOL_SCOPE_CHANGED") throw conflict(SCOPE_CHANGED);
   if (error) throw mapSupabaseError(error, FAILURE);
   const result = symbolSearchResultSchema.parse(data);
-  return { ...result, verifiedTotal: await verifiedSearchTotal(access, result) };
+  return currentSearchResult(access, result, current.scopeKey);
 }

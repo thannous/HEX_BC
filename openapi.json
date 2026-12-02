@@ -6244,6 +6244,15 @@
             }
           },
           {
+            "name": "recherchePoste",
+            "in": "query",
+            "description": "Ajoute la dernière recherche par exemple de ce poste sur le premier lot.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffCountMarksRecherchePosteParameter"
+            }
+          },
+          {
             "name": "limite",
             "in": "query",
             "description": "Repères par lot (1000 par défaut).",
@@ -6572,7 +6581,7 @@
           "Takeoff"
         ],
         "summary": "Relire la dernière recherche par exemple d’un poste",
-        "description": "Rapport conservé des feuilles recherchées ou non traitées et total vérifié sur son périmètre lorsqu’il est disponible.",
+        "description": "Rapport conservé des feuilles recherchées ou non traitées, avec l’indication d’un changement de sélection et le total vérifié sur le périmètre actuel lorsqu’il est disponible.",
         "parameters": [
           {
             "name": "projectId",
@@ -49866,6 +49875,11 @@
         "type": "string",
         "maxLength": 100
       },
+      "GetAffaireTakeoffCountMarksRecherchePosteParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
       "GetAffaireTakeoffCountMarksLimiteParameter": {
         "type": "integer",
         "minimum": 1,
@@ -50629,6 +50643,341 @@
                   "limited"
                 ],
                 "additionalProperties": false
+              },
+              "symbolSearch": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "report": {
+                        "type": "object",
+                        "properties": {
+                          "scopeKey": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "example": {
+                            "type": "object",
+                            "properties": {
+                              "answerId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "page": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100000
+                              },
+                              "box": {
+                                "type": "object",
+                                "properties": {
+                                  "x0": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "y0": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "x1": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "y1": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "x0",
+                                  "y0",
+                                  "x1",
+                                  "y1"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "answerId",
+                              "page",
+                              "box"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "exclusions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "answerId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "page": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000
+                                },
+                                "box": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x0": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y0": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "x1": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y1": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "x0",
+                                    "y0",
+                                    "x1",
+                                    "y1"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "answerId",
+                                "page",
+                                "box"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "elapsedMs": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "plans": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "answerId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "planKey": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "fileId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "jobId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "generation": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "planName": {
+                                  "type": "string"
+                                },
+                                "revision": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "sha256": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{64}$"
+                                },
+                                "pages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "page": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100000
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "vector",
+                                          "raster",
+                                          "limited",
+                                          "unreadable",
+                                          "not_read",
+                                          "limit",
+                                          "revision",
+                                          "revision_unresolved",
+                                          "sent",
+                                          "duplicate",
+                                          "outside"
+                                        ]
+                                      },
+                                      "matches": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "page",
+                                      "status",
+                                      "matches"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "omitted": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "answerId",
+                                "planKey",
+                                "fileId",
+                                "jobId",
+                                "generation",
+                                "planName",
+                                "revision",
+                                "sha256",
+                                "pages"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "unreadPlans": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "fileId": {
+                                  "type": "string"
+                                },
+                                "planName": {
+                                  "type": "string"
+                                },
+                                "revision": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "pages": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100000
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "omitted": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "fileId",
+                                "planName",
+                                "revision",
+                                "pages"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "omittedPlans": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "example",
+                          "exclusions",
+                          "elapsedMs",
+                          "plans",
+                          "omittedPlans"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "added": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "answerIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "stale": {
+                        "type": "boolean"
+                      },
+                      "verifiedTotal": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "report",
+                      "added",
+                      "answerIds",
+                      "stale",
+                      "verifiedTotal"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "edit": {
                 "type": "object",
@@ -51809,6 +52158,10 @@
                   "report": {
                     "type": "object",
                     "properties": {
+                      "scopeKey": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
                       "example": {
                         "type": "object",
                         "properties": {
@@ -51984,8 +52337,10 @@
                                       "raster",
                                       "limited",
                                       "unreadable",
+                                      "not_read",
                                       "limit",
                                       "revision",
+                                      "revision_unresolved",
                                       "sent",
                                       "duplicate",
                                       "outside"
@@ -52025,6 +52380,53 @@
                           "additionalProperties": false
                         }
                       },
+                      "unreadPlans": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "fileId": {
+                              "type": "string"
+                            },
+                            "planName": {
+                              "type": "string"
+                            },
+                            "revision": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pages": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 100000
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "omitted": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "fileId",
+                            "planName",
+                            "revision",
+                            "pages"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
                       "omittedPlans": {
                         "type": "integer",
                         "minimum": 0,
@@ -52053,6 +52455,9 @@
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     }
                   },
+                  "stale": {
+                    "type": "boolean"
+                  },
                   "verifiedTotal": {
                     "anyOf": [
                       {
@@ -52070,6 +52475,7 @@
                   "report",
                   "added",
                   "answerIds",
+                  "stale",
                   "verifiedTotal"
                 ],
                 "additionalProperties": false
@@ -52236,6 +52642,10 @@
               "report": {
                 "type": "object",
                 "properties": {
+                  "scopeKey": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
                   "example": {
                     "type": "object",
                     "properties": {
@@ -52411,8 +52821,10 @@
                                   "raster",
                                   "limited",
                                   "unreadable",
+                                  "not_read",
                                   "limit",
                                   "revision",
+                                  "revision_unresolved",
                                   "sent",
                                   "duplicate",
                                   "outside"
@@ -52452,6 +52864,53 @@
                       "additionalProperties": false
                     }
                   },
+                  "unreadPlans": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "fileId": {
+                          "type": "string"
+                        },
+                        "planName": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "pages": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100000
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "omitted": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "fileId",
+                        "planName",
+                        "revision",
+                        "pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "omittedPlans": {
                     "type": "integer",
                     "minimum": 0,
@@ -52480,6 +52939,9 @@
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                 }
               },
+              "stale": {
+                "type": "boolean"
+              },
               "verifiedTotal": {
                 "anyOf": [
                   {
@@ -52497,6 +52959,7 @@
               "report",
               "added",
               "answerIds",
+              "stale",
               "verifiedTotal"
             ],
             "additionalProperties": false

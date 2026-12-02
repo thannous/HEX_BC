@@ -665,6 +665,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "page", schema: z.number().int().min(1).max(100_000), description: "Page originale du plan, depuis 1.", required: true },
       { name: "apres", schema: uuidSchema, description: "Dernier repère du lot précédent : le lot suivant commence après lui." },
       { name: "etats", schema: z.string().max(100), description: "États demandés, séparés par des virgules : proposed, to_attribute, retained, removed, pending." },
+      { name: "recherchePoste", schema: uuidSchema, description: "Ajoute la dernière recherche par exemple de ce poste sur le premier lot." },
       { name: "limite", schema: z.number().int().min(1).max(COUNT_MARKS_PAGE_LIMIT.max), description: `Repères par lot (${COUNT_MARKS_PAGE_LIMIT.default} par défaut).` },
     ],
     success: [{ status: "200", description: "Un lot de repères, le décompte serveur et le droit de les corriger.", schema: {
@@ -694,7 +695,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     method: "get",
     path: "/api/affaires/{projectId}/takeoff/count-marks/symbol-search",
     summary: "Relire la dernière recherche par exemple d’un poste",
-    description: "Rapport conservé des feuilles recherchées ou non traitées et total vérifié sur son périmètre lorsqu’il est disponible.",
+    description: "Rapport conservé des feuilles recherchées ou non traitées, avec l’indication d’un changement de sélection et le total vérifié sur le périmètre actuel lorsqu’il est disponible.",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
     queryParameters: [{ name: "poste", schema: uuidSchema, description: "Poste de la recherche.", required: true }],
