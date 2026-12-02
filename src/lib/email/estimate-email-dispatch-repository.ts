@@ -28,7 +28,7 @@ type RpcCaller = (
 
 function getRpcCaller(): RpcCaller {
   const client = createServiceRoleClient();
-  return client.rpc.bind(client) as unknown as RpcCaller;
+  return (client.rpc as unknown as RpcCaller).bind(client);
 }
 
 function throwDispatchRpcError(
