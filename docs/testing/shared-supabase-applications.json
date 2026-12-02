@@ -1515,6 +1515,19 @@
         "All five installed function bodies match the SQL. The existing functions retained their signatures, security modes and execution grants. PUBLIC, anon, authenticated and service_role are denied direct execution of the new private helper. The eight checked relations retained their RLS state and ACLs.",
         "Security advisors showed the same 178 findings before and after application after excluding observation timestamps. None targets a function installed by this migration. Catalog and history checks ran on the shared project. The quote and plan journeys ran on an owned local stack."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Same-estimate unit price gap reviews (TI-765, #896)",
+      "migrations": [
+        "20261202135135_estimate_price_gap_reviews"
+      ],
+      "checks": [
+        "PR https://github.com/thannous/HEX_BC/pull/896 merged as cd46f90b47be6fc860c5934204ba7c261aa2b445. The SQL of the reviewed head, the merge and the main manifest has SHA-256 9306fa53b9c40ce60a10dc0d645ec45a006dc68d7a002a3cab829e1070b5100e.",
+        "The shared project recorded version 20261202150700. Its single stored statement matches all 3536 bytes of the merged migration by SHA-256. The history grew from 506 to 507 entries and retained every earlier version and name pair.",
+        "The catalog confirms row level security on the private review table and the presence of the private scope view. Anonymous and authenticated clients have no direct read or write grant on the table. Both review functions are executable by the authenticated role and inaccessible to the anonymous role.",
+        "The security advisor returned the same four findings before and after application. None names an object introduced by this migration."
+      ]
     }
   ]
 }
