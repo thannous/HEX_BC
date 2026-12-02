@@ -4,6 +4,8 @@ import { takeoffPageTriageSchema } from "@/lib/takeoff/page-triage";
 import { isTakeoffAreaUnit, isTakeoffCountUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
 import { findPlanRevisionConflicts, hasCyclicPlanRevisionDecisions, planIdentitySchema, planRevisionDecisionSchema } from "@/lib/takeoff/plan-revision-identity";
 import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
+import { calibrationLineSchema } from "@/lib/takeoff/vectors/calibration-check";
+import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
 
 export const TAKEOFF_PREPARATION_OBJECTIVES = {
   measure_all: "Tout mesurer",
@@ -105,6 +107,10 @@ const conventionsSchema = z.object({
     reference_unit: z.enum(["m", "cm", "mm"]).nullable(),
     measured_span: z.number().positive().nullable(),
     measured_span_unit: z.enum(["pdf_points", "paper_mm"]).nullable().default(null),
+    reference_line: z.strictObject({
+      points: calibrationLineSchema,
+      source_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    }).optional(),
   }).strict().nullable(),
   purchase: z.object({
     deductions: z.string().trim().max(4000),
@@ -256,7 +262,8 @@ export function getUnresolvedRevisionReading(source: Pick<TakeoffPreparationSour
 }
 
 export function evaluateTakeoffPreparation(
-  preparation: TakeoffPreparation
+  preparation: TakeoffPreparation,
+  { sealed = false }: { sealed?: boolean } = {},
 ): TakeoffPreparationReadiness {
   const blockers: TakeoffPreparationIssue[] = [];
   const reservations: TakeoffPreparationIssue[] = [];
@@ -378,6 +385,10 @@ export function evaluateTakeoffPreparation(
         const calibratedSource = activeSources.find((source) => source.document_id === calibration.document_id && source.kind === "plan");
         if (!calibratedSource || (calibratedSource.pages.length > 0 && !calibratedSource.pages.includes(calibration.page)) || (calibratedSource.page_count !== null && calibration.page > calibratedSource.page_count)) {
           block("calibration_source_invalid", "conventions.calibration", "La calibration doit viser une page retenue d'un plan actif.", calibration.document_id);
+        } else if (calibration.reference_line && (((sealed || calibratedSource.content_hash !== null) &&
+            calibratedSource.content_hash !== calibration.reference_line.source_sha256) ||
+            calibration.measured_span_unit !== "pdf_points" || Math.abs(dimensionSpan(calibration.reference_line.points) - calibration.measured_span) > 1e-6)) {
+          block("calibration_source_invalid", "conventions.calibration", "Repointez la première cote sur la révision retenue.", calibration.document_id);
         }
         // A calibration belongs to one page. It cannot silently establish other scales.
         const uncovered = activeSources.filter((source) => source.kind === "plan").some((source) =>
@@ -476,7 +487,7 @@ export function createTakeoffPreparationSnapshot(input: {
   executionSelection?: TakeoffExecutionSelection;
 }): TakeoffPreparationSnapshot {
   const preparation = takeoffPreparationSchema.parse(input.preparation);
-  const readiness = evaluateTakeoffPreparation(preparation);
+  const readiness = evaluateTakeoffPreparation(preparation, { sealed: true });
   if (!readiness.can_launch) throw new TakeoffPreparationNotReadyError(readiness);
   if (!input.confirmedBy.trim() || !Number.isFinite(Date.parse(input.confirmedAt)) || !Number.isInteger(input.revision) || input.revision < 1) {
     throw new Error("L'auteur, la date et la révision de confirmation sont requis.");

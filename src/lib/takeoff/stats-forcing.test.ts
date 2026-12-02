@@ -97,7 +97,7 @@ describe("buildRuleForcingStats", () => {
       row("zone_overlap", "Doublon entre zones", 1, 0, 0, null),
       row("zone_coverage", "Couverture des plans agrandis", 0, 0, 0, null),
       row("plan_revision", "Indices des plans", 0, 0, 0, null),
-      row("scale_dimension", "Échelle et cotes", 5, 0, 0, null),
+      row("scale_dimension", "Échelle et cotes", 5, 0, 0, 0, true),
       row("area_printed", "Aire et surface imprimée", 2, 0, 0, null),
       row("room_overlap", "Pièces qui se chevauchent", 0, 0, 0, null),
       row("closed_box", "Boîte fermée", 0, 0, 0, null),
@@ -124,7 +124,7 @@ describe("buildRuleForcingStats", () => {
 
     expect(stats.rows.find((entry) => entry.rule === "dn_network")).toEqual(row("dn_network", "DN et réseau", 1, 1, 1, 100));
     expect(stats.rows.find((entry) => entry.rule === "scale_dimension"))
-      .toEqual(row("scale_dimension", "Échelle et cotes", 1, 0, 0, null));
+      .toEqual(row("scale_dimension", "Échelle et cotes", 1, 0, 0, 0, true));
   });
 
   // N counts every applied line the rule fails, its failures settled by V included (N1-N3 above); only n leaves them out.

@@ -5,18 +5,21 @@ import { boxContains, pointInRing, pointsToGeometryMetres, pointsToMetres, segme
 import { compareDimension, dimensionSpan, dimensionTolerance, sameDimensionLine, toLengthMetres } from "@/lib/takeoff/vectors/scale";
 
 export const CALIBRATION_CHECK_LIMIT = 50;
+export const CALIBRATION_CHECK_HISTORY_LIMIT = 2 * CALIBRATION_CHECK_LIMIT;
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const point = z.strictObject({ x: z.number().nonnegative(), y: z.number().nonnegative() });
-const span = z.tuple([point, point]);
+export const calibrationLineSchema = z.tuple([point, point]);
 const lengthUnit = z.enum(["m", "cm", "mm"]);
 export const calibrationCheckInputSchema = z.strictObject({
-  calibration_line: span,
-  check_line: span,
-  zone: span.nullable(),
+  calibration_line: calibrationLineSchema,
+  check_line: calibrationLineSchema,
+  zone: calibrationLineSchema.nullable(),
   expected: z.string().trim().regex(/^\d{1,6}(?:[.,]\d{1,6})?$/),
   unit: lengthUnit,
+  replaces_check_id: sha256.optional(),
 });
 export const saveCalibrationCheckInputSchema = calibrationCheckInputSchema.extend({
-  source_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  source_sha256: sha256,
 });
 export type CalibrationCheckInput = z.infer<typeof calibrationCheckInputSchema>;
 
@@ -32,7 +35,8 @@ export const storedCoteSchema = z.strictObject({
 export type StoredCote = z.infer<typeof storedCoteSchema>;
 
 export const calibrationCheckSchema = calibrationCheckInputSchema.extend({
-  id: z.string().regex(/^[0-9a-f]{64}$/),
+  id: sha256,
+  unlocated_surfaces: z.number().int().nonnegative().optional(),
   comparison: storedCoteSchema.required({ tolerance: true, tolerance_rate: true }),
 });
 export type CalibrationCheck = z.infer<typeof calibrationCheckSchema>;
@@ -40,6 +44,11 @@ export const saveCalibrationCheckResultSchema = z.strictObject({
   check: calibrationCheckSchema,
   reopened: z.number().int().nonnegative(),
 });
+
+export function activeCalibrationChecks(checks: readonly CalibrationCheck[] = []) {
+  const replaced = new Set(checks.map(check => check.replaces_check_id));
+  return checks.filter(check => !replaced.has(check.id));
+}
 
 export function calibrationZone([one, two]: NonNullable<CalibrationCheckInput["zone"]>) {
   return { x0: Math.min(one.x, two.x), y0: Math.min(one.y, two.y), x1: Math.max(one.x, two.x), y1: Math.max(one.y, two.y) };
@@ -91,14 +100,16 @@ export function surfaceScaleUsable(scale: {
 }, geometry: SurfaceCalibrationGeometry): boolean {
   if (scale.status === "unverified" || scale.denominator === null) return false;
   const calibration = scale.calibration;
-  return !calibration?.checks?.some(check => !check.comparison.consistent && (check.zone === null ||
+  return !calibration || !activeCalibrationChecks(calibration.checks).some(check => !check.comparison.consistent && (check.zone === null ||
     calibrationZoneTouchesSurface(geometry, calibrationPerimeter(check.zone, calibration.denominator)) !== false));
 }
 
 export function calibrationCheckOf(input: CalibrationCheckInput, page: {
-  size: [number, number]; denominator: number; referenceSpan?: number; zoneRequired: boolean;
+  size: [number, number]; denominator: number; referenceSpan?: number;
+  referenceLine?: CalibrationCheckInput["calibration_line"]; zoneRequired: boolean;
 }): { comparison: CalibrationCheck["comparison"] } | { error: string } {
-  const { calibration_line, check_line, zone, expected, unit } = input;
+  const { check_line, zone, expected, unit } = input;
+  const calibration_line = page.referenceLine ?? input.calibration_line;
   const [width, height] = page.size;
   if (page.zoneRequired && !zone) return { error: "Délimitez la zone d’échelle commune aux deux cotes." };
   const pageBox = { x0: 0, y0: 0, x1: width, y1: height };
@@ -122,6 +133,14 @@ export function calibrationCheckOf(input: CalibrationCheckInput, page: {
   const normalized = expected.replace(",", ".");
   const value = toLengthMetres(Number(normalized), unit);
   if (!(value > 0)) return { error: "La longueur attendue doit être strictement positive." };
+  if (!page.referenceLine) {
+    const savedSpan = page.referenceSpan ?? referenceSpan;
+    const reference = pointsToMetres(savedSpan, page.denominator);
+    if (Math.abs(checkSpan - savedSpan) <= Math.max(1, dimensionTolerance(savedSpan, 0)) ||
+        Math.abs(value - reference) <= dimensionTolerance(reference, 0)) {
+      return { error: "Cette calibration garde seulement une portée. Choisissez une cote de longueur différente ou enregistrez la première ligne dans la préparation." };
+    }
+  }
   const precision = normalized.split(".")[1]?.length ?? 0;
   const roundingUnit = toLengthMetres(10 ** -precision, unit);
   const { text, value_m, measured_m, delta_m, tolerance, consistent } = compareDimension(`${expected} ${unit}`, value,

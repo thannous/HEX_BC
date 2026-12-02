@@ -465,11 +465,15 @@ automatiquement aux autres pages ni aux autres plans : retenir sa page ou
 utiliser des cotes fiables pour l'ensemble du périmètre.
 
 Dans la revue, ouvrez le lecteur du plan et choisissez **Vérifier une seconde
-cote**. Repointez les extrémités de la première cote, puis celles d’une autre
-ligne et saisissez la longueur attendue. Si la feuille comporte plusieurs
-échelles, délimitez d’abord la zone commune aux deux cotes. Le contrôle
-enregistre l’écart signé, la tolérance appliquée et le verdict sur la révision
-lue. Une contradiction remet les longueurs et surfaces concernées en revue.
+cote**. Quand la première cote a été pointée en préparation, le lecteur la
+retrouve sur la révision enregistrée et vous demande les extrémités d’une autre
+ligne. Pour une ancienne calibration saisie par portée, repointez aussi la
+première cote et choisissez une seconde cote de longueur différente. Si la
+feuille comporte plusieurs échelles, délimitez d’abord la zone commune aux deux
+cotes. Le contrôle enregistre l’écart signé, la tolérance et le verdict. Une
+contradiction remet les longueurs et surfaces concernées en revue. Pour corriger
+une longueur attendue ou un pointage, utilisez **Remplacer ce contrôle**. Le
+verdict précédent reste consultable dans **Contrôles remplacés**.
 
 Pour les achats, `waste_percent: null` est inconnu et bloque. La valeur `0` est
 une absence de perte explicitement renseignée. L'application n'invente pas les
