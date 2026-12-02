@@ -18,7 +18,7 @@ import { unauthorized, forbidden } from "@/lib/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(), readLine: vi.fn(),
-  readCctp: vi.fn(), prepareMaterial: vi.fn(), directory: "",
+  readCctp: vi.fn(), prepareMaterial: vi.fn(), takeoffRight: vi.fn(), directory: "",
 }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/threads-server", () => ({ requireAssistantProject: mocks.project, readAssistantThread: mocks.thread }));
@@ -38,6 +38,7 @@ vi.mock("@/lib/assistant/workflow-server", () => ({
   readAssistantCctpReview: mocks.readCctp,
   prepareAssistantMaterialDraft: mocks.prepareMaterial,
 }));
+vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: mocks.takeoffRight, readAssistantTakeoffGaps: vi.fn() }));
 vi.mock("@/lib/assistant/tools", () => ({
   buildAssistantTools: (scope: { projectId: string; documents: AssistantDocumentLedger }) => [{
     name: "comparer_devis", activity: "Comparaison de deux devis", description: "Compare deux devis.",
@@ -362,6 +363,34 @@ async function displayedWorkflows() {
     .map((line) => JSON.parse(line.slice(6))).filter((event) => event.type === "workflow")
     .map((event) => event.workflow);
 }
+
+// TI-745: a spoken « écarte-le » opens the confirmation on the item shown when the member spoke, never on the one the
+// page shows once the answer arrives; the page refuses it then (takeoff-review-controller).
+it("names, in a spoken preparation, the takeoff item shown when the question was asked", async () => {
+  const first = "6a292084-7f38-47c3-9bc5-ecf3b2fb3780";
+  const second = "6a292084-7f38-47c3-9bc5-ecf3b2fb3781";
+  mocks.takeoffRight.mockResolvedValue(true);
+  expect((await open({ ...start, page: "takeoff", takeoffItemId: first,
+    scope: { ...start.scope, screen: { screen: "takeoff_review" } } })).response.status).toBe(201);
+  const moved = (takeoffItemId: string | null, revision: number) => PATCH(request({ id: active, takeoffItemId, revision }, undefined, "PATCH"));
+  respond = (body) => (body.input as Array<{ type?: string }>).some(({ type }) => type === "function_call_output")
+    ? stream(say("La confirmation est demandée.")) : stream(tool("preparer_decision_poste", { geste: "ecarter", motif: "doublon" }));
+  // The member moves to the next item while the question is being transcribed: it was asked on the first one.
+  await question("Écarte-le, c’est un doublon.", 1, async () => {
+    expect((await moved(second, 1)).status).toBe(200);
+  });
+  await question("Et celui-ci, c’est un doublon.", 2);
+  const workflows = await displayedWorkflows();
+  expect(workflows.map(({ action }) => action.itemId)).toEqual([first, second]);
+  expect(workflows[0]).toEqual({ kind: "takeoff", projectId, action: { type: "prepare", gesture: "set_aside",
+    prefill: { reason: "duplicate" }, itemId: first } });
+});
+
+it("refuses a takeoff item for a voice session that is not on the takeoff page", async () => {
+  expect((await open()).response.status).toBe(201);
+  const response = await PATCH(request({ id: active, takeoffItemId: "6a292084-7f38-47c3-9bc5-ecf3b2fb3780", revision: 1 }, undefined, "PATCH"));
+  expect(response.status).toBe(409);
+});
 
 it("reads the CCTP for the pinned estimate and passes the physical citation to the browser", async () => {
   expect((await open({ ...start, scope: { ...start.scope, screen: { screen: "estimate_editor", versionId } } })).response.status).toBe(201);

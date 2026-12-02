@@ -18,6 +18,8 @@ vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
 import { loadAssistantAiOptions, loadAssistantThread } from "@/app/dashboard/_actions/assistant";
 import AssistantPanel from "@/components/assistant/AssistantPanel";
 import { AssistantInteractionContext } from "@/components/assistant/interaction-context";
+import { createTakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
+import { createTakeoffToolViewStore } from "@/components/takeoff/takeoff-tool-view";
 import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
 
 const connectionId = "11111111-1111-4111-8111-111111111111";
@@ -226,4 +228,34 @@ it("sends the selected line of the estimate on screen with a written question, a
   expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toMatchObject({
     content: "Que reste-t-il du CCTP ?", screen: { screen: "estimate_editor", versionId }, page: "estimate", selectedLineId: lineId,
   });
+});
+
+// TI-745: a question of an affaire's thread asked from the takeoff page carries the item whose detail is shown.
+it("sends the takeoff item whose detail is shown with a written question", async () => {
+  const user = userEvent.setup();
+  const projectId = "33333333-3333-4333-8333-333333333340";
+  const itemId = "33333333-3333-4333-8333-333333333341";
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
+  const post = vi.fn<typeof fetch>(async () => new Response(`data: ${JSON.stringify({ type: "done", message: null, error: null })}\n\n`));
+  vi.stubGlobal("fetch", post);
+  vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: { id: "fixture-thread" }, messages: [] } } as never);
+  window.history.replaceState(null, "", `/dashboard/affaires/${projectId}/takeoff?poste=${itemId}`);
+  const store = createTakeoffToolViewStore();
+  store.publish("detail", { query: `poste=${itemId}`, line: { itemId } as never, planName: null,
+    planIdentity: { itemId, planRequest: "r", page: 1, documentKey: null }, decision: { shown: true }, queue: null, canDecide: true,
+    confirming: false, offered: [], actions: { move: vi.fn(), prepare: vi.fn(() => false), evidence: vi.fn() } });
+  const takeoffReview = createTakeoffReviewController(projectId, { push: vi.fn(), replace: vi.fn() }, store);
+  render(<SWRConfig value={{ provider: () => swrCache }}>
+    <AssistantInteractionContext.Provider value={{ selection: null, materialDraftOnPage: false, showWorkflow: () => true, takeoffReview }}>
+      <AssistantPanel scope={{ projectId, screen: { screen: "takeoff_review" } }} activeThreadId="fixture-thread"
+        onActiveThreadChange={vi.fn()} onClose={vi.fn()} embedded owner={{ userId: "fixture-member", tenantId: "fixture-tenant" }}
+        voiceContext={`/dashboard/affaires/${projectId}/takeoff`} />
+    </AssistantInteractionContext.Provider>
+  </SWRConfig>);
+  await user.type(screen.getByRole("textbox", { name: "Votre question" }), "Écarte-le, doublon.");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Envoyer" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toMatchObject({ page: "takeoff", takeoffItemId: itemId });
 });

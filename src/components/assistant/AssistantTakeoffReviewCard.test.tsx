@@ -152,12 +152,24 @@ describe("AssistantTakeoffReviewCard", () => {
     expect(actions.move).toHaveBeenCalledWith(1);
   });
 
+  // Review of TI-745 (written before the fix): « écarte-le » asked on one item opened « Écarter » on the next one, shown
+  // meanwhile by an arrow or the card's « Poste suivant ».
+  it("opens nothing on an item other than the one the request named, and says so", async () => {
+    const { controller, show, actions } = setup();
+    show({ line: cuivre, index: 4 });
+    await act(() => controller.run({ type: "prepare", gesture: "set_aside", prefill: { reason: "duplicate" }, itemId: tube.itemId }));
+    expect(actions.prepare).not.toHaveBeenCalled();
+    expect(within(card()).getByRole("status")).toHaveTextContent("Le poste affiché a changé depuis la demande : rien n’a été ouvert.");
+    await act(() => controller.run({ type: "prepare", gesture: "set_aside", prefill: {}, itemId: cuivre.itemId }));
+    expect(actions.prepare).toHaveBeenCalledExactlyOnceWith("set_aside", {});
+  });
+
   it("says why a spoken move or confirmation was refused", async () => {
     const { controller, show } = setup();
     show({ index: 16 });
     await act(() => controller.run({ type: "next" }));
     expect(within(card()).getByRole("status")).toHaveTextContent("Aucun autre poste à vérifier dans cette liste.");
-    await act(() => controller.run({ type: "prepare", gesture: "enter_quantity", prefill: { quantity: 3 } }));
+    await act(() => controller.run({ type: "prepare", gesture: "enter_quantity", prefill: { quantity: 3 }, itemId: tube.itemId }));
     expect(within(card()).queryByRole("status")).toBeNull();
   });
 });

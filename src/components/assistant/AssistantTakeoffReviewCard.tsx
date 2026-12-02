@@ -11,18 +11,6 @@ import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemPercent, formatItemQ
 import { AssistantCard, AssistantCardButton } from "./AssistantCard";
 
 const MUTED = "text-[11.5px] text-(--workbook-composer-muted)";
-const noSubscription = () => () => undefined;
-
-/**
- * What the chatbox follows of the page's review, without reading anything: the gaps still to verify as the page shows
- * them (null until it shows them) and the review run last (a new one draws the card again).
- */
-export function useTakeoffReviewState(controller: TakeoffReviewController | null) {
-  const subscribe = controller ? controller.store.subscribe : noSubscription;
-  const gaps = useSyncExternalStore(subscribe, () => controller?.gapCount() ?? null, () => null);
-  const reviewId = useSyncExternalStore(subscribe, () => controller?.store.read().review?.id ?? null, () => null);
-  return { gaps, reviewId };
-}
 const LINK = "h-auto cursor-pointer rounded-none p-0 align-baseline font-[inherit] text-[length:inherit] text-(color:--workbook-composer-send) underline underline-offset-2 active:not-aria-[haspopup]:scale-100";
 const BUTTON_LABELS: Record<TakeoffToolGesture, string> = {
   accept_measured: TAKEOFF_REVIEW_GESTURE_LABELS.accept_measured, set_aside: "Écarter…", enter_quantity: TAKEOFF_REVIEW_GESTURE_LABELS.enter_quantity,
@@ -91,7 +79,7 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
       footer={<>
         {gestures.map((gesture, index) => (
           <AssistantCardButton key={gesture} type="button" primary={index === 0}
-            onClick={() => void controller.run({ type: "prepare", gesture, prefill: {} })}>{BUTTON_LABELS[gesture]}</AssistantCardButton>
+            onClick={() => void controller.run({ type: "prepare", gesture, prefill: {}, itemId: line.itemId })}>{BUTTON_LABELS[gesture]}</AssistantCardButton>
         ))}
         {last ? <p className="py-[5px] text-[12.5px] text-(--workbook-composer-muted) min-[520px]:ms-auto">Aucun autre poste à vérifier.</p>
           : <AssistantCardButton type="button" push onClick={() => void controller.run({ type: "next" })}>Poste suivant →</AssistantCardButton>}

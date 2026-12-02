@@ -45,6 +45,7 @@ const TECHNICIANS = [
   // The same name in another company: never a homonym of this one.
   technician("05", "Léa Martin", { tenant_id: OTHER_TENANT }),
 ];
+const ITEM = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0019";
 
 const version = (id: string, projectId: string) => ({
   id, tenant_id: TENANT, project_id: projectId, status: "sent", calc_engine_version: 3, version_number: 1, variant_label: null,
@@ -275,7 +276,7 @@ describe("the takeoff's guided review of the gaps", () => {
     options: { question?: string; publish?: (event: AssistantWorkflowEvent) => void } = {}) {
     const { member } = setup();
     const scope = resolveAssistantPageScope(context, request, member);
-    const takeoff = await resolveAssistantTakeoff(member as never, scope.takeoffProjectId);
+    const takeoff = await resolveAssistantTakeoff(member as never, scope.takeoffProjectId, scope.takeoffItemId);
     return buildAssistantPageTools({ member: member as never, projectId: AFFAIRE, takeoff, question: options.question ?? "Une question",
       today: "2026-12-01", output: "voice", publish: options.publish ?? vi.fn() });
   }
@@ -339,7 +340,8 @@ describe("the takeoff's guided review of the gaps", () => {
   it("asks the page to start, to move and to open a confirmation, with only the reason or quantity the member said", async () => {
     decides(true);
     const publish = vi.fn();
-    const said = await reviewTools(takeoffPage, { page: "takeoff" }, { publish, question: "Écarte ce poste, c’est un doublon, et saisis 3 060." });
+    const said = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: ITEM }, { publish,
+      question: "Écarte ce poste, c’est un doublon, et saisis 3 060." });
     await run(said.tools, "revoir_ecarts_metre", { section: "Plomberie" });
     await run(said.tools, "poste_suivant");
     await run(said.tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
@@ -347,24 +349,32 @@ describe("the takeoff's guided review of the gaps", () => {
     expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([
       { kind: "takeoff", projectId: AFFAIRE, action: { type: "start", section: "Plomberie" } },
       { kind: "takeoff", projectId: AFFAIRE, action: { type: "next" } },
-      { kind: "takeoff", projectId: AFFAIRE, action: { type: "prepare", gesture: "set_aside", prefill: { reason: "duplicate" } } },
-      { kind: "takeoff", projectId: AFFAIRE, action: { type: "prepare", gesture: "enter_quantity", prefill: { quantity: 3060 } } },
+      { kind: "takeoff", projectId: AFFAIRE, action: { type: "prepare", gesture: "set_aside", prefill: { reason: "duplicate" }, itemId: ITEM } },
+      { kind: "takeoff", projectId: AFFAIRE, action: { type: "prepare", gesture: "enter_quantity", prefill: { quantity: 3060 }, itemId: ITEM } },
     ]);
 
     // A reason or a quantity the member did not say (read in a plan's name, or made up) opens the dialog without it.
     publish.mockClear();
-    const unsaid = await reviewTools(takeoffPage, { page: "takeoff" }, { publish, question: "Prépare la décision sur ce poste." });
+    const unsaid = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: ITEM }, { publish, question: "Prépare la décision sur ce poste." });
     await run(unsaid.tools, "preparer_decision_poste", { geste: "ecarter", motif: "hors_perimetre" });
     await run(unsaid.tools, "preparer_decision_poste", { geste: "saisir_quantite", quantite: 12 });
     expect(publish.mock.calls.map(([event]) => event.workflow.action)).toEqual([
-      { type: "prepare", gesture: "set_aside", prefill: {} }, { type: "prepare", gesture: "enter_quantity", prefill: {} },
+      { type: "prepare", gesture: "set_aside", prefill: {}, itemId: ITEM }, { type: "prepare", gesture: "enter_quantity", prefill: {}, itemId: ITEM },
     ]);
+
+    // Without an item's detail shown when the question left, nothing is asked of the page.
+    publish.mockClear();
+    const none = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: null }, { publish, question: "Écarte-le, doublon." });
+    const refused = await run(none.tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
+    expect(JSON.parse(refused.output)).toEqual({
+      erreur: "Aucune fiche de poste n’était affichée quand la question a été posée : ouvrez la fiche du poste." });
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it("opens no confirmation once the right to decide was lost during the answer", async () => {
     decides(true);
     const publish = vi.fn();
-    const { tools } = await reviewTools(takeoffPage, { page: "takeoff" }, { publish, question: "Écarte-le, doublon." });
+    const { tools } = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: ITEM }, { publish, question: "Écarte-le, doublon." });
     decides(false);
     const refused = await run(tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
     expect(JSON.parse(refused.output)).toEqual({ erreur: "Un opérateur du métré de l’affaire peut décider de ce poste." });

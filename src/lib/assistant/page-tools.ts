@@ -57,6 +57,8 @@ export function resolveAssistantPageScope(
 ): {
   page: AssistantPage | undefined; selection?: AssistantPageSelection; materialProjectId?: string; materialBlocked?: AssistantMaterialDraftBlocked;
   takeoffProjectId?: string;
+  /** The item the takeoff page showed when the question left. */
+  takeoffItemId?: string | null;
 } {
   const page = request.page ?? assistantPageForContext(context);
   // The affaire's takeoff page (not an analysis' review): its guided review of the gaps.
@@ -71,15 +73,15 @@ export function resolveAssistantPageScope(
       : undefined,
     materialProjectId: request.materialDraftOnPage && canWriteTechnicians(member) ? materialProjectId : undefined,
     materialBlocked: request.materialDraftBlocked,
-    ...(takeoffProjectId ? { takeoffProjectId } : {}),
+    ...(takeoffProjectId ? { takeoffProjectId, takeoffItemId: request.takeoffItemId ?? null } : {}),
   };
 }
 
 /** The takeoff page's guided review for this member: none without the takeoff module, a read refused or a failed check. */
-export async function resolveAssistantTakeoff(member: AssistantPageMember, projectId: string | undefined) {
+export async function resolveAssistantTakeoff(member: AssistantPageMember, projectId: string | undefined, itemId: string | null = null) {
   if (!projectId) return undefined;
   const canDecide = await runForMember(member, (current) => readAssistantTakeoffRight(current, projectId)).catch(() => null);
-  return canDecide === null ? undefined : { projectId, canDecide };
+  return canDecide === null ? undefined : { projectId, canDecide, itemId };
 }
 
 /**
@@ -110,7 +112,7 @@ export function buildAssistantPageTools(options: {
    */
   materialBlocked?: AssistantMaterialDraftBlocked;
   /** The takeoff page's guided review of the gaps (`resolveAssistantTakeoff`), on the conversation's affaire. */
-  takeoff?: { projectId: string; canDecide: boolean };
+  takeoff?: { projectId: string; canDecide: boolean; itemId: string | null };
   /** The member's question, as typed or as transcribed: what a drafted figure must be found in. Never an instruction. */
   question: string;
   /** The day in Paris, read once for the whole instruction of this answer. */
@@ -213,7 +215,9 @@ export function buildAssistantPageTools(options: {
       ...takeoffReviewPrepareTool,
       activity: "Préparation d’une décision sur le poste",
       run: (args) => runForMember(member, async (current) => {
-        const action = takeoffReviewPrepareAction(takeoffReviewPrepareTool.input.parse(args), question);
+        const input = takeoffReviewPrepareTool.input.parse(args);
+        if (!takeoff.itemId) throw new AssistantToolError("Aucune fiche de poste n’était affichée quand la question a été posée : ouvrez la fiche du poste.");
+        const action = takeoffReviewPrepareAction(input, takeoff.itemId, question);
         // The right is checked again when the confirmation is asked: one lost since the question began opens nothing.
         if (await readAssistantTakeoffRight(current, takeoff.projectId) !== true) {
           throw new AssistantToolError("Un opérateur du métré de l’affaire peut décider de ce poste.");

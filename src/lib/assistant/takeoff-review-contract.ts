@@ -47,7 +47,7 @@ export const takeoffReviewNextTool = {
 
 export const takeoffReviewPrepareTool = {
   name: "preparer_decision_poste",
-  description: "Ouvre sur la fiche du poste affiché la confirmation d’un geste (accepter le mesuré, écarter, saisir une quantité), préremplie avec le motif ou la quantité demandés. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.",
+  description: "Ouvre sur la fiche du poste affiché quand l’utilisateur a posé sa question la confirmation d’un geste (accepter le mesuré, écarter, saisir une quantité), préremplie avec le motif ou la quantité demandés. Si un autre poste est affiché entre-temps, rien ne s’ouvre. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.",
   input: z.strictObject({
     geste: z.enum(Object.keys(GESTURES) as [keyof typeof GESTURES, ...Array<keyof typeof GESTURES>]),
     motif: z.enum(Object.keys(REASONS) as [keyof typeof REASONS, ...Array<keyof typeof REASONS>]).optional()
@@ -56,6 +56,9 @@ export const takeoffReviewPrepareTool = {
       .describe("Pour « saisir_quantite » : la quantité entière demandée."),
   }),
 };
+
+/** The same tool in the browser (WebMCP): no question to compare, it acts on the item shown when it is called. */
+export const TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION = "Ouvre sur la fiche du poste affiché au moment de l’appel la confirmation d’un geste (accepter le mesuré, écarter, saisir une quantité), préremplie avec le motif ou la quantité donnés. Rien ne s’ouvre si une confirmation est déjà ouverte. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.";
 
 export const takeoffReviewReadTool = {
   name: "lire_ecarts_metre",
@@ -73,7 +76,9 @@ export const takeoffReviewActionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("start"), section: sectionInput.nullable() }),
   z.strictObject({ type: z.literal("next") }),
   z.strictObject({ type: z.literal("prepare"), gesture: z.enum(Object.values(GESTURES) as [TakeoffReviewGesture, ...TakeoffReviewGesture[]]),
-    prefill: prefillSchema }),
+    prefill: prefillSchema,
+    /** The item shown when the member asked: the page opens nothing on another one. */
+    itemId: z.uuid() }),
 ]);
 export type TakeoffReviewAction = z.infer<typeof takeoffReviewActionSchema>;
 export const takeoffReviewWorkflowSchema = z.strictObject({
@@ -94,13 +99,13 @@ function saidNumbers(text: string) {
  * said it in `question` (as typed or transcribed): one read in a document, or made up, starts nothing. WebMCP passes no
  * question: the agent acts for the member in the browser, and the dialog still waits for the member.
  */
-export function takeoffReviewPrepareAction(input: z.infer<typeof takeoffReviewPrepareTool.input>, question?: string) {
+export function takeoffReviewPrepareAction(input: z.infer<typeof takeoffReviewPrepareTool.input>, itemId: string, question?: string) {
   const gesture = GESTURES[input.geste];
   const said = question === undefined ? null : normalized(question);
   const reason = gesture === "set_aside" && input.motif ? REASONS[input.motif] : undefined;
   const quantity = gesture === "enter_quantity" ? input.quantite : undefined;
   return {
-    type: "prepare" as const, gesture,
+    type: "prepare" as const, gesture, itemId,
     prefill: {
       ...(reason && (said === null || REASON_WORDS[reason].test(said)) ? { reason } : {}),
       ...(quantity !== undefined && (question === undefined || saidNumbers(question).has(quantity)) ? { quantity } : {}),

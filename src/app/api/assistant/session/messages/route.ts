@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       throw conflict("La session active a changé. Actualisez la page.");
     }
     if (input.webMcp && (input.context.kind !== "home" || input.history.length || input.files?.length || input.workbookLoaded
-      || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked)) {
+      || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked || input.takeoffItemId)) {
       throw badRequest("L’outil Web MCP attend une question d’accueil seule.");
     }
     const owner = { userId: member.userId, tenantId: member.tenantId };
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     let emit: (event: AssistantStreamEvent) => void = () => {};
     // The page tools of this question: what the page said is checked against the conversation's context.
     const pageScope = resolveAssistantPageScope(input.context, input, member);
-    const takeoff = await resolveAssistantTakeoff(member, pageScope.takeoffProjectId);
+    const takeoff = await resolveAssistantTakeoff(member, pageScope.takeoffProjectId, pageScope.takeoffItemId);
     const pageTools = buildAssistantPageTools({
       member, projectId: prepared.projectId, selection: pageScope.selection, materialProjectId: pageScope.materialProjectId,
       materialBlocked: pageScope.materialBlocked, takeoff,

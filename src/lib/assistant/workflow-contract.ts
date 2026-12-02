@@ -152,4 +152,6 @@ export const assistantPageRequestSchema = z.object({
   selectedLineId: z.uuid().nullable().optional(),
   materialDraftOnPage: z.boolean().optional(),
   materialDraftBlocked: z.enum(["open", "pending"]).optional(),
+  /** The item whose detail the takeoff page shows (null: none), for the guided review of the gaps. */
+  takeoffItemId: z.uuid().nullable().optional(),
 });

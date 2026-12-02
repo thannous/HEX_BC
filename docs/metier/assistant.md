@@ -541,6 +541,16 @@ hors de la liste, non entière ou négative est ignorée : le dialogue s'ouvre
 vide. **La voix ne confirme aucun dialogue** et aucun outil ne coche les
 vérifications de « Retenir cette mesure ».
 
+La demande porte le poste dont la fiche était affichée quand le membre a posé
+sa question (à l'écrit avec la question, à la voix par la page, qui tient la
+session au courant du poste affiché). Si un autre poste est affiché quand la
+demande arrive, la page n'ouvre rien et la carte le dit. Tant qu'une
+confirmation est ouverte ou qu'une décision s'enregistre, la page refuse toute
+nouvelle préparation et tout « Poste suivant » venu de l'assistant ou de
+WebMCP : le métreur confirme ou ferme d'abord. Un dialogue ouvert par
+l'assistant donne le focus à son titre, jamais à un champ ni à un bouton qui
+confirme : une touche Entrée tapée pour la chatbox ne décide rien.
+
 Au-delà de 1 000 postes, la page refuse déjà la lecture des écarts et demande
 de choisir une section : la carte reprend ce message. La carte vit en mémoire
 le temps de la page, dans la conversation où la revue a été lancée, pour le

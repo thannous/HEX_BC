@@ -32,7 +32,8 @@ import { cctpCardMemoryKey, createCctpCardMemories, createCctpCardMemory } from 
 import { AssistantActionChips, AssistantContextChip } from "./AssistantChips";
 import { AssistantLineCard } from "./AssistantLineCard";
 import { AssistantSendBlockersCard } from "./AssistantSendBlockersCard";
-import { AssistantTakeoffReviewCard, useTakeoffReviewState } from "./AssistantTakeoffReviewCard";
+import { AssistantTakeoffReviewCard } from "./AssistantTakeoffReviewCard";
+import { useTakeoffReviewState } from "./takeoff-review-state";
 import { AnswerText } from "./AssistantPanel";
 import { ROUND_CONTROL, useAssistantVoice, type VoiceAnswer, type VoiceControls } from "./AssistantVoice";
 import { AssistantInteractionContext } from "./interaction-context";
@@ -423,6 +424,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     page: assistantPageForPath(pathname),
     ...(contextVersion ? { selectedLineId: selected?.lineId ?? null } : {}),
     ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
+    ...(takeoff ? { takeoffItemId: takeoffState.itemId } : {}),
   };
   /** Why this page would refuse a new material draft, read when the question leaves. */
   const materialBlocked = () => {

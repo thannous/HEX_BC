@@ -121,7 +121,7 @@ it("never bills the same fragment again when the transcript arrives out of order
   await vi.advanceTimersByTimeAsync(500);
   runtime.event({ type: "session.delegation.created", delegation: { target: "client", id: "second" }, offset_ms: 1_000 });
   await vi.advanceTimersByTimeAsync(500);
-  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith("Compare la V3 à la V4 ?", expect.any(Array), expect.any(AbortSignal), expect.any(Function), undefined);
+  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith("Compare la V3 à la V4 ?", expect.any(Array), expect.any(AbortSignal), expect.any(Function), undefined, undefined);
   runtime.event(closed);
 });
 

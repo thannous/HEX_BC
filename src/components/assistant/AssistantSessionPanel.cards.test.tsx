@@ -687,6 +687,17 @@ it("counts the takeoff's gaps once the page shows them, reading nothing, and dra
   expect(ask).not.toHaveBeenCalled();
   expect(sessionStorage.getItem(storageKey) ?? "").not.toMatch(/écarts/);
 
+  // A written question carries the item whose detail is shown: the page opens a preparation on that item only.
+  const itemId = "2d394786-f391-4cc7-9052-c48f8f104222";
+  window.history.replaceState(null, "", `${takeoffPath}?posteGap=review&poste=${itemId}`);
+  act(() => { store.publish("detail", { query: `posteGap=review&poste=${itemId}`, line: { itemId } as never, planName: null,
+    planIdentity: { itemId, planRequest: "r1", page: 1, documentKey: null }, decision: { shown: true }, queue: null, canDecide: true,
+    confirming: false, offered: [], actions: { move: vi.fn(), prepare: vi.fn(() => false), evidence: vi.fn() } }); });
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeEnabled());
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Écarte-le, doublon.{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ page: "takeoff", takeoffItemId: itemId });
+
   // Leaving the page drops the card; coming back shows none until the review is started again.
   rerender(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null })} pathname="/dashboard/affaires" context={{ kind: "affaires" }} />);
   rerender(<Panel interaction={interaction} pathname={takeoffPath} context={context} />);

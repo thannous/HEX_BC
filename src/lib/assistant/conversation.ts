@@ -84,7 +84,7 @@ export async function prepareAssistantReply(threadId: string, payload: unknown, 
     context, project, thread, history: input.retryOf ? messages.slice(0, index) : messages, question, screen: input.screen ?? null, access,
     page: {
       page: input.page, selectedLineId: input.selectedLineId, materialDraftOnPage: input.materialDraftOnPage,
-      materialDraftBlocked: input.materialDraftBlocked,
+      materialDraftBlocked: input.materialDraftBlocked, takeoffItemId: input.takeoffItemId,
     },
   };
 }
@@ -222,7 +222,7 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
       ? resolveAssistantPageScope({ kind: "project", projectId: project.id, screen: prepared.screen }, prepared.page, context)
       : null;
     const today = parisToday();
-    const takeoff = await resolveAssistantTakeoff(context, pageScope?.takeoffProjectId);
+    const takeoff = await resolveAssistantTakeoff(context, pageScope?.takeoffProjectId, pageScope?.takeoffItemId);
     const pageTools = buildAssistantPageTools({
       member: context, projectId: project.id, selection: pageScope?.selection, materialProjectId: pageScope?.materialProjectId,
       materialBlocked: pageScope?.materialBlocked, takeoff,

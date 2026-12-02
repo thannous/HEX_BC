@@ -26,9 +26,12 @@ paramètre est désactivé par défaut.
   `hors_perimetre`, `doublon`, `erreur_lecture`, `autre`) ou
   `saisir_quantite` (avec une `quantite` entière facultative). Le motif ne
   part qu’avec « Écarter », la quantité qu’avec « Saisir une quantité ». Il
-  n’enregistre rien : le métreur vérifie et confirme dans le dialogue. Un
-  membre qui ne peut pas décider, ou un geste que la fiche n’offre pas,
-  reçoit un refus et rien ne s’ouvre.
+  n’enregistre rien : le métreur vérifie et confirme dans le dialogue. Il
+  s’applique au poste affiché au moment de l’appel (il n’a pas de question
+  à confronter). Un membre qui ne peut pas décider, un geste que la fiche
+  n’offre pas, ou une confirmation déjà ouverte ou en cours d’enregistrement
+  reçoivent un refus, et rien ne s’ouvre. Le dialogue ouvert donne le focus
+  à son titre : seule une action du métreur dans le dialogue confirme.
 
 Les outils modifient la vue et renvoient les données des lignes affichées. Accepter,
 retenir, écarter ou saisir une mesure reste un geste du membre : aucun outil

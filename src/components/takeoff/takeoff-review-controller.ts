@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 import {
-  TAKEOFF_REVIEW_GESTURE_LABELS, takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool,
+  TAKEOFF_REVIEW_GESTURE_LABELS, TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION, takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool,
   type TakeoffReviewAction,
 } from "@/lib/assistant/takeoff-review-contract";
 import { modalDialogOpen } from "@/lib/assistant/dock-presentation";
@@ -21,6 +21,7 @@ export const TAKEOFF_REVIEW_NO_GAP = "Aucun écart à la DPGF à vérifier dans 
 const NO_DETAIL = "Ouvrez la fiche d’un poste de la revue des écarts.";
 const LAST = "Aucun autre poste à vérifier dans cette liste.";
 const OUTSIDE = "Ouvrez le métré de cette affaire pour lancer la revue des écarts.";
+export const TAKEOFF_REVIEW_ITEM_CHANGED = "Le poste affiché a changé depuis la demande : rien n’a été ouvert.";
 export const TAKEOFF_REVIEW_CONFIRMING = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord.";
 
 type Navigation = { push(href: string, options: { scroll: boolean }): void; replace(href: string, options: { scroll: boolean }): void };
@@ -123,6 +124,8 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
   function prepare(action: Extract<TakeoffReviewAction, { type: "prepare" }>): string | null {
     const detail = shownDetail();
     if (typeof detail === "string") return detail;
+    // Asked on one item: never opened on another one shown meanwhile (a move, the card's « Poste suivant »).
+    if (detail.line.itemId !== action.itemId) return TAKEOFF_REVIEW_ITEM_CHANGED;
     // A confirmation open (the detail's, or any other window of the page) or a decision being saved: nothing replaces it.
     if (detail.confirming || modalDialogOpen()) return TAKEOFF_REVIEW_CONFIRMING;
     if (!detail.canDecide) return "Un opérateur du métré de l’affaire peut décider de ce poste.";
@@ -193,13 +196,16 @@ export function takeoffReviewWebMcpTools(controller: TakeoffReviewController): W
     },
     {
       name: takeoffReviewPrepareTool.name,
-      description: takeoffReviewPrepareTool.description,
+      description: TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION,
       inputSchema: z.toJSONSchema(takeoffReviewPrepareTool.input),
       annotations,
       async execute(input) {
         const parsed = takeoffReviewPrepareTool.input.safeParse(input);
         if (!parsed.success) return { erreur: "Indiquez un geste de la liste, et seulement le motif ou la quantité qui lui correspond." };
-        const action = takeoffReviewPrepareAction(parsed.data);
+        // No question to compare: the item shown when the tool is called.
+        const shown = controller.shownDetail();
+        if (typeof shown === "string") return { erreur: shown };
+        const action = takeoffReviewPrepareAction(parsed.data, shown.line.itemId);
         const refusal = controller.prepare(action);
         if (refusal) return { erreur: refusal };
         return { message: `La confirmation « ${TAKEOFF_REVIEW_GESTURE_LABELS[action.gesture]} » est ouverte à l’écran : le métreur vérifie et confirme lui-même.` };
