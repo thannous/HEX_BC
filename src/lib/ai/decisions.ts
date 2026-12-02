@@ -158,6 +158,7 @@ export async function callOpenAiDecisions(input: {
   questions: OpenAiDecisionQuestion[];
   developer?: string;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }): Promise<OpenAiDecisionsResult> {
   if (!input.owner.userId || !input.owner.tenantId || input.owner.tenantId !== input.context.tenantId) {
     throw new Error("Le contexte Decisions n’appartient pas au tenant autorisé.");
@@ -194,6 +195,7 @@ export async function callOpenAiDecisions(input: {
   const unresolved = questions.map((question) => emptyAnswer(question, "missing"));
   if (capability.status !== "available") return { status: "unavailable", capability, message: capability.message, answers: unresolved, provenance };
   try {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const response = await fetch(DECISIONS_URL, {
       method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_DECISIONS_API_KEY!.trim()}` },
       body: JSON.stringify({
@@ -206,7 +208,7 @@ export async function callOpenAiDecisions(input: {
         // Partition provider caching by both tenant and user; never cache results across tenants.
         prompt_cache_key: createHash("sha256").update(`${input.owner.tenantId}:${input.owner.userId}`).digest("hex"),
       }),
-      signal: AbortSignal.timeout(timeoutMs), cache: "no-store",
+      signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout, cache: "no-store",
     });
     if (!response.ok) return { status: "failed", capability, answers: unresolved, provenance,
       message: response.status === 429 ? "La limite API Decisions est atteinte. Continuez manuellement ou réessayez plus tard."

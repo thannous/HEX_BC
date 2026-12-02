@@ -361,51 +361,35 @@ refus ou une réponse incomplète de Decisions donne une carte sans suggestion,
 avec la raison en une phrase ; le parcours reste entier. Rien de la suggestion
 n'est enregistré.
 
-**Plafonds de dépense.** Deux plafonds par fenêtre de deux heures, valeurs
-retenues par le propriétaire du produit : 500 000 jetons par revue (membre,
-entreprise, devis) et 600 000 jetons par membre dans une entreprise, tous devis
-confondus. **Ces plafonds sont estimatifs.** Chacun borne l'admission des appels
-à partir d'une estimation de leur taille. Un appel réel peut dépasser son
-estimation : il est alors compté après coup, à sa consommation réelle. Ce n'est
-donc pas un plafond strict de la dépense facturée par OpenAI.
+**Plafonds d’admission estimatifs.** Sur une fenêtre glissante de deux heures,
+chaque revue dispose de 500 000 jetons par membre, entreprise et version de
+devis. Chaque membre dispose aussi de 600 000 jetons par entreprise, toutes
+revues confondues.
 
-La fenêtre est fixe, pas glissante : elle part du premier appel et repart de
-zéro deux heures après. Un membre peut donc dépenser un plafond juste avant la
-fin d'une fenêtre et un autre au début de la suivante, soit deux plafonds en
-quelques minutes.
+Après avoir vérifié que le membre peut arbitrer l’exigence, le serveur estime
+l’appel à un jeton par trois octets de preuves, questions et consignes, plus
+2 000 jetons pour la réponse. Il réserve le plus grand de cette estimation et
+de 6 000 jetons. L’appel part seulement si la réserve tient dans les deux
+plafonds. Si l’un est atteint ou que la réservation est indisponible, la carte
+affiche une raison et l’appel ne part pas.
 
-Avant l'appel, le serveur estime sa taille à partir des preuves, des questions
-et des consignes déjà construites, en la surestimant : un jeton par 3 octets,
-plus 2 000 jetons pour la réponse (environ 4 500 jetons pour un devis type,
-35 000 pour 254 lignes à leur longueur maximale). Un appel n'est admis que s'il
-reste, dans les deux plafonds, la place des jetons déjà comptés, des appels en
-cours et du sien, chacun compté au plus grand du plus gros appel déjà vu, de
-6 000 jetons et des estimations des appels en cours et du sien. Un appel
-répondu est ensuite compté à sa consommation réelle. Un appel qui échoue ou
-expire compte pour sa réserve ou son estimation, la plus grande : OpenAI peut
-l'avoir facturé. Au-delà, la carte dit quel plafond est atteint. Appels admis
-au pire, si chaque appel reste dans son estimation :
+La base compte les réservations des deux dernières heures, y compris les appels
+en cours. Une réponse est comptée à sa consommation réelle, même si elle dépasse
+l’estimation. Un échec, un délai dépassé ou une interruption compte pour la
+réserve entière. Les plafonds portent donc sur l’admission estimée des appels.
+La dépense facturée peut la dépasser.
 
-- devis type (environ 2 000 jetons par appel) : les unes après les autres,
-  248 suggestions par revue (496 000 jetons) et 298 par membre
-  (596 000 jetons) ; envoyées ensemble, 83 en cours par revue et 100 par
-  membre ;
-- devis de 254 lignes (environ 25 000 jetons par appel) : les unes après les
-  autres, 19 par revue (475 000 jetons) et 23 par membre (575 000 jetons) ;
-  envoyées ensemble, 14 en cours par revue (350 000 jetons) et 16 par membre
-  (400 000 jetons) ;
-- appels en échec : 83 par revue et 100 par membre sur un devis type, 14 et 16
-  sur un devis de 254 lignes.
+Le registre privé conserve les compteurs, les identifiants d’entreprise, de
+membre, d’usage et de revue, ainsi que les dates. Il ne contient aucun texte
+du CCTP ni de la suggestion. Seul le serveur, avec le rôle de service, peut
+exécuter la réservation et le solde. Retirer un membre efface le compteur de
+son adhésion. Une réinvitation repart d’un compteur neuf, même dans les deux
+heures.
 
-Un appel plus gros que son estimation fait dépasser ces chiffres d'autant ; les
-appels suivants sont alors refusés.
-
-**Ces plafonds vivent dans la mémoire du serveur qui répond.** C'est suffisant
-aujourd'hui : l'assistant ne répond qu'en local, sur une seule instance. Sur un
-hébergement à plusieurs instances, ils ne limitent plus rien : chaque instance a
-les siens, remis à zéro à chaque démarrage. Avant toute activation hors du poste
-local, il faut un plafond durable, en base, et une fenêtre qui ne laisse pas
-dépenser deux plafonds de part et d'autre de sa fin.
+La suggestion reste désactivée par défaut et réservée au poste local. Avant
+activation hors du poste local, il reste à mesurer sous charge le coût du calcul
+des compteurs et de la purge, y compris les soldes à zéro. L’activation relève
+du propriétaire du produit.
 
 ## Pièces du dossier
 
