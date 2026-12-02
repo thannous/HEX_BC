@@ -1,7 +1,7 @@
 import { expect } from "e2e";
 
 import { armyTest, readEstimate, recordEvidence } from "../critical/fixtures";
-import { createV3Version, openPolicy3, seedLegacyAffaire, signUpCreatorOwner, type Ui } from "./engine-v3-creators-support";
+import { captureScreen, createV3Version, openPolicy3, seedLegacyAffaire, signUpCreatorOwner, type Ui } from "./engine-v3-creators-support";
 import { eur, lineView, normalized, readConsistent, versionView, waitForDraftLease } from "./engine-v3-editor-support";
 import {
   openAndCompare, preparePriceReuseFixture, seedSection, supply, readRows, renameReferenceLine, rowCheckbox, verifyAppliedPrices,
@@ -113,14 +113,14 @@ armyTest("PRX03 the editor justifies different sale prices in the same quote and
     await browser.reload();
     await openControl();
     await expect(dialog.getByRole("status")).toContainText(reason);
-    await app.screenshot("prx03-motif-recharge");
+    await captureScreen(ui, army, "prx03-motif-recharge");
     await dialog.getByRole("button", "Fermer", { exact: true }).click();
     await browser.setViewport({ width: 390, height: 844 });
     await screen.getByTestId("estimate-mobile-display-button").click();
     await screen.getByTestId("estimate-mobile-display-sheet").getByRole("button", "Écarts de prix").click();
     await expect(dialog.getByRole("status")).toContainText(reason);
     expect(normalized(await dialog.getByRole("list").textContent())).toBe(entries);
-    await app.screenshot("prx03-motif-mobile");
+    await captureScreen(ui, army, "prx03-motif-mobile");
     const after = await commercialState();
     expect(after).toEqual(before);
     await recordEvidence(army, "prx03-controle", { entries, reason, before, after });
