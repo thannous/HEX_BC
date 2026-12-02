@@ -47,7 +47,7 @@ type AffaireRowActionsProps = {
   isFavoritePending: boolean;
   onToggleFavorite: () => void;
   onRequestDelete: () => void;
-  /** Larger touch targets for the card list on phones. */
+  /** Larger targets for the card list on phones and touch screens. */
   touch?: boolean;
 };
 
@@ -63,7 +63,7 @@ export function AffaireRowActions({
   touch = false,
 }: Readonly<AffaireRowActionsProps>) {
   const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
-  const sizeClass = touch ? "max-sm:size-11" : undefined;
+  const sizeClass = touch ? "max-sm:size-11 pointer-coarse:size-11" : undefined;
   const primaryAction = hasCurrentVersion
     ? item.currentStatus === "draft"
       ? {

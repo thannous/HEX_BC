@@ -68,7 +68,7 @@ export function AffairesCardList({
   return (
     <>
       <AffaireConfirmDialog {...modalProps} contentClassName={styles.popup} />
-      <CardCollection className="lg:grid-cols-2 2xl:grid-cols-3" aria-label="Affaires">
+      <CardCollection className={styles.cards} aria-label="Affaires">
         {items.map((item) => {
           const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
 
@@ -141,7 +141,7 @@ export function AffairesCardList({
 
                 <CardFooter className="justify-start gap-1 px-3 py-2 sm:px-3">
                   {isDraftOnly && onToggleProjectSelection ? (
-                    <label className="mr-auto inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-1 text-(length:--type-action) text-muted-foreground sm:min-h-8">
+                    <label className="mr-auto inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-1 text-(length:--type-action) text-muted-foreground sm:pointer-fine:min-h-8">
                       <input
                         type="checkbox"
                         className="h-4 w-4 rounded border-border-strong text-primary"

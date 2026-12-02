@@ -1,18 +1,10 @@
 .page {
   box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: 56rem;
-  margin-inline: auto;
-  padding: var(--space-6) var(--space-4);
+  padding-block: var(--space-6);
   container-type: inline-size;
   color: var(--foreground);
   font-family: var(--font-geist, var(--font-body-family, sans-serif));
-}
-
-@media (min-width: 40rem) {
-  .page {
-    padding-inline: var(--space-6);
-  }
 }
 
 .title {

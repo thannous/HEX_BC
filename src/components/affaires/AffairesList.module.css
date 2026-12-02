@@ -139,6 +139,10 @@
   max-inline-size: var(--available-width);
 }
 
+.cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+}
+
 .table {
   font-size: var(--type-table);
   line-height: var(--line-height-compact);
