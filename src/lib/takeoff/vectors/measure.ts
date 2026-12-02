@@ -255,7 +255,7 @@ export type Run = {
   /** Present when paired outlines change width along this pipe; null inside the intervening fitting. */
   profileWidth?: number | null;
   /** The original, bounded rails on which a leader can land after they collapse onto this axis. */
-  labelRails?: RawSegment[];
+  labelRails?: (RawSegment & { source?: Segment })[];
   /** Bores met by each explicit size on this axis, shared by its split pieces. */
   labelledWidths?: BoreHints;
   /** Exact ink styles (including layer, width and dash) of the strokes forming the band. */
@@ -382,7 +382,8 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
         const bundled: Run = { a: run.a, b: run.b, offset: run.weight > 0 ? run.offset / run.weight : run.lowOffset, width: tubeWidth(run.strokes) ?? run.highOffset - run.lowOffset,
           u: run.u, n: run.n, network: run.network, candidates: run.candidates, styles: run.styles, printed: run.strokes.map(stroke => stroke.member), breaks: run.breaks.filter((value) => value > run.a && value < run.b) };
         const railInk = run.strokes.flatMap(stroke => stroke.printedOffset === undefined ? []
-          : clipToRun(stroke.member, { a: stroke.lo, b: stroke.hi, u }));
+          : clipToRun(stroke.member, { a: stroke.lo, b: stroke.hi, u }).map(ink =>
+            ink === stroke.member && !stroke.labelSource ? ink : { ...ink, source: stroke.labelSource ?? stroke.member.segment }));
         if (railInk.length) bundled.labelRails = railInk;
         const sections = widthSections(run.strokes, bundled.offset, run.a, run.b);
         if (sections.length === 0) {

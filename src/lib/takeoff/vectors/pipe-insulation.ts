@@ -4,14 +4,14 @@ import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { RawSegment } from "@/lib/takeoff/vectors/measure";
 
 export type IndependentRails = (rails: readonly (readonly RawSegment[])[]) => boolean;
-export type ProjectedStroke = { lo: number; hi: number; offset: number; member: RawSegment; printedOffset?: number; jacket?: true };
+export type ProjectedStroke = { lo: number; hi: number; offset: number; member: RawSegment; printedOffset?: number; labelSource?: Segment; jacket?: true };
 type Span = [number, number];
 export type MonochromeBand = { axis: Segment; pen: number; bore: number; jacket: number; ends: Point[][]; elbows: Point[][]; accept: () => void };
 type Pair = { low: ProjectedStroke; high: ProjectedStroke; radius: number; axis: number; from: number; to: number; jacket?: true };
 
 // In physical points on the PDF. Width alone never establishes that two strokes belong to one pipe.
 const MAX_RADIUS = 12;
-const INK_TOLERANCE = 0.18;
+export const INK_TOLERANCE = 0.18;
 
 /** Consecutive collinear strokes of one printed path are one straight for recognition. The measuring
  * pass still receives the original printed segments and every original station for changes of bore. */
@@ -233,7 +233,8 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
     return projected.flatMap(part => pieces.flatMap((piece, i) => {
       const lo = i === 0 ? part.lo : Math.max(part.lo, piece.lo);
       const hi = i === pieces.length - 1 ? part.hi : Math.min(part.hi, piece.hi);
-      return hi > lo ? [{ ...part, member: piece.member, lo, hi }] : [];
+      return hi > lo ? [{ ...part, member: piece.member, lo, hi,
+        labelSource: part.printedOffset === undefined ? undefined : stroke.member.segment }] : [];
     }));
   };
   return () => {

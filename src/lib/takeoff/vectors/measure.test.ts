@@ -700,6 +700,24 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(axes.map(run => [run.segment.y0, run.dn, run.length_pt])).toEqual([[300, null, 200], [323, 22, 200]]);
   });
 
+  it("keeps the size on a printed outside corner of a mitred insulated elbow", () => {
+    const strokes = [[-11.5, 0.22], [-2, 0.35], [0, 0.45], [2, 0.35], [11.5, 0.22]].map(([dy, width]) => ({
+      color: BLUE, width, points: [100, 300 + dy, 400 - dy, 300 + dy, 400 - dy, 500],
+    }));
+    const reading = read(page([...LEGEND, { strokes }, leaderLabel("EF - cuivre DN 108", 435, 220, { x: 411.5, y: 288.5 })]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
+  it("retains a reversed printed corner split by extra PDF vertices in both overhangs", () => {
+    const strokes = [[-11.5, 0.22], [-2, 0.35], [0, 0.45], [2, 0.35], [11.5, 0.22]].map(([dy, width]) => {
+      const x = 400 - dy, y = 300 + dy;
+      const points = dy === -11.5 ? [[100, y], [405, y], [x, y], [x, 294], [x, 500]] : [[100, y], [x, y], [x, 500]];
+      return { color: BLUE, width, points: points.reverse().flat() };
+    });
+    const reading = read(page([...LEGEND, { strokes }, leaderLabel("EF - cuivre DN 108", 435, 220, { x: 411.5, y: 288.5 })]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
   it("recognises the five arms of a monochrome elbow across harmless extra PDF vertices", () => {
     const strokes = [-8, -4, 0, 4, 8].map(offset => {
       const x = 400 - offset, y = 300 + offset;

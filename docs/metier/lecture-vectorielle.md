@@ -481,6 +481,8 @@ est une constante nommée et versionnée dans le code.
        Un libellé sans flèche peut désigner la paroi ou l’enveloppe imprimée la
        plus proche, à une distance maximale de 2,5 hauteurs de texte et un angle maximal de 10°.
        Une rive partagée laisse le diamètre à vérifier.
+       Au coude, la flèche peut viser le coin extérieur où se rejoignent les deux rives
+       imprimées de la même gaine. La longueur suit les deux branches de l’axe.
        La largeur du tube sert à reconnaître les raccordements. Son enveloppe
        peut toucher une conduite voisine sans lui transmettre son diamètre. Une
        flèche peut viser une rive réellement imprimée, même si elle est éloignée

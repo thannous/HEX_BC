@@ -1,0 +1,59 @@
+import { SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import type { Run } from "@/lib/takeoff/vectors/measure";
+import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
+import { clipToRun, runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
+
+type Rail = { id: number; style: number; segment: Segment; peer?: number };
+type Overhang = { rail: Rail; tip: Point; axisEnd: Point };
+
+function endpoint(segment: Segment, end: 0 | 1): Point {
+  return end === 0 ? { x: segment.x0, y: segment.y0 } : { x: segment.x1, y: segment.y1 };
+}
+
+function near(a: Point, b: Point) {
+  return Math.hypot(a.x - b.x, a.y - b.y) <= INK_TOLERANCE;
+}
+
+/** A straight support stops at the measured axis end. At a mitre, two original rails actually
+ * meet beyond that station. Keep their ink for labels only when both the corner and the axis joint agree. */
+export function printedLabelRails(runs: readonly Run[], width: number) {
+  const rails: Rail[] = [], overhangs: Overhang[] = [];
+  runs.forEach((run, id) => {
+    if (!run.labelRails?.length) return;
+    const axis = runSegment(run);
+    for (const stroke of run.labelRails) {
+      for (const ink of clipToRun(stroke, run)) {
+        rails.push({ id, style: ink.style, segment: ink.segment });
+        if (!stroke.source) continue;
+        const original = stroke.source, bounded = ink.segment;
+        const forward = (original.x1 - original.x0) * (bounded.x1 - bounded.x0)
+          + (original.y1 - original.y0) * (bounded.y1 - bounded.y0) >= 0;
+        const tips = forward ? [endpoint(original, 0), endpoint(original, 1)] : [endpoint(original, 1), endpoint(original, 0)];
+        for (const end of [0, 1] as const) {
+          const tip = tips[end], stop = endpoint(bounded, end);
+          // An intervening bore or ownership cut takes precedence over the original PDF stroke.
+          if (!near(stop, endpoint(stroke.segment, end)) || near(tip, stop)) continue;
+          const station = stop.x * run.u.x + stop.y * run.u.y;
+          const high = (tip.x - stop.x) * run.u.x + (tip.y - stop.y) * run.u.y > 0;
+          if (Math.abs(station - (high ? run.b : run.a)) > INK_TOLERANCE) continue;
+          const rail = { id, style: ink.style, segment: { x0: stop.x, y0: stop.y, x1: tip.x, y1: tip.y } };
+          overhangs.push({ rail, tip, axisEnd: endpoint(axis, high ? 1 : 0) });
+        }
+      }
+    }
+  });
+  if (overhangs.length < 2) return rails;
+  const corners = new SegmentIndex(overhangs.map(({ tip }) => ({ x0: tip.x, y0: tip.y, x1: tip.x, y1: tip.y })), width);
+  for (const { rail, tip, axisEnd } of overhangs) {
+    const run = runs[rail.id], peers = new Set<number>();
+    for (const i of corners.near(tip, INK_TOLERANCE)) {
+      const other = overhangs[i], next = runs[other.rail.id];
+      if (rail.id === other.rail.id || rail.style !== other.rail.style || run.network !== next.network
+        || !near(tip, other.tip) || !near(axisEnd, other.axisEnd) || Math.abs(run.width - next.width) > INK_TOLERANCE
+        || Math.abs(run.u.x * next.u.y - run.u.y * next.u.x) < 0.05) continue;
+      peers.add(other.rail.id);
+    }
+    if (peers.size === 1) rails.push({ ...rail, peer: [...peers][0] });
+  }
+  return rails;
+}
