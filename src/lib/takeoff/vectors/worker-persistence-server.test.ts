@@ -57,6 +57,23 @@ describe("registration anchors written with the page", () => {
 // reading of its page. Way it fails: read as excluded, the hypothesis is never paired with the measure of the same
 // identity; included later beside it, both readings of the page reach the estimate with nothing to refuse them.
 describe("source selection with an hypothesis that arrived excluded", () => {
+  it("leaves unconfirmed extents excluded even when the page itself is fully readable", () => {
+    const record = { location: null, mode: "layers", to_review: 0, scale: { status: "verified" },
+      labels: { incomplete: 0 } } as unknown as VectorPageRecord;
+    const payload = buildTakeoffVectorPersistence([{
+      document: { kind: "job_upload", job_id: JOB.id }, fileName: "waste-detail.pdf", page: 1, record, error: null,
+      items: [{
+        reviewExtent: true, doubts: ["DN_NOT_READ", "MATERIAL_NOT_READ"],
+        item: { designation: "EU · Tracé hors des faces mesurées, à vérifier", quantity: 0.4, unit: "ml",
+          confidence: 0.5, evidence: "Raccord", category: "réseau" },
+        geometry: { kind: "network", network: "EU", material: null, dn: null, segments_m: [[0, 0, 0.4, 0]] },
+      } as never],
+    }], [], { arrivalPolicy: true });
+    expect(payload.items[0].is_excluded).toBe(true);
+    expect(payload.items[0].metadata).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: false } });
+    expect(payload.choices.filter(choice => !choice.excluded)).toEqual([]);
+  });
+
   it("pairs the comparable measure with the hypothesis while preserving geometry identity", () => {
     const source = { kind: "job_upload" as const, job_id: JOB.id };
     const estimate = {

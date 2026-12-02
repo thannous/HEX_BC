@@ -28,7 +28,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 15 (TI-755): a legend row may draw its sample before its text and name its network in full (legend rule 4).
 // 16 (TI-751): a pipe drawn as a closed outline over its fill is measured once, on its axis (measure rule 12).
 // 17 (TI-752): dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (measure rule 13).
-export const VECTOR_READING_VERSION = 17;
+// 18: distinguish pipe up to a fitting face from terminal and fitting traces held for review.
+export const VECTOR_READING_VERSION = 18;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */

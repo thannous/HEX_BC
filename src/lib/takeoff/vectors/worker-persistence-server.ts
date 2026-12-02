@@ -66,7 +66,7 @@ export function buildTakeoffVectorPersistence(
       // The transaction inserts the measurements and their geometry under the same IDs.
       const id = randomUUID();
       const ruleInputs = withRules ? writableRuleInputs(ruleInputsFromVectorRecord(record)) : null;
-      const exploitable = (reading.scale.status === "verified" || reading.scale.status === "calibrated")
+      const exploitable = !record.reviewExtent && (reading.scale.status === "verified" || reading.scale.status === "calibrated")
         && reading.mode !== "raster" && reading.to_review === 0
         && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0);
       items.push({

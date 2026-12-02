@@ -1,3 +1,4 @@
+import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isGrey, isPaleColor, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
@@ -14,6 +15,7 @@ import {
   type Point,
   type Segment,
 } from "@/lib/takeoff/vectors/geometry";
+import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
@@ -108,7 +110,8 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // 11: count band outlines once and stop an inferred size at a visible change of bore.
 // 12: a closed outline drawn over its own fill is one band between the edges facing each other across its inside (TI-751).
 // 13: dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (TI-752).
-export const MEASURE_RULE_VERSION = 13;
+// 14: bound a pair of waste branches by their terminal marks and the faces of a mixed-bore fitting.
+export const MEASURE_RULE_VERSION = 14;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
@@ -121,6 +124,7 @@ const ANGLE_STEP = (0.5 * Math.PI) / 180;
 const ANGLE_SPAN = (3 * Math.PI) / 180;
 
 export type NetworkRun = {
+  reviewExtent?: true;
   network: NetworkCode | null;
   candidates: NetworkCode[];
   /** Centreline in page space. */
@@ -138,6 +142,7 @@ export type NetworkRun = {
 };
 
 export type MeasuredNetwork = {
+  reviewExtent?: true;
   network: NetworkCode;
   material: MaterialCode | null;
   dn: number | null;
@@ -947,7 +952,8 @@ export function measureNetworks(input: {
   const width = Math.max(model.extraction.width, 1);
   // A cap or a fitting outline lies across a pipe of its own network: another network's short pipe is pipe.
   // A parent's run on a member's axis is that member's pipe drawn again: it counts once, as the member.
-  const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundle(byNetwork.get(key) ?? [])));
+  const terminals: TerminalMark[] = [];
+  const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundle(withoutTerminalSymbols(byNetwork.get(key) ?? [], model.extraction.groups, BAND_MAX_PT, terminals))));
   const leaders = darkLeaderIndex(model, classes, width);
   // Distinct specifications at the two printed leader tips identify separate pipes. A station outside the
   // other trace does not say which pipe occupies their common footprint.
@@ -1138,13 +1144,14 @@ export function measureNetworks(input: {
   }
   // A mapped tint can be measured before its shared outlines have a network. Now that the component is resolved,
   // keep its centreline where the tint took that same callout, and measure only the tint's uncovered lengths.
-  const measuredRuns = mappedBands.size === 0 ? result : result.flatMap((run, id) => {
-    const mappedBand = mappedBands.get(id);
+  const trimmed = new Map<number, NetworkRun[]>();
+  for (const [id, mappedBand] of mappedBands) {
+    const run = result[id];
     const tint = runs[id];
-    if (!mappedBand || tint.network === null || tint.styles.length !== 1 || tint.width > RUN_GAP_PT) return [run];
+    if (tint.network === null || tint.styles.length !== 1 || tint.width > RUN_GAP_PT) continue;
     const tintGroup = model.groupOf[tint.styles[0]];
     const { source } = classes[tintGroup];
-    if ((source !== "document" && source !== "user") || !mappedBand.groups.includes(tintGroup)) return [run];
+    if ((source !== "document" && source !== "user") || !mappedBand.groups.includes(tintGroup)) continue;
     const outlines = neighbours[id].filter((other) => {
       const outline = result[other];
       return component[other] === mappedBand.component && outline.network === run.network && outline.width_pt > 0
@@ -1154,14 +1161,18 @@ export function measureNetworks(input: {
       const group = model.groupOf[style];
       return classes[group].sharedLabelStyle === true && mappedBand.groups.includes(group);
     };
-    return trimEnclosedTint(tint, outlines, model.extraction.groups, tolerance, isMappedOutline)
-      .map((part) => part === tint ? run : { ...run, segment: runSegment(part), length_pt: part.b - part.a });
-  });
+    const parts = trimEnclosedTint(tint, outlines, model.extraction.groups, tolerance, isMappedOutline);
+    if (parts.length !== 1 || parts[0] !== tint) {
+      trimmed.set(id, parts.map(part => ({ ...run, segment: runSegment(part), length_pt: part.b - part.a })));
+    }
+  }
+  const edits = measureBranchesAtFaces(runs, result, neighbours, terminals, raw, model.extraction.groups, JOIN_PT, trimmed);
+  const measuredRuns = edits.size ? result.flatMap((row, id) => edits.get(id) ?? [row]) : result;
   const totals = new Map<string, MeasuredNetwork>();
   for (const run of measuredRuns) {
     if (run.network === null) continue;
-    const key = JSON.stringify([run.network, run.material, run.dn, run.notation ?? null]);
-    const total = totals.get(key) ?? { network: run.network, material: run.material, dn: run.dn, notation: run.notation ?? null, runs: 0,
+    const key = JSON.stringify([run.network, run.material, run.dn, run.notation ?? null, run.reviewExtent ?? false]);
+    const total = totals.get(key) ?? { ...(run.reviewExtent && { reviewExtent: true as const }), network: run.network, material: run.material, dn: run.dn, notation: run.notation ?? null, runs: 0,
       length_pt: 0, length_m: null, insulated_pt: 0, insulated_m: null };
     total.runs += 1;
     total.length_pt += run.length_pt;
