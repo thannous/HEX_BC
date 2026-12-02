@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { ArrowRight, SlidersHorizontalIcon } from "lucide-react";
@@ -501,7 +501,8 @@ function TakeoffActivityCenterView({
           .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId))),
       } : undefined}
       overviewOnly={analysisOverview?.only}
-      afterOverview={analysisOverview && !analysisOverview.only ? <>{itemTable}{itemList}</> : undefined}
+      afterOverview={analysisOverview && !analysisOverview.only
+        ? <Fragment key="postes-du-metre">{itemTable}{itemList}</Fragment> : undefined}
       linked={linked}
       onShowLatest={() => updateParams({
         request: null, job: null, offset: null, [TAKEOFF_LINK_NOTICE_PARAMS.kind]: null, [TAKEOFF_LINK_NOTICE_PARAMS.jobId]: null,

@@ -14,7 +14,7 @@ import {
   runOwnedTakeoffCommand, seedPlanDossier,
 } from "./plan-dispatch-support";
 import {
-  activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate, readOwnedItemReadings, readOwnedPlanItemRows,
+  acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate, readOwnedItemReadings, readOwnedPlanItemRows,
   type OwnedItemReading,
 } from "./poste-reading-support";
 import { signUpWorkerOwner, type WorkerOwner, type WorkerUi } from "./worker-support";
@@ -42,7 +42,8 @@ async function admittedRequest(ui: WorkerUi, owner: WorkerOwner, templated: { do
     await publishOwnedItemTemplate(dossier.setup, owner, ITEMS);
     templated.done = true;
   }
-  await beforeLaunch?.(dossier);
+  if (beforeLaunch) await beforeLaunch(dossier);
+  else await acceptOwnedTemplate(ui.browser, dossier.projectId);
   const command = await runOwnedTakeoffCommand(owner, ["launch", dossier.projectId, dossier.planSetId, randomUUID(), "1",
     dossier.plans.map((plan) => plan.id).join(",")]);
   expect(command).toMatchObject({ result: { outcome: "admitted" } });
@@ -302,7 +303,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         const takeoff = `/dashboard/affaires/${first.projectId}/takeoff`;
         await ui.app.open(`${takeoff}?postes=liste`);
         await waitForHydration(ui.browser);
-        await ui.screen.getByRole("button", "Enregistrer la liste proposée", { exact: true }).click();
+        await ui.screen.getByRole("button", "Utiliser le gabarit de repli", { exact: true }).click();
         await expect(ui.screen.getByText("Liste enregistrée · révision 1 · 3 postes", { exact: false })).toBeVisible();
         const ids = await itemIdsByLabel(first.projectId);
         await ui.app.open(`${takeoff}?poste=${ids[WC]}`);

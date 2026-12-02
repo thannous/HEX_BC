@@ -415,7 +415,7 @@ export function describeTakeoffLaunchReason(reason: TakeoffLaunchReason, pieces:
     case "ADMISSION_LIMIT": return "Métré en attente — trop d’analyses en cours ou récentes sur ce forfait. Il démarrera dès que possible.";
     case "SOURCE_UNREADABLE": return "Métré en attente — une pièce du dossier n’a pas pu être lue. Nouvelle tentative automatique.";
     case "ANOTHER_ANALYSIS_RUNNING": return "Métré en attente — une autre analyse de l’affaire est en cours.";
-    case "ITEM_LIST_TO_PREPARE": return "Métré en attente — la liste des postes est à préparer : importez ou choisissez la DPGF de l’affaire. Nouvelle tentative automatique.";
+    case "ITEM_LIST_TO_PREPARE": return "Métré en attente. Validez la liste des postes depuis les plans, choisissez le gabarit de repli ou préparez le DPGF dans les détails du métré.";
     case "EVALUATION_FAILED": return "Métré non démarré — la vérification du dossier a échoué plusieurs fois. Reprenez la demande pour réessayer.";
     case "SUPERSEDED": return "Métré automatique remplacé par une relance de l’analyse : une nouvelle analyse se lance depuis les options du métré.";
     case "BUDGET_EXHAUSTED": return "Métré arrêté — le budget de cette analyse est épuisé. Une nouvelle analyse se lance depuis les options du métré.";

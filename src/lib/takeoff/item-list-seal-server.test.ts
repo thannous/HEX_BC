@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { createSupabaseFake, filterValue, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
+import { createSupabaseFake, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
 import { sealedMeasuringOrder } from "./item-list-seal-server";
 
 const input = { tenantId: "tenant", projectId: "project", payerId: "payer", perPlan: true };
@@ -28,40 +28,47 @@ describe("the measuring order a launch request seals", () => {
   it("suspends the admission while the affaire's DPGF is to prepare", async () => {
     const fake = createSupabaseFake({
       rpc: { takeoff_item_list_order_is_active: () => ({ data: true, error: null }) },
-      tables: { dpgf_imports: none, affaire_intake_documents: () => ({ data: [{ id: "doc" }], error: null }) },
+      tables: { takeoff_list_revisions: none, dpgf_imports: none, affaire_intake_documents: () => ({ data: [{ id: "doc" }], error: null }) },
     });
     await expect(sealedMeasuringOrder(fake.client as never, input)).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
   });
 
-  it("records the first list on the payer's behalf, then seals the stored revision it reads back", async () => {
-    const revisions: Array<Record<string, unknown>> = [];
-    const entries: Array<Record<string, unknown>> = [];
+  it("does not instantiate the default template while the first list awaits approval", async () => {
     const fake = createSupabaseFake({
-      rpc: {
-        takeoff_item_list_order_is_active: () => ({ data: true, error: null }),
-        record_takeoff_list_revision: (args) => {
-          const call = args as { p_actor: string; p_expected_revision: number; p_cause: string; p_entries: unknown[] };
-          expect(call).toMatchObject({ p_actor: "payer", p_expected_revision: 0, p_cause: "initial" });
-          revisions.push({ id: "revision-1", revision: 1, cause: "initial", sources: {}, item_count: call.p_entries.length,
-            content_sha256: "a".repeat(64), created_by: "payer", created_at: "2026-11-21T00:00:00Z", tenant_id: "tenant",
-            project_id: "project" });
-          entries.push(...(call.p_entries as Array<Record<string, unknown>>).map((entry) => ({ ...entry, revision_id: "revision-1" })));
-          return { data: [{ revision_id: "revision-1", revision: 1, content_sha256: "a".repeat(64), replayed: false }], error: null };
-        },
-      },
+      rpc: { takeoff_item_list_order_is_active: () => ({ data: true, error: null }) },
+      tables: { takeoff_list_revisions: none, dpgf_imports: none, affaire_intake_documents: none, takeoff_item_template_versions: none },
+    });
+    await expect(sealedMeasuringOrder(fake.client as never, input)).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+    expect(fake.rpcCalls.map(({ fn }) => fn)).toEqual(["takeoff_item_list_order_is_active"]);
+  });
+
+  it("seals an approved plan list only on the cited version and pages", async () => {
+    const revision = { id: "revision-1", revision: 1, cause: "initial",
+      sources: { kind: "dossier", planSetId: "set", plans: [{ id: "plan", sha256: "version-a", pages: [2, 4], allPages: false }] },
+      item_count: 1, content_sha256: "a".repeat(64), created_by: "payer", created_at: "2026-11-21T00:00:00Z",
+      intent_key: "k", tenant_id: "tenant", project_id: "project" };
+    const entry = { item_id: "poste", revision_id: revision.id, source_key: '["dossier","cta"]', label: "Centrale de traitement d’air",
+      qualifiers: {}, sections: [{ id: "technical_rooms", title: "Locaux techniques et production", order: 0 }],
+      origin: { kind: "dossier", key: "cta", evidence: [{ name: "CVC.pdf", documentId: "plan", page: 2, indication: "CTA-01" }] },
+      reference_quantity: null };
+    const fake = createSupabaseFake({
+      rpc: { takeoff_item_list_order_is_active: () => ({ data: true, error: null }) },
       tables: {
-        dpgf_imports: none, affaire_intake_documents: none, takeoff_item_template_versions: none,
-        takeoff_list_revisions: (query: FakeQuery) => servedRows(revisions, query),
-        takeoff_list_revision_entries: (query: FakeQuery) => servedRows(entries.filter((entry) =>
-          entry.revision_id === filterValue(query, "revision_id")), { ...query, filters: [] }),
+        takeoff_list_revisions: (query: FakeQuery) => servedRows([revision], query),
+        takeoff_list_revision_entries: (query: FakeQuery) => servedRows([entry], query),
         takeoff_list_item_sources: none,
       },
     });
-    const sealed = await sealedMeasuringOrder(fake.client as never, input);
-    expect(sealed).toMatchObject({ order: { kind: "item_list", version: 2,
-      list: { revision_id: "revision-1", revision: 1, content_sha256: "a".repeat(64), item_count: 23 } } });
-    // The items it sealed, in order, for the bounds of the admission.
-    expect("items" in sealed && sealed.items.map((item) => item.id)).toEqual(entries.map((entry) => entry.item_id));
+    const plan = { kind: "plan", active: true, plan_set_id: "set", document_id: "plan", content_hash: "version-a", pages: [2] } as const;
+    const seal = (changes: { pages?: number[]; content_hash?: string }) => sealedMeasuringOrder(fake.client as never,
+      { ...input, plans: [{ ...plan, pages: [2], ...changes }] as never });
+    await expect(seal({})).resolves.toMatchObject({
+      order: { kind: "item_list", version: 2, list: { revision_id: "revision-1", revision: 1, item_count: 1 } },
+      items: [{ id: "poste", origin: entry.origin }],
+    });
+    await expect(seal({ content_hash: "version-b" })).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+    await expect(seal({ pages: [1, 2] })).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+    await expect(seal({ pages: [] })).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
   });
 
   // Fix round, point 9: a revision with no item (a DPGF of structural rows only) asks nothing: the free extraction.

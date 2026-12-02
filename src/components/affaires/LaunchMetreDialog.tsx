@@ -231,6 +231,7 @@ function LaunchMetreDialogContent({
   const [launchAlreadyRunning, setLaunchAlreadyRunning] = useState(false);
   const [launchSuccessVersionLabel, setLaunchSuccessVersionLabel] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [itemListRequired, setItemListRequired] = useState(false);
   const [paymentStale, setPaymentStale] = useState(false);
   const [explicitPaymentRequired, setExplicitPaymentRequired] = useState(false);
   // A relaunch whose analysis lost a plan's copy: the plans it may read instead, none chosen until the member ticks them.
@@ -411,6 +412,7 @@ function LaunchMetreDialogContent({
       // A refusal the server named decides the command: a new click is a new one. After a server error or a lost answer
       // the command may have been recorded: the next click replays it with the same key.
       if (error instanceof TakeoffActionError && error.status < 500) settleTakeoffLaunch(launchScope, command.intentKey);
+      setItemListRequired(error instanceof TakeoffActionError && error.code === "ITEM_LIST_TO_PREPARE");
       setPaymentStale(error instanceof TakeoffActionError && error.reloadSettings);
       if (error instanceof TakeoffActionError && error.code === TAKEOFF_PAYMENT_CHOICE_REQUIRED) setExplicitPaymentRequired(true);
       setErrorMessage(error instanceof TakeoffActionError ? error.message : "Impossible de lancer l'analyse.");
@@ -703,7 +705,12 @@ function LaunchMetreDialogContent({
                   </AlertDescription>
                 </Alert>
               )}
-              {errorMessage && <Alert variant="danger"><AlertDescription>{errorMessage}</AlertDescription></Alert>}
+              {errorMessage && <Alert variant="danger"><AlertDescription>{errorMessage}
+                {itemListRequired && selectedPlanSet && <> <Link className="underline" onClick={() => onOpenChange(false)}
+                  href={`/dashboard/affaires/${projectId}/takeoff?postes=liste&dossierPlans=${selectedPlanSet.id}#postes-a-mesurer`}>
+                  Préparer la liste des postes
+                </Link></>}
+              </AlertDescription></Alert>}
               {!hasTargetVersion && <Alert variant="warning"><AlertDescription>Créez d&apos;abord une première version pour lancer l&apos;analyse sur une cible de chiffrage.<div className="mt-3"><Link href={`/dashboard/estimates/new?projectId=${projectId}`} className={buttonVariants({ variant: "outline" })}>Créer une première version</Link></div></AlertDescription></Alert>}
             </div>
 

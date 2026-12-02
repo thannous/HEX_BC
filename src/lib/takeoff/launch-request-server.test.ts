@@ -1163,7 +1163,7 @@ describe("launchTakeoffRelaunch", () => {
     vi.mocked(sealedMeasuringOrder).mockResolvedValueOnce({ blocked: "ITEM_LIST_TO_PREPARE" });
     const blocked = planCommand({ a: 3, b: 3 });
     await expect(blocked.run([PLAN_FILE])).rejects.toMatchObject({ status: 409,
-      message: "La liste des postes est à préparer : importez ou choisissez la DPGF de l’affaire, puis relancez." });
+      code: "ITEM_LIST_TO_PREPARE", message: "Validez la liste des postes avant la mesure détaillée." });
     expect(blocked.launched).toEqual([]);
   });
 

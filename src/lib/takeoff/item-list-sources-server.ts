@@ -94,6 +94,15 @@ function storedExclusions(value: unknown): DpgfStructuralExclusion[] {
  * dossier gives the list once its import is complete, mapped and its rows attested; without one, the tenant's
  * published template (or the definition shipped with the application). Nothing here reads a price.
  */
+export function hasUsableDpgf(source: ItemListSourceState) {
+  return source.kind === "dpgf" && source.drafts.length > 0;
+}
+
+export async function resolveTemplateItemListSource(scope: PosteListScope, service: Service) {
+  const template = await readPublishedItemTemplate(service, scope.tenantId, "plomberie");
+  return { kind: "template" as const, template, drafts: templatePosteDrafts(template.template) };
+}
+
 export async function resolveItemListSources(scope: PosteListScope, service: Service): Promise<ItemListSourceState> {
   const { tenantId, projectId } = scope;
   const [imports, documents] = await Promise.all([
@@ -117,8 +126,7 @@ export async function resolveItemListSources(scope: PosteListScope, service: Ser
   });
   if (!source) {
     if (document) return prepare("document_without_import");
-    const template = await readPublishedItemTemplate(service, tenantId, "plomberie");
-    return { kind: "template", template, drafts: templatePosteDrafts(template.template) };
+    return resolveTemplateItemListSource(scope, service);
   }
   if (source.status === "failed") return prepare("import_failed");
   if (source.status !== "completed" || source.row_count === 0) return prepare("import_in_progress");

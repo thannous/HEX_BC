@@ -264,7 +264,7 @@ describe("a gesture with a personal key refused after its settings were accepted
   it("records no mandate when a relaunch is refused after its payment was resolved", async () => {
     fixture.state.itemList = "to_prepare";
     expect(await relaunchTakeoffAction({ ...launch, intentKey: fixture.id(10), predecessorJobId: null })).toMatchObject({
-      ok: false, error: { status: 409, message: expect.stringContaining("La liste des postes est à préparer") } });
+      ok: false, error: { status: 409, code: "ITEM_LIST_TO_PREPARE" } });
     expect(called()).not.toContain("seal_takeoff_api_mandate");
     expect(called()).not.toContain("launch_manual_takeoff_request");
   });

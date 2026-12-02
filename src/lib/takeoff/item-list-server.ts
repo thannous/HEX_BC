@@ -19,7 +19,8 @@ import {
   type ItemListContinuity,
   type StoredItemListEntry,
 } from "./item-list";
-import { resolveItemListSources, type ItemListSourceState } from "./item-list-sources-server";
+import { hasUsableDpgf, resolveItemListSources, type ItemListSourceState } from "./item-list-sources-server";
+import type { TakeoffPreparationSource } from "./preparation";
 import type { DpgfPosteProjection } from "./poste-list-dpgf";
 import type { DpgfPosteOrigin, Poste, PosteListScope, PosteOrigin, PosteQualifiers, PosteRevision } from "./poste-list";
 import { asRecord } from "@/lib/value-guards";
@@ -223,6 +224,8 @@ type ProjectionView = Pick<DpgfPosteProjection, "counts" | "issues">;
 export type AffaireItemListView = {
   originLine?: string | null;
   projectId: string;
+  canProposeFromPlans: boolean;
+  fallbackConfirmed: boolean;
   canWrite: boolean;
   current: (Omit<StoredItemListRevisionRow, "sources" | "intent_key"> & { items: ItemListViewPoste[];
     omissions: ItemListRevisionOmissions | null }) | null;
@@ -250,7 +253,9 @@ async function itemListOriginLine(service: Client, scope: PosteListScope, source
     if (file.error) throw mapSupabaseError(file.error, "Impossible de lire la source DPGF.");
     return file.data ? `Liste issue du DPGF ${file.data.filename}.` : "Liste issue d’un DPGF retiré du dossier.";
   }
+  if (source?.kind === "dossier") return "Liste issue des plans de l’affaire, validée avant mesure.";
   if (source?.kind !== "template") return null;
+  if (source.fallback === true) return `Gabarit de repli validé · ${source.title ?? template.title} · version ${source.version}.`;
   if (noDpgf === undefined) {
     const [imports, docs] = await Promise.all([
       service.from("dpgf_imports").select("id").eq("tenant_id", scope.tenantId).eq("project_id", scope.projectId).limit(1),
@@ -300,7 +305,7 @@ export async function loadAffaireItemList(projectId: string): Promise<AffaireIte
       p_actor: context.userId }),
   ]);
   if (mayWrite.error) throw mapSupabaseError(mayWrite.error, "Impossible de vérifier les droits sur la liste des postes.");
-  const drafts = sourceDrafts(sources);
+  const drafts = asRecord(stored?.row.sources)?.kind === "dossier" && !hasUsableDpgf(sources) ? null : sourceDrafts(sources);
   const proposal = drafts ? proposeItemListRevision({ scope, current: stored?.revision ?? null, sourceDrafts: drafts,
     registeredKeys: stored?.registeredKeys }) : null;
   const authors = [
@@ -324,6 +329,8 @@ export async function loadAffaireItemList(projectId: string): Promise<AffaireIte
   const template = stored?.revision.items.filter(item => item.origin.kind === "template");
   return {
     projectId: project.id,
+    canProposeFromPlans: !hasUsableDpgf(sources),
+    fallbackConfirmed: asRecord(stored?.row.sources)?.fallback === true,
     originLine: stored ? await itemListOriginLine(service, scope, stored.row.sources,
       { title: template?.[0]?.sections[0]?.title, count: template?.length ?? 0 }, sources.kind === "template") : null,
     canWrite: mayWrite.data === true,
@@ -453,7 +460,7 @@ export async function recordItemListRevision(service: Client, input: RecordInput
 type Recorded = { revisionId: string; revision: number; contentSha256: string; replayed: boolean };
 
 /** The revision a gesture's key recorded: its receipt when the gesture is the same, a conflict when it is another. */
-async function recordedByIntent(client: Client, scope: PosteListScope, intentKey: string, gestureSha256: string) {
+export async function recordedByIntent(client: Client, scope: PosteListScope, intentKey: string, gestureSha256: string) {
   const { data, error } = await client.from("takeoff_list_revisions").select("id, revision, content_sha256, gesture_sha256")
     .eq("tenant_id", scope.tenantId).eq("project_id", scope.projectId).eq("intent_key", intentKey).maybeSingle();
   if (error) throw mapSupabaseError(error, "Impossible de lire la liste des postes.");
@@ -608,7 +615,9 @@ export async function addItemListPoste(projectId: string, input: ItemListAdditio
     const sources = await resolveItemListSources(scope, service);
     const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sourceDrafts(sources) ?? [] });
     const recorded = await readOrReceipt(() => recordFirstList(service, scope, { actor: context.userId,
-      intentKey: derivedIntent(input.intentKey, "initial"), sources: sourcesSummary(sources), revision: first.candidate }),
+      intentKey: derivedIntent(input.intentKey, "initial"),
+      sources: sources.kind === "template" ? { ...asRecord(sourcesSummary(sources)), fallback: false } as Json : sourcesSummary(sources),
+      revision: first.candidate }),
     replayedAddition);
     if (recorded.receipt) return recorded.receipt;
     stored = recorded.value;
@@ -639,21 +648,39 @@ export async function addItemListPoste(projectId: string, input: ItemListAdditio
   }
 }
 
-/**
- * The list a launch request seals at admission (the second measuring order): the latest stored revision, the first
- * one recorded on the payer's behalf when the affaire has none yet. A DPGF to prepare or to choose suspends the
- * admission (the Mac of the mandate tries again). Nothing here pays or calls a model.
- */
-export async function resolveSealableItemList(service: Client, input: { tenantId: string; projectId: string; payerId: string }) {
+export function coversDossierPlans(source: Record<string, unknown>, sources: readonly TakeoffPreparationSource[]) {
+  const plans = sources.filter(({ kind, active }) => kind === "plan" && active);
+  const approved = Array.isArray(source.plans) ? source.plans.map(asRecord) : [];
+  return plans.length > 0 && plans.every((plan) => plan.plan_set_id === source.planSetId && approved.some((entry) => {
+    if (entry?.id !== plan.document_id || entry.sha256 !== plan.content_hash) return false;
+    const pages = Array.isArray(entry.pages) ? entry.pages : [];
+    return plan.pages.length ? plan.pages.every((page) => pages.includes(page)) : entry.allPages === true;
+  }));
+}
+
+/** The list sealed at admission. A plan-derived list covers the approved plan pages and file versions. */
+export async function resolveSealableItemList(service: Client, input: {
+  tenantId: string; projectId: string; payerId: string; plans?: readonly TakeoffPreparationSource[];
+}) {
   const scope = { tenantId: input.tenantId, projectId: input.projectId };
-  const sources = await resolveItemListSources(scope, service);
-  const drafts = sourceDrafts(sources);
-  if (!drafts) return { blocked: "ITEM_LIST_TO_PREPARE" as const, order: null };
+  const blocked = { blocked: "ITEM_LIST_TO_PREPARE" as const, order: null };
   let stored = await readStoredItemList(service, scope);
+  let recordedSource = asRecord(stored?.row.sources);
   if (!stored) {
-    const first = proposeItemListRevision({ scope, current: null, sourceDrafts: drafts });
+    const sources = await resolveItemListSources(scope, service);
+    if (sources.kind !== "dpgf" || !hasUsableDpgf(sources)) return blocked;
+    const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sources.drafts });
     stored = await recordFirstList(service, scope, { actor: input.payerId,
       intentKey: derivedIntent(input.projectId, "sealed-initial"), sources: sourcesSummary(sources), revision: first.candidate });
+    recordedSource = asRecord(stored.row.sources);
+  }
+  if (recordedSource?.kind === "dossier") {
+    if (!coversDossierPlans(recordedSource, input.plans ?? [])) return blocked;
+  } else if (recordedSource?.fallback === false) {
+    return blocked;
+  } else if (recordedSource?.fallback !== true) {
+    const sources = await resolveItemListSources(scope, service);
+    if (sources.kind === "prepare" || sources.kind === "choose" || recordedSource?.kind === "manual") return blocked;
   }
   return {
     order: {

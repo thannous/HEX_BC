@@ -20,9 +20,17 @@ qui peut lancer une analyse.
 lit tout import lié à l’affaire, quel que soit son auteur. Chaque lecteur voit donc
 la même liste, même si sa session ne voit pas l’import. La DPGF du dossier donne la
 liste lorsque son import est terminé, que ses colonnes sont validées et que ses lignes
-sont attestées. Sans DPGF, la liste vient du gabarit publié par l’entreprise, à
-défaut de la version livrée avec l’application. Une DPGF à préparer ou plusieurs
-DPGF renvoient au dossier. Le prix n’intervient jamais : la quantité de la DPGF reste
+sont attestées. Quand le métré plan par plan et la lecture par postes sont actifs, une affaire
+sans DPGF exploitable permet de proposer les postes depuis un jeu de plans dans **Détails du métré**.
+La proposition lit les légendes, repères et tracés des pages retenues avec le forfait ChatGPT
+de l’opérateur. Les CCTP lisibles peuvent préciser les caractéristiques d’un ouvrage repéré.
+
+La structure suit les locaux techniques et la production, la distribution verticale en gaine,
+les panoplies de comptage, la distribution des plateaux, puis la pose et le raccordement des
+terminaux. Chaque proposition indique le plan, la page et le repère de l’ouvrage. Le métreur
+écarte les postes qu’il ne retient pas et valide les autres. Le gabarit publié par l’entreprise,
+ou celui livré avec l’application, reste disponible comme repli explicite. Une DPGF à préparer
+ou plusieurs DPGF renvoient aussi au dossier. Le prix n’intervient jamais : la quantité de la DPGF reste
 une référence documentaire. Aucun texte libre de l’import n’est montré ni enregistré
 dans la liste : les notes d’une ligne n’y laissent qu’une empreinte, qui distingue deux
 lignes sans rien révéler à un lecteur qui ne voit pas l’import. L’empreinte est calculée
@@ -101,8 +109,9 @@ appliqués et les lignes écartées avec leur raison, par leur position seule. L
 les montre pour la révision enregistrée et pour chaque révision de l’historique, depuis
 la révision elle-même : elle dit encore pourquoi une ligne n’est pas un poste quand
 l’import ou sa correspondance a disparu. Les postes ajoutés à la main restent à leur place. La première liste d’une
-affaire s’enregistre par « Enregistrer la liste proposée », par le premier ajout, ou
-par la première demande d’analyse qui la scelle.
+affaire s’enregistre par « Enregistrer la liste proposée », lors d’un premier ajout
+manuel, ou par la première demande d’analyse qui scelle une DPGF exploitable. Un gabarit
+instancié par un premier ajout manuel demande une validation de repli avant la lecture par postes.
 
 **Ajout d’un poste.** « Ajouter un poste » est possible à toute date : avant, pendant
 ou après une analyse, et après un premier envoi. L’opérateur donne une désignation,
@@ -135,8 +144,10 @@ modifie aucun devis, aucune analyse et aucune demande déjà scellée.
 l’activation du second ordre de mesure : la révision enregistrée, son numéro,
 l’empreinte calculée par la base et son nombre de postes. Tant que l’activation
 n’est pas posée, une demande scelle l’extraction libre, comme avant. Une fois
-activée, une DPGF à préparer suspend l’admission avec un motif. Le Mac du mandat
-réessaie alors seul.
+activée, une affaire dont la liste reste à préparer suspend l’admission. Le Mac du
+mandat reprend la demande après validation. Si une demande utilise un autre jeu, une nouvelle
+version d’un fichier ou des pages hors de la proposition validée, elle attend une nouvelle liste
+ou le choix du gabarit.
 
 **Lecture d’un plan contre la liste.** Avec le second ordre de mesure, chaque plan
 d’une analyse plan par plan est lu contre la liste que sa demande a scellée. Tant

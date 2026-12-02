@@ -1,5 +1,6 @@
 import "server-only";
 
+import { conflict } from "@/lib/http/api-response";
 import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffApiConnection, readTakeoffApiMandate, takeoffPaymentHostId,
   takeoffPaymentChoiceRequired, usesTakeoffApiKey, type TakeoffApiMandate } from "@/lib/takeoff/payment-mandate-server";
@@ -401,7 +402,7 @@ async function sealAutomaticSnapshot(service: Service, input: {
   ];
   // Lot 4: the list of items the request seals, behind the second order's activation (the free extraction before it).
   const order = await sealedMeasuringOrder(service, { tenantId: input.tenantId, projectId: input.projectId, payerId: input.payerId,
-    perPlan: input.perPlan });
+    perPlan: input.perPlan, plans: snapshot.preparation.sources });
   if ("blocked" in order) return { state: "blocked", reason: order.blocked, pieces: [] };
   const manifest = buildTakeoffLaunchManifest({ intent: "initial", sources: snapshot.preparation.sources, intakeDocumentByPlanFile: intake,
     omittedPlans, omittedReferences: sealed.omittedReferences, preparationRevision: snapshot.preparation_revision,
@@ -878,11 +879,10 @@ async function relaunchSeal(service: Service, input: RelaunchInput) {
  * The measuring order a member's command seals (lot 4): the list of items behind the second order's activation, the free
  * extraction before it; a list still to prepare refuses the command.
  */
-async function relaunchOrder(service: Service, context: Context, projectId: string, perPlan: boolean) {
-  const order = await sealedMeasuringOrder(service, { tenantId: context.tenantId, projectId, payerId: context.userId, perPlan });
+async function relaunchOrder(service: Service, context: Context, projectId: string, perPlan: boolean, snapshot?: TakeoffPreparationSnapshot) {
+  const order = await sealedMeasuringOrder(service, { tenantId: context.tenantId, projectId, payerId: context.userId, perPlan, ...(snapshot && { plans: snapshot.preparation.sources }) });
   if ("blocked" in order) {
-    throw new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, retryable: false,
-      message: "La liste des postes est à préparer : importez ou choisissez la DPGF de l’affaire, puis relancez." });
+    throw conflict("Validez la liste des postes avant la mesure détaillée.", undefined, "ITEM_LIST_TO_PREPARE");
   }
   return order;
 }
@@ -1017,7 +1017,7 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   // except the plans it reads again, at any copy (a plan of the dossier replaced since is read at its new copy).
   // A plan read before is one of the plan set now (a plan whose copy and piece left it is not left out by this command,
   // and its removal is not told again); a revision the member set aside in the confirmed preparation stays set aside.
-  const order = await relaunchOrder(service, context, input.projectId, true);
+  const order = await relaunchOrder(service, context, input.projectId, true, snapshot);
   const { manifest: grouped, held } = await relaunchManifest(service, context, input.planSetId, snapshot, config, intent,
     planSetCopiesSetAside(confirmed.preparation.sources, input.planSetId), order.order);
   const reading = new Set(grouped.plans.map((plan) => logicalPlanKey({ id: plan.plan_file_id, intake_document_id: plan.intake_document_id })));
