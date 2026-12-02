@@ -768,25 +768,23 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     expect(row(reading, 300)).toEqual([{ network: "EF", x: 100, length: 63 }]);
   });
 
-  it("leaves as drawn dashes beside a pipe of their network or its parent, or beside other dashes of it; a dashed pipe beside another network's pipe is one", () => {
+  it("leaves as drawn the dashed edges of an insulation or of a band and a dashed centre line between two edges; dashes along half their length only are a pipe", () => {
     const reading = read(page([{ strokes: [
-      // The dashed edge of an insulation, 4 pt from its pipe.
-      line(BLUE, 100, 300, 400, 300, { layer: "2" }), ...dashes(BLUE, 100, 304, 20, { layer: "2" }),
-      // The parent's dashes 4 pt from a member's pipe.
-      line(BLUE, 100, 400, 400, 400, { layer: "2" }), ...dashes(BLUE, 100, 404, 20, { layer: "1" }),
+      // The dashed edges of an insulation, 4 pt on both sides of its pipe.
+      line(BLUE, 100, 300, 400, 300, { layer: "2" }), ...dashes(BLUE, 100, 296, 20, { layer: "2" }), ...dashes(BLUE, 100, 304, 20, { layer: "2" }),
+      // The parent's dashed centre line between a member's two edges, 4 pt apart.
+      line(BLUE, 100, 398, 400, 398, { layer: "2" }), line(BLUE, 100, 402, 400, 402, { layer: "2" }), ...dashes(BLUE, 100, 400, 20, { layer: "1" }),
       // Two dashed edges of a band, 4 pt apart.
       ...dashes(BLUE, 100, 500, 20, { layer: "2" }), ...dashes(BLUE, 100, 504, 20, { layer: "2" }),
-      // A dashed return 4 pt from its supply, and one that passes its own network's pipe along 60 pt only.
-      line(BLUE, 100, 600, 400, 600, { layer: "2" }), ...dashes(BLUE, 100, 604, 20, { layer: "3" }),
-      line(BLUE, 100, 700, 160, 700, { layer: "3" }), ...dashes(BLUE, 100, 704, 20, { layer: "3" }),
-    ] }], [{ id: "1", name: "FICTIF_HW" }, { id: "2", name: "FICTIF_HW-S" }, { id: "3", name: "FICTIF_HW-R" }]));
+      // Dashed edges on both sides of a pipe 60 pt long: they pass it, and are two pipes.
+      line(BLUE, 100, 700, 160, 700, { layer: "2" }), ...dashes(BLUE, 100, 696, 20, { layer: "2" }), ...dashes(BLUE, 100, 704, 20, { layer: "2" }),
+    ] }], [{ id: "1", name: "FICTIF_HW" }, { id: "2", name: "FICTIF_HW-S" }]));
     const lengths = (y: number) => row(reading, y).map((run) => run.length);
     const dashed = Array.from({ length: 20 }, () => 9);
-    expect(lengths(304)).toEqual(dashed);
-    expect(lengths(404)).toEqual(dashed);
+    expect([...lengths(296), ...lengths(304)]).toEqual([...dashed, ...dashed]);
+    expect(lengths(400)).toEqual(dashed);
     expect([...lengths(500), ...lengths(504)]).toEqual([...dashed, ...dashed]);
-    expect(lengths(604)).toEqual([265.5]);
-    expect(lengths(704)).toEqual([265.5]);
+    expect([...lengths(696), ...lengths(704)]).toEqual([265.5, 265.5]);
   });
 
   it("measures a dashed return beside a solid supply of the same colour, each with its own label, as a pipe of its own", () => {
