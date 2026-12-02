@@ -1468,6 +1468,23 @@
       ]
     },
     {
+      "id": "takeoff-review-workshop",
+      "note": "Revue du lot, trajet retenu sur la feuille et retour au poste sans transfert au devis.",
+      "paths": [
+        "src/components/takeoff/AffaireQuantityReview.tsx",
+        "src/components/takeoff/AtelierTypography.module.css",
+        "src/components/takeoff/review/validated-pipe-path.ts",
+        "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "src/components/takeoff/review/usePdfPage.ts",
+        "src/lib/takeoff/pipe-trace*.ts",
+        "src/lib/affaires/server.ts",
+        "e2e/army/takeoff/pipe-trace-fixture.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/atelier-revue-affaire.e2e.ts"
+      ]
+    },
+    {
       "id": "takeoff-pipe-traces",
       "note": "Suivre une conduite sur ses axes mesurés, choisir la branche et valider sa preuve sur la feuille retenue.",
       "paths": [
