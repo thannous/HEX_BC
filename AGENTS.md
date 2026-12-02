@@ -1,5 +1,9 @@
 # MergeOne
 
+MergeOne aide le chiffreur à passer rapidement des pièces de l’affaire à un
+devis HT qu’il peut expliquer, en reliant les quantités proposées à leurs
+sources et en lui laissant la décision finale.
+
 An analysis request ends with findings. Deliver changes through a reviewed PR
 with all required checks green and confirm its merge into protected `main`.
 Repository delivery rules take precedence over a skill's defaults.
