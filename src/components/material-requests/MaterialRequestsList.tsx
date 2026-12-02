@@ -9,6 +9,7 @@ import { LoadingState } from "@/components/layout/loading-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { fetchMaterialRequests } from "@/lib/material-requests/client";
+import { useMaterialRequestsChanged } from "@/lib/material-requests/changed";
 import type { MaterialRequestListItem, MaterialRequestSummary } from "@/lib/material-requests/contracts";
 
 import { formatDateOnly, materialRequestHref } from "./format";
@@ -88,6 +89,8 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
   const { data: list, setData: setList, error, reload } = useRetryableLoad(
     fetchMaterialRequests, projectId, "Les demandes de matériel n’ont pas pu être chargées.",
   );
+  // A request saved from the assistant's chatbox, on this page, joins the list without a reload of the page.
+  useMaterialRequestsChanged(projectId, reload);
   const [creating, setCreating] = useState(false);
   /**
    * One dialog instance per opening. The dialog stays mounted once closed, and what it holds (the form,

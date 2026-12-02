@@ -242,6 +242,8 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `poste_suivant` | Outil de page, aux mêmes conditions : le « Suivant » de la fiche ouverte |
 | `preparer_decision_poste` | Outil de page, aux mêmes conditions, pour un membre qui peut décider des postes (le droit du tableau, revérifié à l'appel) : ouvre sur la fiche la confirmation d'« Accepter le mesuré », d'« Écarter » ou de « Saisir une quantité ». Un motif ou une quantité ne la préremplit que si le membre l'a dit dans sa question. N'enregistre rien |
 | `preparer_demande_materiel` | Outil de page, sur la page d'une affaire ou de ses demandes de matériel, pour un membre qui peut écrire une demande (administrateur, ingénieur) : n'enregistre rien. Après avoir vérifié son droit d'écrire sur l'affaire, il lit les techniciens que le membre voit et ouvre le brouillon modifiable d'une nouvelle demande, un par réponse, avec une ligne par article demandé. Voir [Demande de matériel dictée](#demande-de-matériel-dictée) |
+| `lire_brouillon_materiel` | Outil de page, aux mêmes conditions, quand un brouillon de demande de matériel est ouvert et modifiable : le rang et l'article de chaque ligne, tels que la carte les montrait quand la question est partie. Rien d'autre de la carte. Voir [Corrections dictées](#corrections-dictées) |
+| `corriger_demande_materiel` | Outil de page, aux mêmes conditions, droit d'écrire revérifié à l'appel : envoie à l'écran une correction du brouillon ouvert, une par réponse, en opérations d'une liste fermée. N'enregistre rien. Voir [Corrections dictées](#corrections-dictées) |
 
 Les outils de page valent pour une question écrite, dans la conversation
 de la page comme dans un fil d'affaire, et pour la voix, avec les mêmes
@@ -271,9 +273,10 @@ urgent, pour L. Martin » (TI-744).
   l'ordre de la demande, l'urgence, la date de besoin et le nom du technicien
   tel qu'il a été dit. Une demande d'un seul article est une liste d'une
   ligne. La consigne lui interdit d'inventer une quantité, une unité ou une
-  dimension ; elle demande une précision pour une correction ou un sens
-  ambigu. La demande et les noms dits restent des données : ils n'entrent
-  jamais dans les consignes.
+  dimension ; elle demande une précision pour un sens ambigu. Une correction
+  du brouillon ouvert passe par `corriger_demande_materiel` (voir
+  [Corrections dictées](#corrections-dictées)). La demande et les noms dits
+  restent des données : ils n'entrent jamais dans les consignes.
 - **Retrouvé dans ce qui a été dit.** Une quantité ou une dimension proposée
   n'est tenue pour sûre que si le serveur la retrouve telle quelle, en
   chiffres, dans le texte de la demande qu'il connaît lui-même (la
@@ -327,9 +330,10 @@ urgent, pour L. Martin » (TI-744).
   cette entreprise : quitter l'affaire la jette, sans rien enregistrer. Elle
   reste en mémoire et n'est jamais renvoyée au modèle. Chaque carte relit la
   liste des techniciens à son ouverture. « Entrée » dans un champ n'enregistre
-  rien. Une seconde dictée pendant qu'un brouillon est ouvert est refusée ; une
-  fois la demande enregistrée, la carte donne son lien et laisse place à la
-  suivante.
+  rien. Une nouvelle demande pendant qu'un brouillon est ouvert est refusée ;
+  une correction le modifie. Une fois la demande enregistrée, la carte donne
+  son lien, la liste des demandes de la page « Achats », si elle est
+  affichée, se relit, et la carte laisse place à la suivante.
 - **Enregistrement en attente.** Si la réponse d'un enregistrement se perd, la
   demande et ses lignes confirmées restent dans l'onglet sous le même
   identifiant, pour la retrouver ou la renvoyer sans doublon. Tant que cet
@@ -344,9 +348,9 @@ urgent, pour L. Martin » (TI-744).
   gestes. Un enregistrement qui se termine marque « enregistrée » sa propre
   carte et aucune autre. La page en informe le serveur avec chaque question
   écrite et au démarrage de la voix : l'outil ne prépare alors rien et le dit
-  au modèle. Pendant une session vocale déjà lancée, la page ne le lui dit
-  pas : la voix annonce seulement un brouillon envoyé à l'écran, qui dit
-  lui-même s'il l'a ouvert.
+  au modèle. Pendant une session vocale, la page le tient à jour (voir
+  [Corrections dictées](#corrections-dictées)) ; la voix annonce seulement un
+  brouillon envoyé à l'écran, qui dit lui-même s'il l'a ouvert.
 - **Enregistrement.** `save_assistant_material_request` crée la demande et
   toutes ses lignes en une transaction, ou rien : un refus (droit, plafond,
   ligne invalide, technicien d'une autre entreprise ou inactif) ne laisse ni
@@ -357,6 +361,93 @@ urgent, pour L. Martin » (TI-744).
 - **Non conservé.** Le texte dicté n'est enregistré nulle part : la demande
   n'a pas de texte d'origine (`source_text` vide) et ses lignes pas de texte
   d'origine non plus. Le lieu de livraison dicté n'est pas repris.
+
+### Corrections dictées
+
+Pendant qu'un brouillon est ouvert, le membre le corrige en parlant ou en
+écrivant : « la deuxième, c'est 8 », « ajoute 4 tés cuivre 42 », « retire les
+vannes », « c'est pour vendredi », « finalement pas urgent » (TI-744). La carte
+le rappelle : « Dites « la deuxième, c'est 8 » pour corriger, « ajoute… » pour
+une ligne de plus. » Rien n'est enregistré par une correction :
+l'enregistrement reste « Enregistrer le brouillon ».
+
+- **Ce que la page envoie.** Avec chaque question écrite, et pendant une
+  session vocale, la page dit au serveur quel brouillon elle montre :
+  l'identité de la carte et, dans leur ordre, l'identité et l'article de
+  chaque ligne. Rien d'autre de la carte (ni quantités, ni technicien, ni
+  date). `lire_brouillon_materiel` en donne au modèle le rang et l'article,
+  comme une donnée : le brouillon n'entre jamais dans les consignes, pas plus
+  que la question.
+- **Une liste fermée d'opérations.** `corriger_demande_materiel` reçoit des
+  opérations sur des lignes désignées par leur rang : modifier l'article, la
+  quantité, l'unité ou la dimension d'une ligne, ajouter une ligne, retirer
+  une ligne ; et, pour la demande, la date de besoin, l'urgence ou le
+  technicien (nom dit, rapproché comme à la dictée). Toutes les opérations
+  d'une question partent en un seul appel ; un second appel dans la même
+  réponse est refusé. Le serveur traduit chaque rang en l'identité de la ligne
+  que la page montrait : la correction revient à l'écran avec ce qu'elle vise.
+- **Une référence ambiguë donne une question.** La consigne demande au modèle
+  une précision quand la ligne ou la valeur n'est pas certaine (« c'est 8 »
+  sans ligne désignée quand il y en a plusieurs, « retire le tube » quand deux
+  lignes sont des tubes). S'il ne l'a pas fait, le serveur ne corrige rien
+  pour une opération sans rang (sauf sur un brouillon d'une seule ligne), un
+  rang hors du brouillon, une ligne visée deux fois, une modification sans
+  valeur, un ajout sans article, un nom de technicien qui ne désigne pas un
+  seul technicien actif, ou plus de 50 lignes : il le dit au modèle, qui
+  pose la question. Limite : quand deux lignes portent le même article
+  (« retire le tube » avec deux lignes de tube), seule la consigne donnée au
+  modèle évite un mauvais choix. Le rang qu'il envoie désigne toujours une
+  seule ligne : ni le serveur ni la page ne voient l'ambiguïté.
+- **Valeurs corrigées contrôlées.** Une quantité ou une dimension corrigée ou
+  ajoutée passe par le même contrôle que la dictée : elle n'est sûre que si le
+  serveur la retrouve en chiffres dans le texte de la correction qu'il connaît
+  lui-même (la transcription à la voix, le message à l'écrit) ; sinon elle est
+  « à vérifier » et bloque l'enregistrement jusqu'au geste du membre. La
+  limite est la même : un nombre présent ailleurs dans la phrase suffit, y
+  compris un rang dit en chiffres (« la 2, c'est 8 » rend aussi « 2 »
+  retrouvé). Par Web MCP, aucune valeur corrigée n'est sûre.
+- **La page applique tout ou rien.** Elle n'applique rien, et la carte dit
+  pourquoi en une ligne, si la correction vise une autre carte (brouillon
+  remplacé depuis), une carte enregistrée, un brouillon dont l'enregistrement
+  est en cours ou attend (carte de reprise), un brouillon dont les lignes ont
+  changé depuis la question (ligne retirée ou ajoutée, ordre ou article
+  changé), une ligne visée deux fois, une ligne que le membre a ouverte en
+  modification, ou plus de 50 lignes. Si une seule opération est refusée,
+  aucune ne s'applique. Deux corrections demandées sur le même état du
+  brouillon s'appliquent dans l'ordre tant que la première n'a changé ni
+  l'identité, ni l'ordre, ni l'article d'aucune ligne (une quantité, une unité
+  ou une dimension changée ne gêne pas). Sinon la seconde est refusée en
+  entier, même si elle vise une autre ligne que la première.
+- **Une ligne ouverte en modification.** C'est le choix le plus sûr : la
+  correction qui la vise est refusée en entier, la ligne reste ouverte avec ce
+  que le membre a tapé et le focus ne bouge pas ; le membre la referme puis
+  redit sa correction. Une correction qui ne la vise pas (un ajout, une autre
+  ligne) s'applique sans la fermer.
+- **Ce qui se voit.** La ligne modifiée ou ajoutée porte « Modifiée » ou
+  « Ajoutée », aussi dans son nom pour un lecteur d'écran ; une quantité
+  remplacée reste barrée à côté de la nouvelle. Une ligne au-dessus de la
+  liste dit ce qui vient de changer (« Correction appliquée — ligne 2 :
+  quantité 8. ») ou pourquoi rien n'a changé, lue par les lecteurs d'écran. Une
+  correction ne vole pas le focus ; si elle retire la ligne qui l'avait, il
+  passe à la ligne suivante. Les autres lignes, et les doutes que le membre y
+  a levés, restent tels quels. Une fois la demande enregistrée, si la dernière
+  correction demandée a été refusée (par exemple arrivée pendant
+  l'enregistrement), la carte enregistrée dit seulement qu'elle n'a pas été
+  appliquée, que la demande enregistrée ne la contient pas, et d'ouvrir la
+  demande pour la faire.
+- **Le canal vers la voix.** Pendant une session vocale, la page tient le
+  serveur à jour de son brouillon comme de la ligne sélectionnée d'un devis :
+  ouvert ou non, enregistrement en attente ou non, et ses lignes. La voix
+  répond avec l'état que la page avait quand le membre a parlé. Un brouillon
+  réglé pendant la session lève le refus des dictées suivantes ; un brouillon
+  ouvert pendant la session rend la correction possible. La voix dit qu'une
+  correction est envoyée à l'écran, qui dit s'il l'a prise, sans compter les
+  lignes à vérifier : l'outil ne rend aucun décompte, car seul l'écran sait
+  s'il a pris la correction. Une correction refusée affiche « La correction
+  n'a pas été appliquée : le brouillon dit pourquoi. » Si la page ne peut
+  plus tenir le serveur à jour, la voix s'arrête et le dit.
+- **Non vérifié.** Aucun essai en voix réelle : la forme réelle d'une
+  correction dictée et de ses nombres dans la transcription reste inconnue.
 
 ## Arbitrer une exigence du CCTP
 
@@ -717,6 +808,13 @@ en charge Web MCP, l’outil apparaît dans **Outils du site**.
 Sur un devis ouvert, `lire_blocages_envoi` rend la même lecture que l'outil du
 modèle pour ce devis, en lecture seule, par une action serveur de la page.
 
+Sur la page d'une affaire ou de ses demandes de matériel, `preparer_demande_materiel`
+ouvre un brouillon ; tant qu'un brouillon est ouvert et modifiable,
+`lire_brouillon_materiel` et `corriger_demande_materiel` agissent sur le
+brouillon affiché à l'appel (voir [Corrections dictées](#corrections-dictées)).
+Le serveur ne connaît aucun texte dit : chaque quantité ou dimension corrigée
+reste à vérifier.
+
 `lire_page_assistant` donne le nom de la page ouverte et, sur l’Accueil, un
 résumé des actions disponibles. L’outil est en lecture seule et ne lance
 aucun appel IA. Le modèle de lecture de la voix peut appeler le même outil via
@@ -744,7 +842,8 @@ carte « Ce qui bloque l’envoi » de la chatbox.
 La voix reçoit les mêmes outils de page que l’écrit (voir [Outils donnés au
 modèle](#outils-donnés-au-modèle)) ; les chiffres d’un brouillon de matériel y
 sont cherchés dans la transcription de la question, qui n’est ni affichée ni
-conservée.
+conservée. Pendant la session, la page tient le serveur à jour de son
+brouillon de matériel (voir [Corrections dictées](#corrections-dictées)).
 En cas de réponse interrompue à l’enregistrement d’un brouillon, seules la demande et les lignes confirmées
 restent dans l’onglet pour reprendre le même enregistrement. Elles sont effacées
 quand la demande est retrouvée ou l’enregistrement est confirmé.
@@ -840,7 +939,12 @@ baisse, « Poste suivant », puis `poste_suivant` et `preparer_decision_poste`
 par Web MCP sans écriture ; `ASSIST04` prouve la liste des pièces, la
 lecture d'une plage de pages d'un PDF fictif envoyé comme donnée, une citation
 de page qui ouvre l'aperçu, une citation de page non lue rendue en texte, et le
-refus d'une pièce d'une autre affaire. Ils ne prouvent pas la qualité des
+refus d'une pièce d'une autre affaire ; `ASSIST10` prouve les corrections
+écrites d'un brouillon de trois lignes : « la deuxième, c'est 8 » (ligne
+modifiée, non à vérifier), « ajoute 4 tés cuivre 42 » (ligne ajoutée),
+« retire les vannes » (ligne retirée), une correction ambiguë (question, rien
+ne change), une quantité dite en lettres (à vérifier), puis la demande
+enregistrée avec ses lignes corrigées. Ils ne prouvent pas la qualité des
 réponses d'un vrai modèle.
 
 Le passage d'un PDF au modèle dans la boucle d'outils n'est prouvé que contre le

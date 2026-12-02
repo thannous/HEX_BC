@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       throw conflict("La session active a changé. Actualisez la page.");
     }
     if (input.webMcp && (input.context.kind !== "home" || input.history.length || input.files?.length || input.workbookLoaded
-      || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked || input.takeoffItemId)) {
+      || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked || input.materialDraft || input.takeoffItemId)) {
       throw badRequest("L’outil Web MCP attend une question d’accueil seule.");
     }
     const owner = { userId: member.userId, tenantId: member.tenantId };
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     const takeoff = await resolveAssistantTakeoff(member, pageScope.takeoffProjectId, pageScope.takeoffItemId);
     const pageTools = buildAssistantPageTools({
       member, projectId: prepared.projectId, selection: pageScope.selection, materialProjectId: pageScope.materialProjectId,
-      materialBlocked: pageScope.materialBlocked, takeoff,
+      materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft, takeoff,
       readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question: input.content, today, output: "text",
       publish: (event) => emit(event),
     });

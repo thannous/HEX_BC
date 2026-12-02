@@ -2,7 +2,9 @@
 
 import { createContext } from "react";
 
-import type { AssistantCctpReport, AssistantMaterialDraftBlocked, AssistantWorkflow } from "@/lib/assistant/workflow-contract";
+import type {
+  AssistantCctpReport, AssistantMaterialDraftBlocked, AssistantMaterialDraftView, AssistantWorkflow,
+} from "@/lib/assistant/workflow-contract";
 
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
 
@@ -25,6 +27,10 @@ export const AssistantInteractionContext = createContext<{
   materialCardOpen?: boolean;
   /** Why the page would refuse a new material draft now: one is open, or an earlier save waits (TI-744). */
   materialDraftBlocked?(): AssistantMaterialDraftBlocked | undefined;
+  /** The open draft as the card shows it, when a correction may apply to it: what a question carries (TI-744). */
+  materialDraftView?(): AssistantMaterialDraftView | undefined;
+  /** Told when the page's material draft may have changed (opened, corrected, settled): a voice session follows it. */
+  subscribeMaterialDraft?(listener: () => void): () => void;
   /** The takeoff page's guided review of the gaps, on that page. */
   takeoffReview?: TakeoffReviewController | null;
 } | null>(null);

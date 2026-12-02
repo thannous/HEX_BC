@@ -252,6 +252,47 @@ globalThis.fetch = async (input, init) => {
             : result.message;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
     }
+    // ASSIST10 (TI-744): written corrections of the open draft. The model reads the draft's ranks and articles, as data
+    // and never in its rules, then sends one correction by rank; the server checks it and the page applies it or says why.
+    if (question.startsWith("ASSIST10-")) {
+      const tools = body.tools.map(tool => tool.name);
+      const step = question.split(" ")[0];
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-material-correction",
+        step: outputs.length, question: step, tools }) + "\n");
+      const answer = result => sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0,
+        delta: result.erreur ? `Refus : ${result.erreur}` : result.message }, completed]);
+      if (step === "ASSIST10-MATERIEL") {
+        assert(!tools.includes("corriger_demande_materiel"), "No correction without a draft open.");
+        if (outputs.length === 0) return call("preparer_demande_materiel", {
+          intention: "nouvelle_demande", technicianName: /, pour ([^,]+)\.$/.exec(question)?.[1],
+          lines: [
+            { productType: "Coude cuivre", quantity: 12, unit: "u", dimension: "42" },
+            { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "42×1,5" },
+            { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" },
+          ],
+        });
+        return answer(outputs[0]);
+      }
+      for (const name of ["lire_brouillon_materiel", "corriger_demande_materiel"]) assert(tools.includes(name), `The draft's tool ${name} must be offered.`);
+      assert(rules.includes("appelle lire_brouillon_materiel, puis corriger_demande_materiel une seule fois"), "The correction's rule must reach the plan request.");
+      assert(!/Coude cuivre|Vanne à sphère/.test(rules), "The draft's articles never enter the rules.");
+      if (outputs.length === 0) return call("lire_brouillon_materiel", {});
+      if (outputs.length === 1) {
+        const { lignes } = outputs[0];
+        const operations = {
+          "ASSIST10-CORRIGER": [{ action: "modifier", rang: 2, quantity: 8 }],
+          "ASSIST10-AJOUTER": [{ action: "ajouter", productType: "Té cuivre", quantity: 4, unit: "u", dimension: "42" }],
+          "ASSIST10-RETIRER": [{ action: "retirer", rang: lignes.find(line => /vanne/i.test(line.article ?? ""))?.rang }],
+          // « C'est 12. » with three lines: no rank. The server refuses it and says which lines there are.
+          "ASSIST10-AMBIGU": [{ action: "modifier", quantity: 12 }],
+          // « quinze » is written in words: the server keeps that quantity to check.
+          "ASSIST10-LETTRES": [{ action: "modifier", rang: 1, quantity: 15 }],
+        }[step];
+        assert(operations, `No correction scripted for « ${step} ».`);
+        return call("corriger_demande_materiel", { operations });
+      }
+      return answer(outputs[1]);
+    }
     // ASSIST09 (TI-745): on the takeoff page, the written request opens the item's « Écarter » with the reason it said.
     if (question.startsWith("ASSIST09-")) {
       const tools = body.tools.map(tool => tool.name);

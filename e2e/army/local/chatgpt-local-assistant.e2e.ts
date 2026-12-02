@@ -1275,6 +1275,8 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
   // The plan is linked before the chatbox opens: its AI options are read then.
   if (!await preparePlanFixture()) throw new Error("ASSIST09 requires its own temporary ChatGPT fixture for its written request.");
   try {
+    // The detail gives up on its plan after 10 s: none of its reads may wait for a compile (chatgpt-server-support.ts).
+    await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
     await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
@@ -1365,6 +1367,145 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     expect(await decision(douche)).toBe(undecided);
     await recordEvidence(army, "assistant-takeoff-review", {
       projectId: seeded.projectId, items: seeded.items, provider: "fixture", liveModel: false, screenshot: opened,
+    });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+// TI-744: written corrections of the open material draft. The model reads the draft's ranks and articles, then sends one
+// correction by rank; the card changes only the lines aimed at and says what changed. An ambiguous correction changes
+// nothing, a quantity written in words waits for the member's check, and the request saved keeps the corrected lines.
+if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the open material draft line by line and the saved request keeps them", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  const prefix = `ARMY-assistant-corrections-${Date.now()}`;
+  const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { projectId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Corrections assistant" }, army);
+  const technicianName = prefix + " Alex";
+  const technician = await apiRequest<Envelope<{ item: { id: string } }>>(browser, "POST", "/api/material-request-technicians", { name: technicianName });
+  expect(technician.status, JSON.stringify(technician.body)).toBe(201);
+  const base = `/api/affaires/${projectId}/material-requests`;
+  const requests = async () => {
+    const result = await apiRequest<Envelope<{ items: { id: string }[] }>>(browser, "GET", base);
+    expect(result.status).toBe(200);
+    return result.body.data.items;
+  };
+
+  if (!await preparePlanFixture()) throw new Error("ASSIST10 requires its own temporary ChatGPT fixture for its written questions.");
+  try {
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
+    await expect(screen.getByText("Aucune demande de matériel", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+    const write = async (question: string) => {
+      const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
+      await field.fill(question);
+      await field.press("Enter");
+    };
+    const card = screen.getByRole("form", "Brouillon de demande de matériel", { exact: true });
+    const line = (number: number) => card.getByRole("button", new RegExp(`^Ligne ${number} :`));
+    const inCard = (selector: string) => browser.locator(`form[aria-label="Brouillon de demande de matériel"] ${selector}`);
+    const report = inCard("[data-correction-report]");
+    /** Each line's name as a screen reader hears it, in order, and its quantity, once the card shows that many lines. */
+    const shows = async (expected: Array<[string, string]>) => {
+      await expect(inCard("[data-row-summary]")).toHaveCount(expected.length, DEV_SERVER_WORK);
+      for (const [index, [label, quantity]] of expected.entries()) {
+        await expect(line(index + 1)).toHaveAttribute("aria-label", `Ligne ${index + 1} : ${label}`, DEV_SERVER_WORK);
+        await expect(line(index + 1)).toContainText(quantity);
+      }
+    };
+    const sent = "La demande de correction est envoyée à l’écran, qui dit s’il l’a prise";
+    const answers = () => conversation.getByText(sent, { exact: false });
+
+    await write(`ASSIST10-MATERIEL Prépare une nouvelle demande : 12 coudes cuivre 42, 30 m de tube 42×1,5 et 6 vannes DN 50, pour ${technicianName}.`);
+    await shows([["Coude cuivre", "12"], ["Tube cuivre", "30"], ["Vanne à sphère", "6"]]);
+    await expect(card.getByLabel("Technicien", { exact: true })).toHaveValue(technician.body.data.item.id, DEV_SERVER_WORK);
+
+    // « La deuxième, c'est 8 » changes the tube's quantity, struck beside the new one, written in figures: not to check.
+    await write("ASSIST10-CORRIGER La deuxième, c’est 8.");
+    await expect(report).toHaveText("Correction appliquée — ligne 2 : quantité 8.", DEV_SERVER_WORK);
+    await shows([["Coude cuivre", "12"], ["Tube cuivre, modifiée", "8"], ["Vanne à sphère", "6"]]);
+    // The tube is the draft's second line from the start: its identity on the card is 1.
+    await expect(inCard('[data-row-summary="1"] s')).toHaveText("30");
+    await expect(answers()).toHaveCount(1, DEV_SERVER_WORK);
+    await app.screenshot("assistant-material-correction-modified-1280");
+
+    await write("ASSIST10-AJOUTER Ajoute 4 tés cuivre 42.");
+    await expect(report).toHaveText("Correction appliquée — ligne ajoutée : Té cuivre.", DEV_SERVER_WORK);
+    await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Vanne à sphère", "6"], ["Té cuivre, ajoutée", "4"]]);
+
+    await write("ASSIST10-RETIRER Retire les vannes.");
+    await expect(report).toHaveText("Correction appliquée — ligne 3 retirée : Vanne à sphère.", DEV_SERVER_WORK);
+    await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
+    await expect(answers()).toHaveCount(3, DEV_SERVER_WORK);
+
+    // « C'est 12 » names no line among three: the server sends nothing to the card and the answer asks which one.
+    await write("ASSIST10-AMBIGU C’est 12.");
+    await expect(conversation).toContainText("Rien n’a été corrigé.", DEV_SERVER_WORK);
+    await expect(conversation).toContainText("Le brouillon compte 3 lignes");
+    await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
+    await expect(report).toHaveText("Correction appliquée — ligne 3 retirée : Vanne à sphère.");
+
+    // « quinze » is written in words: the elbows' quantity changes but waits for the member's check before any save.
+    await write("ASSIST10-LETTRES Le premier, c’est quinze.");
+    await expect(report).toContainText("Correction appliquée — ligne 1 : quantité 15.", DEV_SERVER_WORK);
+    await expect(report).toContainText("à vérifier");
+    await shows([["Coude cuivre, à vérifier, modifiée", "15"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
+    await expect(card.getByRole("button", "Enregistrer le brouillon", { exact: true })).toBeDisabled();
+    await expect(answers()).toHaveCount(4, DEV_SERVER_WORK);
+    const corrected = await app.screenshot("assistant-material-correction-to-check-1280");
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await app.screenshot("assistant-material-correction-to-check-390");
+    await browser.setViewport({ width: 1280, height: 800 });
+    expect(await requests()).toEqual([]);
+
+    await line(1).click();
+    await card.getByRole("button", "Marquer la quantité vérifiée", { exact: true }).click();
+    await expect(line(1)).toHaveAttribute("aria-label", "Ligne 1 : Coude cuivre, modifiée");
+    await card.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+    await expect(screen.getByText("La demande et ses 3 lignes sont enregistrées en brouillon.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(1);
+    const [{ id: requestId }] = await requests();
+    // The list behind the chatbox reads its requests again: the new one is there without a reload.
+    await expect(browser.locator(`ul[aria-label="Demandes de matériel"] a[href="/dashboard/affaires/${projectId}/demandes-materiel/${requestId}"]`))
+      .toHaveCount(1, DEV_SERVER_WORK);
+    const saved = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
+    expect(saved.status).toBe(200);
+    expect(saved.body.data).toMatchObject({
+      request: { project_id: projectId, technician_id: technician.body.data.item.id, source_text: null },
+      lines: [
+        { position: 1, quantity: 15, unit: "u", dimension: "42", product_type: "Coude cuivre", status: "draft" },
+        { position: 2, quantity: 8, unit: "m", dimension: "42×1,5", product_type: "Tube cuivre", status: "draft" },
+        { position: 3, quantity: 4, unit: "u", dimension: "42", product_type: "Té cuivre", status: "draft" },
+      ],
+    });
+    expect(saved.body.data.lines).toHaveLength(3);
+
+    // The request it opens shows the corrected lines.
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
+    await expect(screen.getByLabel("Type, ligne 3", { exact: true })).toHaveValue("Té cuivre", DEV_SERVER_WORK);
+    await expect(screen.getByLabel("Quantité, ligne 3", { exact: true })).toHaveValue("4");
+    await expect(screen.getByLabel("Quantité, ligne 2", { exact: true })).toHaveValue("8");
+    await expect(screen.getByLabel("Quantité, ligne 1", { exact: true })).toHaveValue("15");
+
+    // What reached the provider: the correction tools only once a draft was open, each question read the draft first.
+    const entries = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+      .filter((entry) => entry.task === "assistant-material-correction");
+    const correctionTools = ["preparer_demande_materiel", "lire_brouillon_materiel", "corriger_demande_materiel"];
+    expect(entries.filter(({ step }) => step === 0).map(({ question, tools }) => [question, correctionTools.filter((name) => (tools as string[]).includes(name))]))
+      .toEqual([
+        ["ASSIST10-MATERIEL", ["preparer_demande_materiel"]],
+        ...["CORRIGER", "AJOUTER", "RETIRER", "AMBIGU", "LETTRES"].map((step) => [`ASSIST10-${step}`, correctionTools]),
+      ]);
+    await recordEvidence(army, "assistant-material-corrections", {
+      projectId, requestId, lines: saved.body.data.lines, providerRequests: entries.length, provider: "fixture", liveModel: false, screenshot: corrected,
     });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });

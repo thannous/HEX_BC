@@ -662,6 +662,34 @@ it("sends the line its chip names with a written question, and opens only a well
   expect(second).not.toHaveProperty("materialDraftBlocked");
 });
 
+// TI-744: a written correction aims at the draft the card shows when the question leaves, and only at an open one.
+it("sends the open material draft as the card shows it with a written question, and none while a save waits or without a draft", async () => {
+  const user = userEvent.setup();
+  const view = { id: "2d394786-f391-4cc7-9052-c48f8f1042c1", lines: [{ id: 0, productType: "Coude cuivre" }, { id: 3, productType: "Té cuivre" }] };
+  let blocked: "open" | "pending" | undefined = "open";
+  const reply = () => new Response(`data: ${JSON.stringify({ type: "done", message: { content: "Vu.", status: "complete" } })}\n\n`);
+  ask.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply());
+  render(<Panel interaction={base({ materialDraftOnPage: true, materialDraftBlocked: () => blocked, materialDraftView: () => view })} />);
+  const field = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  const sent = async (question: string, index: number) => {
+    await user.type(field, question);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Envoyer" }));
+    await waitFor(() => expect(screen.getAllByText("Vu.")).toHaveLength(index + 1));
+    return JSON.parse(String(ask.mock.calls[index]?.[1].body)) as Record<string, unknown>;
+  };
+  expect(await sent("La deuxième, c’est 8.", 0)).toMatchObject({ materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: view });
+  blocked = "pending";
+  const waiting = await sent("La première, c’est 15.", 1);
+  expect(waiting).toMatchObject({ materialDraftBlocked: "pending" });
+  expect(waiting).not.toHaveProperty("materialDraft");
+  blocked = undefined;
+  const none = await sent("Ajoute 4 tés.", 2);
+  expect(none).toMatchObject({ materialDraftOnPage: true });
+  expect(none).not.toHaveProperty("materialDraftBlocked");
+  expect(none).not.toHaveProperty("materialDraft");
+});
+
 // The takeoff's guided review of the gaps (TI-745): its chip reads nothing, counts the gaps only once the page shows them,
 // and its card follows the page; leaving the page drops it.
 it("counts the takeoff's gaps once the page shows them, reading nothing, and draws the review's card where it was started", async () => {

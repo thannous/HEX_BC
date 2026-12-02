@@ -1,7 +1,7 @@
 "use client";
 
 import { Mic, Square } from "lucide-react";
-import { useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
 import { assistantTurnSettings } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { voiceMeter, voiceSubtitle } from "@/lib/assistant/dock-presentation";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { connectAssistantVoice, IDLE_VOICE, type VoiceStatus, type VoiceView } from "@/lib/assistant/voice-client";
-import { VOICE_KEY_PRICE, voiceEstimateVersion, type VoiceStart } from "@/lib/assistant/voice-contract";
+import { VOICE_KEY_PRICE, voiceEstimateVersion, type VoiceMaterialState, type VoiceStart } from "@/lib/assistant/voice-contract";
 import { cn } from "@/lib/utils";
 
 import { AssistantInteractionContext } from "./interaction-context";
@@ -21,6 +21,8 @@ const LABELS: Record<VoiceStatus, string> = {
 };
 const WAVE = [6, 14, 9, 16, 7];
 const NO_READINGS: string[] = [];
+const NO_MATERIAL = JSON.stringify({ blocked: null, draft: null } satisfies VoiceMaterialState);
+const noMaterialChange = () => () => undefined;
 
 /** The round controls of the composer and of the voice bar: 34 px, bordered. */
 export const ROUND_CONTROL = "size-[34px] shrink-0 rounded-full border border-(--workbook-composer-border) bg-transparent text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)";
@@ -105,6 +107,14 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   // On the takeoff page, the item whose detail is shown: the server opens a preparation on that item only.
   const takeoffReview = interaction?.takeoffReview ?? null;
   const takeoffItemId = useTakeoffReviewState(takeoffReview).itemId;
+  // The page's material draft (TI-744): why it refuses a new one, and the open draft to correct, followed while the
+  // session runs as it is when the member speaks. Compared as text: a new snapshot only when something changed.
+  const materialOnPage = Boolean(interaction?.materialDraftOnPage);
+  const material = useSyncExternalStore(interaction?.subscribeMaterialDraft ?? noMaterialChange, useCallback(() => {
+    if (!materialOnPage) return NO_MATERIAL;
+    const blocked = interaction?.materialDraftBlocked?.() ?? null;
+    return JSON.stringify({ blocked, draft: blocked === "open" ? interaction?.materialDraftView?.() ?? null : null } satisfies VoiceMaterialState);
+  }, [interaction, materialOnPage]), () => NO_MATERIAL);
   const audio = useRef<HTMLAudioElement>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
   const focusStop = useRef(false);
@@ -128,6 +138,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   useEffect(() => {
     if (takeoffReview) session.current.connection?.selectTakeoffItem?.(takeoffItemId);
   }, [takeoffReview, takeoffItemId]);
+  useEffect(() => {
+    if (materialOnPage) session.current.connection?.followMaterial?.(JSON.parse(material) as VoiceMaterialState);
+  }, [materialOnPage, material]);
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
@@ -158,10 +171,12 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
     // What this connection handed over: its own answers and readings, counted from zero. The conversation already
     // ignores an answer it holds.
     const run = { delivered: new Set<string>(), readings: 0 };
+    const page = JSON.parse(material) as VoiceMaterialState;
     const attempt = connectAssistantVoice({
       ...input, ...(selectedLineId === undefined ? {} : { selectedLineId }),
-      ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
-      ...(interaction?.materialDraftOnPage && interaction.materialDraftBlocked?.() ? { materialDraftBlocked: interaction.materialDraftBlocked() } : {}),
+      ...(materialOnPage ? { materialDraftOnPage: true } : {}),
+      ...(materialOnPage && page.blocked ? { materialDraftBlocked: page.blocked } : {}),
+      ...(materialOnPage && page.draft ? { materialDraft: page.draft } : {}),
       ...(takeoffReview ? { takeoffItemId } : {}), aiSettings,
     }, audio.current, (next) => {
       if (!current.started) return;

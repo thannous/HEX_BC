@@ -1,6 +1,6 @@
 import {
   VOICE_CLOSE_UNCONFIRMED, VOICE_MAX_SECONDS, VOICE_SILENCE_MS, voiceEstimateVersion,
-  voiceWorkflowEventSchema, type VoiceDisplayEvent, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
+  voiceWorkflowEventSchema, type VoiceDisplayEvent, type VoiceMaterialState, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
 } from "./voice-contract";
 import type { AssistantWorkflow } from "./workflow-contract";
 
@@ -116,6 +116,8 @@ export type VoiceConnection = {
   selectLine(lineId: string | null): void;
   /** The item the takeoff page shows, on that page only. */
   selectTakeoffItem?(itemId: string | null): void;
+  /** The page's material draft (TI-744), on a page that drafts one: refused or not, and the open draft to correct. */
+  followMaterial?(state: VoiceMaterialState): void;
 };
 
 export function connectAssistantVoice(
@@ -143,6 +145,14 @@ export function connectAssistantVoice(
   let syncedItem = desiredItem;
   let itemRevision = 0;
   let syncingItem = false;
+  // The page's material draft, on a page that drafts one: a correction is checked by the page itself, so the
+  // microphone stays on while it follows; only the latest state is sent.
+  const followsMaterial = input.materialDraftOnPage === true;
+  const materialKey = (state: VoiceMaterialState) => JSON.stringify(state);
+  let desiredMaterial: VoiceMaterialState = { blocked: input.materialDraftBlocked ?? null, draft: input.materialDraft ?? null };
+  let syncedMaterial = materialKey(desiredMaterial);
+  let materialRevision = 0;
+  let syncingMaterial = false;
   let duration: ReturnType<typeof setTimeout> | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
   let durationEndsAt = Infinity;
@@ -255,6 +265,27 @@ export function connectAssistantVoice(
     }
   }
 
+  async function syncMaterial() {
+    if (!session || !followsMaterial || syncingMaterial || stopping || materialKey(desiredMaterial) === syncedMaterial) return;
+    syncingMaterial = true;
+    try {
+      while (!stopping && materialKey(desiredMaterial) !== syncedMaterial) {
+        const requested = desiredMaterial;
+        const response = await fetch(SESSION_URL, {
+          method: "PATCH", headers,
+          body: JSON.stringify({ id: session.id, material: requested, revision: ++materialRevision }),
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8_000)]),
+        });
+        if (!response.ok) throw new Error("Material refused");
+        syncedMaterial = materialKey(requested);
+      }
+    } catch {
+      if (!stopping) void stop("Le brouillon de matériel affiché n’a pas pu être synchronisé. Redémarrez la voix.");
+    } finally {
+      syncingMaterial = false;
+    }
+  }
+
   function pageHide() { void stop(); }
   window.addEventListener("pagehide", pageHide);
   document.addEventListener("visibilitychange", checkLimits);
@@ -296,8 +327,13 @@ export function connectAssistantVoice(
       duration = setTimeout(checkLimits, VOICE_MAX_SECONDS * 1_000);
       display.limitStarted(limitStartedAt);
       syncedLine = desiredLine;
+      syncedMaterial = materialKey(desiredMaterial);
+      const started = { blocked: desiredMaterial.blocked ?? undefined, draft: desiredMaterial.draft ?? undefined };
       const response = await fetch(SESSION_URL, {
-        method: "POST", headers, body: JSON.stringify({ ...input, selectedLineId: syncedLine, sdp }),
+        method: "POST", headers, body: JSON.stringify({
+          ...input, selectedLineId: syncedLine, sdp,
+          ...(followsMaterial ? { materialDraftBlocked: started.blocked, materialDraft: started.draft } : {}),
+        }),
       });
       const payload = await response.json() as { ok: boolean; data?: VoiceSessionAnswer; error?: { message?: string } };
       if (!response.ok || !payload.ok || !payload.data) throw new VoiceStartError(payload.error?.message ?? CONNECTION_ERROR);
@@ -318,12 +354,15 @@ export function connectAssistantVoice(
           if (!result.success || seenWorkflows.has(result.data.id)) return;
           seenWorkflows.add(result.data.id);
           if (showWorkflow?.(result.data.workflow) === false) {
-            display.show({ type: "notice", message: "Terminez l’aperçu en cours avant d’en ouvrir un autre." });
+            display.show({ type: "notice", message: result.data.workflow.kind === "material_correction"
+              ? "La correction n’a pas été appliquée : le brouillon dit pourquoi."
+              : "Terminez l’aperçu en cours avant d’en ouvrir un autre." });
           }
         } else display.show(event);
       });
       await syncLine();
       await syncItem();
+      await syncMaterial();
       if (!stopping) await peer.setRemoteDescription({ type: "answer", sdp: session.sdp });
     } catch (error) {
       if (!stopping) void stop(error instanceof VoiceStartError ? error.message : CONNECTION_ERROR);
@@ -337,6 +376,11 @@ export function connectAssistantVoice(
       if (!followsItem || stopping) return;
       desiredItem = itemId;
       void syncItem();
+    },
+    followMaterial(state: VoiceMaterialState) {
+      if (!followsMaterial || stopping) return;
+      desiredMaterial = state;
+      void syncMaterial();
     },
     selectLine(lineId: string | null) {
       if (!estimateVersionId || stopping) return;

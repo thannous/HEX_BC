@@ -167,9 +167,10 @@ export async function prepareChatGptServerWorkspace() {
  * "intake-dpgf" is only needed by the dossier spreadsheet import journey.
  * "takeoff-activity" warms the browser reads that start when the decisions journeys and LOCAL07 open the activity center.
  * "takeoff-launch-panel" warms the dashboard's deferred poll and the dev error bundle before LOCAL01.
+ * "takeoff-item-detail" warms the reads of an item's detail opened from the takeoff page (ASSIST09).
  */
 export type ChatGptCompileWave = "profile" | "journeys" | "intake" | "intake-dpgf" | "takeoff-activity" | "takeoff-launch-panel"
-  | "material-request-original" | (typeof TAKEOFF_JOURNEY_WAVES)[number];
+  | "takeoff-item-detail" | "material-request-original" | (typeof TAKEOFF_JOURNEY_WAVES)[number];
 
 /**
  * In the order Next compiles them when they are asked together (run 43073132489): the pages with the estimate
@@ -283,6 +284,21 @@ export function chatGptCompileRequests(wave: ChatGptCompileWave): CompileRequest
     // (run 43413882933). Its versionId keeps the page past notFound(); the reads below are the ones it makes on load.
     return [page(`/dashboard/affaires/${absent}/takeoff/${absent}/review?versionId=${absent}`),
       ...["compare", "dpgf-compare", "review-context"].map(name => route(`/api/takeoff/jobs/${absent}/${name}`))];
+  }
+  if (wave === "takeoff-item-detail") {
+    // The takeoff page and the item's detail ASSIST09 opens from the chatbox (local Next trace). The detail sends its
+    // history, count marks, measure and plan reads together, and every one of them waits for any compile still running:
+    // locally, the history route alone compiled for 1.8 s while the plan answered in 127 ms. The plan read gives up after
+    // 10 s and is not retried (READ_TIMEOUT_MS, item-detail-client.ts): in CI, where each compile took 2.5 to 5.8 s, the
+    // compiles after the detail opened ended 10.4 and 10.6 s later, the plan, its marks and its measure showed their read
+    // errors, and the plan never appeared at 390 px (PR 887, both attempts). Compiled before the page opens, none waits.
+    const project = `/api/affaires/${absent}/takeoff`;
+    return [
+      "/api/takeoff/activity-center/marker", "/api/takeoff/activity-center/analysis-settings", `${project}/items/finds`,
+      `${project}/items/${absent}`, `${project}/items/${absent}/history`, `${project}/item-detail/plan`,
+      `${project}/count-marks`, `${project}/items/measures/${absent}`, `${project}/items/remeasure`,
+      `/api/takeoff/jobs/${absent}/vector-plans/${absent}`, `${project}/items/review`, "/api/assistant/session/messages",
+    ].map(route);
   }
   if (wave === "takeoff-activity") {
     // ASSIST02 opens the preparation dialog over the activity center. Compiling its background reads can
