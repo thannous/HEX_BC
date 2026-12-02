@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -140,7 +141,7 @@ async function jobUploadUrl(context: AuthenticatedTakeoffContext, job: TakeoffJo
     console.error("takeoff.vector.source_url_failed", { job_id: job.id, tenant_id: context.tenantId, message: (error?.message ?? "URL absente").slice(0, 200) });
     return null;
   }
-  return data.signedUrl;
+  return browserStorageUrl(data.signedUrl);
 }
 
 export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVectorReadingResponse> {

@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { NextResponse } from "next/server";
 
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
@@ -96,7 +97,7 @@ export async function PATCH(
     .from(DEVIS_BUCKET)
     .createSignedUrl(updated.storage_path, SIGNED_URL_TTL_SECONDS);
 
-  const item = toDevisResponseItem(updated, signedData?.signedUrl ?? null);
+  const item = toDevisResponseItem(updated, await browserStorageUrl(signedData?.signedUrl ?? null));
 
   return NextResponse.json({ item });
 }
