@@ -35,7 +35,8 @@ beforeAll(async () => {
     groups: dataset.groups, repeat: 1,
   });
   const [pass] = result.run.couples[0].passes;
-  const scores = scoreScopes(buildScoreScopes(dataset.truthFiles, dataset.manifest.documents), new Map(pass.documents.map((document) => [document.id, document.items])));
+  const scores = scoreScopes(buildScoreScopes(dataset.truthFiles, dataset.manifest.documents), new Map(pass.documents.map((document) => [document.id, document.items])),
+    { itemRefs: true });
   for (const entry of control.cases) {
     const score = scores.find((scope) => scope.documents.includes(entry.document));
     const reading = result.vector.passes[0].documents.find((document) => document.id === entry.document)?.pages[0].reading;
@@ -145,15 +146,30 @@ describe("the vector reading of the fictional plumbing set", () => {
     expect(score.false_positives).toEqual([]);
   });
 
-  it("doubts none of the witness sheet's lengths, and takes out of high confidence the lengths it reads twice or in pieces (TI-749)", () => {
-    const lines = (name: string) => {
-      const { run } = sheet(name);
-      return run.items.map((item, index) => ({ designation: item.designation, confidence: item.confidence, doubts: run.item_doubts?.[index] }));
-    };
-    expect(lines("temoin").map(({ doubts }) => doubts)).toEqual([[], [], []]);
-    // The outline drawn round its fill counts the EU pipe twice (TI-751); the ECS dashes are read one by one (TI-752).
-    expect(lines("contour-et-remplissage")).toContainEqual({ designation: "EU PVC DN 100", confidence: 0.5, doubts: ["PARALLEL_TWIN_RUNS"] });
-    expect(lines("pointilles")).toContainEqual({ designation: "ECS cuivre DN 16", confidence: 0.5,
-      doubts: ["NETWORK_PARTLY_UNSIZED", "LENGTH_IN_FRAGMENTS"] });
+  // The rule's own criterion, on every sheet of the set (TI-749): a length the generator proves wrong, or that it
+  // never drew, is not left at high confidence. It holds whatever the reading gets right: a sheet whose error a later
+  // fix removes (the closed outline of TI-751, the dashes of TI-752) keeps it, with a key that is then right. The
+  // doubts themselves are tested on hand-built readings (vectors/doubts.test.ts). Ways it fails: a line takes its
+  // confidence from its DN and material alone, or a retained doubt stops lowering it.
+  it("leaves at high confidence no length the generator proves wrong, and doubts none of the witness sheet's (TI-749)", () => {
+    const { run: witness } = sheet("temoin");
+    expect(witness.items.map((item, index) => [item.confidence, witness.item_doubts?.[index]])).toEqual([[0.9, []], [0.9, []], [0.9, []]]);
+
+    const silent: string[] = [];
+    let wrong = 0;
+    for (const [name, { score, run }] of sheets) {
+      const groups = [
+        ...score.keys.filter((key) => key.status === "out_of_tolerance").map((key) => ({ label: `${key.key.network} ${key.key.dn}`, refs: key.item_refs ?? [] })),
+        ...score.false_positives.map((group) => ({ label: group.key ? `${group.key.network} ${group.key.dn}` : String(group.reason), refs: group.item_refs ?? [] })),
+      ];
+      for (const { label, refs } of groups) {
+        wrong += 1;
+        expect(refs.length, `${name} ${label}: its lines are named`).toBeGreaterThan(0);
+        if (refs.every((ref) => (run.items[ref.index].confidence ?? 0) >= 0.8)) silent.push(`${name} ${label}`);
+      }
+    }
+    expect(silent).toEqual([]);
+    // The set still draws what the reading gets wrong: without a wrong length this test would prove nothing.
+    expect(wrong).toBeGreaterThan(0);
   });
 });
