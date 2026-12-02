@@ -101,7 +101,7 @@ export function selectDecisionCandidates(model: PageModel, reading: VectorPageRe
   const unclassed = model.groups.flatMap((group, index) => {
     const entry = reading.groups[index];
     if (!entry || entry.id !== group.id) return [];
-    if (group.hidden || group.nearWhite || entry.class !== null || entry.candidates.length > 0 || needsNetworkMapping(entry)) return [];
+    if (group.hidden || group.nearWhite || entry.class !== null || entry.candidates.length > 0 || entry.legendReview || needsNetworkMapping(entry)) return [];
     const share = group.visibleLength_pt / model.visibleLength_pt;
     return share >= limits.minShare ? [{ group: index, id: group.id, visibleLength_pt: group.visibleLength_pt, share }] : [];
   }).sort(byLength);

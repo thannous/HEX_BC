@@ -1419,6 +1419,17 @@
       ]
     },
     {
+      "id": "takeoff-network-legends",
+      "paths": [
+        "src/lib/takeoff/vectors/{legend,classify,labels,measure,pipeline,persistence}.ts",
+        "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-{77,79}.pdf",
+        "e2e/fixtures/sample-plan.pdf",
+        "e2e/army/takeoff/worker-support.ts",
+        "e2e/army/takeoff/legend-networks.e2e.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/legend-networks.e2e.ts"]
+    },
+    {
       "id": "takeoff-local-scales",
       "paths": [
         "src/lib/takeoff/vectors/{scale,scale-regions,persistence,pipeline,measure,calibration-check,calibration-check-server}.ts",

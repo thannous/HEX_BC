@@ -9,15 +9,15 @@ import type { DocumentRun } from "@/lib/takeoff/bench/run";
 import { buildScoreScopes, scoreScopes, type ScopeScore } from "@/lib/takeoff/bench/score";
 import { runVectorBench, type VectorReadingSummary } from "@/lib/takeoff/bench/vector-run";
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
+import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
+import { vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
+import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // What the vector reading does today with the sheets of the fictional plumbing set (TI-747), by keywords alone and
 // through the bench itself: the set is loaded as a dataset (takeoff:bench:check included), every page goes through
 // the real extraction (a pdfjs child process), reading and items, and the bench's own score judges each key at
 // ±10 % of the length the generator computed. Each test below names a way of drawing the reading gets right, and
 // turns red when it stops doing so.
-// The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
-// its fix. On 1 Dec 2026: the existing pipe in a lighter tint (TI-754) and the
-// return loop in the tint of its hot water (TI-756).
 
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
 const EXACT_M = 0.02;
@@ -111,6 +111,9 @@ describe("the vector reading of the fictional plumbing set", () => {
   it("counts once a pipe drawn as two edges around a tinted core", () => {
     // The mitred corners of the edges add a few centimetres: within the tolerance, not to the centimetre.
     expectRead("contour-et-remplissage", ["ECS DN 16"], { exact: false });
+    const { reading } = sheet("contour-et-remplissage");
+    const family = reading.groups.filter((group) => group.class === "ECS");
+    expect(new Set(family.flatMap((group) => group.colors)).size).toBeGreaterThan(1);
   });
 
   it("counts once, at its axis, a pipe drawn as a closed outline over a filled polygon (TI-751)", () => {
@@ -150,6 +153,20 @@ describe("the vector reading of the fictional plumbing set", () => {
     expectRead("leurres", ["ECS DN 16", "EU DN 100"]);
   });
 
+  it("keeps the existing cold-water pipe in a lighter tint for review without inventing a quantity (TI-754)", () => {
+    const { entry, score } = sheet("leurres");
+    const existing = entry.outside_truth.find((pipe) => pipe.label === "EF existant conservé");
+    if (!existing) throw new Error("The sheet draws no existing cold-water pipe.");
+    expect(classesOf("leurres", [existing.color])).toEqual([null]);
+    expectRead("leurres", ["EF DN 22"]);
+    expect(score.false_positives).toEqual([]);
+  });
+
+  it("measures separately two connected networks sharing the same colour with distinct PDF dash patterns (TI-756)", () => {
+    expectRead("bouclage-meme-teinte", ["ECS DN 16", "RECS DN 12"]);
+    expect(sheet("bouclage-meme-teinte").score.false_positives).toEqual([]);
+  });
+
   it("reads the networks of a sheet drawn on named layers, legend samples on the pipes' layers left out", () => {
     const { reading, score } = sheet("calques");
     expect(reading.mode).toBe("layers");
@@ -157,30 +174,37 @@ describe("the vector reading of the fictional plumbing set", () => {
     expect(score.false_positives).toEqual([]);
   });
 
-  // The rule's own criterion, on every sheet of the set (TI-749): a length the generator proves wrong, or that it
-  // never drew, is not left at high confidence. It holds whatever the reading gets right: a sheet whose error a later
-  // fix removes (the closed outline of TI-751, the dashes of TI-752) keeps it, with a key that is then right. The
-  // doubts themselves are tested on hand-built readings (vectors/doubts.test.ts). Ways it fails: a line takes its
-  // confidence from its DN and material alone, or a retained doubt stops lowering it.
+  // Keep the high-confidence witness and look for silent errors across the entire corpus (TI-749).
   it("leaves at high confidence no length the generator proves wrong, and doubts none of the witness sheet's (TI-749)", () => {
     const { run: witness } = sheet("temoin");
     expect(witness.items.map((item, index) => [item.confidence, witness.item_doubts?.[index]])).toEqual([[0.9, []], [0.9, []], [0.9, []]]);
 
     const silent: string[] = [];
-    let wrong = 0;
     for (const [name, { score, run }] of sheets) {
       const groups = [
         ...score.keys.filter((key) => key.status === "out_of_tolerance").map((key) => ({ label: `${key.key.network} ${key.key.dn}`, refs: key.item_refs ?? [] })),
         ...score.false_positives.map((group) => ({ label: group.key ? `${group.key.network} ${group.key.dn}` : String(group.reason), refs: group.item_refs ?? [] })),
       ];
       for (const { label, refs } of groups) {
-        wrong += 1;
         expect(refs.length, `${name} ${label}: its lines are named`).toBeGreaterThan(0);
         if (refs.every((ref) => (run.items[ref.index].confidence ?? 0) >= 0.8)) silent.push(`${name} ${label}`);
       }
     }
     expect(silent).toEqual([]);
-    // The set still draws what the reading gets wrong: without a wrong length this test would prove nothing.
-    expect(wrong).toBeGreaterThan(0);
+  });
+
+  it("lowers confidence on the witness when its cold-water labels are missing (TI-749)", async () => {
+    // All original fictional pipes now score correctly. Suppress the witness's printed EF labels in the extraction
+    // to keep a counterexample without changing the historical PDFs or their truths.
+    const { entry } = sheet("temoin");
+    const { selected: [document] } = await loadBenchDataset(path.resolve(FICTIONAL_PLANS_DIRECTORY), [entry.document]);
+    const extraction = await extractVectorPage(document.bytes, 1);
+    const texts = extraction.texts.filter((text) => !/^EF\s*-\s*cuivre\s*DN\s*22$/i.test(text.str.trim()));
+    expect(texts.length).toBeLessThan(extraction.texts.length);
+    const reading = readVectorPage({ ...extraction, texts });
+    const { items, doubts } = vectorItemsWithDoubts(reading, entry.document);
+    const index = items.findIndex((item) => item.designation === "EF");
+    expect(items[index]).toMatchObject({ confidence: 0.5 });
+    expect(doubts[index]).toEqual(expect.arrayContaining(["DN_NOT_READ", "MATERIAL_NOT_READ"]));
   });
 });

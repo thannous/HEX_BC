@@ -7,7 +7,7 @@ import { isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
 import { extractVectorPage, type VectorGroupKey, type VectorPageExtraction, type VectorPath, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { distanceToSegment, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
-import { matchLegendColor, readLegend } from "@/lib/takeoff/vectors/legend";
+import { readLegend } from "@/lib/takeoff/vectors/legend";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
 import { BAND_GAP_PT, BAND_MAX_PT, bundle, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure";
@@ -893,18 +893,16 @@ describe("legend colours and keywords (legend.ts, classify.ts, colors.ts)", () =
     expect(classes[pipe]).toEqual({ class: null, source: null, confidence: null, candidates: ["CS", "ECS"] });
   });
 
-  it("gives a 30 % tint and a shade of a legend colour its network, never an unrelated colour", () => {
+  it("gives a tint and a shade alongside named ink its network, leaving an independent tint unclassified", () => {
     const model = buildPageModel(page([...LEGEND, {
-      strokes: [line("#4d4dff", 100, 300, 400, 300), line("#000099", 100, 320, 400, 320), line(MAGENTA, 100, 340, 400, 340)],
+      strokes: [line(BLUE, 100, 300, 400, 300), line("#4d4dff", 100, 300, 400, 300), line("#000099", 100, 301, 400, 301),
+        line("#8080ff", 100, 320, 400, 320), line(MAGENTA, 100, 301, 400, 301)],
     }]));
-    const legend = readLegend(model);
-    expect(matchLegendColor(legend, "#4d4dff")?.network).toBe("EF");
-    expect(matchLegendColor(legend, "#000099")?.network).toBe("EF");
-    expect(matchLegendColor(legend, MAGENTA)).toBeNull();
-    const classes = classifyByKeywords(model, legend);
+    const classes = classifyByKeywords(model, readLegend(model));
     const of = (color: string) => classes[model.groups.findIndex((group) => group.key.color === color)];
     expect(of("#4d4dff")).toMatchObject({ class: "EF", source: "legend" });
     expect(of("#000099")).toMatchObject({ class: "EF", source: "legend" });
+    expect(of("#8080ff")).toMatchObject({ class: null, candidates: [] });
     expect(of(MAGENTA)).toMatchObject({ class: null, candidates: [] });
   });
 
@@ -914,14 +912,10 @@ describe("legend colours and keywords (legend.ts, classify.ts, colors.ts)", () =
     const samples = readLegend(buildPageModel(page([legendRow("EF", 0, [GREY]), legendRow("EU", 1, [NEAR_WHITE])])));
     expect(samples.entries).toEqual([]);
     expect(samples.colors).toEqual([]);
-    const model = buildPageModel(page([...LEGEND, { strokes: [line(GREY, 100, 300, 400, 300), line(NEAR_WHITE, 100, 320, 400, 320)] }]));
+    const model = buildPageModel(page([...LEGEND, { strokes: [line(GREY, 100, 300, 400, 300), line(NEAR_WHITE, 100, 320, 400, 320), line("#f0f0ff", 100, 340, 400, 340)] }]));
     const legend = readLegend(model);
-    expect(matchLegendColor(legend, GREY)).toBeNull();
-    expect(matchLegendColor(legend, NEAR_WHITE)).toBeNull();
-    // A near-white tint of the EF blue is background, not EF.
-    expect(matchLegendColor(legend, "#f0f0ff")).toBeNull();
     const classes = classifyByKeywords(model, legend);
-    for (const color of [GREY, NEAR_WHITE]) {
+    for (const color of [GREY, NEAR_WHITE, "#f0f0ff"]) {
       expect(classes[model.groups.findIndex((group) => group.key.color === color)].class).toBeNull();
     }
   });

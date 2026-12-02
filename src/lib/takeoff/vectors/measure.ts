@@ -16,7 +16,7 @@ import {
   type Segment,
 } from "@/lib/takeoff/vectors/geometry";
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
-import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
@@ -697,13 +697,43 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   /** Per group, the network of each label anchored on its band, one entry per label (the rules weigh them, TI-704). */
   const printedNetworks = new Map<number, NetworkCode[]>();
   const targets = new Map<LabelBlock, NonNullable<LabelBlock["unlistedTarget"]>>();
+  const heldLabels = new Set<LabelBlock>();
+  const heldGroups = new Map(classes.flatMap((entry, group) => entry.legendReview
+    && !isNetworkClass(correspondences?.get(model.groups[group].id) ?? null) ? [[group, entry.legendReview] as const] : []));
   labels.forEach((block) => {
     const { network, unlistedFluid } = block.label;
     if (!network && !unlistedFluid) return;
     const neutralTraces = unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
     const best = landingHit(model, candidates, neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group"));
-    if (!best) return;
+    if (!best) {
+      if (!network || heldGroups.size === 0) return;
+      let nearestProject = Infinity, nearestHeld = Infinity;
+      for (const { id, distance } of inlineLabelStrokes(block, candidates)) {
+        const group = model.segmentGroup[id];
+        const entry = classes[group];
+        const held = heldGroups.get(group);
+        const mapped = correspondences?.get(model.groups[group].id);
+        const assigned = mapped ?? entry.class ?? null;
+        if (!held && !entry.candidates.includes(network) &&
+          (!isNetworkClass(assigned) || commonNetwork([assigned, network]) !== assigned)) continue;
+        if (held) {
+          if (held === "non_project" || distance <= 0.1) nearestHeld = Math.min(nearestHeld, distance);
+        } else {
+          nearestProject = Math.min(nearestProject, distance);
+        }
+      }
+      if (Number.isFinite(nearestHeld) && nearestHeld <= nearestProject) heldLabels.add(block);
+      return;
+    }
     const group = model.segmentGroup[best.id];
+    const held = heldGroups.get(group);
+    if (held === "non_project") {
+      heldLabels.add(block);
+      return;
+    }
+    // A leader clearly pointing at held ink cannot supply the dimensions of another pipe. Its network name
+    // can still corroborate other compatible strokes of its band through the ordinary voting rules.
+    if (held === "detached_tint" && best.distance <= 0.1) heldLabels.add(block);
     const band = best.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, best) : null;
     if (unlistedFluid) {
       if (!band || block.label.dn === null) return;
@@ -736,7 +766,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
       ? [group, ...[...band.reached].filter((member) => member !== group && !isPaleColor(model.groups[member].key.color))]
       : [group];
     for (const member of voters) {
-      if (model.groups[member].layer !== null || classes[member].class !== null || classes[member].candidates.length > 0
+      if (model.groups[member].layer !== null || classes[member].class !== null || classes[member].candidates.length > 0 || classes[member].legendReview
         || isDark(model.groups[member].key.color)) continue;
       const tally = votes.get(member) ?? new Map<NetworkCode, number>();
       tally.set(network, (tally.get(network) ?? 0) + 1);
@@ -770,7 +800,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     if (agreeing / total >= LABEL_VOTES.agreement) byFamily.set(group, own.network);
   }
   const fluidsOf = (blocks: ReadonlySet<LabelBlock>) => new Set([...blocks].map((block) => block.label.unlistedFluid));
-  const mappedLabels = labels.map((block) => {
+  const mappedLabels = labels.filter((block) => !heldLabels.has(block)).map((block) => {
     const target = targets.get(block);
     if (!target) return block;
     const mappings = new Set<NetworkCode>();
@@ -782,6 +812,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     return { ...block, label: { ...block.label, network }, unlistedTarget: target };
   });
   const assigned = classes.map((entry, group): GroupClass => {
+    if (entry.legendReview) return entry;
     const held = unlisted.get(group);
     if (held) {
       const sizes = new Set([...held].flatMap(({ label }) => label.dn === null ? [] : [printedSize(label.dn, label.notation)]));
@@ -833,11 +864,8 @@ function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels: readon
       }
     }
     if (!best && !leadersOnly && !target) {
-      for (const id of index.near(block.centre, 2.5 * block.height)) {
-        if (!fitsNetwork(runs[id], block.label.network)) continue;
-        if (orientationGap(orientation(segments[id]), ((block.angle % Math.PI) + Math.PI) % Math.PI) > Math.PI / 18) continue;
-        const distance = distanceToSegment(block.centre, segments[id]);
-        if (distance <= 2.5 * block.height && (!best || distance < best.distance)) best = { id, distance, at: block.centre };
+      for (const { id, distance } of inlineLabelStrokes(block, index)) {
+        if (fitsNetwork(runs[id], block.label.network) && (!best || distance < best.distance)) best = { id, distance, at: block.centre };
       }
     }
     if (!best) continue;

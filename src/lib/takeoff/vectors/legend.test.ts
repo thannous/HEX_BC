@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { classifyByKeywords } from "@/lib/takeoff/vectors/classify";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { readLegend } from "@/lib/takeoff/vectors/legend";
-import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
+import { selectDecisionCandidates } from "@/lib/takeoff/vectors/group-decisions";
+import { buildPageModel, groupId } from "@/lib/takeoff/vectors/page-model";
+import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { networkOfLegendText } from "@/lib/takeoff/vectors/vocabulary";
 
 // The legend rows of version 4 (TI-755): a row whose sample comes before its
@@ -20,7 +22,7 @@ const RED = "#ff0000";
 const GREEN = "#00a000";
 const CYAN = "#00ffff";
 
-type Stroke = { color: string; points: readonly [number, number, number, number] };
+type Stroke = { color: string; width?: number; dash?: string; points: readonly [number, number, number, number] };
 type Part = { texts: VectorText[]; strokes: Stroke[] };
 
 /** A horizontal 8 pt text; (x, y) is its baseline start, its width 0.55 height per character. */
@@ -32,14 +34,14 @@ function stroke(color: string, x0: number, y0: number, x1: number, y1: number): 
   return { color, points: [x0, y0, x1, y1] };
 }
 
-/** One A3 page without layers, as the extraction gives it: a group per colour. */
+/** One A3 page without layers, as the extraction gives it: a group per stroke style. */
 function page(parts: readonly Part[]): VectorPageExtraction {
   const groups: VectorGroupKey[] = [];
   const paths: VectorPath[] = [];
   const coordinates: number[] = [];
-  for (const { color, points } of parts.flatMap((part) => part.strokes)) {
-    let group = groups.findIndex((key) => key.color === color);
-    if (group < 0) group = groups.push({ layer: null, color, width: 0.5, dash: null }) - 1;
+  for (const { color, points, width = 0.5, dash = null } of parts.flatMap((part) => part.strokes)) {
+    let group = groups.findIndex((key) => key.color === color && key.width === width && key.dash === dash);
+    if (group < 0) group = groups.push({ layer: null, color, width, dash }) - 1;
     paths.push({ group, start: coordinates.length / 2, count: 2, closed: false });
     coordinates.push(...points);
   }
@@ -129,5 +131,114 @@ describe("legend rows whose sample comes before the text, or whose text names th
     // A plan label before a 30 pt stub of its pipe.
     const before = legendOf([{ texts: [text("Eau chaude sanitaire", 300, 404)], strokes: [stroke(RED, 395, 400, 425, 400)] }]);
     expect([after.entries, after.boxes, before.entries, before.boxes]).toEqual([[], [], [], []]);
+  });
+});
+
+describe("legend stroke patterns and project scope (TI-754, TI-756)", () => {
+  it("recognises the PDF pattern across different widths and phases, leaving an unlisted pattern for labels", () => {
+    const solid = codeFirst("ECS", "Eau chaude sanitaire", 0, RED);
+    const dashed = codeFirst("RECS", "Retour ECS", 1, RED);
+    dashed.strokes[0].dash = "6,3@0";
+    const model = buildPageModel(page([solid, dashed, { texts: [], strokes: [
+      { ...stroke(RED, 100, 300, 500, 300), width: 2 },
+      { ...stroke(RED, 100, 335, 500, 335), width: 1, dash: "6,3@2" },
+      { ...stroke(RED, 100, 357, 500, 357), width: 1, dash: "2,2@0" },
+    ] }]));
+    const classes = classifyByKeywords(model, readLegend(model));
+    const onPlan = model.groups.filter((group) => group.bbox.y0 >= 300).map((group) => classes[group.index]);
+    expect(onPlan).toEqual([
+      { class: "ECS", source: "legend", confidence: null, candidates: [] },
+      { class: "RECS", source: "legend", confidence: null, candidates: [] },
+      { class: null, source: null, confidence: null, candidates: ["ECS", "RECS"] },
+    ]);
+  });
+
+  it("keeps a nearby tint for review when the description identifies it as existing despite supporting labels or a previous decision", () => {
+    const tint = "#8080ff";
+    const existing = { layer: null, color: tint, width: 0.5, dash: null };
+    const id = groupId(existing);
+    const extraction = page([
+      codeFirst("EF", "Eau froide", 0, BLUE),
+      codeFirst("EF", "Eau froide à déposer", 1, tint),
+      { texts: [text("EF - cuivre DN 22", 100, 285), text("EF - cuivre DN 22", 300, 285)], strokes: [
+        stroke(BLUE, 100, 304, 500, 304), stroke(tint, 100, 302, 500, 302),
+        stroke("#000000", 135, 285, 135, 302), stroke("#000000", 335, 285, 335, 302),
+      ] },
+    ]);
+    const result = readVectorPage(extraction, { decisions: new Map([[id, { class: "EF", confidence: 0.9 }]]) });
+    expect(result.groups.find((group) => group.id === id)).toMatchObject({ class: null, source: "legend", legendReview: "non_project" });
+    expect(result.groups.find((group) => group.colors.includes(BLUE))).toMatchObject({ class: "EF", source: "legend" });
+    expect(result.networks?.totals).toMatchObject([{ network: "EF", dn: null, material: null }]);
+    const candidates = selectDecisionCandidates(buildPageModel(extraction), result);
+    expect(candidates.candidates.some((candidate) => candidate.id === id)).toBe(false);
+  });
+});
+
+describe("legend evidence from text fragments and parallel ink", () => {
+  it.each(["À déposer", "Eau froide à conserver", "Eau froide existante"])("holds a code-first style declared %s", (status) => {
+    const tint = "#8080ff";
+    const row = codeFirst("EF", status, 1, tint);
+    if (status.endsWith("existante")) {
+      const phrase = text("Eau froide", 110, 84);
+      row.texts.splice(1, 1, phrase, text("existante", 111 + phrase.width, 84));
+    }
+    const extraction = page([codeFirst("EF", "Eau froide", 0, BLUE), row, { texts: [], strokes: [stroke(tint, 100, 350, 500, 350)] }]);
+    expect(readVectorPage(extraction).groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, legendReview: "non_project" });
+  });
+
+  it("recognises a sample-first legend made entirely of pipes outside the project", () => {
+    const extraction = page([sampleFirst("Eau froide existante", 0, BLUE), sampleFirst("Eaux usées conservées", 1, ORANGE),
+      { texts: [], strokes: [stroke(BLUE, 100, 350, 500, 350)] }]);
+    expect(readVectorPage(extraction).groups.find((group) => group.colors.includes(BLUE))).toMatchObject({ class: null, legendReview: "non_project" });
+  });
+
+  it("keeps the overlay tint of an explicitly existing pipe out of the measured networks", () => {
+    const tint = "#ffbf80";
+    const extraction = page([codeFirst("EF", "Eau froide", 0, BLUE), codeFirst("EU", "Eaux usées existantes", 1, ORANGE), {
+      texts: [text("EU - PVC DN 40", 100, 330), text("EU - PVC DN 40", 300, 330)], strokes: [
+        stroke(ORANGE, 100, 350, 500, 350), stroke(tint, 100, 351, 500, 351),
+        stroke("#000000", 135, 330, 135, 351), stroke("#000000", 335, 330, 335, 351),
+      ],
+    }]);
+    const result = readVectorPage(extraction);
+    expect(result.groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, legendReview: "non_project" });
+    expect(result.networks?.totals).toEqual([]);
+  });
+
+  it("keeps a nearby tint for review when only three isolated marks of the named ink lie beside it", () => {
+    const tint = "#8080ff";
+    const drawing = { texts: [], strokes: [
+      stroke(tint, 100, 351, 500, 351),
+      ...[200, 300, 400].map((x) => stroke(BLUE, x - 2, 350, x + 2, 350)),
+    ] };
+    const extraction = page([codeFirst("EF", "Eau froide", 0, BLUE), drawing]);
+    const result = readVectorPage(extraction);
+    expect(result.groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, legendReview: "detached_tint" });
+    expect(result.networks?.totals.reduce((length, run) => length + run.length_pt, 0)).toBeLessThan(400);
+  });
+
+  it("keeps a tint ambiguous when the base pattern has no legend match", () => {
+    const tint = "#8080ff";
+    const parent = codeFirst("EUV", "Eaux usées et vannes", 1, BLUE);
+    parent.strokes[0].dash = "6,3@0";
+    const extraction = page([codeFirst("EU", "Eaux usées", 0, BLUE), parent, {
+      texts: [], strokes: [{ ...stroke(BLUE, 100, 350, 500, 350), dash: "2,2@1" }, stroke(tint, 100, 351, 500, 351)],
+    }]);
+    const result = readVectorPage(extraction);
+    expect(result.groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, candidates: ["EU", "EUV"] });
+    expect(result.networks?.totals).toEqual([]);
+  });
+
+  it.each([
+    { explicit: true, labelY: 354, dn: null }, { explicit: true, labelY: 360.5, dn: null },
+    { explicit: true, labelY: 367, dn: 22 }, { explicit: false, labelY: 354, dn: null },
+  ])("attaches an inline label to its nearest parallel pipe (explicit=$explicit, y=$labelY)", ({ explicit, labelY, dn }) => {
+    const tint = "#8080ff";
+    const extraction = page([
+      codeFirst("EF", "Eau froide", 0, BLUE), ...(explicit ? [codeFirst("EF", "À déposer", 1, tint)] : []),
+      { texts: [text("EF - cuivre DN 22", 200, labelY)], strokes: [stroke(BLUE, 100, 363, 500, 363), stroke(tint, 100, 350, 500, 350)] },
+    ]);
+    const result = readVectorPage(extraction);
+    expect(result.networks?.totals).toMatchObject([{ network: "EF", dn, material: dn === null ? null : "cuivre" }]);
   });
 });

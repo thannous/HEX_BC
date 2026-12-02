@@ -1,6 +1,6 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { NETWORK_CODES } from "@/lib/takeoff/trade-keys";
-import { commonNetwork, matchLegendColor, type PageLegend } from "@/lib/takeoff/vectors/legend";
+import { commonNetwork, matchLegendGroups, type LegendReviewReason, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { classOfLayerName, OTHER_CLASSES, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -45,6 +45,8 @@ export type GroupClass = {
   confidence: number | null;
   /** Networks a shared legend colour hesitates between: the labels decide per run. */
   candidates: NetworkCode[];
+  /** A non-project style or detached tint the legend leaves for manual review. */
+  legendReview?: LegendReviewReason;
   /** A group left « à revoir » with what the classification proposes in words (TI-704 « hors_liste »). */
   proposal?: string;
   /**
@@ -126,7 +128,8 @@ export function isClassified(entry: GroupClass) {
 }
 
 export function classifyByKeywords(model: PageModel, legend: PageLegend): GroupClass[] {
-  return model.groups.map((group) => {
+  const legendMatches = matchLegendGroups(legend, model);
+  return model.groups.map((group, id) => {
     const none: GroupClass = { class: null, source: null, confidence: null, candidates: [] };
     if (group.hidden) return none;
     if (group.layer !== null) {
@@ -135,8 +138,9 @@ export function classifyByKeywords(model: PageModel, legend: PageLegend): GroupC
       return { class: found, source: "keyword", confidence: null, candidates: [] };
     }
     if (group.nearWhite || group.grey) return none;
-    const entry = matchLegendColor(legend, group.key.color);
+    const entry = legendMatches[id];
     if (!entry) return none;
+    if (entry.review) return { ...none, source: "legend", legendReview: entry.review };
     if (entry.network) return { class: entry.network, source: "legend", confidence: null, candidates: [] };
     return { ...none, candidates: entry.candidates };
   });
@@ -172,7 +176,7 @@ export function applyDecisions(model: PageModel, classes: readonly GroupClass[],
   return classes.map((entry, index) => {
     const group = model.groups[index];
     const answer = decisions.get(group.id);
-    if (!answer || entry.class !== null || entry.candidates.length > 0 || needsNetworkMapping(entry)) return entry;
+    if (!answer || entry.class !== null || entry.candidates.length > 0 || entry.legendReview || needsNetworkMapping(entry)) return entry;
     if (answer.class === null) return answer.proposal ? { ...entry, proposal: answer.proposal.slice(0, 120) } : entry;
     const source = answer.source ?? "decisions";
     if (!isVectorClass(answer.class)) return entry;

@@ -51,7 +51,7 @@ function reading(input: { totals?: MeasuredNetwork[]; runs?: NetworkRun[]; surfa
       candidates: denominator === null ? [] : [denominator], format: { cartouche: null, cartouche_mm: null, page_mm: [1189, 841], matches: null },
       cotes: [], calibration: null,
     },
-    legend: { version: 1, entries: [], colors: [], boxes: [] }, groups: [], detection: null,
+    legend: { version: 1, entries: [], colors: [], nonProject: [], boxes: [] }, groups: [], detection: null,
     networks: {
       rule_version: 1, runs: input.runs ?? [], totals: input.totals ?? [],
       excluded: { legend_boxes: [], diagram_frames: [], segments: 0 },
