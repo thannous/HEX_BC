@@ -715,8 +715,148 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       return false;
     });
     const differsOf = (line: string, other: string) => differences.get(pairKey(line, other)) ?? differences.get(pairKey(other, line));
+    const pairsOf = new Map<string, Array<{ other: ZoneLine; overlap_m: number }>>();
+    for (const pair of zonePairs) {
+      for (const [id, other] of [[pair.left, pair.right], [pair.right, pair.left]]) {
+        let bucket = pairsOf.get(id);
+        if (!bucket) {
+          bucket = [];
+          pairsOf.set(id, bucket);
+        }
+        bucket.push({ other: byId.get(other) as ZoneLine, overlap_m: pair.overlap_m });
+      }
+    }
+    const sharedStretches = (line: ZoneLine, other: ZoneLine) => {
+      const [frame, otherFrame] = framesOf(line.page_key, other.page_key);
+      return contradicted.get(line.id)?.get(other.id)
+        ?? coverage.of(overlapLine(line), frame, overlapLine(other), otherFrame, minimumOf(line.page_key, other.page_key));
+    };
+
+    // Locate the portions that the enlarged plans miss before settling either rule. Both rules measure their
+    // stretches along the original segments of the line, even when the pages register in different frames.
+    const footprints = new Map<string, Perimeter[] | null>();
+    const perimeters = new Map<string, readonly Perimeter[]>();
+    const perimeterOn = (plan: RulePage, line: ZoneLine): readonly Perimeter[] => {
+      const key = JSON.stringify([plan.key, line.inputs.kind, line.inputs.network]);
+      const cached = perimeters.get(key);
+      if (cached) return cached;
+      if (!footprints.has(plan.key)) footprints.set(plan.key, buildingPerimeter(plan.anchors?.lines ?? []));
+      const footprint = footprints.get(plan.key);
+      const segments = (linesOf.get(plan.key) ?? []).filter((other) => other.inputs.kind === line.inputs.kind
+        && other.inputs.network === line.inputs.network).flatMap((other) => other.geometry.segments_m);
+      const bounds = footprint ? null : perimeterOf(segments);
+      const perimeter = footprint
+        ? (lengthWithin({ segments }, footprint, 0) >= minCommonLength([plan.denominator]) ? footprint : [])
+        : bounds ? [bounds] : [];
+      perimeters.set(key, perimeter);
+      return perimeter;
+    };
+    type DetailFootprint = { plan: RulePage; perimeters: Perimeter[] };
+    const uncoveredOn = (line: ZoneLine, enlarged: readonly DetailFootprint[]) => {
+      if (enlarged.length === 0) return null;
+      // The overview's is the coarser scale of each pair: one minimum for the line.
+      const minimum = minCommonLength([pages.get(line.page_key)?.denominator]);
+      const inside = enlarged.flatMap((entry) => entry.perimeters);
+      if (lengthWithin(overlapLine(line), inside) < minimum) return null;
+      const drawn = (pairsOf.get(line.id) ?? []).filter(({ other }) => enlarged.some((entry) => entry.plan.key === other.page_key))
+        .flatMap(({ other }) => sharedStretches(line, other));
+      return uncoveredWithin(overlapLine(line), drawn, inside, minimum);
+    };
+    type CoverageShape = { stretches: Stretch[]; key: string[] };
+    const shapeOf = (line: ZoneLine, stretches: Stretch[] | null): CoverageShape | null =>
+      stretches?.length ? { stretches, key: stretchKey(stretches, line.geometry.segments_m) } : null;
+    const coverageKey = (line: ZoneLine, detailId: string, shape: CoverageShape) =>
+      createHash("sha256").update(JSON.stringify([line.page_key, detailId, shape.key])).digest("hex");
+    const proveCoverageDebits = (line: ZoneLine, saved: readonly Extract<QuantityReduction, { reason: "coverage" }>[],
+      current: CoverageShape | null, enlarged: readonly DetailFootprint[], inactive: readonly DetailFootprint[]) => {
+      const byDetail = new Map<string, CoverageShape | null>();
+      const singleDetail = (detail: DetailFootprint) => {
+        if (!byDetail.has(detail.plan.key)) byDetail.set(detail.plan.key, shapeOf(line, uncoveredOn(line, [detail])));
+        return byDetail.get(detail.plan.key) ?? null;
+      };
+      const proved = new Set<Stretch[]>();
+      for (const entry of saved) {
+        // A replacement may reveal the same stretches. Hash with the original detail ID to prove their location,
+        // without using the withdrawal to settle coverage for the replacement's different target.
+        const matches = (shape: CoverageShape | null) => shape !== null && coverageKey(line, entry.detail_page_id, shape) === entry.geometry_key;
+        let shape = matches(current) ? current : null;
+        const oldDetail = inactive.find(({ plan }) => plan.key === entry.detail_page_id);
+        if (!shape && oldDetail) {
+          const previous = singleDetail(oldDetail);
+          if (matches(previous)) shape = previous;
+        }
+        // With several details, their aggregate can differ from what a single detail reveals.
+        if (!shape && enlarged.length > 1) {
+          for (const detail of enlarged) {
+            const candidate = singleDetail(detail);
+            if (!matches(candidate)) continue;
+            shape = candidate;
+            break;
+          }
+        }
+        if (!shape) return null;
+        proved.add(shape.stretches);
+      }
+      return [...proved];
+    };
+    const uncoveredOf = new Map<string, number>();
+    // Absent: no coverage debit. Null: at least one historical debit could not be located.
+    const coverageDebits = new Map<string, Stretch[][] | null>();
+    const open: Array<{ line: ZoneLine; length: number; concerned: RulePage[]; uncovered: Stretch[]; target: QuantityReductionTarget | null }> = [];
+    for (const line of levelLines) {
+      const savedCoverage = line.quantity_reductions?.filter((entry) => entry.reason === "coverage") ?? [];
+      if (line.is_excluded) {
+        if (savedCoverage.length > 0) coverageDebits.set(line.id, null);
+        continue;
+      }
+      const own = pages.get(line.page_key) as RulePage;
+      const inactiveDetails: DetailFootprint[] = [];
+      // The enlarged plans that draw the line's network, each with its perimeter brought into the line's page metres.
+      // Its own page read again by another takeoff at a finer scale is none (TI-682, lot D): its copies are no pair.
+      const enlarged = levelPages.flatMap((plan) => {
+        if (plan.key === own.key || readAgain(own, plan) || !isEnlargedPlan(plan.denominator, own.denominator) || !together(own.key, plan.key)) return [];
+        const perimeters = perimeterOn(plan, line);
+        if (perimeters.length === 0) return [];
+        const [frame, planFrame] = framesOf(own.key, plan.key);
+        const [dx, dy] = [planFrame[4] - frame[4], planFrame[5] - frame[5]];
+        const projected = perimeters.map(([x0, y0, x1, y1]): Perimeter => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]);
+        const issues = [...(own.revisionIssues ?? []), ...(plan.revisionIssues ?? [])];
+        if (issues.length > 0) {
+          if (lengthWithin(overlapLine(line), projected) >= minCommonLength([own.denominator])) rememberRevisionIssues(line, issues);
+          // A detail with a revision issue cannot drive coverage, but its recorded withdrawal still affects the quantity.
+          if (savedCoverage.some((entry) => entry.detail_page_id === plan.key)) inactiveDetails.push({ plan, perimeters: projected });
+          return [];
+        }
+        return [{ plan, perimeters: projected }];
+      });
+      const uncovered = uncoveredOn(line, enlarged);
+      const length = uncovered ? stretchLength(uncovered) : 0;
+      const concerned = uncovered && length > 0
+        ? enlarged.filter((entry) => stretchesWithin(uncovered, entry.perimeters) > 0).map((entry) => entry.plan) : [];
+      const shape = savedCoverage.length > 0 || concerned.length === 1 ? shapeOf(line, uncovered) : null;
+      if (savedCoverage.length > 0) {
+        coverageDebits.set(line.id, proveCoverageDebits(line, savedCoverage, shape, enlarged, inactiveDetails));
+      }
+      if (!uncovered) continue;
+      if (!(length > 0)) {
+        push(results, line.id, result("zone_coverage", "pass", "ZONE_COVERAGE_COMPLETE",
+          `Tronçons de cette ligne situés dans le périmètre des plans agrandis du niveau ${level} : tous y sont dessinés.`, { level }));
+        continue;
+      }
+      uncoveredOf.set(line.id, length);
+      const target: QuantityReductionTarget | null = concerned.length === 1 && shape ? {
+        reason: "coverage", detail_page_id: concerned[0].key, geometry_key: coverageKey(line, concerned[0].key, shape),
+      } : null;
+      open.push({ line, length, uncovered, concerned, target });
+    }
     const legacyReduction = (line: ZoneLine) => line.quantity_reductions === undefined
       ? Math.max(0, (line.geometry.length_m ?? line.inputs.model_quantity) - line.quantity) : 0;
+    const coverageConflictsWith = (line: ZoneLine, other: ZoneLine) => {
+      const debits = coverageDebits.get(line.id);
+      if (!debits) return debits === null;
+      const shared = sharedStretches(line, other);
+      return debits.some((stretches) => stretchesOverlap(stretches, shared));
+    };
     const duplicateKeys = new Map<string, string>();
     const duplicateTarget = (line: ZoneLine, other: ZoneLine): QuantityReductionTarget => {
       const ordered = byText(line.id, other.id) <= 0 ? [line, other] : [other, line];
@@ -725,24 +865,28 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       if (!key) {
         const geometries = ordered.map((entry, index) => {
           const partner = ordered[1 - index];
-          const [frame, partnerFrame] = framesOf(entry.page_key, partner.page_key);
-          const stretches = contradicted.get(entry.id)?.get(partner.id)
-            ?? coverage.of(overlapLine(entry), frame, overlapLine(partner), partnerFrame, minimumOf(entry.page_key, partner.page_key));
-          return [entry.page_key, stretchKey(stretches, entry.geometry.segments_m)];
+          return [entry.page_key, stretchKey(sharedStretches(entry, partner), entry.geometry.segments_m)];
         });
         key = createHash("sha256").update(JSON.stringify(geometries)).digest("hex");
         duplicateKeys.set(pair, key);
       }
       return { reason: "duplicate", partner_item_id: other.id, geometry_key: key };
     };
-    const duplicateReduction = (line: ZoneLine, other: ZoneLine) => line.quantity_reductions === undefined
-      ? legacyReduction(line) : removedForTarget(line.quantity_reductions, duplicateTarget(line, other));
-    const pairsOf = new Map<string, Array<{ other: ZoneLine; overlap_m: number }>>();
-    for (const pair of zonePairs) {
-      for (const [id, other] of [[pair.left, pair.right], [pair.right, pair.left]]) {
-        pairsOf.set(id, [...(pairsOf.get(id) ?? []), { other: byId.get(other) as ZoneLine, overlap_m: pair.overlap_m }]);
+    const duplicateReduction = (line: ZoneLine, other: ZoneLine) => {
+      if (line.quantity_reductions === undefined) return legacyReduction(line);
+      const removed = removedForTarget(line.quantity_reductions, duplicateTarget(line, other));
+      // Only a disjoint coverage withdrawal lets this duplicate debit prove which metres were removed.
+      return removed > 0 && coverageConflictsWith(line, other) ? 0 : removed;
+    };
+    const duplicateConflictWith = (line: ZoneLine, uncovered: readonly Stretch[]) => {
+      for (const entry of line.quantity_reductions ?? []) {
+        if (entry.reason !== "duplicate") continue;
+        const pair = pairsOf.get(line.id)?.find(({ other }) => other.id === entry.partner_item_id);
+        if (!pair || !sameReductionTarget(entry, duplicateTarget(line, pair.other))) return "unproven";
+        if (stretchesOverlap(uncovered, sharedStretches(line, pair.other))) return "overlap";
       }
-    }
+      return null;
+    };
     // An excluded line counts nothing: only included lines are the other side of a pair.
     const partnersOf = (id: string) => (pairsOf.get(id) ?? []).filter(({ other }) => !other.is_excluded);
     // Enlarged plans (TI-684, D14: « à indice cohérent, le détail agrandi fait foi dans son périmètre »). A line
@@ -847,6 +991,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       // The other line may already have removed this length. A targeted debit still requires review
       // if either target changed, or a detail's withdrawal is no longer credited to an isolated pair.
       const uncertain = hasUnattributedReduction(line) || partners.some((partner) => hasUnattributedReduction(partner.other))
+        || partners.some(({ other }) => coverageConflictsWith(line, other) || coverageConflictsWith(other, line))
         || (other !== null && target !== null && partnerTarget !== null && (
           hasOtherDuplicateReduction(line, target) || hasOtherDuplicateReduction(other, partnerTarget)
           || (yields(line) && !isolatedPartner(line, partners) && removedForTarget(other.quantity_reductions ?? [], partnerTarget) > 0)
@@ -974,8 +1119,8 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
     // - what the enlarged plans draw of the line: its copies there, of its reading or read differently, excluded or
     //   not (an exclusion settles a quantity, the run is still drawn);
     // - what is left inside the perimeters is a run the enlarged plan does not draw: one its reading missed, or a copy
-    //   drawn too far from its twin for a duplicate. The line fails until its own reduction removes that length, past
-    //   what its duplicates take of it (a reduction never says where: duplicates come first), or until it is accepted;
+    //   drawn too far from its twin for a duplicate. The line fails until its own targeted reduction removes that length
+    //   or until it is accepted. An old untargeted reduction is counted past what its duplicates take of it;
     // - an excluded line counts nothing and has no result (two excluded lines are not compared: what the enlarged plan
     //   draws of it would not be whole).
     /**
@@ -987,7 +1132,6 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
      * - « what the other line removed » is its reduction past its own uncovered run (`credit`);
      * - a group of three lines or more, which no reduction settles: all its peers draw of the line.
      */
-    const uncoveredOf = new Map<string, number>();
     // What the other line of a pair removed of it: its reduction past its own uncovered run, which it pays first. Two
     // lines never each count the other's whole reduction (both would settle with too little removed).
     const credit = (other: ZoneLine) => Math.max(0, legacyReduction(other) - (uncoveredOf.get(other.id) ?? 0));
@@ -1008,71 +1152,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       if (peers.length === 1 && groupSize.get(find(line.id)) === 2) return shareOf(peers[0]);
       return { owed: coveredOf(line, peers.map(({ other }) => other)), shared: false };
     };
-    const footprints = new Map<string, Perimeter[] | null>();
-    const perimeters = new Map<string, readonly Perimeter[]>();
-    const perimeterOn = (plan: RulePage, line: ZoneLine): readonly Perimeter[] => {
-      const key = JSON.stringify([plan.key, line.inputs.kind, line.inputs.network]);
-      const cached = perimeters.get(key);
-      if (cached) return cached;
-      if (!footprints.has(plan.key)) footprints.set(plan.key, buildingPerimeter(plan.anchors?.lines ?? []));
-      const footprint = footprints.get(plan.key);
-      const segments = (linesOf.get(plan.key) ?? []).filter((other) => other.inputs.kind === line.inputs.kind
-        && other.inputs.network === line.inputs.network).flatMap((other) => other.geometry.segments_m);
-      const bounds = footprint ? null : perimeterOf(segments);
-      const perimeter = footprint
-        ? (lengthWithin({ segments }, footprint, 0) >= minCommonLength([plan.denominator]) ? footprint : [])
-        : bounds ? [bounds] : [];
-      perimeters.set(key, perimeter);
-      return perimeter;
-    };
-    // Every line's uncovered length first: what a line removed of a pair is read past its own (`credit`).
-    const open: Array<{ line: ZoneLine; length: number; concerned: RulePage[]; uncovered: Stretch[] }> = [];
-    for (const line of levelLines) {
-      if (line.is_excluded) continue;
-      const own = pages.get(line.page_key) as RulePage;
-      // The enlarged plans that draw the line's network, each with its perimeter brought into the line's page metres.
-      // Its own page read again by another takeoff at a finer scale is none (TI-682, lot D): its copies are no pair.
-      const enlarged = levelPages.flatMap((plan) => {
-        if (plan.key === own.key || readAgain(own, plan) || !isEnlargedPlan(plan.denominator, own.denominator) || !together(own.key, plan.key)) return [];
-        const perimeters = perimeterOn(plan, line);
-        if (perimeters.length === 0) return [];
-        const [frame, planFrame] = framesOf(own.key, plan.key);
-        const [dx, dy] = [planFrame[4] - frame[4], planFrame[5] - frame[5]];
-        const projected = perimeters.map(([x0, y0, x1, y1]): Perimeter => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]);
-        const issues = [...(own.revisionIssues ?? []), ...(plan.revisionIssues ?? [])];
-        if (issues.length > 0) {
-          if (lengthWithin(overlapLine(line), projected) >= minCommonLength([own.denominator])) rememberRevisionIssues(line, issues);
-          return [];
-        }
-        return [{ plan, perimeters: projected }];
-      });
-      if (enlarged.length === 0) continue;
-      // The overview's is the coarser scale of each pair: one minimum for the line.
-      const minimum = minCommonLength([own.denominator]);
-      const inside = enlarged.flatMap((entry) => entry.perimeters);
-      // Nothing of the line reaches a perimeter by a run's length: the rule has nothing to read on it.
-      if (lengthWithin(overlapLine(line), inside) < minimum) continue;
-      const drawn = (pairsOf.get(line.id) ?? []).filter(({ other }) => enlarged.some((entry) => entry.plan.key === other.page_key))
-        .flatMap(({ other }) => {
-          const [frame, otherFrame] = framesOf(line.page_key, other.page_key);
-          return contradicted.get(line.id)?.get(other.id)
-            ?? coverage.of(overlapLine(line), frame, overlapLine(other), otherFrame, minimumOf(line.page_key, other.page_key));
-        });
-      const uncovered = uncoveredWithin(overlapLine(line), drawn, inside, minimum);
-      const length = stretchLength(uncovered);
-      if (!(length > 0)) {
-        push(results, line.id, result("zone_coverage", "pass", "ZONE_COVERAGE_COMPLETE",
-          `Tronçons de cette ligne situés dans le périmètre des plans agrandis du niveau ${level} : tous y sont dessinés.`, { level }));
-        continue;
-      }
-      uncoveredOf.set(line.id, length);
-      open.push({ line, length, uncovered, concerned: enlarged.filter((entry) => stretchesWithin(uncovered, entry.perimeters) > 0).map((entry) => entry.plan) });
-    }
-    for (const { line, length, concerned, uncovered } of open) {
-      const target: QuantityReductionTarget | null = concerned.length === 1 ? {
-        reason: "coverage", detail_page_id: concerned[0].key,
-        geometry_key: createHash("sha256").update(JSON.stringify([line.page_key, concerned[0].key, stretchKey(uncovered, line.geometry.segments_m)])).digest("hex"),
-      } : null;
+    for (const { line, length, concerned, uncovered, target } of open) {
       const zones = [...new Set(concerned.map((plan) => plan.zone ?? "une autre page"))].sort(byText).join(", ");
       const { owed, shared } = line.quantity_reductions === undefined ? owedBy(line) : { owed: 0, shared: false };
       const removed = line.quantity_reductions === undefined ? legacyReduction(line)
@@ -1088,12 +1168,18 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       // What a V accepts: these plans and this length. Another plan, or another length, is a failure nobody saw.
       const key = createHash("sha256").update(JSON.stringify({ plans: concerned.map((plan) => plan.key).sort(byText),
         uncovered_mm: Math.round(length * 1000) })).digest("hex");
+      const conflict = duplicateConflictWith(line, uncovered);
+      const guidance = conflict === "unproven"
+        ? "Le tracé d’un retrait pour doublon précédent ne peut plus être confirmé. Vérifiez les quantités des lignes concernées."
+        : conflict === "overlap"
+          ? "Un retrait pour doublon peut déjà couvrir cette longueur. Vérifiez les quantités des lignes concernées."
+          : `Le plan agrandi fait foi dans son périmètre : retirez cette longueur de cette ligne si le tronçon n’existe pas${
+            left > 0 ? " (une réduction retire d’abord ses doublons)" : ""}, ou acceptez (V) la ligne une fois vérifié que le tronçon existe et manque au plan agrandi.`;
       push(results, line.id, result("zone_coverage", "fail", "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN",
         `Tronçon du plan d’ensemble que le plan agrandi (${zones}) ne dessine pas : ${metres(length)} de cette ligne sont dans son périmètre au niveau ${level} sans y être dessinés${
-          outcome.deficit_m < length ? `, dont ${metres(outcome.deficit_m)} encore comptés` : ""}. Le plan agrandi fait foi dans son périmètre : retirez cette longueur de cette ligne si le tronçon n’existe pas${
-          left > 0 ? " (une réduction retire d’abord ses doublons)" : ""}, ou acceptez (V) la ligne une fois vérifié que le tronçon existe et manque au plan agrandi.`,
+          outcome.deficit_m < length ? `, dont ${metres(outcome.deficit_m)} encore comptés` : ""}. ${guidance}`,
         { level, uncovered_m: outcome.deficit_m, ...(left > 0 ? { owed_m: left } : {}), quantity_context_key: line.quantity_reductions !== undefined && target ? target.geometry_key : key,
-          ...(target ? reductionDetails(line, target) : {}) }));
+          ...(target && !conflict ? reductionDetails(line, target) : {}) }));
     }
     for (const [id, issues] of revisionIssues) {
       const warning = planRevisionWarning([...issues]);
@@ -1102,6 +1188,12 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
     }
   }
   return { transforms, registrations };
+}
+
+function stretchesOverlap(left: readonly Stretch[], right: readonly Stretch[]) {
+  // Perimeter clipping expands its bounds by 1 nm. A shared endpoint removes no length.
+  return left.some((a) => right.some((b) =>
+    a.segment === b.segment && Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo) > 1e-8));
 }
 
 /** Geometry identity in the line's own page metres, independent of input and endpoint order. */

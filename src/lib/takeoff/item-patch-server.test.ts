@@ -105,7 +105,11 @@ describe("takeoff item patch persistence", () => {
     const request = { item_id: M3_ITEM_ID, updated_at: UPDATED_AT, fields: { quantity: 4, reduction_target: target } };
     const fake = createSupabaseFake({
       tables: {
-        takeoff_jobs: () => ({ data: takeoffJobRow({ status: "completed" }), error: null }),
+        takeoff_jobs: (query) => {
+          expect(filterValue(query, "id")).toBe(M3_JOB_ID);
+          expect(filterValue(query, "tenant_id")).toBe(M3_TENANT_ID);
+          return { data: takeoffJobRow({ status: "completed" }), error: null };
+        },
         takeoff_items: (query) => ({ data: filterValue(query, "tenant_id") === M3_TENANT_ID
           && filterValue(query, "job_id") === M3_JOB_ID && filterValue(query, "id") === M3_ITEM_ID
           ? takeoffItemRow({ id: M3_ITEM_ID, quantity: 5 }) : [], error: null }),

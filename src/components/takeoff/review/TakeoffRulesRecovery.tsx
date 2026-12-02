@@ -6,9 +6,9 @@ import { fetchTakeoffJobWithAllItems, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 
 /** Job-level recovery, independent of quantity editing. Persisted stale lines continue to block application. */
-export function TakeoffRulesRecovery({ jobId, pending, disabled, beginRevision, getRevision, onRefreshed }: {
+export function TakeoffRulesRecovery({ jobId, items, disabled, beginRevision, getRevision, onRefreshed }: {
   jobId: string;
-  pending: boolean;
+  items: ReadonlyArray<Pick<TakeoffJobDetailResponse["items"]["data"][number], "rules_stale" | "rule_results">>;
   disabled: boolean;
   beginRevision: () => number;
   getRevision: () => number;
@@ -17,7 +17,12 @@ export function TakeoffRulesRecovery({ jobId, pending, disabled, beginRevision, 
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!pending && !busy && !error) return null;
+  const pending = items.some((item) => item.rules_stale);
+  // Completed jobs from before targeted withdrawals can have a current rule without an actionable target.
+  const canRefresh = !disabled && items.some((item) => item.rule_results?.some((result) =>
+    result.status === "fail" && !result.details?.reduction_target &&
+    (result.code === "ZONE_OVERLAP_DUPLICATE" || result.code === "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN")));
+  if (!pending && !canRefresh && !busy && !error) return null;
   async function recover() {
     if (running.current) return;
     running.current = true;
@@ -42,7 +47,7 @@ export function TakeoffRulesRecovery({ jobId, pending, disabled, beginRevision, 
     }
   }
   return <span className="flex flex-wrap items-center gap-2 text-xs" role="status">
-    <span>{error ?? (busy ? "Recalcul en cours…" : "Règles à recalculer")}</span>
+    {(error || busy || pending) && <span>{error ?? (busy ? "Recalcul en cours…" : "Règles à recalculer")}</span>}
     <Button size="sm" variant="secondary" disabled={disabled || busy} onClick={() => { void recover(); }}>
       Recalculer les règles
     </Button>

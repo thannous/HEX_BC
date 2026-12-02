@@ -2172,7 +2172,7 @@ niveau.
   - `ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN` : il reste une longueur non dessinée. La raison nomme le ou les plans agrandis et la longueur ; `details.uncovered_m` porte ce qui reste à régler ;
   - `ZONE_COVERAGE_RESOLVED` : la réduction de la ligne a retiré cette longueur.
 - **Règlement** (rien ne se règle tout seul) :
-  - **retrait guidé** de la ligne du plan d'ensemble, quand le tronçon n'existe pas. La décision enregistre le détail et le tracé absent. Elle règle cette couverture à 1 cm près. Les retraits du doublon et du tronçon absent sont disponibles dans les deux ordres lorsque chacun a une cible unique. Une ligne de 15 m avec 6 m communs et 4 m absents passe à 9 m si le doublon est retiré en premier, à 11 m si la couverture est retirée en premier, puis à 5 m après le second retrait.
+  - **retrait guidé** de la ligne du plan d'ensemble, quand le tronçon n'existe pas. La décision enregistre le détail et le tracé absent. Elle règle cette couverture à 1 cm près. Les retraits du doublon et du tronçon absent sont disponibles dans les deux ordres quand les deux tracés sont identifiés et disjoints. Un point de contact seul laisse les deux gestes disponibles. Si une même longueur risque d’être retirée deux fois, le tronçon reste en revue. Cela vaut aussi lorsqu’un ancien tracé a changé ou a disparu et que son emplacement reste incertain. Une ligne de 15 m avec 6 m communs et 4 m absents passe à 9 m si le doublon est retiré en premier, à 11 m si la couverture est retirée en premier, puis à 5 m après le second retrait.
   - **« Accepter » (V)**, quand le tronçon existe et manque au plan agrandi : le plan d'ensemble est alors la seule source de ce tronçon ;
   - **exclusion** : une ligne exclue ne bloque jamais.
   - C'est un avertissement de quantité (TI-681) : il ne bloque pas l'application, et V ne demande pas de motif.
@@ -2792,6 +2792,7 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
   Si une autre session a tranché depuis l'affichage, la demande périmée est refusée.
   Si le détail retenu a changé, le métré conserve la quantité et l’historique.
   Dans la revue ciblée, « Recalculer les règles » affiche l’indice retenu.
+  Les deux vues proposent aussi ce bouton pour un ancien avertissement de doublon ou de couverture enregistré sans cible.
   Une nouvelle saisie manuelle qui change la quantité remplace les retraits actifs.
   Le journal conserve les décisions antérieures.
 - **Écran d'envoi** : le garde y laisse de côté les lignes que l'aperçu à jour

@@ -1085,12 +1085,16 @@ armyTest("TKR10 review names linked details with an unreadable scale and still a
     await recordEvidence(army, "TKR10-detail-scale", { ids, overview: overview.job, appliedRuns, warnings: context.body.data.detail_scale_warnings });
   });
 
-armyTest("TKR11 successive detail replacements reopen the verified line and name the read and retained indices", options,
+for (const journey of ["TKR11", "TKR13"] as const) {
+  const pendingWithdrawal = journey === "TKR13";
+  const title = pendingWithdrawal ? "a pending withdrawal is refused after another reviewer replaces its detail"
+    : "successive detail replacements reopen the verified line and name the read and retained indices";
+  armyTest(`${journey} ${title}`, options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
     const owner = await signUpWorkerOwner(ui, "REV");
-    const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-TKR11`, title: "Indices de feuilles fictives" }, army);
+    const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-${journey}`, title: "Indices de feuilles fictives" }, army);
     const { client, tenantId } = await localTakeoffWorkerClient(army, ids.versionId, owner.email, owner.password);
     const planSetId = randomUUID();
     expect((await client.from("plan_sets").insert({ id: planSetId, tenant_id: tenantId, project_id: ids.projectId, name: "Feuilles fictives" })).error).toBeNull();
@@ -1150,16 +1154,18 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
     expect(before.rule_results?.find((rule) => rule.rule === "zone_coverage")).toMatchObject({
       code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", details: { uncovered_m: OVERVIEW_DETAIL_PLANS.expected.uncovered_m },
     });
-    await patchItems(ui, job, [{ item: before, fields: { is_verified: true } }]);
-    expect((await readOverview()).is_verified).toBe(true);
-
     const targeted = `/dashboard/affaires/${ids.projectId}/takeoff/${job}/review/targeted?versionId=${ids.versionId}&line=${before.id}`;
     await app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
-    await app.open(targeted);
     const coverage = screen.getByRole("region", "Couverture des plans agrandis", { exact: true });
     const removeThree = coverage.getByRole("button", /^Retirer 3,00 m/);
-    await expect(removeThree).toBeEnabled();
-    expect(await readOverview()).toMatchObject({ quantity: 46, quantity_reductions: [] });
+    if (pendingWithdrawal) {
+      await app.open(targeted);
+      await expect(removeThree).toBeEnabled();
+      expect(await readOverview()).toMatchObject({ quantity: 46, quantity_reductions: [], is_verified: false });
+    } else {
+      await patchItems(ui, job, [{ item: before, fields: { is_verified: true } }]);
+      expect((await readOverview()).is_verified).toBe(true);
+    }
 
     const { source: intermediate } = await addSheet("detail", "E", bytes);
     const { source: retained } = await addSheet("detail", "F", bytes);
@@ -1175,25 +1181,31 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
     expect((await client.from("takeoff_preparations").update({ draft: latest, revision: 2, confirmed_snapshot: replaced, confirmed_at: replacedAt })
       .eq("tenant_id", tenantId).eq("project_id", ids.projectId)).error).toBeNull();
 
-    // The first reviewer still sees D while a colleague has just retained F.
-    const saving = browser.waitForResponse(`**/api/takeoff/jobs/${job}/items`);
-    await removeThree.click();
-    const saved = await saving;
-    expect(saved.status).toBe(200);
-    const { data } = await saved.json<Envelope<{ results: Array<{ item_id: string; success: boolean; error?: string }> }>>();
-    expect(data.results).toEqual([expect.objectContaining({ item_id: before.id, success: false,
-      error: expect.stringMatching(/conflit de concurrence|rechargez la revue/i) })]);
-    const preserved = await readOverview();
-    expect(preserved).toMatchObject({ quantity: 46, quantity_reductions: [] });
-    await recordEvidence(army, "TKR11-stale-reduction", { revisionShown: "D", retainedRevision: "F",
-      result: data.results[0], quantity: preserved.quantity, reductions: preserved.quantity_reductions });
+    if (pendingWithdrawal) {
+      // The first reviewer still sees D while a colleague has just retained F.
+      const saving = browser.waitForResponse(`**/api/takeoff/jobs/${job}/items`);
+      await removeThree.click();
+      const saved = await saving;
+      expect(saved.status).toBe(200);
+      const { data } = await saved.json<Envelope<{ results: Array<{ item_id: string; success: boolean; error?: string }> }>>();
+      expect(data.results).toEqual([expect.objectContaining({ item_id: before.id, success: false,
+        error: expect.stringMatching(/conflit de concurrence|rechargez la revue/i) })]);
+      const preserved = await readOverview();
+      expect(preserved).toMatchObject({ quantity: 46, quantity_reductions: [] });
+      await recordEvidence(army, `${journey}-stale-reduction`, { revisionShown: "D", retainedRevision: "F",
+        result: data.results[0], quantity: preserved.quantity, reductions: preserved.quantity_reductions });
 
-    await expect(removeThree).toHaveCount(0);
-    const refresh = browser.waitForResponse(`**/api/takeoff/jobs/${job}/rules/recompute`);
-    await screen.getByRole("button", "Recalculer les règles", { exact: true }).click();
-    const response = await refresh;
-    expect(response.status).toBe(200);
-    expect((await response.json<Envelope<{ pending: boolean }>>()).data.pending).toBe(false);
+      await expect(removeThree).toHaveCount(0);
+      const refresh = browser.waitForResponse(`**/api/takeoff/jobs/${job}/rules/recompute`);
+      await screen.getByRole("button", "Recalculer les règles", { exact: true }).click();
+      const response = await refresh;
+      expect(response.status).toBe(200);
+      expect((await response.json<Envelope<{ pending: boolean }>>()).data.pending).toBe(false);
+    } else {
+      const recomputed = await apiRequest<Envelope<{ pending: boolean }>>(browser, "POST", `/api/takeoff/jobs/${job}/rules/recompute`);
+      expect([recomputed.status, recomputed.body.data.pending]).toEqual([200, false]);
+      await app.open(targeted);
+    }
     const after = await readOverview();
     const warning = after.rule_results?.find((rule) => rule.rule === "plan_revision");
     expect(after).toMatchObject({ is_verified: false, rules_stale: false });
@@ -1209,5 +1221,6 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
     await expect(decision).toContainText(`« ${detail.document_name} » (indice D)`);
     await expect(decision).toContainText(`« ${retained.document_name} » (indice F)`);
     await expect(decision).not.toContainText(intermediate.document_name);
-    await recordEvidence(army, "TKR11-detail-replaced", { ids, job, verifiedLine: before.id, warning });
+    await recordEvidence(army, `${journey}-detail-replaced`, { ids, job, line: before.id, previouslyVerified: !pendingWithdrawal, warning });
   });
+}

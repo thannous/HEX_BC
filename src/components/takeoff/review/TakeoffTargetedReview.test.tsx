@@ -414,6 +414,22 @@ describe("TakeoffTargetedReview", () => {
       expected_rules_evaluated_at: overviewLine.rules_evaluated_at, fields: { quantity: 3, reduction_target: coverageTarget } }] });
   });
 
+  it.each(["zone_overlap", "zone_coverage"] as const)("offers to recalculate a saved %s without a withdrawal target", async (rule) => {
+    const old: TakeoffRuleResult = rule === "zone_overlap"
+      ? { ...duplicate(ids.z2, "Z2"), details: { overlap_m: 1, partners: [partner(ids.z2, "Z2")] } }
+      : { rule, status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 201, acceptable: true,
+        reason: "Tronçon absent du détail.", details: { uncovered_m: 2 } };
+    const line = { ...item(ids.z1, "EF Z1", 5, [old]), rules_stale: false, quantity_reductions: [] };
+    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
+      items: { data: [ITEMS[0], line, ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
+    } as never);
+    choose(await open(), "EF Z1");
+    expect(screen.getByRole("button", { name: "Recalculer les règles" })).toBeEnabled();
+    expect(screen.queryByText("Règles à recalculer")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Retirer [0-9]/ })).toBeNull();
+  });
+
   it("offers both identified removals when the overview carries both failures", async () => {
     const uncovered: TakeoffRuleResult = { rule: "zone_coverage", status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 101,
       acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
