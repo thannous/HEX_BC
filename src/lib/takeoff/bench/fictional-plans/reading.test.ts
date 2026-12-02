@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { loadBenchDataset } from "@/lib/takeoff/bench/dataset";
 import { FICTIONAL_PLANS_CONTROL_FILE, FICTIONAL_PLANS_DIRECTORY, type FictionalControl, type FictionalControlCase } from "@/lib/takeoff/bench/fictional-plans/dataset";
+import type { DocumentRun } from "@/lib/takeoff/bench/run";
 import { buildScoreScopes, scoreScopes, type ScopeScore } from "@/lib/takeoff/bench/score";
 import { runVectorBench, type VectorReadingSummary } from "@/lib/takeoff/bench/vector-run";
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
@@ -21,7 +22,7 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
 const EXACT_M = 0.02;
 
-type Sheet = { entry: FictionalControlCase; score: ScopeScore; reading: VectorReadingSummary };
+type Sheet = { entry: FictionalControlCase; score: ScopeScore; reading: VectorReadingSummary; run: DocumentRun };
 const sheets = new Map<string, Sheet>();
 
 beforeAll(async () => {
@@ -34,12 +35,14 @@ beforeAll(async () => {
     groups: dataset.groups, repeat: 1,
   });
   const [pass] = result.run.couples[0].passes;
-  const scores = scoreScopes(buildScoreScopes(dataset.truthFiles, dataset.manifest.documents), new Map(pass.documents.map((document) => [document.id, document.items])));
+  const scores = scoreScopes(buildScoreScopes(dataset.truthFiles, dataset.manifest.documents), new Map(pass.documents.map((document) => [document.id, document.items])),
+    { itemRefs: true });
   for (const entry of control.cases) {
     const score = scores.find((scope) => scope.documents.includes(entry.document));
     const reading = result.vector.passes[0].documents.find((document) => document.id === entry.document)?.pages[0].reading;
-    if (!score || !reading) throw new Error(`${entry.document} was not read.`);
-    sheets.set(entry.case, { entry, score, reading });
+    const run = pass.documents.find((document) => document.id === entry.document);
+    if (!score || !reading || !run) throw new Error(`${entry.document} was not read.`);
+    sheets.set(entry.case, { entry, score, reading, run });
   }
 }, 120_000);
 
@@ -141,5 +144,32 @@ describe("the vector reading of the fictional plumbing set", () => {
     expect(reading.mode).toBe("layers");
     expectRead("calques", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
     expect(score.false_positives).toEqual([]);
+  });
+
+  // The rule's own criterion, on every sheet of the set (TI-749): a length the generator proves wrong, or that it
+  // never drew, is not left at high confidence. It holds whatever the reading gets right: a sheet whose error a later
+  // fix removes (the closed outline of TI-751, the dashes of TI-752) keeps it, with a key that is then right. The
+  // doubts themselves are tested on hand-built readings (vectors/doubts.test.ts). Ways it fails: a line takes its
+  // confidence from its DN and material alone, or a retained doubt stops lowering it.
+  it("leaves at high confidence no length the generator proves wrong, and doubts none of the witness sheet's (TI-749)", () => {
+    const { run: witness } = sheet("temoin");
+    expect(witness.items.map((item, index) => [item.confidence, witness.item_doubts?.[index]])).toEqual([[0.9, []], [0.9, []], [0.9, []]]);
+
+    const silent: string[] = [];
+    let wrong = 0;
+    for (const [name, { score, run }] of sheets) {
+      const groups = [
+        ...score.keys.filter((key) => key.status === "out_of_tolerance").map((key) => ({ label: `${key.key.network} ${key.key.dn}`, refs: key.item_refs ?? [] })),
+        ...score.false_positives.map((group) => ({ label: group.key ? `${group.key.network} ${group.key.dn}` : String(group.reason), refs: group.item_refs ?? [] })),
+      ];
+      for (const { label, refs } of groups) {
+        wrong += 1;
+        expect(refs.length, `${name} ${label}: its lines are named`).toBeGreaterThan(0);
+        if (refs.every((ref) => (run.items[ref.index].confidence ?? 0) >= 0.8)) silent.push(`${name} ${label}`);
+      }
+    }
+    expect(silent).toEqual([]);
+    // The set still draws what the reading gets wrong: without a wrong length this test would prove nothing.
+    expect(wrong).toBeGreaterThan(0);
   });
 });

@@ -630,6 +630,24 @@ describe("TakeoffTargetedReview", () => {
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [{ item_id: ids.toEnter,
       updated_at: ITEMS[0].updated_at, fields: { quantity: 12, quantity_entry: { category: "site_survey" } } }] }));
   });
+  // TI-749: the line's confidence is read by lineConfidence, so the doubts of a vector reading lower it and are listed
+  // beside it; a failed rule keeps its own card. Ways it fails: the level ignores the doubts, or they are not shown.
+  it("lists the doubts of a vector line beside its level, without repeating its failed rule", async () => {
+    const doubtful = { ...ITEMS[1], confidence: 0.5,
+      metadata: { vector: { kind: "network" }, confidence: { rule_version: 1, doubts: ["DN_NOT_READ", "SCALE_NOT_CHECKED"] } } };
+    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
+      items: { data: [ITEMS[0], doubtful, ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
+    } as never);
+    choose(await open(), "EF Z1");
+    const decision = screen.getByRole("region", { name: "Décision sur la ligne" });
+    expect(within(decision).getByText("Confiance moyenne")).toBeVisible();
+    const reasons = within(decision).getByRole("list", { name: "Raisons du niveau de confiance" });
+    expect(within(reasons).getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Diamètre non lu sur le plan."]);
+    expect(within(decision).getByText("Tronçon compté aussi sur Z2.")).toBeVisible();
+    expect(decision.textContent).not.toMatch(/confiance[^.]*\d\s*%/i);
+  });
+
   // TI-682 lot D, PR 1: the page this takeoff re-reads is already in the estimate through an earlier takeoff. The
   // targeted review names it at its head with that takeoff (and opens it) before the application. Written before the banner.
   it("names a page already in the estimate through another takeoff, and opens that takeoff", async () => {

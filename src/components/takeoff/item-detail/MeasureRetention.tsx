@@ -9,6 +9,7 @@ import { measureRefusals, type MeasureReview } from "@/lib/takeoff/measure-revie
 import { sendMeasureRetention } from "@/lib/takeoff/item-table-client";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 
 type Props = {
   projectId: string; jobId: string; label: string; planName: string;
@@ -41,12 +42,12 @@ export function MeasureRetention({ projectId, jobId, label, planName, review, ca
     <p>Quantité observée · {amount(review.quantity)}</p>
     <p>Référence DPGF · {amount(review.reference, review.expected_unit)}</p>
     {review.gap !== null && <p>Écart à la DPGF · {amount(review.gap)}</p>}
-    {review.proof_required && <p>Confiance inférieure au seuil de {Math.round(review.confidence_threshold * 100)} %.</p>}
+    {review.proof_required && <p>Confiance sous le seuil qui demande de vérifier la preuve.</p>}
     {review.rows.map(row => <div key={row.observation_id}>
       <p className="font-medium">Contribution{location(row.page)}</p>
       <p>Quantité de la contribution · {amount(row.quantity, row.unit)}</p>
       {row.evidence && <p>Preuve · {row.evidence}</p>}
-      {row.confidence !== null && <p>Confiance · {Math.round(row.confidence * 100)} %</p>}
+      {row.confidence !== null && <p>Confiance · {CONFIDENCE_LEVEL_LABELS[quantityConfidence(row.confidence, row.failures)].toLowerCase()}</p>}
       {row.low_confidence && <p>La preuve de cette contribution doit être vérifiée.</p>}
       {row.failures.map((failure, index) => <p key={index}>Contrôle en échec · {failure}</p>)}
       {row.justification.length > 0 && <p>Justification de {row.author ?? "l’auteur"} · {row.justification.join(" · ")}</p>}

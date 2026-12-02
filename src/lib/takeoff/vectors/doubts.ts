@@ -1,0 +1,105 @@
+import { CONFIDENCE_DOUBT_CODES, type ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
+import type { NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
+import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
+import { BAND_MAX_PT, type MeasuredNetwork, type NetworkRun } from "@/lib/takeoff/vectors/measure";
+import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+
+// The doubts of a vector length (TI-749, rule version 1: confidence-doubts.ts). For a total T of a page (network n,
+// material, DN, notation), `mine` are the runs vectorItems counts in it (same network, material, DN and notation), L
+// their length; `family` the runs of a network related to n (n itself, its parent, its members, its siblings):
+// - DN_NOT_READ, MATERIAL_NOT_READ: T has no DN, no material;
+// - NETWORK_PARTLY_UNSIZED: T has a DN, and the family's runs without DN are longer than DOUBT_LENGTH_SHARE of L;
+// - LENGTH_IN_FRAGMENTS: the runs of `mine` of at most FRAGMENT_MAX_PT make more than FRAGMENT_SHARE of L;
+// - PARALLEL_TWIN_RUNS: the twin length is more than DOUBT_LENGTH_SHARE of L. Twin length: for each run a of
+//   `mine`, the longest overlap along a with another run of the family parallel within TWIN_ANGLE_DEG, both ends of
+//   which lie off a's line by at most BAND_MAX_PT and at least TWIN_MIN_OFFSET_PT (not the same axis), at most a's
+//   length; summed over `mine`;
+// - SHARED_COLOUR_UNRESOLVED: the runs without network one of whose candidates is related to n are longer than
+//   DOUBT_LENGTH_SHARE of L;
+// - SCALE_NOT_CHECKED: the page scale is neither verified nor calibrated;
+// - DN_FROM_NEIGHBOUR_ONLY: T has a DN, and no run of `mine` carries a label of its own;
+// - DASHED_STROKE: a measured group of class n is drawn with a dash pattern of the PDF;
+// - LABEL_CONFLICT: a run of the family has labels that disagree at one place;
+// - CLASS_FROM_MODEL: a measured group of class n holds its class from a model.
+// « More than » is strict: a share exactly at the threshold is no doubt.
+
+/** The bench's tolerance on lengths (±10 %, bench/score.ts BENCH_TOLERANCES.ml): a share under it cannot move a key out of it. */
+export const DOUBT_LENGTH_SHARE = 0.1;
+/** A total made mostly of runs no longer than FRAGMENT_MAX_PT. */
+export const FRAGMENT_SHARE = 0.5;
+/** A run no longer than twice the widest band the measure reads (measure.ts BAND_MAX_PT): a dash, a cap, a piece. */
+export const FRAGMENT_MAX_PT = 2 * BAND_MAX_PT;
+/** Two runs this close in angle are parallel (the angle span of one angle class of the measure, measure.ts). */
+export const TWIN_ANGLE_DEG = 3;
+/** Under this distance off a run's line, another run lies on the same axis: it is no twin. */
+export const TWIN_MIN_OFFSET_PT = 0.05;
+
+const TWIN_SINE = Math.sin((TWIN_ANGLE_DEG * Math.PI) / 180);
+
+/** The runs a total counts, as vectorItems and vectorItemRecords select them. */
+export function totalRuns(runs: readonly NetworkRun[], total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation">) {
+  return runs.filter((run) => run.network === total.network && run.material === total.material && run.dn === total.dn
+    && (run.notation ?? null) === (total.notation ?? null));
+}
+
+/** The same network, one the parent of the other, or two members of one parent (PARENT_NETWORK). */
+export function relatedNetworks(left: NetworkCode, right: NetworkCode) {
+  const leftParent = PARENT_NETWORK[left], rightParent = PARENT_NETWORK[right];
+  return left === right || leftParent === right || rightParent === left || (leftParent !== undefined && leftParent === rightParent);
+}
+
+function lengthOf(runs: readonly NetworkRun[]) {
+  return runs.reduce((total, run) => total + run.length_pt, 0);
+}
+
+/** The twin length of `mine` among `family` (see the header). */
+export function twinLength(mine: readonly NetworkRun[], family: readonly NetworkRun[]) {
+  let twin = 0;
+  for (const run of mine) {
+    const { x0, y0, x1, y1 } = run.segment;
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    if (run.length_pt <= 0 || length <= 0) continue;
+    const ux = (x1 - x0) / length, uy = (y1 - y0) / length;
+    let best = 0;
+    for (const other of family) {
+      if (other === run) continue;
+      const s = other.segment;
+      const otherLength = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
+      if (otherLength <= 0 || Math.abs(ux * (s.y1 - s.y0) - uy * (s.x1 - s.x0)) / otherLength > TWIN_SINE) continue;
+      const off0 = Math.abs((s.x0 - x0) * -uy + (s.y0 - y0) * ux);
+      const off1 = Math.abs((s.x1 - x0) * -uy + (s.y1 - y0) * ux);
+      if (Math.max(off0, off1) > BAND_MAX_PT || Math.min(off0, off1) < TWIN_MIN_OFFSET_PT) continue;
+      const along0 = (s.x0 - x0) * ux + (s.y0 - y0) * uy, along1 = (s.x1 - x0) * ux + (s.y1 - y0) * uy;
+      best = Math.max(best, Math.min(length, Math.max(along0, along1)) - Math.max(0, Math.min(along0, along1)));
+    }
+    twin += Math.min(best, run.length_pt);
+  }
+  return twin;
+}
+
+/** The doubts of one network total of a reading, in the order of CONFIDENCE_DOUBT_CODES. */
+export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | "groups" | "scale">, total: MeasuredNetwork): ConfidenceDoubtCode[] {
+  const runs = reading.networks?.runs ?? [];
+  const network = total.network;
+  const mine = totalRuns(runs, total);
+  const family = runs.filter((run) => run.network !== null && relatedNetworks(run.network, network));
+  const length = lengthOf(mine);
+  const over = (part: number, share: number) => part > share * length;
+  const measured = reading.groups.filter((group) => group.class === network && isMeasuredNetwork(group));
+  const present: Record<ConfidenceDoubtCode, boolean> = {
+    DN_NOT_READ: total.dn === null,
+    MATERIAL_NOT_READ: total.material === null,
+    NETWORK_PARTLY_UNSIZED: total.dn !== null && over(lengthOf(family.filter((run) => run.dn === null)), DOUBT_LENGTH_SHARE),
+    LENGTH_IN_FRAGMENTS: over(lengthOf(mine.filter((run) => run.length_pt <= FRAGMENT_MAX_PT)), FRAGMENT_SHARE),
+    PARALLEL_TWIN_RUNS: over(twinLength(mine, family), DOUBT_LENGTH_SHARE),
+    SHARED_COLOUR_UNRESOLVED: over(lengthOf(runs.filter((run) => run.network === null
+      && run.candidates.some((candidate) => relatedNetworks(candidate, network)))), DOUBT_LENGTH_SHARE),
+    SCALE_NOT_CHECKED: reading.scale.status !== "verified" && reading.scale.status !== "calibrated",
+    DN_FROM_NEIGHBOUR_ONLY: total.dn !== null && !mine.some((run) => run.attached === "label"),
+    DASHED_STROKE: measured.some((group) => group.dash !== null && group.dash !== ""),
+    LABEL_CONFLICT: family.some((run) => run.attached === "conflict"),
+    CLASS_FROM_MODEL: measured.some((group) => isModelSource(group.source)),
+  };
+  return CONFIDENCE_DOUBT_CODES.filter((code) => present[code]);
+}

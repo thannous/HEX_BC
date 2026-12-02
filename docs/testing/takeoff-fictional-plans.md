@@ -113,7 +113,9 @@ Ce tableau date : `reading.test.ts` dit ce que la lecture réussit aujourd'hui.
 
 [`reading.test.ts`](../../src/lib/takeoff/bench/fictional-plans/reading.test.ts)
 passe le jeu par le banc (extraction réelle, lecture, score) et garde chaque
-cas réussi. Un cas en échec n'y a ni test rouge ni test désactivé : son ticket
+cas réussi. Il garde aussi les doutes de la règle de confiance (TI-749) : aucun sur
+le témoin, et la haute confiance retirée aux longueurs comptées deux fois
+(`d-plan-73`) ou lues par morceaux (`d-plan-74`). Un cas en échec n'y a ni test rouge ni test désactivé : son ticket
 ajoute son test avec son correctif.
 
 ## Ajouter une planche

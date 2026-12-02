@@ -150,7 +150,7 @@ function vectorOutcomes(quantity = 12.52): VectorPageOutcome[] {
   return [{ document: { kind: "plan_file", plan_file_id: PLAN }, fileName: "Plan RDC.pdf", page: 5, error: null,
     record: { location: null, scale: { status: "verified" }, mode: "vector", to_review: 0, labels: { incomplete: 0 } } as never,
     items: [{ item: { designation: "EF cuivre DN 22", quantity, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle : 3 tronçons.",
-      category: "réseau (lecture vectorielle)" },
+      category: "réseau (lecture vectorielle)" }, doubts: [],
       geometry: { schema_version: 1, kind: "network", network: "EF", material: "cuivre", dn: 22, zone: null, level: null, groups: [],
         segments_m: [], polygon_m: null, length_m: quantity, area_m2: null, transform: null } as never }] }];
 }
@@ -161,7 +161,7 @@ function surfaceOutcome(page: number, rooms: Array<{ room: string; quantity: num
     record: { location: null, scale: { status: "verified" }, mode: "vector", to_review: 0, labels: { incomplete: 0 } } as never,
     items: rooms.map(({ room, quantity, confidence = 0.8 }) => ({
       item: { designation: `Surface « ${room} »`, quantity, unit: "m2", confidence, evidence: `Surface du local « ${room} » lue sur le plan.`,
-        category: "surface (lecture vectorielle)" },
+        category: "surface (lecture vectorielle)" }, doubts: [],
       geometry: { schema_version: 1, kind: "surface", network: null, material: null, dn: null, zone: null, level: null, groups: [],
         segments_m: [], polygon_m: null, length_m: null, area_m2: quantity, transform: null } as never,
       room: { label: room, printed_m2: quantity } })) };

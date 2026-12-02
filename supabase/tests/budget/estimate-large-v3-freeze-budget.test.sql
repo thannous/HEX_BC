@@ -5,7 +5,7 @@ set local search_path = extensions, public, pg_catalog;
 select plan(4);
 set local test.freeze_runs = '7';
 \ir ../fixtures/large-v3-estimate.sql
-select pg_temp.lb29_run(1);
+select pg_temp.lb29_prepare_workbook();
 create temp table freeze_samples(run integer,ms numeric,revision_delta bigint,item_audits bigint,version_steps bigint);
 create function pg_temp.freeze_probe() returns void language plpgsql as $$
 declare

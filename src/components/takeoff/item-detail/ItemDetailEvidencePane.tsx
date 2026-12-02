@@ -38,6 +38,7 @@ import {
   formatItemQuantity,
   itemReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
+import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 
 /**
  * The right of the detail of an item: what its plan's reading says of it (the observations and their pages, or the
@@ -352,7 +353,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                         </td>
                         <td>{ROLE_LABELS[observation.role]}{observation.row?.isExcluded ? " · ligne exclue" : ""}</td>
                         <td className="whitespace-normal">{observation.evidence ?? "—"}</td>
-                        <td className="tabular-nums">{observation.confidence === null ? "—" : `${Math.round(observation.confidence * 100)} %`}</td>
+                        <td>{observation.confidence === null ? "—" : CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])]}</td>
                       </tr>
                     ))}
                   </tbody>

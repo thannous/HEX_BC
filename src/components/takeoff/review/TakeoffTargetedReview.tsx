@@ -40,7 +40,7 @@ import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, isTakeoffApiEr
 import { hasBlockingTakeoffDpgfExceptions } from "@/lib/takeoff/dpgf-review-guards";
 import { quantityEntryLabel } from "@/lib/takeoff/quantity-entry";
 import { APPLY_GUARD_REASON_LABELS, hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
-import { quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 import type { DetailScaleWarning } from "@/lib/takeoff/review-context-contracts";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { TAKEOFF_RULE_LABELS, ZONE_OVERLAP_DIFFERENCE_LABELS } from "@/lib/takeoff/rules/labels";
@@ -849,6 +849,9 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
   // A reading not retained is excluded: nothing of it is counted, so no coverage is asked of it.
   const coverage = alternative ? null : zoneCoverageGuidance(item);
   const disabled = busy || readOnly;
+  const confidence = lineConfidence(item);
+  // The failed rules are shown below with their reason; the confidence lists the others (the doubts of its reading).
+  const confidenceReasons = confidence.reasons.filter((reason) => !line.rule_failures.some((failure) => failure.reason === reason));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3 text-sm max-xl:wrap-anywhere">
@@ -856,10 +859,15 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
           <h2 className="text-base font-semibold text-foreground">{item.designation}</h2>
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>
-            <span>Confiance {({ high: "élevée", medium: "moyenne", low: "faible" } as const)[quantityConfidence(item.confidence, (item.rule_results ?? []).filter(rule => rule.status === "fail").map(rule => rule.reason))]}</span>
+            <span>Confiance {({ high: "élevée", medium: "moyenne", low: "faible" } as const)[confidence.level]}</span>
             {item.source_page !== null ? <span>· p. {item.source_page}</span> : null}
             {item.is_verified ? <Badge size="sm" variant="info">Acceptée</Badge> : null}
           </p>
+          {confidenceReasons.length > 0 ? (
+            <ul aria-label="Raisons du niveau de confiance" className="list-disc space-y-0.5 pl-5 text-xs text-foreground-secondary">
+              {confidenceReasons.map((reason) => <li key={reason}>{reason}</li>)}
+            </ul>
+          ) : null}
           {showSourceEvidence && item.evidence ? <p className="text-xs text-foreground-secondary">{item.evidence}</p> : null}
         </div>
 
