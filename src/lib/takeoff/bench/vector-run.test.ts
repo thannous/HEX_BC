@@ -319,6 +319,17 @@ describe("takeoff bench vector pipeline", () => {
     expect(alone.vector.passes[0].documents[0].pages.map((entry) => entry.raster_items_from_baseline)).toEqual([null, null]);
   });
 
+  it("gives each vector line its doubts, in the order of the items, and none to a raster page's baseline lines (TI-749)", async () => {
+    // Page 2 reads at the cartouche's 1/50, which no dimension checks.
+    const groups = groupsOf("a-plan-01", { groups: [{ page: 2, group: RED_ID, class: "EF" }] });
+    const extract = async (_bytes: Uint8Array, pageNumber: number) => (pageNumber === 1 ? plan(1, 2, 0.95) : plan(2, 2));
+    const result = await runVectorBench({ documents: [benchDocument("a-plan-01", 2)], groups, repeat: 1, extract,
+      rasterFallback: () => [baselineItem("ECS cuivre DN 22", 5, 1)] });
+    const [run] = result.run.couples[0].passes[0].documents;
+    expect(run.items.map((item) => [item.designation, item.confidence])).toEqual([["ECS cuivre DN 22", 0.9], ["EF cuivre DN 22", 0.9]]);
+    expect(run.item_doubts).toEqual([null, ["SCALE_NOT_CHECKED"]]);
+  });
+
   it("fails a raster page the baseline did not read, so that its scope is not scored", async () => {
     // Review of 3/11/2026: a raster page whose level C chunk timed out was taken as read with no item, its keys blamed on the vector reading.
     const extract = async (_bytes: Uint8Array, pageNumber: number) => plan(pageNumber, 1, 0.95);

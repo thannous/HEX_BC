@@ -1,6 +1,4 @@
--- Shared fixture of the large v3 estimate probes (included with \ir, not a test file):
--- supabase/tests/database/estimate-large-v3-scale.test.sql (every run) and
--- supabase/tests/budget/estimate-large-v3-statement-budget.test.sql (opt-in wall-clock budget).
+-- Shared fixture for the large v3 creation, settings, copy and freeze probes.
 -- Contract: docs/testing/large-estimate-statement-budget.md. Runs inside the caller's transaction.
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data,
   raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
@@ -91,6 +89,7 @@ $$;
 create function pg_temp.lb29_priced(p_items jsonb) returns jsonb language plpgsql as $$
 declare
   computed jsonb;
+  prices_by_id jsonb;
 begin
   computed := private.estimate_v3_compute_items(
     (select jsonb_agg(jsonb_build_object('id', item ->> 'id', 'item_type', 'line', 'parent_id', item ->> 'parent_id',
@@ -104,13 +103,14 @@ begin
     jsonb_build_object('sale_coefficient_fo', 1.3, 'sale_coefficient_mo', 1.2, 'discount_amount_cents', null,
       'discount_bp', 0, 'rounding_mode', 'none', 'rounding_step_cents', 1, 'reverse_charge', false,
       'labor_split_enabled', false));
+  select jsonb_object_agg_unique(line ->> 'id', jsonb_build_object(
+    'pu_ht_cents', line -> 'pu_ht_cents', 'line_total_ht_cents', line -> 'line_total_ht_cents',
+    'line_tax_cents', line -> 'line_tax_cents', 'line_total_ttc_cents', line -> 'line_total_ttc_cents'))
+  into prices_by_id from jsonb_array_elements(computed -> 'lines') line;
   return jsonb_build_object('items', (
       select jsonb_agg(item || case when item ->> 'item_type' = 'line'
             then '{"supply_type_id":"29200000-0000-4000-8000-000000000302"}'::jsonb else '{}'::jsonb end
-          || coalesce((select jsonb_build_object('pu_ht_cents', line -> 'pu_ht_cents',
-            'line_total_ht_cents', line -> 'line_total_ht_cents', 'line_tax_cents', line -> 'line_tax_cents',
-            'line_total_ttc_cents', line -> 'line_total_ttc_cents')
-          from jsonb_array_elements(computed -> 'lines') line where line ->> 'id' = item ->> 'id'), '{}'::jsonb)
+          || coalesce(prices_by_id -> (item ->> 'id'), '{}'::jsonb)
         order by ordinality)
       from jsonb_array_elements(p_items) with ordinality as entry(item, ordinality)),
     'totals', computed -> 'totals');
@@ -200,25 +200,15 @@ begin
 end
 $$;
 
--- p_runs rolled-back 2 031-item creations, one 8-item creation, one kept creation (the subject of the settings
--- saves) and p_runs rolled-back v3 settings saves (c_FO 1,3 -> 2) with the projection of every line, as the
--- settings route sends it: engine 3 amounts at the new coefficient change the 785 nonzero workbook lines.
--- Payloads are built and priced as the caller, before the clock and the role switch.
-create function pg_temp.lb29_run(p_runs integer) returns void language plpgsql as $$
-begin
-  insert into lb29_payload
-  select payload.operation, 1, priced -> 'items', priced -> 'totals'
-  from (values ('create-small', pg_temp.lb29_items(1, 5)), ('create-kept', (select items from lb29_workbook))) payload(operation, items)
-  cross join lateral pg_temp.lb29_priced(payload.items) priced
-  union all
-  select 'create', run, priced -> 'items', priced -> 'totals'
-  from generate_series(1, p_runs) run
-  cross join lateral pg_temp.lb29_priced((select items from lb29_workbook)) priced;
+-- Each full-size creation starts from the same ordered workbook and amounts.
+insert into lb29_payload
+select 'create-kept', 1, priced -> 'items', priced -> 'totals'
+from pg_temp.lb29_priced((select items from lb29_workbook)) priced;
 
+create function pg_temp.lb29_prepare_workbook() returns void language plpgsql as $$
+begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   perform set_config('role', 'service_role', true);
-  perform pg_temp.lb29_create('create-small', 1, gen_random_uuid());
-  perform pg_temp.lb29_create('create', run, gen_random_uuid()) from generate_series(1, p_runs) run;
   perform pg_temp.lb29_create('create-kept', 1, '29200000-0000-4000-8000-000000000101', true);
   perform set_config('role', 'none', true);
 
@@ -226,6 +216,27 @@ begin
   values ('29200000-0000-4000-8000-000000000101', '29200000-0000-4000-8000-000000000001',
     current_setting('test.tenant_id')::uuid, statement_timestamp() + interval '30 minutes',
     '29200000-0000-4000-8000-000000000401');
+end
+$$;
+
+-- Each scale run measures a rolled-back workbook creation and settings save.
+-- The small creation is the control for the number of version updates.
+create function pg_temp.lb29_run(p_runs integer) returns void language plpgsql as $$
+begin
+  insert into lb29_payload
+  select 'create-small', 1, priced -> 'items', priced -> 'totals'
+  from pg_temp.lb29_priced(pg_temp.lb29_items(1, 5)) priced
+  union all
+  select 'create', sample.run, kept.items, kept.totals
+  from lb29_payload kept cross join generate_series(1, p_runs) as sample(run)
+  where kept.operation = 'create-kept';
+
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('role', 'service_role', true);
+  perform pg_temp.lb29_create('create-small', 1, gen_random_uuid());
+  perform pg_temp.lb29_create('create', run, gen_random_uuid()) from generate_series(1, p_runs) run;
+  perform set_config('role', 'none', true);
+  perform pg_temp.lb29_prepare_workbook();
   insert into lb29_payload
   select 'settings', 1, (
       select jsonb_agg(jsonb_build_object('id', line -> 'id', 'pu_ht_cents', line -> 'pu_ht_cents',

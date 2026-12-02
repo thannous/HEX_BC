@@ -441,7 +441,9 @@ async function runVector(args: VectorBenchArgs, owner: ChatGptOwner | null) {
       : { model: null, reasoning_effort: null, unchanged: null },
     ...(owner ? { host: host(loadBefore) } : {}),
   };
-  const report = buildBenchReport({ metadata, run: result.run, scopes, noise: dataset.noise, pipeline: "vector", vectorRules: rules });
+  // The doubts count (TI-749) judges each key on the generator of a generated dataset, else on a plan's hand measurement.
+  const judges = { generator: dataset.generator, measured: dataset.measured };
+  const report = buildBenchReport({ metadata, run: result.run, scopes, noise: dataset.noise, pipeline: "vector", vectorRules: rules, judges });
   const baselineReport = baseline ? buildBenchReport({ metadata: baseline.metadata, run: baseline.run, scopes, noise: dataset.noise }) : null;
   const scored = report.couples.flatMap((couple) => couple.passes).flatMap((pass) => pass.scopes);
   const comparison = baselineReport ? compareVectorWithBaseline(report, baselineReport,
@@ -454,7 +456,7 @@ async function runVector(args: VectorBenchArgs, owner: ChatGptOwner | null) {
   } : null;
   // The vision pass: its costs and times, and the rules after its corrections, scored apart from « after the rules ».
   const visionScored = result.vision && result.vision.passes.length > 0 ? buildBenchReport({ metadata, scopes, noise: dataset.noise,
-    pipeline: "vector", vectorRules: rules, run: { ...result.run, couples: [{ ...result.run.couples[0], passes: result.vision.passes }] } }) : null;
+    pipeline: "vector", vectorRules: rules, judges, run: { ...result.run, couples: [{ ...result.run.couples[0], passes: result.vision.passes }] } }) : null;
   const vision = result.vision ? {
     version: VISION_REVIEW_VERSION, prompt_version: VISION_REVIEW_PROMPT_VERSION, limits: VISION_REVIEW_LIMITS,
     corrected_confidence: VISION_CORRECTED_CONFIDENCE,

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import TakeoffReviewTable, { reviewBlockReasons } from "@/components/takeoff/TakeoffReviewTable";
@@ -196,5 +196,37 @@ describe("TakeoffReviewTable reason of a line left out at the comparison", () =>
     renderTable({ ...ITEM, is_excluded: true, exclusion_reason: "Cherry-pick diff TKF-032" });
     expect(screen.getByText("Motif : Non retenue à la comparaison des extractions")).toBeInTheDocument();
     expect(screen.queryByText(/Cherry-pick/)).toBeNull();
+  });
+});
+
+// TI-749: the confidence column reads the line's level from lineConfidence, so the doubts of a vector reading count. Ways
+// it fails: the badge reads only the score and the failed rules, and a vector line read before the rule shows « Élevée ».
+describe("TakeoffReviewTable confidence of a vector line", () => {
+  const badge = (level: string) => screen.getByRole("button", { name: `Confiance ${level}, preuve disponible — ouvrir la preuve` });
+
+  it("shows a vector line read before the rule at medium, and the same line from a model at high", () => {
+    renderTable({ ...ITEM, metadata: { vector: { group_id: "g-1" } } });
+    expect(badge("moyenne")).toHaveTextContent("Moyenne");
+    cleanup();
+    renderTable(ITEM);
+    expect(badge("élevée")).toHaveTextContent("Élevée");
+  });
+
+  // The filter selects what the badge shows. Way it fails: it reads the score alone, and « Élevée » lists a line whose
+  // badge says « Moyenne ».
+  it("filters on the level the badge shows, not on the score", () => {
+    const before = reviewLine("EF cuivre DN 22 lue avant la règle", { metadata: { vector: { group_id: "g-1" } } });
+    const model = reviewLine("EF cuivre DN 22 lue par un modèle");
+    const listed = (level: string) => {
+      cleanup();
+      render(<TakeoffReviewTable items={[before, model]} onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Plus de filtres" }));
+      const filter = screen.getByRole("combobox", { name: "Confiance" });
+      expect(within(filter).getAllByRole("option").map((option) => option.textContent)).toEqual(["Toute confiance", "Élevée", "Moyenne", "Faible", "Non évaluée"]);
+      fireEvent.change(filter, { target: { value: level } });
+      return [before, model].filter((item) => screen.queryByRole("checkbox", { name: `Sélectionner ${item.designation}` }) !== null).map((item) => item.designation);
+    };
+    expect(listed("high")).toEqual([model.designation]);
+    expect(listed("medium")).toEqual([before.designation]);
   });
 });

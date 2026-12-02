@@ -1,4 +1,4 @@
-import { cleanup,render,screen } from "@testing-library/react";
+import { cleanup,render,screen,within } from "@testing-library/react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
 // Mock toast (required by TakeoffReviewTable import chain)
@@ -79,5 +79,28 @@ describe("EvidencePanel", () => {
     expect(
       screen.queryByRole("link", { name: /ouvrir le document source/i })
     ).toBeNull();
+  });
+
+  // TI-749: the panel shows the line's level and its reasons from lineConfidence, never a share of a score. Ways it
+  // fails: a bar and a « 50 % » badge, a level read on local 80/50 thresholds that ignore the doubts, no reasons.
+  it("shows the level of a vector line with its doubts, and no share", () => {
+    render(<EvidencePanel item={makeItem({ confidence: 0.5, metadata: { vector: { group_id: "g-1" },
+      confidence: { rule_version: 1, doubts: ["DN_NOT_READ", "PARALLEL_TWIN_RUNS"] } } })} {...defaultProps} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Moyenne")).toBeVisible();
+    const reasons = within(dialog).getByRole("list", { name: "Raisons du niveau de confiance" });
+    expect(within(reasons).getAllByRole("listitem").map((entry) => entry.textContent)).toEqual([
+      "Diamètre non lu sur le plan.",
+      "Des tronçons parallèles très proches sont comptés chacun : la conduite est peut-être comptée deux fois.",
+    ]);
+    expect(dialog.textContent).not.toMatch(/%/);
+  });
+
+  it("shows a vector line read before the rule at medium, not high, with the reason to read it again", () => {
+    render(<EvidencePanel item={makeItem({ confidence: 0.9, metadata: { vector: { group_id: "g-1" } } })} {...defaultProps} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Moyenne")).toBeVisible();
+    expect(within(dialog).queryByText("Élevée")).toBeNull();
+    expect(within(dialog).getByRole("listitem")).toHaveTextContent("Lecture antérieure à la règle de confiance");
   });
 });

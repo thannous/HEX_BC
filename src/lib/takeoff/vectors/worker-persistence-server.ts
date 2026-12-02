@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import { confidenceMetadata } from "@/lib/takeoff/confidence-doubts";
 import { withUndecidedHypothesesAsAlternatives } from "@/lib/takeoff/hypothesis";
 import { selectQuantitySources, type QuantitySourceItem } from "@/lib/takeoff/quantity-source-selection";
 import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
@@ -67,6 +68,8 @@ export function buildTakeoffVectorPersistence(
           category: record.item.category,
           source_document: outcome.document,
           vector: { schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION, kind: record.geometry.kind, key: id },
+          // Every doubt of the line, retained or not, under the rule version that computed them (TI-749).
+          confidence: confidenceMetadata(record.doubts),
           quantity_source: {
             version: 1, origin: "vector", location: reading.location,
             exploitable: (reading.scale.status === "verified" || reading.scale.status === "calibrated")

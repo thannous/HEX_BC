@@ -1,6 +1,6 @@
 "use client";
 
-import { quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { lineConfidence, type QuantityConfidenceLevel } from "@/lib/takeoff/quantity-review-policy";
 
 import {
   useCallback,
@@ -166,23 +166,13 @@ function matchesFilters(item: ReviewItem, filters: ReviewTableFilters, anomalyCo
     if (filters.anomaly === "without_anomalies" && hasAnomalies) return false;
   }
 
-  const confidence = item.confidence;
-  switch (filters.confidence) {
-    case "high":
-      return confidence !== null && confidence >= 0.8;
-    case "medium":
-      return confidence !== null && confidence >= 0.5 && confidence < 0.8;
-    case "low":
-      return confidence !== null && confidence < 0.5;
-    case "missing":
-      return confidence === null;
-    default:
-      return true;
-  }
+  // The filter selects what the badge shows (TI-749): the line's level, a line without a score apart.
+  if (filters.confidence === "all") return true;
+  if (filters.confidence === "missing") return item.confidence === null;
+  return item.confidence !== null && lineConfidence(item).level === filters.confidence;
 }
 
-function ConfidenceBadge({ confidence, reasons = [] }: { confidence: number | null; reasons?: string[] }) {
-  const level = quantityConfidence(confidence, reasons);
+function ConfidenceBadge({ confidence, level }: { confidence: number | null; level: QuantityConfidenceLevel }) {
   return <Badge variant={level === "high" ? "success" : level === "medium" ? "warning" : "danger"} size="sm">
     {({ high: "Élevée", medium: "Moyenne", low: "Faible" } as const)[level]}
     {confidence === null ? " · non évaluée" : ""}
@@ -192,15 +182,14 @@ function ConfidenceBadge({ confidence, reasons = [] }: { confidence: number | nu
 function ClickableConfidenceBadge({
   confidence,
   hasEvidence,
-  reasons = [],
+  level,
   onClick,
 }: {
   confidence: number | null;
   hasEvidence: boolean;
-  reasons?: string[];
+  level: QuantityConfidenceLevel;
   onClick?: () => void;
 }) {
-  const level = quantityConfidence(confidence, reasons);
   const label = `Confiance ${{ high: "élevée", medium: "moyenne", low: "faible" }[level]}, ${hasEvidence ? "preuve disponible" : "aucune preuve"} — ouvrir la preuve`;
 
   return (
@@ -211,7 +200,7 @@ function ClickableConfidenceBadge({
       aria-label={label}
     >
       <span aria-hidden="true" className="contents">
-        <ConfidenceBadge confidence={confidence} reasons={reasons} />
+        <ConfidenceBadge confidence={confidence} level={level} />
         <FileTextIcon
           className={`size-3.5 ${hasEvidence ? "text-info" : "text-subtle-foreground"}`}
         />
@@ -704,12 +693,12 @@ export default function TakeoffReviewTable({
                       {onOpenEvidencePanel ? (
                         <ClickableConfidenceBadge
                           confidence={item.confidence}
-                          reasons={(item.rule_results ?? []).filter(rule => rule.status === "fail").map(rule => rule.reason)}
+                          level={lineConfidence(item).level}
                           hasEvidence={!!item.evidence}
                           onClick={() => onOpenEvidencePanel(item.id)}
                         />
                       ) : (
-                        <ConfidenceBadge confidence={item.confidence} reasons={(item.rule_results ?? []).filter(rule => rule.status === "fail").map(rule => rule.reason)} />
+                        <ConfidenceBadge confidence={item.confidence} level={lineConfidence(item).level} />
                       )}
                     </td>
 

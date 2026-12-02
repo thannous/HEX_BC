@@ -21,6 +21,7 @@ import { describeItemUncertainty } from "@/lib/takeoff/item-uncertainty";
 import { Button } from "@/components/ui/button";
 import { ItemTableHistory } from "./ItemTableHistory";
 import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
+import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 
 const OUTCOME_LABELS = { measured: "Mesuré", uncertain: "Incertain", not_found: "Non trouvé" } as const;
 const pages = (list: number[]) => list.length ? list.join(", ") : "—";
@@ -145,7 +146,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
                             {observation.row?.isExcluded ? " · ligne exclue" : ""}
                             {observation.page ? ` · page ${observation.page}` : ""}
                             {observation.evidence ? ` · source : ${observation.evidence}` : ""}
-                            {observation.confidence !== null ? ` · confiance ${Math.round(observation.confidence * 100)} %` : ""}
+                            {observation.confidence !== null ? ` · confiance ${CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])].toLowerCase()}` : ""}
                           </li>
                         ))}
                       </ul>
