@@ -18,3 +18,15 @@ export const TAKEOFF_COUNT_UNIT_TOKENS = ["u", "un", "unite", "unites", "unit", 
 export function isTakeoffCountUnit(value: string | null | undefined) {
   return typeof value === "string" && (TAKEOFF_COUNT_UNIT_TOKENS as readonly string[]).includes(toUnitToken(value));
 }
+
+
+const LENGTH_TOKENS: readonly string[] = ["m", "ml", "mm", "cm", "km", "ft", "in"];
+const AREA_TOKENS: readonly string[] = ["m2", "mm2", "cm2", "km2", "ft2", "ha"];
+
+export function isTakeoffLengthUnit(value: string) {
+  return LENGTH_TOKENS.includes(toUnitToken(value));
+}
+
+export function isTakeoffAreaUnit(value: string) {
+  return AREA_TOKENS.includes(toUnitToken(value));
+}

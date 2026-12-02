@@ -127,7 +127,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
         {required.includes("scale_dimension") ? (
           <FieldSet className="gap-3">
             <FieldLegend variant="label">{TAKEOFF_RULE_LABELS.scale_dimension}</FieldLegend>
-            <p className="text-xs text-muted-foreground">Calibrer la page règle cet échec pour toutes ses lignes, sans motif.</p>
+            <p className="text-xs text-muted-foreground">Consultez la cote contradictoire sur le plan, puis indiquez la preuve utilisée pour retenir la quantité.</p>
             <Field>
               <FieldLabel htmlFor="verification-scale-reason">Motif d’échelle</FieldLabel>
               <NativeSelect id="verification-scale-reason" size="sm" value={scale.reason}

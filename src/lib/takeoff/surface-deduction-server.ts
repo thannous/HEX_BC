@@ -19,9 +19,10 @@ import {
   type SurfaceZone,
 } from "@/lib/takeoff/surface-deduction-contracts";
 import { mayEditSurfaceDeductions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { surfaceScaleUsable } from "@/lib/takeoff/vectors/calibration-check";
 import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
-import { VectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
+import { StoredVectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import { checkAttestedTakeoffPlan, readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
 import {
   isSimpleSurfaceOutline,
@@ -70,14 +71,16 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown) 
   if (readError) throw mapSupabaseError(readError, "Impossible de relire la surface et son plan.");
   const page = pageRow.data;
   const item = itemRow.data;
-  const geometry = VectorItemGeometrySchema.safeParse(geometryRow.data?.geometry);
+  const geometry = StoredVectorItemGeometrySchema.safeParse(geometryRow.data?.geometry);
   const pageReading = VectorPageRecordSchema.safeParse(page?.reading);
   const source = page && surfaceDeductionSource(sourceRows, page);
   const denominator = pageReading.data?.scale.denominator;
   if (!page?.plan_file_id || !source?.content_hash || !item || item.unit !== "m2" || item.source_page !== page.source_page
-    || !geometry.success || !surfacePolygon(geometry.data) || !pageReading.success
-    || pageReading.data.scale.status === "unverified" || !denominator) {
+    || !geometry.success || !surfacePolygon(geometry.data) || !pageReading.success) {
     throw conflict("Choisissez une surface mesurée sur la feuille retenue.");
+  }
+  if (!denominator || !surfaceScaleUsable(pageReading.data.scale, geometry.data)) {
+    throw conflict("L’échelle de cette surface est à revoir.");
   }
   const checkRevision = await readPlanRevisionSelection(context, job.project_id);
   if (checkRevision(source).length > 0) {
@@ -135,7 +138,7 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown) 
   }
   const { data, error } = await service.rpc("write_takeoff_surface_deductions", {
     p_tenant_id: tenantId, p_job_id: jobId, p_item_id: command.item_id, p_page_id: command.page_id,
-    p_actor_id: userId, p_expected_revision: command.revision, p_dossier_stamp: stamp.data, p_source_hash: source.content_hash,
+    p_actor_id: userId, p_expected_revision: command.revision, p_expected_scale: pageReading.data.scale, p_dossier_stamp: stamp.data, p_source_hash: source.content_hash,
     p_deductions: { ...report, last_intent: command.intent, last_command_sha256: commandDigest } as Json,
   });
   if (error?.message === "TAKEOFF_SURFACE_DEDUCTIONS_TOO_LARGE") {

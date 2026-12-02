@@ -28,7 +28,7 @@ import { readAttestedTakeoffPlan } from "./vectors/read-server";
 
 const FAILURE = "La recherche de symboles n’a pas pu être enregistrée.";
 const SCOPE_CHANGED = "Les feuilles ou les révisions retenues ont changé. Rouvrez le poste puis relancez la recherche.";
-const UNSUITABLE = "Encadrez de près un symbole seul et lisible dans la légende.";
+const UNSUITABLE = "Encadrez de près un seul symbole lisible.";
 const MAX_REPORTED_PAGES = 1000;
 
 type Plan = SymbolSearchReport["plans"][number];
@@ -250,6 +250,7 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
     omittedPlans: omittedAnswers.length + unreadSources.length - unreadPlans.length };
   // Results sharing the same bytes and page are the same drawing, including copies stored in another set.
   const seen = new Set<string>();
+  const excludedAreas = command.example.isEquipment ? command.exclusions : [command.example, ...command.exclusions];
   const writes: Array<{ answerId: string; page: number; geometry: Geometry; marks: SearchResult["marks"] }> = [];
   let pagesStarted = 0;
   for (const { plan, pages, scope, source, prepared, kept, sent } of entries) {
@@ -304,7 +305,7 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
       }
       const geometry = frames.get(page);
       if (!bytes || !geometry) continue;
-      const exclusions = [command.example, ...command.exclusions].filter((exclusion) => {
+      const exclusions = excludedAreas.filter((exclusion) => {
         const excludedPlan = entries.find(({ plan: target }) => target.answerId === exclusion.answerId)?.plan;
         return excludedPlan?.sha256 === plan.sha256 && exclusion.page === page;
       }).map(({ box }) => box);

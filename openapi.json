@@ -6679,7 +6679,7 @@
         "tags": [
           "Takeoff"
         ],
-        "summary": "Rechercher les occurrences d’un symbole choisi dans la légende",
+        "summary": "Rechercher les occurrences d’un symbole encadré sur le plan",
         "description": "Propose des repères sur les pages et révisions retenues du poste. Les rectangles sont normalisés sur la page visible, depuis le coin supérieur gauche. La recherche locale conserve les corrections et journalise les nouvelles propositions. Une recherche partielle indique les pages à vérifier manuellement.",
         "parameters": [
           {
@@ -34634,7 +34634,7 @@
           "Takeoff"
         ],
         "summary": "Proposer, corriger ou retirer une zone de déduction",
-        "description": "La surface et la page proviennent de la lecture vectorielle. Une écriture exige la feuille retenue, la révision des déductions et une clé de geste.",
+        "description": "La surface et la page proviennent de la lecture vectorielle. Une écriture exige la feuille retenue, une échelle utilisable pour la surface, la révision des déductions et une clé de geste.",
         "parameters": [
           {
             "name": "jobId",
@@ -34822,6 +34822,128 @@
           },
           "413": {
             "description": "Lecture vectorielle trop volumineuse pour etre affichee (pages, geometries ou segments).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation metier echouee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/calibration-check": {
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Contrôler la calibration avec une seconde cote",
+        "description": "Enregistre un contrôle de la révision lue. Une contradiction rouvre les mesures concernées sans changer leur quantité.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "description": "Identifiant UUID du job takeoff.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffJobIdPathParameter"
+            }
+          },
+          {
+            "name": "pageId",
+            "in": "path",
+            "description": "Identifiant de la feuille lue.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffVectorPageIdPathParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Deux cotes distinctes sur la feuille et empreinte de son PDF.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeoffCalibrationCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Contrôle enregistré et nombre de mesures rouvertes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffCalibrationCheckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job takeoff introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
             "content": {
               "application/json": {
                 "schema": {
@@ -50813,6 +50935,11 @@
                                   "y1"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "isEquipment": {
+                                "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [
@@ -52323,6 +52450,11 @@
                               "y1"
                             ],
                             "additionalProperties": false
+                          },
+                          "isEquipment": {
+                            "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -52675,6 +52807,11 @@
                   "y1"
                 ],
                 "additionalProperties": false
+              },
+              "isEquipment": {
+                "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -52811,6 +52948,11 @@
                           "y1"
                         ],
                         "additionalProperties": false
+                      },
+                      "isEquipment": {
+                        "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [
@@ -140138,8 +140280,19 @@
                                   "measured_m": {
                                     "type": "number"
                                   },
+                                  "delta_m": {
+                                    "type": "number"
+                                  },
                                   "consistent": {
                                     "type": "boolean"
+                                  },
+                                  "tolerance": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "tolerance_rate": {
+                                    "type": "number",
+                                    "minimum": 0
                                   }
                                 },
                                 "required": [
@@ -140163,6 +140316,225 @@
                                     "source": {
                                       "type": "string",
                                       "maxLength": 500
+                                    },
+                                    "reference_span_pt": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "multiple_scales": {
+                                      "type": "boolean"
+                                    },
+                                    "checks": {
+                                      "maxItems": 50,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "calibration_line": {
+                                            "type": "array",
+                                            "prefixItems": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "x": {
+                                                    "type": "number",
+                                                    "minimum": 0
+                                                  },
+                                                  "y": {
+                                                    "type": "number",
+                                                    "minimum": 0
+                                                  }
+                                                },
+                                                "required": [
+                                                  "x",
+                                                  "y"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "x": {
+                                                    "type": "number",
+                                                    "minimum": 0
+                                                  },
+                                                  "y": {
+                                                    "type": "number",
+                                                    "minimum": 0
+                                                  }
+                                                },
+                                                "required": [
+                                                  "x",
+                                                  "y"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            ],
+                                            "items": false,
+                                            "minItems": 2,
+                                            "maxItems": 2
+                                          },
+                                          "check_line": {
+                                            "type": "array",
+                                            "prefixItems": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "x": {
+                                                    "type": "number",
+                                                    "minimum": 0
+                                                  },
+                                                  "y": {
+                                                    "type": "number",
+                                                    "minimum": 0
+                                                  }
+                                                },
+                                                "required": [
+                                                  "x",
+                                                  "y"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "x": {
+                                                    "type": "number",
+                                                    "minimum": 0
+                                                  },
+                                                  "y": {
+                                                    "type": "number",
+                                                    "minimum": 0
+                                                  }
+                                                },
+                                                "required": [
+                                                  "x",
+                                                  "y"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            ],
+                                            "items": false,
+                                            "minItems": 2,
+                                            "maxItems": 2
+                                          },
+                                          "zone": {
+                                            "anyOf": [
+                                              {
+                                                "type": "array",
+                                                "prefixItems": [
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "x": {
+                                                        "type": "number",
+                                                        "minimum": 0
+                                                      },
+                                                      "y": {
+                                                        "type": "number",
+                                                        "minimum": 0
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "x",
+                                                      "y"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "x": {
+                                                        "type": "number",
+                                                        "minimum": 0
+                                                      },
+                                                      "y": {
+                                                        "type": "number",
+                                                        "minimum": 0
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "x",
+                                                      "y"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                ],
+                                                "items": false,
+                                                "minItems": 2,
+                                                "maxItems": 2
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "expected": {
+                                            "type": "string",
+                                            "pattern": "^\\d{1,6}(?:[.,]\\d{1,6})?$"
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "enum": [
+                                              "m",
+                                              "cm",
+                                              "mm"
+                                            ]
+                                          },
+                                          "id": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "comparison": {
+                                            "type": "object",
+                                            "properties": {
+                                              "text": {
+                                                "type": "string",
+                                                "maxLength": 40
+                                              },
+                                              "value_m": {
+                                                "type": "number"
+                                              },
+                                              "measured_m": {
+                                                "type": "number"
+                                              },
+                                              "delta_m": {
+                                                "type": "number"
+                                              },
+                                              "consistent": {
+                                                "type": "boolean"
+                                              },
+                                              "tolerance": {
+                                                "type": "number",
+                                                "minimum": 0
+                                              },
+                                              "tolerance_rate": {
+                                                "type": "number",
+                                                "minimum": 0
+                                              }
+                                            },
+                                            "required": [
+                                              "text",
+                                              "value_m",
+                                              "measured_m",
+                                              "consistent",
+                                              "tolerance",
+                                              "tolerance_rate"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "required": [
+                                          "calibration_line",
+                                          "check_line",
+                                          "zone",
+                                          "expected",
+                                          "unit",
+                                          "id",
+                                          "comparison"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     }
                                   },
                                   "required": [
@@ -140902,6 +141274,26 @@
                                   }
                                 ]
                               },
+                              "bounds_m": {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "items": false,
+                                "minItems": 4,
+                                "maxItems": 4
+                              },
                               "holes_m": {
                                 "maxItems": 16,
                                 "type": "array",
@@ -141084,6 +141476,417 @@
               "source_download_url",
               "attested_plans",
               "pages"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "TakeoffVectorPageIdPathParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "TakeoffCalibrationCheckRequest": {
+        "type": "object",
+        "properties": {
+          "calibration_line": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "check_line": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected": {
+            "type": "string",
+            "pattern": "^\\d{1,6}(?:[.,]\\d{1,6})?$"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "m",
+              "cm",
+              "mm"
+            ]
+          },
+          "source_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "calibration_line",
+          "check_line",
+          "zone",
+          "expected",
+          "unit",
+          "source_sha256"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffCalibrationCheckResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "check": {
+                "type": "object",
+                "properties": {
+                  "calibration_line": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "check_line": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "zone": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "x": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "y": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "x",
+                              "y"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "x": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "y": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "x",
+                              "y"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "expected": {
+                    "type": "string",
+                    "pattern": "^\\d{1,6}(?:[.,]\\d{1,6})?$"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "m",
+                      "cm",
+                      "mm"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "comparison": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "value_m": {
+                        "type": "number"
+                      },
+                      "measured_m": {
+                        "type": "number"
+                      },
+                      "delta_m": {
+                        "type": "number"
+                      },
+                      "consistent": {
+                        "type": "boolean"
+                      },
+                      "tolerance": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "tolerance_rate": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "value_m",
+                      "measured_m",
+                      "consistent",
+                      "tolerance",
+                      "tolerance_rate"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "calibration_line",
+                  "check_line",
+                  "zone",
+                  "expected",
+                  "unit",
+                  "id",
+                  "comparison"
+                ],
+                "additionalProperties": false
+              },
+              "reopened": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "check",
+              "reopened"
             ],
             "additionalProperties": false
           }

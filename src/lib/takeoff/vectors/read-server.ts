@@ -199,8 +199,11 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
         items: geometryRows.filter((row) => row.vector_page_id === page.id).map((row) => {
           const saved = row.surface_deductions == null ? null : surfaceDeductionRecordSchema.parse(row.surface_deductions);
           const mayHaveSurface = source && (row.geometry as { kind?: string } | null)?.kind === "surface";
-          const geometry = mayHaveSurface && scaleUsable ? VectorItemGeometrySchema.parse(row.geometry) : null;
-          return { takeoff_item_id: row.takeoff_item_id, geometry: row.geometry,
+          const stored = row.geometry as Record<string, unknown> | null;
+          const { calibration_outline_m, ...visible } = stored ?? {};
+          const drawing = calibration_outline_m === undefined ? stored : visible;
+          const geometry = mayHaveSurface && scaleUsable ? VectorItemGeometrySchema.parse(drawing) : null;
+          return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
             ...(geometry && surfacePolygon(geometry) && { can_deduct_surface: true as const }),
             ...(saved && { surface_deductions: savedSurfaceDeductionReport(saved) }) };
         }),

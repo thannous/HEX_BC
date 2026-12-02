@@ -1,9 +1,11 @@
 import { z } from "zod";
 
+import { CALIBRATION_CHECK_LIMIT, calibrationCheckSchema, storedCoteSchema } from "@/lib/takeoff/vectors/calibration-check";
+import { dimensionTolerance, parseCote } from "@/lib/takeoff/vectors/scale";
 import { NETWORK_CODES, MATERIAL_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { takeoffTextPrintsLevel } from "@/lib/takeoff/page-triage";
 import { CANDIDATE_FILTER_REASONS } from "@/lib/takeoff/vectors/candidate-filter";
-import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { pointsToGeometryMetres, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
@@ -34,10 +36,11 @@ import { cutToCodeUnits } from "@/lib/text-cut";
 //   same designation, each holding all its centrelines, their quantities
 //   adding up to the measured length: never a quantity with part of its
 //   geometry.
-// Only measured items have a geometry: a page whose scale is not verified has
-// none, its page row says why. A room polygon over VECTOR_GEOMETRY_LIMITS.polygon
-// points keeps its measured area without its outline (never a cut shape). A
-// room filled between walls (fill.ts) keeps its traced outline, group fill:mur.
+// Only measured items have a geometry: a page without a usable scale has none.
+// A contradicted calibration keeps the proposed geometry for review.
+// A room above the display limit keeps its measured area. A calibrated room can
+// also keep its complete outline for locating a scale check. A room filled
+// between walls (fill.ts) keeps its traced outline, group fill:mur.
 
 export const VECTOR_PERSISTENCE_SCHEMA_VERSION = 1;
 export const VECTOR_PAGE_LIMITS = { groups: 400, cotes: 50, surfaces: 300, codes: 40 } as const;
@@ -45,6 +48,9 @@ export const VECTOR_GEOMETRY_LIMITS = { segments: 4000, polygon: 2000, holes: 16
 
 const finite = z.number().finite();
 const text = (max: number) => z.string().max(max);
+// At four decimals these coordinates and the existing geometry fit the 512 KiB JSON row limit.
+const CALIBRATION_OUTLINE_POINTS = 12_000;
+const calibrationCoordinate = finite.min(-1_000_000_000).max(1_000_000_000);
 const VectorClassSchema = z.union([z.enum(NETWORK_CODES), z.enum(OTHER_CLASSES)]);
 
 /** Why Decisions stopped on a page: a stop of classifyVectorGroups, or the document's call caps (worker). */
@@ -94,8 +100,14 @@ export const VectorPageRecordSchema = z.object({
     denominator: finite.positive().nullable(),
     cartouche: z.object({ denominator: finite.positive(), text: text(120), labelled: z.boolean() }).strict().nullable(),
     format: z.object({ cartouche: text(40).nullable(), page_mm: z.tuple([finite, finite]), matches: z.boolean().nullable() }).strict(),
-    cotes: z.array(z.object({ text: text(40), value_m: finite, measured_m: finite, consistent: z.boolean() }).strict()).max(VECTOR_PAGE_LIMITS.cotes),
-    calibration: z.object({ denominator: finite.positive(), source: text(500) }).strict().nullable(),
+    cotes: z.array(storedCoteSchema).max(VECTOR_PAGE_LIMITS.cotes),
+    calibration: z.object({
+      denominator: finite.positive(),
+      source: text(500),
+      reference_span_pt: finite.positive().optional(),
+      multiple_scales: z.boolean().optional(),
+      checks: z.array(calibrationCheckSchema).max(CALIBRATION_CHECK_LIMIT).optional(),
+    }).strict().nullable(),
   }).strict(),
   legend: z.array(z.enum(NETWORK_CODES)).max(VECTOR_PAGE_LIMITS.codes),
   detection: finite.min(0).max(1).nullable(),
@@ -128,6 +140,8 @@ export const VectorItemGeometrySchema = z.object({
   segments_m: z.array(z.tuple([finite, finite, finite, finite])).max(VECTOR_GEOMETRY_LIMITS.segments),
   /** Room polygon, x, y pairs in metres. */
   polygon_m: z.array(finite).max(2 * VECTOR_GEOMETRY_LIMITS.polygon).nullable(),
+  /** Extent of a room whose outline exceeds the storage budget, x0, y0, x1, y1 in page metres. */
+  bounds_m: z.tuple([finite, finite, finite, finite]).optional(),
   /** What a filled room's floor leaves out inside its polygon (another room, a core), x, y pairs in metres (TI-677). */
   holes_m: z.array(z.array(finite).max(2 * VECTOR_GEOMETRY_LIMITS.holePoints)).max(VECTOR_GEOMETRY_LIMITS.holes).optional(),
   length_m: finite.nonnegative().nullable(),
@@ -135,7 +149,11 @@ export const VectorItemGeometrySchema = z.object({
   /** Page metres to the common frame of the version (TI-664); null until computed. */
   transform: z.array(finite).length(6).nullable(),
 }).strict();
-export type VectorItemGeometry = z.infer<typeof VectorItemGeometrySchema>;
+export const StoredVectorItemGeometrySchema = VectorItemGeometrySchema.extend({
+  /** Full room outline for scale checks when it is too dense to draw in the reader. */
+  calibration_outline_m: z.array(calibrationCoordinate).max(2 * CALIBRATION_OUTLINE_POINTS).optional(),
+});
+export type VectorItemGeometry = z.infer<typeof StoredVectorItemGeometrySchema>;
 
 const LEVEL = /(?:^|[^A-Z0-9])(RDC|R\+\d{1,2}|R-\d{1,2}|SS\d{1,2}|N\d{1,2})(?![A-Z0-9])/i;
 const ZONE = /(?:^|[^A-Z0-9])(Z\d{1,2})(?![A-Z0-9])/i;
@@ -176,8 +194,14 @@ export function vectorPageRecord(reading: VectorPageReading, location: VectorPag
       // Texts are cut to their bounds: a long scale note never fails the page (the extraction keeps up to 500 characters).
       cartouche: reading.scale.cartouche === null ? null : { ...reading.scale.cartouche, text: cutToCodeUnits(reading.scale.cartouche.text, 120) },
       format: { cartouche: cutOrNull(reading.scale.format.cartouche, 40), page_mm: reading.scale.format.page_mm, matches: reading.scale.format.matches },
-      cotes: reading.scale.cotes.slice(0, VECTOR_PAGE_LIMITS.cotes).map((cote) => ({
-        text: cutToCodeUnits(cote.text, 40), value_m: cote.value_m, measured_m: cote.measured_m, consistent: cote.consistent })),
+      // Keep at least one contradiction visible even when the page exceeds the display budget for dimensions.
+      cotes: (reading.scale.calibration ? [...reading.scale.cotes].sort((a, b) => Number(a.consistent) - Number(b.consistent)) : reading.scale.cotes)
+        .slice(0, VECTOR_PAGE_LIMITS.cotes).map((cote) => ({
+          text: cutToCodeUnits(cote.text, 40), value_m: cote.value_m, measured_m: cote.measured_m, consistent: cote.consistent,
+          ...(cote.delta_m !== undefined ? { delta_m: cote.delta_m } : {}),
+          ...(reading.scale.calibration && cote.value_m > 0 ? { tolerance: cote.tolerance,
+            tolerance_rate: dimensionTolerance(cote.value_m, parseCote(cote.text)?.unit_m ?? 0) / cote.value_m } : {}),
+        })),
       calibration: reading.scale.calibration === null ? null : { ...reading.scale.calibration, source: cutToCodeUnits(reading.scale.calibration.source, 500) },
     },
     legend: [...new Set(reading.legend.entries.map((entry) => entry.network))].slice(0, VECTOR_PAGE_LIMITS.codes),
@@ -258,9 +282,9 @@ function partOf(index: number, count: number) {
  * over VECTOR_GEOMETRY_LIMITS.segments centrelines is several items (lengthParts).
  */
 export function vectorItemRecords(reading: VectorPageReading, location: VectorPageRecord["location"]): VectorItemRecord[] {
-  const denominator = reading.scale.denominator;
+  const denominator = reading.scale.denominator ?? reading.scale.calibration?.denominator ?? null;
   if (denominator === null || reading.mode === "raster") return [];
-  const metres = (value: number) => round((value * MM_PER_POINT * denominator) / 1000, 4);
+  const metres = (value: number) => pointsToGeometryMetres(value, denominator);
   const segmentOf = ({ segment }: NetworkRun) => [metres(segment.x0), metres(segment.y0), metres(segment.x1), metres(segment.y1)] as [number, number, number, number];
   const scale = `1/${round(denominator, 2)} (${reading.scale.status})`;
   // The groups the length comes from: a model's proposal under its accepted confidence is not measured (isMeasuredNetwork), never named.
@@ -314,10 +338,26 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
   }
   // The rooms vectorItems measures (items.ts): the polygon area, never the printed surface, on the same page frame;
   // the rooms the page record keeps (VECTOR_PAGE_LIMITS.surfaces), never more.
+  let calibrationOutlinePointsLeft = 4 * CALIBRATION_OUTLINE_POINTS;
   for (const surface of reading.surfaces.slice(0, VECTOR_PAGE_LIMITS.surfaces)) {
     if (surface.polygon_m2 === null || surface.polygon_m2 <= 0 || surface.outline === null) continue;
-    const polygon = surface.outline.points.length <= 2 * VECTOR_GEOMETRY_LIMITS.polygon ? surface.outline.points.map(metres) : null;
-    const holes = polygon ? (surface.outline.holes ?? []).slice(0, VECTOR_GEOMETRY_LIMITS.holes)
+    const points = surface.outline.points;
+    const polygon = points.length <= 2 * VECTOR_GEOMETRY_LIMITS.polygon ? points.map(metres) : null;
+    let bounds: [number, number, number, number] | undefined;
+    let calibrationOutline: number[] | undefined;
+    if (polygon === null) {
+      bounds = [points[0], points[1], points[0], points[1]];
+      for (let i = 2; i < points.length; i += 2) {
+        bounds[0] = Math.min(bounds[0], points[i]); bounds[1] = Math.min(bounds[1], points[i + 1]);
+        bounds[2] = Math.max(bounds[2], points[i]); bounds[3] = Math.max(bounds[3], points[i + 1]);
+      }
+      if (reading.scale.calibration && points.length / 2 <= Math.min(CALIBRATION_OUTLINE_POINTS, calibrationOutlinePointsLeft) &&
+          bounds.every(value => calibrationCoordinate.safeParse(metres(value)).success)) {
+        calibrationOutline = points.map(metres);
+        calibrationOutlinePointsLeft -= points.length / 2;
+      }
+    }
+    const holes = polygon || calibrationOutline ? (surface.outline.holes ?? []).slice(0, VECTOR_GEOMETRY_LIMITS.holes)
       .filter((hole) => hole.length <= 2 * VECTOR_GEOMETRY_LIMITS.holePoints).map((hole) => hole.map(metres)) : [];
     records.push({
       item: {
@@ -325,8 +365,9 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         confidence: VECTOR_ITEM_CONFIDENCE.labelled,
       },
       doubts: [],
-      geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "surface", network: null, material: null, dn: null,
+      geometry: StoredVectorItemGeometrySchema.parse({ schema_version: 1, kind: "surface", network: null, material: null, dn: null,
         zone: location.zone, level: location.level, groups: [cutToCodeUnits(surface.outline.group, 120)], segments_m: [], polygon_m: polygon,
+        ...(bounds ? { bounds_m: bounds.map(metres) } : {}), ...(calibrationOutline ? { calibration_outline_m: calibrationOutline } : {}),
         ...(holes.length > 0 ? { holes_m: holes } : {}), length_m: null, area_m2: surface.polygon_m2, transform: null }),
       room: { label: cutToCodeUnits(surface.room, 120), printed_m2: surface.printed_m2 },
     });
@@ -349,6 +390,7 @@ export function geometryWeight(geometry: { segments_m: readonly unknown[]; polyg
 export function budgetVectorItems<T extends { items: VectorItemRecord[]; error: string | null }>(pages: readonly T[],
   limits: { geometries: number; segments: number }): T[] {
   let geometries = 0, segments = 0;
+  let calibrationPointsLeft = limits.segments;
   return pages.map((page) => {
     if (page.items.length === 0) return page;
     const weight = page.items.reduce((sum, record) => sum + geometryWeight(record.geometry), 0);
@@ -358,6 +400,14 @@ export function budgetVectorItems<T extends { items: VectorItemRecord[]; error: 
     }
     geometries += page.items.length;
     segments += weight;
-    return page;
+    const items = page.items.map(record => {
+      const { calibration_outline_m, ...geometry } = record.geometry;
+      if (!calibration_outline_m) return record;
+      const points = calibration_outline_m.length / 2;
+      if (points > calibrationPointsLeft) return { ...record, geometry };
+      calibrationPointsLeft -= points;
+      return record;
+    });
+    return { ...page, items };
   });
 }

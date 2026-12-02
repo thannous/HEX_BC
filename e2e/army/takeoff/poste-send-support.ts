@@ -51,7 +51,9 @@ const PAGES = [2, 7];
 export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: string; labels: string[]; plans: SendSeedPlan[];
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
-  sectionPaths?: Record<string, string[]>; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string] }): Promise<SeededSend> {
+  sectionPaths?: Record<string, string[]>; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
+  calibration?: { planName: string; page: number; referenceMetres: number; paperMillimetres: number };
+}): Promise<SeededSend> {
   const ids = { project: randomUUID(), upload: randomUUID(), brief: randomUUID(), planSet: randomUUID(), revision: randomUUID(),
     intent: randomUUID(), listIntent: randomUUID() };
   const host = `urn:uuid:${randomUUID()}`;
@@ -88,6 +90,14 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], confirmed: true };
   preparation.conventions = { ...preparation.conventions, unit: "u", confirmed: true };
+  if (input.calibration) {
+    const { planName, page, referenceMetres, paperMillimetres } = input.calibration;
+    const source = plans.find(plan => plan.name === planName);
+    if (!source) throw new Error("The calibration must name a seeded plan.");
+    preparation.conventions = { ...preparation.conventions, measurement_basis: "calibrated",
+      calibration: { document_id: source.fileId, page, reference_length: referenceMetres,
+        reference_unit: "m", measured_span: paperMillimetres, measured_span_unit: "paper_mm" } };
+  }
   preparation.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
   preparation.processing = { level: "C", provider: "chatgpt" };
   preparation.sources = plans.map((plan) => ({ document_id: plan.fileId, document_name: plan.name, kind: "plan" as const, revision: plan.spec.revision ?? "A",

@@ -71,6 +71,8 @@ import {
   type RestLine,
   type Stretch,
 } from "@/lib/takeoff/rules/zone-overlap";
+import { isTakeoffAreaUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
+import { calibrationPerimeter, calibrationZoneTouchesSurface, type CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { byText } from "@/lib/text/compare";
 
 // Runs the fixed rules on the lines of one estimate version (TI-664): every
@@ -123,7 +125,8 @@ export type RulePage = {
   level: string | null;
   zone: string | null;
   /** The page's vector scale (TI-662), or null when no vector reading of the page exists. */
-  scale: { status: "verified" | "format" | "calibrated" | "unverified"; reason: string | null } | null;
+  scale: { status: "verified" | "format" | "calibrated" | "unverified"; reason: string | null;
+    calibration?: { denominator: number; checks?: readonly CalibrationCheck[] } | null } | null;
   /** Its scale denominator, when measurable: the band of its drawing sets the smallest duplicate (minCommonLength). */
   denominator?: number | null;
   anchors: PageAnchors | null;
@@ -152,8 +155,9 @@ export type RuleLine = {
   expected_surface_basis?: SurfaceBasis | null;
   inputs: TakeoffRuleInputs | null;
   /** Vector geometry in page metres (TI-662); a filled room's holes (TI-677): what its floor leaves out inside its polygon. */
+  ambiguousCalibrationSource?: boolean;
   geometry: { segments_m: readonly Centreline[]; polygon_m: readonly number[] | null; holes_m?: ReadonlyArray<readonly number[]> | null;
-    length_m: number | null; area_m2: number | null } | null;
+    calibration_outline_m?: readonly number[]; bounds_m?: Perimeter; length_m: number | null; area_m2: number | null } | null;
 };
 
 export type LevelRegistration = {
@@ -302,17 +306,46 @@ function nonObservable(line: RuleLine, inputs: TakeoffRuleInputs): TakeoffRuleRe
     `Quantité non observable sur le plan (${CAUSE_LABELS[cause]}) : à saisir, jamais proposée par la lecture.`, details, false);
 }
 
-function scaleDimension(line: RuleLine, inputs: TakeoffRuleInputs, page: RulePage | undefined): TakeoffRuleResult | null {
-  if (!page?.scale || inputs.kind === "count") return null;
+function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<CalibrationCheck["zone"]>, denominator: number) {
+  if (!geometry) return false;
+  const perimeter = calibrationPerimeter(zone, denominator);
+  return geometry.segments_m.length
+    ? lengthWithin({ segments: geometry.segments_m }, [perimeter], 0) > 0
+    : calibrationZoneTouchesSurface(geometry, perimeter);
+}
+
+/** True for a dependent line and null when its saved floor cannot be located in the check's zone. */
+export function calibrationCheckApplies(line: RuleLine, check: CalibrationCheck, denominator: number): boolean | null {
+  return !line.ambiguousCalibrationSource && (check.zone === null || checkTouchesGeometry(line.geometry, check.zone, denominator));
+}
+
+function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRuleResult | null {
+  const scale = page?.scale;
+  if (!scale || line.inputs?.kind === "count") return null;
+  const calibration = scale.calibration;
   const unit = scoredUnit(line.unit);
-  if (unit !== "ml" && unit !== "m2") return null;
-  if (page.scale.status === "unverified" && page.scale.reason === "dimension_mismatch") {
+  const usesScale = calibration ? isTakeoffLengthUnit(line.unit) || isTakeoffAreaUnit(line.unit) || unit === "ml" || unit === "m2"
+    : unit === "ml" || unit === "m2";
+  if (!usesScale || (calibration && line.ambiguousCalibrationSource)) return null;
+  const checks = calibration?.checks?.filter(check => !check.comparison.consistent &&
+    calibrationCheckApplies(line, check, calibration.denominator) === true) ?? [];
+  const pageMismatch = scale.status === "unverified" && scale.reason === "dimension_mismatch";
+  if (checks.length > 0) {
+    const key = createHash("sha256").update(checks.map(check => check.id).sort().join("|")).digest("hex");
     return result("scale_dimension", "fail", "SCALE_DIMENSION_MISMATCH",
-      "Une cote de la page contredit l’échelle du cartouche : longueurs et surfaces de cette page ne sont pas fiables.",
-      { scale_reason: page.scale.reason });
+      "Une seconde cote contredit la calibration utilisée pour cette mesure.",
+      { scale_reason: "dimension_mismatch", scale_source: "calibration", quantity_context_key: key });
   }
-  return result("scale_dimension", "pass", "SCALE_DIMENSION_CONSISTENT", "Aucune cote ne contredit l’échelle du cartouche.",
-    { scale_reason: page.scale.reason });
+  if (pageMismatch && (line.inputs || calibration)) {
+    return result("scale_dimension", "fail", "SCALE_DIMENSION_MISMATCH",
+      calibration ? "Une seconde cote contredit la calibration de cette feuille."
+        : "Une cote de la page contredit l’échelle du cartouche : longueurs et surfaces de cette page ne sont pas fiables.",
+      { scale_reason: scale.reason, ...(calibration ? { scale_source: "calibration" as const } : {}) });
+  }
+  if (!line.inputs) return null;
+  return result("scale_dimension", "pass", "SCALE_DIMENSION_CONSISTENT",
+    calibration ? "Aucune cote de contrôle applicable ne contredit la calibration." : "Aucune cote ne contredit l’échelle du cartouche.",
+    { scale_reason: scale.reason });
 }
 
 function roomLabel(inputs: TakeoffRuleInputs) {
@@ -1057,9 +1090,13 @@ export function evaluateTakeoffRules(input: { lines: readonly RuleLine[]; pages:
   const areaContexts = areaQuantityContexts(input.lines, pages);
   const results = new Map<string, TakeoffRuleResult[]>();
   for (const line of input.lines) {
-    if (!line.inputs) continue;
     const page = line.page_key === null ? undefined : pages.get(line.page_key);
-    for (const entry of [nonObservable(line, line.inputs), dnNetwork(line.inputs), scaleDimension(line, line.inputs, page),
+    const scale = scaleDimension(line, page);
+    if (!line.inputs) {
+      if (scale) push(results, line.id, scale);
+      continue;
+    }
+    for (const entry of [nonObservable(line, line.inputs), dnNetwork(line.inputs), scale,
       areaPrinted(line, line.inputs, areaContexts.get(line.id), page), closedBox(line, line.inputs)]) {
       if (entry) push(results, line.id, entry);
     }

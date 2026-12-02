@@ -33,6 +33,7 @@ export type MeasuredSurface = {
   itemId: string;
   title: string;
   sheetLabel: string;
+  scaleUsable: boolean;
   gross: number;
   report: SurfaceDeductionReport | null;
 };
@@ -62,6 +63,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
   return <section aria-label="Sur la feuille" className="space-y-2 rounded-md border border-border p-2 text-sm">
     <p className="font-medium">{surface.title}</p>
     <p className="text-xs text-muted-foreground">{surface.sheetLabel}</p>
+    {!surface.scaleUsable && <p className="text-xs font-medium text-warning">Échelle à revoir · bilan antérieur</p>}
     <SurfaceTotals gross={surface.gross} net={report?.net_m2 ?? surface.gross} deducted={report?.deducted_m2 ?? 0} />
     {zones.length > 0 && <ul aria-label="Zones déduites" className="space-y-1">
       {zones.map((zone) => <li key={zone.id}>
@@ -96,7 +98,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
     </>}
     {draft?.mode === "edit" && <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
-      if (draft.reason.trim()) void editor.save();
+      if (canEdit && draft.reason.trim()) void editor.save();
     }}>
       <p className="text-xs text-muted-foreground">Glissez les sommets ou déplacez-les avec les flèches du clavier.</p>
       <div className="grid gap-1">
@@ -119,8 +121,8 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
         </DialogHeader>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setRemovingId(null)}>Annuler</Button>
-          <Button type="button" variant="danger-solid" onClick={() => {
-            if (removing) void editor.remove(removing.id);
+          <Button type="button" variant="danger-solid" disabled={!canEdit} onClick={() => {
+            if (canEdit && removing) void editor.remove(removing.id);
             setRemovingId(null);
           }}>Retirer la déduction</Button>
         </DialogFooter>
@@ -146,6 +148,7 @@ export function SurfaceDeductionsReport({ surfaces, zoneHref, locate }: {
         className="space-y-2 rounded-md border border-border p-3 text-sm">
         <h3 className="font-medium">{surface.title}</h3>
         <p className="text-xs text-muted-foreground">{surface.sheetLabel}</p>
+        {!surface.scaleUsable && <p className="text-xs font-medium text-warning">Échelle à revoir · bilan antérieur</p>}
         <SurfaceTotals gross={surface.gross} net={surface.report?.net_m2 ?? surface.gross} deducted={surface.report?.deducted_m2 ?? 0} />
         {Boolean(surface.report?.zones.length) && <ul aria-label="Justificatifs des déductions" className="divide-y divide-border">
           {surface.report?.zones.map((zone) => <li key={zone.id} className="flex min-w-0 items-center justify-between gap-2 py-2">

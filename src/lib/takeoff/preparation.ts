@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { takeoffPageTriageSchema } from "@/lib/takeoff/page-triage";
-import { TAKEOFF_COUNT_UNIT_TOKENS, toUnitToken } from "@/lib/takeoff/units";
+import { isTakeoffAreaUnit, isTakeoffCountUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
 import { findPlanRevisionConflicts, hasCyclicPlanRevisionDecisions, planIdentitySchema, planRevisionDecisionSchema } from "@/lib/takeoff/plan-revision-identity";
 import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
 
@@ -355,10 +355,9 @@ export function evaluateTakeoffPreparation(
   } else if (!conventions.unit?.trim()) {
     block("unit_required", "conventions.unit", "Précisez l'unité des quantités attendues.");
   } else {
-    const unit = toUnitToken(conventions.unit);
-    if ((objective === "count" && !(TAKEOFF_COUNT_UNIT_TOKENS as readonly string[]).includes(unit)) ||
-      (objective === "measure_length" && !["m", "ml", "mm", "cm", "km", "ft", "in"].includes(unit)) ||
-      (objective === "measure_area" && !["m2", "mm2", "cm2", "km2", "ft2", "ha"].includes(unit))) {
+    if ((objective === "count" && !isTakeoffCountUnit(conventions.unit)) ||
+      (objective === "measure_length" && !isTakeoffLengthUnit(conventions.unit)) ||
+      (objective === "measure_area" && !isTakeoffAreaUnit(conventions.unit))) {
       block("unit_incompatible", "conventions.unit", "Choisissez une unité compatible avec le comptage, la longueur ou la surface demandée.");
     }
   }

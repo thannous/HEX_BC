@@ -21,13 +21,13 @@ grant execute on function public.read_takeoff_surface_dossier_stamp(uuid, uuid) 
 create function public.write_takeoff_surface_deductions(
   p_tenant_id uuid, p_job_id uuid, p_item_id uuid, p_page_id uuid,
   p_actor_id uuid, p_dossier_stamp text, p_source_hash text,
-  p_expected_revision integer, p_deductions jsonb
+  p_expected_revision integer, p_expected_scale jsonb, p_deductions jsonb
 ) returns boolean language plpgsql security invoker set search_path = '' as $$
 declare
   job public.takeoff_jobs;
   previous_bytes integer;
 begin
-  -- Same ordering as application: lock the job before changing a child.
+  -- Serialize with the calibration check before comparing the scale and changing the overlay.
   select j.* into job
     from public.takeoff_jobs j
     join public.estimate_projects p on p.id = j.project_id and p.tenant_id = j.tenant_id and not p.is_archived
@@ -51,6 +51,7 @@ begin
     from public.takeoff_vector_pages page, public.takeoff_items item
     where g.tenant_id = job.tenant_id and g.job_id = job.id and g.takeoff_item_id = p_item_id and g.vector_page_id = p_page_id
       and page.id = g.vector_page_id and page.tenant_id = g.tenant_id and page.job_id = g.job_id
+      and page.reading -> 'scale' = p_expected_scale
       and item.id = g.takeoff_item_id and item.tenant_id = g.tenant_id and item.job_id = g.job_id
       and item.source_page = page.source_page and item.unit = 'm2'
       and g.geometry ->> 'kind' = 'surface'
@@ -75,7 +76,7 @@ begin
   return true;
 end;
 $$;
-revoke all on function public.write_takeoff_surface_deductions(uuid, uuid, uuid, uuid, uuid, text, text, integer, jsonb) from public, anon, authenticated;
-grant execute on function public.write_takeoff_surface_deductions(uuid, uuid, uuid, uuid, uuid, text, text, integer, jsonb) to service_role;
+revoke all on function public.write_takeoff_surface_deductions(uuid, uuid, uuid, uuid, uuid, text, text, integer, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.write_takeoff_surface_deductions(uuid, uuid, uuid, uuid, uuid, text, text, integer, jsonb, jsonb) to service_role;
 
 commit;

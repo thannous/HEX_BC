@@ -139,7 +139,7 @@ from public.plan_files where id = pg_temp.vector_id(802);
 set local session_replication_role = origin;
 insert into public.takeoff_results(id, tenant_id, job_id) values (pg_temp.vector_id(804), pg_temp.vector_id(101), pg_temp.vector_id(803));
 insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, plan_file_id, source_page, reading, schema_version)
-values (pg_temp.vector_id(805), pg_temp.vector_id(101), pg_temp.vector_id(803), pg_temp.vector_id(804), pg_temp.vector_id(802), 1, '{}', 1);
+values (pg_temp.vector_id(805), pg_temp.vector_id(101), pg_temp.vector_id(803), pg_temp.vector_id(804), pg_temp.vector_id(802), 1, '{"scale":{"status":"calibrated"}}', 1);
 
 with added_items as (
   insert into public.takeoff_items(id, tenant_id, job_id, result_id, designation, quantity, unit, source_page)
@@ -153,10 +153,11 @@ select id, tenant_id, job_id, pg_temp.vector_id(805), '{"kind":"surface"}', 1,
   end
 from added_items;
 
-create function pg_temp.save_surface_deduction(previous integer, zones jsonb) returns boolean language sql as $$
+create function pg_temp.save_surface_deduction(previous integer, zones jsonb,
+  expected_scale jsonb default '{"status":"calibrated"}') returns boolean language sql as $$
   select public.write_takeoff_surface_deductions(pg_temp.vector_id(101), pg_temp.vector_id(803), pg_temp.vector_id(810),
     pg_temp.vector_id(805), pg_temp.vector_id(1),
-    public.read_takeoff_surface_dossier_stamp(pg_temp.vector_id(101), pg_temp.vector_id(201)), 'fictional-plan', previous,
+    public.read_takeoff_surface_dossier_stamp(pg_temp.vector_id(101), pg_temp.vector_id(201)), 'fictional-plan', previous, expected_scale,
     jsonb_build_object('revision', previous + 1, 'zones', zones))
 $$;
 select ok(pg_temp.save_surface_deduction(0, '[{"reason":"Trémie"}]'), 'a deduction fits below the job budget');
@@ -164,7 +165,9 @@ select throws_ok($$ select pg_temp.save_surface_deduction(1, jsonb_build_array(j
   '22023', 'TAKEOFF_SURFACE_DEDUCTIONS_TOO_LARGE', 'the job rejects a deduction that would make its overlays too large');
 select is((select surface_deductions ->> 'revision' from public.takeoff_item_geometries where takeoff_item_id = pg_temp.vector_id(810)),
   '1', 'the rejected save preserves the last deduction revision');
-select ok(pg_temp.save_surface_deduction(1, '[]'), 'the saved deduction can still be removed');
+select is(pg_temp.save_surface_deduction(1, '[]', '{"status":"format"}'), false,
+  'a deduction cannot be changed after the surface scale changes');
+select ok(pg_temp.save_surface_deduction(1, '[]'), 'the saved deduction can still be removed using the current scale');
 
 -- Clearing the job's results (retry, cancel) deletes its vector rows.
 delete from public.takeoff_items where job_id = '7e000000-0000-4000-8000-000000000401';
