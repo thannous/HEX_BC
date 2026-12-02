@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { Modal } from "@/components/ui-legacy/Modal";
 import { useVirtualList } from "@/hooks/useVirtualList";
@@ -52,6 +53,7 @@ type MobileEstimateListProps = {
   onShowFullTableChange: (show: boolean) => void;
   onColumnPresetChange: (preset: ColumnPreset) => void;
   onOpenLine: (itemId: string) => void;
+  onOpenPriceGaps?: () => void;
   priceOutline?: MissingPriceOutlineProps;
   onToggleSection: (sectionId: string) => void;
   onExpandAllSections: () => void;
@@ -107,6 +109,7 @@ export function MobileEstimateList({
   onShowFullTableChange,
   onColumnPresetChange,
   onOpenLine,
+  onOpenPriceGaps,
   priceOutline,
   onToggleSection,
   onExpandAllSections,
@@ -418,6 +421,10 @@ export function MobileEstimateList({
         title="Options d’affichage"
         testId="estimate-mobile-display-sheet"
       >
+        {onOpenPriceGaps && <Button variant="outline" onClick={() => {
+          setDisplaySheetOpen(false);
+          onOpenPriceGaps();
+        }}>Écarts de prix</Button>}
         <section aria-labelledby="estimate-mobile-view-mode-title">
           <h3
             id="estimate-mobile-view-mode-title"

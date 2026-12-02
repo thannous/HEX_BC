@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { estimateLinesInOrder, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import { useRouter } from "next/navigation";
 import { saveEstimateEditorSettings } from "@/hooks/estimate-editor-settings-save";
@@ -134,7 +135,6 @@ import { deferEffectStateUpdate } from "@/hooks/useEstimateEditorAutoSave";
 import { useFocusItemHighlight } from "@/hooks/useFocusItemHighlight";
 import { formatEstimateEditorAuditTimestamp } from "@/lib/estimates/audit-timestamp";
 import {
-  getProjectName,
   resolveEstimateActionError,
   resolveLatestSavedAt,
 } from "@/lib/estimates/editor-presentation";
@@ -601,7 +601,9 @@ export function useEstimateEditorState({
 
   const sectionDuplicateTargets = useEstimateEditorSectionDuplicateTargets(resolvedVersionId, reloadNonce);
 
-  const projectName = getProjectName(version?.estimate_projects ?? null);
+  const project = resolveEmbeddedOne(version?.estimate_projects ?? null);
+  const projectName = project?.name ?? "";
+  const projectIsArchived = Boolean(project && "is_archived" in project && project.is_archived === true);
 
   const editorTableBaseConfig = useMemo(
     () => ({
@@ -1548,6 +1550,7 @@ export function useEstimateEditorState({
   const editorTableProps = useMemo<EstimateEditorTableProps>(
     () => ({
       projectId: version?.project_id,
+      projectIsArchived,
       versionId: version?.id ?? resolvedVersionId,
       items: editorDisplayItems,
       categories,
@@ -1700,6 +1703,7 @@ export function useEstimateEditorState({
       totals?.appliedMarginMultiplier,
       totals?.discountCents,
       version?.project_id,
+      projectIsArchived,
       version?.id,
       version?.max_section_depth,
       resolvedVersionId,
