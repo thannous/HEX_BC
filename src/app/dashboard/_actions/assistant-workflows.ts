@@ -59,7 +59,7 @@ export async function readAssistantCctpFromPage(owner: AssistantWorkflowOwner, v
 
 /**
  * The suggested treatment of the requirement a CCTP card shows: one request when the card shows it. The server reads
- * the requirement again; nothing is written.
+ * the requirement with the member’s rights before reserving the estimated tokens.
  */
 export async function suggestAssistantCctpFromPage(owner: AssistantWorkflowOwner, versionId: string, requirementId: string) {
   return workflowAction(owner, (member) =>
