@@ -9,8 +9,8 @@ import {
 } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { ownedEstimateContext } from "./calculation-gate-support";
-// Aliased: the sign-up helper is not a React hook, whatever its name.
-import { useDedicatedV3Owner as signUpDedicatedV3Owner, type V3Owner } from "./engine-v3-persistence-support";
+import { signUpDedicatedOwner } from "./dedicated-owner";
+import type { V3Owner } from "./engine-v3-persistence-support";
 
 // Lot 2, sous-lot 2.6 : préalables et lectures du parcours engine-v3-editor
 // (docs/testing/estimate-engine-v3-2.6.md §9). Les préalables reprennent ceux de V3P01
@@ -64,7 +64,7 @@ export function assertOwnedLocalBackend() {
 export type V3Draft = {
   owner: V3Owner;
   projectId: string;
-  anchorId: string;
+  anchorId: string | null;
   versionId: string;
   sectionId: string;
   sectionTitle: string;
@@ -109,31 +109,37 @@ async function ensureTuyauteur(browser: Browser, army: ArmyState, anchorId: stri
  * The v3 receives one section by the API; lines are typed through the grid by the journey, or
  * seeded by one committed batch when the scenario is not about typing (`seedLines`).
  */
-export async function prepareV3Draft(ui: Ui, army: ArmyState, label: string): Promise<V3Draft> {
+export async function prepareV3Draft(ui: Ui, army: ArmyState, label: string, options: {
+  uiMode?: "simplified" | "expert"; withHistory?: boolean; currency?: "USD" | "EUR";
+} = {}): Promise<V3Draft> {
   assertOwnedLocalBackend();
-  const dedicated = await signUpDedicatedV3Owner(ui.browser, ui.app.baseUrl!, army.runPrefix);
-  await ui.app.open("/dashboard/affaires");
+  const dedicated = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, army.runPrefix, { tag: "V3P", uiMode: options.uiMode === "expert" ? "expert" : undefined });
+  // A preconfigured account starts in the editor. Only a same-origin document is needed for fixture API calls.
+  if (options.uiMode) await ui.browser.goto("/api/health", { waitUntil: "domcontentloaded" });
+  else await ui.app.open("/dashboard/affaires");
   const projectName = `ARMY-L2-V3E-${label}-${army.runPrefix}`;
-  const anchor = await apiRequest<Envelope<{ project: { id: string }; version: { id: string; calc_engine_version: number } }>>(
-    ui.browser, "POST", "/api/estimates", { project: { name: projectName }, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ancre`, expected_calc_engine_version: 3 } });
-  expect([anchor.status, anchor.body.ok, anchor.body.data.version.calc_engine_version]).toEqual([201, true, 3]);
-  const projectId = anchor.body.data.project.id;
-  const anchorId = anchor.body.data.version.id;
-  ownEstimate(army, { projectId, versionId: anchorId });
+  const target = { ...NEUTRAL_VERSION, title: `${army.runPrefix} ${label} v3`, currency: options.currency ?? "EUR", expected_calc_engine_version: 3 };
+  const withHistory = options.withHistory ?? true;
+  const create = async (input: Record<string, unknown>) => {
+    const response = await apiRequest<Envelope<{ project: { id: string }; version: { id: string; calc_engine_version: number } }>>(
+      ui.browser, "POST", "/api/estimates", input);
+    expect([response.status, response.body.ok, response.body.data?.version?.calc_engine_version]).toEqual([201, true, 3]);
+    return response;
+  };
+  const first = await create({ project: { name: projectName },
+    version: withHistory ? { ...target, title: `${army.runPrefix} ancre`, currency: "EUR" } : target });
+  const projectId = first.body.data.project.id;
+  const firstId = first.body.data.version.id;
+  ownEstimate(army, { projectId, versionId: firstId });
   const context = await ownedEstimateContext(projectId);
   const owner: V3Owner = { tenantId: context.tenantId, userId: context.userId };
   if (owner.tenantId !== dedicated.tenantId || owner.userId !== dedicated.userId) throw new Error(`${label} must run as its dedicated owner.`);
-  const tuyauteurId = await ensureTuyauteur(ui.browser, army, anchorId);
-
-  const created = await apiRequest<Envelope<{ version: { id: string; calc_engine_version: number } }>>(
-    ui.browser, "POST", "/api/estimates", {
-      project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ${label} v3`, expected_calc_engine_version: 3 },
-    }
-  );
-  await recordEvidence(army, `v3e-${label.toLowerCase()}-created`, { projectId, anchorId, owner, tuyauteurId, created });
-  expect([created.status, created.body.ok, created.body.data?.version?.calc_engine_version]).toEqual([201, true, 3]);
+  const tuyauteurId = await ensureTuyauteur(ui.browser, army, firstId);
+  const anchorId = withHistory ? firstId : null;
+  const created = withHistory ? await create({ project_id: projectId, version: target }) : first;
   const versionId = created.body.data.version.id;
   ownEstimate(army, { projectId, versionId });
+  await recordEvidence(army, `v3e-${label.toLowerCase()}-created`, { projectId, anchorId, owner, tuyauteurId, created });
 
   await lockVersion(ui.browser, versionId);
   const empty = await readEstimate(ui.browser, versionId);
@@ -224,8 +230,10 @@ export async function openV3Editor(ui: Ui, army: ArmyState, draft: V3Draft, labe
   const expected = { banner: false, heading: true, grid: true, summary: true };
   const deadline = Date.now() + 60_000;
   let actual = await read();
+  let interval = 40;
   while (JSON.stringify(actual) !== JSON.stringify(expected) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await pause(interval);
+    interval = Math.min(interval * 2, 500);
     actual = await read();
   }
   await recordEvidence(army, `v3e-${label}-editor-open`, { versionId: draft.versionId, url: await ui.browser.url(), expected, actual });
@@ -565,7 +573,7 @@ const DRAFT_LEASE_TIMEOUT_MS = 150_000;
  */
 export async function waitForDraftLease(ui: Ui) {
   const status = ui.screen.getByTestId("estimate-page-toolbar-autosave-status");
-  await expect.poll(async () => LEASE_PENDING_LABELS.has(normalized(await status.textContent())), { timeout: DRAFT_LEASE_TIMEOUT_MS, intervals: [1_000] })
+  await expect.poll(async () => LEASE_PENDING_LABELS.has(normalized(await status.textContent())), { timeout: DRAFT_LEASE_TIMEOUT_MS, intervals: [40, 100, 250, 500, 1_000] })
     .toBe(false);
 }
 

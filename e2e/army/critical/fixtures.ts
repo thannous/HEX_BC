@@ -456,9 +456,12 @@ export async function waitForAutoSave(
     return { project: version.estimate_projects, version, items };
   };
   let snapshot = await readDuringSave();
+  // An explicit save often commits between the first two reads. Back off to the usual cadence for slow saves.
+  let readInterval = 100;
   while ((!snapshot || !predicate(snapshot)) && Date.now() < deadline) {
     if (flush) await saveEditorNowIfPending({ screen, browser });
-    await new Promise((resolve) => setTimeout(resolve, flush ? 500 : 1500));
+    await new Promise((resolve) => setTimeout(resolve, flush ? 500 : readInterval));
+    readInterval = Math.min(readInterval * 2, 1500);
     const current = await readDuringSave();
     if (current) snapshot = current;
   }
