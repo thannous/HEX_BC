@@ -24,6 +24,7 @@ export type AffaireManagerQueueFilter =
 
 export const AFFAIRE_STATUS_VALUES = [
   "draft",
+  "sending",
   "sent",
   "accepted",
   "archived",
