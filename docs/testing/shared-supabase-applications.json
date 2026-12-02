@@ -1431,6 +1431,21 @@
         "The report index is valid and ready. The read RPC grants EXECUTE to authenticated among the API roles and filters unread plan names using the dossier access helper. The save RPC grants EXECUTE to service_role among the API roles. Both deny PUBLIC and anon. The private save helper denies direct execution to the three API roles. All three functions have an empty search_path, and the seven relations kept row-level security.",
         "The project remained ACTIVE_HEALTHY and contained zero symbol search reports before and after the migration checks. Security advisors kept all 177 prior findings and added one authenticated_security_definer_function_executable warning for the new authenticated read RPC. The functional and tenant-isolation checks ran on an owned stack."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Assistant material requests with multiple lines (TI-744, #867) · 2 December 2026",
+      "migrations": [
+        "20261202000104_assistant_material_request_lines"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/867 passed all six required checks and merged as 4938745f972ec3ccef0e001a2f59e7997f377b0e. The 01:58:29 UTC preflight found 497 history entries and no match for the target version, name or function. The four referenced tables and two helper functions matched the expected types and signatures. Row security was enabled and forced on both write tables, and all eight policies matched the repository. The unique request-position index and four line triggers were present and enabled where applicable.",
+        "One apply_migration call used the exact 6,362-byte merged SQL. Supabase recorded version 20261202020535 at 2026-12-02T02:05:35Z. The single stored statement matches the file and manifest SHA-256 1506244e5f37823987cb42b723fff6f9d52b2a2a471dcfa5ac87b721ebd5c9af.",
+        "The original 497 version and name pairs retained SHA-256 20d04f5fc631de038177a87c4ada9bd6e0d0da4ecd207a4d4cbbae864260e75c. The final history contained 500 entries, including one for this application and two concurrent Takeoff entries at 20261202020552 and 20261202020602. The SQL hashes for both concurrent entries match their files in main.",
+        "The only save_assistant_material_request function has the expected signature and body, belongs to postgres, and is SECURITY INVOKER with an empty search_path. Effective EXECUTE is granted to authenticated and denied to PUBLIC, anon and service_role. The old draft function, table metadata, policies, indexes and line triggers matched the preflight. The request and line counts were unchanged. The new function was never invoked.",
+        "Supabase security advisors retained all 177 prior findings and added one authenticated_security_definer_function_executable warning for the concurrent Takeoff function public.read_takeoff_symbol_search. The new material request function had no finding. The shared project remained ACTIVE_HEALTHY.",
+        "The only unapplied migration in the refreshed main inventory was 20261201083015_postgrest_schema_cache_load_timeout, previously rejected with SQLSTATE 42501. Two historical migrations are represented by 11 separately recorded SQL fragments."
+      ]
     }
   ]
 }
