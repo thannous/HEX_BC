@@ -10,8 +10,9 @@ import { resolveAssistantEstimateProjectId } from "./estimate-reading-server";
 import { AssistantToolError } from "./loop";
 import { checkDictatedLine, matchDictatedTechnician } from "./material-dictation";
 import {
-  ASSISTANT_MATERIAL_DRAFT_MAX_LINES, assistantCctpReportSchema, type assistantCctpReviewTool, type assistantMaterialDraftTool,
-  type AssistantMaterialProposal, type AssistantMaterialSubmit,
+  ASSISTANT_MATERIAL_DRAFT_MAX_LINES, assistantCctpReportSchema, type assistantCctpReviewTool, type assistantMaterialCorrectionTool,
+  type assistantMaterialDraftTool, type AssistantMaterialCorrection, type AssistantMaterialDraftView, type AssistantMaterialProposal,
+  type AssistantMaterialSubmit,
 } from "./workflow-contract";
 
 export class AssistantMaterialSaveUnconfirmed extends Error {
@@ -76,6 +77,79 @@ export async function prepareAssistantMaterialDraft(
     neededOn: input.neededOn ?? null,
     technicianId: matchDictatedTechnician(input.technicianName, technicians, projectId),
     technicianName: input.technicianName ?? null,
+  } };
+}
+
+const NOTHING_CORRECTED = "Rien n’a été corrigé.";
+
+/**
+ * The correction of `corriger_demande_materiel` (TI-744), from what the model read and what the server knows itself:
+ * each line it aims at, by its rank in `view` (the draft the page showed when the question left), turned into that
+ * line's identity; each quantity or size said, checked against `request` like a dictated one (none from WebMCP: it
+ * stays to check); the technician matched among the ones the member reads. A reference that does not name one line,
+ * a line aimed at twice or more than the cap of lines gives a question, not a correction. Refused to a member who may
+ * not write the affaire's requests. Nothing is saved: the page applies the correction to its draft, or nothing.
+ */
+export async function prepareAssistantMaterialCorrection(
+  member: AssistantWorkflowOwner, projectId: string, view: AssistantMaterialDraftView,
+  input: z.infer<typeof assistantMaterialCorrectionTool.input>, request: string,
+): Promise<{ correction: Omit<AssistantMaterialCorrection, "kind" | "projectId"> } | { message: string }> {
+  const operations = input.operations ?? [];
+  if (!operations.length && input.urgent === undefined && input.neededOn === undefined && !input.technicianName) {
+    return { message: `${NOTHING_CORRECTED} Quelle correction l’utilisateur veut-il apporter au brouillon ?` };
+  }
+  const { context } = await requireAssistantMaterialAccess(projectId, member);
+  const aimed = new Set<number>();
+  const corrected: AssistantMaterialCorrection["operations"] = [];
+  for (const operation of operations) {
+    if (operation.action === "ajouter") {
+      if (!operation.productType) return { message: `${NOTHING_CORRECTED} Demandez quel article ajouter.` };
+      const { productType, quantity = null, unit = null, dimension = null } = operation;
+      corrected.push({ type: "add", line: { productType, quantity, unit, dimension, check: checkDictatedLine({ quantity, dimension }, request) } });
+      continue;
+    }
+    // « c’est 8 » names no line: only a draft of one line leaves no doubt.
+    const rank = operation.rang ?? (view.lines.length === 1 ? 1 : undefined);
+    const line = rank === undefined ? undefined : view.lines[rank - 1];
+    if (!line) {
+      return { message: `${NOTHING_CORRECTED} Le brouillon compte ${view.lines.length} ligne${view.lines.length > 1 ? "s" : ""} : demandez à l’utilisateur laquelle il vise.` };
+    }
+    if (aimed.has(line.id)) return { message: `${NOTHING_CORRECTED} La ligne ${rank} est visée deux fois : demandez à l’utilisateur ce qu’il veut pour elle.` };
+    aimed.add(line.id);
+    if (operation.action === "retirer") {
+      corrected.push({ type: "remove", lineId: line.id });
+      continue;
+    }
+    const { productType, quantity, unit, dimension } = operation;
+    if (productType === undefined && quantity === undefined && unit === undefined && dimension === undefined) {
+      return { message: `${NOTHING_CORRECTED} Demandez quelle valeur de la ligne ${rank} changer.` };
+    }
+    corrected.push({
+      type: "modify", lineId: line.id,
+      ...(productType === undefined ? {} : { productType }),
+      ...(quantity === undefined ? {} : { quantity: { value: quantity, check: checkDictatedLine({ quantity, dimension: null }, request).quantity === "found" ? "found" : "not_found" } }),
+      ...(unit === undefined ? {} : { unit }),
+      ...(dimension === undefined ? {} : { dimension: {
+        value: dimension, check: dimension === null ? null : checkDictatedLine({ quantity: null, dimension }, request).dimension === "found" ? "found" : "not_found",
+      } }),
+    });
+  }
+  const count = view.lines.length + corrected.filter(({ type }) => type === "add").length - corrected.filter(({ type }) => type === "remove").length;
+  if (count > ASSISTANT_MATERIAL_DRAFT_MAX_LINES) {
+    return { message: `${NOTHING_CORRECTED} Une demande de l’assistant compte au plus ${ASSISTANT_MATERIAL_DRAFT_MAX_LINES} lignes.` };
+  }
+  let technicianId: string | undefined;
+  if (input.technicianName) {
+    technicianId = matchDictatedTechnician(input.technicianName, await listTenantTechnicians(context), projectId) ?? undefined;
+    if (!technicianId) {
+      return { message: `${NOTHING_CORRECTED} « ${input.technicianName} » ne désigne pas un seul technicien actif : l’utilisateur le choisit dans la liste du brouillon.` };
+    }
+  }
+  return { correction: {
+    seen: view, operations: corrected,
+    ...(input.urgent === undefined ? {} : { urgent: input.urgent }),
+    ...(input.neededOn === undefined ? {} : { neededOn: input.neededOn }),
+    ...(technicianId ? { technicianId } : {}),
   } };
 }
 

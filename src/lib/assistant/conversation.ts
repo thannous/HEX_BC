@@ -84,7 +84,7 @@ export async function prepareAssistantReply(threadId: string, payload: unknown, 
     context, project, thread, history: input.retryOf ? messages.slice(0, index) : messages, question, screen: input.screen ?? null, access,
     page: {
       page: input.page, selectedLineId: input.selectedLineId, materialDraftOnPage: input.materialDraftOnPage,
-      materialDraftBlocked: input.materialDraftBlocked, takeoffItemId: input.takeoffItemId,
+      materialDraftBlocked: input.materialDraftBlocked, materialDraft: input.materialDraft, takeoffItemId: input.takeoffItemId,
     },
   };
 }
@@ -225,7 +225,7 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
     const takeoff = await resolveAssistantTakeoff(context, pageScope?.takeoffProjectId, pageScope?.takeoffItemId);
     const pageTools = buildAssistantPageTools({
       member: context, projectId: project.id, selection: pageScope?.selection, materialProjectId: pageScope?.materialProjectId,
-      materialBlocked: pageScope?.materialBlocked, takeoff,
+      materialBlocked: pageScope?.materialBlocked, materialDraft: pageScope?.materialDraft, takeoff,
       readLine: toolForMember(context, reads.find(({ name }) => name === "lire_ligne_devis")), question: prepared.question.content, today, output: "text",
       publish: emit,
     });

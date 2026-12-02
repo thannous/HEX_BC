@@ -99,6 +99,74 @@ export const assistantMaterialSubmitSchema = z.strictObject({
   lines: draftLines(draftLineFields),
 });
 
+/**
+ * TI-744 (corrections): what the card shows of its open draft when a question leaves, by voice or in writing: the card
+ * and, in their order, each line's identity and article. Nothing else of the card is sent. A correction comes back
+ * with it, and the page applies nothing once what it shows differs (`applyMaterialCorrection`).
+ */
+export const assistantMaterialDraftViewSchema = z.strictObject({
+  id: z.uuid(),
+  lines: z.array(z.strictObject({ id: z.number().int().min(0).max(1_000_000), productType: z.string().max(200) }))
+    .max(ASSISTANT_MATERIAL_DRAFT_MAX_LINES),
+});
+export type AssistantMaterialDraftView = z.infer<typeof assistantMaterialDraftViewSchema>;
+
+export const assistantMaterialDraftReadTool = {
+  name: "lire_brouillon_materiel",
+  description: "Lit les lignes du brouillon de demande de matériel ouvert à l’écran, telles que l’utilisateur les voyait en posant la question : le rang et l’article de chacune.",
+  input: z.strictObject({}),
+};
+
+/** At most this many operations in one correction: a correction is a few changes said in one sentence. */
+export const ASSISTANT_MATERIAL_CORRECTION_MAX_OPERATIONS = 20;
+
+export const assistantMaterialCorrectionTool = {
+  name: "corriger_demande_materiel",
+  description: "Corrige le brouillon de demande de matériel ouvert à l’écran : modifie, ajoute ou retire des lignes, change la date de besoin, l’urgence ou le technicien. N’enregistre rien.",
+  input: z.strictObject({
+    operations: z.array(z.strictObject({
+      action: z.enum(["modifier", "ajouter", "retirer"]),
+      rang: z.number().int().min(1).max(ASSISTANT_MATERIAL_DRAFT_MAX_LINES).optional()
+        .describe("Le rang de la ligne visée (1 pour la première), lu par lire_brouillon_materiel. Omis pour ajouter."),
+      productType: draftLineFields.shape.productType.optional().describe("Le nouvel article, ou celui de la ligne ajoutée."),
+      quantity: draftLineFields.shape.quantity.optional().describe("La quantité dite. Omise si elle n’a pas été dite."),
+      unit: draftLineFields.shape.unit.optional().describe("L’unité dite. Omise sinon."),
+      dimension: draftLineFields.shape.dimension.optional().describe("La dimension dite. Omise sinon."),
+    })).max(ASSISTANT_MATERIAL_CORRECTION_MAX_OPERATIONS).optional().describe("Les changements de lignes, dans l’ordre où ils ont été dits."),
+    urgent: z.boolean().optional().describe("La nouvelle urgence, seulement si elle a été dite."),
+    neededOn: z.iso.date().nullable().optional().describe("La nouvelle date de besoin, si elle est certaine ; null pour « pas de date »."),
+    technicianName: z.string().trim().min(1).max(120).optional().describe("Le nom du technicien, tel qu’il a été dit."),
+  }),
+};
+
+const correctedCheck = z.enum(["found", "not_found"]);
+/** A line's identity in the view the correction was asked from. */
+const viewLineId = assistantMaterialDraftViewSchema.shape.lines.element.shape.id;
+/**
+ * A correction as the server checked it: the lines it aims at, by their identity in the view the page sent, and each
+ * figure said with whether it was found in the words of the request. Nothing is saved; the page applies all or nothing.
+ */
+const materialCorrectionWorkflowSchema = z.strictObject({
+  kind: z.literal("material_correction"),
+  projectId: z.uuid(),
+  /** The draft as the page showed it when the question left. */
+  seen: assistantMaterialDraftViewSchema,
+  operations: z.array(z.discriminatedUnion("type", [
+    z.strictObject({
+      type: z.literal("modify"), lineId: viewLineId,
+      productType: draftLineFields.shape.productType.optional(),
+      quantity: z.strictObject({ value: draftLineFields.shape.quantity, check: correctedCheck }).optional(),
+      unit: draftLineFields.shape.unit.optional(),
+      dimension: z.strictObject({ value: draftLineFields.shape.dimension, check: correctedCheck.nullable() }).optional(),
+    }),
+    z.strictObject({ type: z.literal("add"), line: proposedLineSchema }),
+    z.strictObject({ type: z.literal("remove"), lineId: viewLineId }),
+  ])).max(ASSISTANT_MATERIAL_CORRECTION_MAX_OPERATIONS),
+  urgent: z.boolean().optional(),
+  neededOn: z.iso.date().nullable().optional(),
+  technicianId: z.uuid().optional(),
+});
+
 const cctpWorkflowSchema = z.strictObject({
   kind: z.literal("cctp"),
   versionId: z.uuid(),
@@ -112,13 +180,16 @@ const materialWorkflowSchema = z.strictObject({
   projectId: z.uuid(),
   draft: assistantMaterialProposalSchema,
 });
-export const assistantWorkflowSchema = z.discriminatedUnion("kind", [cctpWorkflowSchema, materialWorkflowSchema, takeoffReviewWorkflowSchema]);
+export const assistantWorkflowSchema = z.discriminatedUnion("kind", [
+  cctpWorkflowSchema, materialWorkflowSchema, materialCorrectionWorkflowSchema, takeoffReviewWorkflowSchema,
+]);
 
 export type AssistantCctpReview = z.infer<typeof cctpWorkflowSchema>;
 export type AssistantCctpCitation = z.infer<typeof citationSchema>;
 export type AssistantMaterialDraft = z.infer<typeof materialWorkflowSchema>;
 export type AssistantMaterialProposal = z.infer<typeof assistantMaterialProposalSchema>;
 export type AssistantMaterialSubmit = z.infer<typeof assistantMaterialSubmitSchema>;
+export type AssistantMaterialCorrection = z.infer<typeof materialCorrectionWorkflowSchema>;
 export type AssistantWorkflow = z.infer<typeof assistantWorkflowSchema>;
 
 /**
@@ -152,6 +223,8 @@ export const assistantPageRequestSchema = z.object({
   selectedLineId: z.uuid().nullable().optional(),
   materialDraftOnPage: z.boolean().optional(),
   materialDraftBlocked: z.enum(["open", "pending"]).optional(),
+  /** The open draft the card shows, when it can be corrected (not while a save is under way or waits). */
+  materialDraft: assistantMaterialDraftViewSchema.optional(),
   /** The item whose detail the takeoff page shows (null: none), for the guided review of the gaps. */
   takeoffItemId: z.uuid().nullable().optional(),
 });

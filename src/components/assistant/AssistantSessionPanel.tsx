@@ -426,10 +426,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
     ...(takeoff ? { takeoffItemId: takeoffState.itemId } : {}),
   };
-  /** Why this page would refuse a new material draft, read when the question leaves. */
+  /** Why this page would refuse a new material draft, and the open draft a correction aims at, read when the question leaves. */
   const materialBlocked = () => {
     const blocked = interaction?.materialDraftOnPage ? interaction.materialDraftBlocked?.() : undefined;
-    return blocked ? { materialDraftBlocked: blocked } : {};
+    const draft = blocked === "open" ? interaction?.materialDraftView?.() : undefined;
+    return { ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(draft ? { materialDraft: draft } : {}) };
   };
   const tools = interaction?.estimateTools ?? null;
   const chips = help ? [] : assistantActionChips({

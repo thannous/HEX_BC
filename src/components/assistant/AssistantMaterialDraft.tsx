@@ -5,7 +5,7 @@ import useSWR from "swr";
 
 import { loadAssistantMaterialTechnicians, saveAssistantMaterialFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import {
-  MaterialLineReviewFields, quantityInput, validReviewQuantity, type MaterialLineField, type MaterialLineReviewRow,
+  MaterialLineReviewFields, quantityInput, validReviewQuantity, type MaterialLineField,
 } from "@/components/material-requests/MaterialLineReviewFields";
 import { materialRequestHref } from "@/components/material-requests/format";
 import { Input } from "@/components/ui/input";
@@ -15,11 +15,12 @@ import {
   type AssistantMaterialSubmit as MaterialAttempt,
 } from "@/lib/assistant/workflow-contract";
 import type { AssistantWorkflowOwner } from "@/lib/assistant/workflow-server";
-import { formatDecimalInput } from "@/lib/numeric-input/parsers";
+import { announceMaterialRequestsChanged } from "@/lib/material-requests/changed";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 import { AssistantCard, AssistantCardButton, AssistantCardLink } from "./AssistantCard";
+import { initialDraftForm, type DraftCorrection, type DraftRow, type KeptDraft as Kept } from "./material-draft-form";
 import { forgetAttempt, materialReceiptKey, rememberAttempt, rememberedAttempt } from "./material-draft-receipt";
 
 const SAVE_UNCONFIRMED = "L’enregistrement n’a pas été confirmé. Vous pouvez réessayer avec les mêmes informations.";
@@ -34,19 +35,6 @@ const control = "h-8 px-2 text-[13px]";
 const selectControl = "h-8 ps-2 pe-8 text-[13px]";
 const columns = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-2 min-[520px]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto_2.5rem]";
 
-/**
- * A line of the draft: the review row of TI-740 and the figures the model proposed. `line.quantity_doubtful` and
- * `dimensionToCheck` say that a proposed figure was not found in the request and not yet marked checked; the doubt
- * holds while the field still shows that figure (`quantityInDoubt`, `dimensionInDoubt`). Kept in memory only.
- */
-type DraftRow = MaterialLineReviewRow & { proposed: string; proposedDimension: string; dimensionToCheck: boolean };
-type Form = { technicianId: string; neededOn: string; urgent: boolean; rows: DraftRow[] };
-/** What the member did on the card, kept by the chatbox when the card is drawn in another conversation. */
-type Kept = {
-  form: Form; current: number | null; saved: string | null; recoveryStep: "pending" | "missing" | "editing"; nextId: number;
-  /** The confirmation under way or waiting, kept with the card: the tab's copy goes once the request is saved. */
-  attempt: MaterialAttempt | null; error?: string;
-};
 /** How a save ended: written where every drawing of the card reads it, even once the card that sent it is gone. */
 type Outcome = Partial<Pick<Kept, "saved" | "attempt" | "recoveryStep" | "error">>;
 /**
@@ -56,25 +44,6 @@ type Outcome = Partial<Pick<Kept, "saved" | "attempt" | "recoveryStep" | "error"
 export type MaterialDraftMemory = {
   read(): unknown; write(value: Kept): void; settle?(outcome: Outcome): void; subscribe?(listener: () => void): () => void;
 };
-
-function initialForm({ draft }: MaterialDraft, attempt: MaterialAttempt | undefined): Form {
-  const rows = attempt ? attempt.lines.map((line) => ({ ...line, check: null })) : draft.lines;
-  return {
-    technicianId: (attempt ? attempt.technicianId : draft.technicianId) ?? "",
-    neededOn: (attempt ? attempt.neededOn : draft.neededOn) ?? "",
-    urgent: attempt ? attempt.urgent : draft.urgent,
-    rows: rows.map(({ productType, quantity, unit, dimension, check }, id) => {
-      const typed = quantity === null ? "" : formatDecimalInput(quantity);
-      return {
-        id, quantity: typed, proposed: typed, proposedDimension: dimension ?? "", dimensionToCheck: check?.dimension === "not_found",
-        line: {
-          product_type: productType, unit: unit ?? undefined, dimension: dimension ?? undefined,
-          ...(check?.quantity === "not_found" ? { quantity_doubtful: true } : {}),
-        },
-      };
-    }),
-  };
-}
 
 /** A size as the check compares it: case, spaces and the multiplication sign aside. */
 function sizeKey(value: string | null | undefined) {
@@ -131,7 +100,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   // Drawn again, the card holds the confirmation it had, even once the tab's copy went with a save that succeeded.
   const [attempt, setAttempt] = useState(() => kept ? kept.attempt ?? undefined : rememberedAttempt(receiptKey, projectId));
   const [recoveryStep, setRecoveryStep] = useState(kept?.recoveryStep ?? "pending");
-  const [form, setForm] = useState(() => kept?.form ?? initialForm(workflow, attempt));
+  const [form, setForm] = useState(() => kept?.form ?? initialDraftForm(workflow, attempt));
   const [current, setCurrent] = useState(kept?.current ?? null);
   const [saved, setSaved] = useState(kept?.saved ?? null);
   const nextId = useRef(kept?.nextId ?? form.rows.length);
@@ -141,6 +110,9 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   const [saving, setSaving] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [error, setError] = useState(kept?.error);
+  // The corrections said or written to the chatbox (TI-744), applied by the page to what this card keeps.
+  const [correction, setCorrection] = useState<DraftCorrection | undefined>(kept?.correction);
+  const corrections = useRef(kept?.corrections ?? 0);
   // Each card reads the technicians when it opens: never the list of an earlier card, which may miss the one prefilled.
   const [reading] = useState(() => crypto.randomUUID());
   const { data: options, error: optionsError, mutate } = useSWR(
@@ -155,18 +127,36 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
 
   // A gesture that removes the focused control moves the focus to the next logical one, once it is drawn.
   useEffect(() => {
-    memory?.write({ form, current, saved, recoveryStep, nextId: nextId.current, attempt: attempt ?? null, error });
+    memory?.write({
+      form, current, saved, recoveryStep, nextId: nextId.current, attempt: attempt ?? null, error, corrections: corrections.current, correction,
+    });
     if (!focusAfter.current) return;
     card.current?.querySelector<HTMLElement>(focusAfter.current)?.focus();
     focusAfter.current = null;
   });
-  // How a save sent from an earlier drawing of this card ended.
+  // How a save sent from an earlier drawing of this card ended, and a correction the page applied (or refused).
   useEffect(() => memory?.subscribe?.(() => {
     const ended = memory.read() as Kept;
     setSaved(ended.saved);
     setAttempt(ended.attempt ?? undefined);
     setRecoveryStep(ended.recoveryStep);
     setError(ended.error);
+    if ((ended.corrections ?? 0) === corrections.current) return;
+    corrections.current = ended.corrections ?? 0;
+    setCorrection(ended.correction);
+    if (!ended.correction?.applied) return;
+    // The line the member is editing is never aimed at; a removed line that held the focus hands it to the next one.
+    setForm((previous) => {
+      const focused = document.activeElement?.closest<HTMLElement>("[data-row-summary]")?.dataset.rowSummary;
+      const at = previous.rows.findIndex(({ id }) => String(id) === focused);
+      if (at !== -1 && !ended.form.rows.some(({ id }) => String(id) === focused)) {
+        const next = previous.rows.slice(at + 1).find(({ id }) => ended.form.rows.some((row) => row.id === id))
+          ?? previous.rows.slice(0, at).reverse().find(({ id }) => ended.form.rows.some((row) => row.id === id));
+        focusAfter.current = next ? `[data-row-summary="${next.id}"]` : "[data-add-line]";
+      }
+      return ended.form;
+    });
+    nextId.current = ended.nextId;
   }), [memory]);
   // Drawn in the conversation, the card brings its top into view there, without scrolling the page.
   useEffect(() => {
@@ -212,6 +202,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
     // Recorded with the card first: only then may the tab's copy of the confirmation go.
     settle({ saved: confirmed.id, attempt: confirmed, error: undefined });
     forgetAttempt(receiptKey, confirmed);
+    announceMaterialRequestsChanged(projectId);
     onSaved?.();
     focusAfter.current = "[data-saved-link]";
   }
@@ -306,6 +297,9 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
           <p role="status">
             {form.rows.length === 1 ? "La demande et sa ligne sont enregistrées" : `La demande et ses ${form.rows.length} lignes sont enregistrées`} en brouillon.
           </p>
+          <div aria-live="polite" aria-atomic="true" data-correction-report>
+            {correction && !correction.applied ? <p className="text-(--workbook-composer-muted)">{correction.message}</p> : null}
+          </div>
         </AssistantCard>
       </div>
     );
@@ -333,6 +327,10 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
           </>}>
           <div className="space-y-2">
             {notice ? <p role="status" className="text-(--workbook-composer-muted)">{notice}</p> : null}
+            {/* What the last correction changed, or why it changed nothing, read out when it arrives. */}
+            <div aria-live="polite" aria-atomic="true" data-correction-report>
+              {correction ? <p className={cn(!correction.applied && "text-(--workbook-composer-muted)")}>{correction.message}</p> : null}
+            </div>
             {recovery && !saving ? (
               <div className="space-y-1.5 rounded-[10px] border border-(--workbook-composer-border) p-2">
                 <p>Retrouvez la demande précédente ou réessayez avec les informations confirmées.</p>
@@ -401,21 +399,25 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                   const name = `Ligne ${index + 1}`;
                   const open = current === row.id;
                   const check = toCheck(row);
-                  const corrected = row.proposed && row.quantity.trim() !== row.proposed;
+                  // The value replaced: the proposed one the member typed over, or the one a dictated correction replaced.
+                  const struck = row.proposed && row.quantity.trim() !== row.proposed ? row.proposed
+                    : row.was && row.quantity.trim() === row.proposed ? row.was : null;
+                  const marked = correction?.added.includes(row.id) ? "ajoutée" : correction?.modified.includes(row.id) ? "modifiée" : null;
                   return (
                     <li key={row.id} className="border-t border-(--workbook-composer-border)">
                       <button type="button" data-row-summary={row.id} aria-expanded={open} disabled={recovery}
-                        aria-label={`${name} : ${row.line.product_type || "article à préciser"}${check ? ", à vérifier" : ""}`}
+                        aria-label={`${name} : ${row.line.product_type || "article à préciser"}${check ? ", à vérifier" : ""}${marked ? `, ${marked}` : ""}`}
                         onClick={() => setCurrent(open ? null : row.id)}
                         className={cn(columns, "w-full rounded-[6px] py-[5px] text-start outline-none hover:bg-(--workbook-composer-control) focus-visible:outline-2 focus-visible:outline-ring")}>
                         <span className="min-w-0 break-words">
                           {row.line.product_type || "Article à préciser"}
                           {check ? <span className="ms-2 text-[11.5px] text-(--workbook-composer-send)">À vérifier</span> : null}
+                          {marked ? <span className="ms-2 text-[11.5px] text-(--workbook-composer-muted)">{marked === "ajoutée" ? "Ajoutée" : "Modifiée"}</span> : null}
                         </span>
                         <span className="min-w-0 break-words max-[519px]:hidden">{row.line.dimension}</span>
                         <span className="whitespace-nowrap text-end">
-                          {corrected ? <s className="me-1.5 text-(--workbook-composer-muted)">{row.proposed}</s> : null}
-                          <span className={cn(corrected && "rounded-[6px] bg-(--workbook-composer-send-soft) px-1.5")}>{row.quantity || "—"}</span>
+                          {struck ? <s className="me-1.5 text-(--workbook-composer-muted)">{struck}</s> : null}
+                          <span className={cn(struck && "rounded-[6px] bg-(--workbook-composer-send-soft) px-1.5")}>{row.quantity || "—"}</span>
                         </span>
                         <span className="min-w-0 break-words">{row.line.unit}</span>
                       </button>
@@ -449,6 +451,11 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                 })}
               </ol>
             </div>
+            {editable ? (
+              <p className="text-[11.5px] text-(--workbook-composer-muted)">
+                Dites « la deuxième, c’est 8 » pour corriger, « ajoute… » pour une ligne de plus.
+              </p>
+            ) : null}
             <AssistantCardButton type="button" data-add-line disabled={!editable || form.rows.length >= ASSISTANT_MATERIAL_DRAFT_MAX_LINES} onClick={addRow}>
               Ajouter une ligne
             </AssistantCardButton>

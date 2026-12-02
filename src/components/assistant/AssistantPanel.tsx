@@ -197,6 +197,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   const page = voiceContext ? assistantPageForPath(voiceContext) : undefined;
   const materialDraftOnPage = Boolean(interaction?.materialDraftOnPage);
   const materialDraftBlocked = interaction?.materialDraftBlocked;
+  const materialDraftView = interaction?.materialDraftView;
   // On the takeoff page, the item whose detail is shown: a preparation is opened on it only.
   const takeoffReview = interaction?.takeoffReview ?? null;
   const takeoffItemId = useTakeoffReviewState(takeoffReview).itemId;
@@ -272,12 +273,14 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       }
       // Why this page would refuse a new material draft, read when the question leaves.
       const blocked = materialDraftBlocked?.();
+      // The open draft a correction aims at, as the card shows it when the question leaves (TI-744).
+      const draft = materialDraftOnPage && blocked === "open" ? materialDraftView?.() : undefined;
       const response = await fetch(`/api/assistant/threads/${threadId}/messages`, {
         method: "POST", credentials: "same-origin", signal: controller.signal,
         headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({ content: question, screen, aiSettings, ...(retryOf ? { retryOf } : {}), page,
           ...(editing ? { selectedLineId } : {}), ...(materialDraftOnPage ? { materialDraftOnPage } : {}),
-          ...(materialDraftOnPage && blocked ? { materialDraftBlocked: blocked } : {}),
+          ...(materialDraftOnPage && blocked ? { materialDraftBlocked: blocked } : {}), ...(draft ? { materialDraft: draft } : {}),
           ...(takeoffReview ? { takeoffItemId } : {}) }),
       });
       if (!response.ok) {
@@ -339,7 +342,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       setDraft(null);
       void threads.mutate();
     }
-  }, [activeThreadId, ai, canSend, editing, loading, materialDraftBlocked, materialDraftOnPage, onActiveThreadChange, options, page, projectId, screen,
+  }, [activeThreadId, ai, canSend, editing, loading, materialDraftBlocked, materialDraftOnPage, materialDraftView, onActiveThreadChange, options, page, projectId, screen,
     selectedLineId, settings, showWorkflow, takeoffItemId, takeoffReview, threads, voice.active]);
 
   const lastQuestion = [...messages].reverse().find((message) => message.role === "user") ?? null;

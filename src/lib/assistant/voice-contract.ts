@@ -7,7 +7,7 @@ import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import { z } from "zod";
 
-import { assistantWorkflowSchema, assistantWorkflowScope } from "./workflow-contract";
+import { assistantMaterialDraftViewSchema, assistantWorkflowSchema, assistantWorkflowScope, type AssistantMaterialDraftView } from "./workflow-contract";
 
 export const VOICE_MAX_SECONDS = 600;
 export const VOICE_SILENCE_MS = 60_000;
@@ -36,6 +36,7 @@ export type VoiceStart = {
   selectedLineId?: string | null;
   materialDraftOnPage?: boolean;
   materialDraftBlocked?: "open" | "pending";
+  materialDraft?: AssistantMaterialDraftView;
   takeoffItemId?: string | null;
   history: VoiceHistory;
   aiSettings: z.infer<typeof assistantTurnSettingsSchema>;
@@ -47,11 +48,23 @@ export function voiceEstimateVersion(scope: VoiceScope) {
     : { kind: "project", projectId: scope.projectId, screen: scope.screen }, undefined).versionId;
 }
 
+/** The page's material draft as a voice session follows it. */
+const voiceMaterialStateSchema = z.strictObject({
+  blocked: z.enum(["open", "pending"]).nullable(), draft: assistantMaterialDraftViewSchema.nullable(),
+});
+export type VoiceMaterialState = z.infer<typeof voiceMaterialStateSchema>;
+
 export const voiceSelectionUpdateSchema = z.union([
   z.strictObject({ id: z.uuid(), versionId: z.uuid(), lineId: z.uuid().nullable(), revision: z.number().int().positive() }),
   /** The item whose detail the takeoff page shows, for the guided review of the gaps. */
   z.strictObject({ id: z.uuid(), takeoffItemId: z.uuid().nullable(), revision: z.number().int().positive() }),
+  /**
+   * The page's material draft (TI-744): why it would refuse a new one, and the open draft it shows to correct, as a
+   * written question carries them. A draft settled or opened during the session changes what the next answer may do.
+   */
+  z.strictObject({ id: z.uuid(), material: voiceMaterialStateSchema, revision: z.number().int().positive() }),
 ]);
+
 
 export type VoiceSessionAnswer = { id: string; sdp: string; source: AiBillingSource };
 export type VoiceTermination = { status: "closed" | "unconfirmed"; message?: string };
