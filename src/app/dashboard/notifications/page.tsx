@@ -1,12 +1,15 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { listTakeoffCompletionNotifications } from "@/lib/takeoff/completion-notifications";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { takeoffRequestNoticeHref } from "@/lib/takeoff/review-link";
 import { takeoffCompletionFailureReason } from "@/lib/takeoff/visible-status";
+import { cn } from "@/lib/utils";
 
 import { markTakeoffCompletionRead } from "./actions";
+import styles from "./notifications.module.css";
 
 const deliveryLabels: Record<string, string> = {
   unavailable: "Livraison indisponible",
@@ -23,14 +26,15 @@ export default async function NotificationsPage({
   const number = typeof rawPage === "string" ? Number(rawPage) : 1;
   const page = Number.isSafeInteger(number) && number > 0 && number < 1_000_000 ? number : 1;
   const { notifications, hasOlder, takeoffEnabled } = await listTakeoffCompletionNotifications(page);
+  const linkClassName = cn(buttonVariants({ variant: "link" }), styles.link);
 
   return (
-    <section aria-labelledby="notifications-title" className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
-      <h1 id="notifications-title" className="text-2xl font-semibold text-slate-900">Notifications</h1>
+    <section aria-labelledby="notifications-title" className={styles.page}>
+      <h1 id="notifications-title" className={styles.title}>Notifications</h1>
       {notifications.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-600">Vous n’avez aucune notification de métré.</p>
+        <p className={styles.empty}>Vous n’avez aucune notification de métré.</p>
       ) : (
-        <ul aria-label="Notifications de métré" className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+        <ul aria-label="Notifications de métré" className={styles.list}>
           {notifications.map((notice) => {
             const projectHref = `/dashboard/affaires/${notice.project_id}`;
             // The notice is delivered under the affaire's read rule; its job may be hidden from its requester by the
@@ -52,41 +56,46 @@ export default async function NotificationsPage({
             const NoticeLink = !reviewHref && activityHref ? "a" : Link;
             const deliveryLabel = deliveryLabels[notice.delivery_state];
             return (
-              <li key={notice.id} id={notice.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <h2 className="font-semibold text-slate-900">
-                    {TAKEOFF_COMPLETION_LABELS[notice.outcome]} · {notice.project?.name ?? "Affaire"}
+              <li key={notice.id} id={notice.id} className={styles.row}>
+                <div className={styles.content}>
+                  <h2 className={styles.outcome}>
+                    <span data-outcome={notice.outcome}>{TAKEOFF_COMPLETION_LABELS[notice.outcome]}</span>
+                    {" · "}{notice.project?.name ?? "Affaire"}
                   </h2>
-                  <p className="text-sm text-slate-600">
+                  <p className={styles.metadata}>
                     <time dateTime={notice.finished_at}>{formatTakeoffCompletionDate(notice.finished_at)}</time>
-                    {notice.read_at ? " · Lue" : " · Non lue"}
+                    <Badge variant={notice.read_at ? "neutral" : "brand"} size="sm" dot={!notice.read_at} className={styles.readStatus}>
+                      {notice.read_at ? "Lue" : "Non lue"}
+                    </Badge>
                   </p>
                   {notice.outcome === "failure" && (
-                    <p className="mt-1 text-sm text-slate-700">
+                    <p className={styles.detail}>
                       {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}
                     </p>
                   )}
-                  {deliveryLabel && <p className="mt-1 text-sm text-slate-700">{deliveryLabel}</p>}
-                  <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className="mt-2 inline-block text-sm font-medium text-blue-700 underline">
+                  {deliveryLabel && <p className={styles.detail} data-delivery={notice.delivery_state}>{deliveryLabel}</p>}
+                </div>
+                <div className={styles.actions}>
+                  <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}>
                     {reviewHref ? "Ouvrir la revue" : activityHref ? "Ouvrir le suivi du métré"
                       : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l’état du métré" : "Ouvrir l’affaire"}
                   </NoticeLink>
+                  {!notice.read_at && (
+                    <form action={markTakeoffCompletionRead}>
+                      <input type="hidden" name="notificationId" value={notice.id} />
+                      <Button variant="outline" size="md" type="submit" className={styles.readButton}>Marquer comme lue</Button>
+                    </form>
+                  )}
                 </div>
-                {!notice.read_at && (
-                  <form action={markTakeoffCompletionRead}>
-                    <input type="hidden" name="notificationId" value={notice.id} />
-                    <Button variant="outline" size="md" type="submit">Marquer comme lue</Button>
-                  </form>
-                )}
               </li>
             );
           })}
         </ul>
       )}
       {(page > 1 || hasOlder) && (
-        <nav aria-label="Pages de notifications" className="mt-4 flex items-center gap-4 text-sm">
-          {page > 1 && <Link className="underline" href={`?page=${page - 1}`}>Plus récentes</Link>}
-          {hasOlder && <Link className="underline" href={`?page=${page + 1}`}>Plus anciennes</Link>}
+        <nav aria-label="Pages de notifications" className={styles.pagination}>
+          {page > 1 && <Link className={linkClassName} href={`?page=${page - 1}`}>Plus récentes</Link>}
+          {hasOlder && <Link className={linkClassName} href={`?page=${page + 1}`}>Plus anciennes</Link>}
         </nav>
       )}
     </section>
