@@ -30,6 +30,21 @@ describe("CommandPaletteLoader", () => {
     vi.clearAllMocks();
   });
 
+  it("ignores a keydown event with no key without throwing", () => {
+    render(<CommandPaletteLoader />);
+
+    const reportError = vi.fn((event: ErrorEvent) => event.preventDefault());
+    window.addEventListener("error", reportError);
+    try {
+      const event = new Event("keydown", { bubbles: true, cancelable: true });
+      expect(document.dispatchEvent(event)).toBe(true);
+      expect(reportError).not.toHaveBeenCalled();
+      expect(paletteMountedSpy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("error", reportError);
+    }
+  });
+
   it("keeps CommandPalette unmounted until Cmd/Ctrl+K outside text inputs, then opens on first press", async () => {
     render(
       <div>
