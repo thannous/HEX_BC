@@ -68,15 +68,20 @@ function selectedPages(source: TakeoffPreparationSource, pageCount: number | nul
     : Array.from({ length: Math.min(pageCount, MAX_REPORTED_PAGES) }, (_, index) => index + 1);
 }
 
+function pageCanHaveVerifiedMarks({ status }: Plan["pages"][number]) {
+  return status !== "revision" && status !== "revision_unresolved" && status !== "not_read" && status !== "duplicate" && status !== "outside";
+}
+
 async function verifiedSearchTotal(access: AffaireAccess, result: SymbolSearchResult) {
   const { plans, unreadPlans, omittedPlans } = result.report;
   if (omittedPlans || unreadPlans?.length
-    || plans.some((plan) => plan.omitted || !plan.pages.length || plan.pages.some(({ status }) => status === "revision_unresolved"))
+    || plans.some((plan) => plan.omitted || !plan.pages.length || plan.pages.some(({ status }) => status === "revision_unresolved" || status === "not_read"))
     || (plans.length < 2 && !plans.some((plan) => plan.pages.some(({ status }) => status === "outside" || status === "not_read")))) return null;
   const pages = new Map<string, { answerId: string; page: number; read: boolean }>();
   for (const { answerId, sha256, pages: sheets } of plans) {
-    for (const { page, status } of sheets) {
-      if (status === "revision" || status === "duplicate" || status === "outside") continue;
+    for (const sheet of sheets) {
+      if (!pageCanHaveVerifiedMarks(sheet)) continue;
+      const { page, status } = sheet;
       const key = sha256 + ":" + page;
       const read = status === "vector" || status === "raster" || status === "limited";
       // Prefer the copy that was actually searched when another copy could not be read.
@@ -103,11 +108,28 @@ async function isCurrentSearchCopy(access: AffaireAccess, plan: Plan) {
   return data?.[0]?.current_copy === true;
 }
 
-async function currentSearchResult(access: AffaireAccess, result: SymbolSearchResult, scopeKey: string) {
-  const stale = result.report.scopeKey !== scopeKey
-    || (await Promise.all(result.report.plans
-      .filter((plan) => plan.pages.some(({ status }) => status === "vector" || status === "raster" || status === "limited"))
-      .map((plan) => isCurrentSearchCopy(access, plan)))).some((current) => !current);
+async function currentSearchPlans(access: AffaireAccess, plans: readonly Plan[], preparation: PreparationRecordRow | null) {
+  const counted = plans.filter((plan) => plan.pages.some(pageCanHaveVerifiedMarks));
+  if (!counted.length) return true;
+  const { context, project } = access;
+  const [jobs, retainedRevision] = await Promise.all([
+    context.supabase.from("takeoff_jobs").select("id, preparation_snapshot").eq("tenant_id", context.tenantId).eq("project_id", project.id)
+      .in("id", [...new Set(counted.map(({ jobId }) => jobId))]),
+    readPlanRevisionSelection(context, project.id, preparation),
+  ]);
+  if (jobs.error) throw mapSupabaseError(jobs.error, FAILURE);
+  const sources = new Map((jobs.data ?? []).map((job) => [job.id, sealedPlans(job.preparation_snapshot)]));
+  // A freshly filed competing index can leave the saved preparation and the existing plan copy unchanged.
+  if (counted.some((plan) => {
+    const source = sources.get(plan.jobId)?.find((candidate) => candidate.document_id === plan.fileId && candidate.active && candidate.confirmed);
+    return source?.content_hash?.toLowerCase() !== plan.sha256 || retainedRevision(source).length > 0;
+  })) return false;
+  return (await Promise.all(counted.map((plan) => isCurrentSearchCopy(access, plan)))).every(Boolean);
+}
+
+async function currentSearchResult(access: AffaireAccess, result: SymbolSearchResult, preparation: PreparationRecordRow | null) {
+  const stale = result.report.scopeKey !== currentSymbolSelection(preparation).scopeKey
+    || !await currentSearchPlans(access, result.report.plans, preparation);
   return { ...result, stale, verifiedTotal: stale ? null : await verifiedSearchTotal(access, result) };
 }
 
@@ -122,7 +144,7 @@ export async function readSymbolSearch(projectId: string, itemId: string) {
   if (data === null) return null;
   const result = symbolSearchResultSchema.parse(data);
   const preparation = await readPreparationRecord(context, projectId);
-  return currentSearchResult(access, result, currentSymbolSelection(preparation).scopeKey);
+  return currentSearchResult(access, result, preparation);
 }
 
 export async function searchCountSymbols(projectId: string, command: SymbolSearchRequest) {
@@ -149,7 +171,7 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   const [answers, retainedRevision] = await Promise.all([
     supabase.from("takeoff_item_answers").select("id, job_id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, searched_pages, unreadable_pages")
       .eq("tenant_id", tenantId).eq("project_id", projectId).eq("item_id", command.itemId).eq("comparison_only", false).in("id", ids),
-    readPlanRevisionSelection(context, projectId),
+    readPlanRevisionSelection(context, projectId, preparation),
   ]);
   if (answers.error) throw mapSupabaseError(answers.error, FAILURE);
   const rows = new Map((answers.data ?? []).map((answer) => [answer.id, answer]));
@@ -300,5 +322,5 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   if (error?.message === "TAKEOFF_SYMBOL_SCOPE_CHANGED") throw conflict(SCOPE_CHANGED);
   if (error) throw mapSupabaseError(error, FAILURE);
   const result = symbolSearchResultSchema.parse(data);
-  return currentSearchResult(access, result, current.scopeKey);
+  return currentSearchResult(access, result, await readPreparationRecord(context, projectId));
 }

@@ -275,19 +275,35 @@ describe("Recherche de symboles par exemple", () => {
         expect(narrowed.report.plans.find(({ fileId }) => fileId === mainPlan.fileId)?.pages.map(({ page, status }) => [page, status]))
           .toEqual([[2, "vector"], [7, "outside"]]);
 
-        // Select a new plan whose pages have yet to be read for this item.
-        const unreadId = crypto.randomUUID();
-        const unreadName = "Nouveau-zonage-indice-D.pdf";
-        const unreadPath = [owner.tenantId, fixture.planSetId, unreadId, unreadName].join("/");
-        const unreadPdf = await symbolSearchPdf("vector", [{ ...ANNEX_ORACLE[0], x: 290 }]);
-        const unreadHash = createHash("sha256").update(unreadPdf).digest("hex");
         const backend = process.env.NEXT_PUBLIC_SUPABASE_URL;
         if (!backend || !isOwnedLoopback(backend) || !process.env.E2E_ARMY_LOCAL_DB_URL) throw new Error("An owned test stack is required.");
         const storage = createClient(backend, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }).storage.from("plan-files");
-        expect((await storage.upload(unreadPath, unreadPdf, { contentType: "application/pdf" })).error).toBeNull();
-        await querySql(`insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash)
-          values ('${unreadId}', '${owner.tenantId}', '${fixture.planSetId}', '${unreadName}', '${unreadPath}', 'application/pdf', ${unreadPdf.length}, 9, '${unreadHash}');
-          update public.takeoff_preparations p set draft = jsonb_set(draft, '{sources}', (draft -> 'sources') || (
+        const filePlan = async (name: string, x: number) => {
+          const id = crypto.randomUUID();
+          const path = [owner.tenantId, fixture.planSetId, id, name].join("/");
+          const bytes = await symbolSearchPdf("vector", [{ ...ANNEX_ORACLE[0], x }]);
+          const hash = createHash("sha256").update(bytes).digest("hex");
+          expect((await storage.upload(path, bytes, { contentType: "application/pdf" })).error).toBeNull();
+          await querySql(`insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash)
+            values ('${id}', '${owner.tenantId}', '${fixture.planSetId}', '${name}', '${path}', 'application/pdf', ${bytes.length}, 9, '${hash}');`);
+          return { id, path, hash };
+        };
+
+        // An unresolved revision in the dossier is enough to age the count, before the saved selection changes.
+        const newRevision = await filePlan("P-101-indice-C.pdf", 280);
+        try {
+          await showPreviousScope(4);
+          expect((await readSearch()).report.scopeKey).toBe(narrowed.report.scopeKey);
+        } finally {
+          await querySql(`delete from public.plan_files where id = '${newRevision.id}' and tenant_id = '${owner.tenantId}';`);
+          expect((await storage.remove([newRevision.path])).error).toBeNull();
+        }
+        expect(await readSearch()).toMatchObject({ stale: false, verifiedTotal: 4 });
+
+        // Select a new plan whose pages have yet to be read for this item.
+        const unreadName = "Nouveau-zonage-indice-D.pdf";
+        const { id: unreadId, path: unreadPath, hash: unreadHash } = await filePlan(unreadName, 290);
+        await querySql(`update public.takeoff_preparations p set draft = jsonb_set(draft, '{sources}', (draft -> 'sources') || (
             select jsonb_build_array(source || jsonb_build_object('document_id', '${unreadId}', 'document_name', '${unreadName}',
               'file_path', '${unreadPath}', 'content_hash', '${unreadHash}', 'revision', 'D', 'pages', jsonb_build_array(2, 7)))
             from jsonb_array_elements(p.draft -> 'sources') as s(source)
@@ -313,7 +329,7 @@ describe("Recherche de symboles par exemple", () => {
         plan: name, digest: mainPlan.digest, format: digital ? "PDF vectoriel fictif" : "Scan de test fabriqué, images JPEG, sans couche vectorielle ou texte",
         expected: expectedCount, correctProposals: expectedCount - missing.length, missed: missing.length, falsePositives: falsePositives.length,
         corrected: saved.summary.quantity! + (annex ? 1 : 0), searchMs: search.report.elapsedMs,
-        ...(annex && { changedScope: { pageSelection: "ancien total signalé", newVerifiedTotal: 4, revisionSelection: "ancien total signalé", unreadPlan: "pages 2 et 7 signalées", sameAnswer: true } }),
+        ...(annex && { changedScope: { pageSelection: "ancien total signalé", newVerifiedTotal: 4, revisionSelection: "ancien total signalé", liveRevision: "ancien total sans modification de la préparation", unreadPlan: "pages 2 et 7 signalées", sameAnswer: true } }),
         coverage: search.report.plans.map(({ planName, revision, pages }) => ({ planName, revision, pages })), final,
       });
     });
