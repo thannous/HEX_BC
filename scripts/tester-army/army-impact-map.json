@@ -862,7 +862,10 @@
         "scripts/tester-army/takeoff-worker-*",
         "e2e/fixtures/sample-plan.pdf",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
-        "supabase/migrations/*_takeoff_jobs_by_affaire.sql"
+        "src/components/takeoff/review/TakeoffScaleCheck.tsx",
+        "src/components/takeoff/review/usePdfPage.ts",
+        "supabase/migrations/*_takeoff_jobs_by_affaire.sql",
+        "supabase/migrations/*_takeoff_calibration_check.sql"
       ],
       "journeys": [
         "e2e/army/takeoff/worker-lifecycle.e2e.ts",

@@ -134,6 +134,7 @@ export type TakeoffRuleDetails = {
   cause?: string;
   model_quantity?: number;
   scale_reason?: string | null;
+  scale_source?: "calibration";
   /**
    * Identity of the full quantity comparison, so a changed partner reopens an earlier acceptance. Coverage (TI-684): the
    * enlarged plans that do not draw the run and its uncovered length, so that a longer run or another plan does too.

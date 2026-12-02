@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
+import { captureLabels, TakeoffScaleCheck, type ScaleCapture } from "@/components/takeoff/review/TakeoffScaleCheck";
 import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
+import { screenPointToVisible, zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
 import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
 import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
+import { calibrationZone, saveCalibrationCheckResultSchema, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
+import { type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 
@@ -117,8 +120,11 @@ async function readJson(url: string) {
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
-export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = false, attestedPlan: attestedByScreen = false }: {
+export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = false, attestedPlan: attestedByScreen = false,
+  onCalibrationSaved, calibrationDisabled = false }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
+  onCalibrationSaved?: () => Promise<void>;
+  calibrationDisabled?: boolean;
 }) {
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
   const [error, setError] = useState("");
@@ -129,7 +135,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const [captureDraft, setCaptureDraft] = useState<(ScaleCapture & { pageId: string }) | null>(null);
+  const [keyboardPoint, setKeyboardPoint] = useState<Point | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -150,9 +158,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   // without geometry leaves the page as it is. Settled while rendering, so the page list shows it: an effect ran after
   // the list was shown and replaced a page picked meanwhile (TI-719).
   const focusKey = (focusItemIds ?? []).join(",");
-  const [turnedFor, setTurnedFor] = useState<{ reading: TakeoffVectorReadingResponse | null; focusKey: string }>({ reading: null, focusKey: "" });
-  if (reading && (turnedFor.reading !== reading || turnedFor.focusKey !== focusKey)) {
-    setTurnedFor({ reading, focusKey });
+  const [turnedFor, setTurnedFor] = useState({ jobId: "", focusKey: "" });
+  if (reading && (turnedFor.jobId !== reading.job_id || turnedFor.focusKey !== focusKey)) {
+    setTurnedFor({ jobId: reading.job_id, focusKey });
     const target = focusKey.split(",").filter(Boolean)
       .map((id) => reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === id))).find(Boolean);
     if (target && target.id !== pageId) setPageId(target.id);
@@ -235,9 +243,55 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   if (!reading) return <p className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>;
   if (reading.pages.length === 0) return null;
 
-  const denominator = page?.reading.scale.denominator ?? null;
+  const pageScale = page?.reading.scale;
+  const denominator = pageScale?.denominator ?? null;
+  const calibration = pageScale?.calibration;
+  const geometryDenominator = denominator ?? calibration?.denominator;
   // Page metres back to sheet points, then to screen pixels.
-  const toScreen = (metres: number) => (denominator ? ((metres * 1000) / denominator / MM_PER_POINT) * scale : 0);
+  const toScreen = (metres: number) => (geometryDenominator ? ((metres * 1000) / geometryDenominator / MM_PER_POINT) * scale : 0);
+  const capture = captureDraft?.pageId === pageId ? captureDraft : null;
+  const pointing = Boolean(capture && capture.points.length < captureLabels(capture.zoned).length && plan.painted);
+  const setCapture = (next: ScaleCapture | null) => {
+    setKeyboardPoint(null);
+    setCaptureDraft(next && pageId ? { ...next, pageId } : null);
+  };
+  const capturePoint = (point: Point) => {
+    if (capture) setCaptureDraft({ ...capture, points: [...capture.points, point] });
+  };
+  const pagePoint = (x: number, y: number) => {
+    if (!base) return null;
+    const visible = screenPointToVisible({ x, y }, base, { scale, offset });
+    return visible ? { x: visible.x * base.width, y: visible.y * base.height } : null;
+  };
+  const startCapture = () => {
+    setCapture({ points: [], zoned: calibration?.multiple_scales !== false });
+    frame.current?.focus({ preventScroll: true });
+  };
+  const saveCalibration = async (input: CalibrationCheckInput) => {
+    if (!page || !plan.contentHash || !onCalibrationSaved) throw new Error("Affichez la feuille d’origine pour enregistrer son contrôle.");
+    const source_sha256 = await plan.contentHash();
+    const response = await fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages/${encodeURIComponent(page.id)}/calibration-check`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, source_sha256 }),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error?.message ?? "Le contrôle d’échelle n’a pas pu être enregistré.");
+    const { check } = saveCalibrationCheckResultSchema.parse(body.data);
+    setReading(current => current && { ...current, pages: current.pages.map(entry => {
+      const currentScale = entry.reading.scale;
+      const currentCalibration = currentScale.calibration;
+      if (entry.id !== page.id || !currentCalibration || currentCalibration.checks?.some(saved => saved.id === check.id)) return entry;
+      return { ...entry, reading: { ...entry.reading, scale: { ...currentScale,
+        calibration: { ...currentCalibration, checks: [...(currentCalibration.checks ?? []), check] } } } };
+    }) });
+    if (!check.comparison.consistent) {
+      setError("");
+      try {
+        await onCalibrationSaved();
+      } catch {
+        setError("Contrôle enregistré. Rechargez la revue pour afficher les décisions actualisées.");
+      }
+    }
+  };
   const colorOf = new Map(networks.map((entry) => [entry.name, entry.color]));
   const toggle = (name: string, isolate: boolean) => setHidden((current) => {
     if (isolate) return new Set([...networks.map((entry) => entry.name), ...(surfaces.length > 0 ? [SURFACES] : [])].filter((entry) => entry !== name));
@@ -247,13 +301,55 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
     return next;
   });
   const onPointerDown = (event: ReactPointerEvent) => {
-    drag.current = { x: event.clientX - offset.x, y: event.clientY - offset.y };
+    if (event.button !== 0) return;
+    drag.current = { x: event.clientX - offset.x, y: event.clientY - offset.y, moved: false };
   };
   const onPointerMove = (event: ReactPointerEvent) => {
     const start = drag.current;
-    if (start) changeView((view) => ({ ...view, offset: { x: event.clientX - start.x, y: event.clientY - start.y } }));
+    if (!start) return;
+    const next = { x: event.clientX - start.x, y: event.clientY - start.y };
+    if (pointing && !start.moved && Math.hypot(next.x - offset.x, next.y - offset.y) < 4) return;
+    start.moved = true;
+    changeView(view => ({ ...view, offset: next }));
   };
-  const scaleStatus = page?.reading.scale.status ?? "unverified";
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    drag.current = null;
+    if (!pointing || !start || start.moved) return;
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
+    const point = pagePoint(event.clientX - rect.left - target.clientLeft, event.clientY - rect.top - target.clientTop);
+    if (point) capturePoint(point);
+  };
+  const onPointKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!pointing || !base) return;
+    const target = event.currentTarget;
+    const point = keyboardPoint ?? pagePoint(target.clientWidth / 2, target.clientHeight / 2) ?? { x: base.width / 2, y: base.height / 2 };
+    const motion = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (motion || event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!motion) {
+        capturePoint(point);
+        return;
+      }
+      const step = event.shiftKey ? 10 : 1;
+      const next = { x: Math.max(0, Math.min(base.width, point.x + motion[0] * step)),
+        y: Math.max(0, Math.min(base.height, point.y + motion[1] * step)) };
+      setKeyboardPoint(next);
+      changeView(view => {
+        const x = next.x * scale + view.offset.x, y = next.y * scale + view.offset.y;
+        const dx = Math.max(0, Math.min(target.clientWidth, x)) - x;
+        const dy = Math.max(0, Math.min(target.clientHeight, y)) - y;
+        return { ...view, offset: { x: view.offset.x + dx, y: view.offset.y + dy } };
+      });
+    }
+  };
+  const points = capture?.points ?? [];
+  const zone = capture?.zoned && points[0] && points[1] ? calibrationZone([points[0], points[1]]) : null;
+  const dimensionPoints = capture?.zoned ? points.slice(2) : points;
+  const wholePageContradiction = calibration?.checks?.some(check => check.zone === null && !check.comparison.consistent);
+  const scaleStatus = wholePageContradiction ? "unverified" : pageScale?.status ?? "unverified";
   const decisions = page?.reading.decisions ?? null;
   const decisionCalls = decisions ? decisions.calls.batch + decisions.calls.dedicated : 0;
   const reviewCount = page?.reading.to_review ?? 0;
@@ -271,13 +367,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
         </NativeSelect>
         <div className="flex flex-wrap gap-2">
           <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
-            Échelle {denominator ? `1/${formatDenominator(denominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
+            Échelle {geometryDenominator ? `1/${formatDenominator(geometryDenominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
           </Badge>
           {page?.reading.detection != null ? <Badge variant="info">Détection {Math.round(page.reading.detection * 100)} %</Badge> : null}
         </div>
         {scaleStatus === "unverified" ? (
-          <p className="text-xs text-warning">Échelle non vérifiée ({page?.reading.scale.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</p>
+          <p className="text-xs text-warning">{calibration
+            ? "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
+            : <>Échelle non vérifiée ({pageScale?.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</>}</p>
         ) : null}
+        {page && calibration && <TakeoffScaleCheck key={page.id} scale={page.reading.scale} capture={capture}
+          canStart={Boolean(onCalibrationSaved)} disabled={calibrationDisabled || !plan.contentHash || !plan.painted}
+          onStart={startCapture} onChange={setCapture} onSave={saveCalibration} />}
         {decisions ? (
           <p className="text-xs text-muted-foreground">
             {isLocalModelPromptVersion(decisions.prompt_version)
@@ -326,14 +427,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
           <Button size="sm" variant="ghost" onClick={() => changeView(() => FITTED)}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
           {rendering ? <LoaderCircle aria-label="Rendu du plan" className="ml-2 size-4 animate-spin text-muted-foreground" /> : null}
         </div>
-        <div ref={frame} className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} cursor-grab overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
-          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }}
+        <div ref={frame} tabIndex={capture ? 0 : -1} role={capture ? "group" : undefined}
+          aria-label={capture ? "Pointage de la cote sur le plan" : undefined}
+          className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing ? "cursor-crosshair" : "cursor-grab"} overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
+          onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onPointerLeave={() => { drag.current = null; }}>
           <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
             <canvas ref={canvas} aria-hidden className="block" />
             <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
             {base ? (
               <svg aria-label="Géométrie mesurée" role="img" className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
+                {zone && <rect x={zone.x0 * scale} y={zone.y0 * scale} width={(zone.x1 - zone.x0) * scale} height={(zone.y1 - zone.y0) * scale}
+                  fill="var(--color-info)" fillOpacity={0.08} stroke="var(--color-info)" strokeDasharray="6 3" />}
                 {hidden.has(SURFACES) ? null : surfaces.map((item) => item.geometry.polygon_m === null ? null : (
                   <polygon key={item.takeoff_item_id} data-kind="surface" data-focus={focus.has(item.takeoff_item_id) || undefined}
                     fill={focus.has(item.takeoff_item_id) ? SURFACE_COLOR : "none"} fillOpacity={0.15} stroke={SURFACE_COLOR}
@@ -352,6 +457,15 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
                     ))}
                   </g>
                 ))}
+                {[0, 2].map(start => {
+                  const from = dimensionPoints[start], to = dimensionPoints[start + 1];
+                  return from && to ? <line key={start} x1={from.x * scale} y1={from.y * scale} x2={to.x * scale} y2={to.y * scale}
+                    stroke="var(--color-info)" strokeWidth={2} /> : null;
+                })}
+                {points.map((point, index) => <circle key={index} cx={point.x * scale} cy={point.y * scale} r={4}
+                  fill="var(--color-info)" stroke="var(--color-surface)" />)}
+                {pointing && keyboardPoint && <circle cx={keyboardPoint.x * scale} cy={keyboardPoint.y * scale} r={6}
+                  fill="none" stroke="var(--color-info)" strokeWidth={2} />}
               </svg>
             ) : null}
           </div>

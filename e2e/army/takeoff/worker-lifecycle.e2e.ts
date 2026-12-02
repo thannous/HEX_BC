@@ -10,7 +10,7 @@ import { ownedEstimateContext, querySql } from "../local/calculation-gate-suppor
 import { TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "../../../src/lib/takeoff/hypothesis";
-import { VECTOR_PLAN } from "./vector-plan-fixture";
+import { CALIBRATION_DIMENSIONS, VECTOR_PLAN } from "./vector-plan-fixture";
 import { activateOwnedTakeoffNotices, openWorkerNotice, readOwnedTakeoffNotice, startTakeoffEmailCollector } from "./completion-support";
 import {
   launchWorkerCsv, launchWorkerPdf, launchWorkerVectorPlan, launchWorkerVectorUpload, readVectorViewerDrawing, readVectorViewerFit,
@@ -879,6 +879,143 @@ armyTest("TKW09 a directly uploaded vector plan is measured at its confirmed cal
   expect([denied.status, denied.body.ok, denied.body.data, denied.body.error?.code]).toEqual([404, false, undefined, "TAKEOFF_JOB_NOT_FOUND"]);
   await recordEvidence(ui.army, "TKW09-source-missing-and-foreign", { jobId, sourceRemoved: true, sourceDownloadUrl: null, foreignTenant: foreign.tenantId,
     api: denied.status });
+});
+
+armyTest("TKW20 a second calibration dimension reopens only its zone after reload", options, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  const { ids, jobId, client, owner, tenantId } = await launchWorkerVectorUpload(ui, true);
+  const completed = await startOwnedWorker(ui, ids, jobId, "success", { vectors: true, rules: true, owner }).done;
+  expect(completed.outcome.status).toBe("completed");
+
+  const itemByName = (name: string) => {
+    const item = completed.items.find(entry => entry.designation === name);
+    if (!item) throw new Error(`Fixture item missing: ${name}`);
+    return item;
+  };
+  const length = itemByName(VECTOR_PLAN.networks[0].designation);
+  const otherZone = itemByName(VECTOR_PLAN.networks[1].designation);
+  const surface = itemByName(VECTOR_PLAN.room.designation);
+  const count = itemByName("ARMY worker valve");
+  const otherSheet = randomUUID();
+  const added = await client.from("takeoff_items").insert({ id: otherSheet, tenant_id: tenantId, job_id: jobId,
+    designation: "Autre feuille", quantity: 6, unit: "ml", confidence: 0.95, evidence: "Longueur confirmée sur la feuille 2",
+    source_page: 2, source_file_name: length.source_file_name } as never);
+  expect(added.error).toBeNull();
+  // Set up previously reviewed quantities. Only the subsequent check and confirmation are the actions under test.
+  const selected = await client.from("takeoff_items").update({ is_excluded: false, exclusion_reason: null })
+    .eq("tenant_id", tenantId).eq("job_id", jobId).in("id", [length.id, surface.id, otherZone.id]);
+  expect(selected.error).toBeNull();
+  const recovered = await apiRequest<{ data: { pending: boolean } }>(browser, "POST", `/api/takeoff/jobs/${jobId}/rules/recompute`);
+  expect([recovered.status, recovered.body.data.pending]).toEqual([200, false]);
+  const seeded = await client.from("takeoff_items").update({ is_verified: true, verified_by: owner.userId,
+    verified_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("job_id", jobId)
+    .in("id", [length.id, surface.id, otherZone.id, count.id, otherSheet]).select("id");
+  expect(seeded.error).toBeNull();
+  expect(seeded.data).toHaveLength(5);
+
+  const readItems = async () => {
+    const read = await apiRequest<{ data: TakeoffJobDetailResponse }>(browser, "GET", `/api/takeoff/jobs/${jobId}?items_limit=100`);
+    expect(read.status).toBe(200);
+    return new Map(read.body.data.items.data.map(item => [item.id, item]));
+  };
+  const reviewedBefore = await readItems();
+  for (const id of [length.id, surface.id, otherZone.id, count.id, otherSheet]) expect(reviewedBefore.get(id)?.is_verified).toBe(true);
+
+  await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
+  const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
+  const control = viewer.getByRole("region", "Contrôle de la calibration", { exact: true });
+  await expect(control.getByText("Aucune seconde cote vérifiée.", { exact: true })).toBeVisible({ timeout: 30_000 });
+
+  const enterCheck = async (second: typeof CALIBRATION_DIMENSIONS[1] | typeof CALIBRATION_DIMENSIONS[2]) => {
+    const start = control.getByRole("button", "Vérifier une seconde cote", { exact: true });
+    await expect(start).toBeEnabled({ timeout: 30_000 });
+    await start.click();
+    const [reference] = CALIBRATION_DIMENSIONS;
+    const end = (mark: { x: number; metres: number }) => mark.x + mark.metres * 1000 / VECTOR_PLAN.denominator * 72 / 25.4;
+    // Exact viewport positions of the fixture's known line endpoints. This sends the same pointer events
+    // as a plan click while keeping subpixels reproducible at every browser width.
+    const points = [
+      { x: 100, y: 85, label: "Premier coin de la zone d’échelle" },
+      { x: 950, y: 470, label: "Coin opposé de la zone d’échelle" },
+      { x: reference.x, y: reference.y, label: "Début de la première cote" },
+      { x: end(reference), y: reference.y, label: "Fin de la première cote" },
+      { x: second.x, y: second.y, label: "Début de la seconde cote" },
+      { x: end(second), y: second.y, label: "Fin de la seconde cote" },
+    ];
+    for (const point of points) {
+      await expect(control.getByText(point.label, { exact: true })).toBeVisible();
+      await browser.evaluate(({ point, width }) => {
+        const frame = document.querySelector<HTMLElement>('[aria-label="Pointage de la cote sur le plan"]');
+        const overlay = frame?.querySelector("svg");
+        if (!frame || !overlay) throw new Error("The measurement page is not rendered.");
+        const rect = overlay.getBoundingClientRect();
+        const scale = rect.width / width;
+        const coord = { clientX: rect.left + point.x * scale, clientY: rect.top + point.y * scale, button: 0, bubbles: true };
+        frame.dispatchEvent(new PointerEvent("pointerdown", coord));
+        frame.dispatchEvent(new PointerEvent("pointerup", coord));
+        return null;
+      }, { point, width: VECTOR_PLAN.pageSize[0] });
+    }
+    await control.getByLabel("Longueur attendue de la seconde cote").fill("2,4384");
+    await control.getByRole("button", "Enregistrer le contrôle", { exact: true }).click();
+    await expect(control.getByText("Cote de contrôle enregistrée.", { exact: true })).toBeVisible();
+  };
+  const tolerance = /±48,8 mm \(2\s%\)/u;
+  await enterCheck(CALIBRATION_DIMENSIONS[1]);
+  const passing = control.getByRole("listitem").filter({ hasText: "Dans la tolérance" });
+  await expect(passing).toContainText("2,4384 m");
+  await expect(passing).toContainText("2,4638 m");
+  await expect(passing).toContainText(/\+25,4 mm \(\+1,0417\s%\)/u);
+  await expect(passing).toContainText(tolerance);
+  const within = await readItems();
+  expect([length.id, surface.id, otherZone.id, count.id, otherSheet].map(id => within.get(id)?.is_verified)).toEqual([true, true, true, true, true]);
+
+  await enterCheck(CALIBRATION_DIMENSIONS[2]);
+  const failing = control.getByRole("listitem").filter({ hasText: "Hors tolérance" });
+  await expect(failing).toContainText("2,5146 m");
+  await expect(failing).toContainText(/\+76,2 mm \(\+3,125\s%\)/u);
+  await expect(failing).toContainText(tolerance);
+  const after = await readItems();
+  for (const item of [length, surface]) {
+    expect(after.get(item.id)).toMatchObject({ is_verified: false, quantity: item.quantity, rules_stale: false,
+      rule_results: expect.arrayContaining([expect.objectContaining({ code: "SCALE_DIMENSION_MISMATCH", status: "fail" })]) });
+  }
+  for (const id of [otherZone.id, count.id, otherSheet]) {
+    expect(after.get(id)).toMatchObject({ is_verified: true, quantity: reviewedBefore.get(id)?.quantity,
+      updated_at: reviewedBefore.get(id)?.updated_at });
+  }
+
+  await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}&line=${length.id}`);
+  await expect(control.getByText("Dans la tolérance", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(control.getByText("Hors tolérance", { exact: true })).toBeVisible();
+  const panel = screen.getByRole("region", "Décision sur la ligne", { exact: true });
+  await expect(panel).toContainText("SCALE_DIMENSION_MISMATCH");
+  await expect(panel).toContainText("Accepter (V) exige un motif.");
+  await panel.getByRole("button", /^Accepter/).click();
+  const confirmation = screen.getByRole("dialog");
+  await expect(confirmation.getByRole("button", "Confirmer l’acceptation")).toBeDisabled();
+  await expect(confirmation.getByLabel("Motif d’échelle", { exact: true })).toBeVisible();
+
+  const bare = await apiRequest<{ data: { results: Array<{ success: boolean; error?: string }> } }>(browser,
+    "PATCH", `/api/takeoff/jobs/${jobId}/items`, { items: [
+      { item_id: length.id, updated_at: after.get(length.id)?.updated_at, fields: { is_verified: true } },
+    ] });
+  expect(bare.body.data.results[0]).toMatchObject({ success: false, error: expect.stringContaining("un motif codé") });
+  await confirmation.getByLabel("Motif d’échelle", { exact: true }).selectOption({ value: "dimension_not_to_scale" });
+  await confirmation.getByLabel("Ce qui a été vérifié", { exact: true }).fill("Le détail indique un tronçon dessiné hors échelle.");
+  await confirmation.getByRole("button", "Confirmer l’acceptation").click();
+  await expect(screen.getByText("Ligne acceptée avec justification", { exact: true })).toBeVisible();
+  expect((await readItems()).get(length.id)).toMatchObject({ is_verified: true, quantity: length.quantity,
+    verification_justification: { scale_dimension: { reason_code: "dimension_not_to_scale" } } });
+
+  const reloaded = await apiRequest<{ data: TakeoffVectorReadingResponse }>(browser, "GET", `/api/takeoff/jobs/${jobId}/vector-pages`);
+  const checks = reloaded.body.data.pages[0]?.reading.scale.calibration?.checks;
+  expect(checks?.map(check => [check.comparison.measured_m, check.comparison.consistent])).toEqual([[2.4638, true], [2.5146, false]]);
+  await recordEvidence(army, "TKW20-calibration-check", { jobId, reference_m: 4.8768,
+    comparisons: checks?.map(check => check.comparison),
+    items: [...after.values()].filter(item => [length.id, surface.id, otherZone.id, count.id, otherSheet].includes(item.id))
+      .map(({ designation, unit, quantity, is_verified }) => ({ designation, unit, quantity, is_verified })),
+    confirmation: "Existing coded scale reason required" });
 });
 
 armyTest("TKW11 a quantity a plan cannot show arrives excluded with its reason, and the count beside it stays preselected", options, async ({ app, screen, browser, army }) => {

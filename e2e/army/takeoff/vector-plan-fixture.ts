@@ -26,8 +26,16 @@ export const VECTOR_PLAN = {
 
 const POINTS_PER_MM = 72 / 25.4;
 
+export const CALIBRATION_DIMENSIONS = [
+  { x: 140, y: 120, metres: 4.8768, label: "Reference - 4876,8 mm" },
+  { x: 140, y: 175, metres: 2.4638, label: "Controle A - 2438,4 mm" },
+  { x: 140, y: 230, metres: 2.5146, label: "Controle B - 2438,4 mm" },
+] as const;
+
 /** `titleBlock`: lines printed in the lower-right corner, where a title block is read (absent: the historical bytes). */
-export async function buildVectorPlanPdf({ printedScale = true, titleBlock = [] }: { printedScale?: boolean; titleBlock?: string[] } = {}) {
+export async function buildVectorPlanPdf({ printedScale = true, titleBlock = [], calibrationDimensions = false }: {
+  printedScale?: boolean; titleBlock?: string[]; calibrationDimensions?: boolean;
+} = {}) {
   const doc = await PDFDocument.create();
   doc.setTitle("ARMY fictional vector plan");
   doc.setCreationDate(new Date("2026-01-01T00:00:00Z"));
@@ -47,6 +55,14 @@ export async function buildVectorPlanPdf({ printedScale = true, titleBlock = [] 
   content.push(`/OC /oc${VECTOR_PLAN.networks.length} BDC`, "0 G 0.5 w",
     `${room.x} ${room.y} ${(room.width_mm * POINTS_PER_MM).toFixed(3)} ${(room.height_mm * POINTS_PER_MM).toFixed(3)} re S`,
     text(room.label, room.x + 40, room.y + 100, 8), "EMC");
+  if (calibrationDimensions) {
+    content.push(text("Echelle 1:50", 75, 750, 9), text("Echelle 1:100", 450, 260, 9));
+    for (const mark of CALIBRATION_DIMENSIONS) {
+      const y = VECTOR_PLAN.pageSize[1] - mark.y;
+      const end = mark.x + mark.metres * 1000 / VECTOR_PLAN.denominator * POINTS_PER_MM;
+      content.push("0 G 0.25 w", `${mark.x} ${y} m ${end} ${y} l S`, text(mark.label, mark.x, y + 8, 8));
+    }
+  }
   if (printedScale) content.push(text("Echelle 1/50", 950, 80, 10));
   content.push(text("Format A3", 950, 62, 10));
   // WinAnsi octal escapes keep « Â » and « É » printable by the standard font.
@@ -57,5 +73,9 @@ export async function buildVectorPlanPdf({ printedScale = true, titleBlock = [] 
     Properties: doc.context.obj(Object.fromEntries(layers.map((layer, index) => [`oc${index}`, layer]))),
   }));
   page.node.set(PDFName.of("Contents"), doc.context.register(doc.context.stream(content.join("\n"))));
+  if (calibrationDimensions) {
+    const otherSheet = doc.addPage(VECTOR_PLAN.pageSize);
+    otherSheet.drawText("Feuille 2 - cote independante 6,00 m", { x: 100, y: 400, font, size: 12 });
+  }
   return doc.save({ useObjectStreams: false });
 }

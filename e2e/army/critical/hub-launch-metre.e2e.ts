@@ -202,7 +202,19 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   await expect(launch).toBeDisabled();
   await expect(dialog.getByText("Une mesure géométrique nécessite des cotes fiables ou une calibration.", { exact: true })).toBeVisible();
   await dialog.getByRole("button", /Points à préciser$/).click();
-  await dialog.getByLabel("Base de mesure", { exact: true }).selectOption({ value: "dimensioned" });
+  const basis = dialog.getByLabel("Base de mesure", { exact: true });
+  await basis.selectOption({ value: "calibrated" });
+  await dialog.getByLabel("Plan de calibration", { exact: true }).selectOption({ value: file.id });
+  await dialog.getByLabel("Page de calibration", { exact: true }).fill("1");
+  await dialog.getByLabel("Longueur de référence", { exact: true }).fill("4.8768");
+  await dialog.getByLabel("Unité de la référence", { exact: true }).selectOption({ value: "m" });
+  await dialog.getByLabel("Unité de portée sur le plan", { exact: true }).selectOption({ value: "paper_mm" });
+  await dialog.getByLabel("Portée mesurée sur le plan (mm à 100 %)", { exact: true }).fill("97.536");
+  await saveTakeoffPreparation(ui);
+  const primaryCalibration = (await read()).draft.conventions.calibration;
+  expect(primaryCalibration).toEqual({ document_id: file.id, page: 1, reference_length: 4.8768, reference_unit: "m",
+    measured_span: 97.536, measured_span_unit: "paper_mm" });
+  await basis.selectOption({ value: "dimensioned" });
   await dialog.getByLabel("Je confirme les conventions de mesure", { exact: true }).check();
   await dialog.getByRole("button", /Vérifier et lancer$/).click();
   await expect(launch).toBeEnabled();
@@ -223,7 +235,7 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
     conventions: { unit: null, unit_mode: "per_item", measurement_basis: "dimensioned" },
   });
   await recordEvidence(ui.army, "PRE01-conditional-prerequisites", {
-    estimate, noJobCreated: true, geometricWithoutCalibrationBlocked: true, dimensionedGeometryReady: true,
+    estimate, noJobCreated: true, geometricWithoutCalibrationBlocked: true, primaryCalibration, dimensionedGeometryReady: true,
     comparisonWithoutDpgfBlocked: true, savedObjectives: saved.draft.objective,
   });
 });

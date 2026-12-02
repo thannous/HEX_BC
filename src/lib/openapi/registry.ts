@@ -3,6 +3,7 @@ import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
+import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
 import { takeoffLaunchPageContributionsRequestSchema, takeoffPageContributionsResponseSchema } from "@/lib/takeoff/page-contributions-contracts";
 import { takeoffPageReplacementRequestSchema, takeoffPageReplacementResponseSchema } from "@/lib/takeoff/page-replacement-contracts";
@@ -3387,6 +3388,22 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
         "Lecture vectorielle trop volumineuse pour etre affichee (pages, geometries ou segments).",
         apiTakeoffFailureResponseSchemaDefinition
       ),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/calibration-check",
+    summary: "Contrôler la calibration avec une seconde cote",
+    description: "Enregistre un contrôle de la révision lue. Une contradiction rouvre les mesures concernées sans changer leur quantité.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter, pathParameter({ name: "pageId", description: "Identifiant de la feuille lue.",
+      schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema })],
+    requestBody: jsonBody({ name: "TakeoffCalibrationCheckRequest", description: "Deux cotes distinctes sur la feuille et empreinte de son PDF.",
+      schema: saveCalibrationCheckInputSchema }),
+    responses: {
+      "200": jsonResponse("Contrôle enregistré et nombre de mesures rouvertes.",
+        successResponseSchemaDefinition("ApiTakeoffCalibrationCheckResponse", saveCalibrationCheckResultSchema)),
+      ...takeoffJobsErrorResponses,
     },
   },
   {
