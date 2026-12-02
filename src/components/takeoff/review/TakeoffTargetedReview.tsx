@@ -707,7 +707,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           <div className="min-h-0 flex-1">
             {level === "C" ? (
               <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId}
-                editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")} reviewQuery={searchParams.toString()}
+                editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")}
+                reviewQuery={writeTargetedReviewFilters(new URLSearchParams(searchParams.toString()), filters).toString()}
                 surfaceLabels={items} focusRevision={focusRevision} onLocateSurface={(itemId) => focusPlanItem(itemId, true)} fill />
             ) : (
               <p className="flex h-full items-center justify-center px-8 text-center text-sm text-muted-foreground max-xl:py-6">

@@ -178,6 +178,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const changedAddress = turnedFor.linkedItemId !== linkedItemId || turnedFor.linkedZoneId !== linkedZoneId;
   const focusRequested = turnedFor.focusRevision !== focusRevision;
   const focusChanged = turnedFor.focusKey !== focusKey;
+  const showingLinkedZone = selection !== null && selection.zoneId !== null && selection.zoneId === linkedZoneId
+    && selection.itemId === linkedItemId && selection.pageId === pageId;
+  const followFocus = focusRequested || (focusChanged && !showingLinkedZone);
   if (reading && (turnedFor.jobId !== reading.job_id || focusChanged || focusRequested || changedAddress)) {
     const first = turnedFor.jobId !== reading.job_id;
     setTurnedFor({ jobId: reading.job_id, focusKey, focusRevision, linkedItemId, linkedZoneId });
@@ -191,7 +194,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       setPageId(linkedPage.id);
       setSelection({ pageId: linkedPage.id, itemId: linkedItem.takeoff_item_id, zoneId: linkedZone.id });
       setLocation({ pageId: linkedPage.id, outline: linkedZone.outline });
-    } else if ((first && !linkedZoneId) || focusChanged || focusRequested) {
+    } else if ((first && !linkedZoneId) || followFocus) {
       if (focusRequested) {
         setSelection(null);
         setLocation(null);

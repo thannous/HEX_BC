@@ -283,7 +283,12 @@ describe("TakeoffVectorViewer, the page of the line in focus (TI-719)", () => {
       zones: [{ id: zoneId, reason: "Trémie", outline: [[1, 1], [3, 1], [3, 3], [1, 3]], inside_m2: 4, deducted_m2: 4 }],
     } }] }, last], source_download_url: UPLOAD }, {});
     const reviewQuery = `surface=${item.takeoff_item_id}&zoneDeduite=${zoneId}`;
-    const { rerender } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} reviewQuery={reviewQuery}
+    const { rerender } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} reviewQuery={reviewQuery} />);
+    await settle();
+    expect(screen.getByLabelText("Page lue")).toHaveValue(linked.id);
+
+    // The review can choose its first line only once pricing is available.
+    rerender(<TakeoffVectorViewer jobId={JOB} planSetId={null} reviewQuery={reviewQuery}
       focusItemIds={[first.items[0].takeoff_item_id]} />);
     await settle();
     expect(screen.getByLabelText("Page lue")).toHaveValue(linked.id);
