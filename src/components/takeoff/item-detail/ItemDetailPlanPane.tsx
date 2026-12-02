@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent,
-  type ReactNode } from "react";
+  type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
 
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
@@ -50,6 +50,8 @@ export type ItemDetailPageFrame = {
   centre: (point: PdfPoint) => void;
   /** Whether the sheet is drawn: this page's render at this scale completed (a known size alone is not a page seen). */
   painted: boolean;
+  /** Pixels of the attested reading, shared with the symbol review on this page. */
+  drawing?: { answerId: string; canvas: RefObject<HTMLCanvasElement | null> };
 };
 
 /** opening: the bytes are asked; served: the route served them (the attested route checks their digest); failed. */
@@ -155,10 +157,12 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
     const offset = { x: frameSize.width / 2 - point.x * pageSize.width * scale, y: frameSize.height / 2 - point.y * pageSize.height * scale };
     setShownView((value) => ({ key: viewKey, view: { ...(value.key === viewKey ? value.view : FITTED), offset } }));
   }, [frameSize, pageSize, scale, viewKey]);
-  const painted = !reader.loading && !reader.rendering;
+  const { painted } = reader;
+  const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
+  const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
-    ? { page, size: pageSize, geometry: reader.geometry, scale, offset: current.offset, frame: frameSize, centre, painted } : null),
-  [centre, current.offset, frameSize, page, pageSize, painted, currentFailure, reader.geometry, scale]);
+    ? { page, size: pageSize, geometry: reader.geometry, scale, offset: current.offset, frame: frameSize, centre, painted, drawing } : null),
+  [centre, current.offset, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
   const onPointerDown = (event: ReactPointerEvent) => {
     drag.current = { x: event.clientX - current.offset.x, y: event.clientY - current.offset.y };
   };

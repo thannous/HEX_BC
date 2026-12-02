@@ -706,7 +706,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     id: "run-affaire-takeoff-symbol-search",
     method: "post",
     path: "/api/affaires/{projectId}/takeoff/count-marks/symbol-search",
-    summary: "Rechercher les occurrences d’un symbole choisi dans la légende",
+    summary: "Rechercher les occurrences d’un symbole encadré sur le plan",
     description: "Propose des repères sur les pages et révisions retenues du poste. Les rectangles sont normalisés sur la page visible, depuis le coin supérieur gauche. La recherche locale conserve les corrections et journalise les nouvelles propositions. Une recherche partielle indique les pages à vérifier manuellement.",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],

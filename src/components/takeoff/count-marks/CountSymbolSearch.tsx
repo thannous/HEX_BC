@@ -14,7 +14,7 @@ import {
 } from "@/lib/takeoff/client-http";
 import {
   symbolAreaSchema, symbolSearchRequestSchema, symbolSearchResponseSchema,
-  type SymbolArea, type SymbolSearchPageStatus, type SymbolSearchResponse,
+  type SymbolArea, type SymbolExample, type SymbolSearchPageStatus, type SymbolSearchResponse,
 } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { nudgeCountPoint, type CountMarkPoint } from "@/lib/takeoff/count-marks-view";
 import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
@@ -23,7 +23,7 @@ import type { Box } from "@/lib/takeoff/vectors/geometry";
 type AreaKind = "example" | "exclusion";
 type Place = Pick<SymbolArea, "answerId" | "page">;
 export type SymbolCountScopeRead = Place & { confirmed: boolean; historical: readonly string[] };
-type Selection = { example: SymbolArea | null; exclusions: SymbolArea[] };
+type Selection = { example: SymbolExample | null; exclusions: SymbolArea[] };
 type Plan = SymbolSearchResponse["report"]["plans"][number];
 const EMPTY: Selection = { example: null, exclusions: [] };
 
@@ -36,6 +36,7 @@ type SearchContext = {
   cancel: () => void;
   addArea: (box: Box) => void;
   clearExclusions: () => void;
+  setExampleIsEquipment: (isEquipment: boolean) => void;
   busy: boolean;
   canRun: boolean;
   search: () => void;
@@ -81,7 +82,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
   const current = answerId && page ? { answerId, page } : null;
   const confirmed = last?.stale !== null && (outside ? Boolean(current && samePage(confirmedOutside, current))
     : loadedSearch !== undefined && loadedSearch === last && !marks?.reloading && !marks?.readFailed);
-  const selection = draft ?? result?.report ?? EMPTY;
+  const selection = draft ?? (result ? { example: result.report.example, exclusions: result.report.exclusions } : EMPTY);
   const selecting = mode && samePage(source, mode) && marks?.mode.kind === "idle" ? mode.kind : null;
   const canRun = !busy && !selecting && !marks?.saving && !marks?.draft?.entries.length
     && selection.example !== null && readings.some(({ answer, sent }) => !sent && answer?.answerId === selection.example?.answerId);
@@ -139,13 +140,14 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
     }
     setDraft(selecting === "example"
       ? { example: area.data, exclusions: selection.exclusions }
-      : { example: selection.example, exclusions: [...selection.exclusions, area.data] });
+      : { ...selection, exclusions: [...selection.exclusions, area.data] });
     setMode(null);
   }
 
   async function search() {
     if (!canRun || !source || sent.current) return;
-    const request = symbolSearchRequestSchema.safeParse({ example: selection.example, exclusions: selection.exclusions, itemId, intentKey: crypto.randomUUID() });
+    const request = symbolSearchRequestSchema.safeParse({ example: selection.example, exclusions: selection.exclusions,
+      itemId, intentKey: crypto.randomUUID() });
     if (!request.success) return;
     const controller = new AbortController();
     sent.current = controller;
@@ -183,7 +185,10 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
 
   return (
     <Context.Provider value={{ source, current, selection, selecting, start, cancel: () => setMode(null), addArea,
-      clearExclusions: () => setDraft({ example: selection.example, exclusions: selection.exclusions.filter((area) => !samePage(current, area)) }),
+      clearExclusions: () => setDraft({ ...selection, exclusions: selection.exclusions.filter((area) => !samePage(current, area)) }),
+      setExampleIsEquipment: (isEquipment) => {
+        if (selection.example) setDraft({ ...selection, example: { ...selection.example, isEquipment: isEquipment ? true : undefined } });
+      },
       busy, canRun: Boolean(canRun), search: () => void search(), result, error, verifiedTotal, previousSearch,
       historicalCounts, checkingScope: hasReadings && !confirmed, openPage: onPage }}>
       {children}
@@ -192,6 +197,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
 }
 
 export function CountSymbolSearchTools() {
+  const legendHint = useId();
   const state = useCountSymbolSearch();
   const marks = useCountMarks();
   if (!state?.source) return null;
@@ -207,6 +213,14 @@ export function CountSymbolSearchTools() {
       </Button>
       {example ? (
         <>
+          <div className="px-1 text-xs">
+            <label className="flex min-h-7 w-fit items-center gap-1.5">
+              <input type="checkbox" checked={example.isEquipment ?? false} disabled={state.busy || Boolean(state.selecting)}
+                aria-describedby={legendHint} onChange={(event) => state.setExampleIsEquipment(event.target.checked)} />
+              L’exemple est un équipement à compter
+            </label>
+            <p id={legendHint} className="text-muted-foreground">Pour une légende, décochez la case et encadrez la zone à exclure.</p>
+          </div>
           <Button size="xs" variant={excluding ? "primary" : "ghost"} aria-pressed={excluding}
             disabled={!painted || state.busy || state.selection.exclusions.length >= 24} onClick={() => state.start("exclusion")}>
             {excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
@@ -220,7 +234,7 @@ export function CountSymbolSearchTools() {
         </>
       ) : null}
       {state.selecting ? <p className="basis-full text-xs text-muted-foreground" role="status">
-        {selecting ? "Tracez un rectangle serré autour du symbole de la légende." : "Encadrez la légende à écarter sur cette page."}
+        {selecting ? "Tracez un rectangle serré autour du symbole sur la feuille." : "Encadrez la légende à écarter sur cette page."}
       </p> : null}
       {state.busy ? <p className="text-xs text-muted-foreground" role="status">Recherche sur les feuilles retenues…</p> : null}
       {excluding && state.result ? <p className="basis-full text-xs text-muted-foreground">
@@ -242,8 +256,16 @@ const COVERAGE: Record<SymbolSearchPageStatus, string> = {
 
 export function CountSymbolSearchSummary() {
   const state = useCountSymbolSearch();
+  const marks = useCountMarks();
   if (!state?.result) return null;
   const { report, added } = state.result;
+  const sheet = report.plans.find(({ answerId }) => answerId === state.current?.answerId)
+    ?.pages.find(({ page }) => page === state.current?.page);
+  const canVerify = marks?.canEdit && !state.previousSearch && !state.checkingScope && sheet
+    && ["vector", "raster", "limited", "unreadable", "limit"].includes(sheet.status);
+  const pageState = marks?.summary?.pages.find(({ page }) => page === marks.page)?.state;
+  const pageChanges = marks?.draft?.entries.filter(({ page }) => page === marks.page) ?? [];
+  const verifyStaged = pageChanges.some(({ gesture }) => gesture.op === "verify");
   return (
     <section className="space-y-1 border-b border-border px-3 py-2 text-xs" aria-label="Recherche par exemple" data-testid="symbol-search-report">
       {state.previousSearch ? <p role="status" className="font-medium text-warning" data-testid="symbol-search-stale">
@@ -255,6 +277,10 @@ export function CountSymbolSearchSummary() {
         {added === 1 ? "1 nouveau repère proposé" : `${added} nouveaux repères proposés`}
         {" · "}{(report.elapsedMs / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s
       </p>
+      {canVerify && (verifyStaged || pageChanges.length > 0 || (pageState !== "verified" && pageState !== "no_mark_retained")) ? (
+        <Button size="xs" variant="outline" disabled={verifyStaged || marks.saving || !marks.planFrame?.painted || !!marks.pointingBlocked}
+          onClick={marks.verifyPage}>Vérifier cette page</Button>
+      ) : null}
       {state.verifiedTotal !== null ? (
         <p data-testid="symbol-search-verified-total">Total vérifié du périmètre · {state.verifiedTotal}</p>
       ) : null}
