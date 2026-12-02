@@ -809,6 +809,17 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     ]);
   });
 
+  it("measures a dashed return beside its supply as a pipe when a third line of the colour lies beyond the supply but never beside the return", () => {
+    // The third segment, 5 pt beyond the supply, starts at x 380: past the return's last dash (365.5).
+    const reading = read(page([legendRow("ECS", 0, [RED]), legendRow("CS", 1, [RED]), {
+      strokes: [line(RED, 100, 300, 400, 300), ...dashes(RED, 100, 305, 20), line(RED, 380, 295, 410, 295)],
+      texts: [text("ECS cuivre DN 22", 150, 294), text("CS cuivre DN 16", 150, 318)],
+    }]));
+    expect(row(reading, 305)).toEqual([{ network: "CS", x: 100, length: 265.5 }]);
+    expect(totals(reading).filter(({ network }) => network === "CS").map(({ dn, length_m }) => ({ dn, length_m })))
+      .toEqual([{ dn: 16, length_m: expect.closeTo(pointsToMetres(265.5, 50), 3) }]);
+  });
+
   it("cuts a dashed pipe whose labels change size at the end of the dash nearest their middle", () => {
     // 20 dashes from 100 to 365.5; the labels' middle (229.75) falls in the dash 221.5 to 230.5.
     const reading = read(page([...LEGEND, { strokes: dashes(BLUE, 100, 300, 20),

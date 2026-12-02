@@ -109,26 +109,40 @@ function drawsAnother(dashed: Run, pipes: readonly Run[], series: ReadonlySet<nu
     }
     if (t >= dashed.b) break;
   }
-  // How far across `pipe`'s axis, and on which side, the middle of a segment lies.
-  const across = (pipe: Run, { x0, y0, x1, y1 }: Segment) => ((x0 + x1) / 2) * pipe.n.x + ((y0 + y1) / 2) * pipe.n.y - pipe.offset;
+  // How far across `pipe`'s axis, and on which side, a point lies.
+  const across = (pipe: Run, x: number, y: number) => x * pipe.n.x + y * pipe.n.y - pipe.offset;
   const covered: Array<[number, number]> = [];
   for (const id of near) {
     const other = pipes[id];
     const placed = place(dashed, index.segments[id]);
     const lo = Math.max(dashed.a, placed.lo), hi = Math.min(dashed.b, placed.hi);
     if (hi <= lo || placed.across > band + other.width / 2) continue;
-    if (!series.has(id)) {
-      // Across `other`'s axis, the dashes lie at s, inside it or by its edge, or a third line lies at y beyond `other`
-      // (y and s of opposite signs) or beyond the dashes (y past s).
-      const s = across(other, runSegment(dashed));
-      const drawn = Math.abs(s) <= other.width / 2 + edge || [...near].some((found) => {
-        if (found === id) return false;
-        const y = across(other, index.segments[found]);
-        return Math.sign(y) === -Math.sign(s) ? Math.abs(y) <= band + other.width / 2 : y / s > 1 && Math.abs(y - s) <= band + pipes[found].width / 2;
-      });
-      if (!drawn) continue;
+    if (series.has(id)) {
+      covered.push([lo, hi]);
+      continue;
     }
-    covered.push([lo, hi]);
+    // Across `other`'s axis, the dashes lie at s, inside it or by its edge.
+    const middle = runSegment(dashed);
+    const s = across(other, (middle.x0 + middle.x1) / 2, (middle.y0 + middle.y1) / 2);
+    if (Math.abs(s) <= other.width / 2 + edge) {
+      covered.push([lo, hi]);
+      continue;
+    }
+    // Or a third line runs beside both, over the stretch the three share: at both ends of that stretch it lies at y
+    // beyond `other` (y and s of opposite signs) or beyond the dashes (y past s). Only that stretch is covered.
+    for (const found of near) {
+      if (found === id) continue;
+      const { x0, y0, x1, y1 } = index.segments[found];
+      const t0 = x0 * dashed.u.x + y0 * dashed.u.y, t1 = x1 * dashed.u.x + y1 * dashed.u.y;
+      const from = Math.max(lo, Math.min(t0, t1)), to = Math.min(hi, Math.max(t0, t1));
+      if (to <= from) continue;
+      const beyond = (t: number) => {
+        const k = (t - t0) / (t1 - t0);
+        const y = across(other, x0 + k * (x1 - x0), y0 + k * (y1 - y0));
+        return Math.sign(y) === -Math.sign(s) ? Math.abs(y) <= band + other.width / 2 : y / s > 1 && Math.abs(y - s) <= band + pipes[found].width / 2;
+      };
+      if (beyond(from) && beyond(to)) covered.push([from, to]);
+    }
   }
   let length = 0, end = -Infinity;
   for (const [lo, hi] of covered.sort((left, right) => left[0] - right[0])) {
