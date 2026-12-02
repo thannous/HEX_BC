@@ -394,7 +394,10 @@ l'enregistrement reste « Enregistrer le brouillon ».
   rang hors du brouillon, une ligne visée deux fois, une modification sans
   valeur, un ajout sans article, un nom de technicien qui ne désigne pas un
   seul technicien actif, ou plus de 50 lignes : il le dit au modèle, qui
-  pose la question.
+  pose la question. Limite : quand deux lignes portent le même article
+  (« retire le tube » avec deux lignes de tube), seule la consigne donnée au
+  modèle évite un mauvais choix. Le rang qu'il envoie désigne toujours une
+  seule ligne : ni le serveur ni la page ne voient l'ambiguïté.
 - **Valeurs corrigées contrôlées.** Une quantité ou une dimension corrigée ou
   ajoutée passe par le même contrôle que la dictée : elle n'est sûre que si le
   serveur la retrouve en chiffres dans le texte de la correction qu'il connaît
@@ -410,9 +413,11 @@ l'enregistrement reste « Enregistrer le brouillon ».
   changé depuis la question (ligne retirée ou ajoutée, ordre ou article
   changé), une ligne visée deux fois, une ligne que le membre a ouverte en
   modification, ou plus de 50 lignes. Si une seule opération est refusée,
-  aucune ne s'applique. Deux corrections coup sur coup s'appliquent dans
-  l'ordre, ou la seconde est refusée si la première a changé les lignes
-  qu'elle visait.
+  aucune ne s'applique. Deux corrections demandées sur le même état du
+  brouillon s'appliquent dans l'ordre tant que la première n'a changé ni
+  l'identité, ni l'ordre, ni l'article d'aucune ligne (une quantité, une unité
+  ou une dimension changée ne gêne pas). Sinon la seconde est refusée en
+  entier, même si elle vise une autre ligne que la première.
 - **Une ligne ouverte en modification.** C'est le choix le plus sûr : la
   correction qui la vise est refusée en entier, la ligne reste ouverte avec ce
   que le membre a tapé et le focus ne bouge pas ; le membre la referme puis
