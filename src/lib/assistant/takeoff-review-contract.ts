@@ -89,9 +89,20 @@ export const takeoffReviewWorkflowSchema = z.strictObject({
 
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr")
   .replace(/[’'`]/g, " ").replace(/\s+/g, " ");
-/** The whole numbers a sentence says in digits, « 3 060 » and « 3.060 » included. */
+/**
+ * The whole numbers a sentence says without ambiguity, in digits: « 1200 » and « 1 200 » are 1200. A number with a decimal
+ * part (« 12,5 », « 12.5 », « 1 200,5 ») or a part of a reference (« 5.2.1 ») says no whole number at all.
+ */
 function saidNumbers(text: string) {
-  return new Set((text.match(/\d[\d\s.  ]*/g) ?? []).map((part) => Number(part.replace(/\D/g, ""))));
+  const whole = /(?<![\d.,])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?![\d]|[.,]\d|[ \u00a0\u202f]\d)/g;
+  return new Set([...text.matchAll(whole)].map(([number]) => Number(number.replace(/\D/g, ""))));
+}
+
+/** The reason said: its words at least once without a negation just before (« pas un doublon » says none). */
+function saysReason(said: string, reason: ItemSetAsideReason) {
+  const words = new RegExp(REASON_WORDS[reason].source, "g");
+  return [...said.matchAll(words)].some(({ index }) =>
+    !/\b(pas|non|aucun|aucune|jamais|ni|sans)\b/.test(said.slice(0, index).split(" ").slice(-4).join(" ")));
 }
 
 /**
@@ -107,7 +118,7 @@ export function takeoffReviewPrepareAction(input: z.infer<typeof takeoffReviewPr
   return {
     type: "prepare" as const, gesture, itemId,
     prefill: {
-      ...(reason && (said === null || REASON_WORDS[reason].test(said)) ? { reason } : {}),
+      ...(reason && (said === null || saysReason(said, reason)) ? { reason } : {}),
       ...(quantity !== undefined && (question === undefined || saidNumbers(question).has(quantity)) ? { quantity } : {}),
     },
   };

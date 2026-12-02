@@ -535,8 +535,13 @@ d'écart à vérifier.
 À l'écrit et à la voix, `preparer_decision_poste` ouvre la même confirmation
 préremplie : « Écarter » avec un motif de la liste du dialogue, « Saisir une
 quantité » avec une quantité entière. Le motif ou la quantité ne part vers la
-page que si le membre l'a dit dans sa question : une valeur lue dans un
-document, un libellé de poste ou un nom de plan ne remplit rien. Une valeur
+page que si le membre l'a dit dans sa question : une valeur que le membre n'a
+pas dite ne remplit rien. Un motif nié (« ce n'est pas un doublon ») n'est pas
+un motif dit. Une quantité n'est reprise que si la question dit cet entier sans
+ambiguïté : « 1 200 » ou « 1200 » préremplissent 1200, « 12,5 », « 12.5 » ou
+« 1 200,5 » ne préremplissent rien. Limite : un entier que la question contient
+pour une autre raison (un numéro de lot, par exemple) peut préremplir la
+quantité ; c'est pourquoi le dialogue ne confirme jamais rien seul. Une valeur
 hors de la liste, non entière ou négative est ignorée : le dialogue s'ouvre
 vide. **La voix ne confirme aucun dialogue** et aucun outil ne coche les
 vérifications de « Retenir cette mesure ».
