@@ -1501,6 +1501,20 @@
         "The nullable jsonb column is present with its size and shape constraint. Row-level security and the existing geometry policy are unchanged. Both RPCs have the reviewed signatures and body hashes, use SECURITY INVOKER with an empty search_path, and grant EXECUTE to service_role among the API roles. PUBLIC, anon and authenticated are denied.",
         "Security advisors returned the same 178 findings by identity and severity. None relates to the geometry table or the two new RPCs. The functional scenarios ran on an owned stack."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Approved takeoff net surface in the quote (#884)",
+      "migrations": [
+        "20261202024849_takeoff_surface_net_contribution"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/884 passed all six required checks and merged as 157f668cbe4ec1e0baa9d4d0cf03112dac12b24e. The examined SQL matches the reviewed head and the main manifest. The shared project reported ACTIVE_HEALTHY before and after application.",
+        "Preflight found 503 migration entries and no match for the new name or repository version. The calibrated deduction writer was installed with ten arguments and the expected execution rights. The shared database already recorded the surface deductions and the guided linear reductions.",
+        "One apply_migration call used the exact SQL. The shared database recorded 20261202034753 at 2026-12-02T03:47:53Z. Its one stored statement has 19,908 bytes and SHA-256 781b4a2e6691f131529894bbeee3d100892fdcdcdf44e33f86fe7e80bada6e0a. The 503 prior history entries retained the same fingerprint.",
+        "All five installed function bodies match the SQL. The existing functions retained their signatures, security modes and execution grants. PUBLIC, anon, authenticated and service_role are denied direct execution of the new private helper. The eight checked relations retained their RLS state and ACLs.",
+        "Security advisors showed the same 178 findings before and after application after excluding observation timestamps. None targets a function installed by this migration. Catalog and history checks ran on the shared project. The quote and plan journeys ran on an owned local stack."
+      ]
     }
   ]
 }
