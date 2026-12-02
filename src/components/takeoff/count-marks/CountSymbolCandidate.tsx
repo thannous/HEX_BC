@@ -29,7 +29,9 @@ function paintExcerpt(sheet: HTMLCanvasElement, preview: HTMLCanvasElement, box:
   context.drawImage(sheet, left, top, width, height, (preview.width - w) / 2, (preview.height - h) / 2, w, h);
 }
 
-export function CountSymbolCandidate({ markId, proposal, name }: { markId: string; proposal: Proposal; name: string }) {
+export function CountSymbolCandidate({ markId, proposal, name, large = false }: {
+  markId: string; proposal: Proposal; name: string; large?: boolean;
+}) {
   const marks = useCountMarks();
   const preview = useRef<HTMLCanvasElement>(null);
   const frame = marks?.planFrame;
@@ -39,7 +41,7 @@ export function CountSymbolCandidate({ markId, proposal, name }: { markId: strin
   const box = proposal.box;
   useLayoutEffect(() => {
     if (sheet?.current && preview.current && painted && box) paintExcerpt(sheet.current, preview.current, box);
-  }, [box, painted, sheet]);
+  }, [box, large, painted, sheet]);
 
   if (!marks || !sheet) return null;
   return (
@@ -49,8 +51,9 @@ export function CountSymbolCandidate({ markId, proposal, name }: { markId: strin
         marks.select(markId, { centre: false });
         marks.centreOn(marks.page, proposal);
       }}>
-      {box ? <canvas ref={preview} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden="true"
-        className="block h-[2.625rem] w-[3.9375rem] rounded-sm bg-white" /> : null}
+      {box ? <canvas ref={preview} width={large ? PREVIEW_WIDTH * 2 : PREVIEW_WIDTH}
+        height={large ? PREVIEW_HEIGHT * 2 : PREVIEW_HEIGHT} aria-hidden="true"
+        className={large ? "block h-[5.25rem] w-[7.875rem] rounded-sm bg-white" : "block h-[2.625rem] w-[3.9375rem] rounded-sm bg-white"} /> : null}
       <span>Voir sur le plan</span>
     </Button>
   );
