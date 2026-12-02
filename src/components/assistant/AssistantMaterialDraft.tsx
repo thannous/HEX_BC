@@ -294,7 +294,13 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
             <AssistantCardButton type="submit" primary disabled={busy || Boolean(blocked)} aria-describedby={blocked ? reasonId : undefined}>
               {saving ? "Enregistrement…" : recovery ? "Réessayer l’enregistrement" : "Enregistrer le brouillon"}
             </AssistantCardButton>
-            <AssistantCardButton type="button" onClick={onClose} disabled={busy}>{recovery ? "Fermer" : "Abandonner"}</AssistantCardButton>
+            {/* An earlier save waiting is ended by its own gestures (find, send again, abandon): never left unresolved. */}
+            {recovery ? null : (
+              <AssistantCardButton type="button" disabled={busy} onClick={() => {
+                if (attempt) forgetAttempt(receiptKey, attempt);
+                onClose();
+              }}>Abandonner</AssistantCardButton>
+            )}
           </>}>
           <div className="space-y-2">
             {notice ? <p role="status" className="text-(--workbook-composer-muted)">{notice}</p> : null}

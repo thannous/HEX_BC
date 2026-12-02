@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useCallback, useContext, useState } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AssistantMaterialDraft } from "@/lib/assistant/workflow-contract";
 
@@ -43,7 +43,9 @@ vi.mock("./AssistantSessionPanel", () => ({
         <div ref={slot} />
       </div>
       <textarea aria-label="Votre message à l’assistant" />
-      <button type="button" onClick={() => setOpened(String(interaction?.showWorkflow(dictated)))}>Dicter la demande</button>
+      <button type="button" onClick={() => setOpened(String(interaction?.showWorkflow({
+        ...dictated, projectId: window.location.pathname.split("/")[3] ?? projectId,
+      })))}>Dicter la demande</button>
       <output role="status" aria-label="Dictée ouverte">{opened}</output>
       <button type="button" onClick={() => setReason(interaction?.materialDraftBlocked?.() ?? "aucune")}>Lire la raison du refus</button>
       <output role="status" aria-label="Raison du refus">{reason}</output>
@@ -190,4 +192,57 @@ it("keeps the draft and its corrections across the pages of its affaire, and dro
   visit(MATERIALS);
   rerender(workspace());
   expect(screen.queryByRole("form", DRAFT)).not.toBeInTheDocument();
+});
+
+describe("an earlier save left unresolved, its card gone", () => {
+  const key = `assistant-material-draft:fixture-tenant:fixture-user:${projectId}`;
+  const attempt = {
+    id: "6d1f0000-0000-4000-8000-0000000000a1", projectId, technicianId: null, neededOn: null, urgent: false,
+    lines: [{ productType: "Manchon cuivre", quantity: 4, unit: "u", dimension: null }],
+  };
+  const workspace = () => <DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Page /></DashboardAssistantWorkspace>;
+  const resumeGestures = (card: HTMLElement) => ["Retrouver la demande", "Réessayer l’enregistrement", "Abandonner l’enregistrement"]
+    .map((name) => within(card).queryByRole("button", { name }) !== null);
+
+  it("comes back on its own after a reload, with its gestures, and sends nothing without one", async () => {
+    const user = userEvent.setup();
+    const lookup = vi.spyOn(globalThis, "fetch");
+    sessionStorage.setItem(key, JSON.stringify(attempt));
+    render(workspace());
+    await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+    const card = await screen.findByRole("form", DRAFT);
+    expect(within(card).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Manchon cuivre4u"]);
+    expect(resumeGestures(card)).toEqual([true, true, true]);
+    // No way to leave it unresolved: only finding, resending or abandoning ends it.
+    expect(within(card).queryByRole("button", { name: "Fermer" })).not.toBeInTheDocument();
+    expect(saveAssistantMaterialFromPage).not.toHaveBeenCalled();
+    expect(lookup).not.toHaveBeenCalled();
+    lookup.mockRestore();
+  });
+
+  it("comes back on returning to the affaire, and the abandon frees the next dictation", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(key, JSON.stringify(attempt));
+    visit("/dashboard/affaires");
+    const { rerender } = render(workspace());
+    await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+    expect(screen.queryByRole("form", DRAFT)).not.toBeInTheDocument();
+
+    visit(MATERIALS);
+    rerender(workspace());
+    const card = await screen.findByRole("form", DRAFT);
+    expect(resumeGestures(card)).toEqual([true, true, true]);
+
+    // A question that arrives meanwhile is refused for this save, whose card is already there.
+    await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
+    expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("false");
+    expect(within(card).getByRole("status")).toHaveTextContent(PENDING);
+
+    await user.click(within(card).getByRole("button", { name: "Abandonner l’enregistrement" }));
+    expect(screen.queryByRole("form", DRAFT)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
+    expect(await screen.findByRole("form", DRAFT)).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("true");
+    expect(saveAssistantMaterialFromPage).not.toHaveBeenCalled();
+  });
 });

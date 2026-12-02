@@ -114,7 +114,9 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       : workflow.projectId !== workflowScope.materialProjectId) return false;
     const shown = presented.current;
     if (shown && materialHere(shown) && !shown.saved) {
-      const current = { ...shown, notice: "Terminez ce brouillon avant de reformuler la nouvelle demande." };
+      const waiting = workflow.kind === "material"
+        && rememberedAttempt(materialReceiptKey(workflowScope, workflow.projectId), workflow.projectId);
+      const current = { ...shown, notice: waiting ? MATERIAL_PENDING_NOTICE : "Terminez ce brouillon avant de reformuler la nouvelle demande." };
       presented.current = current;
       setPresentation(current);
       return false;
@@ -135,9 +137,10 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const materialDraftBlocked = useCallback((): AssistantMaterialDraftBlocked | undefined => {
     const projectId = workflowScope.materialProjectId;
     if (!projectId) return undefined;
+    // An earlier save waiting comes first, even with its card shown: that is what the member must settle.
+    if (rememberedAttempt(materialReceiptKey(workflowScope, projectId), projectId)) return "pending";
     const shown = presented.current;
-    if (materialHere(shown) && !shown?.saved) return "open";
-    return rememberedAttempt(materialReceiptKey(workflowScope, projectId), projectId) ? "pending" : undefined;
+    return materialHere(shown) && !shown?.saved ? "open" : undefined;
   }, [workflowScope, materialHere]);
   const activeWorkflow = canShow && (presentation?.scope === workflowScope || materialHere(presentation)) ? presentation : null;
   // Leaving the affaire (or changing member or company) drops its material draft, as before; nothing is saved.
@@ -151,6 +154,22 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     setPresentation(null);
     materialKept.current.clear();
   }, [routeAffaire, userId, tenantId]);
+  // An earlier save whose outcome is unknown, its card gone (a reload, a return to the affaire): its card of recovery
+  // comes back on its own, built from what the tab kept, without the model. It only offers to find the request, send
+  // it again or abandon it; nothing is sent without one of those gestures.
+  useEffect(() => {
+    if (!canShow || !materialProjectId || presentation) return;
+    const attempt = rememberedAttempt(materialReceiptKey({ userId, tenantId }, materialProjectId), materialProjectId);
+    if (!attempt) return;
+    const next = { scope: workflowScope, id: crypto.randomUUID(), workflow: {
+      kind: "material" as const, projectId: materialProjectId, draft: {
+        lines: attempt.lines.map((line) => ({ ...line, check: { quantity: "found" as const, dimension: line.dimension ? "found" as const : "none" as const } })),
+        urgent: attempt.urgent, neededOn: attempt.neededOn, technicianId: attempt.technicianId, technicianName: null,
+      },
+    } };
+    presented.current = next;
+    setPresentation(next);
+  }, [canShow, materialProjectId, presentation, userId, tenantId, workflowScope]);
   const materialCard = activeWorkflow?.workflow.kind === "material" ? { ...activeWorkflow, workflow: activeWorkflow.workflow } : null;
   const materialCardOpen = Boolean(materialCard);
   /** A saved draft leaves room for the next dictation. */
