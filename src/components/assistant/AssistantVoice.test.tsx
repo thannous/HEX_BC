@@ -267,3 +267,38 @@ it("sends the takeoff item shown when the voice starts, and each item shown next
   show(second);
   expect(selectTakeoffItem).toHaveBeenLastCalledWith(second);
 });
+
+// TI-744 (corrections): the page's material draft, as the voice follows it while the session runs.
+it("sends the page's material draft when the voice starts, and each change the page tells of", async () => {
+  const user = userEvent.setup();
+  const followMaterial = vi.fn();
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop, selectLine: vi.fn(), followMaterial };
+  });
+  const view = (productType: string) => ({ id: "8c0c5a63-5f29-4c6a-9a35-1f0c3c2a0200", lines: [{ id: 0, productType }] });
+  let page: { blocked?: "open" | "pending"; draft?: ReturnType<typeof view> } = { blocked: "open", draft: view("Coude") };
+  const listeners = new Set<() => void>();
+  const tell = (next: typeof page) => act(() => {
+    page = next;
+    listeners.forEach((listener) => listener());
+  });
+  render(<AssistantInteractionContext.Provider value={{
+    selection: null, materialDraftOnPage: true, showWorkflow: () => true,
+    materialDraftBlocked: () => page.blocked, materialDraftView: () => page.draft,
+    subscribeMaterialDraft: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  }}>
+    <Conversation options={withKey} />
+  </AssistantInteractionContext.Provider>);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(vi.mocked(connectAssistantVoice).mock.calls[0]![0]).toMatchObject({
+    materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: view("Coude"),
+  });
+  followMaterial.mockClear();
+  tell({ blocked: "open", draft: view("Vanne") });
+  tell({ blocked: "pending", draft: view("Vanne") });
+  tell({ blocked: undefined, draft: undefined });
+  expect(followMaterial.mock.calls).toEqual([
+    [{ blocked: "open", draft: view("Vanne") }], [{ blocked: "pending", draft: null }], [{ blocked: null, draft: null }],
+  ]);
+});

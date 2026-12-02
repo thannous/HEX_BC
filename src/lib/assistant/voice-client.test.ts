@@ -226,6 +226,52 @@ it("sends the takeoff item shown at the start and each item shown next, the micr
   fixture.stop();
 });
 
+it("sends the material draft the page showed at the start, then only the latest of what it shows next, the microphone on", async () => {
+  const view = (productType: string) => ({ id: crypto.randomUUID(), lines: [{ id: 0, productType }] });
+  const first = view("Coude"), second = view("Vanne"), third = view("Tube");
+  let resolvePatch: (response: Response) => void = () => {};
+  const fixture = await connection(undefined, {
+    input: { ...input, materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: first },
+    patch: vi.fn().mockImplementationOnce(() => new Promise<Response>((resolve) => { resolvePatch = resolve; }))
+      .mockResolvedValue(Response.json({ ok: true })),
+  });
+  // Unchanged: nothing is sent.
+  fixture.followMaterial?.({ blocked: "open", draft: first });
+  fixture.followMaterial?.({ blocked: "open", draft: second });
+  fixture.followMaterial?.({ blocked: "pending", draft: null });
+  fixture.followMaterial?.({ blocked: null, draft: null });
+  // The page checks a correction itself: the member may keep speaking meanwhile.
+  expect(fixture.track.enabled).toBe(true);
+  resolvePatch(Response.json({ ok: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  fixture.followMaterial?.({ blocked: "open", draft: third });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fixture.fetch.mock.calls.map(([, request]) => [request.method, JSON.parse(String(request.body))])).toMatchObject([
+    ["POST", { materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: first }],
+    ["PATCH", { id: "fixture-session", material: { blocked: "open", draft: second }, revision: 1 }],
+    ["PATCH", { id: "fixture-session", material: { blocked: null, draft: null }, revision: 2 }],
+    ["PATCH", { id: "fixture-session", material: { blocked: "open", draft: third }, revision: 3 }],
+  ]);
+  fixture.stop();
+});
+
+it("says a correction the page refused was not applied, and stops the voice when the draft cannot be followed", async () => {
+  const showWorkflow = vi.fn(() => false);
+  const fixture = await connection(undefined, {
+    input: { ...input, materialDraftOnPage: true }, showWorkflow, patch: async () => new Response(null, { status: 409 }),
+  });
+  const draft = { id: crypto.randomUUID(), lines: [{ id: 0, productType: "Coude" }] };
+  fixture.server({ type: "workflow", id: crypto.randomUUID(), workflow: {
+    kind: "material_correction", projectId: crypto.randomUUID(), seen: draft, operations: [{ type: "remove", lineId: 0 }],
+  } });
+  expect(fixture.change).toHaveBeenLastCalledWith(expect.objectContaining({ message: "La correction n’a pas été appliquée : le brouillon dit pourquoi." }));
+  fixture.followMaterial?.({ blocked: "open", draft });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fixture.change).toHaveBeenLastCalledWith(expect.objectContaining({
+    status: "error", message: "Le brouillon de matériel affiché n’a pas pu être synchronisé. Redémarrez la voix.",
+  }));
+});
+
 it("accepts a trusted workflow once even when the display stream repeats it", async () => {
   const showWorkflow = vi.fn(() => false);
   const fixture = await connection(undefined, { showWorkflow });
