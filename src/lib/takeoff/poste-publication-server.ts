@@ -108,6 +108,8 @@ export function buildTakeoffItemAnswersPublication(input: {
   /** The vector pages the database can store (`storableVectorOutcomes`), and what was left out of them. */
   vectorOutcomes: readonly VectorPageOutcome[];
   vectorLeftOut?: readonly VectorReadingLeftOut[];
+  /** Includes warnings on pages too large to persist. */
+  renderWarnings: TakeoffItemAnswersPublication["p_result"]["warnings"];
   runMetrics: ReturnType<typeof buildLevelCRunMetricRows>;
   model: string;
   completedAt: Date;
@@ -195,7 +197,7 @@ export function buildTakeoffItemAnswersPublication(input: {
         ...(unkept > 0 ? [{ code: "POSTE_HORS_LISTE_TRONQUE", severity: "warning" as const,
           message: `${unkept} ${unkept > 1 ? "autres ouvrages vus hors de la liste ne sont pas repris" : "autre ouvrage vu hors de la liste n’est pas repris"} `
             + `(${TAKEOFF_ITEM_ANSWERS_MAX_FINDINGS.toLocaleString("fr-FR")} au plus).` }] : []),
-        ...(input.vectorLeftOut ?? []).map(vectorLeftOutWarning)],
+        ...(input.vectorLeftOut ?? []).map(vectorLeftOutWarning), ...input.renderWarnings],
       tables: [],
       provider_meta: {
         provider: "chatgpt", model: input.model, prompt_version: POSTE_EXCHANGE_PROMPT_VERSION, schema_version: POSTE_EXCHANGE_SCHEMA_VERSION,

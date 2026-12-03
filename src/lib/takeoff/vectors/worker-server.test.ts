@@ -195,6 +195,17 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(outcomes[0].record?.groups.every((group) => group.class === null && group.source === null)).toBe(true);
   });
 
+  it("keeps omissions for the result warning alongside a completed vector reading", async () => {
+    const { decide } = fakeDecide(() => ({ value: "autre", margin: 0.9 }));
+    const partial = fakeRender(async (plan) => ({
+      legends: plan.legends.map(() => IMAGE), groups: plan.groups.map(() => IMAGE), issue: null, dropped_images: 2,
+      render_ms: { page: 30, legends: [], groups: [] }, duration_ms: 40,
+    }));
+    const [pageRead] = await read([[page(1, 5)]], hook(decide, { render: partial.render }));
+    expect(pageRead.renderOmissions).toEqual({ dropped_images: 2 });
+    expect(pageRead.record?.decisions?.stop).toBeNull();
+  });
+
   it("caps the calls per document across its pages; the next document has its own cap", async () => {
     // 150 candidates per page: 8 calls of 20, then only 2 are left for page 2.
     const { decide, seen } = fakeDecide(() => ({ value: "autre", margin: 0.9 }));

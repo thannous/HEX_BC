@@ -22,7 +22,7 @@ import { logCompletedAuditEvent } from "@/lib/takeoff/processing-audit";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import { refreshTakeoffRulesAfterResult } from "@/lib/takeoff/result-finalization";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
-import { storableVectorOutcomes } from "@/lib/takeoff/vectors/worker-persistence-server";
+import { storableVectorOutcomes, vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { takeoffVectorGroupCallsBound, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 
 /**
@@ -223,7 +223,9 @@ export async function processItemListLevelC(input: {
     config, references, preparation: sourceFile.preparationSnapshot,
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage } });
   // The vector reading travels with the answers: what the database could not store of it is left out before the call.
-  const vectors = storableVectorOutcomes(await input.readVectors(paidClassifier));
+  const pages = await input.readVectors(paidClassifier);
+  const renderWarnings = vectorRenderWarnings(pages);
+  const vectors = storableVectorOutcomes(pages);
   const vectorOutcomes = vectors.outcomes;
   const plan = finishPlanReading(reading, items, posteVectorReadings(vectorOutcomes, planFile.plan_file_id), job.id);
   // These positions are evidence for human review. Only the independent item reading above supplies observations.
@@ -239,7 +241,7 @@ export async function processItemListLevelC(input: {
   const completedAt = input.now();
   const totalDurationMs = Math.max(reading.durationMs, completedAt.getTime() - input.processingStartedAt.getTime());
   const publication = buildTakeoffItemAnswersPublication({ job, items, reading, plan, planFile, vectorOutcomes,
-    vectorLeftOut: vectors.leftOut, completedAt,
+    vectorLeftOut: vectors.leftOut, renderWarnings, completedAt,
     totalDurationMs, model: input.model, fileName: sourceFile.fileName, mimeType: sourceFile.mimeType,
     list: { revisionId: input.order.revisionId, revision: input.order.revision, itemCount: input.order.itemCount },
     runMetrics: buildLevelCRunMetricRows({ supabase: input.supabase, job, metrics: reading.metrics,

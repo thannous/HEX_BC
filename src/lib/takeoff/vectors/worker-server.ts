@@ -32,7 +32,7 @@ import {
 } from "@/lib/takeoff/vectors/group-local-model-server";
 import { GROUP_LOCAL_MODEL_LIMITS, GROUP_LOCAL_MODEL_PROMPT_VERSION } from "@/lib/takeoff/vectors/group-local-model";
 import {
-  groupEvidenceRenderPlan, startGroupEvidenceRenders, type GroupEvidenceSession,
+  groupEvidenceRenderPlan, startGroupEvidenceRenders, type GroupEvidenceSession, type GroupRenderOmissions,
 } from "@/lib/takeoff/vectors/group-evidence-render-server";
 import {
   budgetVectorItems,
@@ -178,6 +178,8 @@ export type VectorPageOutcome = {
   record: VectorPageRecord | null;
   items: VectorItemRecord[];
   error: string | null;
+  /** Incomplete drawing reported in the job result alongside the original vector record. */
+  renderOmissions?: GroupRenderOmissions;
   /** Metre anchors for registration and quantity rules. */
   anchors?: PageAnchors | null;
   /** PDF-point evidence for an unscaled detail (TI-757). */
@@ -312,7 +314,7 @@ async function decidePage(run: DecisionsRun, input: {
   fingerprint: () => string;
   take: () => GroupEvidenceSession | null;
   log: { jobId: string | null; tenantId: string | null; document: TakeoffSourceDocumentRef; page: number };
-}): Promise<{ reading: VectorPageReading; decisions: VectorPageDecisions }> {
+}): Promise<{ reading: VectorPageReading; decisions: VectorPageDecisions; render?: GroupRenderOmissions }> {
   const promptVersion = run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION;
   if (run.stop) {
     // The rules need no call nor canvas: a page after the job's stop still takes their classes (TI-704). A local job takes
@@ -369,7 +371,7 @@ async function decidePage(run: DecisionsRun, input: {
     if (outcome.stop && (isDecisionsRunStop(outcome.stop.reason) || outcome.stop.reason === "canvas_unavailable")) run.stop = stop;
     const answers = decisionsOfOutcome(outcome);
     const reading = answers.size > 0 ? readVectorPage(input.extraction, { ...input.readOptions, decisions: answers }) : input.reading;
-    return { reading, decisions: pageDecisionsSummary(outcome, stop, promptVersion) };
+    return { reading, decisions: pageDecisionsSummary(outcome, stop, promptVersion), render: outcome.render };
   } catch (error) {
     if (run.jobError) throw run.jobError.error;
     // The job's own refusal of a plan request (its right to pay, a usage its ledger could not record) ends the job.
@@ -380,7 +382,7 @@ async function decidePage(run: DecisionsRun, input: {
     console.error("takeoff.vector.decisions_failed", { job_id: input.log.jobId, tenant_id: input.log.tenantId, document: input.log.document,
       page: input.log.page, message: (error instanceof Error ? error.message : String(error)).slice(0, 500) });
     run.stop = stopOf("exception", "", Boolean(run.hook.local));
-    if (outcome) return { reading: input.reading, decisions: pageDecisionsSummary(outcome, run.stop, promptVersion) };
+    if (outcome) return { reading: input.reading, decisions: pageDecisionsSummary(outcome, run.stop, promptVersion), render: outcome.render };
     return { reading: input.reading, decisions: { ...stoppedSummary(run.stop, promptVersion), stop: { ...run.stop, from_earlier_page: false } } };
   }
 }
@@ -442,8 +444,9 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
         const readOptions = { calibration: preparationCalibration(source.preparationSnapshot, documentId, page) };
         let reading = readVectorPage(extraction, readOptions);
         let decisions: VectorPageDecisions | undefined;
+        let render: GroupRenderOmissions | undefined;
         if (run && reading.mode !== "raster") {
-          ({ reading, decisions } = await decidePage(run, {
+          ({ reading, decisions, render } = await decidePage(run, {
             bytes, extraction, reading, readOptions, allowance, take,
             fingerprint: () => (fingerprint ??= sha256Hex(`${run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION}:${sha256Hex(bytes)}`)),
             log: { jobId: options.context?.jobId ?? null, tenantId: options.context?.tenantId ?? null, document: original.document, page },
@@ -462,6 +465,9 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
           else anchors = extracted;
         }
         outcomes.push({ document: original.document, fileName: original.fileName, page, record: vectorPageRecord(reading, location, decisions),
+          ...(render && (render.dropped_images || render.annotations_omitted) ? { renderOmissions: {
+            dropped_images: render.dropped_images, ...(render.annotations_omitted && { annotations_omitted: true as const }),
+          } } : {}),
           items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}) });
       } catch (error) {
         if (run?.jobError) throw run.jobError.error;

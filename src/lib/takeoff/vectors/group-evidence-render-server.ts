@@ -60,12 +60,16 @@ export const GROUP_EVIDENCE_RENDER = {
 
 export type GroupImage = { mimeType: "image/jpeg"; data: string; width: number; height: number; bytes: number };
 export type GroupRenderIssue = "canvas_unavailable" | "render_failed" | "too_large" | "timeout";
-export type GroupEvidenceImages = {
+export type GroupRenderOmissions = {
+  /** Embedded PDF images missing from the drawing. */
+  dropped_images: number;
+  /** An annotation error made the renderer redraw the page without annotations. */
+  annotations_omitted?: true;
+};
+export type GroupEvidenceImages = GroupRenderOmissions & {
   legends: Array<GroupImage | null>;
   groups: Array<GroupImage | null>;
   issue: GroupRenderIssue | null;
-  /** Embedded images the drawings lack (page-render-server.ts droppedImages). */
-  dropped_images: number;
   /** The page's one analysis and its drawings, each legend's and each group's drawing and encoding, in the child. */
   render_ms: { page: number | null; legends: Array<number | null>; groups: Array<number | null> };
   duration_ms: number;
@@ -185,7 +189,33 @@ async function run() {
     const canvas = graphics.createCanvas(Math.max(1, Math.ceil(size.width * scale)), Math.max(1, Math.ceil(size.height * scale)));
     const context = white(canvas);
     seen = { dropped: 0, failed: false, done: false, task: null };
-    seen.task = page.render({ canvas, canvasContext: context, viewport: page.getViewport({ scale }), annotationMode, recordOperations: true });
+    // PDF.js keeps the operands for every painted path so the later windows can replay them. A CAD
+    // page can have a million short paths, each with a separate buffer for its commands and its bounds.
+    // Pack their original float32 values into 128 KiB blocks as they arrive, preserving each operation.
+    let block = new Float32Array(0), offset = 0;
+    const store = (values) => {
+      const start = offset;
+      block.set(values, start);
+      offset += values.length;
+      return block.subarray(start, offset);
+    };
+    const packPath = (index, operators) => {
+      if (operators.fnArray[index] !== pdfjs.OPS.constructPath) return true;
+      const args = operators.argsArray[index];
+      const commands = args[1]?.[0], bounds = args[2];
+      if (commands instanceof Float32Array && commands.length <= 64 && bounds instanceof Float32Array && bounds.length === 4
+          && commands.buffer !== bounds.buffer) {
+        if (offset + commands.length + bounds.length > block.length) {
+          block = new Float32Array(32 * 1024);
+          offset = 0;
+        }
+        args[1][0] = store(commands);
+        args[2] = store(bounds);
+      }
+      return true;
+    };
+    seen.task = page.render({ canvas, canvasContext: context, viewport: page.getViewport({ scale }), annotationMode,
+      recordOperations: true, operationsFilter: packPath });
     try { await seen.task.promise; } catch (error) { if (!seen.failed) throw error; }
     seen.done = true;
     const result = { canvas, dropped: seen.dropped, failed: seen.failed };
@@ -206,7 +236,7 @@ async function run() {
   if (first.failed) { send({ issue: "render_failed" }); return; }
   const pageCanvas = first.canvas;
   const boxes = page.recordedBBoxes;
-  send({ page_ms: Date.now() - started, dropped: first.dropped });
+  send({ page_ms: Date.now() - started, dropped: first.dropped, annotations_omitted: annotationMode === pdfjs.AnnotationMode.DISABLE });
   const plan = await planReady;
   if (!plan) { await task.destroy().catch(() => {}); return; }
   // A window of the page at a scale: only the operators whose box meets it are drawn.
@@ -339,7 +369,7 @@ function resolveRuntime() {
 }
 
 type ChildMessage = {
-  canvas?: boolean; issue?: GroupRenderIssue; page_ms?: number; dropped?: number;
+  canvas?: boolean; issue?: GroupRenderIssue; page_ms?: number; dropped?: number; annotations_omitted?: boolean;
   legend?: number; group?: number; image?: GroupImage; render_ms?: number; done?: true; failed?: true; reused?: number;
 };
 
@@ -348,6 +378,8 @@ type RenderOptions = {
   /** Test seam: null stands for a server without the canvas module. */
   canvasPath?: string | null;
   maxBytes?: number;
+  /** Optional smaller heap for a constrained drawing process. */
+  maxHeapMb?: number;
 };
 
 /**
@@ -359,7 +391,7 @@ export function startGroupEvidenceRender(bytes: Uint8Array, page: number, option
   const maxBytes = options.maxBytes ?? GROUP_EVIDENCE_IMAGES.maxBytes;
   const maxLine = 64 * 1024 + Math.ceil((maxBytes * 4) / 3);
   const state = {
-    issue: null as GroupRenderIssue | null, ended: false, dropped: 0, pageMs: null as number | null,
+    issue: null as GroupRenderIssue | null, ended: false, dropped: 0, annotationsOmitted: false, pageMs: null as number | null,
     images: { legends: new Map<number, GroupImage>(), groups: new Map<number, GroupImage>() },
     times: { legends: new Map<number, number>(), groups: new Map<number, number>() },
     imageIssue: null as GroupRenderIssue | null,
@@ -410,6 +442,7 @@ export function startGroupEvidenceRender(bytes: Uint8Array, page: number, option
     return {
       legends: timedOut ? legends.map(() => null) : legends, groups: timedOut ? groups.map(() => null) : groups,
       issue: state.issue ?? state.imageIssue, dropped_images: state.dropped,
+      ...(state.annotationsOmitted && { annotations_omitted: true as const }),
       render_ms: { page: state.pageMs, legends: (plan?.legends ?? []).map((_, index) => state.times.legends.get(index) ?? null),
         groups: (plan?.groups ?? []).map((_, index) => state.times.groups.get(index) ?? null) },
       duration_ms: Date.now() - started, reused_windows: state.reused,
@@ -422,7 +455,8 @@ export function startGroupEvidenceRender(bytes: Uint8Array, page: number, option
   else {
     try {
       const { spawn } = process.getBuiltinModule("node:child_process");
-      child = spawn(process.execPath, [`--max-old-space-size=${GROUP_EVIDENCE_RENDER.heapMb}`, "-e", CHILD_SCRIPT], {
+      const heapMb = Math.max(1, Math.min(options.maxHeapMb ?? GROUP_EVIDENCE_RENDER.heapMb, GROUP_EVIDENCE_RENDER.heapMb));
+      child = spawn(process.execPath, [`--max-old-space-size=${heapMb}`, "-e", CHILD_SCRIPT], {
         stdio: ["pipe", "pipe", "ignore"],
         cwd: process.cwd(),
         // The drawing needs no key, token or server secret.
@@ -456,6 +490,7 @@ export function startGroupEvidenceRender(bytes: Uint8Array, page: number, option
           if (message.issue && message.legend === undefined && message.group === undefined) return finish(message.issue);
           if (message.page_ms !== undefined) {
             state.pageMs = message.page_ms;
+            state.annotationsOmitted = message.annotations_omitted === true;
             state.dropped = Math.max(0, Math.floor(message.dropped ?? 0));
           }
           if (message.done) {
@@ -610,6 +645,7 @@ export function startGroupEvidenceRenders(bytes: Uint8Array, page: number, optio
           legends: plan.legends.map((_, index) => done[0]?.legends[index] ?? null), groups,
           issue: done.find((part) => part !== null && part.issue !== null)?.issue ?? null,
           dropped_images: Math.max(0, ...done.map((part) => part?.dropped_images ?? 0)),
+          ...(done.some(part => part?.annotations_omitted) && { annotations_omitted: true as const }),
           render_ms: { page: pages.length ? Math.max(...pages) : null, legends: plan.legends.map((_, index) => done[0]?.render_ms.legends[index] ?? null),
             groups: groupsMs },
           duration_ms: Math.max(0, ...done.map((part) => part?.duration_ms ?? 0)),

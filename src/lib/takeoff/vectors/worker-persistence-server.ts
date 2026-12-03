@@ -37,6 +37,21 @@ function hasArrivalEvidence(record: VectorPageOutcome["items"][number]) {
     && !doubts.some(doubt => doubt === "DN_FROM_NEIGHBOUR_ONLY" || doubt === "LABEL_CONFLICT" || doubt === "CLASS_FROM_MODEL");
 }
 
+/** Result warnings use the existing exchange channel so older clients can still open the vector page. */
+export function vectorRenderWarnings(outcomes: readonly VectorPageOutcome[]) {
+  return outcomes.flatMap(({ renderOmissions, fileName, page }) => {
+    if (!renderOmissions) return [];
+    const { dropped_images: count, annotations_omitted: annotations } = renderOmissions;
+    const missing = [];
+    if (count > 0) missing.push(count === 1 ? "1 image du PDF omise" : `${count} images du PDF omises`);
+    if (annotations) missing.push("annotations du PDF omises");
+    const name = cutToCodeUnits(fileName.replaceAll("\0", ""), 255) || "Plan";
+    return missing.length ? [{ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning" as const,
+      message: `${name}, page ${page} — Rendu partiel du classement (${missing.join(", ")}). Vérifiez les groupes sur le plan original.`,
+    }] : [];
+  });
+}
+
 export function buildTakeoffVectorPersistence(
   outcomes: readonly VectorPageOutcome[],
   modelItems: readonly (QuantitySourceItem & { exclusion_reason: string | null })[],

@@ -116,6 +116,15 @@ describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
     expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2);
   });
 
+  it("shows the partial drawing warning on the review page", async () => {
+    const message = "Plan fictif.pdf, page 1 — Rendu partiel du classement (annotations du PDF omises). Vérifiez les groupes sur le plan original.";
+    vi.mocked(fetchTakeoffJob).mockResolvedValue({ ...JOB, result: { ...JOB.result!,
+      warnings: [{ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning", message }] } });
+    vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
+    render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
+    expect(await screen.findByText(message)).toBeVisible();
+  });
+
   it("shows the read asked for last, even when an earlier read answers after it", async () => {
     vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
     const reads = heldComparisonReads({ answersOnceAborted: true });
