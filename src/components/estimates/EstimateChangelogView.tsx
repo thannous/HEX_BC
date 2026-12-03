@@ -46,7 +46,7 @@ function formatFieldValue(
 
   if (field.kind === "money") {
     if (typeof value !== "number") return value;
-    return formatCurrency(value, currency);
+    return <span className={reading.money}>{formatCurrency(value, currency)}</span>;
   }
 
   if (field.kind === "percent") {
@@ -220,13 +220,13 @@ export function EstimateChangelogView({
               <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-right text-xs">
                 <div>
                   <dt className="text-muted-foreground">Écart HT</dt>
-                  <dd className={cn("font-semibold tabular-nums", deltaToneClass(section.deltaHtCents))}>
+                  <dd className={cn("font-semibold", reading.money, deltaToneClass(section.deltaHtCents))}>
                     {formatDelta(section.deltaHtCents, currency)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Écart TTC</dt>
-                  <dd className={cn("font-semibold tabular-nums", deltaToneClass(section.deltaTtcCents))}>
+                  <dd className={cn("font-semibold", reading.money, deltaToneClass(section.deltaTtcCents))}>
                     {formatDelta(section.deltaTtcCents, currency)}
                   </dd>
                 </div>
@@ -255,12 +255,12 @@ export function EstimateChangelogView({
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
                     <span className={cn("font-semibold tabular-nums", deltaToneClass(change.deltaHtCents))}>
-                      HT {formatDelta(change.deltaHtCents, currency)}
+                      HT <span className={reading.money}>{formatDelta(change.deltaHtCents, currency)}</span>
                     </span>
                     <span className={cn("font-semibold tabular-nums", deltaToneClass(change.deltaTtcCents))}>
-                      TTC {formatDelta(change.deltaTtcCents, currency)}
+                      TTC <span className={reading.money}>{formatDelta(change.deltaTtcCents, currency)}</span>
                     </span>
                   </div>
                 </header>

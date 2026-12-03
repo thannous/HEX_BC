@@ -49,7 +49,7 @@ function formatFieldValue(
   if (value === null) return "-";
   if (change.kind === "money") {
     if (typeof value !== "number") return value;
-    return formatCurrency(value, currency);
+    return <span className={reading.money}>{formatCurrency(value, currency)}</span>;
   }
   if (change.kind === "percent") {
     if (typeof value !== "number") return value;
@@ -130,11 +130,11 @@ function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimat
     : item.pu_ht_cents ?? item.unit_price_ht_cents;
 
   return (
-    <div className="mt-3 grid gap-1 text-[length:var(--type-table)] text-foreground-secondary sm:grid-cols-2 md:grid-cols-4">
+    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--type-table)] text-foreground-secondary">
       <span>Quantité : {quantity} {item.unit_code}</span>
-      <span>PU HT : {money(unitPrice)}</span>
-      <span>Total HT : {money(item.line_total_ht_cents)}</span>
-      <span>Total TTC : {money(item.line_total_ttc_cents)}</span>
+      <span>PU HT : <span className={reading.money}>{money(unitPrice)}</span></span>
+      <span>Total HT : <span className={reading.money}>{money(item.line_total_ht_cents)}</span></span>
+      <span>Total TTC : <span className={reading.money}>{money(item.line_total_ttc_cents)}</span></span>
     </div>
   );
 }

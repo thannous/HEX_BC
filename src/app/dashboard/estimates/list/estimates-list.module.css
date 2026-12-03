@@ -76,7 +76,7 @@
 
 .summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr) repeat(2, minmax(0, 1fr));
 }
 
 .metric,
@@ -103,6 +103,10 @@
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 2.25rem;
+}
+
+.currencyMetric .metricValue {
+  white-space: nowrap;
 }
 
 .metricValue[data-warning] {
@@ -255,7 +259,7 @@
 
 @media (width < 48rem) {
   .summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr);
   }
 
   .metric:nth-child(odd) {
@@ -273,6 +277,26 @@
 
   .search {
     flex-basis: 100%;
+  }
+}
+
+@media (width < 28rem) {
+  .summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .summary .currencyMetric {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    border: 0;
+  }
+
+  .metric:not(.currencyMetric) {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .metric:nth-child(n + 3) {
+    border-inline-start: 1px solid var(--border);
   }
 }
 

@@ -15,6 +15,7 @@ import {
   normalizeEstimateCurrency,
   type SupportedEstimateCurrency,
 } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { useTableFilter } from "@/components/TableFilterBar/useTableFilter";
 import { FilterSearch } from "@/components/TableFilterBar/FilterSearch";
 import { SortControl } from "@/components/TableFilterBar/SortControl";
@@ -436,7 +437,7 @@ export default function EstimatesPage() {
             <p className={styles.caption}>Devis</p>
             <p className={styles.metricValue}>{metrics.total}</p>
           </div>
-          <div className={styles.metric}>
+          <div className={cn(styles.metric, styles.currencyMetric)}>
             <div className={styles.caption}>
               <ColumnHeaderHelp
                 label="Total HT (hors archivés)"
