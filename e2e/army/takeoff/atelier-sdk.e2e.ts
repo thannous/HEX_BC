@@ -19,6 +19,10 @@ describe("Atelier TI-772", () => {
     ownEstimate(army, { projectId: fixture.projectId, versionId: fixture.quote.version });
     (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: fixture.planSetId, projectId: fixture.projectId });
     const initial = [await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)];
+    const sdkEnabled = process.env.MERGEONE_ATELIER_UI_SDK === "1";
+    const usePilot = sdkEnabled && process.env.MERGEONE_ATELIER_UI_SDK_TEST_TRANSPORT === "1";
+    const useWebMcp = !usePilot && process.env.E2E_ARMY_NATIVE_WEBMCP === "1" &&
+      (sdkEnabled || process.env.MERGEONE_ATELIER_WEBMCP === "1");
     const tableQuery = new URLSearchParams({ posteSection: SDK_LOT, posteGap: "review", posteDecision: "accepted" });
     await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff?${tableQuery}`);
     await waitForHydration(browser);
@@ -32,6 +36,16 @@ describe("Atelier TI-772", () => {
       ...Object.fromEntries(tableQuery), posteFocus: fixture.items[SDK_RESOLVED],
     });
 
+    if (useWebMcp) {
+      await accepted.press("Enter");
+      await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
+      await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
+        tool.name === "filtrer_ecarts_metre" && tool.description?.includes("Dans la revue de l’affaire"))).toBe(true);
+      expect(await browser.webmcp.callTool("filtrer_ecarts_metre", {})).toMatchObject({
+        total: 1, lignes: [{ libelle: SDK_UNRESOLVED }],
+      });
+    }
+
     await app.open("/dashboard");
     await waitForHydration(browser);
     await locator(`main a[href="/dashboard/affaires/${fixture.projectId}"]`).first().click();
@@ -44,10 +58,6 @@ describe("Atelier TI-772", () => {
     await expect(resolved).toContainText("105 m");
     await expect(resolved).toContainText("Quantité retenue");
     await screen.getByLabel("Lot", { exact: true }).selectOption({ label: SDK_LOT });
-    const sdkEnabled = process.env.MERGEONE_ATELIER_UI_SDK === "1";
-    const usePilot = sdkEnabled && process.env.MERGEONE_ATELIER_UI_SDK_TEST_TRANSPORT === "1";
-    const useWebMcp = !usePilot && process.env.E2E_ARMY_NATIVE_WEBMCP === "1" &&
-      (sdkEnabled || process.env.MERGEONE_ATELIER_WEBMCP === "1");
     if (usePilot) await locator(transport).waitFor({ state: "attached" });
     const call = (op: string, input?: JsonValue) => browser.evaluate<RecipeResponse, { op: string; input: JsonValue; selector: string }>(({ op, input, selector }) => new Promise(reply => {
       const element = document.querySelector(selector);

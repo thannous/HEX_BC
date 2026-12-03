@@ -14,7 +14,7 @@ export function returnToAtelierReview(query: string) {
 
 export function readAtelierOpeningItemId(params: URLSearchParams) {
   const itemId = params.get("depuisPostes");
-  return itemId && UUID_PATTERN.test(itemId) ? itemId : null;
+  return params.has("lecture") && itemId && UUID_PATTERN.test(itemId) ? itemId : null;
 }
 
 export function readAtelierItemTableAddress(params: URLSearchParams) {
@@ -99,7 +99,9 @@ export function createAtelierReviewNavigation({ projectId, lifetime, query, data
 
   function filter(gaps: boolean, section?: string | null) {
     if (!current() || !canLeavePlan()) return null;
-    return move({ posteGap: gaps ? "review" : null, ...(section !== undefined && { posteSection: section }),
+    const fromItems = readAtelierOpeningItemId(address);
+    return move({ ...(fromItems && { depuisPostes: null, posteDecision: null, posteFocus: null }),
+      posteGap: gaps ? "review" : null, ...(section !== undefined && { posteSection: section }),
       posteOffset: null, ligne: null, repere: null, lecture: null, feuille: null, preuve: null, surface: null, zoneDeduite: null });
   }
 

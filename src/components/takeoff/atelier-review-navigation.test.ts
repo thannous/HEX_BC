@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { fixtureAnswer, fixtureItemTable, fixturePoste, fixtureReading, FIXTURE_ITEM_PROJECT } from "@/lib/takeoff/item-table.test-fixtures";
-import { atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation } from "./atelier-review-navigation";
+import { atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation, readAtelierItemTableAddress } from "./atelier-review-navigation";
 import { createTakeoffToolViewStore, waitForAtelierPlan } from "./takeoff-tool-view";
 
 const pathname = `/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff`;
@@ -19,6 +19,24 @@ function review(search = query, canLeavePlan = () => true) {
 }
 
 describe("Atelier proof navigation", () => {
+  it("leaves the table’s accepted decision behind when filtering gaps from its open proof", () => {
+    const { proof } = review();
+    const source = new URLSearchParams(query);
+    source.set("depuisPostes", proof.itemId);
+    source.set("ligne", proof.itemId);
+    source.set("lecture", proof.answerId);
+    source.set("posteDecision", "accepted");
+    source.set("posteFocus", proof.itemId);
+    const { controller, url } = review(source.toString());
+    controller.filter(true);
+    const target = url().searchParams;
+    expect(target.has("depuisPostes")).toBe(false);
+    expect(target.has("posteDecision")).toBe(false);
+    expect(readAtelierItemTableAddress(target)).toMatchObject({
+      focusItemId: null, filter: { gap: "review", sections: ["Plomberie"], decisions: ["pending"] },
+    });
+  });
+
   it("keeps the filtered review as the return point and opens only a sheet from the visible answer", () => {
     const { controller, proof, navigate, url } = review();
     expect(controller.open({ ...proof, page: proof.page + 1 })).toBeNull();
