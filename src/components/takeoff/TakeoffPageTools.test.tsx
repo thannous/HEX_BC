@@ -13,6 +13,7 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { AssistantDockContext } from "@/components/assistant/dock-context";
 
 import { TakeoffPageTools } from "./TakeoffPageTools";
+import { createAtelierPlanVisits, createAtelierReviewNavigation } from "./atelier-review-navigation";
 import {
   type TakeoffToolActions, type TakeoffToolGesture, type TakeoffToolQueue, type TakeoffToolViews, useTakeoffToolView,
 } from "./takeoff-tool-view";
@@ -55,10 +56,13 @@ function fakeModelContext() {
   return context;
 }
 
-function Screen({ table, detail, plan }: Partial<TakeoffToolViews>) {
+function Screen({ table, detail, plan, atelierScope, atelier, atelierSdk }: Partial<TakeoffToolViews>) {
   useTakeoffToolView("table", table ?? null);
   useTakeoffToolView("detail", detail ?? null);
   useTakeoffToolView("plan", plan ?? null);
+  useTakeoffToolView("atelierScope", atelierScope ?? null);
+  useTakeoffToolView("atelier", atelier ?? null);
+  useTakeoffToolView("atelierSdk", atelierSdk ?? null);
   return null;
 }
 
@@ -96,6 +100,48 @@ async function mountTools() {
 }
 
 describe("Outils WebMCP du métré", () => {
+  it("refuse les anciens outils de l’Atelier dès la sortie, avant la désinscription React", async () => {
+    window.history.replaceState(null, "", `${base}?revue=affaire`);
+    const model = fakeModelContext();
+    render(<TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT}>
+      <Screen atelierScope={new AbortController().signal} />
+    </TakeoffPageTools>);
+    await waitFor(() => expect([...model.tools.keys()]).toEqual([filterTool, detailTool]));
+    window.history.replaceState(null, "", base);
+
+    await expect(model.executeTool(filterTool, { section: "Autre affaire" })).resolves.toEqual({
+      erreur: "Ouvrez le métré de cette affaire pour utiliser cet outil.",
+    });
+    await expect(model.executeTool(detailTool, { poste: fixtureItemId(1) })).resolves.toEqual({
+      erreur: "Ouvrez le métré de cette affaire pour utiliser cet outil.",
+    });
+    expect(fetchItemTable).not.toHaveBeenCalled();
+    expect(fetchItemLine).not.toHaveBeenCalled();
+  });
+
+  it("fait aboutir le premier appel publié lorsque le SDK du montage courant termine son chargement", async () => {
+    const search = "revue=affaire&posteGap=review";
+    window.history.replaceState(null, "", `${base}?${search}`);
+    const model = fakeModelContext();
+    const lifetime = new AbortController().signal;
+    const view = createAtelierReviewNavigation({ projectId: FIXTURE_ITEM_PROJECT, query: search, lifetime: () => lifetime,
+      location: () => new URL(window.location.href), data: { ...overview(), canReview: true, filter: { gap: "review" } },
+      visits: createAtelierPlanVisits(), navigate: vi.fn(), canLeavePlan: () => true });
+    const filter = vi.fn(async () => view.filter(true));
+    const workshop = (ready: boolean) => <TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT}>
+      <Screen atelierScope={lifetime} atelier={view} atelierSdk={ready ? { navigation: view, filter, open: vi.fn() } : undefined} />
+    </TakeoffPageTools>;
+    const { rerender } = render(workshop(false));
+    await waitFor(() => expect(model.tools.has(filterTool)).toBe(true));
+
+    const result = model.executeTool(filterTool, {});
+    rerender(workshop(true));
+
+    await expect(result).resolves.toMatchObject({ total: 2, lignes: [{ libelle: "Lavabo" }, { libelle: "Dalle" }] });
+    expect(filter).toHaveBeenCalledOnce();
+    expect(fetchItemTable).not.toHaveBeenCalled();
+  });
+
   it("ne déclare rien sans activation ou API, et retire les outils en quittant la page ou au démontage", async () => {
     const withoutApi = render(page());
     withoutApi.unmount();

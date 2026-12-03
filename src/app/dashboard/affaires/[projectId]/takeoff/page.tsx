@@ -7,6 +7,7 @@ import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/Takeof
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { getUserContext } from "@/lib/auth/server";
+import { atelierPilotMode } from "@/lib/takeoff/atelier-sdk-pilot";
 import { fetchAffaireQuantityReviewHeader, fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { readEarlierAnalysisParam } from "@/lib/takeoff/earlier-analysis";
 import { readEarlierTakeoffAnalysis } from "@/lib/takeoff/earlier-analysis-server";
@@ -49,8 +50,11 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
 
   if (query.revue === "affaire") {
     const header = await fetchAffaireQuantityReviewHeader(projectId).catch(notFoundOrRethrow);
-    return <AffaireQuantityReview projectId={projectId} name={header.name}
-      acceptedAmount={header.acceptedAmount} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />;
+    const viewerKey = `${tenantId}:${profile?.id ?? ""}:${profile?.tenant_role ?? ""}`;
+    const sdkPilot = atelierPilotMode() === "sdk";
+    return <AffaireQuantityReview key={`${projectId}:${viewerKey}`} projectId={projectId} name={header.name}
+      acceptedAmount={header.acceptedAmount} viewerKey={viewerKey} sdkPilot={sdkPilot}
+      sdkTestTransport={sdkPilot && process.env.MERGEONE_ATELIER_UI_SDK_TEST_TRANSPORT === "1"} />;
   }
 
   const search = new URLSearchParams();

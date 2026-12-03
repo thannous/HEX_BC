@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { Hand, List, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, SlidersHorizontal, X } from "lucide-react";
 
 import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
@@ -27,6 +27,7 @@ import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 import styles from "../AtelierTypography.module.css";
+import { useTakeoffToolView } from "../takeoff-tool-view";
 
 // Viewer of a takeoff job's vector reading (TI-662), in the takeoff review:
 // the plan page rendered by pdfjs in the browser, the centrelines of its
@@ -66,7 +67,12 @@ type Workshop = {
   leftPanel: WorkshopPanel;
   setLeftPanel: (panel: WorkshopPanel) => void;
   postLabel: string;
+  answerRevision: string;
+  visitId: number | undefined;
   posts: ReactNode;
+  vectorViews: TakeoffVectorViews;
+  setVectorViews: Dispatch<SetStateAction<TakeoffVectorViews>>;
+  blocksNavigation: RefObject<(() => boolean) | null>;
 };
 type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
 
@@ -75,6 +81,7 @@ type SurfaceSelection = { pageId: string; itemId: string | null; zoneId: string 
 type SurfaceLocation = { pageId: string; outline: SurfacePoint[] };
 /** What a page shows: its zoom over the fitted width, and its pan in screen pixels. */
 type View = { zoom: number; offset: { x: number; y: number } };
+export type TakeoffVectorViews = ReadonlyMap<string, View>;
 type FrameSize = { width: number; height: number };
 
 const FITTED: View = { zoom: 1, offset: { x: 0, y: 0 } };
@@ -175,7 +182,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const [crossingsOnPage, setCrossingsOnPage] = useState<string | null>(null);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   /** Each page's view, by page id, kept across page changes; a page that is not in it is shown fitted. */
-  const [views, setViews] = useState<ReadonlyMap<string, View>>(() => new Map());
+  const [localViews, setLocalViews] = useState<TakeoffVectorViews>(() => new Map());
+  const views = workshop?.vectorViews ?? localViews;
+  const setViews = workshop?.setVectorViews ?? setLocalViews;
   const frame = useRef<HTMLDivElement>(null);
   const panelFootprint = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -380,6 +389,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const scale = fit * zoom;
   const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset: pageOffset });
   const planWarning = planMessage(plan.failure, unavailable);
+  const answerRevision = workshop?.answerRevision;
+  const visitId = workshop?.visitId;
+  const atelierPlan = useMemo(() => answerRevision !== undefined && visitId !== undefined && page ? {
+    query: reviewQuery, answerRevision, visitId, painted: plan.painted, unavailable: planWarning || null,
+  } : null, [answerRevision, visitId, page, reviewQuery, plan.painted, planWarning]);
+  useTakeoffToolView("atelierPlan", atelierPlan);
   const rendering = plan.rendering;
   const drawMode = editor.draft?.mode === "find" || editor.draft?.mode === "trace";
   const pageScale = page?.reading.scale;
@@ -397,7 +412,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       return { ...view, offset: { x: clientWidth / 2 - center[0] * ratio - origin.x, y: clientHeight / 2 - center[1] * ratio - origin.y } };
     }));
     setLocation(null);
-  }, [location, pageId, base, geometryDenominator, frameWidth, fit, origin.x, origin.y]);
+  }, [location, pageId, base, geometryDenominator, frameWidth, fit, origin.x, origin.y, setViews]);
 
   // Ctrl/⌘ + wheel (and trackpad pinch) zooms the plan shown, without zooming the page: a non-passive listener.
   useEffect(() => {
@@ -411,10 +426,17 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [contextual, reading, pageId]);
+  }, [contextual, reading, pageId, setViews]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
+  const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending;
+  const blocksNavigation = workshop?.blocksNavigation;
+  useLayoutEffect(() => {
+    if (!blocksNavigation) return;
+    blocksNavigation.current = () => trace.active || !!capture || !!editor.draft || editor.pending || drag.current !== null;
+    return () => { blocksNavigation.current = null; };
+  }, [blocksNavigation, trace.active, capture, editor.draft, editor.pending]);
   const availableReceipts = proofSelection && page ? trace.receipts.filter(receipt => receiptMatchesPage(page, receipt)) : [];
   const linkedReceipts = availableReceipts.filter(receipt => receipt.segments.some(segment => focus.has(segment.itemId)));
   const selectableReceipts = focus.size ? linkedReceipts : availableReceipts;
@@ -563,7 +585,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       return next;
     });
   };
-  const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending;
   const pickedItem = page?.items.find(item => item.takeoff_item_id === pickedItemId && !hidden.has(toggleOf(item)));
   const closeInspector = () => {
     setInspectorOpen(false);

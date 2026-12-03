@@ -69,7 +69,7 @@ export function itemDetailPlanPdfSource(view: ItemDetailPlanView | null): { key:
 }
 
 export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOfInterest, onPage, onDocumentState, emptyMessage,
-  tools, layer, toolQuery, toolIdentity, fitFrame = false }: {
+  tools, layer, toolQuery, toolIdentity, fitFrame = false, atelierProof, workshopZoom }: {
   toolQuery?: string;
   toolIdentity?: TakeoffToolPlanIdentity;
   resolution: ItemDetailPlanResolution;
@@ -81,6 +81,8 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   emptyMessage: string;
   /** Fit and centre the whole page within the available frame. */
   fitFrame?: boolean;
+  atelierProof?: { query: string; answerRevision: string; visitId: number };
+  workshopZoom?: { value: number; set: (zoom: number) => void };
   /** Commands of the caller in the plan's toolbar, after the zoom. */
   tools?: ReactNode;
   /** What the caller draws over the page, once it is drawn, in the page's own frame (it zooms and pans with it). */
@@ -101,8 +103,8 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const frameWidth = frameSize.width;
   const review = useCountSymbolReviewQueue();
   const reviewing = review?.queue != null;
-  const reviewZoom = reviewing ? review.zoom ?? 1 : 1;
-  const keepReviewZoom = review?.setZoom;
+  const reviewZoom = workshopZoom?.value ?? (reviewing ? review.zoom ?? 1 : 1);
+  const keepReviewZoom = workshopZoom?.set ?? (reviewing ? review.setZoom : undefined);
   // Pan belongs to a sheet. The guided review shares only the zoom, including when a filtered reader remounts.
   const viewKey = `${source?.key ?? ""}:${page}`;
   const [shownView, setShownView] = useState<{ key: string; view: View; fittedByUser?: boolean }>({ key: viewKey, view: { ...FITTED, zoom: reviewZoom } });
@@ -111,8 +113,8 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const change = (next: (value: View) => View, adjusted?: boolean) =>
     setShownView({ key: viewKey, view: next(current), fittedByUser: adjusted });
   useLayoutEffect(() => {
-    if (reviewing && shownView.key === viewKey) keepReviewZoom?.(shownView.view.zoom);
-  }, [keepReviewZoom, reviewing, shownView.key, shownView.view.zoom, viewKey]);
+    if (shownView.key === viewKey) keepReviewZoom?.(shownView.view.zoom);
+  }, [keepReviewZoom, shownView.key, shownView.view.zoom, viewKey]);
 
   useLayoutEffect(() => {
     const element = frame.current;
@@ -175,6 +177,13 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
     query: toolQuery, identity: toolIdentity, name: planName, painted: reader.painted && !message, unavailable: message,
   } : null, [toolQuery, toolIdentity, bytesKey, planName, page, reader.painted, message]);
   useTakeoffToolView("plan", toolView);
+  const atelierQuery = atelierProof?.query;
+  const answerRevision = atelierProof?.answerRevision;
+  const visitId = atelierProof?.visitId;
+  const atelierPlan = useMemo(() => atelierQuery === undefined || answerRevision === undefined || visitId === undefined ? null : {
+    query: atelierQuery, answerRevision, visitId, painted: reader.painted && !message, unavailable: message,
+  }, [atelierQuery, answerRevision, visitId, reader.painted, message]);
+  useTakeoffToolView("atelierPlan", atelierPlan);
 
   const pageSize = reader.size;
   const centre = useCallback((point: PdfPoint) => {
