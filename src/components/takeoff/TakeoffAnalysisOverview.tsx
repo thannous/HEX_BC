@@ -2,7 +2,7 @@
 
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import useSWR from "swr";
 
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { takeoffAnalysisSettingsSchema, type TakeoffAnalysisReview, type TakeoffAnalysisSettings } from "@/lib/takeoff/analysis-settings-contract";
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
+import { formatItemCount } from "@/lib/takeoff/item-table-labels";
 import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import { describeTakeoffRequestActivityCoverage } from "@/lib/takeoff/request-activity";
@@ -42,6 +43,7 @@ type Analysis = {
 
 const historyDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 const readingDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" });
+const measuredShare = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 1 });
 
 const BASIS_LABELS = {
   dimensioned: "Cotes explicites",
@@ -213,16 +215,18 @@ function ReviewAction({ projectId, analysis, exceptions = false }: {
 }
 
 function ReviewProgress({ analysis, review }: { analysis: Analysis; review: TakeoffAnalysisReview | null }) {
+  const progressId = useId();
   const total = review ? review.measured + review.pending + review.notMeasured : 0;
   if (review && total > 0) {
     return (
       <div className="space-y-2">
-        <div className="takeoff-reading-progress" aria-hidden="true">
-          <span className="bg-success" style={{ width: `${100 * review.measured / total}%` }} />
-          <span className="bg-warning" style={{ width: `${100 * review.pending / total}%` }} />
+        <div className="flex justify-between gap-2 text-sm font-medium">
+          <label htmlFor={progressId}>Postes mesurés</label>
+          <span aria-hidden="true" className="tabular-nums">{measuredShare.format(review.measured / total)}</span>
         </div>
+        <progress id={progressId} className="takeoff-reading-progress h-[7px]" value={review.measured} max={total} />
         <p className="text-sm text-muted-foreground" role="status">
-          {review.measured} mesurés · {review.pending} à vérifier · {review.notMeasured} non mesurés
+          {formatItemCount(review.measured, "mesuré", "mesurés")} · {review.pending} à vérifier · {formatItemCount(review.notMeasured, "non mesuré", "non mesurés")}
           {analysis.plans.length > 1 ? <span className="block text-xs">Les lectures sont comptées par plan.</span> : null}
           {analysis.tone === "info" && analysis.coverage ? <span className="block text-xs">{analysis.coverage}</span> : null}
         </p>
@@ -233,7 +237,7 @@ function ReviewProgress({ analysis, review }: { analysis: Analysis; review: Take
     <div className="space-y-2">
       {analysis.progress && (
         <progress aria-label="Plans lus" value={analysis.progress.read} max={analysis.progress.total}
-          className="block h-1.5 w-full appearance-none overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-success [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-success" />
+          className="takeoff-reading-progress h-1.5" />
       )}
       <p className="text-sm text-muted-foreground" role="status">{analysis.coverage ?? "Aucun résultat disponible"}</p>
     </div>
