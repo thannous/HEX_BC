@@ -4,7 +4,7 @@ import { waitForHydration } from "../critical/hydration-support";
 
 
 async function createTeamAHubEstimateViaApi(ui: NativeUi, options: { projectName: string; title: string }) {
- const response = await ui.request.post("/api/estimates", { data: { project: { name: options.projectName }, version: { title: options.title } } });
+ const response = await ui.request.post("/api/estimates", { data: { project: { name: options.projectName }, version: { title: options.title, expected_calc_engine_version: 3 } } });
  expect(response.status()).toBe(201);
  const payload = await response.json() as { data: { project: {id:string}; version: {id:string} } };
  return { projectId: payload.data.project.id, versionId: payload.data.version.id };

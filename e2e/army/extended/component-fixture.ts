@@ -35,6 +35,11 @@ export async function mountComponentFixture(
       // esbuild does not turn Next Server Actions into browser-side references.
       // Keep these transport boundaries local; UI01-UI04 never request AI settings.
       plugins: [{ name: "local-server-actions", setup(builder: import("esbuild").PluginBuild) {
+        builder.onResolve({ filter: /\/dashboard\/_actions\/estimate-takeoff$/ }, () => ({ path: "estimate-takeoff", namespace: "fixture" }));
+        builder.onLoad({ filter: /^estimate-takeoff$/, namespace: "fixture" }, () => ({
+          contents: 'export async function readEstimateLineTakeoffPlan() { throw new Error("Unexpected takeoff request in ui-polish fixture"); }',
+          loader: "js",
+        }));
         builder.onResolve({ filter: /\/dashboard\/_actions\/profile$/ }, () => ({ path: "profile", namespace: "fixture" }));
         builder.onLoad({ filter: /^profile$/, namespace: "fixture" }, () => ({ contents: "export async function updateProfileUiMode(input) { return input; }", loader: "js" }));
         builder.onResolve({ filter: /\/dashboard\/_actions\/assistant$/ }, () => ({ path: "assistant", namespace: "fixture" }));
