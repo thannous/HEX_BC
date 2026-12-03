@@ -93,7 +93,7 @@ describe("the line a detail was opened from", () => {
     render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey="tenant:member-2" />);
     expect(document.activeElement).toBe(link(NAMED));
     expect(replace).not.toHaveBeenCalled();
-    expect(takeItemDetailOpener(PROJECT, VIEWER, TABLE)).toBe(OPENER);
+    expect(takeItemDetailOpener(PROJECT, VIEWER, TABLE)).toEqual({ itemId: OPENER, control: "detail" });
   });
 
   it("leaves the keyboard on another line's « Détail » the member focused, taking it only from the line the address named", () => {

@@ -7,12 +7,8 @@ import { itemTableAddressParams, readItemTableAddress, withItemTableParams } fro
 import { withoutTakeoffItemDetail } from "@/lib/takeoff/review-href";
 
 /**
- * The line whose « Détail » opened the detail of an item (lot 5 follow-ups). The browser's back returns to the table's
- * address as it was when the line was opened: its `posteFocus` may name another line (the one a previous return named).
- * The detail remembers its opener for that address (the tab's storage, by member and affaire: another member in the same
- * tab neither takes nor uses it); the table shown again for that same address gives the keyboard back to the opener's
- * « Détail » — only from the line the address named, never from another line the member focused — and names it in the
- * address. « Revenir aux postes » forgets it: that return names the item last shown itself.
+ * Remember which control opened the reading, for this address, member and affaire. On return, the table can restore
+ * that control after its lines load, even if its address still names another line from a previous return.
  */
 
 const PREFIX = "poste";
@@ -24,9 +20,12 @@ const tableKey = (query: string | URLSearchParams) => {
   return new URLSearchParams(params).toString();
 };
 
-export function rememberItemDetailOpener(projectId: string, viewerKey: string, query: string | URLSearchParams, itemId: string) {
+type ItemOpener = { itemId: string; control: "detail" | "label" };
+
+export function rememberItemDetailOpener(projectId: string, viewerKey: string, query: string | URLSearchParams, itemId: string,
+  control: ItemOpener["control"] = "detail") {
   try {
-    window.sessionStorage.setItem(key(projectId, viewerKey), JSON.stringify({ table: tableKey(query), itemId }));
+    window.sessionStorage.setItem(key(projectId, viewerKey), JSON.stringify({ table: tableKey(query), itemId, control }));
   } catch {
     // A tab without storage gives the keyboard back as the address says.
   }
@@ -40,25 +39,30 @@ export function forgetItemDetailOpener(projectId: string, viewerKey: string) {
   }
 }
 
-/** The opener remembered for this table's address, forgotten once read; null for another address or none. */
-export function takeItemDetailOpener(projectId: string, viewerKey: string, query: string | URLSearchParams) {
+export function readItemDetailOpener(projectId: string, viewerKey: string, query: string | URLSearchParams): ItemOpener | null {
   try {
     const stored = window.sessionStorage.getItem(key(projectId, viewerKey));
     if (!stored) return null;
-    window.sessionStorage.removeItem(key(projectId, viewerKey));
-    const opener = JSON.parse(stored) as { table?: unknown; itemId?: unknown };
-    return opener.table === tableKey(query) && typeof opener.itemId === "string" ? opener.itemId : null;
+    const opener = JSON.parse(stored) as { table?: unknown; itemId?: unknown; control?: unknown };
+    if (opener.table !== tableKey(query) || typeof opener.itemId !== "string") return null;
+    return { itemId: opener.itemId, control: opener.control === "label" ? "label" : "detail" };
   } catch {
     return null;
   }
+}
+
+/** Consume the opener when the table returns. */
+export function takeItemDetailOpener(projectId: string, viewerKey: string, query: string | URLSearchParams) {
+  const opener = readItemDetailOpener(projectId, viewerKey, query);
+  forgetItemDetailOpener(projectId, viewerKey);
+  return opener;
 }
 
 /** How long the table's lines may take to be read before the keyboard is left where the table put it. */
 const WAIT_MS = 15_000;
 
 /**
- * Beside the table of items: once its lines are drawn, the keyboard goes to the opener's « Détail » (when nothing holds
- * it, or another line's « Détail » the address named does), and the address names the opener.
+ * Restore the opener once its line is drawn, unless the member has already focused another control.
  */
 export function ItemDetailOpenerFocus({ projectId, viewerKey }: { projectId: string; viewerKey: string }) {
   const router = useRouter();
@@ -69,7 +73,8 @@ export function ItemDetailOpenerFocus({ projectId, viewerKey }: { projectId: str
     // The line the address names: the one the table gives the keyboard back to, which the opener takes over.
     const named = readItemTableAddress(new URLSearchParams(window.location.search), PREFIX).focusItemId;
     const restored = (element: Element) => Boolean(named) && element.closest(`[id="poste-ligne-${named}"]`) !== null;
-    const linkOf = () => document.getElementById(`poste-ligne-${opener}`)?.querySelector<HTMLElement>("[data-poste-detail-link]") ?? null;
+    const selector = opener.control === "label" ? "[data-poste-label-link]" : "[data-poste-detail-link]";
+    const linkOf = () => document.getElementById(`poste-ligne-${opener.itemId}`)?.querySelector<HTMLElement>(selector) ?? null;
     let done = false;
     const give = () => {
       const link = linkOf();
@@ -83,8 +88,10 @@ export function ItemDetailOpenerFocus({ projectId, viewerKey }: { projectId: str
         link.focus({ preventScroll: true });
         link.closest("tr")?.scrollIntoView?.({ block: "center" });
       }
-      const next = withItemTableParams(window.location.search, itemTableAddressParams({ focusItemId: opener }, PREFIX)).toString();
-      router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+      if (named !== opener.itemId) {
+        const next = withItemTableParams(window.location.search, itemTableAddressParams({ focusItemId: opener.itemId }, PREFIX)).toString();
+        router.replace(`${pathname}?${next}`, { scroll: false });
+      }
       return true;
     };
     if (give()) return;

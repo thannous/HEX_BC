@@ -21,7 +21,8 @@ export type SendSeedPlan = {
   /** Its file name; the plans are read in this order (the dispatcher's display-name order). */
   name: string;
   /** What it measured, by item label: a quantity on a page; an item it does not name is not found on it. */
-  measures: Record<string, { quantity: number; page: number }>;
+  measures: Record<string, { quantity: number; page: number; outcome?: "measured" } |
+    { quantity: number | null; page: number | null; outcome: "uncertain" }>;
   vectorSurfaces?: Array<{ page: number; pageId: string; vectorId: string; itemLabel?: string;
     reading: VectorPageRecord; record: VectorItemRecord }>;
   /** The bytes of the plan, stored where the dossier stores them (a location is attested on them). */
@@ -146,17 +147,29 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
         return { ...base, outcome: "not_found", observations: [],
           reasons: [{ code: "NO_INDICATION", by: "model", text: "Aucun indice sur les pages lues (fictif).", chunk_id: "f1-b1" }] };
       }
-      const rowId = randomUUID();
       const unit = input.itemUnits?.[label] ?? input.unit ?? "u";
       const evidence = unit === "m" ? "Tronçon EF mesuré à l’axe sur la feuille témoin" : unit === "m2" ? "Sol net fictif, contour et réservations visibles sur la feuille" : "Symboles relevés (fictif)";
       const basis = unit === "m2" ? "sol net" : null;
-      rows.push({ id: rowId, designation: label, quantity: measure.quantity, unit, confidence: 0.9, evidence,
-        source_file_name: plan.name, source_page: measure.page, metadata: {} });
       const alternatives = (plan.spec.vectorSurfaces ?? []).filter(({ itemLabel }) => itemLabel === label).map((vector) => ({
         page: vector.page, evidence: vector.record.item.evidence ?? evidence, method: "vector_reading", confidence: 0.9,
         quantity: vector.record.item.quantity, unit, measurement_basis: null, role: "alternative", source: "vector",
         chunk_id: null, vector_key: vector.vectorId, takeoff_item_id: null,
       }));
+      const unreadablePage = measure.page === 7 ? 2 : 7;
+      if (measure.outcome === "uncertain") return { ...base, outcome: "uncertain", unreadable_pages: [unreadablePage],
+        searched_pages: PAGES.filter(page => page !== unreadablePage),
+        candidate: measure.quantity === null ? null : { value: measure.quantity, unit },
+        reasons: [{ code: "PAGES_UNREADABLE", by: "worker", text: null, chunk_id: null }],
+        observations: [
+          ...(measure.page === null ? [] : [{ page: measure.page, evidence, method: "scaled_measure", confidence: 0.6,
+            quantity: measure.quantity, unit, measurement_basis: null, role: "candidate", source: "model", chunk_id: "f1-b1",
+            vector_key: null, takeoff_item_id: null }]),
+          ...alternatives,
+        ],
+      };
+      const rowId = randomUUID();
+      rows.push({ id: rowId, designation: label, quantity: measure.quantity, unit, confidence: 0.9, evidence,
+        source_file_name: plan.name, source_page: measure.page, metadata: {} });
       return { ...base, outcome: "measured", reasons: [], quantity: { value: measure.quantity, unit }, observations: [{ page: measure.page,
         evidence, method: unit === "m" ? "scaled_measure" : unit === "m2" ? "area_measurement" : "symbol_count", confidence: 0.9, quantity: measure.quantity, unit,
         measurement_basis: basis, role: "contribution", source: "model", chunk_id: "f1-b1", vector_key: null, takeoff_item_id: rowId }, ...alternatives] };
@@ -247,6 +260,50 @@ select 'ITEM_SEND_SEEDED';
   if (!output.includes("ITEM_SEND_SEEDED")) throw new Error("The item send seed did not commit.");
   return { projectId: ids.project, planSetId: ids.planSet, items,
     plans: plans.map(({ name, fileId, jobId, digest }) => ({ name, fileId, jobId, digest })) };
+}
+
+/** A newer request for the same logical plan, without a published answer. */
+export async function seedUnansweredPlanRevision(owner: DedicatedOwner, affair: SeededSend, originalName: string, name: string) {
+  const original = affair.plans.find(plan => plan.name === originalName);
+  if (!original) throw new Error("The prior physical plan is required.");
+  const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
+  const workerKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(backend.hostname) || backend.hostname !== process.env.E2E_ALLOWED_SUPABASE_HOST || !workerKey) {
+    throw new Error("An owned local stack is required.");
+  }
+  const fileId = randomUUID();
+  const requestId = randomUUID();
+  const jobId = randomUUID();
+  const bytes = await fictionalSendPlanPdf(name);
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const path = `${owner.tenantId}/${affair.planSetId}/${fileId}/${name}`;
+  const storage = createClient(backend.origin, workerKey, { auth: { persistSession: false } }).storage.from("plan-files");
+  if ((await storage.upload(path, bytes, { contentType: "application/pdf" })).error) throw new Error("The new plan was not stored.");
+  await querySql(`begin;
+set local session_replication_role = replica;
+insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash)
+values ('${fileId}', '${owner.tenantId}', '${affair.planSetId}', ${text(name)}, ${text(path)}, 'application/pdf', ${bytes.length}, 9, '${hash}');
+insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, command_digest, state,
+  confirmed_by, payer_id, mandate_kind, execution_host_id, mandate_selection, mandated_at, mandate_revision, manifest,
+  manifest_digest, preparation_snapshot, units_expected, token_budget, cost_budget_cents, admitted_at, item_list_revision_id)
+select '${requestId}', r.tenant_id, r.project_id, 'manual', 'reread_plans', gen_random_uuid(), repeat('c', 64), 'admitted',
+  r.confirmed_by, r.payer_id, 'command', r.execution_host_id, r.mandate_selection, now(), 1,
+  r.manifest || jsonb_build_object('intent', 'reread_plans',
+    'plans', jsonb_build_array(p.value || jsonb_build_object('entry_key', '${fileId}', 'plan_file_id', '${fileId}', 'name', ${text(name)},
+      'generation', 'generation-fictive-C', 'content_sha256', '${hash}')),
+    'units', jsonb_build_array(u.value || jsonb_build_object('key', 'plan:${fileId}', 'ordinal', 1, 'plans', jsonb_build_array('${fileId}')))),
+  repeat('c', 64), j.preparation_snapshot, 1, r.token_budget, r.cost_budget_cents, now(), r.item_list_revision_id
+from public.takeoff_jobs j join public.takeoff_launch_requests r on r.id = j.launch_request_id
+cross join lateral jsonb_array_elements(r.manifest -> 'plans') p(value)
+cross join lateral jsonb_array_elements(r.manifest -> 'units') u(value)
+where j.id = '${original.jobId}' and p.value ->> 'plan_file_id' = '${original.fileId}' and u.value ->> 'key' = j.launch_unit_key;
+insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, created_by, level, status, execution_provider, execution_host_id,
+  processing_strategy, source_file_name, launch_request_id, launch_unit_key, preparation_snapshot)
+select '${jobId}', j.tenant_id, j.project_id, j.plan_set_id, j.created_by, j.level, 'pending', j.execution_provider, j.execution_host_id,
+  j.processing_strategy, ${text(name)}, '${requestId}', 'plan:${fileId}', j.preparation_snapshot
+from public.takeoff_jobs j where j.id = '${original.jobId}';
+commit;`);
+  return { fileId, jobId };
 }
 
 /**

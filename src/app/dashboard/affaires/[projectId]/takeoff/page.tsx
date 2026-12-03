@@ -8,6 +8,8 @@ import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlie
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { getUserContext } from "@/lib/auth/server";
 import { fetchAffaireQuantityReviewHeader, fetchAffaireProjectBasic } from "@/lib/affaires/server";
+import { readTakeoffAnalysisPointProof } from "@/lib/takeoff/analysis-point-proof-server";
+import { readAtelierAnalysisPoint, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { readEarlierAnalysisParam } from "@/lib/takeoff/earlier-analysis";
 import { readEarlierTakeoffAnalysis } from "@/lib/takeoff/earlier-analysis-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -47,15 +49,20 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
     redirect(affaireTakeoffZoneHref(projectId, { openOptions: true, planSetId }));
   }
 
-  if (query.revue === "affaire") {
-    const header = await fetchAffaireQuantityReviewHeader(projectId).catch(notFoundOrRethrow);
-    return <AffaireQuantityReview projectId={projectId} name={header.name}
-      acceptedAmount={header.acceptedAmount} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />;
-  }
-
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
     for (const entry of Array.isArray(value) ? value : value === undefined ? [] : [value]) search.append(name, entry);
+  }
+
+  if (query.revue === "affaire") {
+    const target = readAtelierAnalysisPoint(search);
+    if (search.has(TAKEOFF_ANALYSIS_POINT_PARAM) && !target) notFound();
+    const [header, proof] = await Promise.all([
+      fetchAffaireQuantityReviewHeader(projectId),
+      target ? readTakeoffAnalysisPointProof(projectId, target.analysis, target.pointId) : undefined,
+    ]).catch(notFoundOrRethrow);
+    return <AffaireQuantityReview projectId={projectId} name={header.name} analysisProof={proof}
+      acceptedAmount={header.acceptedAmount} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />;
   }
 
   // The detail of an item opened from the table of items (`?poste=…`): the same page, its address and its reads

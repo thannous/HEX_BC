@@ -15,7 +15,9 @@ import { listMismatchesPlan } from "@/lib/takeoff/unlisted-finds";
 import { ChevronDown, CircleHelp } from "lucide-react";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { atelierProofHref, atelierProofs } from "@/lib/takeoff/atelier-proof";
 import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
+import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
 import { useTakeoffPaymentSettings } from "../useTakeoffPaymentSettings";
 import { TAKEOFF_PAYMENT_SETTINGS_CHANGED, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
@@ -78,6 +80,7 @@ import {
 } from "./ItemTableGestureDialogs";
 import { ItemTableLineDetail } from "./ItemTableLineDetail";
 import { ItemUncertainReadings } from "./ItemUncertainReadings";
+import { rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
 import { useCompletions, type Completion } from "@/components/takeoff/item-detail/useCompletions";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
@@ -812,6 +815,14 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                         <td colSpan={columns - 1}>{UNKNOWN_ITEM_STATE}{draft && ` · Brouillon : ${draft.quantity} ${draft.unit || line.expectedUnit || ""}`}</td></tr>;
                       const sourceFind = sourceByItem.get(line.itemId);
                       const focused = line.itemId === focusId;
+                      const detailHref = itemTableLineDetailHref(projectId, line, searchParams);
+                      const proofs = atelierProofs(line, planScope?.planKey);
+                      const proof = proofs.find(({ hasVectorReference }) => hasVectorReference) ?? proofs[0];
+                      const counted = proof?.hasVectorReference ? null : line.readings.find(({ planKey, verifiedMarks }) =>
+                        (!planScope || planKey === planScope.planKey) && verifiedMarks?.pages.length);
+                      const proofHref = counted?.answer ? takeoffItemDetailHref({ projectId, itemId: line.itemId, planKey: counted.planKey,
+                        jobId: counted.answer.jobId, answerId: counted.answer.answerId, page: counted.verifiedMarks?.pages[0], from: searchParams })
+                        : proof ? atelierProofHref(projectId, proof, searchParams.toString()) : detailHref;
                       const open = expanded[line.itemId] === true;
                       const entryOpen = canReview && canChooseEntryScope(line);
                       const typedQuantity = draft?.quantity ?? "";
@@ -832,11 +843,11 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                               </td>
                             ) : null}
                             <th scope="row" className="text-left font-medium">
-                              <button type="button"
-                                className="block text-left whitespace-normal underline-offset-2 [overflow-wrap:anywhere] hover:underline"
-                                onClick={() => navigate({ focusItemId: line.itemId })}>
+                              <Link href={proofHref} prefetch={false} data-poste-label-link=""
+                                onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId, "label")}
+                                className="block text-left whitespace-normal underline underline-offset-2 [overflow-wrap:anywhere]">
                                 {line.label}
-                              </button>
+                              </Link>
                               {sourceFind && <details className="mt-1 max-w-56 text-sm"><summary className="cursor-pointer">Vu sur le plan</summary>
                                 <FindSource find={sourceFind} />
                                 {canReview && <Button size="sm" variant="outline" onClick={() => measureAdded(sourceFind.planKey,sourceFind.planName,[line.itemId])}>
@@ -926,7 +937,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                             <td className="whitespace-nowrap">
                               {/* The item on its plan, the second depth of the review; the way back restores this page. */}
                               <Link data-poste-detail-link="" prefetch={false} className="mr-1 text-xs underline underline-offset-2"
-                                aria-label={`Détail de « ${line.label} » sur le plan`} href={itemTableLineDetailHref(projectId, line, searchParams)}>
+                                aria-label={`Détail de « ${line.label} » sur le plan`} href={detailHref}
+                                onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId)}>
                                 Détail
                               </Link>
                               <Button variant="ghost" size="icon-xs" aria-expanded={open} aria-controls={`poste-detail-ligne-${line.itemId}`}
