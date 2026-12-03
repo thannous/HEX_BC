@@ -51,7 +51,7 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   measurements for review. Counts do not depend on the scale.
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
-export const SCALE_RULE_VERSION = 5;
+export const SCALE_RULE_VERSION = 6;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -253,8 +253,8 @@ function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
  * text heights from the line and facing it between parameters `from` and `to`, the line at least 4 text heights
  * and 1.5 text widths long.
  */
-function besideLine(text: VectorText, line: Segment, from: number, to: number) {
-  const c = textCentre(text), h = text.height;
+function besideLine(text: VectorText, line: Segment, from: number, to: number, c = textCentre(text)) {
+  const h = text.height;
   const length = segmentLength(line);
   if (length < Math.max(1.5 * text.width, 4 * h) || orientationGap(orientation(line), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) return null;
   const t = ((c.x - line.x0) * (line.x1 - line.x0) + (c.y - line.y0) * (line.y1 - line.y0)) / (length * length);
@@ -272,7 +272,7 @@ type Graduation = { text: VectorText; number: PrintedNumber; t: number };
  * anywhere along the line). A line is a bar with two graduations or more, one
  * of them 0: two cotes printed on ticks of one line are no bar.
  */
-function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segment, Graduation[]> {
+function barsAtAnchor(texts: readonly VectorText[], index: SegmentIndex, atStart: boolean): Map<Segment, Graduation[]> {
   const bars = new Map<Segment, Graduation[]>();
   const segments = index.segments;
   for (const text of texts) {
@@ -280,9 +280,14 @@ function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segme
     if (!number || text.height <= 0) continue;
     const h = text.height;
     let best: { line: Segment; t: number; distance: number } | null = null;
-    for (const id of index.near(textCentre(text), Math.max(1.5 * h, text.width))) {
+    const anchor = textCentre(text);
+    if (atStart) {
+      anchor.x -= Math.cos(text.angle) * text.width / 2;
+      anchor.y -= Math.sin(text.angle) * text.width / 2;
+    }
+    for (const id of index.near(anchor, Math.max(1.5 * h, text.width))) {
       const line = segments[id];
-      const beside = besideLine(text, line, -0.02, 1.02);
+      const beside = besideLine(text, line, -0.02, 1.02, anchor);
       if (!beside || (best && beside.distance >= best.distance)) continue;
       const length = segmentLength(line);
       const facing = { x: line.x0 + beside.t * (line.x1 - line.x0), y: line.y0 + beside.t * (line.y1 - line.y0) };
@@ -296,6 +301,25 @@ function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segme
     if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t }]);
   }
   return new Map([...bars].filter(([, graduations]) => graduations.length >= 2 && graduations.some((graduation) => graduation.number.value === 0)));
+}
+
+function scaleBars(texts: readonly VectorText[], index: SegmentIndex): [Segment, Graduation[]][] {
+  if (!texts.some(text => readNumber(text.str)?.value === 0)) return [];
+  const centred = barsAtAnchor(texts, index, false);
+  const alternatives: [Segment, Graduation[]][] = [];
+  for (const [line, start] of barsAtAnchor(texts, index, true)) {
+    const middle = centred.get(line);
+    // Choose a convention for the whole bar from its printed ticks, before the
+    // denominator is known. A partial series must not hide a contradictory tick.
+    if (!middle || middle.every(m => start.some(s => s.text === m.text && Math.abs(s.t - m.t) < 1e-6))) {
+      centred.set(line, start);
+    } else if (!start.every(s => middle.some(m => s.text === m.text && Math.abs(s.t - m.t) < 1e-6))) {
+      // Both complete readings have their own zero. Test both against their
+      // physical ticks so contradictory evidence survives the format fallback.
+      alternatives.push([line, start]);
+    }
+  }
+  return [...centred, ...alternatives];
 }
 
 type DimensionFilter = (ends: [Point, Point], expectedMetres: number) => boolean;

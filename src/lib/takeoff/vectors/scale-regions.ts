@@ -2,6 +2,7 @@ import { isMeasuredNetwork, type GroupClass } from "./classify";
 import type { VectorPageExtraction, VectorText } from "./extraction";
 import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentIndex } from "./geometry";
 import type { LabelBlock } from "./labels";
+import type { PageLegend } from "./legend";
 import { drawingFrames, measureNetworks, type NetworkMeasure } from "./measure";
 import { buildPageModel, type PageModel } from "./page-model";
 import { cartoucheScale, CROSSING_PREVIEW_LIMIT, findCotes, SCALE_ZONE_LIMIT, type PageScale, type ScaleZone } from "./scale";
@@ -42,7 +43,7 @@ function readZones(model: PageModel, classes: readonly GroupClass[], index: Segm
 
 /** Partition printed paths before the length engine joins strokes or propagates a diameter. A polyline is indivisible. */
 export function measureAtLocalScales(input: {
-  model: PageModel; classes: GroupClass[]; index: SegmentIndex; scale: PageScale; legendBoxes: Box[]; labels: LabelBlock[];
+  model: PageModel; classes: GroupClass[]; index: SegmentIndex; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
 }): { scale: PageScale; networks: NetworkMeasure } | null {
   const { model, classes } = input;
   if (input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
@@ -71,7 +72,7 @@ export function measureAtLocalScales(input: {
   });
   const result = zones.map((zone, i) => {
     const localModel = buildPageModel({ ...model.extraction, paths: paths[i] });
-    const measured = measureNetworks({ model: localModel, classes, legendBoxes: input.legendBoxes, viewFrame: zone.bounds_pt,
+    const measured = measureNetworks({ model: localModel, classes, legend: input.legend, viewFrame: zone.bounds_pt,
       labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator: zone.status === "verified" ? zone.denominator : null });
     if (zone.status !== "verified") {
       zone.unmeasured_networks = [...new Set(measured.runs.flatMap(run => run.network ? [run.network] : run.candidates))];

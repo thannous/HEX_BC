@@ -590,6 +590,30 @@ describe("graduated scale bar (TI-750)", () => {
 
   const BAR = [["0 m", 0], ["2 m", 2], ["4 m", 4], ["6 m", 6]] as const;
 
+  it("rejects contradictory values printed beside the same end tick in different alignments", () => {
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A0" });
+    const start = 400, end = start + sheetPoints(6, 100), y = 600;
+    page.segments.push({ x0: start, y0: y, x1: end, y1: y }, tick({ x: start, y }), tick({ x: end, y }));
+    const zero = text(page, "0", start, y - 2);
+    zero.x -= zero.width / 2;
+    const centred = text(page, "6 m", end, y - 2);
+    centred.x -= centred.width / 2;
+    text(page, "7 m", end, y + 9);
+    expect(read(page)).toMatchObject({ status: "unverified", denominator: null });
+  });
+
+  it.each([
+    ["4 m", "verified", [true, true, true]],
+    ["5 m", "unverified", [true, false, true]],
+  ] as const)("checks all intervals of a start-aligned scale bar labelled %s on its third tick", (third, status, consistent) => {
+    const page = barPage([["0 m", 0], ["2 m", 2], [third, 4], ["6 m", 6]]);
+    for (const label of page.texts.filter(value => /^\d m$/.test(value.str))) label.x += label.width / 2;
+    const scale = read(page);
+    expect(scale.status).toBe(status);
+    expect(scale.cotes.map(cote => cote.consistent)).toEqual(consistent);
+  });
+
   function barPage(graduations: ReadonlyArray<readonly [string, number]> = BAR, options: { denominator?: number; reversed?: boolean } = {}) {
     const page = sheet();
     cartouche(page, { scale: "1/100", format: "A0" });

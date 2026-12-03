@@ -415,6 +415,20 @@ describe("a mapped pipe with outlines shared by another network", () => {
 });
 
 describe("network centrelines (measure.ts)", () => {
+  it.each([
+    ["EF DN 22", "cuivre"],
+    ["EF DN 35", null],
+    ["EF - PVC DN 22", "pvc"],
+  ] as const)("checks the legend material against the size printed on the pipe (%s)", (label, material) => {
+    const reading = read(page([
+      legendRow("EF · cuivre · DN 22", 0, [BLUE]), legendRow("EU · PVC · DN 100", 1, [ORANGE]),
+      { strokes: [line(BLUE, 100, 300, 400, 300)] },
+      leaderLabel(label, 140, 230, { x: 180, y: 300 }),
+    ]));
+    expect(reading.networks?.totals.map(row => [row.material, row.length_pt])).toEqual([[material, 300]]);
+    const [record] = vectorItemRecords(reading, { level: null, zone: null, source: null });
+    expect(record.item.evidence.includes("EF · cuivre · DN 22")).toBe(label === "EF DN 22");
+  });
   it("follows a rotated label's own leader when another starts in the empty corner of its bounds", () => {
     const label = { ...text("EU - PVC DN 32", 120, 220), angle: Math.PI / 4 };
     const plan = read(page([...LEGEND, { texts: [label], strokes: [
