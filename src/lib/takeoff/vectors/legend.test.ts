@@ -117,6 +117,14 @@ describe("legend rows whose sample comes before the text, or whose text names th
     expect(classifyByKeywords(model, legend)[model.groups.findIndex((group) => group.key.color === RED)].class).toBeNull();
   });
 
+  it("reads network, material and bore printed together on the legend sample", () => {
+    const legend = legendOf([
+      sampleFirst("EF · cuivre · DN 22", 0, BLUE), sampleFirst("EU · PVC · DN 100", 1, ORANGE),
+      sampleFirst("EF · EU · DN 22", 2, RED),
+    ]);
+    expect(legend.entries.map(row => [row.network, row.colors])).toEqual([["EF", [BLUE]], ["EU", [ORANGE]]]);
+  });
+
   it("keeps a code-first legend read by its codes, never by the descriptions after their samples", () => {
     const legend = legendOf([codeFirst("EF", "Eau froide", 0, BLUE), codeFirst("EU", "Eaux usées", 1, ORANGE)]);
     expect(legend.entries.map((entry) => [entry.text, entry.network, entry.colors])).toEqual([["EF", "EF", [BLUE]], ["EU", "EU", [ORANGE]]]);

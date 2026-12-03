@@ -34,7 +34,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 20: an explicitly retained original pipe is excluded before aggregation (measure rule 15).
 // 21 (TI-754, TI-756): legend rule 5 with PDF dash patterns and restrained tint inheritance.
 // 22 (TI-762): measure the centre of an insulated pipe and preserve independently specified parallel pipes.
-export const VECTOR_READING_VERSION = 22;
+// 23: read uniformly start-aligned scale bars and specifications printed beside a legend sample.
+export const VECTOR_READING_VERSION = 23;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
@@ -97,7 +98,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
   // Keep the measurements derived from a contradicted calibration as proposals for review.
-  const local = mode === "raster" ? null : measureAtLocalScales({ model, classes, index, scale: pageScale, legendBoxes: legend.boxes, labels });
+  const local = mode === "raster" ? null : measureAtLocalScales({ model, classes, index, scale: pageScale, legend, labels });
   // A preparation can attest a ruler without identifying its view. Never apply it to a printed detail with an unresolved frame.
   const unboundedDetail = !local && pageScale.calibration?.multiple_scales &&
     (pageScale.cartouche === null || extraction.texts.some(text => DETAIL_TITLE.test(text.str)));
@@ -106,7 +107,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
     : pageScale);
   const measurementDenominator = local || unboundedDetail ? null : scale.denominator ?? scale.calibration?.denominator ?? null;
   const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
-    model, classes, legendBoxes: legend.boxes, labels, denominator: measurementDenominator,
+    model, classes, legend, labels, denominator: measurementDenominator,
   });
   // Raster pages give no wall to fill between.
   const surfaces = readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });

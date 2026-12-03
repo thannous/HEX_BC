@@ -21,7 +21,7 @@ import {
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
-import { commonNetwork, isTintOrShade, networksJoin, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
+import { commonNetwork, isTintOrShade, networksJoin, PARENT_NETWORK, pipeSpecificationsByPen, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { hasPipeSpecification, railCallouts, runLabelTargets, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { INK_TOLERANCE, locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type IndependentRails, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
@@ -118,7 +118,7 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // 14: bound a pair of waste branches by their terminal marks and the faces of a mixed-bore fitting.
 // 15: remove only the explicitly retained original pipe from the measured scope.
 // 16: a printed centre and both concentric rail pairs give one insulated pipe axis.
-export const MEASURE_RULE_VERSION = 16;
+export const MEASURE_RULE_VERSION = 17;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
@@ -131,6 +131,7 @@ const ANGLE_STEP = (0.5 * Math.PI) / 180;
 const ANGLE_SPAN = (3 * Math.PI) / 180;
 
 export type NetworkRun = {
+  materialLegend?: string;
   scale_zone?: number;
   reviewExtent?: true;
   network: NetworkCode | null;
@@ -150,6 +151,7 @@ export type NetworkRun = {
 };
 
 export type MeasuredNetwork = {
+  materialLegend?: string;
   scale_zone?: number;
   reviewExtent?: true;
   network: NetworkCode;
@@ -939,14 +941,14 @@ function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<readonl
 export function measureNetworks(input: {
   model: PageModel;
   classes: readonly GroupClass[];
-  legendBoxes: readonly Box[];
+  legend: PageLegend;
   labels: readonly LabelBlock[];
   denominator: number | null;
   viewFrame?: Box | null;
 }): NetworkMeasure {
   const { model, classes } = input;
   const frames = findDiagramFrames(model, classes, input.viewFrame);
-  const excludedBoxes = [...input.legendBoxes, ...frames];
+  const excludedBoxes = [...input.legend.boxes, ...frames];
   const read: number[] = [];
   let excluded = 0;
   model.segments.forEach((segment, id) => {
@@ -1162,6 +1164,17 @@ export function measureNetworks(input: {
       if (carried.mappedBand) mappedBands.set(next, carried.mappedBand);
     }
   }
+  const specifications = pipeSpecificationsByPen(input.legend, model.extraction.groups);
+  for (const [id, run] of result.entries()) {
+    if (run.material !== null || run.dn === null) continue;
+    const pens = runs[id].styles.map(style => specifications[style]);
+    const first = pens[0];
+    if (first && pens.every(spec => spec?.network === run.network && spec.dn === run.dn &&
+      spec.notation === run.notation && spec.material === first.material)) {
+      run.material = first.material;
+      run.materialLegend = first.source;
+    }
+  }
   // A mapped tint can be measured before its shared outlines have a network. Now that the component is resolved,
   // keep its centreline where the tint took that same callout, and measure only the tint's uncovered lengths.
   const trimmed = new Map<number, NetworkRun[]>();
@@ -1195,6 +1208,7 @@ export function measureNetworks(input: {
     const total = totals.get(key) ?? { ...(run.reviewExtent && { reviewExtent: true as const }), network: run.network, material: run.material, dn: run.dn, notation: run.notation ?? null, runs: 0,
       length_pt: 0, length_m: null, insulated_pt: 0, insulated_m: null };
     total.runs += 1;
+    if (run.materialLegend && !total.materialLegend) total.materialLegend = run.materialLegend;
     total.length_pt += run.length_pt;
     if (run.insulated) total.insulated_pt += run.length_pt;
     totals.set(key, total);
@@ -1207,7 +1221,7 @@ export function measureNetworks(input: {
   return {
     ...(scopeReview.size && { scopeReviewNetworks: [...scopeReview].sort() }),
     rule_version: MEASURE_RULE_VERSION, runs: measuredRuns, totals: measured,
-    excluded: { legend_boxes: [...input.legendBoxes], diagram_frames: frames, segments: excluded },
+    excluded: { legend_boxes: [...input.legend.boxes], diagram_frames: frames, segments: excluded },
     labels: { blocks: input.labels.length, attached: attachedLabels, unattached: input.labels.length - attachedLabels,
       superposed: input.labels.filter((block) => block.superposed).length, incomplete },
   };
