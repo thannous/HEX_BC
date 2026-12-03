@@ -57,6 +57,15 @@ export function canRetryDossierDocument(document: DossierDocument) {
       isAffaireIntakeAnalysisStale(document))
   );
 }
+
+export function hasPreviousDossierDocumentAnalysis(document: DossierDocument): boolean {
+  return Boolean(
+    document.analysisLaunched || document.historicalRetryAvailable || document.extractedMetadata.aiCategoryProposal ||
+    document.classificationSource === "ai" || document.classificationSource === "heuristic" ||
+    document.classificationStatus === "failed" || isAffaireIntakeAnalysisStale(document)
+  );
+}
+
 export function dossierPreviewFormat(
   document: DossierDocument,
 ): "pdf" | "image" | "text" | null {

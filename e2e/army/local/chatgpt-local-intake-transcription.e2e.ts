@@ -22,7 +22,7 @@ import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { makeOwnedDirector } from "./automatic-start-support";
-import { createIntakePlanActions, DEV_SERVER_WORK } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
 
 // Dossier documents, their classification and transcription, and the assistant that reads them.
 const server = chatGptLocalServer();
@@ -114,10 +114,18 @@ test("INTBRIEF01 a held brief cannot restore a removed plan or overwrite a corre
     const before = await sentBriefs();
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(files);
-    await expect(screen.getByText("2 pièces en attente de lancement", { exact: true }).first()).toBeVisible();
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
+    await validateIntakeDocument(screen, "Conserver.pdf", "annexes");
+    await validateIntakeDocument(screen, "Retirer.pdf", "annexes");
+    expect(await sentBriefs()).toBe(before);
+    await prepareIntakeBrief(screen);
     await expect.poll(sentBriefs, DEV_SERVER_WORK).toBe(before + 1);
-    const rows = await client.from("affaire_intake_documents").select("id,file_name,analysis_launch_id")
+    const launch = await client.from("affaire_intake_uploads").select("id").eq("project_id", ids.projectId)
+      .eq("status", "launch_processing").single();
+    expect(launch.error).toBeNull();
+    const launchId = launch.data!.id;
+    const rows = await client.from("affaire_intake_documents").select("id,file_name")
       .eq("project_id", ids.projectId).order("file_name");
     expect(rows.error).toBeNull();
     const [keep, remove] = rows.data!;
@@ -130,19 +138,19 @@ test("INTBRIEF01 a held brief cannot restore a removed plan or overwrite a corre
     expect(deletion).toMatchObject({ status: 200, digest: null });
     const brief = async () => {
       const row = await client.from("affaire_briefs").select("received_pieces,affaire_brief_source_links(source_document_id)")
-        .eq("project_id", ids.projectId).single();
-      if (row.error) throw new Error("Missing brief on the owned backend.");
-      return { pieces: row.data.received_pieces, sources: [...new Set(row.data.affaire_brief_source_links.map(link => link.source_document_id))] };
+        .eq("project_id", ids.projectId).maybeSingle();
+      if (row.error) throw new Error("Unable to read the brief on the owned backend.");
+      return row.data ? { pieces: row.data.received_pieces, sources: [...new Set(row.data.affaire_brief_source_links.map(link => link.source_document_id))] } : null;
     };
     const expected = { pieces: ["CCTP · Conserver.pdf"], sources: [keep.id] };
-    expect(await brief()).toEqual(expected);
+    expect(await brief()).toBeNull();
     await setDecisionsControl({});
     await expect.poll(async () => {
-      const lot = await client.from("affaire_intake_uploads").select("status").eq("id", keep.analysis_launch_id!).single();
+      const lot = await client.from("affaire_intake_uploads").select("status").eq("id", launchId).single();
       // Observe the publication of the held response before any recovery can repair it.
-      if (lot.data?.status !== "launch_processing") expect(await brief()).toEqual(expected);
+      if (lot.data?.status !== "launch_processing" && lot.data?.status !== "launch_queued") expect(await brief()).toEqual(expected);
       if (lot.data?.status === "launch_queued") {
-        await querySql(`update public.affaire_intake_uploads set next_retry_at=clock_timestamp() where id='${keep.analysis_launch_id}' and status='launch_queued';`);
+        await querySql(`update public.affaire_intake_uploads set next_retry_at=clock_timestamp() where id='${launchId}' and status='launch_queued';`);
         await fetch(new URL("/api/internal/workflows/recover", localOrigin), { headers: { authorization: `Bearer ${recoverySecret}` } });
       }
       return lot.data?.status;
@@ -185,7 +193,9 @@ test("INTBRIEF02 a historical lot finishing after an explicit launch keeps the n
     await ui.screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
     await ui.screen.getByRole("dialog", "Ajouter des documents", { exact: true })
       .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
+    await validateIntakeDocument(screen, "sample-plan.pdf", "plans");
+    await prepareIntakeBrief(screen);
     const brief = async () => (await client.from("affaire_briefs").select("id,upload_id,summary,received_pieces,updated_at,affaire_brief_source_links(source_document_id)")
       .eq("project_id", projectId).single()).data;
     await expect.poll(async () => (await brief())?.received_pieces, DEV_SERVER_WORK)
@@ -250,11 +260,11 @@ test("INTOCR01 a recovered launch reads an image and a scanned PDF on the member
     const before = (await readTransport()).length;
     await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles([imagePath, pdfPath]);
-    await expect(screen.getByText("2 pièces en attente de lancement", { exact: true }).first()).toBeVisible();
+    await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible();
     expect((await readTransport()).slice(before).filter(entry => entry.task === "transcription")).toEqual([]);
     await signInAs({ app, screen, browser }, payer.email);
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     const batch = () => client.from("affaire_intake_uploads").select("id,created_by,status,attempt_count,launch_read_scans")
       .eq("project_id", ids.projectId).not("launch_read_scans", "is", null).single();
     await expect.poll(async () => (await batch()).data, DEV_SERVER_WORK).toMatchObject({
@@ -276,7 +286,7 @@ test("INTOCR01 a recovered launch reads an image and a scanned PDF on the member
     // Lose the original worker while its provider is held. The sweep uses only the saved payer and reading choice.
     await querySql(`update public.affaire_intake_uploads set processing_lease_expires_at=clock_timestamp()-interval '1 second'
       where project_id='${ids.projectId}' and id='${launchId}' and status='launch_processing' and attempt_count=1;`);
-    // Interrupt the second worker only at its final write, after it has persisted the brief and source links.
+    // Interrupt the second worker only at its final write, after it has persisted the readings.
     await querySql(`create function public.army_hold_intake_close() returns trigger language plpgsql as $$
       begin raise exception 'ARMY interrupted before closing its launch'; end; $$;
       create trigger army_hold_intake_close before update on public.affaire_intake_uploads
@@ -293,20 +303,20 @@ test("INTOCR01 a recovered launch reads an image and a scanned PDF on the member
       await querySql("drop trigger army_hold_intake_close on public.affaire_intake_uploads; drop function public.army_hold_intake_close();");
     }
     const brief = async () => {
-      const result = await client.from("affaire_briefs").select("id,last_generated_at,summary").eq("project_id", ids.projectId).single();
+      const result = await client.from("affaire_briefs").select("id,last_generated_at,summary").eq("project_id", ids.projectId).maybeSingle();
       if (result.error) throw new Error(`Owned brief read failed: ${result.error.code}`);
       return result.data;
     };
-    const persistedBrief = await brief();
-    const callsAfterBrief = (await readTransport()).length;
+    expect(await brief()).toBeNull();
+    const callsAfterClassification = (await readTransport()).length;
     await querySql(`update public.affaire_intake_uploads set next_retry_at=clock_timestamp() where id='${launchId}' and status='launch_queued';`);
     // The bounded scheduler can finish scanning its current page before it returns to this launch.
     await expect.poll(async () => {
       expect((await sweep()).status).toBe(200);
       return (await batch()).data;
     }, DEV_SERVER_WORK).toMatchObject({ status: expect.stringMatching(/^(ready|partial_failure)$/), attempt_count: 3 });
-    expect(await brief()).toEqual(persistedBrief);
-    expect((await readTransport()).length).toBe(callsAfterBrief);
+    expect(await brief()).toBeNull();
+    expect((await readTransport()).length).toBe(callsAfterClassification);
 
     const documents = async () => {
       const result = await client.from("affaire_intake_documents").select("id,file_name").eq("project_id", ids.projectId);
@@ -421,7 +431,7 @@ for (const unavailableAt of ["classification", "transcription", "lease expiry"] 
       await Promise.all(files.map((file, index) => writeFile(file, Buffer.concat([png, Buffer.from([index])]))));
       await ui.app.open(`/dashboard/affaires/${projectId}`);
       await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(files);
-      await expect(screen.getByText("3 pièces en attente de lancement", { exact: true }).first()).toBeVisible();
+      await expect(screen.getByText("3 pièces à classer", { exact: true }).first()).toBeVisible();
       const documents = async () => {
         const { data, error } = await client.from("affaire_intake_documents")
           .select("id,file_name,storage_path,classification_status,analysis_completed_at,issues")
@@ -470,7 +480,7 @@ for (const unavailableAt of ["classification", "transcription", "lease expiry"] 
           where id='${launchId}'; select public.stop_affaire_intake_analysis('${launchId}',null);`);
         return;
       }
-      await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+      await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
       if (unavailableAt === "transcription") {
         await expect.poll(reads, DEV_SERVER_WORK).toBe(before + 1);
         await removeOriginal();
@@ -482,9 +492,12 @@ for (const unavailableAt of ["classification", "transcription", "lease expiry"] 
         const row = await batch();
         return row?.attempt_count === 1 && row.status !== "launch_processing" ? row.status : null;
       }, DEV_SERVER_WORK).toBe("partial_failure");
-      expect((await batch())?.brief_published_revision).toBeTruthy();
-      const brief = await client.from("affaire_briefs").select("received_pieces").eq("project_id", projectId).single();
-      expect(brief.data?.received_pieces).toEqual(expect.arrayContaining([
+      expect((await batch())?.brief_published_revision).toBeNull();
+      expect((await client.from("affaire_briefs").select("id").eq("project_id", projectId)).data).toEqual([]);
+      for (const piece of [first, second, third]) await validateIntakeDocument(screen, piece.file_name, "annexes");
+      await prepareIntakeBrief(screen);
+      await expect.poll(async () => (await client.from("affaire_briefs").select("received_pieces")
+        .eq("project_id", projectId).maybeSingle()).data?.received_pieces, DEV_SERVER_WORK).toEqual(expect.arrayContaining([
         expect.stringContaining(first.file_name), expect.stringContaining(third.file_name),
       ]));
       const readings = await client.from("affaire_intake_document_transcriptions").select("document_id,status")
@@ -602,7 +615,7 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
 
     await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(imagePath);
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     const piece = async () => {
       const result = await client.from("affaire_intake_documents").select("id,analysis_launch_id,classification_status").eq("project_id", ids.projectId);
       if (result.error) throw new Error(`Owned intake read failed: ${result.error.code}`);
@@ -730,7 +743,7 @@ test("INTWORD01 Word analysis reports per-file failures and preserves manual cho
     await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first()
       .setInputFiles(files.map(file => path.join(directory, file.name)));
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     await expect.poll(async () => {
       const rows = await documents();
       return rows.length === 4 && rows.every(row => !["awaiting_launch", "queued", "processing"].includes(row.classification_status));
@@ -750,7 +763,8 @@ test("INTWORD01 Word analysis reports per-file failures and preserves manual cho
       await details.getByRole("button", "Fermer", { exact: true }).click();
       await expect(details).not.toBeVisible();
     }
-    await screen.getByRole("button", "Relancer l’analyse (4)", { exact: true }).click();
+    await screen.getByRole("checkbox", "Sélectionner les documents de cette page", { exact: true }).check();
+    await screen.getByRole("button", "Réanalyser (4)", { exact: true }).click();
     await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
     await expect(screen.getByText(/3 pièces analysées. 1 pièce non analysée./)).toBeVisible(DEV_SERVER_WORK);
     await expect(screen.getByText("01-corrompu.docx : Le fichier Word est invalide ou corrompu. Réenregistrez-le en DOCX ou exportez-le en PDF.", { exact: true })).toBeVisible();

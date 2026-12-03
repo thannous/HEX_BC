@@ -344,8 +344,9 @@ armyTest("DRV02 fictional Drive links persist under real RLS without any stored 
   const openDriveLinks = async () => {
     await waitForHydration(browser);
     await screen.getByRole("button", { name: "Ouvrir les documents", exact: true }).click();
-    await expect(screen.getByRole("dialog", "Documents du dossier", { exact: true })).toBeVisible();
-    await screen.getByRole("button", { name: "Google Drive", exact: true }).click();
+    const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+    await drawer.getByRole("button", { name: "Ajouter des fichiers", exact: true }).click();
+    await screen.getByRole("menuitem", { name: "Google Drive", exact: true }).click();
     await screen.getByText("Fichiers Drive liés à l’affaire", { exact: true }).click();
   };
   await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);

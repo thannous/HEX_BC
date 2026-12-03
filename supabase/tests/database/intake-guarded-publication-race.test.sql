@@ -171,6 +171,8 @@ select * from dblink_get_result('publisher') as t(result text);
 select dblink_exec('editor',$prepare$
   begin;
   set local request.jwt.claim.sub='ae570000-0000-4000-8000-000000000001';
+  -- Retain the combined launch here to exercise the existing publication fence.
+  update private.affaire_intake_contracts set requires_validated_documents=false where project_id=pg_temp.f(20);
   do $$declare batch uuid; s jsonb;
   begin
     select launch_id into strict batch from public.start_affaire_intake_analysis(pg_temp.f(20),false) where outcome='launched';

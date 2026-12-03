@@ -130,6 +130,18 @@ export const affaireIntakeBriefStatusSchema = z.enum([
   "a_confirmer",
   "confirme",
 ]);
+export const BRIEF_REVIEW_SECTIONS = ["scope", "assumptions", "vigilance_points", "missing_elements"] as const;
+export type BriefReviewSection = (typeof BRIEF_REVIEW_SECTIONS)[number];
+export const BRIEF_REVIEW_FIELDS = {
+  scope: "scope",
+  assumptions: "assumptions",
+  vigilance_points: "vigilancePoints",
+  missing_elements: "missingElements",
+} as const satisfies Record<BriefReviewSection, keyof AffaireIntakeBriefDraft>;
+export const reviewedBriefSectionsSchema = z.array(z.enum(BRIEF_REVIEW_SECTIONS))
+  .max(BRIEF_REVIEW_SECTIONS.length)
+  .refine((sections) => new Set(sections).size === sections.length, "Rubrique validée en double.");
+
 export const affaireIntakeBriefBlockKeySchema = z.enum([
   "summary",
   "project_object",

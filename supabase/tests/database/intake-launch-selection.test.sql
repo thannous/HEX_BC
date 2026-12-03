@@ -11,6 +11,8 @@ insert into public.estimate_projects(id,tenant_id,user_id,name) select pg_temp.f
   from public.tenant_memberships where user_id=pg_temp.f(1) and is_default;
 insert into public.affaire_intake_uploads(id,project_id,created_by,status) values(pg_temp.f(30),pg_temp.f(20),pg_temp.f(1),'deposited');
 insert into public.affaire_intake_documents(upload_id,file_name,upload_status,classification_status) values(pg_temp.f(30),'A.png','uploaded','awaiting_launch');
+-- The test recovers a launch made by the historical client with scan settings.
+update private.affaire_intake_contracts set requires_validated_documents=false where project_id=pg_temp.f(20);
 select set_config('request.jwt.claim.sub',pg_temp.f(1)::text,true);
 set local role authenticated;
 select throws_ok($$select public.start_affaire_intake_analysis(pg_temp.f(20),true,null,null)$$,

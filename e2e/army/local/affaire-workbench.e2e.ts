@@ -20,6 +20,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   // address written during that refresh has once left the documents closed and the loading
   // indicator on (a race of the page, open and outside this journey's subject), so the
   // navigation below starts once the reconciliation and its refresh have landed.
+  await browser.setViewport({ width: 1280, height: 900 });
   const reconciled = browser.waitForResponse(/\/api\/affaires\/[^/]+\/intake\/reconcile-plans$/, { timeout: 30_000 });
   await app.open(`/dashboard/affaires/${projectId}`);
   const reconciliation = await (await reconciled).json<{ data?: { changed?: boolean } }>();
@@ -37,6 +38,19 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   }
   await expect(screen.getByRole("status", "Chargement en cours…", { exact: true })).not.toBeVisible();
   const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
+  const railTop = await browser.evaluate(() => {
+    const rail = document.querySelector(".affaire-workbench-nav")!;
+    return Math.round(rail.getBoundingClientRect().top + window.scrollY);
+  });
+  await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
+  await expect(screen.getByRole("textbox", /^Nom du projet/)).toBeVisible();
+  await expect.poll(() => browser.evaluate(() => {
+    const rail = document.querySelector(".affaire-workbench-nav")!.getBoundingClientRect();
+    const projectName = document.getElementById("details-project-name")!.getBoundingClientRect();
+    return { railTop: Math.round(rail.top + window.scrollY), editorBesideRail: projectName.left >= rail.right };
+  })).toEqual({ railTop, editorBesideRail: true });
+  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
   await navigation.getByRole("button", "Dossier", { exact: true }).click();
   await expect(screen.getByRole("heading", "Préparer le dossier", { exact: true })).toBeVisible();
   const documentButton = screen.getByRole("button", "ARMY-CCTP-reference.txt", { exact: true });

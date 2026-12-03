@@ -676,7 +676,7 @@ const administrationContracts: RouteContract[] = [
     path: "/api/affaires/{projectId}/intake/files",
     summary: "Deposer les fichiers d'intake d'une affaire",
     description:
-      "Accepte un lot multipart et conserve les originaux, y compris DWG/DXF/RVT/IFC/FCStd (50 Mo par fichier). Les pièces déposées attendent qu’un membre de l’affaire appuie sur « Lancer l’analyse ». Les originaux CAO/BIM nécessitent un export pour l’aperçu et le métré.",
+      "Accepte un lot multipart et conserve les originaux, y compris DWG/DXF/RVT/IFC/FCStd (50 Mo par fichier). Le classement des pièces déposées et la préparation du brief se lancent séparément. La préparation est disponible après validation des catégories. Les originaux CAO/BIM nécessitent un export pour l’aperçu et le métré.",
     tags: ["Affaires"],
     pathParameters: [projectIdParameter],
     body: {

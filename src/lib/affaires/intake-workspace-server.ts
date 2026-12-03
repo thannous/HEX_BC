@@ -27,6 +27,7 @@ import { driveProvenance } from "@/lib/affaires/google-drive/store";
 import { isRecord } from "@/lib/value-guards";
 import {
   type AffaireIntakeDocumentRow,
+  areAffaireIntakeDocumentsValidated,
   UPLOAD_SELECT,
   DOCUMENT_SELECT,
   resolveSupabaseQuery,
@@ -48,8 +49,7 @@ export type AffaireIntakeWorkspace = {
   analysisAvailability?: { available: boolean; message: string; provider?: "decisions" | "chatgpt" };
   uploadId: string | null;
   /**
-   * The affaire's batches whose analysis has not ended (uploads queued or processing), oldest first. A run writes the
-   * brief, then records its batch's end (intake-analysis-server.ts): the page keeps reading while one is pending.
+   * Pending classification and brief preparation batches, oldest first. The page keeps reading while one is pending.
    */
   pendingUploadIds?: string[];
   launchRunning?: boolean;
@@ -64,6 +64,7 @@ export type AffaireIntakeWorkspace = {
     uploadStatus?: AffaireIntakeDocumentUploadStatus;
     mimeType?: string | null;
     isBeingDeleted?: boolean;
+    analysisLaunched?: boolean;
     historicalRetryAvailable?: boolean;
     driveSource?: DriveProvenance;
     sizeBytes?: number;
@@ -164,6 +165,8 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   const documents = (docsData ?? [])
     .map(normalizeDocumentRow)
     .filter((row): row is AffaireIntakeDocumentRow => row !== null);
+  const documentsValidated = areAffaireIntakeDocumentsValidated(documents);
+  const hasUnvalidatedDocuments = !documentsValidated && documents.some(doc => doc.upload_status === "uploaded");
   // Plan presence depends on the documents, but not on the brief.
   const missingPiecesPromise = startConcurrentRead(getMissingPiecesForProject({
     supabase: context.supabase, project, documents,
@@ -177,7 +180,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     readAllRowsInChunks(retryCandidates.map(doc => doc.upload_id), ids => context.supabase.from("affaire_intake_uploads")
       .select("id", { count: "exact" }).eq("project_id", project.id).in("id", ids)
       .eq("status", "failed").is("launch_read_scans", null).not("completed_at", "is", null)),
-    active ? readIntakeBriefState(project.id) : "legacy",
+    hasUnvalidatedDocuments ? "legacy" : readIntakeBriefState(project.id),
   ]);
   if (closedLots.error) throw internalError("Impossible de vérifier les relances du dossier.", closedLots.error);
   const closedIds = new Set(closedLots.data?.map(lot => lot.id));
@@ -188,6 +191,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     uploadStatus: document.upload_status,
     mimeType: document.mime_type,
     isBeingDeleted: Boolean(document.deletion_token),
+    ...(document.analysis_launch_id ? { analysisLaunched: true } : {}),
     ...(retryableIds.has(document.id) ? { historicalRetryAvailable: true } : {}),
     driveSource: document.drive_file_id ? driveProvenance({ ...document, drive_file_id: document.drive_file_id }) : undefined,
     sizeBytes: document.size_bytes,
@@ -217,7 +221,6 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   const stopped = publicationDebt.data[0];
   const connectionUnavailable = stopped?.last_error === "ai_connection_unavailable" ||
     (stopped?.last_error === "connection_unavailable" && (active || Boolean(await readLaunchConnection(stopped.id))));
-
   return {
     projectId: project.id,
     uploadId: upload.id,
@@ -226,10 +229,8 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     ...(connectionUnavailable ? { launchConnectionUnavailable: true } : {}),
     ...(stopped?.last_error === INTAKE_AI_BUDGET_STOP || stopped?.last_error === INTAKE_AI_COST_ABOVE_HOLD
       ? { launchBudgetNotice: stopped.last_error } : {}),
-    ...(briefState === "required" && brief ? { briefOutdated: true } : {}),
-    briefPreparationDue: pendingUploads.ids.length === 0 &&
-      !documents.some(doc => doc.upload_status === "uploaded" && (doc.deletion_token ||
-        ["queued", "processing", "awaiting_launch"].includes(doc.classification_status))) &&
+    ...(brief && (briefState === "required" || hasUnvalidatedDocuments) ? { briefOutdated: true } : {}),
+    briefPreparationDue: pendingUploads.ids.length === 0 && documentsValidated &&
       (briefState === "required" || publicationDebt.data.length > 0 || (!brief && upload.status === "deposited" && documents.some(doc => doc.upload_status === "uploaded" &&
         (doc.analysis_completed_at || doc.classification_source === "manual" || doc.manually_overridden_at)))),
     analysisAvailability,

@@ -1,3 +1,4 @@
+import { reviewBriefSections } from "../critical/brief-review-support";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -12,6 +13,16 @@ import { localChatGptClient, type ChatGptLocalServer } from "./chatgpt-local-jou
 // These requests share the CI runner with the other worker and the built application.
 export const DEV_SERVER_WORK = { timeout: 60_000 };
 export const PAYER_NOTICE = "Une fois les plans prêts, le métré utilisera votre forfait ChatGPT et les réglages de Mon profil.";
+
+export async function validateIntakeDocument(screen: ReturnType<typeof hydratedUi>["screen"], name: string, category?: string) {
+  const table = screen.getByRole("table", "Documents reçus", { exact: true });
+  if (category) await table.getByRole("combobox", `Catégorie de ${name}`, { exact: true }).selectOption({ value: category });
+  await table.getByRole("button", `Valider la classification de ${name}`, { exact: true }).click(DEV_SERVER_WORK);
+}
+
+export async function prepareIntakeBrief(screen: ReturnType<typeof hydratedUi>["screen"]) {
+  await screen.getByRole("button", /^(Préparer|Actualiser) le brief$/).click(DEV_SERVER_WORK);
+}
 
 type IntakeReadiness = Pick<AffaireIntakeWorkspace, "launchRunning" | "briefDraft" | "pendingUploadIds">;
 type DossierAnalysisOptions = {
@@ -28,7 +39,7 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
   async function uploadDossierPlan(ui: ReturnType<typeof hydratedUi>, projectId: string, name: string, email: string,
     dossier: "empty" | "opened" = "empty", until: "classified" | "classifying" = "classified",
     /** Runs on the page once it is open, before the plan is added. */
-    onOpened?: () => Promise<void>, pdfBytes?: Uint8Array) {
+    onOpened?: () => Promise<void>, pdfBytes?: Uint8Array, beforePrepare?: () => Promise<void>) {
     const { client } = await localChatGptClient(email);
     const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", projectId);
     await mkdir(directory, { recursive: true });
@@ -47,13 +58,17 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
       await ui.screen.getByRole("dialog", "Ajouter des documents", { exact: true })
         .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
     }
-    await ui.screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await ui.screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     await expect.poll(async () => {
       const { data } = await client.from("affaire_intake_documents").select("file_name,classification_status,document_kind").eq("project_id", projectId);
       return (data ?? []).some((doc) => doc.file_name === name && (until === "classifying"
         ? ["queued", "processing"].includes(doc.classification_status)
         : doc.classification_status === "classified" && doc.document_kind === "plans"));
     }, DEV_SERVER_WORK).toBe(true);
+    if (until === "classifying") return;
+    await validateIntakeDocument(ui.screen, name);
+    await beforePrepare?.();
+    await prepareIntakeBrief(ui.screen);
   }
   /** Wait at the same dossier read the page uses. Publication can precede closure. */
   async function waitForDossierAnalysis(ui: ReturnType<typeof hydratedUi>, projectId: string,
@@ -94,6 +109,7 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     await ui.browser.reload();
     await waitForHydration(ui.browser);
     await expect(confirm).toBeVisible(DEV_SERVER_WORK);
+    await reviewBriefSections(ui.screen);
     return confirm;
   }
   const planCalls = async () => (await readFile(getServer().transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line))

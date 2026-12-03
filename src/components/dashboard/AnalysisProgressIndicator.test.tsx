@@ -1,6 +1,7 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { createAnalysisProgressSupabaseFake } from "@/test/analysis-progress-supabase-fake";
 
 import { AnalysisProgressIndicator } from "./AnalysisProgressIndicator";
@@ -14,6 +15,8 @@ const T0 = new Date("2026-11-30T09:00:00.000Z");
 const SECOND = 1_000, MINUTE = 60 * SECOND;
 
 const { supabase, state } = createAnalysisProgressSupabaseFake({ projectId: PROJECT, viewer: () => ({ tenantId: TENANT, owner: USER }) });
+const notifications = vi.hoisted(() => ({ info: vi.fn() }));
+vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => notifications }));
 vi.mock("@/lib/auth/tenant-context", () => ({
   getAuthenticatedContext: async () => ({ supabase, tenantId: TENANT, userId: USER, tenantRole: "engineer", isTenantAdmin: false, membership: null }),
 }));
@@ -29,6 +32,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(T0);
   state.reset();
+  notifications.info.mockClear();
   costs = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const before = state.sent.length;
@@ -82,6 +86,39 @@ it("costs one PostgREST request per unchanged poll while a piece is read, and re
   await act(() => vi.advanceTimersByTimeAsync(5 * SECOND));
   view.unmount();
   expect(costs.at(-1)).toBeGreaterThan(1);
+});
+
+it("announces a new result once, including a late completion of a dossier already in progress", async () => {
+  const project = { id: PROJECT, name: "Affaire fictive" };
+  const completedAt = new Date(T0.getTime() - SECOND).toISOString();
+  const existing = { id: uuid(4), classification_status: "classified", classified_at: completedAt, updated_at: completedAt,
+    created_at: completedAt, issues: [], created_by: USER, proposal_at: null, project };
+  const reading = { ...existing, id: uuid(5), classification_status: "processing", classified_at: null };
+  state.documents.live = [reading];
+  state.documents.ended = [existing];
+  state.markerRow.documentLive = state.documents.live;
+  state.markerRow.documentEnd = state.documents.ended;
+
+  const view = render(<AnalysisProgressIndicator tenantId={TENANT} userId={USER} />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(notifications.info).not.toHaveBeenCalled();
+
+  state.documents.live = [];
+  state.documents.ended = [existing, { ...reading, classification_status: "classified", classified_at: completedAt }];
+  state.markerRow.documentLive = state.documents.live;
+  state.markerRow.documentEnd = state.documents.ended;
+  await act(() => vi.advanceTimersByTimeAsync(5 * SECOND));
+  expect(notifications.info).toHaveBeenCalledExactlyOnceWith({
+    title: "2 pièces classées", description: project.name,
+    action: { label: "Voir le suivi", href: `/dashboard/affaires/${PROJECT}?view=dossier` },
+  });
+
+  await act(async () => {
+    wakeAnalysisProgress();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(notifications.info).toHaveBeenCalledTimes(1);
+  view.unmount();
 });
 
 it("reads another member's change at the next idle read, without focus or gesture", async () => {

@@ -343,7 +343,7 @@ function SelectedAnalysis({ projectId, viewerKey, analysis, canManageTemplate }:
 }
 
 export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs, describeStatus,
-  canManageTemplate, pageControls, loading }: {
+  canManageTemplate, pageControls, loading, emptyAction }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
@@ -353,6 +353,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   canManageTemplate: boolean;
   pageControls: ReactNode;
   loading: boolean;
+  emptyAction?: ReactNode;
 }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const analyses = [...(current ? [current] : []), ...history.filter((entry) => entry.id !== current?.id)]
@@ -390,7 +391,12 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
             </ul>
             <p className="text-sm leading-relaxed text-muted-foreground">Les réglages affichés correspondent à l’analyse sélectionnée.</p>
           </>
-        ) : <p className="text-sm text-muted-foreground">{loading ? "Chargement de l’historique…" : "Aucune analyse enregistrée."}</p>}
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">{loading ? "Chargement de l’historique…" : "Aucune analyse enregistrée."}</p>
+            {loading ? null : emptyAction}
+          </>
+        )}
         {pageControls}
       </section>
       {selected ? <SelectedAnalysis key={analysisKey(selected)} projectId={projectId} viewerKey={viewerKey} analysis={selected}

@@ -5,7 +5,7 @@ import { waitForHydration } from "./hydration-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 
-/** The takeoff's one place on the affaire page (« Vue d’ensemble » and « Chiffrage »): its state and its options. */
+/** The takeoff's status and options on the affaire page. */
 export function takeoffZone(ui: Pick<Ui, "screen">) {
   return ui.screen.getByRole("region", "Métré de l’affaire", { exact: true });
 }

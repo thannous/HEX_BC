@@ -68,10 +68,10 @@ beforeEach(() => {
 
 it("starts the worker with an accepted lot id after recording the explicit authenticated choice", async () => {
   rpc.mockResolvedValue({ data: [{ outcome: "launched", batch_id: batchId, piece_count: 2 }] });
-  await expect(launchAffaireIntakeAnalysis(projectId, choice)).resolves.toEqual({ message: "Analyse du dossier lancée." });
+  await expect(launchAffaireIntakeAnalysis(projectId, choice, "classify")).resolves.toEqual({ message: null });
   expect(resolveIntakeAiSelection).toHaveBeenCalledWith({ userId, tenantId }, choice);
   expect(rpc).toHaveBeenCalledExactlyOnceWith("start_affaire_intake_ai_batch", {
-    p_project_id: projectId, p_tenant_id: tenantId, p_payer_id: userId, p_selection: selection, p_retry: false,
+    p_project_id: projectId, p_tenant_id: tenantId, p_payer_id: userId, p_selection: { ...selection, phase: "classify" }, p_retry: false,
   });
   expect(processAffaireIntakeAnalysisLaunch).not.toHaveBeenCalled();
   await after.mock.calls[0][0]();
@@ -250,7 +250,7 @@ it("refuses a different plan grant between display and acceptance before reservi
   expect(shown.planConnectionId).toMatch(/^[0-9a-f]{64}$/);
   expect(await launchAffaireIntakeAnalysis(projectId, {
     source: "chatgpt_plan", model: "fixture-plan", effort: "high", expectedConnectionId: shown.planConnectionId!,
-  })).toEqual({
+  }, "classify")).toEqual({
     message: "Le forfait ChatGPT affiché a changé. Rechargez les réglages avant de lancer l’analyse.",
   });
   expect(rpc).not.toHaveBeenCalled();

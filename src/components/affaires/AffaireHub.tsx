@@ -48,7 +48,7 @@ import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
 import { BriefDraftCard } from "./BriefDraftCard";
 import { IntakeWorkspace } from "./IntakeWorkspace";
-import { AffaireTakeoffZone, AFFAIRE_TAKEOFF_ZONE_ID } from "./AffaireTakeoffZone";
+import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
 import { AffairePersistedProjectDetails } from "./AffairePersistedProjectDetails";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
@@ -64,6 +64,7 @@ import {
   VersionTimelineCard,
 } from "./AffaireHubSections";
 import { getAffaireDossierState } from "@/lib/affaires/intake";
+import { AFFAIRE_TAKEOFF_ZONE_ID } from "@/lib/affaires/hub-panels";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { CockpitCommandPreference, CockpitIntent, CockpitSuggestion } from "@/lib/cockpit/suggestions";
 import { sortCockpitSuggestions } from "@/lib/cockpit/suggestions";
@@ -175,9 +176,6 @@ type AffaireHubProps = {
   takeoffZone?: AffaireTakeoffZoneData | null;
   takeoffContent?: ReactNode;
   takeoffDetails?: boolean;
-  /** A link asked for the takeoff's options (`metreOptions=1`, former launch links), and the plan set it named. */
-  takeoffOptionsRequested?: boolean;
-  takeoffOptionsPlanSetId?: string | null;
   /** Panels the first response left out: each is read when a section shows it (`useAffaireHubPanel`). */
   deferredPanels?: readonly AffaireHubPanel[];
 };
@@ -470,6 +468,7 @@ export function shouldHideAffaireHubTakeoffLaunchAction(input: {
 }
 
 export function AffaireHub({
+  viewerProfileId,
   summary,
   timeline,
   dpgfSource,
@@ -496,8 +495,6 @@ export function AffaireHub({
   takeoffZone = null,
   takeoffContent,
   takeoffDetails = false,
-  takeoffOptionsRequested = false,
-  takeoffOptionsPlanSetId = null,
   deferredPanels = [],
 }: AffaireHubProps) {
   const router = useRouter();
@@ -544,6 +541,7 @@ export function AffaireHub({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [showImportFlow, setShowImportFlow] = useState(false);
   const [activeSection, setActiveSection] = useState<AffaireWorkbenchSection>(() => affaireSectionFromLocation(new URLSearchParams(documentSearchParams.toString()), ""));
+  const [takeoffZoneFocusRequest, setTakeoffZoneFocusRequest] = useState(0);
   const [journeyRequested, setJourneyRequested] = useState(activeSection === "overview" || activeSection === "submission");
   useEffect(() => {
     if (activeSection === "overview" || activeSection === "submission") setJourneyRequested(true);
@@ -551,6 +549,7 @@ export function AffaireHub({
   const selectSection = useCallback((section: AffaireWorkbenchSection) => {
     setActiveSection(section);
     setDetailsOpen(false);
+    setTakeoffZoneFocusRequest(0);
     const url = new URL(window.location.href);
     url.searchParams.set("view", section);
     for (const key of ["intakeDocument", "intakeFilter", "briefBlock", "briefEntry", "metreOptions", "launchPlanSet", "metreDetails"]) {
@@ -562,6 +561,10 @@ export function AffaireHub({
   }, []);
   const takeoffTabRequested = documentSearchParams.get("view") === "takeoff";
   const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
+  const takeoffOptionsRequested = documentSearchParams.get("metreOptions") === "1";
+  const requestedPlanSet = documentSearchParams.get("launchPlanSet");
+  const takeoffOptionsPlanSetId = requestedPlanSet && /^[0-9a-f-]{36}$/i.test(requestedPlanSet) ? requestedPlanSet.toLowerCase() : null;
+  const showTakeoffZone = activeSection === "estimate" || (activeSection === "takeoff" && (takeoffZoneFocusRequest > 0 || takeoffOptionsRequested));
   const needsTakeoffContent = !takeoffContent || takeoffDetailsRequested !== takeoffDetails;
   // A refresh streams the requested Métrés content into the workbench after its local tab change.
   useEffect(() => {
@@ -581,25 +584,28 @@ export function AffaireHub({
   const acceptedVersionId = summary.acceptedVersion?.id ?? null;
   // Every former « Préparer le métré » of the affaire (the « Plus » menu, the cockpit and its hierarchy, the plans card)
   // leads to the takeoff's zone and focuses it once its section is shown; none of them launches anything.
-  const [takeoffZoneFocusRequest, setTakeoffZoneFocusRequest] = useState(0);
   const revealTakeoffZone = useCallback(() => {
-    // The import flow takes the place of the sections: leaving it shows the zone (its plans step links here).
+    const url = new URL(window.location.href);
+    const section = affaireSectionFromLocation(url.searchParams, url.hash) === "estimate" ? "estimate" : "takeoff";
+    url.searchParams.set("view", section);
+    url.hash = AFFAIRE_TAKEOFF_ZONE_ID;
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setShowImportFlow(false);
     setDetailsOpen(false);
-    setActiveSection((section) => (section === "overview" || section === "estimate" ? section : "overview"));
+    setActiveSection(section);
     setTakeoffZoneFocusRequest((request) => request + 1);
   }, []);
   useEffect(() => {
-    if (takeoffZoneFocusRequest === 0) return;
+    if (!showTakeoffZone || takeoffZoneFocusRequest === 0 || takeoffOptionsRequested) return;
     const zone = document.getElementById(AFFAIRE_TAKEOFF_ZONE_ID);
     zone?.scrollIntoView({ block: "start", behavior: "smooth" });
     zone?.focus({ preventScroll: true });
-  }, [takeoffZoneFocusRequest]);
+  }, [showTakeoffZone, takeoffZoneFocusRequest, takeoffOptionsRequested]);
 
   const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
 
   const [editingProject, setEditingProject] = useState(false);
-  const [actionsPortalTarget, setActionsPortalTarget] = useState<HTMLDivElement | null>(null);
+  const [projectEditorTarget, setProjectEditorTarget] = useState<HTMLDivElement | null>(null);
 
   const [pendingAction, setPendingAction] = useState<"duplicate" | "variant" | null>(null);
   const runWithFeedback = useActionFeedback();
@@ -745,15 +751,21 @@ export function AffaireHub({
   const focusedHubQuery = documentSearchParams.toString();
   useEffect(() => {
     const revealLinkedSurface = () => {
-      const hash = window.location.hash;
-      const params = new URLSearchParams(window.location.search);
-      setActiveSection(affaireSectionFromLocation(params, hash));
-      if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}`) {
+      const url = new URL(window.location.href);
+      const { hash, searchParams: params } = url;
+      const section = affaireSectionFromLocation(params, hash);
+      setActiveSection(section);
+      if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}` || (section === "takeoff" && params.get("metreOptions") === "1")) {
+        if (section === "takeoff" && params.get("view") !== "takeoff") {
+          params.set("view", "takeoff");
+          window.history.replaceState(null, "", url);
+        }
         setShowImportFlow(false);
         setDetailsOpen(false);
         setTakeoffZoneFocusRequest((request) => request + 1);
         return;
       }
+      setTakeoffZoneFocusRequest(0);
       const isDetailsLink = ["#brief", "#register", "#approval", "#timeline", "#plans", "#financial", "#finish-line-output", "#finish-line-orders"].includes(hash);
       const isDocumentLink = !isFreshStartState && !isDetailsLink && (hash === "#intake" || params.has("intakeDocument") || params.has("intakeFilter"));
       if (isDocumentLink) {
@@ -1093,7 +1105,7 @@ export function AffaireHub({
         <PlanDossierSyncNotice projectId={summary.project.id} automatic onSynchronized={(changed) => { if (changed) void dossier.reload(); }} />
       ) : null}
 
-      <div className={`${shellStyles.contextBar} ${shellStyles.affaireContext} flex min-w-0 items-center`}>
+      {!editingProject && <div className={`${shellStyles.contextBar} ${shellStyles.affaireContext} flex min-w-0 items-center`}>
         <Breadcrumbs
           className="flex-1 [&_li:first-child]:shrink-0 [&_li:last-child]:shrink-0 [@media(pointer:coarse)]:[&_a]:py-3"
           keepCurrentOnMobile
@@ -1103,13 +1115,7 @@ export function AffaireHub({
             { label: sectionLabels[activeSection] },
           ]}
         />
-      </div>
-
-      {!isReadOnlyReview && editingProject ? (
-        <div className="p-4 flex min-w-0 items-center justify-between gap-2 sm:gap-4">
-          <div className="ml-auto" ref={setActionsPortalTarget} />
-        </div>
-      ) : null}
+      </div>}
 
       {shouldShowAffaireCreatedOnboardingBanner({
         showOnboardingBanner,
@@ -1142,7 +1148,11 @@ export function AffaireHub({
             initialValues={projectDetailsValues}
             editing={editingProject}
             onEditingChange={setEditingProject}
-            actionsPortalTarget={actionsPortalTarget}
+            editPortalTarget={projectEditorTarget}
+            editBreadcrumbs={[
+              { label: "Affaires", href: "/dashboard/affaires" },
+              { label: summary.project.name },
+            ]}
             compact
             headingContext={<><strong>{journey.stages.find((stage) => stage.key === journey.current)?.label}</strong><span>{summary.currentVersion ? `V${summary.currentVersion.versionNumber} · ${summary.currentVersion.status === "draft" ? "Brouillon" : summary.currentVersion.status === "accepted" ? "Accepté" : summary.currentVersion.status === "sent" ? "Envoyé" : summary.currentVersion.status === "sending" ? "Envoi en cours" : "Archivé"}` : "Aucun devis"}</span></>}
           />
@@ -1197,9 +1207,10 @@ export function AffaireHub({
         active={activeSection}
         onSelect={selectSection}
         criticalCount={registerSummary?.criticalOpenCount ?? 0}
-        showTakeoff={takeoffEnabled && !isReadOnlyReview}
+        showTakeoff={takeoffEnabled && (!isReadOnlyReview || activeSection === "takeoff")}
         purchasingHref={materialRequestsHref(summary.project.id)}
       >
+        {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {activeSection === "takeoff" ? (
           !needsTakeoffContent ? takeoffContent : <p className="text-sm text-muted-foreground" role="status">
             {takeoffEnabled ? "Chargement des métrés…" : "Les métrés sont indisponibles pour cette affaire."}
@@ -1210,7 +1221,7 @@ export function AffaireHub({
           <p>{activeSection === "register" ? "Ajoutez les pièces et précisez le périmètre du dossier pour organiser les points à suivre." : "Le devis n’est pas encore chiffré. Préparez le dossier et ses lignes avant la validation et l’envoi."}</p>
           <Button className="mt-5" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
         </section> : null}
-        {!showImportFlow && !documentsOpen && intakeWorkspace && (activeSection === "dossier" || activeSection === "overview") &&
+        {!showImportFlow && !documentsOpen && intakeWorkspace && activeSection === "dossier" &&
           <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />}
         {!showImportFlow && !isFreshStartState ? <div hidden={activeSection !== "dossier" || detailsOpen}>
           <AffaireDossierOverview
@@ -1224,8 +1235,6 @@ export function AffaireHub({
             onOpenDocument={openDocument}
             onReviewBrief={reviewBrief}
             onOpenRegister={() => selectSection("register")}
-            estimateHref={summary.currentVersion ? `/dashboard/estimates/${summary.currentVersion.id}${isReadOnlyReview || summary.currentVersion.status !== "draft" ? "" : "/edit"}` : isReadOnlyReview ? null : `/dashboard/estimates/new?projectId=${summary.project.id}`}
-            versionLabel={summary.currentVersion ? `V${summary.currentVersion.versionNumber}${summary.lineCount === 0 ? " non chiffrée" : " · " + summary.lineCount + " lignes"}` : "Aucun devis"}
           />
         </div> : null}
       {/* Unified Import Flow (full-width, replaces grid when active) */}
@@ -1240,9 +1249,7 @@ export function AffaireHub({
         />
       ) : (
         <>
-          <div hidden={activeSection !== "estimate" && activeSection !== "overview"}>
-          {/* The takeoff's one place on the affaire, also without any estimate version (lot 2). */}
-          {takeoffEnabled && liveDossier ? (
+          {takeoffEnabled && liveDossier && showTakeoffZone ? (
             <div className="mb-4">
               <AffaireTakeoffZone
                 key={takeoffOptionsRequested ? takeoffOptionsPlanSetId ?? "options" : "status"}
@@ -1257,8 +1264,14 @@ export function AffaireHub({
                 availableVersions={projectVersions}
                 plansContext={plansSummary ?? null}
                 initialOptionsOpen={takeoffOptionsRequested}
-                onView={activeSection === "estimate" || activeSection === "overview"}
                 initialPlanSetId={takeoffOptionsPlanSetId}
+                onOptionsClose={() => {
+                  if (!takeoffOptionsRequested) return;
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete("metreOptions");
+                  url.searchParams.delete("launchPlanSet");
+                  window.history.replaceState(null, "", url);
+                }}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}
                 onAddDocuments={() => { openDocuments(); setAddingDocuments(true); setDocumentUploadRequest((request) => request + 1); }}
@@ -1266,7 +1279,6 @@ export function AffaireHub({
               />
             </div>
           ) : null}
-          </div>
           <div hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
           {isFreshStartState ? (
             <AffaireEmptyDossierStep
@@ -1358,6 +1370,7 @@ export function AffaireHub({
               {!isFreshStartState && intakeWorkspace !== undefined && (
                 <div id="brief" hidden={activeSection !== "dossier" || !detailsOpen} className="scroll-mt-24">
                   <BriefDraftCard
+                    viewerProfileId={viewerProfileId}
                     key={summary.project.id}
                     projectId={summary.project.id}
                     briefDraft={intakeWorkspace?.briefDraft ?? null}

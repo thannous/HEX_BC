@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn(() => ({})) }));
+vi.mock("@/lib/affaires/intake-current-brief-server", async (actual) => ({
+  ...await actual<typeof import("@/lib/affaires/intake-current-brief-server")>(),
+  readIntakeBriefState: vi.fn(async () => "legacy"),
+}));
 // The bytes behind a plan are checked by plan-presence, tested on its own: here affaire 2 of each portfolio has its
 // intake plan and affaire 4 a standalone plan file, which the portfolio read must hand over for it to count.
 vi.mock("@/lib/affaires/plan-presence", () => ({

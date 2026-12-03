@@ -15,6 +15,8 @@ export const intakeAiChoiceSchema = z.discriminatedUnion("source", [
 ]);
 
 export type IntakeAiChoice = z.infer<typeof intakeAiChoiceSchema>;
+export const intakeLaunchPhaseSchema = z.enum(["classify", "brief"]);
+export type IntakeLaunchPhase = z.infer<typeof intakeLaunchPhaseSchema>;
 export type IntakeAiOptions = {
   defaultSource: AiBillingSource | null;
   sources: AiRequestSourceOptions;

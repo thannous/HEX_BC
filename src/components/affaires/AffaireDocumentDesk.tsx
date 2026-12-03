@@ -8,12 +8,15 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileText,
   HardDrive,
   LoaderCircle,
+  Monitor,
   MoreHorizontal,
+  Play,
   Plus,
   Search,
   RotateCw,
@@ -33,9 +36,11 @@ import {
   dossierDocumentAiConfidence,
   dossierDocumentClassificationState,
   dossierDocumentState,
+  hasPreviousDossierDocumentAnalysis,
   type DossierDocument,
 } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -43,6 +48,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IntakeDocumentPreview } from "./IntakeDocumentPreview";
 import { IntakeDocumentCard } from "./IntakeDocumentCard";
 import { IntakeDropzone } from "./IntakeDropzone";
@@ -121,6 +127,8 @@ export function AffaireDocumentDesk({
   const [message, setMessage] = useState("");
   const [failures, setFailures] = useState<string[]>([]);
   const [addFiles, setAddFiles] = useState(initialAddFiles);
+  const addFilesTrigger = useRef<HTMLButtonElement>(null);
+  const chosenUploadSource = useRef<"local" | "drive" | null>(null);
   const previousUploadRequest = useRef(uploadRequestId);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const running = useRef(false);
@@ -158,10 +166,10 @@ export function AffaireDocumentDesk({
       selection.includes(document.documentId) &&
       canClassifyDossierDocument(document),
   );
-  const retryableDocuments = documents.filter(canRetryDossierDocument);
   const selectedRetryableDocuments = selectedDocuments.filter(
     canRetryDossierDocument,
   );
+  const canRelaunchSelection = selectedRetryableDocuments.length > 0 && selectedRetryableDocuments.every(hasPreviousDossierDocumentAnalysis);
   const [retrySelection, setRetrySelection] = useState<DossierDocument[]>([]);
   const [pendingRetryId, setPendingRetryId] = useState<string | null>(null);
   const [retryBudgetNotice, setRetryBudgetNotice] = useState<string | null>(null);
@@ -174,9 +182,10 @@ export function AffaireDocumentDesk({
       await onReload();
     }
   }, { intervalMs: 5000, maxMs: 300_000 });
-  const fallbackCount = retryableDocuments.filter(
+  const fallbackCount = documents.filter(
     (item) =>
       item.classificationSource === "heuristic" &&
+      canRetryDossierDocument(item) &&
       item.issues.some(
         (issue) =>
           issue.includes("l'analyse IA a echoue") ||
@@ -187,7 +196,14 @@ export function AffaireDocumentDesk({
     (document) => document.documentId === detailsId,
   );
   const processing = counts.processing > 0;
+  const { awaiting_launch: awaitingCount, review: reviewCount } = counts;
 
+  useEffect(() => {
+    if (filter !== "awaiting_launch" && filter !== "processing") return;
+    if (filter === "awaiting_launch" ? awaitingCount > 0 : processing) return;
+    setFilter(processing ? "processing" : reviewCount ? "review" : "all");
+    setPage(0);
+  }, [filter, awaitingCount, processing, reviewCount]);
   useEffect(() => {
     if (previousUploadRequest.current === uploadRequestId) return;
     previousUploadRequest.current = uploadRequestId;
@@ -326,7 +342,7 @@ export function AffaireDocumentDesk({
       setPendingRetryId(result.batchId ?? null);
       wakeAnalysisProgress();
     } catch {
-      setMessage("Analyse interrompue. Actualisez le dossier et relancez les pièces à analyser.");
+      setMessage("Analyse interrompue. Actualisez le dossier, puis réessayez.");
     } finally {
       running.current = false;
       setBusy(false);
@@ -380,47 +396,34 @@ export function AffaireDocumentDesk({
             />
           </div>
           {canManage && (
-            <>
-              <button
-                className="document-desk-button"
-                disabled={
-                  busy || retryableDocuments.length === 0
-                }
-                title="Relancer l’IA, y compris sur les pièces validées. Les classements manuels sont conservés."
-                onClick={() => setRetrySelection(retryableDocuments)}
-              >
-                <RotateCw size={15} />
-                Relancer l’analyse ({retryableDocuments.length})
-              </button>
-              <button
-                className="document-desk-button"
-                disabled={busy}
-                onClick={() => openGoogleDriveImport(projectId)}
-              >
-                <HardDrive size={15} />
-                Google Drive
-              </button>
-              <button
-                className="document-desk-button document-desk-primary"
-                disabled={busy}
-                onClick={() => setAddFiles(true)}
-              >
-                <Plus size={16} />
+            <DropdownMenu onOpenChangeComplete={(open) => {
+              if (open || !chosenUploadSource.current) return;
+              const source = chosenUploadSource.current;
+              chosenUploadSource.current = null;
+              if (source === "local") setAddFiles(true);
+              else openGoogleDriveImport(projectId);
+            }}>
+              <DropdownMenuTrigger disabled={busy} render={<Button ref={addFilesTrigger} type="button" className="text-xs" />}>
+                <Plus aria-hidden="true" />
                 Ajouter des fichiers
-              </button>
-            </>
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => { chosenUploadSource.current = "local"; }}>
+                  <Monitor aria-hidden="true" />
+                  Fichiers locaux
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => { chosenUploadSource.current = "drive"; }}>
+                  <HardDrive aria-hidden="true" />
+                  Google Drive
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
-          <button
-            className="document-desk-button"
-            disabled={busy}
-            onClick={() => onOverview("brief")}
-          >
-            Continuer vers le brief
-            <ChevronRight size={15} />
-          </button>
+          <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload} placement="toolbar"
+            onOpenBrief={() => onOverview("brief")} disabled={busy} />
         </div>
       </header>
-      <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload} />
       {!canManage && (
         <p className="document-desk-readonly">
           Consultation du dossier. Le classement est réservé au responsable de
@@ -462,7 +465,7 @@ export function AffaireDocumentDesk({
               {[
                 ["review", "À vérifier"],
                 ["valid", "Validés"],
-                ...(counts.awaiting_launch ? [["awaiting_launch", AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL]] : []),
+                ...(counts.awaiting_launch ? [["awaiting_launch", "À classer"]] : []),
                 ...(counts.processing ? [["processing", "En cours"]] : []),
                 ["all", "Tous"],
               ].map(([value, label]) => (
@@ -489,6 +492,10 @@ export function AffaireDocumentDesk({
                 }}
               />
             </label>
+            {filter === "awaiting_launch" && (
+              <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload}
+                placement="classification" disabled={busy} />
+            )}
           </div>
           {canManage && selectedDocuments.length > 0 && (
             <div className="document-desk-bulk">
@@ -504,8 +511,8 @@ export function AffaireDocumentDesk({
                 }
                 onClick={() => setRetrySelection(selectedRetryableDocuments)}
               >
-                <RotateCw size={14} />
-                Réanalyser ({selectedRetryableDocuments.length})
+                {canRelaunchSelection ? <RotateCw size={14} /> : <Play size={14} />}
+                {canRelaunchSelection ? "Réanalyser" : "Analyser la sélection"} ({selectedRetryableDocuments.length})
               </button>
               <select
                 aria-label="Catégorie de la sélection"
@@ -621,6 +628,8 @@ export function AffaireDocumentDesk({
                     : null;
                   const eligible =
                     canManage && canClassifyDossierDocument(document);
+                  const hasPreviousAnalysis = hasPreviousDossierDocumentAnalysis(document);
+                  const analysisLabel = hasPreviousAnalysis ? "Relancer l’analyse" : "Analyser";
                   return (
                     <tr
                       key={document.documentId}
@@ -711,12 +720,12 @@ export function AffaireDocumentDesk({
                           {canManage && canRetryDossierDocument(document) && (
                             <button
                               className="document-desk-icon"
-                              aria-label={`Relancer l’analyse de ${document.fileName}`}
-                              title="Relancer l’analyse"
+                              aria-label={`${analysisLabel}${hasPreviousAnalysis ? " de" : ""} ${document.fileName}`}
+                              title={analysisLabel}
                               disabled={busy}
                               onClick={() => setRetrySelection([document])}
                             >
-                              <RotateCw size={15} />
+                              {hasPreviousAnalysis ? <RotateCw size={15} /> : <Play size={15} />}
                             </button>
                           )}
                           {eligible &&
@@ -810,30 +819,19 @@ export function AffaireDocumentDesk({
                 document={active}
                 canManage={canManage}
               />
-              {canManage && canClassifyDossierDocument(active) && (
-                <div className="document-desk-preview-actions">
-                  {active.detectedCategory === "dpgf" &&
-                    dossierDocumentClassificationState(active) === "valid" && (
-                      <button
-                        className="document-desk-button"
-                        disabled={busy}
-                        onClick={() => onImportDpgf(active.documentId)}
-                      >
-                        Importer cette DPGF
-                        <ChevronRight size={14} />
-                      </button>
-                    )}
-                  {dossierDocumentClassificationState(active) === "valid" && (
+              {canManage && active.detectedCategory === "dpgf" &&
+                dossierDocumentClassificationState(active) === "valid" && (
+                  <div className="document-desk-preview-actions">
                     <button
-                      className="document-desk-text"
+                      className="document-desk-button"
                       disabled={busy}
-                      onClick={() => void classify([active], "a_classer")}
+                      onClick={() => onImportDpgf(active.documentId)}
                     >
-                      Remettre à vérifier
+                      Importer cette DPGF
+                      <ChevronRight size={14} />
                     </button>
-                  )}
-                </div>
-              )}
+                  </div>
+                )}
             </>
           ) : (
             <div className="document-desk-empty">
@@ -847,14 +845,16 @@ export function AffaireDocumentDesk({
         <GoogleDriveImport
           projectId={projectId}
           showTrigger={false}
+          fallbackFocus={addFilesTrigger}
           onUploadComplete={uploaded}
           onRefresh={() => void onReload()}
         />
       )}
       {retrySelection.length > 0 && <IntakeAnalysisRetryDialog projectId={projectId} count={retrySelection.length}
+        isRelaunch={retrySelection.every(hasPreviousDossierDocumentAnalysis)}
         onClose={() => setRetrySelection([])} onSubmit={choice => void retryAnalysis(choice)} />}
       <Dialog open={addFiles} onOpenChange={setAddFiles}>
-        <DialogContent size="lg">
+        <DialogContent size="lg" finalFocus={addFilesTrigger}>
           <DialogHeader>
             <DialogTitle>Ajouter des documents</DialogTitle>
             <DialogDescription>

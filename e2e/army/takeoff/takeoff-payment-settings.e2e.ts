@@ -1,3 +1,4 @@
+import { reviewedSections } from "../critical/brief-review-support";
 import { readFile, rm } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, test, type Browser } from "@e2e-dev/web";
@@ -173,12 +174,12 @@ describe("Paid takeoff request settings", () => {
       const brief = (await readOwnedBrief(ids.projectId))!;
       const manifest = `.build/tester-army/next-${local.workspace.id}/dev/server/server-reference-manifest.json`;
       const reserved = await callServerAction(ui.browser, await serverActionId("confirmAffaireBrief", manifest),
-        { projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId), payerNotice: null });
+        { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId), payerNotice: null });
       expect(reserved.ok).toBe(true);
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => request.reason_code),
         DEV_SERVER_WORK).toEqual(["MANDATE_REQUIRED"]);
       await saveProfileKey(ui);
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
       const zone = takeoffZone(ui);
       await showOverride(zone, "les lectures que vous prenez en charge");
       const screenshot = await app.screenshot("paidmetre03-prise-en-charge");
@@ -349,7 +350,7 @@ describe("Paid takeoff request settings", () => {
       expect((await providerReads()).slice(before)).toEqual([]);
       await saveProfileKey(ui);
       await ui.browser.setViewport({ width: 375, height: 812 });
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
       await waitForHydration(ui.browser);
       const zone = takeoffZone(ui);
       await showOverride(zone, "les lectures reprises");

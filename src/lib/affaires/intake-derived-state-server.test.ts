@@ -226,11 +226,15 @@ function createSupabaseMock(documents: unknown[], onlyDeposits = false) {
 describe("fetchAffaireIntakeWorkspace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: async (name: string) => {
+      if (name === "read_affaire_intake_brief_state") return { data: "legacy" };
+      throw new Error(`Unexpected query ${name}`);
+    } } as never);
     vi.mocked(hasStoredStandalonePlan).mockResolvedValue(false);
   });
 
   it("gives an authorized director the same plan-presence result as the owner", async () => {
-    const serviceClient = {};
+    const serviceClient = vi.mocked(createServiceRoleClient)();
     vi.mocked(createServiceRoleClient).mockReturnValue(serviceClient as never);
     vi.mocked(hasStoredStandalonePlan).mockResolvedValue(true);
     const reader = createSupabaseMock([createDocumentRow({ id: "dpgf", uploadId: FIRST_UPLOAD_ID,
@@ -296,7 +300,8 @@ describe("refreshAffaireIntakeFromActiveDocuments", () => {
   it("reads plans linked from Google Drive, except for a deletion that must not wait on Drive", async () => {
     vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: async (name: string) => ({ error: null,
       data: name === "read_affaire_intake_brief_inputs" ? { project: createProjectRow(), documents: [],
-        missing_piece_codes: ["missing_plans"], revision: "empty", brief_updated_at: null } : name !== "intake_current_brief_active" }) } as never);
+        missing_piece_codes: ["missing_plans"], revision: "empty", brief_updated_at: null }
+        : name === "read_affaire_intake_brief_state" ? "legacy" : true }) } as never);
     const input = { supabase: createSupabaseMock([]) as never, project: createProjectRow(), uploadId: FIRST_UPLOAD_ID, actorUserId: USER_ID };
     await refreshAffaireIntakeFromActiveDocuments(input);
     expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenLastCalledWith(expect.objectContaining({ readDriveDocument: readLinkedDriveDocument }));
@@ -319,7 +324,7 @@ it.each(["édition", "suppression", "reprise historique", "reconnexion Drive"])(
       if (name === "read_affaire_intake_brief_inputs") {
         return { data: { project, documents: [document], missing_piece_codes: [], revision: "historical", brief_updated_at: null } };
       }
-      if (name === "intake_current_brief_active") return { data: false };
+      if (name === "read_affaire_intake_brief_state") return { data: "legacy" };
       if (name === "intake_payer_can_write") return { data: true };
       throw new Error(`Unexpected query ${name}`);
     }) };

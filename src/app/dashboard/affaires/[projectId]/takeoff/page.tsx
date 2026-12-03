@@ -5,6 +5,7 @@ import { AffaireQuantityReview } from "@/components/takeoff/AffaireQuantityRevie
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { getUserContext } from "@/lib/auth/server";
 import { fetchAffaireQuantityReviewHeader, fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { readEarlierAnalysisParam } from "@/lib/takeoff/earlier-analysis";
@@ -41,10 +42,9 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
   // A failed read of the activation is taken as « on »: the zone decides from its own read.
   const query = (await searchParams) ?? {};
   const launchRequestsActive = await isTakeoffLaunchActive().catch(() => true);
-  const takeoffZoneHref = `/dashboard/affaires/${projectId}?view=overview`;
   if (launchRequestsActive && query.launch === "1") {
-    const planSet = typeof query.launchPlanSet === "string" ? `&launchPlanSet=${encodeURIComponent(query.launchPlanSet)}` : "";
-    redirect(`${takeoffZoneHref}&metreOptions=1${planSet}#metre`);
+    const planSetId = typeof query.launchPlanSet === "string" ? query.launchPlanSet : undefined;
+    redirect(affaireTakeoffZoneHref(projectId, { openOptions: true, planSetId }));
   }
 
   if (query.revue === "affaire") {

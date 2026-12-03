@@ -1,3 +1,4 @@
+import { reviewedSections } from "../critical/brief-review-support";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -16,7 +17,7 @@ import {
 import { TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
-import { createIntakePlanActions, DEV_SERVER_WORK } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
 
 // Dossier documents, their classification and transcription, and the assistant that reads them.
 const server = chatGptLocalServer();
@@ -137,7 +138,7 @@ if (!existsSync(liveProbePath)) test("ASSIST04 the assistant reads a dossier PDF
     await writeFile(pdfPath, await pdf.save());
     await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(pdfPath);
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     const documents = async () => {
       const result = await client.from("affaire_intake_documents").select("id,file_name,classification_status").eq("project_id", ids.projectId);
       if (result.error) throw new Error(`Owned intake read failed: ${result.error.code}`);
@@ -235,7 +236,7 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
     const upload = browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first();
     await upload.setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     await expect.poll(async () => (await documents()).filter(doc => doc.classification_status === "classified").length,
       { timeout: 60_000 }).toBe(1);
     const document = (await documents())[0];
@@ -266,7 +267,7 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     expect(copiesBefore).toHaveLength(1);
     await details.getByRole("button", "Fermer", { exact: true }).click();
     await expect(details).not.toBeVisible();
-    const retry = screen.getByRole("button", "Relancer l’analyse (1)", { exact: true });
+    const retry = screen.getByRole("button", "Relancer l’analyse de sample-plan.pdf", { exact: true });
     await expect(retry).toBeEnabled();
     await retry.click();
     await screen.getByRole("button", "Démarrer la relance", { exact: true }).click();
@@ -314,6 +315,7 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
 }, async ({ app, screen, browser }) => {
   if (liveProbe || !await preparePlanFixture()) throw new Error("Isolated fictional plan required.");
   try {
+    await browser.setViewport({ width: 1440, height: 900 });
     await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
     const prefix = `ARMY-manual-first-${Date.now()}`;
     const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
@@ -340,11 +342,64 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
     const briefs = () => client.from("affaire_briefs").select("id").eq("project_id",ids.projectId);
     expect((await sends()).slice(before)).toEqual([]);
     expect((await briefs()).data).toEqual([]);
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).first().click();
+    const documentId = (await doc()).data!.id;
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${documentId}#intake`);
+    const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+    const launch = drawer.getByRole("region", "Analyse du dossier", { exact: true })
+      .getByRole("button", "Préparer le brief", { exact: true });
+    const openBrief = drawer.getByRole("button", "Voir le brief", { exact: true });
+    await expect(launch).toBeEnabled();
+    await expect(openBrief).toHaveCount(0);
+    await expect(drawer.getByText("Brief à préparer", { exact: true })).toHaveCount(0);
+    await expect.poll(() => browser.evaluate(() => {
+      const actions = document.querySelector(".affaire-documents-drawer .document-desk-header-actions");
+      const launch = actions?.querySelector('[aria-label="Analyse du dossier"] button')?.getBoundingClientRect();
+      const addFiles = actions?.querySelector('[data-slot="dropdown-menu-trigger"]')?.getBoundingClientRect();
+      return !!launch && !!addFiles && Math.abs(launch.top + launch.height / 2 - addFiles.top - addFiles.height / 2) <= 1;
+    })).toBe(true);
+    await expect(drawer.getByRole("button", "Analyser les pièces (1)", { exact: true })).toHaveCount(0);
+    const pdfPreview = drawer.getByRole("region", "Aperçu PDF", { exact: true });
+    await expect(pdfPreview.getByRole("img", "sample-plan.pdf — page 1", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    const point = await browser.evaluate(() => {
+      const rect = document.querySelector(".affaire-documents-drawer .document-pdf-pages")!.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + Math.min(80, rect.height / 2) };
+    });
+    const planPosition = () => browser.evaluate(({ x }) => {
+      const viewport = document.querySelector(".affaire-documents-drawer .document-pdf-pages")!;
+      const plan = viewport.querySelector("canvas")!.getBoundingClientRect();
+      return { width: plan.width, left: viewport.scrollLeft, underPointer: (x - plan.left) / plan.width };
+    }, point);
+    await browser.mouse.move(point.x, point.y);
+    const fitted = await planPosition();
+    await browser.mouse.wheel(0, -350);
+    await expect.poll(async () => (await planPosition()).width).toBeGreaterThan(fitted.width);
+    const zoomed = await planPosition();
+    expect(zoomed.underPointer).toBeCloseTo(fitted.underPointer, 2);
+    await browser.keyboard.down("Space");
+    try {
+      await browser.mouse.down();
+      await browser.mouse.move(point.x - 60, point.y);
+    } finally {
+      await browser.mouse.up();
+      await browser.keyboard.up("Space");
+    }
+    await expect.poll(async () => (await planPosition()).left).toBeGreaterThan(zoomed.left + 40);
+    await browser.mouse.wheel(0, 350);
+    await expect.poll(async () => (await planPosition()).width).toBeLessThan(zoomed.width);
+    await drawer.getByRole("button", "Analyser sample-plan.pdf", { exact: true }).click();
+    const analysis = screen.getByRole("dialog", "Analyser les pièces", { exact: true });
+    await expect(analysis.getByText("1 pièce à analyser.", { exact: true })).toBeVisible();
+    await expect(analysis.getByRole("button", "Lancer l’analyse", { exact: true })).toBeEnabled();
+    await browser.keyboard.press("Escape");
+    await expect(analysis).toBeHidden();
+    await launch.click();
     await expect.poll(async () => (await briefs()).data?.length, DEV_SERVER_WORK).toBe(1);
     expect((await sends()).slice(before).map(row => row.inputKind)).toEqual(["intake-brief"]);
     expect((await doc()).data?.classification_source).toBe("manual");
+    await expect(openBrief).toBeEnabled(DEV_SERVER_WORK);
+    await expect(launch).toHaveCount(0);
+    await openBrief.click();
+    await expect(screen.getByRole("region", "Brief affaire", { exact: true })).toBeVisible();
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;
@@ -381,19 +436,21 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       { runPrefix: name, projectName: name, ownedEstimates: [] });
     const { client, userId } = await localClient();
     const url = `/dashboard/affaires/${projectId}?view=dossier`;
-    const press = screen.getByRole("button", "Lancer l’analyse", { exact: true }).first();
+    const refreshBrief = screen.getByRole("button", "Actualiser le brief", { exact: true }).first();
     const brief = async () => (await client.from("affaire_briefs").select("status,updated_at,last_generated_at,received_pieces")
       .eq("project_id", projectId).maybeSingle()).data;
     const sends = async () => (await readFile(transportLog, "utf8")).split("\n").filter(Boolean)
       .map(line => JSON.parse(line)).filter(row => row.provider === "chatgpt-fixture" || row.provider === "decisions-fixture").map(row => row.inputKind);
     const action = async (key: string, args: Parameters<typeof callServerAction>[2]) =>
       callServerAction(browser, await serverActionId(key, actionManifest()), { projectId, ...args });
-    const confirm = async () => action("confirmAffaireBrief", { expectedUpdatedAt: (await brief())!.updated_at, plans: [], payerNotice: null });
+    const confirm = async () => action("confirmAffaireBrief", { reviewedSections, expectedUpdatedAt: (await brief())!.updated_at, plans: [], payerNotice: null });
     const finished = () => expect.poll(async () => (await client.from("affaire_intake_uploads").select("id")
       .eq("project_id",projectId).in("status",["launch_processing","launch_queued"])).data?.length, DEV_SERVER_WORK).toBe(0);
     await ui.app.open(url);
     await browser.locator('input[type="file"]').first().setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
-    await press.click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).first().click();
+    await validateIntakeDocument(screen, "sample-plan.pdf");
+    await prepareIntakeBrief(screen);
     await expect.poll(async () => (await brief())?.received_pieces, DEV_SERVER_WORK).toEqual(["Plans · sample-plan.pdf"]);
     await finished();
     expect((await confirm()).ok).toBe(true);
@@ -416,23 +473,15 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       expect(edit).toMatchObject({ status: 200, digest: null });
       await ui.app.open(url);
       const expected = ["Plans · sample-plan.pdf", ...(change === "delete" ? [] : [change === "deposit" ? "Annexes · Notice.txt" : "CCTP · Notice.txt"])];
-      if (active) {
-        await expect(screen.getByText("Le brief ne tient pas compte des dernières modifications du dossier.", { exact: true }).first()).toBeVisible();
-        expect((await brief())!.last_generated_at).toBe(generated);
-        expect((await confirm()).ok).toBe(false);
-        expect((await sends()).slice(before)).toEqual([]);
-        await press.click();
-        await expect.poll(async () => (await brief())?.last_generated_at, DEV_SERVER_WORK).not.toBe(generated);
-        await finished();
-        expect((await sends()).slice(before)).toEqual(["intake-brief"]);
-      } else if (change === "deposit") {
-        expect((await brief())!.last_generated_at).toBe(generated);
-        expect((await sends()).slice(before)).toEqual([]);
-        await expect(press).toHaveCount(0);
-      } else {
-        expect((await sends()).slice(before)).toEqual(["intake-brief"]);
-      }
-      if (active || change !== "deposit") expect((await brief())?.received_pieces.slice().sort()).toEqual(expected.sort());
+      await expect(screen.getByText("Brief à actualiser", { exact: true }).first()).toBeVisible();
+      expect((await brief())!.last_generated_at).toBe(generated);
+      expect((await confirm()).ok).toBe(false);
+      expect((await sends()).slice(before)).toEqual([]);
+      await refreshBrief.click();
+      await expect.poll(async () => (await brief())?.last_generated_at, DEV_SERVER_WORK).not.toBe(generated);
+      await finished();
+      expect((await sends()).slice(before)).toEqual(["intake-brief"]);
+      expect((await brief())?.received_pieces.slice().sort()).toEqual(expected.sort());
       expect((await confirm()).ok).toBe(true);
       expect((await brief())?.status).toBe("confirme");
     }
@@ -510,7 +559,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       await setDecisionsControl({ holdIntakeLaunchClosure: projectId });
       let closureHeld = false;
       try {
-        await press.click();
+        await refreshBrief.click();
         // The click can return before admission. First observe the publication for this launch.
         await expect.poll(async () => (await brief())?.received_pieces, DEV_SERVER_WORK).toContain("Annexes · historique-manuel.txt");
         await waitForDossierAnalysis(ui, projectId, { onRead: async (workspace) => {

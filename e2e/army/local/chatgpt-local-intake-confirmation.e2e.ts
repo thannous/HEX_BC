@@ -1,3 +1,4 @@
+import { reviewBriefSections, reviewedSections } from "../critical/brief-review-support";
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch } from "../takeoff/plan-dispatch-support";
 import { activateOwnedItemListOrder, deactivateOwnedItemListOrder } from "../takeoff/poste-reading-support";
@@ -118,7 +119,7 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     }, { job: jobs[0].id, file: sealedPlan });
     expect(original).toEqual({ status: 200, sha256: planHash });
 
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     const zone = takeoffZone({ screen });
     await expect(zone).toContainText(`${prefix}-plan-toiture.pdf (non lu dans cette demande)`, DEV_SERVER_WORK);
     await expect(zone).not.toContainText("Dossier modifié depuis l’analyse");
@@ -128,10 +129,10 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     const confirmAction = await serverActionId("confirmAffaireBrief", actionManifest());
     const plans = (await ownedPlanChoices(ids.projectId)).filter(({ id }) => id === sealedPlan);
     expect(plans).toHaveLength(1);
-    const replay = await callServerAction(browser, confirmAction, { projectId: ids.projectId, expectedUpdatedAt: briefBefore.updated_at, plans, payerNotice: null });
+    const replay = await callServerAction(browser, confirmAction, { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: briefBefore.updated_at, plans, payerNotice: null });
     expect(replay).toMatchObject({ ok: true, errorCode: null });
     const stale = await callServerAction(browser, confirmAction,
-      { projectId: ids.projectId, plans, payerNotice: null, expectedUpdatedAt: new Date(Date.parse(briefBefore.updated_at) - 1_000).toISOString() });
+      { reviewedSections, projectId: ids.projectId, plans, payerNotice: null, expectedUpdatedAt: new Date(Date.parse(briefBefore.updated_at) - 1_000).toISOString() });
     expect(stale.ok).not.toBe(true);
     expect(await readOwnedLaunchRequests(ids.projectId)).toHaveLength(1);
 
@@ -180,7 +181,7 @@ if (!existsSync(liveProbePath)) test("AUTO02 a director can confirm without anal
     await signInAs({ app, screen, browser }, director.email);
     await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
     const action = await serverActionId("confirmAffaireBrief", actionManifest());
-    const input = { projectId: ids.projectId, expectedUpdatedAt: (await readOwnedBrief(ids.projectId))!.updated_at, payerNotice: null };
+    const input = { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: (await readOwnedBrief(ids.projectId))!.updated_at, payerNotice: null };
     const plans = await ownedPlanChoices(ids.projectId);
     expect(plans).toHaveLength(1);
     expect((await callServerAction(browser, action, { ...input, plans })).ok).toBe(false);
@@ -197,7 +198,7 @@ if (!existsSync(liveProbePath)) test("AUTO02 a director can confirm without anal
     const hiddenRead = await director.client.from("takeoff_jobs").select("id").eq("id", hidden);
     expect(hiddenRead.error).toBeNull();
     expect(hiddenRead.data).toEqual([]);
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     const zone = takeoffZone({ screen });
     await expect(zone.getByText("Une analyse de l’affaire est en cours.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(zone).not.toContainText("Métré non demandé");
@@ -292,7 +293,7 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     await activateOwnedPlanDispatch();
     await confirmOnly.click();
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.status, DEV_SERVER_WORK).toBe("confirme");
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     const zone = takeoffZone({ screen });
     await expect(zone.getByText("Métré non demandé", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
@@ -310,7 +311,7 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     const other = await browser.newTab();
     await other.activate();
     try {
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
       await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
       await manual.getByRole("checkbox", /plan-toiture\.pdf/).check();
       const action = await serverActionId("relaunchTakeoffAction", actionManifest());
@@ -347,11 +348,11 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     const sends = (await readFile(transportLog, "utf8")).trim().split("\n").map(line => JSON.parse(line))
       .filter(row => row.provider === "chatgpt-fixture" && row.inputKind === "pdf").slice(readsBefore);
     expect(sends.map(row => row.planChoice)).toEqual(["B"]);
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await expect(zone).toContainText(`${prefix}-plan.pdf (non lu dans cette demande)`, DEV_SERVER_WORK);
     await expect(zone).not.toContainText("Dossier modifié depuis l’analyse");
     await uploadDossierPlan(ui, ids.projectId, `${prefix}-extension.pdf`, owner.email, "opened");
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await expect(zone.getByText(`Ajoutés : ${prefix}-extension.pdf`, { exact: true })).toBeVisible(DEV_SERVER_WORK);
     expect(await forbiddenRequests()).toBe(0);
     await recordEvidence(army, "AUTO04-unnotified-confirmation", { ids, requests: await readOwnedLaunchRequests(ids.projectId),
@@ -396,7 +397,7 @@ if (!existsSync(liveProbePath)) test("AUTO08 unchecked 201-page PDF", {
     const before = await planReads();
     await dialog.getByRole("button", "Confirmer sans analyser", { exact: true }).click();
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.status, DEV_SERVER_WORK).toBe("confirme");
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const options = screen.getByRole("dialog", "Préparer le métré", { exact: true });
     await expect(options.getByRole("checkbox", /Plan-long/)).not.toBeChecked();
@@ -441,8 +442,8 @@ for (const scenario of copyScenarios) {
       const name = "Plan-original.pdf";
       const copy = "Plan-copie.pdf";
       const exerciseClosureRace = scenario.startsWith("AUTO10");
-      if (exerciseClosureRace) await setDecisionsControl({ holdIntakeLaunchClosure: projectId });
-      await uploadDossierPlan(ui, projectId, name, owner.email);
+      await uploadDossierPlan(ui, projectId, name, owner.email, "empty", "classified", undefined, undefined,
+        exerciseClosureRace ? () => setDecisionsControl({ holdIntakeLaunchClosure: projectId }) : undefined);
       // Release only after a real dossier read sees the published brief while the worker's closure is still held.
       let released = false;
       await waitForDossierAnalysis(ui, projectId, {
@@ -510,14 +511,14 @@ for (const scenario of copyScenarios) {
         await ui.app.open(`/dashboard/affaires/${projectId}#brief`);
         await browser.reload();
         await waitForHydration(browser);
-        await screen.getByRole("button", "Modifier le brief", { exact: true }).click();
-        await browser.locator(".brief-edit-body textarea").first().fill("Périmètre du dossier mis à jour.");
+        await screen.getByRole("button", "Modifier – Périmètre", { exact: true }).click();
+        await screen.getByLabel("Périmètre 1", { exact: true }).fill("Périmètre du dossier mis à jour.");
         await screen.getByRole("button", "Enregistrer", { exact: true }).click();
         await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
         const selection = (await ownedPlanChoices(projectId)).filter(plan => plan.id === id);
         expect(selection).toHaveLength(1);
         // An already-open client can still submit B, with the genuine notice for this payer.
-        const answer = await callServerAction(browser, action, { projectId, plans: selection, payerNotice,
+        const answer = await callServerAction(browser, action, { reviewedSections, projectId, plans: selection, payerNotice,
           expectedUpdatedAt: (await readOwnedBrief(projectId))!.updated_at });
         expect(answer).toMatchObject({ ok: false, errorMessage: `Ce fichier a déjà été analysé sous le nom « ${name} ».` });
         await expect(twin).toBeDisabled();
@@ -546,7 +547,7 @@ for (const scenario of copyScenarios) {
         let answer: ReturnType<typeof callServerAction> | undefined;
         try {
           await expect.poll(async () => (await querySql(`select count(*) from pg_stat_activity where application_name='${tag}' and state='idle in transaction';`))[0]).toBe("1");
-          answer = callServerAction(browser, action, { projectId, expectedUpdatedAt, plans, payerNotice: null });
+          answer = callServerAction(browser, action, { reviewedSections, projectId, expectedUpdatedAt, plans, payerNotice: null });
           await expect.poll(pending, DEV_SERVER_WORK).toBe("1");
           expect((await bucket.update(filePath, original, { contentType: "application/pdf" })).error).toBeNull();
         } finally {
@@ -653,7 +654,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     const plans = await ownedPlanChoices(ids.projectId);
     expect(plans).toHaveLength(1);
     const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
-      { projectId: ids.projectId, expectedUpdatedAt: (await readOwnedBrief(ids.projectId))!.updated_at, plans, payerNotice: null });
+      { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: (await readOwnedBrief(ids.projectId))!.updated_at, plans, payerNotice: null });
     expect(confirmed.ok).toBe(true);
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.state, request.reason_code]),
       DEV_SERVER_WORK).toEqual([["blocked", "MANDATE_REQUIRED"]]);
@@ -661,7 +662,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
 
     // The director reads why, with no gesture and no options, on a phone too; reading spends nothing.
     await browser.setViewport({ width: 390, height: 844 });
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await waitForHydration(browser);
     const zone = takeoffZone({ screen });
     await expect(zone.getByText(/la confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
@@ -673,7 +674,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
 
     // An operator takes it on from the zone, on their own subscription: one analysis, its review and its notice there.
     await signInAs({ app, screen, browser }, owner.email);
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await waitForHydration(browser);
     await expect(screen.getByRole("button", "Préparer le métré", { exact: true })).toHaveCount(0);
     await zone.getByRole("button", "Prendre en charge avec mon forfait", { exact: true }).click();
@@ -714,7 +715,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?launch=1&launchPlanSet=${planSet!.id}`);
     await expect(screen.getByRole("dialog", "Préparer le métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     expect(await browser.evaluate(() => `${location.pathname}${location.search}${location.hash}`))
-      .toBe(`/dashboard/affaires/${ids.projectId}?view=overview&metreOptions=1&launchPlanSet=${planSet!.id}#metre`);
+      .toBe(`/dashboard/affaires/${ids.projectId}?view=takeoff&metreOptions=1&launchPlanSet=${planSet!.id}#metre`);
     expect(await readOwnedLaunchRequests(ids.projectId)).toHaveLength(2);
     expect(await readOwnedAffaireJobs(ids.projectId)).toHaveLength(2);
     expect(await readOwnedVersionCount(ids.projectId)).toBe(0);
@@ -756,6 +757,7 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
     // The brief reaches the page by the hub's own reads of the dossier; the member reviews it and confirms.
     await expect(screen.getByText(/^1 pièce reçue · Brief à confirmer$/)).toBeVisible(DEV_SERVER_WORK);
     await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
+    await reviewBriefSections(screen);
     await screen.getByRole("button", "Confirmer le brief", { exact: true }).click();
     const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
     // Who pays is read when the dialog opens, for the brief as it is now.

@@ -17,7 +17,7 @@ import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { makeOwnedDirector, ownedPlanChoices, readOwnedBrief, readOwnedLaunchRequests } from "./automatic-start-support";
-import { createIntakePlanActions, DEV_SERVER_WORK } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
 
 // Interrupted dossier launches and explicitly selected plan rereads.
 const server = chatGptLocalServer();
@@ -75,13 +75,13 @@ test("INTRIGHT01 a payer demoted during a classification loses the launch and it
     const files = ["Plan A.pdf", "Plan B.pdf"].map(file => path.join(directory, file));
     await Promise.all(files.map(file => writeFile(file, Buffer.concat([pdf, Buffer.from(`\n% ${path.basename(file)}\n`)]))));
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(files);
-    await expect(screen.getByText("2 pièces en attente de lancement", { exact: true }).first()).toBeVisible();
+    await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible();
     await signInAs({ app, screen, browser }, payer.email);
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
     const sends = async () => (await readFile(transportLog, "utf8")).split("\n").filter(Boolean)
       .map(line => JSON.parse(line)).filter(entry => entry.provider === "chatgpt-fixture");
     const before = (await sends()).length;
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     await expect.poll(async () => (await sends()).slice(before).map(entry => entry.inputKind), DEV_SERVER_WORK)
       .toEqual(["intake-classification"]);
     await querySql(`update public.tenant_memberships set role='director' where user_id='${payer.userId}' and is_default`);
@@ -129,7 +129,7 @@ test("INTHOST01 a signed-out host leaves a launch for its authorised host, and a
         await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
           .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
       }
-      await expect(screen.getByText("1 pièce en attente de lancement", { exact: true }).first()).toBeVisible();
+      await expect(screen.getByText("1 pièce à classer", { exact: true }).first()).toBeVisible();
       // Interrupt immediately after reservation, before Next's after() takes the lot.
       const result = await client.rpc("start_affaire_intake_analysis", { p_project_id: projectId, p_read_scans: true });
       expect(result.data?.[0].outcome).toBe("launched");
@@ -153,7 +153,7 @@ test("INTHOST01 a signed-out host leaves a launch for its authorised host, and a
       .eq("project_id", projectId).eq("classification_status", "awaiting_launch").single();
     expect(waiting.data).toMatchObject({ analysis_launch_id: null, issues: expect.arrayContaining([expect.stringContaining("aucune connexion ChatGPT")]) });
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     await expect.poll(async () => (await client.from("affaire_intake_uploads").select("status").eq("project_id", projectId)
       .eq("launch_read_scans", false).single()).data?.status, DEV_SERVER_WORK).toMatch(/^(ready|partial_failure)$/);
   } finally {
@@ -188,7 +188,7 @@ test("INTPROFILE01 a second usable profile cannot take or pay for the first prof
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
     await browser.locator('input[type="file"]').first().setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
     const before = await sends();
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).first().click();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).first().click();
     await expect.poll(sends, DEV_SERVER_WORK).toBe(before + 1);
     const batch = async () => (await client.from("affaire_intake_uploads").select("id,status,attempt_count,last_error")
       .eq("project_id", projectId).eq("launch_read_scans",true).single()).data!;
@@ -226,8 +226,10 @@ test("INTPROFILE01 a second usable profile cannot take or pay for the first prof
     }))).toMatchObject({ status: 200, digest: null });
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
     await expect(screen.getByText("Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.", { exact: true }).first()).toBeVisible();
-    await expect(screen.getByText("1 pièce en attente de lancement", { exact: true }).first()).toBeVisible();
-    await screen.getByRole("button", "Lancer l’analyse", { exact: true }).first().click();
+    await expect(screen.getByText("1 pièce à classer", { exact: true }).first()).toBeVisible();
+    await screen.getByRole("button", "Classer les pièces", { exact: true }).first().click();
+    await validateIntakeDocument(screen, "sample-plan.pdf");
+    await prepareIntakeBrief(screen);
     await expect.poll(async () => (await client.from("affaire_briefs").select("id").eq("project_id",projectId)).data?.length, DEV_SERVER_WORK).toBe(1);
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
     await expect(screen.getByText("Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.", { exact: true })).toHaveCount(0);
@@ -236,7 +238,7 @@ test("INTPROFILE01 a second usable profile cannot take or pay for the first prof
     ]);
     expect(await querySql(`select count(*) from private.affaire_intake_ai_batches s join public.affaire_intake_uploads u on u.id=s.launch_id
       where u.project_id='${projectId}' and s.selection#>>'{connection,profileId}'='army-second-profile'
-        and s.selection#>>'{connection,authorizationId}'='army-second-grant'`)).toEqual(["1"]);
+        and s.selection#>>'{connection,authorizationId}'='army-second-grant'`)).toEqual(["2"]);
   } finally {
     await setDecisionsControl({});
     await querySql("delete from private.intake_current_brief_activation where singleton");
@@ -306,7 +308,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
       expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
     }
 
-    await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     await expect(n01).toBeChecked(DEV_SERVER_WORK);
     await expect(n02).toBeChecked();
@@ -402,7 +404,7 @@ if (!existsSync(liveProbePath)) test("RELANCE03 stopping a request offers its in
     await expect.poll(async () => (await readOwnedPlanJobs(projectId)).map((job) => job.status), DEV_SERVER_WORK)
       .toEqual(["canceled", "canceled"]);
 
-    await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
     const interrupted = dialog.getByRole("checkbox", /N01\.pdf.*Échec/);
@@ -455,7 +457,7 @@ if (!existsSync(liveProbePath)) test(throughTwin
       twin = { id, setId: set.id };
     }
     const openRelaunch = async () => {
-      await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
+      await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
       await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
       await expect(screen.getByRole("dialog", "Préparer le métré", { exact: true }).getByRole("checkbox", "N01.pdf Échec", { exact: true }))
         .toBeChecked(DEV_SERVER_WORK);
@@ -516,7 +518,7 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
       .toMatchObject({ state: "closed", units_failed: 1, units_not_started: 1 });
     await setDecisionsControl({});
     const readsBefore = await planReads();
-    await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
     const oldPlan = dialog.getByRole("checkbox", /N01\.pdf/);
