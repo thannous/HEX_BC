@@ -2,6 +2,9 @@
 
 import { useRouter } from "next/navigation";
 
+import { cn } from "@/lib/utils";
+import reading from "./estimate-reading.module.css";
+
 import {
   EstimateCreationWizard,
   type EstimateCreationResult,
@@ -62,7 +65,7 @@ export function NewEstimatePage({
   const title = isExistingProject ? "Nouvelle version" : "Nouveau chiffrage";
 
   return (
-    <div className="journey-page animate-fade-in">
+    <div className={cn(reading.page, reading.wizardPage)}>
       <JourneyPageHeader
         breadcrumbs={[
           { label: "Affaires", href: "/dashboard/affaires" },

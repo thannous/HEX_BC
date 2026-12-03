@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { SourceCoverageWorkspace } from "@/components/estimates/source-coverage/SourceCoverageWorkspace";
+import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
@@ -32,8 +33,8 @@ export default async function SourceCoveragePage({ params, searchParams }: Reado
     throw error;
   }
   const scope = { actorId: context.userId, tenantId: context.tenantId, versionId: workspace.versionId };
-  return <div className="animate-fade-in">
-    <PageHeader title="Exigences du CCTP" description="Reliez les prescriptions identifiées au chiffrage et conservez les faits de chaque arbitrage."
+  return <div className={reading.page}>
+    <PageHeader className={reading.header} title="Exigences du CCTP" description="Reliez les prescriptions identifiées au chiffrage et conservez les faits de chaque arbitrage."
       actions={<Link href={`/dashboard/estimates/${workspace.versionId}/source-review`} prefetch={false} className={buttonVariants({ variant: "outline" })}>Référence CCTP</Link>} />
     <SourceCoverageWorkspace key={`${scope.tenantId}:${scope.actorId}:${scope.versionId}`} scope={scope} initialWorkspace={workspace} proposal={proposal} />
   </div>;

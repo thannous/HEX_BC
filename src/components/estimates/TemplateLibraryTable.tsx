@@ -3,6 +3,7 @@
 import { LayoutTemplateIcon } from "lucide-react";
 
 import { TemplateActionMenu } from "@/components/estimates/TemplateActionMenu";
+import reading from "@/components/estimates/estimate-reading.module.css";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import type { EstimateTemplateSummary } from "@/lib/estimates/templates-client";
 
@@ -32,22 +33,22 @@ export function TemplateLibraryTable({
 }: TemplateLibraryTableProps) {
   return (
     <div
-      className="table-scroll"
+      className={reading.libraryViewport}
       role="region"
       aria-label="Modèles de chiffrage"
       tabIndex={0}
     >
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col">Nom</th>
-            <th scope="col">Description</th>
-            <th scope="col">Lignes</th>
-            <th scope="col">Créé le</th>
-            <th scope="col">Actions</th>
+      <table className={reading.libraryTable} role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Nom</th>
+            <th scope="col" role="columnheader">Description</th>
+            <th scope="col" role="columnheader">Lignes</th>
+            <th scope="col" role="columnheader">Créé le</th>
+            <th scope="col" role="columnheader">Actions</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {templates.length === 0 ? (
             <EmptyTableRow
               colSpan={5}
@@ -57,16 +58,16 @@ export function TemplateLibraryTable({
             />
           ) : (
             templates.map((template) => (
-              <tr key={template.id}>
-                <td>
+              <tr key={template.id} className={reading.libraryRow} role="row">
+                <td role="cell">
                   <div className="font-semibold text-foreground">{template.name}</div>
                 </td>
-                <td className="text-foreground-secondary">
+                <td role="cell" className="text-foreground-secondary">
                   {template.description?.trim() || "-"}
                 </td>
-                <td className="font-mono tabular-nums">{template.itemCount}</td>
-                <td className="whitespace-nowrap">{formatDate(template.createdAt)}</td>
-                <td>
+                <td role="cell" className="tabular-nums" data-label="Lignes">{template.itemCount}</td>
+                <td role="cell" data-label="Créé le" className="whitespace-nowrap">{formatDate(template.createdAt)}</td>
+                <td role="cell">
                   <TemplateActionMenu
                     itemName={template.name}
                     disabled={busyTemplateId === template.id}

@@ -300,7 +300,7 @@ describe("dev:chatgpt Turbopack cache reuse", () => {
       const { loadBindings } = require("next/dist/build/swc/index.js");
       const { Lockfile } = require("next/dist/build/lockfile.js");
       await loadBindings();
-      const lock = Lockfile.tryAcquire(join(cwd, ".next/dev/lock"), false);
+      const lock = Lockfile.tryAcquire(join(cwd, ".next/dev/lock"), { unlockOnExit: false });
       expect(lock).toBeDefined();
       try {
         await expect(start()).rejects.toMatchObject({
