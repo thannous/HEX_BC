@@ -1,11 +1,16 @@
-import { compareQuantityPairs, isSquareMetres, surfaceBasis } from "@/lib/takeoff/quantity-policy";
+import { compareQuantityPairs, isSquareMetres, requiresEquippedSurface, surfaceBasis } from "@/lib/takeoff/quantity-policy";
 import { readPageSurfaceMeasure } from "@/lib/takeoff/page-surface-basis";
 import { lengthFactor, roundedMeasure } from "@/lib/takeoff/page-replacement";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
-import type { TakeoffDpgfComparisonRow } from "@/lib/takeoff/types";
+import type { TakeoffDpgfComparisonRow, TakeoffDpgfComparisonTakeoffLine } from "@/lib/takeoff/types";
 
-export function dpgfPrintedSurfacePair({ unit, metadata, quantity }: { unit: string; metadata: unknown; quantity: number }) {
-  if (!isSquareMetres(unit)) return null;
+export type DpgfPrintedSurfaceSource = Pick<TakeoffDpgfComparisonTakeoffLine, "unit" | "designation" | "quantity" | "equipped_surface">
+  & { metadata: unknown };
+
+export function dpgfPrintedSurfacePair(line: DpgfPrintedSurfaceSource) {
+  const { unit, metadata, quantity } = line;
+  // An equipped quantity is justified separately from the room's printed surface.
+  if (!isSquareMetres(unit) || requiresEquippedSurface(line)) return null;
   const inputs = readRuleInputs(metadata);
   const saved = readPageSurfaceMeasure(metadata);
   const comparable = saved ? saved.comparable : surfaceBasis(inputs?.room ?? "") === "net_floor";

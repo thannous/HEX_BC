@@ -11,7 +11,7 @@ import { apiRequest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest as test } from "./native-ui";
-import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
+import { fictionalSendPlanPdf, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 
 const sheet = "Surfaces-fictives.pdf";
 const floors = [
@@ -239,6 +239,90 @@ describe("TI-705 · Bases de surfaces par page", () => {
       restoredOnContradiction: unprotected.quantity, recalibratedQuantity: protectedAgain.quantity, reopened: recalibrated.body.data.reopened,
     });
   });
+
+  for (const change of ["déclaration", "calibration"] as const) {
+    test(`recalcule et rouvre une contribution DPGF d’une autre feuille après un changement de ${change}`, {
+      session: "army", trace: "off", tags: ["critical", "local"], timeout: 180_000,
+    }, async ({ ui: { app, army, browser } }) => {
+      await app.open("/dashboard");
+      const byDeclaration = change === "déclaration";
+      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: byDeclaration ? "T705DECL" : "T705COTE" });
+      const title = "Chape groupée";
+      const peerFile = "Autre-feuille-fictive.pdf";
+      const fixture = await seedItemSendAffaire(owner, {
+        name: `${army.runPrefix}-TI705GROUPE`, labels: [title], unit: "m2", pages: [2],
+        dpgfLabels: [title], referenceQuantities: { [title]: 100 },
+        calibration: { planName: sheet, page: 2, referenceMetres: 1.764, paperMillimetres: 35.278 },
+        plans: [{ name: sheet, revision: "A", pdf: await fictionalSendPlanPdf("Contribution DPGF"),
+          measures: { [title]: { quantity: 49.4, page: 2 } } }],
+      });
+      const { jobId, fileId, digest } = fixture.plans[0];
+      const { version, line: target } = await seedRetainDestination(fixture.projectId, fixture.items[title],
+        owner.tenantId, owner.userId, 100, { label: title, unit: "m2" });
+      const [pageId, peerJob, peerResult, peerPage, revision] = Array.from({ length: 5 }, () => randomUUID());
+      const declaration = { basis: "net_floor", source: "legend", reference: "Légende fictive, sol net" };
+      await querySql(`begin;
+        select set_config('miaouffrage.estimate_v3_writer','${version}',true);
+        update public.estimate_items set source_metadata = source_metadata || '{"dpgf_source_unit":"m2"}'::jsonb
+          where id = '${target}';
+        select public.estimate_v3_complete_entry_for_writer('${version}',array['${target}'::uuid]);
+        -- Separate readings: a calibration seals one page. The second fixture is a historical job on the same draft.
+        set local session_replication_role = replica;
+        update public.takeoff_jobs set estimate_version_id = '${version}' where id = '${jobId}';
+        insert into public.takeoff_jobs(id, tenant_id, project_id, plan_set_id, estimate_version_id, level, status, created_by, source_file_name)
+          values ('${peerJob}', '${owner.tenantId}', '${fixture.projectId}', '${fixture.planSetId}', '${version}', 'C', 'completed',
+            '${owner.userId}', ${sqlText(peerFile)});
+        set local session_replication_role = origin;
+        insert into public.takeoff_results(id, tenant_id, job_id) values ('${peerResult}', '${owner.tenantId}', '${peerJob}');
+        insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, plan_file_id, source_file_name, source_page, reading, schema_version, surface_basis)
+          select '${pageId}', tenant_id, job_id, id, '${fileId}', ${sqlText(sheet)}, 2, ${sqlJson(calibrated)}, 1,
+            ${byDeclaration ? "null" : sqlJson({ revision, declaration })}
+          from public.takeoff_results where job_id = '${jobId}';
+        insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, source_file_name, source_page, reading, schema_version)
+          values ('${peerPage}', '${owner.tenantId}', '${peerJob}', '${peerResult}', ${sqlText(peerFile)}, 7, ${sqlJson(reading)}, 1);
+        update public.takeoff_items set metadata = metadata || jsonb_build_object('rule_inputs', ${sqlJson(inputsFor({
+          room: "Atelier", measured: 49.4, printed: 50,
+        }))}) where job_id = '${jobId}';
+        insert into public.takeoff_items(id, tenant_id, job_id, result_id, designation, unit, quantity, source_file_name, source_page, evidence, confidence, metadata)
+          values ('${randomUUID()}', '${owner.tenantId}', '${peerJob}', '${peerResult}', ${sqlText(title)}, 'm2', 50.6,
+            ${sqlText(peerFile)}, 7, 'Contour de la seconde feuille fictive', 0.99,
+            jsonb_build_object('rule_inputs', ${sqlJson(inputsFor({ room: "Réserve sol net", measured: 50.6, printed: 50 }))}));
+        commit;`);
+      const jobPath = `/api/takeoff/jobs/${jobId}`;
+      const peerPath = `/api/takeoff/jobs/${peerJob}`;
+      const readPeer = async () => {
+        const read = await apiRequest<{ data: TakeoffJobDetailResponse }>(browser, "GET", peerPath);
+        expect(read.status).toBe(200);
+        return read.body.data.items.data[0];
+      };
+      expect(await apiRequest(browser, "POST", `${jobPath}/rules/recompute`)).toMatchObject({ status: 200, body: { data: { pending: false } } });
+      const before = await readPeer();
+      expect(area(before)?.status).toBe(byDeclaration ? "pass" : "fail");
+      const accepted = await apiRequest(browser, "PATCH", `${peerPath}/items`, {
+        items: [{ item_id: before.id, updated_at: before.updated_at, fields: {
+          is_verified: true,
+          ...(!byDeclaration && { verification_justification: {
+            area_printed: { reason_code: "deviation_explained", retained_basis: "net_floor", note: "Écart cumulé expliqué par le plan fictif." },
+          } }),
+        } }],
+      });
+      expect(accepted).toMatchObject({ status: 200, body: { data: { results: [{ success: true }] } } });
+      expect((await readPeer()).is_verified).toBe(true);
+
+      const changed = byDeclaration
+        ? await apiRequest<{ data: { reopened: number } }>(browser, "POST", `${jobPath}/vector-pages/${pageId}/surface-basis`,
+          { expected_revision: null, declaration })
+        : await apiRequest<{ data: { reopened: number } }>(browser, "POST", `${jobPath}/vector-pages/${pageId}/calibration-check`, {
+          source_sha256: digest, calibration_line: calibrationLine, check_line: [{ x: 10, y: 30 }, { x: 110, y: 30 }],
+          zone: null, expected: "3.500", unit: "m",
+        });
+      expect(changed.status).toBe(200);
+      const after = await readPeer();
+      expect([area(after)?.status, after.is_verified, changed.body.data.reopened]).toEqual([byDeclaration ? "fail" : "pass", false, 1]);
+      await recordEvidence(army, `TI-705-groupe-DPGF-${byDeclaration ? "declaration" : "calibration"}`,
+        { before: area(before)?.status, after: area(after)?.status, reopened: changed.body.data.reopened, quantity: after.quantity });
+    });
+  }
 
   test("borne les feuilles au métré actif et reporte au devis les bases comparables et la saisie équipée", {
     session: "army", trace: "off", tags: ["critical", "local"], timeout: 180_000,

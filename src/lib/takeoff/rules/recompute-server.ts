@@ -490,7 +490,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     const [targets, links] = await Promise.all([
       readAllRows(() => supabase.from("estimate_items").select("id,title,description,source_metadata", { count: "exact" })
         .eq("tenant_id", tenantId).eq("version_id", estimateVersionId).eq("source_provider", "dpgf").eq("item_type", "line")),
-      readAllRows(() => supabase.from("takeoff_dpgf_links").select("takeoff_item_id,estimate_item_id", { count: "exact" })
+      readAllRows(() => supabase.from("takeoff_dpgf_links").select("id,takeoff_item_id,estimate_item_id", { count: "exact" })
         .eq("tenant_id", tenantId).eq("version_id", estimateVersionId)),
     ]);
     if (targets.error) failed("Impossible de lire les lignes de prix pour le contrôle des surfaces.", targets.error);
@@ -506,7 +506,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       if (rule.details?.reduction_target) rule.details.reduction_revision_stamp = stamp;
     }
   }
-  return { items, geometries, evaluation, status, lines };
+  return { items, geometries, evaluation, status, lines: quantityLines };
 }
 
 /** Test the exact arrival candidates together, without writing provisional warnings onto any existing takeoff. */

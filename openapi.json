@@ -124088,6 +124088,10 @@
                               "null"
                             ]
                           },
+                          "equipped_surface": {
+                            "type": "boolean",
+                            "const": true
+                          },
                           "metadata": {
                             "type": "object",
                             "propertyNames": {

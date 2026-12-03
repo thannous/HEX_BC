@@ -61,10 +61,17 @@ export function surfaceLineBasis(designation: string): SurfaceBasis | null {
   return floor ? "net_floor" : null;
 }
 
-export function requiresEquippedSurface(item: { designation: string; unit: string;
-  rule_results?: readonly { rule: string; details?: { expected_basis?: SurfaceBasis } }[] | null }) {
-  return (isTakeoffAreaUnit(item.unit) || isSquareMetres(item.unit)) && (surfaceLineBasis(item.designation) === "equipped"
-    || item.rule_results?.some(entry => entry.rule === "area_printed" && entry.details?.expected_basis === "equipped") === true);
+export type EquippedSurfaceSource = {
+  designation: string;
+  unit: string;
+  equipped_surface?: true;
+  rule_results?: readonly ({ rule: string; details?: { expected_basis?: SurfaceBasis } } | null)[] | null;
+};
+
+export function requiresEquippedSurface(item: EquippedSurfaceSource) {
+  return (isTakeoffAreaUnit(item.unit) || isSquareMetres(item.unit)) && (item.equipped_surface === true
+    || surfaceLineBasis(item.designation) === "equipped"
+    || item.rule_results?.some(entry => entry?.rule === "area_printed" && entry.details?.expected_basis === "equipped") === true);
 }
 
 /** A vector contour and an area label are both measured in square metres. */

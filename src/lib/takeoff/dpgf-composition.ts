@@ -1,4 +1,4 @@
-import { dpgfPrintedSurfacePair, round4 } from "@/lib/takeoff/dpgf-quantity-policy";
+import { dpgfPrintedSurfacePair, round4, type DpgfPrintedSurfaceSource } from "@/lib/takeoff/dpgf-quantity-policy";
 import { asRecord } from "@/lib/value-guards";
 
 // TI-682 lot D4: a DPGF target sums the measures it keeps. Its composition is the list of what each takeoff line still
@@ -25,7 +25,7 @@ export type DpgfContribution = {
 };
 
 /** A takeoff line as the reconciliation reads it (quantity already the one it compares: a vector surface's model). */
-export type DpgfContributingLine = { item_id: string; quantity: number; unit: string; metadata: Record<string, unknown> | null };
+export type DpgfContributingLine = DpgfPrintedSurfaceSource & { item_id: string };
 
 export function dpgfLineContribution(jobId: string, line: DpgfContributingLine): DpgfContribution {
   const pair = dpgfPrintedSurfacePair(line);
