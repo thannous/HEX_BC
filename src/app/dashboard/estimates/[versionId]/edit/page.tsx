@@ -84,8 +84,8 @@ export default async function EditEstimateRoutePage({
 
   return (
     <>
-      {/* Off by default: the browser's agent gets the UI SDK tools of this page only under this flag. */}
-      {process.env.MERGEONE_UI_AGENT === "1" ? <EstimateEditorAgentBridge /> : null}
+      {/* On for every member: MERGEONE_UI_AGENT=0 withdraws the UI SDK tools of this page from the browser's agent. */}
+      {process.env.MERGEONE_UI_AGENT === "0" ? null : <EstimateEditorAgentBridge />}
       <EstimateEditorPage
         versionId={versionId}
         focusItemId={focusItemId}

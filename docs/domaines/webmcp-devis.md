@@ -1,9 +1,8 @@
-# Outils de navigateur de l’éditeur de devis (essai)
+# Outils de navigateur de l’éditeur de devis
 
-L’éditeur de devis déclare les trois outils WebMCP de UI SDK quand
-`MERGEONE_UI_AGENT=1` est défini côté serveur et que le navigateur propose
-WebMCP. Le paramètre est désactivé par défaut et ne dépend pas de
-`MERGEONE_WEBMCP`.
+L’éditeur de devis déclare les trois outils WebMCP de UI SDK dès que le
+navigateur propose WebMCP. `MERGEONE_UI_AGENT=0`, défini côté serveur, les
+retire ; le paramètre ne dépend pas de `MERGEONE_WEBMCP`.
 
 - `snapshot` liste les composants UI SDK de la page avec leur état.
 - `query` cherche un composant ou les choix d’une liste.
