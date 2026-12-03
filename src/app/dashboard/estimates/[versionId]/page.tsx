@@ -155,13 +155,48 @@ async function loadEmailDispatchState(
     .catch(() => ({ problem: null, lastSend: null }));
 }
 
-/** The last send under the status, for every reader of the page. */
+/** The last send, for every reader of the page. */
 function EstimateLastSendLine({ send }: { send: EstimateLastSend | null }) {
   if (!send) return null;
   return (
     <p className="mt-2 text-xs text-muted-foreground" data-testid="estimate-last-send">
       {describeEstimateSend(send)}
     </p>
+  );
+}
+
+function EstimateDeliveryPanel({
+  version,
+  projectName,
+  items,
+  canEditVersion,
+  emailDispatch,
+}: Readonly<{
+  version: EstimateVersion;
+  projectName: string | null | undefined;
+  items: Awaited<ReturnType<typeof readAllEstimateItems>>;
+  canEditVersion: boolean;
+  emailDispatch: EstimateEmailDispatchState;
+}>) {
+  const hasActions = canEditVersion && (version.status !== "archived" || Boolean(emailDispatch.problem));
+  if (!hasActions && !emailDispatch.lastSend) return null;
+
+  return (
+    <Card className={reading.panelHeading}>
+      <h2 className={reading.panelTitle}>Envoi du devis</h2>
+      {hasActions ? (
+        <EstimateStatusActions
+          versionId={version.id}
+          currentStatus={version.status}
+          updatedAt={version.updated_at}
+          projectName={projectName ?? undefined}
+          projectId={version.project_id}
+          sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
+          emailDispatchProblem={emailDispatch.problem}
+        />
+      ) : null}
+      <EstimateLastSendLine send={emailDispatch.lastSend} />
+    </Card>
   );
 }
 
@@ -239,7 +274,7 @@ async function renderEstimateV3Detail(input: {
           { label: `V${version.version_number}` },
         ]}
         title={`Chiffrage V${version.version_number}`}
-        description={[version.title, project?.name, project?.client_name].filter(Boolean).join(" · ") || undefined}
+        description={version.title?.trim() || undefined}
         meta={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
         actions={
           <>
@@ -279,18 +314,6 @@ async function renderEstimateV3Detail(input: {
             <dt className={reading.caption}>Statut</dt>
             <dd className="mt-1">
               <Badge variant={statusBadge.variant} dot>{statusBadge.label}</Badge>
-              {input.canEditVersion ? (
-                <EstimateStatusActions
-                  versionId={versionId}
-                  currentStatus={version.status}
-                  updatedAt={version.updated_at}
-                  projectName={project?.name ?? undefined}
-                  projectId={version.project_id}
-                  sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
-                  emailDispatchProblem={emailDispatch.problem}
-                />
-              ) : null}
-              <EstimateLastSendLine send={emailDispatch.lastSend} />
             </dd>
           </div>
           <div className="min-w-0">
@@ -311,6 +334,7 @@ async function renderEstimateV3Detail(input: {
       <div className={reading.detailColumns}>
         <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         <div className={reading.sidebar}>
+          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} />
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           {input.approvalSummary ? (
@@ -640,18 +664,6 @@ export default async function EstimateDetailPage({
               <Badge variant={statusBadge.variant} dot>
                 {statusBadge.label}
               </Badge>
-              {canEditVersion ? (
-                <EstimateStatusActions
-                  versionId={versionId}
-                  currentStatus={version.status}
-                  updatedAt={version.updated_at}
-                  projectName={project?.name ?? undefined}
-                  projectId={version.project_id}
-                  sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
-                  emailDispatchProblem={emailDispatch.problem}
-                />
-              ) : null}
-              <EstimateLastSendLine send={emailDispatch.lastSend} />
             </dd>
           </div>
           <div className="min-w-0">
@@ -700,6 +712,7 @@ export default async function EstimateDetailPage({
           />
         </div>
         <div className={reading.sidebar}>
+          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={canEditVersion} emailDispatch={emailDispatch} />
           {approvalSummary ? (
             <EstimateApprovalSummaryCard summary={approvalSummary}>
               <EstimateApprovalActions
