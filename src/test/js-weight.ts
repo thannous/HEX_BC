@@ -9,7 +9,7 @@ import {
 } from "./performance-budgets";
 
 /**
- * Informative JS weight delta of check:performance: the first-load JS of every budgeted and dashboard page, measured
+ * Informative JS weight delta of check:performance: the client-component JS of every budgeted and dashboard page, measured
  * with the ceilings' rule (the deduplicated JS chunks of the page's client reference manifest, gzip), compared with
  * the same measurement on main. It never fails the check: the ceilings in config/performance-budgets.json stay the
  * only blocking part.
@@ -245,7 +245,7 @@ export function formatJsWeightReport(comparison: JsWeightComparison, format: "te
   const drift = comparison.baseCommit && comparison.baselineCommit && comparison.baseCommit !== comparison.baselineCommit
     ? ` The baseline is not the PR base (${shortCommit(comparison.baseCommit)}): the delta includes main's changes since.`
     : "";
-  const title = `JS weight vs main ${shortCommit(comparison.baselineCommit)} (first-load JS, gzip; informative, only the ceilings block).${drift}`;
+  const title = `JS weight vs main ${shortCommit(comparison.baselineCommit)} (client-component JS, gzip; informative, only the ceilings block).${drift}`;
   lines.push(markdown ? `### ${title}` : title);
 
   const budgeted = comparison.pages.filter((page) => page.budget !== null).sort((left, right) => left.route.localeCompare(right.route));

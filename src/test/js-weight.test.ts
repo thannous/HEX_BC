@@ -110,7 +110,7 @@ describe("JS weight delta", () => {
     );
 
     expect(report).toBe([
-      "JS weight vs main 220727c (first-load JS, gzip; informative, only the ceilings block).",
+      "JS weight vs main 220727c (client-component JS, gzip; informative, only the ceilings block).",
       "  orders /dashboard/orders: 264.3 kB -> 230.7 kB (-33.6 kB; ceiling 280.0 kB)",
       "",
       "Unbudgeted dashboard pages changed by 1.0 kB or more: 2 of 3.",
