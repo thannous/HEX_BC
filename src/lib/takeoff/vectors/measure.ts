@@ -21,7 +21,7 @@ import {
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
-import { commonNetwork, isTintOrShade, networksJoin, PARENT_NETWORK, pipeSpecificationsByPen, type PageLegend } from "@/lib/takeoff/vectors/legend";
+import { commonNetwork, completeLegendMaterials, isTintOrShade, networksJoin, PARENT_NETWORK, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { hasPipeSpecification, railCallouts, runLabelTargets, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { INK_TOLERANCE, locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type IndependentRails, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
@@ -1181,17 +1181,7 @@ export function measureNetworks(input: {
       if (carried.mappedBand) mappedBands.set(next, carried.mappedBand);
     }
   }
-  const specifications = pipeSpecificationsByPen(input.legend, model.extraction.groups);
-  for (const [id, run] of result.entries()) {
-    if (run.material !== null || run.dn === null) continue;
-    const pens = runs[id].styles.map(style => specifications[style]);
-    const first = pens[0];
-    if (first && pens.every(spec => spec?.network === run.network && spec.dn === run.dn &&
-      spec.notation === run.notation && spec.material === first.material)) {
-      run.material = first.material;
-      run.materialLegend = first.source;
-    }
-  }
+  completeLegendMaterials(input.legend, model.extraction.groups, runs, result);
   // A mapped tint can be measured before its shared outlines have a network. Now that the component is resolved,
   // keep its centreline where the tint took that same callout, and measure only the tint's uncovered lengths.
   const trimmed = new Map<number, NetworkRun[]>();
