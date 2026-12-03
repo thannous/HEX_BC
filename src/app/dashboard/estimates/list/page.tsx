@@ -536,7 +536,7 @@ export default function EstimatesPage() {
                 <FilterSearch
                   value={searchValue}
                   onChange={setSearchValue}
-                  placeholder="Rechercher par projet ou client…"
+                  placeholder="Rechercher par projet ou client..."
                   isPending={isSearchPending}
                 />
               </div>
