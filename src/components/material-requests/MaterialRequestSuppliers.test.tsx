@@ -693,7 +693,10 @@ describe("suppliers of request lines", () => {
     await user.click(screen.getByRole("button", { name: "Détails de la ligne 1" }));
 
     await user.type(screen.getByLabelText("Fournisseur, ligne 1"), "Quincaillerie Delta");
-    await user.click(await screen.findByRole("option", { name: "Créer le fournisseur « Quincaillerie Delta »" }));
+    const create = await screen.findByRole("option", { name: "Créer le fournisseur « Quincaillerie Delta »" });
+    // The list offers the creation: it does not also say that nothing was found.
+    expect(screen.queryByText("Aucun résultat")).not.toBeInTheDocument();
+    await user.click(create);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Vous ne pouvez pas ajouter de fournisseur.");
     expect(writes().map((call) => call.path)).toEqual(["/api/suppliers"]);

@@ -53,6 +53,7 @@ function DialogContent({
   children,
   size = "lg",
   showCloseButton = true,
+  overlayProps,
   initialFocus,
   finalFocus,
   ...props
@@ -60,6 +61,7 @@ function DialogContent({
   children?: React.ReactNode
   size?: keyof typeof DIALOG_SIZES
   showCloseButton?: boolean
+  overlayProps?: React.ComponentProps<typeof DialogOverlay>
   initialFocus?: FocusTarget
   finalFocus?: FocusTarget
 }) {
@@ -67,7 +69,7 @@ function DialogContent({
   // UI SDK opens the dialog in the top layer, where it is rendered: no portal, no z-index.
   return (
     <>
-      <DialogOverlay />
+      <DialogOverlay {...overlayProps} />
       <DialogPrimitive.DialogContent
         initialFocus={focusTarget(initialFocus)}
         finalFocus={focusTarget(finalFocus)}

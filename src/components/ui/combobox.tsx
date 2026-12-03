@@ -182,7 +182,8 @@ function Combobox({
       announcement={(change) => {
         if (change.type !== "results") return null
         if (change.loading) return loadingMessage
-        return change.count === 0 ? emptyMessage : `${change.count} résultat${change.count > 1 ? "s" : ""}`
+        if (change.count === 0) return creatable === null ? emptyMessage : null
+        return `${change.count} résultat${change.count > 1 ? "s" : ""}`
       }}
       name={name}
       required={required}
@@ -219,7 +220,7 @@ function Combobox({
           {isLoading ? loadingMessage : null}
         </ComboboxPrimitive.ComboboxStatus>
         <ComboboxPrimitive.ComboboxEmpty className="px-3 py-2 text-sm text-muted-foreground empty:hidden">
-          {(state) => (state.empty && !isLoading ? emptyMessage : null)}
+          {(state) => (state.empty && !isLoading && creatable === null ? emptyMessage : null)}
         </ComboboxPrimitive.ComboboxEmpty>
         <ComboboxPrimitive.ComboboxList className="outline-none">
           {(state) =>

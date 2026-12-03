@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -196,6 +196,26 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     expect(posted("list")).toEqual([]);
     expect(posted("picker_read")).toEqual([{ action: "picker_read", connectionId: ACCOUNT }]);
     expect(posted("link_files")).toEqual([{ action: "link_files", connectionId: ACCOUNT, files: [{ id: plan.id }] }]);
+  });
+
+  it("steps out of sight while Google's selector is open, and comes back with the files chosen", async () => {
+    state = { ...state, pickerRead: true, folder: null };
+    answer = (request) => request.action === "picker_read"
+      ? response({ accessToken: "fixture-picker-token", apiKey: "fixture-picker-key", projectNumber: "123456" })
+      : undefined;
+    let pick: (files: { id: string; name: string }[]) => void = () => undefined;
+    vi.mocked(openGooglePicker).mockReturnValue(new Promise((resolve) => { pick = resolve; }));
+    render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
+    await openPanel();
+    const dialog = screen.getByRole("dialog", { name: "Ajouter depuis Google Drive" });
+    expect(dialog).toBeVisible();
+    await userEvent.click(await screen.findByRole("button", { name: "Choisir les fichiers dans Google Drive" }));
+    // Google's selector lives in the page, under the top layer: a dialog left in sight would cover it.
+    await waitFor(() => expect(dialog).not.toBeVisible());
+    expect(document.querySelector("[data-slot='dialog-backdrop']")).not.toBeVisible();
+    pick([{ id: plan.id, name: plan.name }]);
+    await waitFor(() => expect(dialog).toBeVisible());
+    expect(document.querySelector("[data-slot='dialog-backdrop']")).toBeVisible();
   });
 
   it("announces folder loading, keeps the selection and returns to the parent folder", async () => {

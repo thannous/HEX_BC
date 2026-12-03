@@ -216,7 +216,8 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     if (!connectionId) return;
     const signal = controller.current?.signal;
     const setup = await post<{ accessToken: string; apiKey: string; projectNumber: string }>({ action: "picker_read", connectionId });
-    // Google inserts its own dialog outside the React portal and needs to receive focus.
+    // Google inserts its own dialog in the page and needs to receive focus. Ours is in the top layer, above anything
+    // the page holds: it leaves the page usable and steps out of sight until Google's closes.
     setPickerOpen(true);
     const files = await openGooglePicker({ ...setup, signal }).finally(() => {
       if (mounted.current) setPickerOpen(false);
@@ -332,7 +333,8 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
   return <>
     {showTrigger && <Button type="button" size="lg" className="mt-3 gap-2" onClick={openDialog}><HardDriveIcon size={16} aria-hidden="true" />Ajouter depuis Google Drive</Button>}
     <Dialog open={open} modal={!pickerOpen} onOpenChange={(value) => { if (!value) close(); }}>
-      <DialogContent size="xl" showCloseButton={!busy} className="gap-0 overflow-hidden p-0 sm:p-0" finalFocus={() => opener.current?.isConnected ? opener.current : fallbackFocus?.current ?? true}>
+      <DialogContent size="xl" showCloseButton={!busy} className="gap-0 overflow-hidden p-0 sm:p-0"
+        style={pickerOpen ? { visibility: "hidden" } : undefined} overlayProps={{ style: pickerOpen ? { visibility: "hidden" } : undefined }} finalFocus={() => opener.current?.isConnected ? opener.current : fallbackFocus?.current ?? true}>
         <DialogHeader className="p-5 sm:p-6"><DialogTitle className="flex items-center gap-3"><HardDriveIcon className="text-primary" aria-hidden="true" />Ajouter depuis Google Drive</DialogTitle><DialogDescription>Consultez vos fichiers ou liez-les à l’affaire.</DialogDescription></DialogHeader>
         <div className="min-h-0 overflow-y-auto">
           {state && <p className="border-b border-border bg-surface-subtle px-5 py-3 text-xs text-muted-foreground">Destination : <strong className="text-foreground">{state.projectName}</strong></p>}
