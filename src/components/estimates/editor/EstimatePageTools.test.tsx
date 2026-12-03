@@ -116,7 +116,7 @@ it("retire la déclaration et refuse une ancienne référence après perte du dr
 it("rapporte les contrôles du devis demandé", async () => {
   const block = { itemIds: [ligne], key: "missing_price", category: "estimate_quality", severity: "blocking", label: "Prix absent", count: 1 };
   const warning = { itemIds: [], key: "missing_pdf", severity: "warning", label: "PDF absent", count: 1 };
-  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token, blockingFlags: [block], warningFlags: [warning] });
+  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token.replace("Z", "+00:00"), blockingFlags: [block], warningFlags: [warning] });
   expect(await run("lire_blocages_envoi")).toEqual({ envoi_possible: false, brouillon: true, bloquants: [{ libelle: "Prix absent", nombre: 1 }],
     avertissements: [{ libelle: "PDF absent", nombre: 1 }], autres: 0 });
   expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toMatchObject({
@@ -135,6 +135,7 @@ it("tient compte des modifications enregistrées dans un autre onglet", async ()
   });
   mocks.gating.mockImplementation(client.fetchEstimateSendGating);
   expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  expect(await run("lire_blocages_envoi")).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
   remote.blockingFlags = [];
   remote.versionUpdatedAt = "2026-10-01T10:01:00Z";
   expect(await run("lire_blocages_envoi")).toEqual({ erreur: expect.stringMatching(/rechargez/i) });

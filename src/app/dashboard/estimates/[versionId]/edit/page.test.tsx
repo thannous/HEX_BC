@@ -34,6 +34,18 @@ describe("the quote editor's route", () => {
     expect(await enabled()).toBe(true);
   });
 
+  it("transmet le droit du serveur lorsque seul l’assistant est actif", async () => {
+    vi.stubEnv("MERGEONE_WEBMCP", "0");
+    vi.stubEnv("MERGEONE_ASSISTANT", "1");
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "local");
+    const allowed = async () => (await pageChildren()).some(child =>
+      (child.props as { canReadSendControl?: boolean }).canReadSendControl === true);
+    expect(await allowed()).toBe(true);
+    access.mockRejectedValueOnce(new Error("Accès refusé"));
+    expect(await allowed()).toBe(false);
+  });
+
   it("évite la lecture des droits avec les deux fonctions désactivées", async () => {
     access.mockClear();
     vi.stubEnv("MERGEONE_WEBMCP", "0");

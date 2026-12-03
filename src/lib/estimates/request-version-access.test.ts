@@ -81,6 +81,25 @@ describe("GET estimate send gating version access", () => {
     });
   }
 
+  it("returns the revision and sent status saved while gating was running", async () => {
+    const row = version(VERSION_ID);
+    const { client, requests } = createInMemoryRestApi({ estimate_versions: [version(OTHER_VERSION_ID), row] });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+    } as never);
+    vi.mocked(evaluateEstimateSendGating).mockImplementationOnce(async () => {
+      Object.assign(row, { status: "sent", updated_at: "2026-03-01T10:00:00.123456Z" });
+      return { canSend: true, checkedAt: row.updated_at, stalePriceDays: 30, blockingFlags: [], warningFlags: [] };
+    });
+
+    const response = await request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { gating: { versionUpdatedAt: row.updated_at, draft: false } } });
+    const reread = requests.at(-1)!;
+    expect([reread.table, ...["id", "tenant_id", "select"].map(key => reread.url.searchParams.get(key))])
+      .toEqual(["estimate_versions", `eq.${VERSION_ID}`, `eq.${TENANT_ID}`, "updated_at,status"]);
+  });
+
   it.each([
     { name: "no row", rows: [] },
     { name: "another tenant", rows: [{ ...version(VERSION_ID), tenant_id: "another-tenant" }] },

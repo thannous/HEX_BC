@@ -14,6 +14,7 @@ import { quoteLineDetail, type ReadyEstimateEditor } from "./quote-line-detail";
 import type { GridOfferCache } from "./selected-grid-offer";
 import { computeEstimateLineMargin } from "@/lib/estimates/line-margin";
 import { estimateLinesInOrder, presentClientSendBlockerFlags, sendControlLineIds } from "@/lib/estimates/send-blockers";
+import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { fetchEstimateSendGating } from "@/lib/estimates/version-lifecycle-client";
 import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-presentation";
 import { z } from "zod";
@@ -257,16 +258,14 @@ function build(lookup: { current: AbortController | null }, active: { current: P
         if (token !== read().meta.getVersionToken()) continue;
         if (gating.draft === false) return { brouillon: false, envoi_possible: false };
         const reload = { erreur: "Rechargez le devis pour consulter la version enregistrée." };
-        if (!gating.draft || gating.versionUpdatedAt !== token) return reload;
+        if (!gating.draft || !gating.versionUpdatedAt || !sameEstimateVersionToken(gating.versionUpdatedAt, token)) return reload;
         const scope = { versionId, projectId: read().meta.projectId, lines: inclure_lignes ? estimateLinesInOrder(read().meta.editorTableProps.items) : [] };
-        if (inclure_lignes) {
-          const known = new Set(scope.lines.map(line => line.id));
-          const flags = [...gating.blockingFlags, ...gating.warningFlags];
-          if (flags.some(flag => {
-            const ids = sendControlLineIds(flag, versionId);
-            return ids.length > 0 && (ids.length !== flag.count || ids.some(id => !known.has(id)));
-          })) return reload;
-        }
+        const known = new Set(lines().map(line => line.id));
+        const flags = [...gating.blockingFlags, ...gating.warningFlags];
+        if (flags.some(flag => {
+          const ids = sendControlLineIds(flag, versionId);
+          return ids.length > 0 && (ids.length !== flag.count || ids.some(id => !known.has(id)));
+        })) return reload;
         const format = (flags: typeof gating.blockingFlags) => presentClientSendBlockerFlags(flags, scope).map(flag => ({
           libelle: flag.label.slice(0, 100), nombre: flag.count,
           ...(inclure_lignes && flag.target.kind === "lines" && {
