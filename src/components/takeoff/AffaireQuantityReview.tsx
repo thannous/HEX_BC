@@ -3,7 +3,7 @@
 import { ArrowLeft, ChevronRight, Maximize, Minimize } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type SetStateAction } from "react";
 import useSWR from "swr";
 
 import { Badge } from "@/components/ui/badge";
@@ -12,21 +12,25 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { ItemDetailPlanPane, type ItemDetailPlanResolution } from "./item-detail/ItemDetailPlanPane";
 import { rememberItemDetailOpener } from "./item-detail/ItemDetailOpenerFocus";
 import type { TakeoffAnalysisPointProof } from "@/lib/takeoff/analysis-settings-contract";
-import { ATELIER_NO_LOCATION, atelierAnalysisReturnHref, atelierItemsReturnHref, atelierProofParams, atelierProofs,
+import { ATELIER_NO_LOCATION, atelierAnalysisReturnHref, atelierItemsReturnHref,
   TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { fetchItemDetailPlan, ItemDetailPlanError } from "@/lib/takeoff/item-detail-client";
 import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import { fetchItemTable } from "@/lib/takeoff/item-table-client";
-import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
-import { UUID_PATTERN } from "@/lib/value-guards";
 import shellStyles from "@/components/DashboardShell.module.css";
 
 import styles from "./AtelierTypography.module.css";
-import { TakeoffVectorViewer } from "./review/TakeoffVectorViewer";
+import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
+import { ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
+  readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview } from "./atelier-review-navigation";
+import { TakeoffToolViewContext } from "./takeoff-tool-view";
+import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
+
+const EMPTY_VECTOR_VIEWS: TakeoffVectorViews = new Map();
 
 function useWorkshopProofPlan(projectId: string, viewerKey: string,
-  target: { itemId: string; jobId: string; answerId: string; planKey: string } | null): ItemDetailPlanResolution {
+  target: { itemId: string; jobId: string; answerId: string; answerRevision: string; planKey: string } | null): ItemDetailPlanResolution {
   const { data: view, error } = useSWR(target ? ["atelier-proof-plan", projectId, viewerKey, target] as const : null,
     ([, project, , request]) => fetchItemDetailPlan(project, { itemId: request.itemId, jobId: request.jobId, planKey: request.planKey, source: null }));
   if (!target) return { state: "none" };
@@ -42,7 +46,8 @@ function useWorkshopProofPlan(projectId: string, viewerKey: string,
   return { state: "ready", view };
 }
 
-function WorkshopSourcePdf({ resolution, page, evidence, vectorState }: {
+function WorkshopSourcePdf({ resolution, page, evidence, vectorState, atelierProof, workshopZoom }: {
+  atelierProof?: { query: string; answerRevision: string; visitId: number }; workshopZoom?: { value: number; set: (zoom: number) => void };
   resolution: ItemDetailPlanResolution; page: number; evidence?: string | null; vectorState: "missing" | "unavailable";
 }) {
   return <section aria-label="PDF source de la preuve" data-workshop-plan className={styles.sourcePdf}>
@@ -52,17 +57,20 @@ function WorkshopSourcePdf({ resolution, page, evidence, vectorState }: {
       {vectorState === "missing" && <span className="block">{ATELIER_NO_LOCATION}</span>}
     </p>
     <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={[page]} requestedMissing={false} fitFrame
+      atelierProof={atelierProof} workshopZoom={workshopZoom}
       emptyMessage="Aucune référence de plan pour cette preuve." />
   </section>;
 }
 
-export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerKey, analysisProof }: {
-  projectId: string; name: string; acceptedAmount: string | null; viewerKey: string; analysisProof?: TakeoffAnalysisPointProof | null;
+export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerKey, openerViewerKey, analysisProof, sdkPilot, sdkTestTransport }: {
+  projectId: string; name: string; acceptedAmount: string | null; viewerKey: string; openerViewerKey: string; sdkPilot: boolean; sdkTestTransport: boolean; analysisProof?: TakeoffAnalysisPointProof | null;
 }) {
   const params = useSearchParams();
   const fromAnalysis = analysisProof !== undefined;
   const proofPage = analysisProof?.page;
-  const address = readItemTableAddress(params, "poste");
+  const query = params.toString();
+  const inReview = !fromAnalysis && params.get(ATELIER_REVIEW_PARAM) === ATELIER_REVIEW_VALUE;
+  const address = useMemo(() => readAtelierItemTableAddress(new URLSearchParams(query)), [query]);
   const { data, error } = useSWR(fromAnalysis ? null : ["affaire-quantity-review", projectId, viewerKey, address], () =>
     fetchItemTable(projectId, address, true, { includeDpgfReference: true, includeProofPlanNames: true }));
   const rows = data?.page.lines ?? [];
@@ -74,13 +82,13 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const observation = selectedAnswer?.observations.find(entry => entry.page === page);
   const workshop = fromAnalysis || params.has("lecture");
   const resolution = useWorkshopProofPlan(projectId, viewerKey, !fromAnalysis && workshop && selectedId && reading && selectedAnswer && observation
-    ? { itemId: selectedId, jobId: selectedAnswer.jobId, answerId: selectedAnswer.answerId, planKey: reading.planKey } : null);
+    ? { itemId: selectedId, jobId: selectedAnswer.jobId, answerId: selectedAnswer.answerId, answerRevision: selectedAnswer.revision, planKey: reading.planKey } : null);
   const workshopPlan = resolution.state === "ready" ? resolution.view.plan : null;
   const planName = proofPage?.name ?? workshopPlan?.name;
   const proofChoice = (answerId: string, pageNumber: number, index: number) =>
     `${data?.proofPlanNames?.[answerId] ?? `Feuille ${index + 1}`} · p. ${pageNumber}`;
-  const openingItemId = params.get("depuisPostes");
-  const returnToItems = openingItemId && UUID_PATTERN.test(openingItemId) ? atelierItemsReturnHref(projectId, params.toString(),
+  const openingItemId = readAtelierOpeningItemId(params);
+  const returnToItems = openingItemId ? atelierItemsReturnHref(projectId, params.toString(),
     { itemId: openingItemId, offset: data?.page.offset ?? address.offset }) : null;
   const [leftPanel, setLeftPanel] = useState<"posts" | "tools" | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -90,8 +98,91 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const fullscreenButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const blocksNavigation = useRef<(() => boolean) | null>(null);
+  const toolViews = useContext(TakeoffToolViewContext);
+  const [scope, setScope] = useState<AbortController | null>(null);
+  const [visits] = useState(createAtelierPlanVisits);
+  const [visit, setVisit] = useState(() => visits.update(query));
+  const navigateReview = useCallback((next: string, replace: boolean) => {
+    const previous = visits.read();
+    const nextVisit = visits.update(next);
+    setVisit(nextVisit);
+    if (!previous && nextVisit) {
+      setLeftPanel(null);
+      setFullscreenError(false);
+    }
+    if (replace) window.history.replaceState(null, "", "?" + next);
+    else window.history.pushState(null, "", "?" + next);
+  }, [visits]);
+  useLayoutEffect(() => {
+    let lifetime = new AbortController();
+    setScope(lifetime);
+    const restore = () => setVisit(visits.update(new URLSearchParams(window.location.search).toString(), true));
+    const suspend = () => { visits.dispose(); lifetime.abort(); };
+    const show = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      lifetime = new AbortController();
+      setScope(lifetime);
+      restore();
+    };
+    window.addEventListener("popstate", restore);
+    window.addEventListener("pagehide", suspend);
+    window.addEventListener("pageshow", show);
+    return () => {
+      window.removeEventListener("popstate", restore);
+      window.removeEventListener("pagehide", suspend);
+      window.removeEventListener("pageshow", show);
+      suspend();
+    };
+  }, [visits]);
+  useLayoutEffect(() => { setVisit(visits.update(query)); }, [visits, query]);
+  useLayoutEffect(() => {
+    if (scope && inReview) return toolViews?.publish("atelierScope", scope.signal);
+  }, [scope, inReview, toolViews]);
+  const proofKey = [selectedId, selectedAnswer?.answerId, selectedAnswer?.revision, reading?.planKey, page].join(":");
+  const [vectorViewsByProof, setVectorViewsByProof] = useState<ReadonlyMap<string, TakeoffVectorViews>>(() => new Map());
+  const [pdfZoomByProof, setPdfZoomByProof] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const setVectorViews = useCallback((update: SetStateAction<TakeoffVectorViews>) => {
+    setVectorViewsByProof(current => {
+      const previous = current.get(proofKey) ?? EMPTY_VECTOR_VIEWS;
+      const next = typeof update === "function" ? update(previous) : update;
+      return next === previous ? current : new Map(current).set(proofKey, next);
+    });
+  }, [proofKey]);
+  const setPdfZoom = useCallback((zoom: number) => {
+    setPdfZoomByProof(current => (current.get(proofKey) ?? 1) === zoom ? current : new Map(current).set(proofKey, zoom));
+  }, [proofKey]);
+  const navigation = useMemo(() => scope && inReview && data && !error ? createAtelierReviewNavigation({ projectId, query, data,
+    location: () => new URL(window.location.href),
+    lifetime: () => scope.signal,
+    navigate: navigateReview,
+    visits,
+    canLeavePlan: () => !blocksNavigation.current?.(),
+  }) : null, [scope, inReview, projectId, query, data, error, navigateReview, visits]);
+  useLayoutEffect(() => {
+    if (navigation) return toolViews?.publish("atelier", navigation);
+  }, [toolViews, navigation]);
+  const [Pilot, setPilot] = useState<ComponentType<AtelierSdkPilotProps> | null>(null);
+  const loadPilot = sdkPilot && !!navigation;
   useEffect(() => {
-    if (workshop) heading.current?.focus();
+    if (!loadPilot) return;
+    let active = true;
+    void import("./AtelierSdkPilot").then(({ AtelierSdkPilot }) => {
+      if (active) setPilot(() => AtelierSdkPilot);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [loadPilot]);
+  const pilot = sdkPilot && Pilot && navigation && <Pilot navigation={navigation} testTransport={sdkTestTransport} />;
+  const visitId = visit?.query === query ? visit.id : undefined;
+  const unavailable = resolution.state === "error" ? resolution.message : null;
+  const answerRevision = selectedAnswer?.revision;
+  useEffect(() => {
+    if (unavailable && visitId !== undefined && answerRevision !== undefined) {
+      return toolViews?.publish("atelierPlan", { query, answerRevision, visitId, name: null, painted: false, unavailable });
+    }
+  }, [toolViews, query, answerRevision, visitId, unavailable]);
+  useEffect(() => {
+    if (workshop) heading.current?.focus({ preventScroll: true });
     else if (selectedId) opener.current?.focus();
   }, [workshop, selectedId, reading?.answer?.answerId, page]);
 
@@ -132,21 +223,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     }
   }
 
-  function navigate(values: Record<string, string | null>) {
-    const next = new URLSearchParams(params.toString());
-    if (!workshop && values.lecture && values.ligne && values.repere) {
-      next.set("ligne", values.ligne);
-      next.set("repere", values.repere);
-      window.history.replaceState(null, "", "?" + next.toString());
-      setLeftPanel(null);
-      setFullscreenError(false);
-    }
-    for (const [key, value] of Object.entries(values)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    window.history.pushState(null, "", "?" + next.toString());
-  }
   const loadMessage = error ? <p role="alert">Impossible de lire les postes de cette affaire.</p>
     : <p role="status">Chargement des postes…</p>;
   if (workshop) return (
@@ -157,6 +233,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           void document.exitFullscreen().catch(() => setFullscreenError(true));
         }
       }}>
+      {pilot}
       <h1 id="titre-revue-atelier" ref={heading} tabIndex={-1} className="sr-only">Atelier de métré</h1>
       <header className={`${shellStyles.contextBar} ${styles.header}`}>
         <nav className={styles.breadcrumbs} aria-label="Fil d’Ariane de l’Atelier">
@@ -171,12 +248,16 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             </Link>
           ) : returnToItems && openingItemId ? (
             <Link href={returnToItems} scroll={false} className={buttonVariants({ variant: "ghost", size: "sm" })} aria-label="Revenir aux postes"
-              onNavigate={() => rememberItemDetailOpener(projectId, viewerKey,
+              onNavigate={() => rememberItemDetailOpener(projectId, openerViewerKey,
                 new URL(returnToItems, window.location.origin).search, openingItemId, "label")}>
               <ArrowLeft className={styles.backIcon} aria-hidden="true" />Postes
             </Link>
           ) : (
-            <Button size="sm" variant="ghost" aria-label="Revenir à la revue de l’affaire" onClick={() => navigate({ lecture: null, feuille: null, preuve: null, surface: null, zoneDeduite: null })}>
+            <Button size="sm" variant="ghost" aria-label="Revenir à la revue de l’affaire" onClick={() => {
+              navigateReview(returnToAtelierReview(query), false);
+              setLeftPanel(null);
+              setFullscreenError(false);
+            }}>
               <ArrowLeft className={styles.backIcon} aria-hidden="true" />Revue
             </Button>
           )}
@@ -209,10 +290,13 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       : resolution.state === "loading" ? <p role="status" className={styles.readingStatus}>Chargement du plan de la réponse…</p>
       : resolution.state === "error" ? <p role="status" className={styles.readingStatus}>{resolution.message}</p>
       : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <div className={styles.workspace}>
-        <TakeoffVectorViewer key={[viewerKey, projectId, selected.itemId, selectedAnswer.answerId, workshopPlan.planFileId, page].join(":")}
-          jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId}
-          renderSourcePdf={vectorState => <WorkshopSourcePdf resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence} />}
-          workshop={{ root: workspace, leftPanel, setLeftPanel, postLabel: selected.label, posts: <>
+        <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
+          jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
+          renderSourcePdf={vectorState => <WorkshopSourcePdf resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
+            atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
+            workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}
+          workshop={{ root: workspace, leftPanel, setLeftPanel, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,
+            vectorViews: vectorViewsByProof.get(proofKey) ?? EMPTY_VECTOR_VIEWS, setVectorViews, blocksNavigation, posts: <>
           <p className={styles.caption}><span className={styles.narrowAffaire}>{name}<br /></span>{address.filter.sections?.join(" · ") || "Tous les lots"}{address.filter.gap === "review" && <> · <span className={styles.gap}>Écarts à arbitrer</span></>}</p>
           <table aria-label="Postes affichés dans l’atelier" className={styles.table}>
             <thead><tr><th>Poste</th><th>DPGF</th><th>Observé</th></tr></thead>
@@ -220,13 +304,13 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               const targets = atelierProofs(row, returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined);
               return <tr key={row.itemId} aria-current={row.itemId === selectedId ? "true" : undefined}>
                 <th scope="row">{targets.length === 0 ? row.label : targets.map((target, index) => {
-                  const targetParams = atelierProofParams(target);
-                  const key = targetParams.repere;
+                  const marker = `${target.answerId}:${target.page}`;
+                  const key = marker;
                   const label = targets.length > 1 ? `${row.label} · ${proofChoice(target.answerId, target.page, index)}` : row.label;
                   return row.itemId === selectedId && target.answerId === selectedAnswer.answerId && target.page === page
                     ? <span key={key}>{label}</span>
                     : <Button key={key} variant="link" className={styles.postLink}
-                      onClick={() => navigate({ ...targetParams, preuve: null, surface: null, zoneDeduite: null })}>
+                      onClick={() => navigation?.open(target)}>
                       {label}
                     </Button>;
                 })}</th>
@@ -236,18 +320,14 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             })}</tbody>
           </table>
           </> }}
-          reviewQuery={params.toString()} proofSelection={{ id: params.get("preuve"), select: id => {
-            const next = new URLSearchParams(params.toString());
-            if (id) next.set("preuve", id);
-            else next.delete("preuve");
-            window.history.replaceState(null, "", "?" + next.toString());
-          } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])} attestedPlan fill />
+          reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])} attestedPlan fill />
       </div> : <p role="status">{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}
         {returnToItems ? "Revenez aux postes pour choisir une autre lecture." : "Revenez à la revue pour choisir la feuille."}</p>}
     </section>
   );
 
   return <main aria-labelledby="titre-revue-atelier" className="mx-auto w-full max-w-[96rem] space-y-5 px-4 py-4">
+    {pilot}
     <nav aria-label="Affaire" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Link className="underline" href={`/dashboard/affaires/${projectId}`}>{name}</Link>
       <span aria-hidden="true">/</span><span>Revue de l’affaire</span>
@@ -259,11 +339,11 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     {error || !data ? loadMessage : <>
         <div className="flex flex-wrap items-end gap-4">
           <label className="grid gap-1 text-sm">Lot
-            <NativeSelect value={address.filter.sections?.[0] ?? ""} onChange={event => navigate({ posteSection: event.target.value, posteOffset: null, ligne: null })}>
+            <NativeSelect value={address.filter.sections?.[0] ?? ""} onChange={event => navigation?.filter(address.filter.gap === "review", event.target.value || null)}>
               <option value="">Tous les lots</option>{data.facets.sections?.map(lot => <option key={lot.value}>{lot.value}</option>)}
             </NativeSelect></label>
           <label className="grid gap-1 text-sm">Quantités
-            <NativeSelect value={address.filter.gap ?? ""} onChange={event => navigate({ posteGap: event.target.value, posteOffset: null, ligne: null })}>
+            <NativeSelect value={address.filter.gap ?? ""} onChange={event => navigation?.filter(event.target.value === "review")}>
               <option value="">Tous les postes</option><option value="review">Écarts à arbitrer</option>
             </NativeSelect></label>
         </div>
@@ -273,19 +353,19 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             <td className="p-3"><div className="text-xs text-muted-foreground">{row.sectionPath.join(" › ")}</div><strong>{row.label}</strong></td>
             <td className="p-3">{row.reference ? row.reference.quantity + " " + (row.expectedUnit ?? "") : "—"}</td>
             <td className="p-3">{row.observed ? row.observed.quantity + " " + row.observed.unit + (row.observed.partial ? " (partielle)" : "") : "—"}</td>
-            <td className="p-3">{row.gap?.requiresReview ? <Badge variant="warning">Écart à arbitrer</Badge> : row.retained ? (row.retained.partial ? "Quantité retenue partielle" : "Quantité retenue") : "—"}</td>
+            <td className="p-3">{row.decision === "pending" && row.gap?.requiresReview ? <Badge variant="warning">Écart à arbitrer</Badge> : row.retained ? (row.retained.partial ? "Quantité retenue partielle" : "Quantité retenue") : "—"}</td>
             <td className="p-3">{atelierProofs(row).map((target, index) => {
-              const targetParams = atelierProofParams(target);
-              return <div key={targetParams.repere} className="flex items-center gap-3">
+              const marker = `${target.answerId}:${target.page}`;
+              return <div key={marker} className="flex items-center gap-3">
                 <span>{proofChoice(target.answerId, target.page, index)}</span>
-                <Button size="sm" variant="outline" ref={selectedId === row.itemId && params.get("repere") === targetParams.repere ? opener : undefined}
-                  onClick={() => navigate(targetParams)}>Atelier de métré</Button>
+                <Button size="sm" variant="outline" ref={selectedId === row.itemId && params.get("repere") === marker ? opener : undefined}
+                  onClick={() => navigation?.open(target)}>Atelier de métré</Button>
               </div>;
             })}</td></tr>)}</tbody></table>
           {rows.length === 0 && <p className="p-4">Aucun poste pour ces filtres.</p>}</div>
         {(data.page.offset > 0 || data.page.total > data.page.limit) && <nav aria-label="Pages des postes" className="flex gap-2">
-          <Button disabled={!data.page.offset} onClick={() => navigate({ posteOffset: String(Math.max(0, data.page.offset - data.page.limit)), ligne: null })}>Précédent</Button>
-          <Button disabled={data.page.offset + data.page.limit >= data.page.total} onClick={() => navigate({ posteOffset: String(data.page.offset + data.page.limit), ligne: null })}>Suivant</Button></nav>}
+          <Button disabled={!data.page.offset} onClick={() => navigation?.paginate(Math.max(0, data.page.offset - data.page.limit))}>Précédent</Button>
+          <Button disabled={data.page.offset + data.page.limit >= data.page.total} onClick={() => navigation?.paginate(data.page.offset + data.page.limit)}>Suivant</Button></nav>}
         <Link className={buttonVariants({ variant: "link" })} href={`/dashboard/affaires/${projectId}/takeoff`}>Tous les métrés de l’affaire</Link>
       </>}
   </main>;

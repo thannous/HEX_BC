@@ -7,6 +7,7 @@ import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/Takeof
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { getUserContext } from "@/lib/auth/server";
+import { atelierPilotMode } from "@/lib/takeoff/atelier-sdk-pilot";
 import { fetchAffaireQuantityReviewHeader, fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { readTakeoffAnalysisPointProof } from "@/lib/takeoff/analysis-point-proof-server";
 import { readAtelierAnalysisPoint, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
@@ -61,8 +62,12 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
       fetchAffaireQuantityReviewHeader(projectId),
       target ? readTakeoffAnalysisPointProof(projectId, target.analysis, target.pointId) : undefined,
     ]).catch(notFoundOrRethrow);
-    return <AffaireQuantityReview projectId={projectId} name={header.name} analysisProof={proof}
-      acceptedAmount={header.acceptedAmount} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />;
+    const viewerKey = `${tenantId}:${profile?.id ?? ""}`;
+    const accessKey = `${viewerKey}:${profile?.tenant_role ?? ""}`;
+    const sdkPilot = atelierPilotMode() === "sdk";
+    return <AffaireQuantityReview key={`${projectId}:${accessKey}`} projectId={projectId} name={header.name}
+      analysisProof={proof} acceptedAmount={header.acceptedAmount} viewerKey={accessKey} openerViewerKey={viewerKey}
+      sdkPilot={sdkPilot} sdkTestTransport={sdkPilot && !process.env.VERCEL && process.env.MERGEONE_ATELIER_UI_SDK_TEST_TRANSPORT === "1"} />;
   }
 
   // The detail of an item opened from the table of items (`?poste=…`): the same page, its address and its reads

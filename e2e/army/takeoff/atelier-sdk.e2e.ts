@@ -1,0 +1,128 @@
+import type { JsonValue } from "e2e";
+
+import { ownEstimate, recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { describe, expect, nativeTest } from "./native-ui";
+import { countOwnedReceipts, readOwnedLines, readOwnedVersions } from "./poste-send-support";
+import { SDK_BOUNDARY, SDK_LOT, SDK_RESOLVED, SDK_UNRESOLVED, seedAtelierSdk } from "./atelier-sdk-fixture";
+
+const transport = "[data-atelier-pilot-transport]";
+type RecipeResponse = null | { ref?: string; ok?: boolean; proofs?: Array<{ ref: string; label: string; plan: string; page: number }> };
+
+describe("Atelier TI-772", () => {
+  nativeTest("ATELIER-SDK01 retrouve uniquement l’écart non résolu et conserve le zoom au retour", {
+    session: "army", tags: ["critical", "local"], trace: "off", timeout: 120_000,
+  }, async ({ ui: { app, army, browser, screen, locator } }) => {
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "SDK" });
+    const fixture = await seedAtelierSdk(owner, "Maison des Ormes · Atelier fictif");
+    ownEstimate(army, { projectId: fixture.projectId, versionId: fixture.quote.version });
+    (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: fixture.planSetId, projectId: fixture.projectId });
+    const initial = [await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)];
+    const sdkEnabled = process.env.MERGEONE_ATELIER_UI_SDK === "1";
+    const usePilot = sdkEnabled && process.env.MERGEONE_ATELIER_UI_SDK_TEST_TRANSPORT === "1";
+    const useWebMcp = !usePilot && process.env.E2E_ARMY_NATIVE_WEBMCP === "1" &&
+      (sdkEnabled || process.env.MERGEONE_ATELIER_WEBMCP === "1");
+    const tableQuery = new URLSearchParams({ posteSection: SDK_LOT, posteGap: "review", posteDecision: "accepted" });
+    await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff?${tableQuery}`);
+    await waitForHydration(browser);
+    const accepted = screen.getByRole("table", "Postes du métré").getByRole("link", SDK_RESOLVED, { exact: true });
+    await accepted.press("Enter");
+    await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
+    await expect(locator("[data-workshop-frame] canvas:not([hidden])").first()).toBeVisible();
+    await screen.getByRole("link", "Revenir aux postes", { exact: true }).press("Enter");
+    await expect(accepted).toBeFocused();
+    expect(Object.fromEntries(new URL(await browser.url()).searchParams)).toMatchObject({
+      ...Object.fromEntries(tableQuery), posteFocus: fixture.items[SDK_RESOLVED],
+    });
+
+    if (useWebMcp) {
+      await accepted.press("Enter");
+      await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
+      await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
+        tool.name === "filtrer_ecarts_metre" && tool.description?.includes("Dans la revue de l’affaire"))).toBe(true);
+      expect(await browser.webmcp.callTool("filtrer_ecarts_metre", {})).toMatchObject({
+        total: 1, lignes: [{ libelle: SDK_UNRESOLVED }],
+      });
+    }
+
+    await app.open("/dashboard");
+    await waitForHydration(browser);
+    await locator(`main a[href="/dashboard/affaires/${fixture.projectId}"]`).first().click();
+    await screen.getByRole("button", "Métrés", { exact: true }).click();
+    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await expect(screen.getByRole("row", new RegExp(SDK_UNRESOLVED))).toBeVisible();
+    await expect(screen.getByRole("row", new RegExp(SDK_BOUNDARY))).toContainText("101 m");
+    const resolved = screen.getByRole("row", new RegExp(SDK_RESOLVED));
+    await expect(resolved).toContainText("100 m");
+    await expect(resolved).toContainText("105 m");
+    await expect(resolved).toContainText("Quantité retenue");
+    await screen.getByLabel("Lot", { exact: true }).selectOption({ label: SDK_LOT });
+    if (usePilot) await locator(transport).waitFor({ state: "attached" });
+    const call = (op: string, input?: JsonValue) => browser.evaluate<RecipeResponse, { op: string; input: JsonValue; selector: string }>(({ op, input, selector }) => new Promise(reply => {
+      const element = document.querySelector(selector);
+      if (!element) return reply(null);
+      element.dispatchEvent(new CustomEvent("mergeone:atelier-pilot", { detail: { op, input: input ?? undefined, reply } }));
+    }), { op, input: input ?? null, selector: transport });
+
+    let poste: string | undefined;
+    if (usePilot) {
+      await expect.poll(async () => (await call("snapshot"))?.ref ?? null).toBeTruthy();
+      const first = await call("snapshot");
+      expect(await call("act", { ref: first?.ref ?? null, action: "filterGaps", filter: "review" })).toMatchObject({ ok: true });
+    } else if (useWebMcp) {
+      await expect.poll(async () => (await browser.webmcp.tools()).some(tool => tool.name === "ouvrir_preuve_ecart" &&
+        tool.description?.includes("Dans la revue de l’affaire"))).toBe(true);
+      const filtered = await browser.webmcp.callTool("filtrer_ecarts_metre", {}) as { lignes?: Array<{ poste: string; libelle: string }> };
+      poste = filtered.lignes?.[0]?.poste;
+      expect(filtered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
+    } else await screen.getByLabel("Quantités", { exact: true }).selectOption({ value: "review" });
+    await expect(browser).toHaveURL(/[?&]posteGap=review(?:&|$)/);
+    const row = screen.getByRole("row", new RegExp(SDK_UNRESOLVED));
+    await expect(row).toContainText("105 m");
+    await expect(screen.getByRole("row", new RegExp(SDK_BOUNDARY))).toHaveCount(0);
+    await expect(resolved).toHaveCount(0);
+    const opener = row.getByRole("button", "Atelier de métré", { exact: true });
+    if (usePilot) {
+      await expect.poll(async () => (await call("snapshot"))?.proofs?.length ?? 0).toBe(1);
+      const snapshot = await call("snapshot");
+      const proof = snapshot?.proofs?.[0];
+      expect(snapshot?.proofs).toEqual([{ ref: proof?.ref, label: SDK_UNRESOLVED, plan: fixture.plans[0].name, page: 2 }]);
+      expect(await call("act", { ref: proof?.ref ?? null, action: "openEvidence" })).toMatchObject({ ok: true });
+    } else if (useWebMcp) {
+      if (!poste) throw new Error("Le filtre natif n’a pas émis de référence.");
+      expect(await browser.webmcp.callTool("ouvrir_preuve_ecart", { poste })).toMatchObject({
+        plan: { nom: fixture.plans[0].name, page: 2, affiche: true },
+      });
+    } else await opener.click();
+
+    const geometry = locator('[aria-label="Géométrie mesurée"]');
+    const canvas = locator('[data-workshop-frame] canvas').first();
+    await expect(geometry).toBeVisible();
+    await expect.poll(() => browser.evaluate(() => {
+      const plan = document.querySelector<HTMLCanvasElement>("[data-workshop-frame] canvas");
+      if (!plan?.width || !plan.height) return false;
+      const pixels = plan.getContext("2d")?.getImageData(0, 0, plan.width, plan.height).data;
+      if (!pixels) return false;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] && pixels[i + 2] > pixels[i] + 30 && pixels[i + 2] > pixels[i + 1] + 30) return true;
+      }
+      return false;
+    })).toBe(true);
+    await expect(canvas).toBeVisible();
+    const width = () => browser.evaluate(() => document.querySelector('[aria-label="Géométrie mesurée"]')?.getBoundingClientRect().width ?? 0);
+    const baseline = await width();
+    await screen.getByRole("button", "Zoom avant", { exact: true }).click();
+    await expect.poll(width).toBeGreaterThan(baseline);
+    const zoomed = await width();
+    await screen.getByRole("button", "Revenir à la revue de l’affaire", { exact: true }).click();
+    await expect(screen.getByLabel("Quantités", { exact: true })).toHaveValue("review");
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent?.trim() ?? null)).toBe("Atelier de métré");
+    await opener.press("Enter");
+    await expect.poll(width).toBeGreaterThan(baseline);
+    await expect.poll(width).toBeCloseTo(zoomed, 0);
+    expect([await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)]).toEqual(initial);
+    await recordEvidence(army, "ATELIER-SDK01", { transport: usePilot ? "SDK route-local" : useWebMcp ? "WebMCP Chromium natif" : "humain",
+      sheet: 2, baseline, zoomed, quoteUnchanged: true });
+  });
+});

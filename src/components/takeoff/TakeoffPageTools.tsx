@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 
@@ -17,9 +18,11 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 
 import {
-  createTakeoffToolViewStore, TakeoffToolViewContext, TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolRow,
+  atelierWaitSignal, createTakeoffToolViewStore, sameAtelierScope, TakeoffToolViewContext, TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE,
+  waitForAtelierPlan, type TakeoffToolRow,
 } from "./takeoff-tool-view";
 import { createTakeoffReviewController, takeoffReviewWebMcpTools } from "./takeoff-review-controller";
+import { ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierProofs } from "./atelier-review-navigation";
 
 const SECTION_INPUT = z.strictObject({ section: z.string().trim().pipe(itemTableSectionTitleSchema).optional() });
 const POSTE_INPUT = z.strictObject({ poste: z.string().regex(UUID_PATTERN) });
@@ -34,6 +37,9 @@ const TOO_LARGE = { erreur: "Précisez une section." };
 const cut = (value: string, length: number) => Array.from(value).slice(0, length).join("");
 const fits = (value: object) => JSON.stringify(value).length <= OUTPUT_LIMIT;
 const queryOf = (url: URL) => url.searchParams.toString();
+const inAtelier = (params: Pick<URLSearchParams, "get">) =>
+  params.get(ATELIER_REVIEW_PARAM) === ATELIER_REVIEW_VALUE && params.get(TAKEOFF_ANALYSIS_POINT_PARAM) === null;
+const ATELIER_REFUSAL = { erreur: "La navigation assistée est indisponible dans cette revue." };
 const normalizeSection = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "")
   .toLocaleLowerCase("fr").replaceAll("œ", "oe").replaceAll("æ", "ae");
 
@@ -66,7 +72,7 @@ function reviewError(error: unknown) {
   return { erreur: TAKEOFF_TOOL_TABLE_FAILURE };
 }
 
-function reviewResult(section: string | null, page: { total: number; lines: TakeoffToolRow[] }) {
+function reviewResult(section: string | null, page: { total: number; lines: TakeoffToolRow[] }, reference?: (line: ItemTableResponseLine) => string) {
   const lignes = page.lines.slice(0, 8).map((row) => {
     if (!("line" in row)) return {
       poste: row.itemId, libelle: cut(row.label, 60), unite: null, dpgf: null, mesure: null,
@@ -74,6 +80,7 @@ function reviewResult(section: string | null, page: { total: number; lines: Take
     };
     return {
       ...lineFacts(row.line),
+      ...(reference && { poste: reference(row.line) }),
       plan: chooseItemDetailPlan(row.line, { planKey: null, jobId: null, source: null, answerId: null, observationId: null }).kind !== "none",
     };
   });
@@ -89,8 +96,10 @@ function reviewResult(section: string | null, page: { total: number; lines: Take
 
 type ToolNavigation = Pick<ReturnType<typeof useRouter>, "push" | "replace">;
 type ViewStore = ReturnType<typeof createTakeoffToolViewStore>;
+type AtelierMode = "native" | "sdk" | undefined;
 
-function makeTools(projectId: string, router: ToolNavigation, store: ViewStore): WebMcpTool[] {
+function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, atelierMode: AtelierMode, scoped: boolean, scope: AbortSignal | null): WebMcpTool[] {
+  const sdkPilot = atelierMode === "sdk";
   const pathname = `/dashboard/affaires/${projectId}/takeoff`;
   const current = () => new URL(window.location.href);
   const canUseTools = (url: URL) => url.pathname === pathname && !url.searchParams.has(EARLIER_ANALYSIS_PARAM);
@@ -98,6 +107,22 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
     const url = current();
     return canUseTools(url) && queryOf(url) === query;
   };
+  const atelier = () => {
+    const view = store.read().atelier;
+    if (view?.current() && view.lifetime?.() === scope) return view;
+  };
+  function waitForAtelier(from: URL, signal: AbortSignal) {
+    if (!scope || scope.aborted) return Promise.resolve(null);
+    return store.wait(() => {
+      if (current().href !== from.href) return null;
+      const { atelier: view, atelierSdk: sdk } = store.read();
+      if (!view?.current() || view.lifetime?.() !== scope) return;
+      if (!sdkPilot) return { view, sdk: null };
+      if (sdk?.navigation === view) return { view, sdk };
+    }, AbortSignal.any([scope, signal, AbortSignal.timeout(VIEW_TIMEOUT)]));
+  }
+  let issuedFor: ReturnType<typeof atelier>;
+  const issued = new Map<string, string>();
   let active = false;
   function execute(run: (input: unknown, signal: AbortSignal, from: URL) => Promise<object>): WebMcpTool["execute"] {
     return async (input, { signal }) => {
@@ -106,7 +131,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
       active = true;
       try {
         const from = current();
-        if (!canUseTools(from)) return OUTSIDE_AFFAIRE;
+        if (!canUseTools(from) || (scoped && inAtelier(from.searchParams) !== Boolean(atelierMode))) return OUTSIDE_AFFAIRE;
         const result = await run(input, signal, from);
         return fits(result) ? result : { erreur: "La réponse dépasse la taille autorisée." };
       } catch (error) {
@@ -120,7 +145,9 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
   return [
     {
       name: "filtrer_ecarts_metre",
-      description: "Filtre le tableau des postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité mesurée qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. À utiliser pour les écarts de métré de toute l’affaire ou d’un lot. Change la vue sans modifier les données.",
+      description: atelierMode
+        ? "Filtre les postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité mesurée qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. Dans la revue de l’affaire, omettre la section conserve le lot. Change la vue sans modifier les données."
+        : "Filtre le tableau des postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité mesurée qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. À utiliser pour les écarts de métré de toute l’affaire ou d’un lot. Change la vue sans modifier les données.",
       inputSchema: {
         type: "object", additionalProperties: false,
         properties: { section: { type: "string", description: "Nom du lot ou de la section, par exemple « plomberie ». Omettre pour toute l’affaire." } },
@@ -129,7 +156,10 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
       execute: execute(async (input, signal, from) => {
         const parsed = SECTION_INPUT.safeParse(input);
         if (!parsed.success) return { erreur: "Indiquez un nom de section valide ou omettez la section." };
-        const overview = await fetchItemTable(projectId, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true, signal });
+        const workshop = atelierMode !== undefined && inAtelier(from.searchParams);
+        const ready = workshop ? await waitForAtelier(from, signal) : undefined;
+        if (workshop && !ready) return signal.aborted ? CANCELLED : ATELIER_REFUSAL;
+        const overview = ready?.view.data ?? await fetchItemTable(projectId, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true, signal });
         if (signal.aborted || current().href !== from.href) return CANCELLED;
         const titles = (overview.facets.sections ?? []).map(({ value }) => value);
         const requested = parsed.data.section;
@@ -138,6 +168,27 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
         if (requested !== undefined && section === null) return sectionRefusal(titles, candidates.length > 1);
         if (overview.hasDpgfReference === false) return MISSING_REFERENCE;
         if (overview.hasDpgfReference !== true) return { erreur: TAKEOFF_TOOL_TABLE_FAILURE };
+
+        if (ready) {
+          const { view, sdk } = ready;
+          const lot = requested === undefined ? undefined : section;
+          const query = sdk ? await sdk.filter(lot, signal) : view.filter(true, lot);
+          if (!query) return ATELIER_REFUSAL;
+          const shown = await store.wait(() => {
+            const result = atelier();
+            if (result?.query === query && sameAtelierScope(view, result) && result.data.filter.gap === "review") return result;
+          }, atelierWaitSignal(view, signal));
+          if (signal.aborted) return CANCELLED;
+          issued.clear();
+          issuedFor = shown;
+          return shown ? reviewResult(section ?? shown.data.filter.sections?.[0] ?? null, {
+            total: shown.data.page.total, lines: shown.data.page.lines.map(line => ({ line })),
+          }, line => {
+            const reference = crypto.randomUUID();
+            issued.set(reference, line.itemId);
+            return reference;
+          }) : ATELIER_REFUSAL;
+        }
 
         // The requested lot (or whole affaire) is independent of previous plan, state and other filters.
         const tableQuery = queryOf(new URL(itemTableReturnHref(projectId, from.searchParams, null), from.origin));
@@ -158,7 +209,9 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
     },
     {
       name: "ouvrir_preuve_ecart",
-      description: "Ouvre le détail d’un poste de métré sur la page du plan où il a été mesuré et renvoie ses quantités DPGF, mesurée et retenue. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Change la vue sans modifier les données.",
+      description: atelierMode
+        ? "Ouvre la preuve d’un poste de métré sur la feuille où il a été mesuré et renvoie ses quantités DPGF, mesurée et retenue. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Dans la revue de l’affaire, ouvre la feuille dans l’Atelier. Change la vue sans modifier les données."
+        : "Ouvre le détail d’un poste de métré sur la page du plan où il a été mesuré et renvoie ses quantités DPGF, mesurée et retenue. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Change la vue sans modifier les données.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["poste"],
         properties: { poste: { type: "string", description: "Identifiant du poste renvoyé par filtrer_ecarts_metre." } },
@@ -168,6 +221,24 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
         const parsed = POSTE_INPUT.safeParse(input);
         if (!parsed.success) return { erreur: "L’identifiant du poste est invalide." };
         const itemId = parsed.data.poste.toLowerCase();
+        if (atelierMode !== undefined && inAtelier(from.searchParams)) {
+          const ready = await waitForAtelier(from, signal);
+          if (!ready) return signal.aborted ? CANCELLED : ATELIER_REFUSAL;
+          const { view, sdk } = ready;
+          const currentItem = view === issuedFor ? issued.get(itemId) : undefined;
+          const line = view.data.page.lines.find(row => row.itemId === currentItem);
+          if (!line) return { erreur: TAKEOFF_TOOL_NOT_FOUND };
+          const proofs = atelierProofs(line);
+          const proof = proofs.find(view.currentProof) ?? proofs[0];
+          const visit = proof && (sdk ? await sdk.open(proof, signal) : view.open(proof, true));
+          if (!proof || !visit) return { erreur: "Aucune preuve ne peut être ouverte pour ce poste dans cette revue." };
+          const shown = await waitForAtelierPlan(store, view, visit, proof, signal);
+          if (signal.aborted) return CANCELLED;
+          if (!shown) return ATELIER_REFUSAL;
+          return shown.unavailable
+            ? { ...lineFacts(line), poste: itemId, plan: null, planIndisponible: shown.unavailable }
+            : { ...lineFacts(line), poste: itemId, plan: { nom: shown.name ? cut(shown.name, 70) : null, page: proof.page, affiche: shown.painted } };
+        }
         const item = await fetchItemLine(projectId, itemId, false, { signal }).catch((error: unknown) => {
           if (isTakeoffApiError(error) && error.status === 404) return null;
           throw error;
@@ -213,14 +284,18 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
   ];
 }
 
-function TakeoffToolRegistration({ projectId, enabled, store }: { projectId: string; enabled: boolean; store: ViewStore }) {
+function TakeoffToolRegistration({ projectId, enabled, store, atelierMode }: { projectId: string; enabled: boolean; store: ViewStore; atelierMode: AtelierMode }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
   const review = useMemo(() => createTakeoffReviewController(projectId, router, store), [projectId, router, store]);
-  const tools = useMemo(() => [...makeTools(projectId, router, store), ...takeoffReviewWebMcpTools(review)], [projectId, router, store, review]);
+  const mode = inAtelier(params) ? atelierMode : undefined;
+  const sdkPilot = mode === "sdk";
+  const scoped = atelierMode !== undefined;
+  const scope = useSyncExternalStore(store.subscribe, () => mode ? store.read().atelierScope ?? null : null, () => null);
+  const tools = useMemo(() => [...makeTools(projectId, router, store, mode, scoped, scope), ...(enabled ? takeoffReviewWebMcpTools(review) : [])], [projectId, router, store, review, mode, enabled, scoped, scope]);
   const onPage = pathname === review.pathname && !params.has(EARLIER_ANALYSIS_PARAM);
-  useWebMcpTools(enabled && onPage, tools);
+  useWebMcpTools((enabled || sdkPilot) && onPage && (!mode || scope !== null), tools);
   // The assistant's card and its written and spoken tools follow the same page (no assistant: no dock, nothing declared).
   const registerReview = useDashboardAssistant()?.registerTakeoffReview;
   useEffect(() => {
@@ -233,12 +308,12 @@ function TakeoffToolRegistration({ projectId, enabled, store }: { projectId: str
  * The takeoff page's views (takeoff-tool-view), its WebMCP tools (`enabled`, MERGEONE_WEBMCP) and the assistant's guided
  * review of the gaps, which reads the same views.
  */
-export function TakeoffPageTools({ projectId, enabled, children }: { projectId: string; enabled: boolean; children: ReactNode }) {
+export function TakeoffPageTools({ projectId, enabled, atelierMode, children }: { projectId: string; enabled: boolean; atelierMode?: AtelierMode; children: ReactNode }) {
   const [store] = useState(createTakeoffToolViewStore);
   return (
     <TakeoffToolViewContext.Provider value={store}>
       <Suspense fallback={null}>
-        <TakeoffToolRegistration projectId={projectId} enabled={enabled} store={store} />
+        <TakeoffToolRegistration projectId={projectId} enabled={enabled} store={store} atelierMode={atelierMode} />
       </Suspense>
       {children}
     </TakeoffToolViewContext.Provider>

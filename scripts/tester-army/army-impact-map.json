@@ -1483,6 +1483,11 @@
       "note": "Revue du lot, trajet retenu sur la feuille et retour au poste sans transfert au devis.",
       "paths": [
         "src/components/takeoff/AffaireQuantityReview.tsx",
+        "src/components/takeoff/AtelierSdkPilot.tsx",
+        "src/components/takeoff/atelier-review-navigation.ts",
+        "src/components/takeoff/TakeoffPageTools.tsx",
+        "src/app/dashboard/affaires/[projectId]/takeoff/page.tsx",
+        "e2e/army/takeoff/atelier-sdk-fixture.ts",
         "src/components/takeoff/AtelierTypography.module.css",
         "src/components/takeoff/review/validated-pipe-path.ts",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
@@ -1493,7 +1498,8 @@
         "e2e/army/takeoff/fixtures/atelier-chromium-zoom/**"
       ],
       "journeys": [
-        "e2e/army/takeoff/atelier-revue-affaire.e2e.ts"
+        "e2e/army/takeoff/atelier-revue-affaire.e2e.ts",
+        "e2e/army/takeoff/atelier-sdk.e2e.ts"
       ]
     },
     {

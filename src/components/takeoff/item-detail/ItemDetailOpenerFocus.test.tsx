@@ -61,7 +61,7 @@ describe("the line a detail was opened from", () => {
 
   it("waits for the line to be drawn, whichever comes first, the table's focus or the line", async () => {
     rememberItemDetailOpener(PROJECT, VIEWER, TABLE, OPENER);
-    render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />);
+    render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />, { reactStrictMode: true });
     expect(replace).not.toHaveBeenCalled();
     let link: (id: string) => HTMLElement = () => document.body;
     await act(async () => {

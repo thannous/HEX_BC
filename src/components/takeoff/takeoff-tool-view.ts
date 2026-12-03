@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect } from "react";
 
 import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
+import type { AtelierPlanVisit, AtelierProof, AtelierReviewNavigation } from "./atelier-review-navigation";
 
 export const TAKEOFF_TOOL_NOT_FOUND = "Ce poste est introuvable dans la liste de l’affaire.";
 export const TAKEOFF_TOOL_TABLE_FAILURE = "Impossible de lire les postes du métré.";
@@ -45,6 +46,14 @@ export type TakeoffToolActions = {
 export type TakeoffToolReview = { id: string; opening: boolean; message: string | null; notice: string | null };
 
 export type TakeoffToolViews = {
+  atelierScope: AbortSignal;
+  atelier: AtelierReviewNavigation;
+  atelierPlan: { name: string | null; query: string; visitId: number; answerRevision: string; painted: boolean; unavailable: string | null };
+  atelierSdk: {
+    navigation: AtelierReviewNavigation;
+    filter: (section: string | null | undefined, signal: AbortSignal) => Promise<string | null>;
+    open: (proof: AtelierProof, signal: AbortSignal) => Promise<AtelierPlanVisit | null>;
+  };
   table: { query: string } & ({ page: { total: number; lines: TakeoffToolRow[] } } | { error: unknown });
   detail: { query: string } & ({
     line: ItemTableResponseLine; planName: string | null; planIdentity: TakeoffToolPlanIdentity; decision: TakeoffToolDecision;
@@ -104,6 +113,26 @@ export function createTakeoffToolViewStore() {
   };
 }
 export type TakeoffToolViewStore = ReturnType<typeof createTakeoffToolViewStore>;
+
+export function atelierWaitSignal(source: AtelierReviewNavigation, signal?: AbortSignal) {
+  const lifetime = source.lifetime?.();
+  return AbortSignal.any([AbortSignal.timeout(15_000), ...(lifetime ? [lifetime] : []), ...(signal ? [signal] : [])]);
+}
+
+export function sameAtelierScope(source: AtelierReviewNavigation, shown: AtelierReviewNavigation) {
+  return source.lifetime?.() === shown.lifetime?.() && source.data.projectId === shown.data.projectId &&
+    source.data.list?.revisionId === shown.data.list?.revisionId && source.data.canReview === shown.data.canReview;
+}
+
+export function waitForAtelierPlan(store: TakeoffToolViewStore, source: AtelierReviewNavigation, visit: AtelierPlanVisit, proof: AtelierProof, signal?: AbortSignal) {
+  const { query } = visit;
+  return store.wait(() => {
+    const { atelier, atelierPlan } = store.read();
+    if (atelier?.query === query && atelier.current() && sameAtelierScope(source, atelier) &&
+        atelierPlan?.query === query && atelierPlan.visitId === visit.id && atelierPlan.answerRevision === proof.answerRevision &&
+        (atelierPlan.painted || atelierPlan.unavailable)) return atelierPlan;
+  }, AbortSignal.any([atelierWaitSignal(source, signal), visit.controller.signal]));
+}
 
 export const TakeoffToolViewContext = createContext<TakeoffToolViewStore | null>(null);
 
