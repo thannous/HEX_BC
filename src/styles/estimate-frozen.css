@@ -3218,6 +3218,9 @@
 
 /* Quotation workspace: keep the common ribbon and the existing spreadsheet geometry. */
 .estimate-editor-workspace {
+  --font-body-family: var(--font-geist, sans-serif);
+  --font-display-family: var(--font-body-family);
+  --font-mono-family: var(--font-geist-mono, monospace);
   font-family: var(--font-body-family);
   min-width: 0;
 }
