@@ -6,6 +6,7 @@ Describe the observable result and link the issue or lot when one exists.
 
 - Affected journey and concrete failure to prevent:
 - Sensitive boundaries or consumers affected (calculation version/rounding, auth/RLS, persistence, exports, migrations, OpenAPI, CI/publication):
+- Poids JS : +N kB, pourquoi (only when `check:performance` reports a page grown by 10 kB gzip or more vs main):
 
 ## Validation
 

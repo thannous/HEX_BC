@@ -4,20 +4,20 @@
     {
       "name": "orders",
       "manifest": "server/app/dashboard/orders/page_client-reference-manifest.js",
-      "maxRawBytes": 900000,
-      "maxGzipBytes": 280000
+      "maxRawBytes": 760000,
+      "maxGzipBytes": 245000
     },
     {
       "name": "products",
       "manifest": "server/app/dashboard/products/page_client-reference-manifest.js",
-      "maxRawBytes": 900000,
-      "maxGzipBytes": 280000
+      "maxRawBytes": 480000,
+      "maxGzipBytes": 170000
     },
     {
       "name": "affaires-hub",
       "manifest": "server/app/dashboard/affaires/page_client-reference-manifest.js",
-      "maxRawBytes": 1400000,
-      "maxGzipBytes": 400000
+      "maxRawBytes": 470000,
+      "maxGzipBytes": 165000
     },
     {
       "name": "takeoff-review",

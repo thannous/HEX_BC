@@ -1,4 +1,4 @@
-import { packagingUnitLabel } from "@/lib/catalogue/packagings";
+import { packagingUnitLabel } from "@/lib/catalogue/packaging-display";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 

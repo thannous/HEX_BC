@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   analyzeArchitecture,
   type ArchitectureBudgetConfig,
+  findRuntimePackageChains,
   validateArchitectureBudgets,
 } from "@/test/architecture-budgets";
 
@@ -48,6 +49,7 @@ function config(
     allowedCycles: [],
     hotspotNonEmptyLineBudgets: {},
     maxNewModuleNonEmptyLines: 100,
+    forbiddenRuntimePackages: [],
     ...overrides,
   };
 }
@@ -168,5 +170,66 @@ describe("architecture budgets", () => {
     expect(result.errors).toContain(
       "new or expanded runtime dependency cycle: src/c.ts <-> src/d.ts"
     );
+  });
+
+  describe("package forbidden at runtime from an entry", () => {
+    const shellRule = config({
+      forbiddenRuntimePackages: [{ entry: "src/shell.tsx", package: "zod" }],
+    });
+    const contract = 'import { z } from "zod";\nexport const PATH = "/api/x";\nexport const schema = z.string();\nexport type Shape = { id: string };\n';
+
+    it("names the whole import chain from the entry to the module that imports the package", () => {
+      const rootDirectory = createFixture({
+        "src/shell.tsx": 'import { Indicator } from "@/indicator";\nexport const Shell = Indicator;\n',
+        "src/indicator.tsx": 'export { feed as Indicator } from "./feed";\n',
+        "src/feed.ts": 'import { PATH } from "@/contract";\nexport const feed = PATH;\n',
+        "src/contract.ts": contract,
+      });
+
+      const result = validateArchitectureBudgets(
+        analyzeArchitecture({ config: shellRule, rootDirectory }),
+        shellRule
+      );
+
+      expect(result.errors).toEqual([
+        "src/shell.tsx must not load zod at runtime; import chain: " +
+          "src/shell.tsx -> src/indicator.tsx -> src/feed.ts -> src/contract.ts -> zod. " +
+          "Fix: move the constant or helper this chain needs into a module without zod " +
+          "and re-export it from the original module; `import type` is fine.",
+      ]);
+    });
+
+    it("ignores type-only imports, import() chunks and server actions, and finds a zod subpath", () => {
+      const rootDirectory = createFixture({
+        "src/shell.tsx": [
+          'import type { Shape } from "./contract";',
+          'import { type Shape as Same } from "./contract";',
+          'import dynamic from "next/dynamic";',
+          'import { save } from "./actions";',
+          'import { MINI } from "./mini";',
+          'export const Modal = dynamic(() => import("./modal"));',
+          "export const value: Shape | Same | null = null;",
+          "export const run = [save, MINI];",
+        ].join("\n"),
+        "src/modal.tsx": 'import { schema } from "./contract";\nexport default schema;\n',
+        "src/actions.ts": '"use server";\nimport { schema } from "./contract";\nexport async function save() { return schema; }\n',
+        "src/mini.ts": 'import * as z from "zod/mini";\nexport const MINI = z.string();\n',
+        "src/contract.ts": contract,
+      });
+
+      const analysis = analyzeArchitecture({ config: shellRule, rootDirectory });
+
+      expect(findRuntimePackageChains(analysis, "src/shell.tsx", "zod")).toEqual([
+        ["src/shell.tsx", "src/mini.ts"],
+      ]);
+    });
+
+    it("refuses an entry that is not a scanned module, so a renamed shell cannot pass silently", () => {
+      const rootDirectory = createFixture({ "src/other.tsx": "export const other = 1;\n" });
+
+      expect(() =>
+        validateArchitectureBudgets(analyzeArchitecture({ config: shellRule, rootDirectory }), shellRule)
+      ).toThrow("Runtime package rule entry is not a scanned module: src/shell.tsx");
+    });
   });
 });

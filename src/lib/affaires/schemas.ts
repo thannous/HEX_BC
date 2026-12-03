@@ -1,9 +1,9 @@
 import { z } from "zod";
 
+import { AFFAIRE_PAGE_SIZE_OPTIONS, type AffairePageSize } from "@/lib/affaires/list-page-sizes";
 import type { Database } from "@/types/database";
 
-export const AFFAIRE_PAGE_SIZE_OPTIONS = [20, 50, 100, 1000] as const;
-export type AffairePageSize = (typeof AFFAIRE_PAGE_SIZE_OPTIONS)[number];
+export { AFFAIRE_PAGE_SIZE_OPTIONS, type AffairePageSize } from "@/lib/affaires/list-page-sizes";
 
 export const AFFAIRE_SORT_VALUES = [
   "updatedAt",

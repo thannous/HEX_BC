@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-export const AFFAIRE_ANALYSIS_PROGRESS_PATH = "/api/affaires/analysis-progress";
+export { AFFAIRE_ANALYSIS_PROGRESS_PATH } from "@/lib/affaires/analysis-progress-path";
+
 export const analysisProgressCursorSchema = z.string().min(1).max(2048).regex(/^[A-Za-z0-9_-]+$/);
 const timestamp = z.iso.datetime({ offset: true });
 

@@ -1,8 +1,12 @@
 import { z } from "zod";
 
-export const SUPPLIER_BASE_MAX_FILE_BYTES = 4 * 1024 * 1024;
-export const SUPPLIER_BASE_MAX_PREVIEW_BYTES = 4 * 1024 * 1024;
-export const SUPPLIER_BASE_FILE_TOO_LARGE = "Choisissez un classeur Excel de 4 Mo au plus.";
+import { SUPPLIER_BASE_MAX_FILE_BYTES } from "@/lib/catalogue/supplier-base-limits";
+
+export {
+  SUPPLIER_BASE_FILE_TOO_LARGE,
+  SUPPLIER_BASE_MAX_FILE_BYTES,
+  SUPPLIER_BASE_MAX_PREVIEW_BYTES,
+} from "@/lib/catalogue/supplier-base-limits";
 
 export const supplierBaseUploadSchema = z.object({
   file: z.file().min(1).max(SUPPLIER_BASE_MAX_FILE_BYTES),

@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+import { PENDING_REFERENCE_PAGE_SIZES } from "@/lib/catalogue/import-review-constants";
+
+export { PENDING_REFERENCE_PAGE_SIZES, REFERENCE_QUEUE_CHANGED } from "@/lib/catalogue/import-review-constants";
+
 /**
  * What the office does after an import of the costing workbook (TI-711), shared by the screens and the routes:
  * it remembers the supplier a workbook name stands for, checks the imported supplier references together
@@ -17,8 +21,6 @@ export const createSupplierAliasSchema = z.object({
 export type CreateSupplierAliasInput = z.infer<typeof createSupplierAliasSchema>;
 
 export type SupplierAlias = { id: string; supplier_id: string; supplier_name: string; alias: string; created_at: string };
-
-export const PENDING_REFERENCE_PAGE_SIZES = [25, 50, 100] as const;
 
 const referenceFilterShape = {
   supplier_id: id.optional(),
@@ -51,8 +53,6 @@ const pendingSupplierReferenceSchema = z.object({
 export type PendingSupplierReference = z.infer<typeof pendingSupplierReferenceSchema>;
 
 const referenceSelectionSignatureSchema = z.string().regex(/^[0-9a-f]{64}$/);
-
-export const REFERENCE_QUEUE_CHANGED = "La liste des références à vérifier a changé. Actualisez-la avant de confirmer à nouveau.";
 
 export const pendingSupplierReferencePageSchema = z.object({
   items: z.array(pendingSupplierReferenceSchema),

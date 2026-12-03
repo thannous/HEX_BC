@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Trash2, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { describePackaging, packagingUnitLabel } from "@/lib/catalogue/packagings";
+import { describePackaging, packagingUnitLabel } from "@/lib/catalogue/packaging-display";
 import { effectiveLineMaterial, type MaterialRequestLineAlert } from "@/lib/material-requests/alerts";
 import type { MaterialRequestOrderLink, MaterialRequestSupplierOption } from "@/lib/material-requests/client";
 import {

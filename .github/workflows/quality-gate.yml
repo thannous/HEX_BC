@@ -427,6 +427,18 @@ jobs:
           restore-keys: |
             production-next-turbopack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-
 
+      # Informative JS weight delta of check:performance (never blocking): a
+      # PR compares its pages with the measurement of its base on main, or
+      # of the newest main Build. Only pushes to main save that measurement.
+      - name: Restore JS weight baseline (PR)
+        if: github.event_name == 'pull_request' && steps.build_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/js-weight/main.json
+          key: js-weight-main-${{ runner.os }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            js-weight-main-${{ runner.os }}-
+
       - name: Production Turbopack build and smoke
         id: production_build
         if: steps.build_proof.outputs.reused != 'true'
@@ -434,7 +446,16 @@ jobs:
           # Public 32-byte fixture, Base64. Next salts the compiler cache with
           # this key. This step uses a loopback stub and publishes no bundle.
           NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: bWVyZ2VvbmUtY2ktbG9vcGJhY2stc21va2Uta2V5ISE=
+          JS_WEIGHT_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          JS_WEIGHT_RECORD_BASELINE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '' }}
         run: npm run verify:production
+
+      - name: Save JS weight baseline
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.production_build.conclusion == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/js-weight/main.json
+          key: js-weight-main-${{ runner.os }}-${{ github.sha }}
 
       - name: Save production build cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.next-cache.outputs.cache-hit != 'true'

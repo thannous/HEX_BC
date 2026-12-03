@@ -75,7 +75,7 @@ function evaluateClientReferenceManifest(source: string, filename: string): unkn
   return entries[0];
 }
 
-function parseClientReferenceManifest(source: string, filename: string) {
+export function parseClientReferenceManifest(source: string, filename: string) {
   const parsed = evaluateClientReferenceManifest(source, filename);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Invalid Next.js client reference manifest.");
@@ -96,7 +96,7 @@ function parseClientReferenceManifest(source: string, filename: string) {
   return parsed as RouteClientReferenceManifest;
 }
 
-function clientChunkPath(chunk: string) {
+export function clientChunkPath(chunk: string) {
   const encodedPath = chunk.split(/[?#]/, 1)[0];
   if (!encodedPath.endsWith(".js")) return null;
   let decodedPath: string;
