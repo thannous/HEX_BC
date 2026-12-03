@@ -12,6 +12,7 @@ import {
   type TakeoffActivityCenterResponse,
 } from "@/lib/takeoff/client";
 import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-shared";
+import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import {
@@ -507,6 +508,7 @@ function TakeoffActivityCenterView({
       linked={linked}
       onShowLatest={() => updateParams({
         request: null, job: null, offset: null, [TAKEOFF_LINK_NOTICE_PARAMS.kind]: null, [TAKEOFF_LINK_NOTICE_PARAMS.jobId]: null,
+        [TAKEOFF_ANALYSIS_PARAM]: null, [TAKEOFF_ANALYSIS_POINT_PARAM]: null,
       })}
       onChanged={refreshEverything}
     />
@@ -570,7 +572,7 @@ function TakeoffActivityCenterView({
 
       {!analysisOverview ? requestPanel : null}
       {!analysisOverview && !refused ? <>{itemTable}{itemList}</> : null}
-      {/* Back from an item's detail by the browser: the keyboard on the « Détail » it was opened from. */}
+      {/* Give the keyboard back to the control that opened the reading. */}
       {refused ? null : <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey} />}
       {refused ? null : earlier}
 

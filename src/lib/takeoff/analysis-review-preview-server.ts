@@ -19,7 +19,7 @@ async function readListReview(client: SupabaseClient<Database>, scope: Scope, re
     client.from("takeoff_item_answers").select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId).eq("project_id", projectId).eq("list_revision_id", revisionId)
       .in("job_id", jobIds).eq("comparison_only", false).eq("outcome", "measured"),
-    client.from("takeoff_item_answers").select("id, item_id, candidate_quantity, candidate_unit", { count: "exact" })
+    client.from("takeoff_item_answers").select("id, item_id, job_id, candidate_quantity, candidate_unit", { count: "exact" })
       .eq("tenant_id", tenantId).eq("project_id", projectId).eq("list_revision_id", revisionId)
       .in("job_id", jobIds).eq("comparison_only", false).eq("outcome", "uncertain").order("item_id").order("id").limit(PREVIEW_SIZE),
     client.from("takeoff_item_answers").select("id", { count: "exact", head: true })
@@ -43,6 +43,7 @@ async function readListReview(client: SupabaseClient<Database>, scope: Scope, re
     points: sample.flatMap((row) => {
       const label = labels.get(row.item_id);
       return label ? [{ id: row.id, label, quantity: row.candidate_quantity, unit: row.candidate_unit,
+        target: { kind: "answer", itemId: row.item_id, answerId: row.id, jobId: row.job_id },
         reason: "Quantité à confirmer ou à remesurer" }] : [];
     }),
   };
@@ -52,7 +53,7 @@ async function readFreeReview(client: SupabaseClient<Database>, { tenantId, jobI
   const [measured, pending] = await Promise.all([
     client.from("takeoff_items").select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId).eq("is_excluded", false).in("job_id", jobIds).eq("is_verified", true).eq("rules_stale", false),
-    client.from("takeoff_items").select("id, designation, quantity, unit, rules_stale, metadata, is_excluded, exclusion_reason", { count: "exact" })
+    client.from("takeoff_items").select("id, job_id, designation, quantity, unit, rules_stale, metadata, is_excluded, exclusion_reason", { count: "exact" })
       .eq("tenant_id", tenantId).in("job_id", jobIds)
       .or("and(is_excluded.eq.false,or(is_verified.eq.false,rules_stale.eq.true)),and(is_excluded.eq.true,metadata->arrival_review.not.is.null)")
       .order("id").limit(PREVIEW_SIZE),
@@ -66,6 +67,7 @@ async function readFreeReview(client: SupabaseClient<Database>, { tenantId, jobI
     notMeasured: 0,
     points: (pending.data ?? []).map((row) => ({
       id: row.id, label: row.designation, quantity: row.quantity, unit: row.unit,
+      target: { kind: "item", itemId: row.id, jobId: row.job_id },
       reason: takeoffArrivalReview(row)?.reason ?? (row.rules_stale ? "Contrôles à actualiser" : "Quantité proposée à vérifier"),
     })),
   };

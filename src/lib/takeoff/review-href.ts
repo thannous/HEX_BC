@@ -46,6 +46,10 @@ export function takeoffDpgfExceptionsHref(
   return takeoffReviewHref({ ...input, view: "dpgf", dpgfView: "exceptions_only" });
 }
 
+export function attestedTakeoffPlanHref(jobId: string, fileId: string) {
+  return `/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-plans/${encodeURIComponent(fileId)}`;
+}
+
 /**
  * The parameters of the detail of an item on its plan (lot 5), on the affaire's takeoff page, in the order its address
  * writes them: the item, the plan (its logical identity, as the table of items names it), the reading (a job), the

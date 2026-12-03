@@ -16,7 +16,9 @@ import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/component
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { ATELIER_NO_LOCATION } from "@/lib/takeoff/atelier-proof";
 import { screenPointToVisible, zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
+import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
 import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
@@ -159,14 +161,15 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
-export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
-  editDeductions = false, initialSurfaceId = null, surfaceReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
+export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
+  editDeductions = false, readOnly = false, initialSurfaceId = null, surfaceReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
   onCalibrationSaved, calibrationDisabled = false }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
-  workshop?: Workshop; sourcePage?: number; sourceName?: string;
+  workshop?: Workshop; sourcePage?: number; sourceName?: string; sourcePlanFileId?: string;
   renderSourcePdf?: (reason: "missing" | "unavailable") => ReactNode;
   proofSelection?: { id: string | null; select: (id: string) => void };
   editDeductions?: boolean;
+  readOnly?: boolean;
   initialSurfaceId?: string | null;
   surfaceReportTarget?: { surfaceId: string; answerId: string; contributionId: string };
   reviewQuery?: string;
@@ -213,8 +216,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       .then((body) => {
         const parsed = takeoffVectorReadingResponseSchema.parse(body.data);
         if (!active) return;
-        const matching = sourcePage === undefined ? parsed.pages : parsed.pages.filter(entry =>
-          entry.source_page === sourcePage && entry.source_file_name === sourceName);
+        const matching = sourcePage === undefined ? parsed.pages : parsed.pages.filter(entry => entry.source_page === sourcePage &&
+          (sourcePlanFileId ? entry.plan_file_id === sourcePlanFileId : entry.source_file_name === sourceName));
         const pages = sourcePage !== undefined && matching.length !== 1 ? [] : matching;
         setReading({ ...parsed, pages });
         setPageId(current => pages.some(entry => entry.id === current) ? current : pages[0]?.id ?? null);
@@ -224,7 +227,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     return () => {
       active = false;
     };
-  }, [jobId, readRevision, sourcePage, sourceName]);
+  }, [jobId, readRevision, sourcePage, sourceName, sourcePlanFileId]);
 
   // The page of the first focused line that has geometry, turned to when the reading or the focus changes; a line
   // without geometry leaves the page as it is. Settled while rendering, so the page list shows it: an effect ran after
@@ -324,7 +327,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const planFileId = page?.plan_file_id ?? null;
   const uploadUrl = page && !planFileId ? reading?.source_download_url ?? null : null;
   const attestedUrl = attestedPlan && planFileId
-    ? `/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-plans/${encodeURIComponent(planFileId)}` : null;
+    ? attestedTakeoffPlanHref(jobId, planFileId) : null;
   const sourceKey = attestedUrl ?? planFileId ?? uploadUrl;
   const unavailable = attestedPlan ? "Le plan d’origine n’est plus disponible ; la géométrie reste visible." : null;
   // The page's plan, from its plan file (signed for the member), the attested bytes of a takeoff of an affaire, or the
@@ -497,6 +500,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // Page metres back to sheet points, then to screen pixels.
   const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
   const toScreen = (metres: number) => metres * pixelsPerMetre;
+  const missingLocation = workshop && page && !page.items.some(({ takeoff_item_id, geometry }) => {
+    if (!focus.has(takeoff_item_id)) return false;
+    if (geometry.kind === "surface") return pixelsPerMetre > 0 && (geometry.polygon_m?.length ?? 0) >= 6;
+    const zone = geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[geometry.scale_zone];
+    return geometry.kind === "network" && (Boolean(zone) || pixelsPerMetre > 0) &&
+      geometry.segments_m.some(([x0, y0, x1, y1]) => x0 !== x1 || y0 !== y1);
+  });
   const referenceLine = calibration?.reference_line;
   const pointing = Boolean(capture && capture.points.length < captureLabels(capture.zoned, Boolean(referenceLine)).length && plan.painted);
   const setCapture = (next: ScaleCapture | null) => {
@@ -744,7 +754,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             aria-pressed={selectionMode} disabled={trace.active || !!capture || !!editor.draft} onClick={() => setPanMode(false)}><MousePointer2 aria-hidden /></Button>
           <Button size="icon" variant="ghost" title="Panoramique" aria-label="Panoramique"
             aria-pressed={panMode && !trace.active} disabled={trace.active || !!capture || !!editor.draft} onClick={() => setPanMode(true)}><Hand aria-hidden /></Button>
-          {trace.sheet && <Button ref={traceControl} size="icon" variant="ghost" title="Suivre cette conduite" aria-label="Suivre cette conduite"
+          {!readOnly && trace.sheet && <Button ref={traceControl} size="icon" variant="ghost" title="Suivre cette conduite" aria-label="Suivre cette conduite"
             disabled={!traceAvailable || !canStartTrace || trace.active} onClick={startTrace}><Route aria-hidden /></Button>}
           <Button ref={toolsControl} size="icon" variant="ghost" title="Réglages et preuves" aria-label="Réglages et preuves"
             aria-controls="atelier-outils" aria-expanded={toolsOpen} disabled={trace.active} onClick={() => togglePanel("tools")}><SlidersHorizontal aria-hidden /></Button>
@@ -826,7 +836,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             </option>)}
           </NativeSelect>
         </label>}
-        {page?.pipe_trace_sheet && <PipeTracePanel review={trace} pageNumber={page.source_page} startDisabled={!traceAvailable}
+        {!readOnly && page?.pipe_trace_sheet && <PipeTracePanel review={trace} pageNumber={page.source_page} startDisabled={!traceAvailable}
           start={workshop ? undefined : startTrace} cancel={workshop ? cancelTrace : undefined}
           validate={() => {
             if (traceAvailable && plan.contentHash) {
@@ -880,6 +890,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         </p>
       </div>
       <div data-workshop-plan={contextual || undefined} className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
+        {missingLocation && <p role="status" className="text-sm text-muted-foreground">{ATELIER_NO_LOCATION}</p>}
         <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Zoom du plan">
           <Button size="icon-sm" variant="outline" aria-label="Zoom arrière" onClick={() => changeView((view) => zoomed(view, 1 / 1.25))}><Minus className="size-4" /></Button>
           <Button size="sm" variant="outline" aria-label={workshop ? `${percent(zoom)} · Rétablir le zoom à 100 %` : undefined}

@@ -9,6 +9,11 @@ export const takeoffAnalysisMethodSchema = z.object({
   level: z.enum(["A", "B", "C"]),
 });
 
+const analysisPointTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("answer"), itemId: z.uuid(), answerId: z.uuid(), jobId: z.uuid() }),
+  z.object({ kind: z.literal("item"), itemId: z.uuid(), jobId: z.uuid() }),
+]);
+
 export const takeoffAnalysisReviewSchema = z.object({
   measured: z.number().int().nonnegative(),
   pending: z.number().int().nonnegative(),
@@ -19,10 +24,20 @@ export const takeoffAnalysisReviewSchema = z.object({
     quantity: z.number().nullable(),
     unit: z.string().nullable(),
     reason: z.string(),
+    target: analysisPointTargetSchema,
   })).max(3),
 });
 
 export type TakeoffAnalysisReview = z.infer<typeof takeoffAnalysisReviewSchema>;
+export type TakeoffAnalysisPoint = TakeoffAnalysisReview["points"][number];
+
+export type TakeoffAnalysisTarget = { kind: "request" | "job"; id: string };
+
+export type TakeoffAnalysisPointProof = {
+  label: string;
+  page: { jobId: string; fileId: string; name: string; number: number; vectorItemIds: string[] } | null;
+  unavailable: boolean;
+};
 
 export const takeoffAnalysisSettingsSchema = z.object({
   methods: z.array(takeoffAnalysisMethodSchema),

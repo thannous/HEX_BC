@@ -4,7 +4,7 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { asRecord, toNonEmptyString, UUID_PATTERN } from "@/lib/value-guards";
 import { readTakeoffAnalysisReview } from "./analysis-review-preview-server";
-import { takeoffAnalysisMethodSchema, type TakeoffAnalysisSettings } from "./analysis-settings-contract";
+import { takeoffAnalysisMethodSchema, type TakeoffAnalysisSettings, type TakeoffAnalysisTarget } from "./analysis-settings-contract";
 import { takeoffObjectiveSchema } from "./preparation";
 import { assertTakeoffEnabled } from "./feature-flags";
 import { itemTemplateDefinitionFromTemplate, itemTemplateDefinitionSchema } from "./item-template";
@@ -12,8 +12,6 @@ import { PLUMBING_TEMPLATE } from "./plumbing-template";
 
 type Client = Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"];
 type Scope = { tenantId: string; projectId: string };
-export type TakeoffAnalysisTarget = { kind: "request" | "job"; id: string };
-
 export const ANALYSIS_SETTINGS_FAILURE = "Impossible de lire les réglages de cette analyse.";
 
 async function readSealedList(client: Client, { tenantId, projectId }: Scope, id: string): Promise<TakeoffAnalysisSettings["list"]> {

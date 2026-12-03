@@ -294,7 +294,7 @@ function TakeoffToolRegistration({ projectId, enabled, store, atelierMode }: { p
   const scope = useSyncExternalStore(store.subscribe, () => mode ? store.read().atelierScope ?? null : null, () => null);
   const tools = useMemo(() => [...makeTools(projectId, router, store, mode, scoped, scope), ...(!sdkPilot ? takeoffReviewWebMcpTools(review) : [])], [projectId, router, store, review, mode, sdkPilot, scoped, scope]);
   const onPage = pathname === review.pathname && !params.has(EARLIER_ANALYSIS_PARAM);
-  useWebMcpTools(enabled && onPage && (!mode || scope !== null), tools);
+  useWebMcpTools((enabled || sdkPilot) && onPage && (!mode || scope !== null), tools);
   // The assistant's card and its written and spoken tools follow the same page (no assistant: no dock, nothing declared).
   const registerReview = useDashboardAssistant()?.registerTakeoffReview;
   useEffect(() => {

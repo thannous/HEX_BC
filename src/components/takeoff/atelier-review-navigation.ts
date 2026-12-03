@@ -52,9 +52,9 @@ export function createAtelierPlanVisits() {
   };
 }
 
-export function atelierProofs(row: ItemTableResponseLine): AtelierProof[] {
-  return row.readings.flatMap(({ answer, planName }) => {
-    if (!answer) return [];
+export function atelierProofs(row: ItemTableResponseLine, planKey?: string): AtelierProof[] {
+  return row.readings.flatMap(({ answer, planName, planKey: key }) => {
+    if (!answer || (planKey && key !== planKey)) return [];
     return [...new Set(answer.observations.map(({ page }) => page))].flatMap(page =>
       page === null ? [] : [{ itemId: row.itemId, answerId: answer.answerId, answerRevision: answer.revision, page, planName }]);
   });
