@@ -11,6 +11,7 @@ import {
   TypeIcon,
 } from "lucide-react";
 
+import reading from "@/components/estimates/estimate-reading.module.css";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -159,9 +160,9 @@ function AssemblyContentPreview({
   const metrics = detail ? computePreviewMetrics(detail, laborRoles) : null;
 
   return (
-    <div className="ml-9">
+    <div className={reading.libraryPreview}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className={reading.panelTitle}>
           Contenu de l&apos;ouvrage
         </p>
         <Badge variant="outline">
@@ -203,35 +204,35 @@ function AssemblyContentPreview({
 
       {!isLoading && !error && detail?.members?.length ? (
         <div
-          className="relative mb-3 overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={reading.previewTableFrame}
           role="region"
           aria-label={`Sous-ouvrages de ${assembly.name}`}
           tabIndex={0}
         >
-          <table className="sheet-table w-full min-w-[620px] text-sm">
-            <thead>
-              <tr className="bg-surface-subtle text-left text-xs font-semibold text-muted-foreground">
-                <th className="px-4 py-2.5">Sous-ouvrage</th>
-                <th className="px-4 py-2.5">Référence</th>
-                <th className="px-4 py-2.5">Quantité</th>
-                <th className="px-4 py-2.5 text-right">Coût intégré</th>
+          <table className={reading.libraryTable} role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Sous-ouvrage</th>
+                <th scope="col" role="columnheader">Référence</th>
+                <th scope="col" role="columnheader">Quantité</th>
+                <th scope="col" role="columnheader">Coût intégré</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody role="rowgroup">
               {[...detail.members]
                 .sort((first, second) => first.position - second.position)
                 .map((member) => (
-                  <tr key={member.id}>
-                    <td className="px-4 py-3 font-semibold text-foreground">
+                  <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={member.id} role="row">
+                    <td role="cell" className="font-semibold text-foreground">
                       {member.child_assembly?.name ?? "Ouvrage indisponible"}
                     </td>
-                    <td className="px-4 py-3 font-mono">
+                    <td role="cell" data-label="Référence" className="font-mono">
                       {member.child_assembly?.reference_code ?? "-"}
                     </td>
-                    <td className="px-4 py-3 font-mono">
+                    <td role="cell" data-label="Quantité" className="font-mono">
                       {formatNumber(member.quantity, "0")}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold">
+                    <td role="cell" data-label="Coût intégré" className="text-right font-mono font-semibold">
                       {formatCurrency(
                         Math.round(
                           member.quantity *
@@ -265,41 +266,41 @@ function AssemblyContentPreview({
         </Alert>
       ) : detail?.items.length ? (
         <div
-          className="relative overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={reading.previewTableFrame}
           role="region"
           aria-label={`Lignes de ${assembly.name}`}
           tabIndex={0}
         >
-          <table className="sheet-table w-full min-w-[960px] text-sm">
-            <thead>
-              <tr className="bg-surface-subtle text-left text-xs font-semibold text-muted-foreground">
-                <th className="px-4 py-2.5">Désignation</th>
-                <th className="px-4 py-2.5">Type</th>
-                <th className="px-4 py-2.5">Unité</th>
-                <th className="px-4 py-2.5">Qté</th>
-                <th className="px-4 py-2.5">H MO</th>
-                <th className="px-4 py-2.5">Coût unitaire</th>
-                <th className="px-4 py-2.5">Rôle MO</th>
-                <th className="px-4 py-2.5">K FO</th>
-                <th className="px-4 py-2.5">K MO</th>
+          <table className={reading.libraryTable} role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Désignation</th>
+                <th scope="col" role="columnheader">Type</th>
+                <th scope="col" role="columnheader">Unité</th>
+                <th scope="col" role="columnheader">Qté</th>
+                <th scope="col" role="columnheader">H MO</th>
+                <th scope="col" role="columnheader">Coût unitaire</th>
+                <th scope="col" role="columnheader">Rôle MO</th>
+                <th scope="col" role="columnheader">K FO</th>
+                <th scope="col" role="columnheader">K MO</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody role="rowgroup">
               {[...detail.items]
                 .sort((first, second) => first.position - second.position)
                 .map((item) => (
-                  <tr key={item.id}>
-                    <td className="px-4 py-3 font-medium text-foreground">
+                  <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={item.id} role="row">
+                    <td role="cell" className="font-medium text-foreground">
                       {formatLegacyGeneratedText(item.title)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td role="cell" data-label="Type">
                       {formatCostType(item.cost_type)}
                     </td>
-                    <td className="px-4 py-3">{item.unit?.trim() || "-"}</td>
-                    <td className="px-4 py-3 font-mono">
+                    <td role="cell" data-label="Unité">{item.unit?.trim() || "-"}</td>
+                    <td role="cell" data-label="Qté" className="font-mono">
                       {formatNumber(item.default_quantity)}
                     </td>
-                    <td className="px-4 py-3 font-mono">
+                    <td role="cell" data-label="H MO" className="font-mono">
                       {`${formatNumber(
                         typeof item.h_mo === "number"
                           ? item.h_mo
@@ -308,17 +309,17 @@ function AssemblyContentPreview({
                             : 0,
                       )} h`}
                     </td>
-                    <td className="px-4 py-3 font-mono">
+                    <td role="cell" data-label="Coût unitaire" className="font-mono">
                       {formatCurrency(item.unit_cost_ht_cents)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td role="cell" data-label="Rôle MO">
                       {laborRoles.find((role) => role.id === item.labor_role_id)?.name ??
                         (item.labor_role_id ? item.labor_role_id.slice(0, 8) : "-")}
                     </td>
-                    <td className="px-4 py-3 font-mono">
+                    <td role="cell" data-label="K FO" className="font-mono">
                       {formatNumber(item.k_fo, "1")}
                     </td>
-                    <td className="px-4 py-3 font-mono">
+                    <td role="cell" data-label="K MO" className="font-mono">
                       {formatNumber(item.k_mo, "1")}
                     </td>
                   </tr>
@@ -410,24 +411,24 @@ export function AssemblyLibraryTable({
 
   return (
     <div
-      className="table-scroll"
+      className={reading.libraryViewport}
       role="region"
       aria-label="Bibliothèque d'ouvrages"
       tabIndex={0}
     >
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col">Nom</th>
-            <th scope="col">Description</th>
-            <th scope="col">Contenu</th>
-            <th scope="col">Créé le</th>
-            <th scope="col">
+      <table className={reading.libraryTable} role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Nom</th>
+            <th scope="col" role="columnheader">Description</th>
+            <th scope="col" role="columnheader">Contenu</th>
+            <th scope="col" role="columnheader">Créé le</th>
+            <th scope="col" role="columnheader">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {assemblies.length === 0 ? (
             <EmptyTableRow
               colSpan={5}
@@ -446,8 +447,8 @@ export function AssemblyLibraryTable({
               const previewId = "assembly-preview-" + assembly.id;
               return (
                 <Fragment key={assembly.id}>
-                  <tr>
-                    <td>
+                  <tr className={reading.libraryRow} role="row">
+                    <td role="cell">
                       <div className="flex items-center gap-2">
                         <Button
                           type="button"
@@ -475,16 +476,16 @@ export function AssemblyLibraryTable({
                         </div>
                       </div>
                     </td>
-                    <td className="text-foreground-secondary">
+                    <td role="cell" className="text-foreground-secondary">
                       {assembly.description?.trim()
                         ? formatLegacyGeneratedText(assembly.description.trim())
                         : "-"}
                     </td>
-                    <td className="whitespace-nowrap">
+                    <td role="cell" data-label="Contenu">
                       {formatContentCount(assembly.itemCount, assembly.memberCount ?? 0)}
                     </td>
-                    <td className="whitespace-nowrap">{formatDate(assembly.createdAt)}</td>
-                    <td>
+                    <td role="cell" data-label="Créé le" className="whitespace-nowrap">{formatDate(assembly.createdAt)}</td>
+                    <td role="cell">
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           disabled={isBusy}
@@ -521,8 +522,8 @@ export function AssemblyLibraryTable({
                     </td>
                   </tr>
                   {isExpanded ? (
-                    <tr id={previewId} className="bg-surface-subtle">
-                      <td colSpan={5} className="!px-6 !py-4">
+                    <tr id={previewId} className={reading.libraryExpanded} role="row">
+                      <td colSpan={5} role="cell">
                         <AssemblyContentPreview
                           assembly={assembly}
                           laborRoles={laborRoles}

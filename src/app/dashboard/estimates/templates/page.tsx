@@ -8,6 +8,7 @@ import { LibraryNameDialog } from "@/components/estimates/LibraryNameDialog";
 import { TemplateLibraryTable } from "@/components/estimates/TemplateLibraryTable";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
+import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -138,21 +139,22 @@ export default function EstimateTemplatesPage() {
   );
 
   return (
-    <div className="animate-fade-in">
+    <div className={reading.page}>
       <PageHeader
+        className={reading.header}
         title="Modèles de chiffrage"
         description="Bibliothèque des modèles réutilisables de votre organisation. Un modèle s’enregistre depuis une version de chiffrage (« Sauvegarder comme modèle »)."
       />
 
-      <div className="mb-6 flex flex-col gap-3 empty:hidden">
+      <div className="flex flex-col gap-3 empty:hidden">
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {loadError ? <Alert variant="danger">{loadError.message}</Alert> : null}
       </div>
 
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border-subtle px-4 py-4 sm:px-6">
-          <div className="w-full max-w-md">
+      <Card className={reading.libraryFrame}>
+        <div className={reading.libraryToolbar}>
+          <div className={reading.librarySearch}>
             <FieldLabel htmlFor="template-search" className="mb-1.5">
               Rechercher
             </FieldLabel>
