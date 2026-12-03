@@ -1,4 +1,5 @@
-import { AFFAIRE_ANALYSIS_PROGRESS_PATH, type AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
+import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
+import { AFFAIRE_ANALYSIS_PROGRESS_PATH } from "@/lib/affaires/analysis-progress-path";
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 
 // While a piece or a plan is being read, match the affaire's takeoff activity cadence. Work waiting for a worker

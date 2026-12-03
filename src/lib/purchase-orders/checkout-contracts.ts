@@ -1,10 +1,12 @@
 import { z } from "zod";
 
-export const checkoutOrderLimit = 20;
+import { CHECKOUT_CENTS_MAX, checkoutOrderLimit } from "@/lib/purchase-orders/checkout-limits";
+
+export { checkoutOrderLimit } from "@/lib/purchase-orders/checkout-limits";
 export const checkoutDiscoveryPageSize = 30;
 export const checkoutSelectionSchema = z.array(z.uuid()).max(checkoutOrderLimit);
 export const checkoutOffsetSchema = z.coerce.number().int().nonnegative();
-export const checkoutCents = z.number().int().min(0).max(2_147_483_647);
+export const checkoutCents = z.number().int().min(0).max(CHECKOUT_CENTS_MAX);
 
 export const checkoutRevisionSchema = z.strictObject({ edit_revision: z.number().int().nonnegative() });
 export const shareCheckoutChargesSchema = z.strictObject({

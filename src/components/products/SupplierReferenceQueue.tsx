@@ -15,12 +15,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { fetchPendingSupplierReferences, reviewSupplierReferences } from "@/lib/catalogue/import-review-client";
-import {
-  PENDING_REFERENCE_PAGE_SIZES,
-  REFERENCE_QUEUE_CHANGED,
-  type PendingSupplierReferencePage,
-  type PendingReferencesQuery,
-  type ReviewReferencesInput,
+import { PENDING_REFERENCE_PAGE_SIZES, REFERENCE_QUEUE_CHANGED } from "@/lib/catalogue/import-review-constants";
+import type {
+  PendingSupplierReferencePage,
+  PendingReferencesQuery,
+  ReviewReferencesInput,
 } from "@/lib/catalogue/import-review-contract";
 import { CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
