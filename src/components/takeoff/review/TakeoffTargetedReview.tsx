@@ -14,6 +14,7 @@ import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Target 
 
 import { LoadingState } from "@/components/layout/loading-state";
 import { QuantityEntryDialog, quantityText } from "@/components/takeoff/review/QuantityEntryDialog";
+import { TakeoffPageSurfaceBases } from "@/components/takeoff/review/TakeoffPageSurfaceBases";
 import { TakeoffReviewPolicyPanel, importantReviewItemIds, useTakeoffReviewContext } from "@/components/takeoff/review/TakeoffReviewPolicyPanel";
 import { SEND_CONTEXT_CHANGED_LABEL, TakeoffSendContextNotice, sendContextChangedItemIds } from "@/components/takeoff/review/TakeoffSendContextNotice";
 import { TargetedReviewBulkInclude, type IncludeReviewResult } from "@/components/takeoff/review/TargetedReviewBulkInclude";
@@ -38,9 +39,11 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/feedback/toast-provider";
 import { useUserContext } from "@/lib/auth/user-context";
-import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, isTakeoffApiError, patchTakeoffItems } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, isTakeoffApiError, patchTakeoffItems, saveTakeoffPageBasis } from "@/lib/takeoff/client";
 import { hasBlockingTakeoffDpgfExceptions } from "@/lib/takeoff/dpgf-review-guards";
 import { quantityEntryLabel } from "@/lib/takeoff/quantity-entry";
+import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
+import type { PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
 import { APPLY_GUARD_REASON_LABELS, hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
 import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 import type { DetailScaleWarning } from "@/lib/takeoff/review-context-contracts";
@@ -137,9 +140,14 @@ function quantityInput(value: number) {
  */
 function hasToEnter(item: TakeoffJobItem) {
   const nonObservable = asRecord(asRecord(item.metadata)?.rule_inputs)?.non_observable;
-  return (typeof nonObservable === "string" && nonObservable.length > 0)
+  return requiresEquippedSurface(item) || (typeof nonObservable === "string" && nonObservable.length > 0)
     || (item.rule_results ?? []).some((entry) => entry.rule === "non_observable")
     || (item.is_excluded && item.exclusion_reason === TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable);
+}
+
+function reviewQuantityInput(item: TakeoffJobItem) {
+  return requiresEquippedSurface(item) && !item.rule_results?.some(entry => entry.code === "AREA_EQUIPPED_ENTERED")
+    ? "" : quantityInput(item.quantity);
 }
 
 /** A typed quantity: a positive number, with a comma or a dot. */
@@ -405,6 +413,28 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     }
   }, [patchDecisions, toast]);
 
+  async function saveSurfaceBasis(pageId: string, expectedRevision: string | null, declaration: PageSurfaceBasis["declaration"]) {
+    if (readOnly || savingRef.current.size > 0) throw new Error("Une décision est en cours. Réessayez après son enregistrement.");
+    mutationRevision.current += 1;
+    savingRef.current.add(pageId);
+    setSaving(new Set(savingRef.current));
+    try {
+      const saved = await saveTakeoffPageBasis(jobId, pageId, expectedRevision, declaration);
+      const detail = await fetchTakeoffJobWithAllItems(jobId).catch(() => {
+        setItems(previous => previous.map(item => item.rules_evaluated_at ? { ...item, rules_stale: true } : item));
+        throw new Error("Déclaration enregistrée. Rechargez la revue pour relire les règles et les quantités.");
+      });
+      setItems(detail.items.data);
+      setLineErrors({});
+      setDpgfRead(value => value + 1);
+      toast.success({ title: saved.reopened === 0 ? "Déclaration enregistrée"
+        : saved.reopened === 1 ? "Déclaration enregistrée · 1 ligne rouverte" : `Déclaration enregistrée · ${saved.reopened} lignes rouvertes` });
+    } finally {
+      savingRef.current.delete(pageId);
+      setSaving(new Set(savingRef.current));
+    }
+  }
+
   const includeSelection = async (selection: TakeoffItemBulkSelection, candidates: readonly TakeoffJobItem[]): Promise<IncludeReviewResult> => {
     if (readOnly || savingRef.current.size > 0) return { refused: [], error: "La revue a changé. Rechargez-la avant d’inclure ces lignes." };
     mutationRevision.current += 1;
@@ -454,7 +484,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     if (!current || readOnly || busy) return;
     entryFocus.current = text === null ? "select" : "end";
     setRightOpen(true);
-    setDraft({ itemId: current.item.id, text: text ?? quantityInput(current.item.quantity) });
+    setDraft({ itemId: current.item.id, text: text ?? reviewQuantityInput(current.item) });
   }, [busy, current, readOnly]);
   useEffect(() => {
     const input = quantityRef.current;
@@ -470,6 +500,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     const value = parseQuantity(draft.text);
     if (value === null) {
       setLineErrors((previous) => ({ ...previous, [current.item.id]: "Quantité invalide : un nombre positif est attendu." }));
+      return;
+    }
+    if (requiresEquippedSurface(current.item) && value < 0.0005) {
+      setLineErrors(previous => ({ ...previous, [current.item.id]: "Saisissez une surface réellement équipée supérieure à zéro." }));
       return;
     }
     const toEnter = hasToEnter(current.item);
@@ -684,6 +718,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={reviewContext.error} hasDestination={versionId !== null}
         onFocusItem={focusPlanItem} />
       <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
+      <TakeoffPageSurfaceBases items={items} busy={busy} readOnly={readOnly} onSave={saveSurfaceBasis} />
       <TakeoffRulesRecovery jobId={jobId} items={items} disabled={readOnly || busy}
         beginRevision={() => ++mutationRevision.current}
         getRevision={() => mutationRevision.current}
@@ -746,7 +781,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                         </span>
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className="block font-mono tabular-nums text-foreground">{quantityText(line.item.quantity)} {line.item.unit}</span>
+                        <span className="block font-mono tabular-nums text-foreground">
+                          {reviewQuantityInput(line.item) === "" ? "À saisir" : `${quantityText(line.item.quantity)} ${line.item.unit}`}
+                        </span>
                         {saving.has(line.item.id) ? <Spinner aria-label="Enregistrement" className="ml-auto size-3" />
                           : <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : line.arrival ? "À inclure" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>}
                       </span>
@@ -842,7 +879,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                   draft={draft?.itemId === current.item.id ? draft.text : null} quantityRef={quantityRef}
                   onDraft={(text) => setDraft({ itemId: current.item.id, text })}
                   onCancelEntry={() => { entryFocus.current = null; setDraft(null); focusList(); }}
-                  onLeaveEntry={(text) => { if (text === quantityInput(current.item.quantity)) setDraft(null); }}
+                  onLeaveEntry={(text) => { if (text === reviewQuantityInput(current.item)) setDraft(null); }}
                   onSaveUnit={(unit) => decide(current.item, { unit }, "Unité corrigée")}
                   onCommit={commitQuantity} onStartEntry={() => startEntry(null)}
                   onExclude={() => openExclusion(guidance?.remove_line ? duplicateExclusionReason(guidance) : "", guidance?.remove_line === true)}
@@ -888,7 +925,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           }} />
       ) : null}
       {pendingEntry && enteredItem ? (
-        <QuantityEntryDialog quantity={pendingEntry.quantity} unit={enteredItem.unit} busy={busy}
+        <QuantityEntryDialog quantity={pendingEntry.quantity} unit={enteredItem.unit} busy={busy} equippedSurface={requiresEquippedSurface(enteredItem)}
           onClose={() => { setPendingEntry(null); requestFocusList(); }}
           onConfirm={(value) => {
             // Entering an hypothesis's quantity with what it rests on is the decision that includes it (TI-682 D11).
@@ -961,6 +998,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
   onLeaveEntry, onSaveUnit, onCommit, onStartEntry, onExclude, onAccept, onInclude, onReduce, onSelectPartner, partnerListed, partnerHref }: Readonly<LineDecisionProps>) {
   const { item } = line;
   const toEnter = line.rule_failures.some((failure) => failure.rule === "non_observable") || hasToEnter(item);
+  const equipped = requiresEquippedSurface(item);
+  const quantity = reviewQuantityInput(item);
   const otherReasons = line.reasons.filter((reason) => reason !== "rule_failed");
   const hypothesis = isUndecidedHypothesis(item);
   const alternative = isUnselectedVectorReading(item);
@@ -969,7 +1008,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
   const disabled = busy || readOnly;
   const confidence = lineConfidence(item);
   // The failed rules are shown below with their reason; the confidence lists the others (the doubts of its reading).
-  const confidenceReasons = confidence.reasons.filter((reason) => !line.rule_failures.some((failure) => failure.reason === reason));
+  const confidenceReasons = confidence.reasons.filter(reason => !line.rule_failures.some(failure => failure.reason === reason)
+    && !item.rule_results?.some(failure => failure.code === "AREA_PRINTED_BASIS_TO_DECLARE" && failure.reason === reason));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3 text-sm max-xl:wrap-anywhere">
@@ -992,11 +1032,11 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
 
         <div className="space-y-1">
           <label htmlFor={`targeted-quantity-${item.id}`} className="text-xs font-medium text-foreground-secondary">
-            {toEnter ? "Quantité à saisir" : "Quantité"}
+            {equipped ? "Surface réellement équipée" : toEnter ? "Quantité à saisir" : "Quantité"}
           </label>
           <div className="flex items-center gap-2 max-sm:flex-wrap">
             <Input id={`targeted-quantity-${item.id}`} ref={quantityRef} size="sm" inputMode="decimal" className="w-32 font-mono tabular-nums"
-              value={draft ?? quantityInput(item.quantity)} readOnly={draft === null || disabled} aria-describedby={`targeted-quantity-hint-${item.id}`}
+              value={draft ?? quantity} readOnly={draft === null || disabled} aria-describedby={`targeted-quantity-hint-${item.id}`}
               onFocus={() => { if (draft === null && !disabled) onStartEntry(); }}
               onChange={(event) => onDraft(event.target.value)}
               onBlur={(event) => onLeaveEntry(event.currentTarget.value)}
@@ -1006,7 +1046,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                 if (event.key === "Escape") { event.preventDefault(); onCancelEntry(); }
               }} />
             <TargetedReviewUnit designation={item.designation} unit={item.unit} busy={busy} error={error} save={onSaveUnit}
-              disabled={disabled || (draft !== null && draft !== quantityInput(item.quantity))} />
+              disabled={disabled || (draft !== null && draft !== quantity)} />
             {/* Pressing it keeps the focus in the field: its blur would end an unchanged entry before the click (Codex #162). */}
             {draft !== null ? (
               <Button size="xs" onMouseDown={(event) => event.preventDefault()} onClick={onCommit} disabled={disabled} aria-keyshortcuts="Enter">
@@ -1018,7 +1058,9 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             <p className="text-xs text-foreground-secondary">{`Saisie : ${quantityEntryLabel(item.quantity_entry_category, item.quantity_entry_note)}`}</p>
           ) : null}
           <p id={`targeted-quantity-hint-${item.id}`} className="text-xs text-muted-foreground">
-            {toEnter
+            {equipped
+              ? "Saisissez la surface réellement équipée, puis indiquez le document ou le calcul qui la justifie."
+              : toEnter
               ? "Le plan ne montre pas cette quantité : saisissez-la ou confirmez celle-ci (Entrée), puis dites ce qui la fonde. Accepter (V) ne la règle pas."
               : item.rules_stale
                 ? "Règles à recalculer : Entrée, même sans changer la quantité, relance le calcul."

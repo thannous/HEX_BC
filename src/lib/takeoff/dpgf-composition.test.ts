@@ -70,7 +70,7 @@ function versionOnePolicy(kind: Kind, reference: number | null, items: TakeoffJo
 }
 
 const contributing = (items: TakeoffJobItem[]) =>
-  normalizeTakeoffComparisonItems(items).map((line) => ({ item_id: line.item_id, quantity: line.quantity, metadata: line.metadata }));
+  normalizeTakeoffComparisonItems(items);
 
 describe("a version 1 policy read as a composition", () => {
   it("splits line by line, giving back exactly the measure and the price the application wrote", () => {
@@ -133,7 +133,7 @@ describe("the composition of a DPGF target", () => {
 
   it("adds what each printed surface protects, line by line", () => {
     const surface = (n: number, measured: number, printed: number) => dpgfLineContribution(jobOne, { item_id: itemId(n),
-      quantity: measured, metadata: { rule_inputs: { version: 1, source: "vector", kind: "surface", model_quantity: measured,
+      quantity: measured, unit: "m2", metadata: { rule_inputs: { version: 1, source: "vector", kind: "surface", model_quantity: measured,
         room: "Local sol net", printed_m2: printed, network: null, material: null, dn: null, non_observable: null } } });
     expect(composeDpgfTarget(100, [surface(1, 60, 50), surface(2, 40, 50)]))
       .toEqual({ measured: 100, protective: 10, priced: 110, absolute_gap: 20 });

@@ -1,4 +1,5 @@
 import { revisionResponseSchema, type RevisionRequest } from "@/lib/takeoff/contribution-revision-contracts";
+import { pageSurfaceBasisResultSchema, type PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
 import { redistributionResponseSchema, type RedistributionRequest } from "@/lib/takeoff/item-redistribution-contracts";
 import { parseTakeoffApplyResponse, parseTakeoffPreviewConversionResponse } from "@/lib/takeoff/apply-response-contracts";
 import {
@@ -1185,4 +1186,13 @@ export async function requestContributionRevision(jobId: string, payload: Revisi
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal },
     "Impossible de vérifier la correction de cet envoi.", true);
   return validateTakeoffResponse(jobId, () => parseTakeoffResponse(revisionResponseSchema, response));
+}
+
+export async function saveTakeoffPageBasis(jobId: string, pageId: string, expectedRevision: string | null, declaration: PageSurfaceBasis["declaration"]) {
+  const response = await requestTakeoffJson<unknown>(
+    `/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages/${encodeURIComponent(pageId)}/surface-basis`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expected_revision: expectedRevision, declaration }) },
+    "Impossible d’enregistrer la base des surfaces.", true,
+  );
+  return validateTakeoffResponse(jobId, () => parseTakeoffResponse(pageSurfaceBasisResultSchema, response));
 }

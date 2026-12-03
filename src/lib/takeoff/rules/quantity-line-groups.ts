@@ -1,5 +1,4 @@
-import { surfaceLineBasis } from "@/lib/takeoff/quantity-policy";
-import { normalizeMeasurementUnit } from "@/lib/units/normalize";
+import { isSquareMetres, surfaceLineBasis } from "@/lib/takeoff/quantity-policy";
 import type { RuleLine } from "@/lib/takeoff/rules/evaluate";
 
 export type QuantityTargetLine = { id: string; title: string; description: string | null; source_metadata: Record<string, unknown> | null };
@@ -18,8 +17,7 @@ export function withQuantityLineGroups(lines: RuleLine[], targets: QuantityTarge
     if (candidates.length !== 1) return line;
     const target = candidates[0];
     const sourceUnit = target.source_metadata?.dpgf_source_unit;
-    const unit = typeof sourceUnit === "string" ? normalizeMeasurementUnit(sourceUnit).unitCode : null;
-    if (unit !== "m2" || normalizeMeasurementUnit(line.unit).unitCode !== "m2") return line;
+    if (typeof sourceUnit !== "string" || !isSquareMetres(sourceUnit) || !isSquareMetres(line.unit)) return line;
     const reference = target.source_metadata?.dpgf_source_quantity;
     return { ...line, quantity_line_key: target.id,
       expected_surface_basis: surfaceLineBasis(`${target.title} ${target.description ?? ""}`),

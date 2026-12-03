@@ -8,6 +8,7 @@ import {
 import type { TakeoffDpgfComparisonResponse } from "@/lib/takeoff/types";
 import { seedLegacyAffaire } from "../local/engine-v3-creators-support";
 import { nativeEstimateOwner } from "../takeoff/native-ui";
+import { querySql } from "../local/calculation-gate-support";
 
 const cases: Array<{ name: string; reference: number | null; measured: number[]; priced: number }> = [
   { name: "higher DPGF reference", reference: 3000, measured: [2980], priced: 3000 },
@@ -98,9 +99,8 @@ armyTest("TI680 copying a printed quantity cannot validate an unknown or SHAB fl
   }
 });
 
-// TI-686 D9 with D17 (H3): accepting a printed-surface failure states the basis of the printed surface. Declared on
-// the price line's basis, both surfaces compare and the higher is retained, saved before V; declared on another basis,
-// nothing is compared and the line keeps its quantity.
+// TI-686 D9 with D17 (H3): a measured and printed sol net on a verified sheet compare. V requires the higher amount
+// even on a line manually priced below it. An explicit SHAB label on the same sheet keeps its own basis.
 armyTest("TI680 accepts a printed surface with its declared basis, retaining the higher surface on the line's basis", { session: "army", tags: ["critical"], timeout: 180_000 }, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { ids, owned } = await prepareQuantityQuote(ui, 3000, [3000]);
@@ -110,10 +110,19 @@ armyTest("TI680 accepts a printed surface with its declared basis, retaining the
   ], "surface-fictive-motifs.csv");
   const [netFloorId, shabId] = job.items.map(item => item.id);
   const { client: worker } = await localTakeoffWorkerClient(ui.army, ids.versionId);
-  const seeded = await worker.from("takeoff_items").update({ rules_stale: true, metadata: { rule_inputs: { version: 1,
-    source: "vector", kind: "surface", network: null, material: null, dn: null, non_observable: null,
-    model_quantity: 19.5, room: "Bureau", printed_m2: 20 } } }).in("id", [netFloorId, shabId]);
-  expect(seeded.error).toBeNull();
+  await querySql(`insert into public.takeoff_vector_pages(tenant_id, job_id, result_id, source_file_name, source_page, reading, schema_version)
+    select tenant_id, job_id, result_id, 'surface-fictive-motifs.csv', 1,
+      '{"schema_version":1,"reading_version":1,"mode":"colours","size_pt":[595,842],"rotate":0,
+       "location":{"zone":null,"level":null,"source":null},"scale":{"status":"verified","reason":null,"denominator":50,
+       "cartouche":null,"format":{"cartouche":null,"page_mm":[210,297],"matches":true},"cotes":[],"calibration":null},
+       "legend":[],"detection":null,"groups":[],"groups_total":0,"labels":null,"surfaces":[]}', 1
+      from public.takeoff_items where id = '${netFloorId}';`);
+  for (const [id, room] of [[netFloorId, "Bureau sol net"], [shabId, "Bureau SHAB"]]) {
+    const seeded = await worker.from("takeoff_items").update({ source_page: 1, rules_stale: true, metadata: { rule_inputs: { version: 1,
+      source: "vector", kind: "surface", network: null, material: null, dn: null, non_observable: null,
+      model_quantity: 19.5, room, printed_m2: 20 } } }).eq("id", id);
+    expect(seeded.error).toBeNull();
+  }
   const read = async (id: string) => {
     const row = await owned.client.from("takeoff_items")
       .select("quantity,updated_at,is_verified,verification_justification,rule_results").eq("id", id).single();
@@ -122,13 +131,14 @@ armyTest("TI680 accepts a printed surface with its declared basis, retaining the
   };
   const targeted = (id: string) => `/dashboard/affaires/${ids.projectId}/takeoff/${job.jobId}/review/targeted?versionId=${ids.versionId}&line=${id}`;
   await ui.app.open(targeted(netFloorId));
-  // Any save computes the version's rules again: the unchanged quantity is saved to read the printed surface.
+  // An attested quantity stays where the operator set it until the operator explicitly retains D17's maximum.
   const computed = await apiRequest(ui.browser, "PATCH", `/api/takeoff/jobs/${job.jobId}/items`,
-    { items: [{ item_id: netFloorId, updated_at: (await read(netFloorId)).updated_at, fields: { quantity: 19.5 } }] });
+    { items: [{ item_id: netFloorId, updated_at: (await read(netFloorId)).updated_at,
+      fields: { quantity: 19.5, quantity_entry: { category: "other_drawing", note: "Contour du plan fictif avant contrôle D17." } } }] });
   expect(computed.status).toBe(200);
   for (const id of [netFloorId, shabId]) {
     expect((await read(id)).rule_results).toEqual(expect.arrayContaining([expect.objectContaining({ rule: "area_printed",
-      status: "fail", version: 3, details: expect.objectContaining({ printed_m2: 20, measured_m2: 19.5, expected_basis: "net_floor" }) })]));
+      status: "fail", version: 4, details: expect.objectContaining({ printed_m2: 20, measured_m2: 19.5, expected_basis: "net_floor" }) })]));
   }
 
   const note = "Tableau des surfaces du plan fictif, indice B.";
@@ -146,7 +156,7 @@ armyTest("TI680 accepts a printed surface with its declared basis, retaining the
     const dialog = ui.screen.getByRole("dialog");
     await expect(dialog.getByRole("heading", "Justifier l’acceptation")).toBeVisible();
     await dialog.getByLabel("Motif de surface", { exact: true }).selectOption({ value: "printed_area_basis_identified" });
-    await dialog.getByRole("radio", basis, { exact: true }).click();
+    await expect(dialog.getByText(`Base de la surface écrite · ${basis}`, { exact: true })).toBeVisible();
     await dialog.getByLabel("Note", { exact: true }).fill(note);
     const confirm = dialog.getByRole("button", "Confirmer l’acceptation", { exact: true });
     if (retain) {

@@ -62,7 +62,8 @@ describe("TI-685 network/material decisions", () => {
   });
 
   it("requires a structured system reference for a technical acceptance", () => {
-    const currentItem = { updated_at: "2026-11-07T10:00:00Z", is_verified: false, evidence: "Plan p1", source_page: 1,
+    const currentItem = { designation: "EF cuivre DN 22", unit: "ml", updated_at: "2026-11-07T10:00:00Z",
+      is_verified: false, evidence: "Plan p1", source_page: 1,
       rule_results: [{ rule: "dn_network", status: "fail", code: "DN_NETWORK_MATERIAL_NOT_ALLOWED", version: 2,
         acceptable: true, reason: "À justifier" }], rules_stale: false };
     const plan = prepareTakeoffItemPatch({ currentItem: currentItem as never, level: "B", userId: "user",

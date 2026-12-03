@@ -10,7 +10,7 @@ import {
 } from "@/lib/takeoff/guards";
 import { FORCE_REASON_CODES, type ForceReason } from "@/lib/takeoff/force-reason-codes";
 import { FORCE_REASONS } from "@/lib/takeoff/force-reason-labels";
-import { forceReasonsFor, forceRulesOf } from "@/lib/takeoff/force-reasons";
+import { forceReasonsFor, forceRulesOf, needsEquippedSurfaceBeforeSend } from "@/lib/takeoff/force-reasons";
 import { TAKEOFF_RULE_LABELS } from "@/lib/takeoff/rules/labels";
 import { ACCEPTANCE_NOTE, noteLength, validNote } from "@/lib/takeoff/rules/acceptance-note";
 
@@ -252,7 +252,7 @@ export function GuardPanel({
         </div>
       )}
 
-      {isAdmin && (
+      {isAdmin && !blocked.some(needsEquippedSurfaceBeforeSend) && (
         <div className="rounded-xl border border-danger bg-error-light p-4">
           <p className="text-xs font-semibold text-danger">
             Forcer l&apos;application

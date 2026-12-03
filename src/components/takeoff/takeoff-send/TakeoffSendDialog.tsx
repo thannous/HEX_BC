@@ -24,6 +24,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { isTakeoffApiError, previewTakeoffSend, sendTakeoffJobToEstimate } from "@/lib/takeoff/client";
+import { FORCE_MESSAGES, needsEquippedSurfaceBeforeSend } from "@/lib/takeoff/force-reasons";
 import type { ApplyGuardResult } from "@/lib/takeoff/guards";
 import type { TakeoffPageDecision } from "@/lib/takeoff/page-replacement-contracts";
 import type {
@@ -381,7 +382,8 @@ function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSect
       ) : data.outcome_pending === "page_decisions" ? (
         <Alert variant="info">Décidez des pages déjà au devis ci-dessous : les lignes du devis s’affichent ensuite, et l’envoi se confirme sur elles.</Alert>
       ) : data.outcome_pending === "blocked" ? (
-        <Alert variant="warning">Des lignes sont bloquées par les contrôles : seul un administrateur peut forcer leur envoi.</Alert>
+        <Alert variant="warning">{data.controls.blocked_items.some(needsEquippedSurfaceBeforeSend) ? FORCE_MESSAGES.equippedArea
+          : "Des lignes sont bloquées par les contrôles : seul un administrateur peut forcer leur envoi."}</Alert>
       ) : null}
 
       <section aria-labelledby="takeoff-send-lines" className="space-y-2">

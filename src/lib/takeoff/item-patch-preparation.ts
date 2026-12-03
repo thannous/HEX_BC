@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
+import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
+import { validNote } from "@/lib/takeoff/rules/acceptance-note";
 import {
   TAKEOFF_ITEM_BATCH_MAX,
   TAKEOFF_ITEM_UNIT_MAX_LENGTH,
@@ -71,7 +73,7 @@ export const TAKEOFF_ITEM_CONCURRENCY_ERROR =
 type TakeoffItemPatchCurrent = Pick<
   TakeoffJobItem,
   Exclude<keyof TakeoffItemPatchField, "quantity_entry" | "reduction_target"> | "updated_at"
-> & Pick<TakeoffJobItem, "rule_results" | "rules_stale" | "rules_evaluated_at" | "quantity_entered_by" | "quantity_entry_category">;
+> & Pick<TakeoffJobItem, "rule_results" | "rules_stale" | "rules_evaluated_at" | "quantity_entered_by" | "quantity_entry_category" | "quantity_entry_note">;
 
 /**
  * Whether the request changes an input the rules read, as enforce_authenticated_takeoff_item_fields compares them
@@ -118,8 +120,13 @@ export function prepareTakeoffItemPatch(input: {
   if (currentItem.updated_at !== entry.updated_at) {
     return { success: false, error: TAKEOFF_ITEM_CONCURRENCY_ERROR };
   }
+  const equipped = requiresEquippedSurface({ designation: fields.designation ?? currentItem.designation,
+    unit: fields.unit ?? currentItem.unit, rule_results: currentItem.rule_results });
 
   if (fields.is_verified === true) {
+    if (equipped && (currentItem.quantity_entry_category == null || !validNote(currentItem.quantity_entry_note ?? ""))) {
+      return { success: false, error: "Saisissez et justifiez la surface réellement équipée avant de l’accepter." };
+    }
     // TI-686 D9: the reasons the line's failures need, its quantity as saved with V. On a line the rules read, an input
     // changed in this request leaves the rules stale and the database refuses V (TAKEOFF_RULES_STALE): refused here
     // first, so that a printed surface on the price line's basis is retained by an earlier save.
@@ -133,8 +140,11 @@ export function prepareTakeoffItemPatch(input: {
     return { success: false, error: "La justification accompagne une acceptation explicite." };
   }
   if (fields.quantity_entry) {
-    const error = quantityEntryError(fields.quantity_entry);
+    const error = quantityEntryError(fields.quantity_entry, equipped);
     if (error) return { success: false, error };
+    if (equipped && (fields.quantity ?? currentItem.quantity) < 0.0005) {
+      return { success: false, error: "Saisissez une surface réellement équipée supérieure à zéro." };
+    }
   }
 
   if (input.level === "C" && fields.is_verified === true) {

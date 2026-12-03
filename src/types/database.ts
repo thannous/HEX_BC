@@ -117,6 +117,7 @@ type NullableArguments = NullableArgumentSpec<{
   record_estimate_review_correction_action: "p_note";
   record_takeoff_dispatch_outcome: "p_status_code";
   save_takeoff_calibration_check: "p_stamp" | "p_version_id";
+  save_takeoff_page_surface_basis: "p_expected_revision" | "p_stamp" | "p_version_id";
   save_takeoff_dpgf_manual_links: "p_linked_by";
   apply_takeoff_job_guarded_atomic: "p_target_section_id" | "p_dpgf_authorization_token";
   transition_estimate_draft_to_sent: "p_seal_hash";

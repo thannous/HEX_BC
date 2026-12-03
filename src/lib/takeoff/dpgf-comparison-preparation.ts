@@ -3,6 +3,8 @@ import { z } from "zod";
 import { unprocessableEntity } from "@/lib/http/api-response";
 import { normalizeTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-compare";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
+import { readPageSurfaceMeasure } from "@/lib/takeoff/page-surface-basis";
+import { isSquareMetres, requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { takeoffDpgfCompareEstimateItemRowSchema } from "@/lib/takeoff/estimate-line-read-contract";
 import { lengthFactor } from "@/lib/takeoff/page-replacement";
@@ -236,6 +238,9 @@ export function normalizeTakeoffComparisonItems(items: TakeoffJobItem[]): Takeof
     item_id: item.id,
     designation: item.designation,
     quantity: (() => {
+      if (!isSquareMetres(item.unit) || requiresEquippedSurface(item)) return item.quantity;
+      const saved = readPageSurfaceMeasure(item.metadata);
+      if (saved) return saved.retained === item.quantity ? saved.measured : item.quantity;
       const inputs = readRuleInputs(item.metadata);
       return inputs?.source === "vector" && inputs.kind === "surface" ? inputs.model_quantity : item.quantity;
     })(),

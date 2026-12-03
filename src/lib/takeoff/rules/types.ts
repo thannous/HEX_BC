@@ -2,6 +2,8 @@ import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions"
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { ResolvedSize, SizeCandidate } from "@/lib/takeoff/rules/network-diameters";
 import type { PlanRevisionIssue } from "@/lib/takeoff/rules/plan-revisions";
+import type { PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
+import type { SurfaceBasis } from "@/lib/takeoff/quantity-policy";
 
 // Fixed quantity rules of the takeoff (TI-664, TI-658 pipeline step 6): « the
 // model proposes, fixed rules decide, the user settles what fails ». Each rule
@@ -56,7 +58,8 @@ export const TAKEOFF_RULE_CODES = {
   },
   plan_revision: { pass: [], fail: ["PLAN_REVISION_CONFLICT"] },
   scale_dimension: { pass: ["SCALE_DIMENSION_CONSISTENT"], fail: ["SCALE_DIMENSION_MISMATCH", "SCALE_DIMENSION_SCOPE_UNLOCATED"] },
-  area_printed: { pass: ["AREA_PRINTED_CONSISTENT"], fail: ["AREA_PRINTED_MISMATCH"] },
+  area_printed: { pass: ["AREA_PRINTED_CONSISTENT", "AREA_EQUIPPED_ENTERED"],
+    fail: ["AREA_PRINTED_MISMATCH", "AREA_PRINTED_BASIS_TO_DECLARE", "AREA_EQUIPPED_TO_ENTER"] },
   room_overlap: { pass: ["ROOM_OVERLAP_NONE"], fail: ["ROOM_OVERLAP"] },
   closed_box: { pass: ["CLOSED_BOX_NONE"], fail: ["CLOSED_BOX_LABEL", "CLOSED_BOX_SHAPE"] },
   non_observable: { pass: ["NON_OBSERVABLE_ENTERED"], fail: ["NON_OBSERVABLE_TO_ENTER"] },
@@ -134,7 +137,15 @@ export type TakeoffRuleDetails = {
   printed_m2?: number;
   measured_m2?: number;
   /** The basis the price line expects (TI-686 D9): a printed surface declared on it compares with the line (D17). */
-  expected_basis?: "net_floor" | "shab";
+  expected_basis?: SurfaceBasis;
+  printed_basis?: SurfaceBasis;
+  surface_basis_page_id?: string;
+  surface_basis_sheet?: { file_name: string | null; page: number; revision: string | null };
+  page_surface_basis?: PageSurfaceBasis | null;
+  /** The measured and printed surfaces share a basis and a reliable scale. */
+  comparable?: boolean;
+  /** The protective maximum for an included, comparable surface. */
+  retained_m2?: number;
   deviation?: number;
   overlapping_item_ids?: string[];
   /** Every room an outline overlaps (the list may be cut when stored). */

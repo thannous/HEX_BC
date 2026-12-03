@@ -1,3 +1,6 @@
+import { isTakeoffAreaUnit, toUnitToken } from "@/lib/takeoff/units";
+import { normalizeMeasurementUnit } from "@/lib/units/normalize";
+
 /** TI-680: percentage of the reference of this estimate line, never the whole project. */
 export const QUANTITY_REVIEW_PERCENT = 1;
 
@@ -24,26 +27,52 @@ export function compareQuantityPairs(pairs: readonly QuantityPair[]) {
     requiresReview: absoluteGap > reference * QUANTITY_REVIEW_PERCENT / 100 + 1e-9 };
 }
 
-export type SurfaceBasis = "net_floor" | "shab";
+export const SURFACE_BASES = { net_floor: "Sol net", shab: "SHAB", equipped: "Surface équipée", other: "Autre base" } as const;
+export type SurfaceBasis = keyof typeof SURFACE_BASES;
 
 function normalized(text: string) {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-/** What the source explicitly says; a bare room name or m² does not establish its basis. */
-export function surfaceBasis(text: string): SurfaceBasis | null {
+export function surfaceBasisMentions(text: string): SurfaceBasis[] {
   const plain = normalized(text);
-  const shab = /\bshab\b|\bsurface\s+habitable\b/.test(plain);
-  const net = /\bsol\s+net\b|\bsurface\s+nette\s+(?:au|de)\s+sol\b/.test(plain);
-  return shab === net ? null : shab ? "shab" : "net_floor";
+  const mentions: SurfaceBasis[] = [];
+  if (/\bshab\b|\bsurface\s+habitable\b/.test(plain)) mentions.push("shab");
+  if (/\bsol\s+net\b|\bsurface\s+nette\s+(?:au|de)\s+sol\b/.test(plain)) mentions.push("net_floor");
+  if (/\bsurface\s+(?:reellement\s+)?equipee\b/.test(plain)) mentions.push("equipped");
+  if (/\bsurface\s+(?:utile|brute|de\s+plancher)\b/.test(plain)) mentions.push("other");
+  return mentions;
 }
 
-/** Default belongs to the priced work, never to an unidentified printed label. No heating-specific convention. */
+/** A bare room name or m² does not establish the basis of its printed area. */
+export function surfaceBasis(text: string): SurfaceBasis | null {
+  const [basis, conflictingBasis] = surfaceBasisMentions(text);
+  return conflictingBasis ? null : basis ?? null;
+}
+
+/** Default belongs to the priced work. The area of a heated floor is its equipped area. */
 export function surfaceLineBasis(designation: string): SurfaceBasis | null {
-  const explicit = surfaceBasis(designation);
-  if (explicit) return explicit;
   const plain = normalized(designation);
-  if (/\bplancher\s+chauffant\b/.test(plain)) return null;
-  return /\bchapes?\b|\brevetements?\s+(?:de\s+)?sol\b|\bcarrelages?\b|\bparquets?\b|^surface\s+[«"]/.test(plain)
-    ? "net_floor" : null;
+  const floor = /\bchapes?\b|\brevetements?\s+(?:de\s+)?sol\b|\bcarrelages?\b|\bparquets?\b|^surface\s+[«"]/.exec(plain);
+  const heating = /\bplanchers?\s+chauffants?\b/.exec(plain);
+  if (heating && (!floor || heating.index < floor.index)) return "equipped";
+  const [explicit, conflictingBasis] = surfaceBasisMentions(designation);
+  if (explicit) return conflictingBasis ? null : explicit;
+  return floor ? "net_floor" : null;
+}
+
+export function requiresEquippedSurface(item: { designation: string; unit: string;
+  rule_results?: readonly { rule: string; details?: { expected_basis?: SurfaceBasis } }[] | null }) {
+  return (isTakeoffAreaUnit(item.unit) || isSquareMetres(item.unit)) && (surfaceLineBasis(item.designation) === "equipped"
+    || item.rule_results?.some(entry => entry.rule === "area_printed" && entry.details?.expected_basis === "equipped") === true);
+}
+
+/** A vector contour and an area label are both measured in square metres. */
+export function isSquareMetres(unit: string) {
+  const token = toUnitToken(unit);
+  return token === "m2" || token === "sqm" || normalizeMeasurementUnit(unit).unitCode === "m2";
+}
+
+export function supportsPrintedAreaComparison(scaleStatus: string | undefined) {
+  return scaleStatus === "verified" || scaleStatus === "format" || scaleStatus === "calibrated";
 }

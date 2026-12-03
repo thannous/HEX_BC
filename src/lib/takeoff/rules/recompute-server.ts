@@ -10,8 +10,10 @@ import { IN_FILTER_CHUNK_SIZE } from "@/lib/supabase/in-chunks";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { resolveTakeoffLinePage } from "@/lib/takeoff/page-contributions";
+import { pageSurfaceBasisSchema, readPageSurfaceMeasure, type PageSurfaceBasis, type PageSurfaceMeasure } from "@/lib/takeoff/page-surface-basis";
 import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
+import { areaQuantityGroupKey } from "@/lib/takeoff/rules/area-context";
 import { calibrationCheckApplies, evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
 import { surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { prepareRuleResultWrite } from "@/lib/takeoff/rules/result-identity";
@@ -27,14 +29,14 @@ import type { Database } from "@/types/database";
 import { withQuantityLineGroups, type QuantityTargetLine, type QuantityLineLink } from "@/lib/takeoff/rules/quantity-line-groups";
 import { asRecord } from "@/lib/value-guards";
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
+import { isSquareMetres, requiresEquippedSurface, surfaceBasis } from "@/lib/takeoff/quantity-policy";
 
 // Computes the fixed rules of one estimate version and writes them (TI-664
 // step 2), with the service role: after a job's reading (worker), after a
 // review's edit (PATCH), before an application (apply). Every completed or
 // applied job of the version is read: an applied job's lines are frozen
-// partners, never written. Lines without rule inputs (written by the worker,
-// metadata.rule_inputs) get no result: a version read before TI-664 is never
-// touched. write_takeoff_rule_results writes a line only as it was read (its
+// partners, never written. Lines without worker inputs still get controls
+// that use their designation or calibration. write_takeoff_rule_results writes a line only as it was read (its
 // updated_at), and nothing when the version changed since this computation
 // read its stamp (takeoff_rule_version_stamp): a line edited meanwhile keeps
 // its stale results, and the edit's own computation writes them. Results are
@@ -56,10 +58,11 @@ type ItemRow = {
   id: string; job_id: string; designation: string; unit: string; quantity: number; is_excluded: boolean; exclusion_reason: string | null; updated_at: string;
   metadata: unknown; source_file_name: string | null; source_page: number | null; rule_results: unknown; rules_stale: boolean;
   rules_stale_at: string | null; quantity_reductions: unknown;
-  rules_evaluated_at: string | null; quantity_entry_category: string | null; is_verified: boolean;
+  rules_evaluated_at: string | null; quantity_entry_category: string | null; quantity_entry_note: string | null;
+  is_verified: boolean; verification_justification: unknown;
 };
 type PageRow = { id: string; job_id: string; plan_file_id: string | null; source_file_name: string | null; source_page: number; reading: unknown;
-  rule_anchors: unknown };
+  rule_anchors: unknown; surface_basis: unknown };
 type GeometryRow = { takeoff_item_id: string; job_id: string; vector_page_id: string; geometry: unknown; surface_deductions: unknown };
 
 /** The documents of a takeoff's preparation (content hash, plan reference), as the page decision reads them. */
@@ -108,6 +111,35 @@ function canonical(value: unknown): string {
 function sameJson(left: unknown, right: unknown) {
   return canonical(left) === canonical(right);
 }
+
+function pageSurfaceQuantity(item: ItemRow, results: readonly TakeoffRuleResult[] | undefined): RuleResultWrite["surface_quantity"] {
+  const previous = readPageSurfaceMeasure(item.metadata);
+  const area = results?.find(entry => entry.rule === "area_printed")?.details;
+  const quantity = Number(item.quantity);
+  if (!isSquareMetres(item.unit)) return previous ? { quantity, proof: null } : undefined;
+  if (item.is_excluded) return undefined;
+  // A new value in place of the previous automatic one is an explicit correction, even when it equals the contour.
+  const edited = item.quantity_entry_category != null || previous?.edited === true
+    || (previous?.retained != null && previous.retained !== quantity);
+  const hadAutomaticQuantity = !edited && previous?.retained === quantity;
+  if (area?.measured_m2 === undefined || area.printed_m2 === undefined) {
+    return previous ? { quantity: hadAutomaticQuantity ? roundedSurface(previous.measured) : quantity, proof: null } : undefined;
+  }
+  const measured = roundedSurface(area.measured_m2);
+  const inputs = readRuleInputs(item.metadata);
+  // Vector readers before this rule stored the maximum as an initial quantity for explicitly labelled net floors.
+  const workerMaximum = inputs?.source === "vector" && surfaceBasis(inputs.room ?? "") === "net_floor"
+    && quantity === roundedSurface(Math.max(inputs.model_quantity, area.printed_m2));
+  const keptOutline = asRecord(asRecord(item.verification_justification)?.area_printed)?.reason_code === "measured_outline_retained";
+  const comparable = area.comparable === true && !keptOutline;
+  const automatic = !edited && !keptOutline && (hadAutomaticQuantity || quantity === measured || (previous === null && workerMaximum));
+  const retained = automatic && comparable && area.retained_m2 !== undefined ? roundedSurface(area.retained_m2) : null;
+  const next = retained ?? (automatic ? measured : quantity);
+  const proof: PageSurfaceMeasure = { comparable, measured: area.measured_m2, retained, ...(edited ? { edited: true } : {}) };
+  return quantity === next && sameJson(previous, proof) ? undefined : { quantity: next, proof };
+}
+
+const roundedSurface = (quantity: number) => Math.round(quantity * 1000) / 1000;
 
 /**
  * lines: the lines the rules read; written: the lines whose results were written; skipped: the lines the writer left
@@ -177,7 +209,7 @@ async function recomputeTakeoffRules(input: TakeoffRuleRecomputeInput): Promise<
     // A takeoff carried over from the version this one copies is a partner, written by its own version only.
     if (status.get(item.job_id) !== "completed" || carried.has(item.job_id)) continue;
     const results = evaluation.results.get(item.id) ?? [];
-    if (!inputs && results.length === 0 && !hasScaleFailure(item.rule_results)) continue;
+    if (!inputs && results.length === 0 && !hasComputedPageRule(item.rule_results)) continue;
     const stored = geometries.get(item.id);
     if (stored) {
       const transform = evaluation.transforms.get(stored.page) ?? null;
@@ -192,8 +224,9 @@ async function recomputeTakeoffRules(input: TakeoffRuleRecomputeInput): Promise<
       unbounded += 1;
       continue;
     }
-    if (item.rules_stale || item.rules_evaluated_at === null || !sameJson(item.rule_results, payload.results)) {
-      writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at });
+    const surface_quantity = pageSurfaceQuantity(item, results);
+    if (surface_quantity || item.rules_stale || item.rules_evaluated_at === null || !sameJson(item.rule_results, payload.results)) {
+      writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at, surface_quantity });
     }
   }
   if (unbounded > 0) {
@@ -207,33 +240,35 @@ async function recomputeTakeoffRules(input: TakeoffRuleRecomputeInput): Promise<
   return { lines: lines.length, written, skipped: writes.length - written, reopened };
 }
 
-/** Plan a calibration's rule changes against the same snapshot used by item review and send. The writer compares
- * this stamp and the page's original scale before committing both the check and its changed rule results. */
-export async function planCalibrationReview(input: { supabase: ServiceClient; tenantId: string; projectId: string;
-  jobId: string; versionId: string | null; pageId: string; scale: VectorPageRecord["scale"];
-  check: CalibrationCheck; replaced?: CalibrationCheck }) {
-  const { supabase, tenantId, projectId, jobId, versionId, pageId, scale } = input;
+type PageRuleScope = { supabase: ServiceClient; tenantId: string; projectId: string; jobId: string; versionId: string | null; pageId: string };
+
+async function readPageRuleScope({ supabase, tenantId, projectId, jobId, versionId }: PageRuleScope) {
   const { data: stamp, error } = versionId === null
     ? await supabase.rpc("takeoff_rule_job_stamp", { p_tenant_id: tenantId, p_project_id: projectId, p_job_id: jobId })
     : await supabase.rpc("takeoff_rule_version_stamp", { p_tenant_id: tenantId, p_estimate_version_id: versionId });
   if (error || typeof stamp !== "string") failed("Impossible de lire l’état de la revue du métré.", error);
 
-  let jobs: JobRow[];
-  if (versionId === null) {
-    const { data, error: jobError } = await supabase.from("takeoff_jobs")
-      .select(JOB_SELECT).eq("tenant_id", tenantId).eq("project_id", projectId).eq("id", jobId)
-      .is("estimate_version_id", null).eq("status", "completed").maybeSingle();
-    if (jobError) failed("Impossible de lire le métré pour le contrôle d’échelle.", jobError);
-    jobs = data ? [data] : [];
-  } else {
-    ({ jobs } = await readVersionPeerJobs(supabase, tenantId, versionId));
-  }
+  if (versionId !== null) return { stamp, ...await readVersionPeerJobs(supabase, tenantId, versionId) };
+  const { data, error: jobError } = await supabase.from("takeoff_jobs")
+    .select(JOB_SELECT).eq("tenant_id", tenantId).eq("project_id", projectId).eq("id", jobId)
+    .is("estimate_version_id", null).eq("status", "completed").maybeSingle();
+  if (jobError) failed("Impossible de lire le métré pour les règles de la feuille.", jobError);
+  return { stamp, jobs: data ? [data] : [], carried: new Set<string>() };
+}
+
+/** Plan a calibration's rule changes against the same snapshot used by item review and send. The writer compares
+ * this stamp and the page's original scale before committing both the check and its changed rule results. */
+export async function planCalibrationReview(input: PageRuleScope & { scale: VectorPageRecord["scale"];
+  check: CalibrationCheck; replaced?: CalibrationCheck }) {
+  const { supabase, tenantId, jobId, versionId, pageId, scale } = input;
+  const { stamp, jobs, carried } = await readPageRuleScope(input);
   const override = { jobId, pageId, scale };
   const evaluated = await evaluateRulesOfJobs({ supabase, tenantId, jobs, surfaceVersionId: versionId, calibration: override });
+  if (!evaluated) return { stamp, writes: [], unlocatedSurfaces: 0 };
   const denominator = scale.calibration?.denominator;
   const affected = new Set<string>();
   let unlocatedSurfaces = 0;
-  for (const line of evaluated?.lines ?? []) {
+  for (const line of evaluated.lines) {
     if (denominator === undefined || line.job_id !== jobId || line.page_key !== pageId) continue;
     const applies = !input.check.comparison.consistent && calibrationCheckApplies(line, input.check, denominator, scale.zones);
     const previouslyApplied = input.replaced && !input.replaced.comparison.consistent &&
@@ -241,17 +276,47 @@ export async function planCalibrationReview(input: { supabase: ServiceClient; te
     if (applies === null) unlocatedSurfaces++;
     if (applies !== false || previouslyApplied) affected.add(line.id);
   }
+  const affectedGroups = new Set(evaluated.lines.filter(line => affected.has(line.id) && line.inputs?.kind === "surface")
+    .map(areaQuantityGroupKey));
+  const areaPeers = new Set(evaluated.lines.filter(line => affectedGroups.has(areaQuantityGroupKey(line))).map(line => line.id));
   const writes: RuleResultWrite[] = [];
-  for (const { item, inputs } of evaluated?.items ?? []) {
-    if (!affected.has(item.id)) continue;
+  for (const { item } of evaluated.items) {
+    if (evaluated.status.get(item.job_id) !== "completed" || carried.has(item.job_id)) continue;
     const before = Array.isArray(item.rule_results) ? item.rule_results : [];
-    const results = evaluated?.evaluation.results.get(item.id) ?? [];
+    const results = evaluated.evaluation.results.get(item.id) ?? [];
     const check = results.find(entry => entry.rule === "scale_dimension");
-    if (sameJson(before.find(entry => entry.rule === "scale_dimension"), check)) continue;
-    const payload = prepareRuleResultWrite(inputs ? forScope(results, versionId === null) : check ? [check] : []);
-    writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at });
+    const area = results.find(entry => entry.rule === "area_printed");
+    const scaleChanged = affected.has(item.id) && !sameJson(before.find(entry => entry.rule === "scale_dimension"), check);
+    const areaChanged = areaPeers.has(item.id) && area?.details?.printed_m2 !== undefined
+      && !sameJson(before.find(entry => entry.rule === "area_printed"), area);
+    if (!scaleChanged && !areaChanged) continue;
+    const payload = prepareRuleResultWrite(forScope(results, versionId === null));
+    writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at,
+      surface_quantity: pageSurfaceQuantity(item, results) });
   }
   return { stamp, writes, unlocatedSurfaces };
+}
+
+export async function planPageSurfaceBasisReview(input: PageRuleScope & { value: PageSurfaceBasis }) {
+  const { supabase, tenantId, versionId, pageId, value } = input;
+  const { stamp, jobs, carried } = await readPageRuleScope(input);
+  const read = await evaluateRulesOfJobs({ supabase, tenantId, jobs, surfaceVersionId: versionId, surfaceBasis: { pageId, value } });
+  const writes: RuleResultWrite[] = [];
+  if (!read) return { stamp, writes };
+  const dependents = new Set(read.lines.filter(line => read.evaluation.results.get(line.id)
+    ?.some(entry => entry.rule === "area_printed" && entry.details?.surface_basis_page_id === pageId)).map(areaQuantityGroupKey));
+  const affected = new Set(read.lines.filter(line => dependents.has(areaQuantityGroupKey(line))).map(line => line.id));
+  for (const { item } of read.items) {
+    if (!affected.has(item.id) || read.status.get(item.job_id) !== "completed" || carried.has(item.job_id)) continue;
+    const results = read.evaluation.results.get(item.id) ?? [];
+    const before = Array.isArray(item.rule_results) ? item.rule_results : [];
+    const area = results.find(entry => entry.rule === "area_printed");
+    if (sameJson(before.find(entry => entry?.rule === "area_printed"), area)) continue;
+    const payload = prepareRuleResultWrite(forScope(results, versionId === null));
+    writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at,
+      surface_quantity: pageSurfaceQuantity(item, results) });
+  }
+  return { stamp, writes };
 }
 
 function forScope(results: TakeoffRuleResult[], jobOnly: boolean) {
@@ -262,8 +327,9 @@ function forScope(results: TakeoffRuleResult[], jobOnly: boolean) {
   }) : results;
 }
 
-function hasScaleFailure(results: unknown) {
-  return Array.isArray(results) && results.some(entry => entry?.rule === "scale_dimension" && entry.status === "fail");
+function hasComputedPageRule(results: unknown) {
+  return Array.isArray(results) && results.some(entry => entry?.rule === "area_printed"
+    || (entry?.rule === "scale_dimension" && entry.status === "fail"));
 }
 
 const JOB_SELECT = "id, status, created_at, project_id, sources:preparation_snapshot->preparation->sources";
@@ -308,7 +374,8 @@ async function readVersionPeerJobs(supabase: ServiceClient, tenantId: string, ve
 async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: string; jobs: JobRow[]; surfaceVersionId: string | null;
   planLevels?: ReadonlyMap<string, string>;
   arrivalCandidates?: (rows: ItemRow[]) => ReadonlySet<string>;
-  calibration?: { jobId: string; pageId: string; scale: VectorPageRecord["scale"] } }) {
+  calibration?: { jobId: string; pageId: string; scale: VectorPageRecord["scale"] };
+  surfaceBasis?: { pageId: string; value: PageSurfaceBasis } }) {
   const { supabase, tenantId, jobs } = input;
   if (jobs.length === 0) return null;
   const jobIds = jobs.map((job) => job.id);
@@ -316,14 +383,16 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   // By chunks of identifiers: the peers of a destination can be a thousand, more than one request's URL holds.
   const { data: itemData, error: itemError } = await readAllRowsInChunks(jobIds, (chunk) => supabase.from("takeoff_items" as never)
     .select(("id, job_id, designation, unit, quantity, is_excluded, exclusion_reason, updated_at, metadata, source_file_name, source_page, "
-      + "rule_results, rules_stale, rules_stale_at, rules_evaluated_at, quantity_entry_category, is_verified, quantity_reductions") as never, { count: "exact" })
+      + "rule_results, rules_stale, rules_stale_at, rules_evaluated_at, quantity_entry_category, quantity_entry_note, "
+      + "is_verified, verification_justification, quantity_reductions") as never, { count: "exact" })
     .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never));
   if (itemError) failed("Impossible de lire les lignes de la version pour les règles.", itemError as { message?: string });
   const items = ((itemData ?? []) as unknown as ItemRow[]).map((item) => ({ item, inputs: readRuleInputs(item.metadata) }));
   const arrivalCandidateIds = input.arrivalCandidates?.(items.filter(({ inputs }) => inputs !== null).map(({ item }) => item));
   if (arrivalCandidateIds?.size === 0) return null;
   const vectorJobs = [...new Set(items.filter(({ item, inputs }) => inputs !== null ||
-    item.job_id === input.calibration?.jobId || hasScaleFailure(item.rule_results)).map(({ item }) => item.job_id))];
+    item.job_id === input.calibration?.jobId || hasComputedPageRule(item.rule_results)
+    || requiresEquippedSurface({ designation: item.designation, unit: item.unit })).map(({ item }) => item.job_id))];
   if (vectorJobs.length === 0) return null;
 
   const jobOrder = new Map(jobs.map((job, index) => [job.id, index]));
@@ -333,7 +402,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     return [job.id, parsed.success ? parsed.data : null] as const;
   }));
   const { data: pageData, error: pageError } = await readAllRowsInChunks(vectorJobs, (chunk) => supabase.from("takeoff_vector_pages" as never)
-    .select("id, job_id, plan_file_id, source_file_name, source_page, reading, rule_anchors" as never, { count: "exact" })
+    .select("id, job_id, plan_file_id, source_file_name, source_page, reading, rule_anchors, surface_basis" as never, { count: "exact" })
     .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never));
   if (pageError) failed("Impossible de lire les pages vectorielles pour les règles.", pageError as { message?: string });
   const geometries = new Map((await readGeometries(supabase, tenantId, vectorJobs)).flatMap((row) => {
@@ -360,14 +429,15 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
         content_hash: identity?.document.content_hash ?? null });
       if (parsed.success) preparedPlan = parsed.data;
     }
-    return { row, identity, projectId, preparedPlan };
+    const revision = typeof source?.revision === "string" ? source.revision.trim() || null : null;
+    return { row, identity, projectId, preparedPlan, revision };
   });
   const projectIds = new Set(pageSources.flatMap(({ projectId }) => canCompareZones && projectId ? [projectId] : []));
   const revisionSelections = new Map(await Promise.all([...projectIds].map(async (projectId) =>
     [projectId, await readRulePlanRevisionSnapshot(supabase, tenantId, projectId)] as const)));
   const pages: RulePage[] = [];
   const candidates: RulePageCandidate[] = [];
-  for (const { row, identity, projectId, preparedPlan } of pageSources) {
+  for (const { row, identity, projectId, preparedPlan, revision } of pageSources) {
     const reading = VectorPageRecordSchema.safeParse(row.reading);
     const scale = input.calibration?.pageId === row.id ? input.calibration.scale : (reading.success ? reading.data.scale : null);
     const anchors = PageAnchorsSchema.safeParse(row.rule_anchors);
@@ -377,6 +447,8 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       level: (reading.success ? reading.data.location.level : null) ?? planLevel,
       zone: reading.success ? reading.data.location.zone : null,
       scale,
+      surfaceBasis: input.surfaceBasis?.pageId === row.id ? input.surfaceBasis.value : pageSurfaceBasisSchema.safeParse(row.surface_basis).data ?? null,
+      surfaceSheet: { file_name: row.source_file_name ?? identity?.document.file_name ?? null, page: row.source_page, revision },
       denominator: scale?.denominator ?? null, anchors: anchors.success ? anchors.data : null,
       revisionIssues: preparedPlan && projectId ? revisionSelections.get(projectId)?.select(preparedPlan) : undefined,
       // TI-682 (lot D): the plan page it reads, by its document (a plan file, or the job's upload) and its job's preparation.
@@ -400,6 +472,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       unselected_vector: Boolean(stored) && isUnselectedVectorReading(item), frozen: status.get(item.job_id) === "applied",
       // TI-686 D12: an entry is a quantity attested with its category, which survives the deletion of its author.
       quantity_entered: item.quantity_entry_category != null,
+      quantity_entry_note: item.quantity_entry_note,
       quantity_reductions: quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [],
       inputs,
       // A line read by the model belongs to the vector page of its own document and page, when the job read one (scale rule).
@@ -490,7 +563,8 @@ async function readPageLevelContradictions(supabase: ServiceClient, tenantId: st
     || left.source_page - right.source_page);
 }
 
-export type RuleResultWrite = { id: string; results: TakeoffRuleResult[]; complete_failure_keys?: string[]; expected_updated_at: string; expected_stale_at: string | null };
+export type RuleResultWrite = { id: string; results: TakeoffRuleResult[]; complete_failure_keys?: string[]; expected_updated_at: string;
+  expected_stale_at: string | null; surface_quantity?: { quantity: number; proof: PageSurfaceMeasure | null } };
 
 /**
  * Writes a computation's results by chunks. A chunk whose write moves a line (a verified line reopened, failures that
@@ -618,9 +692,8 @@ export function takeoffPlanLevel(page: { job_id: string; plan_file_id: string | 
  * Lot 3 (migration C): they also read, for an analysis of one plan, the readable analyses of the affaire's other plans
  * (its peers, never written from here), and a page without a level of its own takes the level an operator set for its
  * plan revision. The stamps are read before the lines: the send command compares them again under its locks, so a change
- * after this reading refuses the send instead of writing results computed from an older state. Every line with rule
- * inputs gets its results (written by the send command in its transaction), whether or not they differ from the stored
- * ones.
+ * after this reading refuses the send instead of writing results computed from an older state. Every evaluated line
+ * gets its results, written by the send command in its transaction.
  */
 export async function evaluateTakeoffRulesForDestination(input: {
   tenantId: string;
@@ -636,7 +709,7 @@ export async function evaluateTakeoffRulesForDestination(input: {
   context: TakeoffSendContext;
   writes: RuleResultWrite[];
   transforms: Array<{ item_id: string; transform: TakeoffFrameTransform | null }>;
-  /** The results of this takeoff's lines that carry rule inputs; empty when none does (nothing was evaluated). */
+  /** The results of the evaluated lines of this takeoff. */
   results: Map<string, TakeoffRuleResult[]>;
   /** The pages of this takeoff whose own level contradicts the operator's for their plan revision (shown, not used). */
   levelContradictions: TakeoffPageLevelContradiction[];
@@ -696,7 +769,9 @@ export async function evaluateTakeoffRulesForDestination(input: {
   const transforms: Array<{ item_id: string; transform: TakeoffFrameTransform | null }> = [];
   const results = new Map<string, TakeoffRuleResult[]>();
   for (const { item, inputs } of items) {
-    if (inputs === null || item.job_id !== input.jobId) continue;
+    if (item.job_id !== input.jobId) continue;
+    const current = evaluation.results.get(item.id) ?? [];
+    if (!inputs && current.length === 0 && !hasComputedPageRule(item.rule_results)) continue;
     const stored = geometries.get(item.id);
     if (stored) {
       const transform = evaluation.transforms.get(stored.page) ?? null;
@@ -704,9 +779,10 @@ export async function evaluateTakeoffRulesForDestination(input: {
     }
     // Unlike a recomputation, a line whose results cannot be bounded is not left as it was: its stored, deferred
     // results would then pass for an evaluation of this destination. The send is refused instead.
-    const payload = prepareRuleResultWrite(evaluation.results.get(item.id) ?? []);
+    const payload = prepareRuleResultWrite(current);
     results.set(item.id, payload.results);
-    writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at });
+    writes.push({ id: item.id, ...payload, expected_updated_at: item.updated_at, expected_stale_at: item.rules_stale_at,
+      surface_quantity: pageSurfaceQuantity(item, current) });
   }
   return { jobStamp: jobStamp as string, peersStamp, context, writes, transforms, results, levelContradictions };
 }

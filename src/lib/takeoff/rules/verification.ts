@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ACCEPTANCE_NOTE, noteText, validNote } from "@/lib/takeoff/rules/acceptance-note";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { SURFACE_BASES } from "@/lib/takeoff/quantity-policy";
 
 // Coded reasons to accept (V) a failure that V alone does not settle (TI-685 for the network, TI-686 D9 for the scale
 // and the printed area). The justification is additive: the flat network part ({reason_code, system_reference}),
@@ -36,8 +37,7 @@ export const AREA_PRINTED_REASONS = {
 
 /** The basis the user recognizes to the printed surface (never the line's own basis, read from its designation). */
 export const RETAINED_SURFACE_BASES = {
-  net_floor: "Sol net",
-  shab: "SHAB",
+  ...SURFACE_BASES,
   other: "Autre base (à préciser dans la note)",
 } as const;
 
@@ -131,7 +131,9 @@ export function printedAreaComparison(results: readonly TakeoffRuleResult[] | un
   const printed = area?.details?.printed_m2;
   if (!area || typeof printed !== "number" || !Number.isFinite(printed)) return null;
   const expected = area.details?.expected_basis;
-  return { printed_m2: printed, expected_basis: expected === "net_floor" || expected === "shab" ? expected : null };
+  const knownBasis = area.details?.printed_basis;
+  return { printed_m2: printed, expected_basis: expected ?? null, printed_basis: knownBasis ?? null,
+    measured_m2: area.details?.measured_m2, comparable: area.details?.comparable === true, version: area.version };
 }
 
 /** Whether a quantity is below the printed surface, to the thousandth (quantities are numeric(12,3)). */
@@ -151,7 +153,10 @@ export function printedAreaToReach(results: readonly TakeoffRuleResult[] | undef
   area: { reason_code: string; retained_basis: string }): number | null {
   const comparison = printedAreaComparison(results);
   if (!comparison || comparison.expected_basis === null || comparison.expected_basis !== area.retained_basis) return null;
-  return area.reason_code === MEASURED_OUTLINE_REASON ? null : comparison.printed_m2;
+  if (area.reason_code === MEASURED_OUTLINE_REASON) return null;
+  if (comparison.version < 4) return comparison.printed_m2;
+  if (!comparison.comparable || comparison.printed_basis !== area.retained_basis) return null;
+  return Math.max(comparison.printed_m2, comparison.measured_m2 ?? 0);
 }
 
 export const squareMetres = (value: number) => `${QUANTITY_FORMAT.format(value)} m²`;
@@ -164,6 +169,7 @@ export const ACCEPTANCE_MESSAGES = {
   gasPeNotApplicable: "Ce motif ne vaut que pour une conduite de gaz en PE.",
   scale: "Une cote de la page contredit l’échelle : un motif codé et ce qui a été vérifié (10 à 500 caractères) sont obligatoires.",
   area: "Une surface écrite s’accepte avec un motif codé, la base de la surface écrite et une note (10 à 500 caractères).",
+  areaBasisChanged: "La base lue sur l’étiquette ou déclarée pour la page doit être conservée.",
   belowPrinted: (printed: number) => "Même base que la prestation : les deux surfaces se comparent et la plus élevée est retenue. "
     + `Retenez ${squareMetres(printed)} avant d’accepter.`,
 } as const;
@@ -192,6 +198,8 @@ export function verificationError(results: readonly TakeoffRuleResult[] | undefi
   if (required.includes("area_printed")) {
     const area = areaPrintedJustificationSchema.safeParse(value.area_printed);
     if (!area.success) return ACCEPTANCE_MESSAGES.area;
+    const printedBasis = printedAreaComparison(results)?.printed_basis;
+    if (printedBasis && area.data.retained_basis !== printedBasis) return ACCEPTANCE_MESSAGES.areaBasisChanged;
     const printed = printedAreaToReach(results, area.data);
     if (printed !== null && belowPrintedArea(quantity, printed)) return ACCEPTANCE_MESSAGES.belowPrinted(printed);
   }

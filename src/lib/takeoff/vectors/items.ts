@@ -5,7 +5,7 @@ import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { TakeoffItem } from "@/lib/takeoff/types";
 import { printedSize } from "@/lib/takeoff/vectors/vocabulary";
-import { surfaceBasis } from "@/lib/takeoff/quantity-policy";
+import { supportsPrintedAreaComparison, surfaceBasis } from "@/lib/takeoff/quantity-policy";
 
 // Takeoff items of a vector reading (TI-662): one item per network, material
 // and DN measured on a page whose scale is measurable (« ml »), one per room
@@ -32,9 +32,10 @@ export function vectorLineConfidence(doubts: readonly ConfidenceDoubtCode[]) {
 }
 
 /** Geometry remains the measured net floor; only an explicitly comparable label can raise the priced quantity. */
-export function pricedSurfaceQuantity(surface: Pick<RoomSurface, "room" | "polygon_m2" | "printed_m2">) {
+export function pricedSurfaceQuantity(surface: Pick<RoomSurface, "room" | "polygon_m2" | "printed_m2">, scaleStatus: string) {
   if (surface.polygon_m2 === null) return null;
-  return surfaceBasis(surface.room) === "net_floor" ? Math.max(surface.polygon_m2, surface.printed_m2) : surface.polygon_m2;
+  return supportsPrintedAreaComparison(scaleStatus) && surfaceBasis(surface.room) === "net_floor"
+    ? Math.max(surface.polygon_m2, surface.printed_m2) : surface.polygon_m2;
 }
 
 const MATERIAL_LABELS: Record<string, string> = {
@@ -102,7 +103,7 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     if (surface.polygon_m2 === null || surface.polygon_m2 <= 0) continue;
     doubts.push([]);
     items.push({
-      designation: `Surface « ${surface.room} »`, quantity: pricedSurfaceQuantity(surface)!, unit: "m2", ...surfaceWording(surface, pageScale),
+      designation: `Surface « ${surface.room} »`, quantity: pricedSurfaceQuantity(surface, reading.scale.status)!, unit: "m2", ...surfaceWording(surface, pageScale),
       source_page: reading.page, source_file: sourceFile, confidence: VECTOR_ITEM_CONFIDENCE.labelled,
     });
   }

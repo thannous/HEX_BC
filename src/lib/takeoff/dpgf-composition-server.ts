@@ -84,7 +84,7 @@ export async function loadDpgfTargetCompositions(context: Context,
     source_file_name: row.source_file_name, source_page: row.source_page }]));
   // What a frozen line brings is read as the reconciliation reads it (a vector surface by its model quantity).
   const contributing = new Map(normalizeTakeoffComparisonItems(rows.map((row) => ({ ...row, is_excluded: false }) as unknown as TakeoffJobItem))
-    .map((line) => [line.item_id, { item_id: line.item_id, quantity: line.quantity, metadata: line.metadata }]));
+    .map((line) => [line.item_id, line]));
   const compositions = new Map<string, DpgfTargetComposition>(stored.map(({ target, stored: entry }): [string, DpgfTargetComposition] => {
     if (entry.version === 2) {
       return [target.id, { target_id: target.id, updated_at: target.updated_at, version: 2 as const, unsplit: false,

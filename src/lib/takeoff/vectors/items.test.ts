@@ -160,6 +160,12 @@ describe("vectorItems", () => {
     expect(keyOf(items[0], ["Local fictif", "Circulation"])).toMatchObject({ kind: "surface", room: "Local fictif", unit: "m2" });
   });
 
+  it("keeps the measured quantity of an explicitly labelled floor on a zoned sheet", () => {
+    const sheet = reading({ denominator: 50, surfaces: [surface("Atelier sol net", 50, 49.6)] });
+    expect(vectorItems(sheet, "plan-fictif.pdf")[0]?.quantity).toBe(50);
+    expect(vectorItems({ ...sheet, scale: { ...sheet.scale, status: "zoned" } }, "plan-fictif.pdf")[0]?.quantity).toBe(49.6);
+  });
+
   it("gives confidence 0.9 with DN and material, 0.5 without one of them", () => {
     const items = vectorItems(reading({
       denominator: 50,
