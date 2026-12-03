@@ -805,8 +805,7 @@ emploie la source par défaut de **Mon profil**. Il envoie la question seule,
 et la conversation reste visible dans la chatbox. Quand le navigateur prend
 en charge Web MCP, l’outil apparaît dans **Outils du site**.
 
-Sur un devis ouvert, `lire_blocages_envoi` rend la même lecture que l'outil du
-modèle pour ce devis, en lecture seule, par une action serveur de la page.
+Dans l’éditeur, `lire_blocages_envoi` indique si le devis peut être envoyé et énumère les blocages et avertissements. Avec `inclure_lignes: true`, il indique aussi les premières lignes concernées. L’éditeur déclare cet outil une seule fois quand ses outils ou l’assistant sont actifs.
 
 Sur la page d'une affaire ou de ses demandes de matériel, `preparer_demande_materiel`
 ouvre un brouillon ; tant qu'un brouillon est ouvert et modifiable,

@@ -1,3 +1,4 @@
+import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
 import { EstimateEditorAgentBridge } from "@/components/estimates/editor/EstimateEditorAgentBridge";
 import { EstimateEditorPage } from "@/components/estimates/editor/EstimateEditorPage";
 import { EstimateEngineUnavailableNotice } from "@/components/estimates/EstimateEngineUnavailableNotice";
@@ -87,6 +88,7 @@ export default async function EditEstimateRoutePage({
       {/* On for every member: MERGEONE_UI_AGENT=0 withdraws the UI SDK tools of this page from the browser's agent. */}
       {process.env.MERGEONE_UI_AGENT === "0" ? null : <EstimateEditorAgentBridge />}
       <EstimateEditorPage
+        canReadSendControl={await readEditorVersionAccess(versionId).then(() => true, () => false)}
         webMcpEnabled={process.env.MERGEONE_WEBMCP === "1"}
         versionId={versionId}
         focusItemId={focusItemId}

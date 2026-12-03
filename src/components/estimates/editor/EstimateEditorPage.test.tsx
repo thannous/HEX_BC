@@ -8,7 +8,7 @@ import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate
 const { useEditorState, showLineCalled } = vi.hoisted(() => ({ useEditorState: vi.fn(), showLineCalled: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ profile: null }) }));
-vi.mock("@/components/assistant/dock-context", () => ({ useAssistantScreen: () => {} }));
+vi.mock("@/components/assistant/dock-context", () => ({ useDashboardAssistant: () => null, useAssistantScreen: () => {} }));
 vi.mock("@/hooks/useEstimateEditorActivityController", () => ({ useEstimateEditorActivityController: () => ({}) }));
 vi.mock("@/hooks/useEstimateEditorHistoryController", () => ({
   useEstimateEditorHistoryController: () => ({ actions: {}, state: { isExecuting: false } }),

@@ -4,10 +4,12 @@ import type { ComponentProps } from "react";
 import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
 import { EstimateV3SettingsSection } from "@/components/estimates/v3/EstimateV3SettingsSection";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
+import { useAssistantWorkflowWebMcpTools } from "@/components/assistant/assistant-workflow-webmcp";
 import { EstimatePageTools } from "./EstimatePageTools";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 const mocks = vi.hoisted(() => ({ push: vi.fn(), plan: vi.fn(), events: vi.fn(), gating: vi.fn(), comparison: vi.fn() }));
+vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/dashboard/_actions/estimate-takeoff", () => ({ readEstimateLineTakeoffPlan: mocks.plan }));
 vi.mock("@/lib/estimates/version-events-client", () => ({ fetchEstimateVersionEvents: mocks.events }));
@@ -33,8 +35,8 @@ const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 const pasteProposal = { current: vi.fn() };
 const proposeExclusions = vi.fn();
 
-function editor() {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+function editor(canReadSendControl = true, onlySendControl = false) {
+  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools canReadSendControl={canReadSendControl} onlySendControl={onlySendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
     showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /></>;
 }
 
@@ -96,9 +98,42 @@ it("rapporte le changement de section entre les versions demandées", async () =
   expect(await run("expliquer_ecart_versions", { version_precedente: autre })).toMatchObject({ lignes: [{ libelle: "Dalle", changement: "added", ecart_ht_section: expect.stringContaining("2,50") }] });
   expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/changelog?compare=${autre}`, { signal: expect.anything() });
 });
+function AssistantDeclarations({ enabled }: { enabled: boolean }) {
+  useAssistantWorkflowWebMcpTools({ enabled, pathname: location.pathname, userId: autre, tenantId: autre, versionId: version,
+    canSelectLine: false, selection: null, showWorkflow: () => false });
+  return null;
+}
+
+it.each([[true, false], [false, true], [true, true]])("déclare un seul contrôle (éditeur %s, assistant %s)", async (page, assistant) => {
+  mount.unmount();
+  const names: string[] = [];
+  const registry = (document as unknown as { modelContext: { registerTool(tool: WebMcpTool): void } }).modelContext;
+  vi.spyOn(registry, "registerTool").mockImplementation(tool => { names.push(tool.name); });
+  render(<>{editor(true, !page)}<AssistantDeclarations enabled={assistant} /></>);
+  await waitFor(() => expect(names).toContain("lire_blocages_envoi"));
+  await act(async () => {});
+  expect(names.filter(name => /envoi/.test(name))).toEqual(["lire_blocages_envoi"]);
+});
+
+it("retire la déclaration et refuse une ancienne référence après perte du droit", async () => {
+  const prior = tools.get("lire_blocages_envoi")!;
+  mount.rerender(editor(false));
+  await waitFor(() => expect(tools.size).toBe(10));
+  await act(async () => {});
+  expect(tools.has(prior.name)).toBe(false);
+  expect(await prior.execute({}, { signal: new AbortController().signal })).toHaveProperty("erreur");
+  expect(mocks.gating).not.toHaveBeenCalled();
+});
+
 it("rapporte les contrôles du devis demandé", async () => {
-  mocks.gating.mockResolvedValue({ blockingFlags: [{ severity: "blocking", label: "PDF", count: 2 }], warningFlags: [] });
-  expect(await run("lister_controles_avant_envoi")).toEqual({ lignes: [{ niveau: "blocking", controle: "PDF", nombre: 2 }], autres: 0 });
+  const block = { itemIds: [ligne], key: "missing_price", category: "estimate_quality", severity: "blocking", label: "Prix absent", count: 1 };
+  const warning = { itemIds: [], key: "missing_pdf", severity: "warning", label: "PDF absent", count: 1 };
+  mocks.gating.mockResolvedValue({ blockingFlags: [block], warningFlags: [warning] });
+  expect(await run("lire_blocages_envoi")).toEqual({ envoi_possible: false, brouillon: true, bloquants: [{ libelle: "Prix absent", nombre: 1 }],
+    avertissements: [{ libelle: "PDF absent", nombre: 1 }], autres: 0 });
+  expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toMatchObject({
+    bloquants: [{ lignes: [{ ligne, libelle: "Sol" }], autres_lignes: 0 }],
+  });
   expect(mocks.gating).toHaveBeenCalledWith(version, expect.any(AbortSignal));
 });
 it("borne les événements du plus récent au plus ancien", async () => {
@@ -230,7 +265,7 @@ it("conserve l’écart TTC d’arrondi sans ligne modifiée", async () => {
 
 it.each(["pending", "saving"] as const)("protège les contrôles et la sortie du devis %s", async status => {
   Object.assign(meta.toolbarProps, { hasPendingChanges: status === "pending", autoSaveStatus: status === "saving" ? "saving" : "idle" });
-  expect(await run("lister_controles_avant_envoi")).toHaveProperty("erreur");
+  expect(await run("lire_blocages_envoi")).toHaveProperty("erreur");
   expect(await run("ouvrir_metre_ligne", { ligne })).toHaveProperty("erreur");
   expect(mocks.gating).not.toHaveBeenCalled();
   expect(mocks.plan).not.toHaveBeenCalled();
@@ -247,10 +282,10 @@ it("reste sur le devis modifié pendant la recherche du plan", async () => {
   expect(router.push).not.toHaveBeenCalled();
 });
 
-it.each(["ouvrir_metre_ligne", "lister_controles_avant_envoi"])("libère la consultation annulée de %s", async name => {
+it.each(["ouvrir_metre_ligne", "lire_blocages_envoi"])("libère la consultation annulée de %s", async name => {
   mocks.plan.mockReturnValue(new Promise(() => {}));
   const fetcher = vi.fn<(url: string, init: RequestInit) => Promise<Response>>().mockReturnValue(new Promise(() => {}));
-  if (name === "lister_controles_avant_envoi") {
+  if (name === "lire_blocages_envoi") {
     const client = await vi.importActual<typeof import("@/lib/estimates/version-lifecycle-client")>("@/lib/estimates/version-lifecycle-client");
     mocks.gating.mockImplementationOnce(client.fetchEstimateSendGating);
     vi.stubGlobal("fetch", fetcher);
@@ -259,7 +294,7 @@ it.each(["ouvrir_metre_ligne", "lister_controles_avant_envoi"])("libère la cons
   const first = tools.get(name)!.execute(name === "ouvrir_metre_ligne" ? { ligne } : {}, { signal: caller.signal });
   caller.abort();
   expect(await first).toHaveProperty("erreur");
-  if (name === "lister_controles_avant_envoi") {
+  if (name === "lire_blocages_envoi") {
     expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/gating`, expect.objectContaining({ method: "GET" }));
     expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(true);
   }
@@ -287,12 +322,21 @@ it("combine les critères de section, prix, quantité et marque", async () => {
 
 it("écarte les contrôles d’une révision dont la sauvegarde suivante a déjà abouti", async () => {
   let answer!: (result: object) => void;
-  mocks.gating.mockReturnValue(new Promise(resolve => { answer = resolve; }));
-  const pending = run("lister_controles_avant_envoi");
+  mocks.gating.mockReturnValueOnce(new Promise(resolve => { answer = resolve; })).mockResolvedValue({ blockingFlags: [], warningFlags: [] });
+  const pending = run("lire_blocages_envoi");
   expect(mocks.gating).toHaveBeenCalledOnce();
   token = "2026-10-01T10:00:02Z";
   answer({ blockingFlags: [{ severity: "blocking", label: "Ancien prix", count: 1 }], warningFlags: [] });
-  expect(await pending).toHaveProperty("erreur");
+  expect(await pending).toMatchObject({ envoi_possible: true, bloquants: [] });
+});
+
+it("refuse après trois lectures périmées", async () => {
+  mocks.gating.mockImplementation(async () => {
+    token += "x";
+    return { blockingFlags: [], warningFlags: [] };
+  });
+  expect(await run("lire_blocages_envoi")).toHaveProperty("erreur");
+  expect(mocks.gating).toHaveBeenCalledTimes(3);
 });
 
 it("vérifie le droit de lire le journal au retour du serveur", async () => {

@@ -842,12 +842,13 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   const gating = await apiRequest<{ data: { gating: { blockingFlags: { label: string }[]; warningFlags: { label: string }[] } } }>(
     browser, "GET", `/api/estimates/${versionId}/gating`);
   expect(gating.status).toBe(200);
-  const blockers = await call("lire_blocages_envoi") as { brouillon: boolean; bloquants: { libelle: string; porte_sur: string }[];
+  await browser.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); return null; });
+  const blockers = await call("lire_blocages_envoi") as { brouillon: boolean; bloquants: { libelle: string; nombre: number }[];
     avertissements: { libelle: string }[] };
   expect(blockers.brouillon).toBe(true);
   expect(blockers.bloquants.map(({ libelle }) => libelle)).toEqual(gating.body.data.gating.blockingFlags.map(({ label }) => label));
   expect(blockers.avertissements.map(({ libelle }) => libelle)).toEqual(gating.body.data.gating.warningFlags.map(({ label }) => label));
-  expect(blockers.bloquants.find(({ libelle }) => libelle === "PDF absent")?.porte_sur).toBe("devis entier");
+  expect(blockers.bloquants.find(({ libelle }) => libelle === "PDF absent")?.nombre).toBeGreaterThan(0);
   const beforeReview = await readEstimate(browser, versionId);
   const report = await call("revoir_exigences_cctp", { ouvrirPremiere: true });
   const cited = { copyId: copy.copyId, page: 2, excerpt: "Calfeutrer les réservations.", fileName: "CCTP-assistant.pdf" };
@@ -953,7 +954,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   try {
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
     const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
-    const chip = assistant.getByTestId("assistant-context-chip");
+    const chip = assistant.getByTestId("assistant-context-chip", { visible: true });
     const write = async (question: string) => {
       const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
       await field.fill(question);

@@ -13,6 +13,7 @@ import { settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { quoteLineDetail, type ReadyEstimateEditor } from "./quote-line-detail";
 import type { GridOfferCache } from "./selected-grid-offer";
 import { computeEstimateLineMargin } from "@/lib/estimates/line-margin";
+import { estimateLinesInOrder, presentClientSendBlockerFlags } from "@/lib/estimates/send-blockers";
 import { fetchEstimateSendGating } from "@/lib/estimates/version-lifecycle-client";
 import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-presentation";
 import { z } from "zod";
@@ -27,6 +28,8 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import type { ExclusionsProposal, ProposalSession, PasteSession, PasteProposal } from "./proposal-context";
 
 type Props = {
+  canReadSendControl?: boolean;
+  onlySendControl?: boolean;
   pasteProposal?: { current: PasteProposal | null };
   role?: EstimateTenantRole | null;
   proposeExclusions?(proposal: ExclusionsProposal): void;
@@ -237,14 +240,36 @@ function build(lookup: { current: AbortController | null }, active: { current: P
         evenement: event.eventType.slice(0, 60), date: event.occurredAt.slice(0, 40), auteur: event.actorName?.slice(0, 60) ?? null,
       })));
     })] : []),
-    tool("lister_controles_avant_envoi", "Lire les blocages et avertissements avant envoi sans ouvrir le dialogue.", empty, true, async (_, signal) => {
-      if (pending(read().meta) || editing()) return awaitingSave;
-      const token = read().meta.getVersionToken();
-      if (!token) return { erreur: "Version du devis indisponible." };
-      const { blockingFlags, warningFlags } = await untilAbort(fetchEstimateSendGating(versionId, signal), signal);
-      if (pending(read().meta) || editing()) return awaitingSave;
-      if (token !== read().meta.getVersionToken()) return { erreur: "Le devis a changé. Relancez les contrôles." };
-      return list([...blockingFlags, ...warningFlags].map(flag => ({ niveau: flag.severity, controle: flag.label.slice(0, 100), nombre: flag.count })));
+    tool("lire_blocages_envoi", "Lire le contrôle d’envoi. Avec inclure_lignes, indiquer les lignes concernées.", z.strictObject({ inclure_lignes: z.boolean().optional() }), true, async ({ inclure_lignes }, signal) => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (!read().canReadSendControl) return { erreur: "Accès au contrôle refusé." };
+        if (pending(read().meta) || editing()) return awaitingSave;
+        const token = read().meta.getVersionToken();
+        if (!token) return { erreur: "Version du devis indisponible." };
+        const gating = await untilAbort(fetchEstimateSendGating(versionId, signal), signal);
+        if (!read().canReadSendControl) return { erreur: "Accès au contrôle refusé." };
+        if (pending(read().meta) || editing()) return awaitingSave;
+        if (token !== read().meta.getVersionToken()) continue;
+        if (read().meta.toolbarProps.status !== "draft") return { brouillon: false, envoi_possible: false };
+        const scope = { versionId, projectId: read().meta.projectId, lines: estimateLinesInOrder(read().meta.editorTableProps.items) };
+        const format = (flags: typeof gating.blockingFlags) => presentClientSendBlockerFlags(flags, scope).map(flag => ({
+          libelle: flag.label.slice(0, 100), nombre: flag.count,
+          ...(inclure_lignes && flag.target.kind === "lines" && {
+            lignes: flag.target.lines.map(line => ({ ligne: line.id, libelle: line.title.slice(0, 60) })), autres_lignes: flag.target.more,
+          }),
+        }));
+        const blocking = format(gating.blockingFlags);
+        const warnings = format(gating.warningFlags);
+        const result = { envoi_possible: !blocking.length, brouillon: true, bloquants: blocking.slice(0, 8),
+          avertissements: warnings.slice(0, Math.max(0, 8 - blocking.length)), autres: 0 };
+        result.autres = blocking.length + warnings.length - result.bloquants.length - result.avertissements.length;
+        while (JSON.stringify(result).length > 1500) {
+          (result.avertissements.length ? result.avertissements : result.bloquants).pop();
+          result.autres++;
+        }
+        return result;
+      }
+      return { erreur: "Le devis a changé pendant trois lectures. Relancez le contrôle après enregistrement." };
     }),
     tool("filtrer_lignes_devis", "Rechercher des lignes par section parente, texte, prix manquant, quantité nulle ou taux de marque inférieur au pourcentage indiqué, sans changer l’écran.",
       z.strictObject({ section: z.uuid().optional(), texte: z.string().trim().min(1).max(120).optional(), sans_prix: z.boolean().optional(),
@@ -339,6 +364,7 @@ export function EstimatePageTools(props: Props) {
   });
   useLayoutEffect(() => () => active.current?.finish(), []);
   const tools = useMemo(() => build(lookup, active, versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
-  useWebMcpTools(true, tools);
+  const declared = useMemo(() => tools.filter(tool => tool.name === "lire_blocages_envoi" ? props.canReadSendControl : !props.onlySendControl), [tools, props.canReadSendControl, props.onlySendControl]);
+  useWebMcpTools(true, declared);
   return null;
 }

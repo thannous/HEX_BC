@@ -72,7 +72,7 @@ export function useAssistantWorkflowWebMcpTools({
         return { ...result.data, aperçu_affiché: presented };
       },
     });
-    if (versionId) tools.push({
+    if (versionId && pathname !== `/dashboard/estimates/${versionId}/edit`) tools.push({
       name: sendBlockersPageTool.name,
       description: sendBlockersPageTool.description,
       inputSchema: z.toJSONSchema(sendBlockersPageTool.input),

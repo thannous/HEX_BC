@@ -10,7 +10,7 @@ Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils 
 | `lire_source_quantite` | `ligne` | Origine, métré et postes contributeurs. Le bloc `import_dpgf` identifie la ligne, le fichier et la page importés. Le bloc `plan` concerne les lignes de source métré. |
 | `comparer_devis_metre` | `metre` (identifiant du traitement de métré) | Quantités du devis et quantités retenues différentes parmi les lignes DPGF rapprochées de ce métré. |
 | `expliquer_ecart_versions` | `version_precedente` | Écarts globaux HT et TTC, même pour un simple arrondi, puis changements depuis cette version, désignation, section et écart HT de la section. |
-| `lister_controles_avant_envoi` | Objet vide | Blocages et avertissements avec leur libellé et le nombre concerné. |
+| `lire_blocages_envoi` | `inclure_lignes` booléen facultatif | Possibilité d’envoi, puis blocages et avertissements avec leur libellé et le nombre concerné. |
 | `lire_historique_devis` | Objet vide | Outil déclaré pour les administrateurs qui voient le journal. Événements de la version, date et auteur, du plus récent au plus ancien. |
 | `preparer_lignes_brouillon` | `section` (UUID ou null), `lignes` | Ouvre l’aperçu du collage avec 1 à 8 lignes dans une même section. Désignation de 200 caractères, unité du référentiel (32 caractères au plus), quantité entre 0 et 1 000 000 avec trois décimales au plus. L’aperçu affiche le numéro et le titre de la section de destination et fixe l’association des trois colonnes. Le chiffreur sélectionne les lignes et confirme leur insertion. |
 | `preparer_exclusions` | `texte` | Affiche un ajout éditable à côté des exclusions existantes. Seul « Ajouter aux précisions » transmet le texte aux réglages. Le total est limité à 5 000 caractères. |

@@ -1,3 +1,6 @@
+import { Children, isValidElement } from "react";
+import EditEstimateRoutePage from "@/app/dashboard/estimates/[versionId]/edit/page";
+import { EstimateEditorPage } from "@/components/estimates/editor/EstimateEditorPage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
@@ -11,6 +14,8 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: vi.fn(),
 }));
 
+vi.mock("@/components/estimates/editor/EstimateEditorPage", () => ({ EstimateEditorPage: () => null }));
+vi.mock("@/components/estimates/editor/EstimateEditorAgentBridge", () => ({ EstimateEditorAgentBridge: () => null }));
 vi.mock("@react-pdf/renderer", () => ({
   Document: "Document",
   Page: "Page",
@@ -393,4 +398,14 @@ describe.each(RULES)("$rule", ({ entryPoints, active, archived }) => {
       expect(outcomes).toEqual(expected);
     });
   });
+});
+
+
+it.each([
+  ["owner", true], ["admin", true], ["director", false],
+] as const)("déclaration du contrôle d’envoi pour %s", async (person, allowed) => {
+  signIn(person, false);
+  const page = await EditEstimateRoutePage({ params: Promise.resolve({ versionId: VERSION_ID }) });
+  const editor = Children.toArray(page.props.children).find(child => isValidElement(child) && child.type === EstimateEditorPage);
+  expect(isValidElement<{ canReadSendControl: boolean }>(editor) && editor.props.canReadSendControl).toBe(allowed);
 });

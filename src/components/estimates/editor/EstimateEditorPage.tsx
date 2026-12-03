@@ -23,7 +23,7 @@ import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHis
 import { essentialColumns, GridColumnContext } from "./grid-column-context";
 import { GridOfferCacheContext, type GridOfferCache } from "./selected-grid-offer";
 import { useEstimateEditorState } from "@/hooks/useEstimateEditorState";
-import { useAssistantScreen } from "@/components/assistant/dock-context";
+import { useDashboardAssistant, useAssistantScreen } from "@/components/assistant/dock-context";
 import { CircleXIcon, FileSearchIcon } from "lucide-react";
 
 const backToAffairesLink = (
@@ -36,6 +36,7 @@ const backToAffairesLink = (
 );
 
 type EstimateEditorPageProps = {
+  canReadSendControl?: boolean;
   webMcpEnabled?: boolean;
   versionId: string;
   focusItemId?: string | null;
@@ -133,12 +134,14 @@ function focusEditorRow(row: HTMLElement) {
 
 export function EstimateEditorPage({
   versionId,
+  canReadSendControl = false,
   webMcpEnabled = false,
   focusItemId = null,
   autoOpenVersionZero = false,
   autoOpenStructureDraft = false,
   autoOpenSettingsSection = null,
 }: EstimateEditorPageProps) {
+  const assistant = useDashboardAssistant();
   const { profile } = useUserContext();
   const [historyError, setHistoryError] = useState<{
     message: string;
@@ -415,7 +418,7 @@ export function EstimateEditorPage({
 
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
-      {webMcpEnabled && <EstimatePageTools role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
+      {(webMcpEnabled || (assistant && canReadSendControl)) && <EstimatePageTools onlySendControl={!webMcpEnabled} canReadSendControl={canReadSendControl} role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
       <EstimateLineFocusContext value={lineFocus}>
         <GridColumnContext value={webMcpEnabled ? gridColumns : null}>
           <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><PasteProposalContext value={pasteProposal}>{tableRegion}</PasteProposalContext></GridOfferCacheContext>
