@@ -184,6 +184,7 @@ export default function EstimatesPage() {
   const [selectedStatuses, setSelectedStatuses] = useState<EstimateStatus[]>(initialStatus);
   const [currentPage, setCurrentPage] = useState(initialPage);
   const [pageSize, setPageSize] = useState<PageSizeOption>(DEFAULT_PAGE_SIZE);
+  const [pageSizeReady, setPageSizeReady] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange>("all");
 
   // Hydrate pageSize from URL or localStorage (avoid SSR mismatch)
@@ -194,6 +195,7 @@ export default function EstimatesPage() {
     } else {
       setPageSize(readStoredPageSize());
     }
+    setPageSizeReady(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -299,13 +301,17 @@ export default function EstimatesPage() {
     initialSearchValue: initialQ,
   });
 
+  const filterCount = activeFilterCount + Number(selectedStatuses.length > 0) + Number(dateRange !== "all");
+  const emptyDescription = searchValue || filterCount > 0
+    ? "Aucun résultat pour ces filtres."
+    : "Créez votre premier chiffrage pour démarrer.";
   const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
 
   useEffect(() => {
-    if (currentPage > totalPages) {
+    if (pageSizeReady && !isLoading && !loadError && currentPage > totalPages) {
       setCurrentPage(totalPages);
     }
-  }, [currentPage, totalPages]);
+  }, [currentPage, totalPages, pageSizeReady, isLoading, loadError]);
 
   const paginatedEstimates = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -346,6 +352,7 @@ export default function EstimatesPage() {
   }, [searchValue, selectedStatuses, sortState, dateRange]);
 
   useEffect(() => {
+    if (!pageSizeReady) return;
     const params = new URLSearchParams();
     if (searchValue) params.set("q", searchValue);
     if (selectedStatuses.length > 0) params.set("status", selectedStatuses.join(","));
@@ -361,7 +368,7 @@ export default function EstimatesPage() {
     }
     const newPath = qs ? `${pathname}?${qs}` : pathname;
     router.replace(newPath, { scroll: false });
-  }, [searchValue, selectedStatuses, sortState, currentPage, pageSize, pathname, router, searchParams]);
+  }, [searchValue, selectedStatuses, sortState, currentPage, pageSize, pageSizeReady, pathname, router, searchParams]);
 
   const handleDuplicate = useCallback(
     async (versionId: string) => {
@@ -562,7 +569,7 @@ export default function EstimatesPage() {
               filteredCount={filteredCount}
               totalCount={totalCount}
               label="chiffrages"
-              activeFilterCount={activeFilterCount + (selectedStatuses.length > 0 ? 1 : 0) + (dateRange !== "all" ? 1 : 0)}
+              activeFilterCount={filterCount}
               searchValue={searchValue}
               onClearAll={handleClearAll}
             />
@@ -640,9 +647,7 @@ export default function EstimatesPage() {
                               Aucun chiffrage
                             </p>
                             <p className="mt-1 text-sm text-[var(--slate-500)]">
-                              {searchValue || selectedStatuses.length > 0
-                                ? "Aucun résultat pour ces filtres."
-                                : "Créez votre premier chiffrage pour démarrer."}
+                              {emptyDescription}
                             </p>
                           </div>
                         </div>
@@ -777,9 +782,7 @@ export default function EstimatesPage() {
             <div className="flex flex-col items-center gap-3 py-12">
               <p className="font-medium text-[var(--slate-700)]">Aucun chiffrage</p>
               <p className="text-sm text-[var(--slate-500)]">
-                {searchValue || selectedStatuses.length > 0
-                  ? "Aucun résultat pour ces filtres."
-                  : "Créez votre premier chiffrage pour démarrer."}
+                {emptyDescription}
               </p>
             </div>
           ) : (
