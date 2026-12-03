@@ -5,6 +5,7 @@ import { renderLineDetailsTrigger } from "@/components/estimates/components/esti
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 
 import { EstimateOrderedCells } from "@/components/estimates/context/EstimateColumnOrderContext";
+import { selectedGridOffer } from "@/components/estimates/editor/selected-grid-offer";
 import type { SupplierComparisonResult } from "@/components/estimates/hooks/useEstimateSupplierComparison";
 
 import { EstimateTypeCombobox } from "@/components/estimates/EstimateTypeCombobox";
@@ -345,15 +346,7 @@ export function LineRow({
     treeConnectorSegments.horizontalSegment !== null;
   const splitFields = readLaborSplitFields(item);
   const isSupplierColumnVisible = visibleColumns?.has("supplier") === true;
-  const selectedSupplierOffer = item.selected_supplier_price_id
-    ? supplierComparison?.alternatives.find(
-        (offer) => offer.supplier_price_id === item.selected_supplier_price_id,
-      )
-    : undefined;
-  const savedSupplierDetails = item.selected_supplier_details?.price_id === item.selected_supplier_price_id
-    ? item.selected_supplier_details : null;
-  const selectedSupplierName = selectedSupplierOffer?.supplier_name.trim() || savedSupplierDetails?.name?.trim();
-  const selectedSupplierReference = selectedSupplierOffer?.supplier_reference?.trim() || savedSupplierDetails?.reference?.trim();
+  const { name: selectedSupplierName, reference: selectedSupplierReference } = selectedGridOffer(item, supplierComparison);
   const selectedSupplierLabel = selectedSupplierName
     ? `Offre retenue : ${selectedSupplierName}${selectedSupplierReference ? ` · ${selectedSupplierReference}` : ""}`
     : "Offre fournisseur retenue";

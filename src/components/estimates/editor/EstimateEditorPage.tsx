@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { PasteProposalContext, ExclusionsProposalContext, type PasteProposal, type ExclusionsProposal } from "./proposal-context";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { EstimateChecklist } from "@/components/estimates/EstimateChecklist";
@@ -19,6 +20,8 @@ import { useUserContext } from "@/lib/auth/user-context";
 import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
 import { useEstimateEditorActivityController } from "@/hooks/useEstimateEditorActivityController";
 import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
+import { essentialColumns, GridColumnContext } from "./grid-column-context";
+import { GridOfferCacheContext, type GridOfferCache } from "./selected-grid-offer";
 import { useEstimateEditorState } from "@/hooks/useEstimateEditorState";
 import { useAssistantScreen } from "@/components/assistant/dock-context";
 import { CircleXIcon, FileSearchIcon } from "lucide-react";
@@ -33,6 +36,7 @@ const backToAffairesLink = (
 );
 
 type EstimateEditorPageProps = {
+  webMcpEnabled?: boolean;
   versionId: string;
   focusItemId?: string | null;
   autoOpenVersionZero?: boolean;
@@ -42,6 +46,7 @@ type EstimateEditorPageProps = {
 
 // Dialogs and the settings drawer only open on demand: they load after hydration instead of
 // weighing on the editor's initial bundle (performance budget in config/performance-budgets.json).
+const EstimatePageTools = dynamic(() => import("./EstimatePageTools").then(module => module.EstimatePageTools), { ssr: false });
 const VersionZeroDraftDialog = dynamic(
   () =>
     import("@/components/estimates/VersionZeroDraftDialog").then((module) => ({
@@ -128,6 +133,7 @@ function focusEditorRow(row: HTMLElement) {
 
 export function EstimateEditorPage({
   versionId,
+  webMcpEnabled = false,
   focusItemId = null,
   autoOpenVersionZero = false,
   autoOpenStructureDraft = false,
@@ -174,6 +180,10 @@ export function EstimateEditorPage({
   const projectId = readyMeta?.projectId ?? null;
   useAssistantScreen(projectId ? { projectId, screen: { screen: "estimate_editor", versionId } } : null);
   const editorTableProps = readyMeta?.editorTableProps ?? null;
+  const pasteProposal = useRef<PasteProposal | null>(null);
+  const [exclusions, setExclusions] = useState<ExclusionsProposal | null>(null);
+  const gridColumns = useRef(essentialColumns);
+  const offerCache = useRef<GridOfferCache>({});
   const lineFocus = useRef<((itemId: string) => boolean) | null>(null);
   const [scrollFocusTarget, setScrollFocusTarget] = useState<{ versionId: string; itemId: string } | null>(null);
   const scrollFocusItemId = scrollFocusTarget?.versionId === versionId ? scrollFocusTarget.itemId : null;
@@ -333,6 +343,18 @@ export function EstimateEditorPage({
       ) : null,
     [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, showLine, totalsFooter, undoHistory, v3Grid]
   );
+  useLayoutEffect(() => {
+    if (!exclusions) return;
+    if (!readyMeta?.drawerProps.isOpen || !exclusions.session.valid()) {
+      exclusions.session.finish();
+      setExclusions(null);
+      return;
+    }
+    const clear = () => setExclusions(null);
+    exclusions.session.signal.addEventListener("abort", clear);
+    return () => exclusions.session.signal.removeEventListener("abort", clear);
+  }, [readyMeta?.drawerProps.isOpen, exclusions, versionId]);
+
   const drawerRegion = useMemo(
     () =>
       drawerProps ? (
@@ -393,8 +415,11 @@ export function EstimateEditorPage({
 
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
+      {webMcpEnabled && <EstimatePageTools role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
       <EstimateLineFocusContext value={lineFocus}>
-        {tableRegion}
+        <GridColumnContext value={webMcpEnabled ? gridColumns : null}>
+          <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><PasteProposalContext value={pasteProposal}>{tableRegion}</PasteProposalContext></GridOfferCacheContext>
+        </GridColumnContext>
       </EstimateLineFocusContext>
       <EstimateEditorHistoryFeedback
         feedback={historyFeedback}
@@ -405,7 +430,7 @@ export function EstimateEditorPage({
         onDismiss={historyController.actions.dismissNotice}
       />
 
-      {drawerRegion}
+      <ExclusionsProposalContext value={exclusions}>{drawerRegion}</ExclusionsProposalContext>
       <div data-testid="estimate-editor-bulk-suggest-dialog-region">
         {readyMeta.bulkSuggestDialogProps.isOpen ? (
           <BulkSuggestDialog {...readyMeta.bulkSuggestDialogProps} />

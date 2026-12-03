@@ -28,9 +28,29 @@ describe("useEstimateEditorSettingsDrawer", () => {
     vi.useRealTimers();
   });
 
-  it("scrolls to the section once the lazily loaded drawer mounts it", async () => {
+  it.each([
+    ["margin", "estimate-margin-mode-label"],
+    ["discount", "estimate-discount-section"],
+  ] as const)("vise le champ historique %s quand il existe, puis la rubrique de repli", async (section, wrapperId) => {
+    const field = mountSection(`estimate-${section}`);
+    const wrapper = mountSection(wrapperId);
+    const { result } = renderHook(() => useEstimateEditorSettingsDrawer({
+      autoOpenSettingsSection: null, isLoading: false, settings: null,
+    }));
+    act(() => result.current.open(section));
+    await act(() => vi.runAllTimersAsync());
+    expect(field).toHaveBeenCalled();
+    expect(wrapper).not.toHaveBeenCalled();
+    act(() => result.current.close());
+    document.getElementById(`estimate-${section}`)!.remove();
+    act(() => result.current.open(section));
+    await act(() => vi.runAllTimersAsync());
+    expect(wrapper).toHaveBeenCalled();
+  });
+
+  it.each([[false, "estimate-tax"], [true, "estimate-v3-tax-rate"]] as const)("scrolls to the mounted tax control (v3=%s)", async (engine3, taxId) => {
     const { result } = renderHook(() =>
-      useEstimateEditorSettingsDrawer({ autoOpenSettingsSection: null, isLoading: false, settings: null })
+      useEstimateEditorSettingsDrawer({ autoOpenSettingsSection: null, isLoading: false, settings: null, engine3 })
     );
 
     act(() => result.current.open("tax"));
@@ -42,7 +62,7 @@ describe("useEstimateEditorSettingsDrawer", () => {
 
     let scrollTo = vi.fn();
     await act(async () => {
-      scrollTo = mountSection("estimate-tax");
+      scrollTo = mountSection(taxId);
       await vi.advanceTimersByTimeAsync(400);
     });
 

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { legacyPricingInputs, settingsAnchor } from "@/lib/estimates/settings-anchor";
+import { ExclusionsProposalContext, useProposalSaveShortcut } from "./editor/proposal-context";
+import { useContext, useEffect, useState } from "react";
 import { NumberInput, parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
 import { MarginTiersExplanation } from "@/components/estimates/MarginTiersExplanation";
 import { getCommercialRoundingOptions } from "@/components/estimates/rounding-options";
@@ -131,6 +133,9 @@ export function EstimateSettingsPanel({
   // Replié par défaut : le glossaire ne s'affiche que si l'utilisateur l'a ouvert (choix mémorisé).
   const [glossaryDismissed, setGlossaryDismissed] = useState(true);
   // v3 : les champs communs sont ceux du brouillon v3, seule source de sa charge ; v1 : inchangés.
+  const proposed = useContext(ExclusionsProposalContext);
+  const [addition, setAddition] = useState(proposed?.text ?? null);
+  useProposalSaveShortcut(Boolean(proposed && addition !== null));
   const commonSettings = v3?.draft ?? settings;
   const changeCommon: (patch: CommonSettingsPatch) => void = v3 ? v3.updateDraft : onChange;
   // PR 5 : les phrases manquantes, ajoutées après le texte ; quand elles ne tiennent pas dans les 5 000 caractères des
@@ -276,7 +281,7 @@ export function EstimateSettingsPanel({
         <div className={cn(FIELD_CLASS, "sm:col-span-2")}>
           <FieldLabel htmlFor="estimate-project-name">Projet</FieldLabel>
           <Input
-            id="estimate-project-name"
+            id={settingsAnchor("general", false)!}
             className={READ_ONLY_INPUT_CLASS}
             value={projectName}
             readOnly
@@ -304,7 +309,7 @@ export function EstimateSettingsPanel({
           Uniquement les prestations, fournitures ou limites propres à cette offre.
         </FieldDescription>
         <Textarea
-          id="estimate-exclusions"
+          id={settingsAnchor("exclusions", false)!}
           className="min-h-24 resize-y text-sm"
           value={commonSettings.exclusions}
           disabled={commonDisabled}
@@ -313,6 +318,20 @@ export function EstimateSettingsPanel({
           placeholder="Ex. : cordiste, DOE, équilibrage, calorifuge des robinetteries…"
           onChange={(event) => changeCommon({ exclusions: event.target.value })}
         />
+        {proposed && addition !== null && !commonDisabled && (
+          <div className="space-y-2">
+            <FieldLabel htmlFor="estimate-proposed-exclusions">Texte proposé à ajouter</FieldLabel>
+            <Textarea id="estimate-proposed-exclusions" value={addition} maxLength={5000}
+              onChange={event => setAddition(event.target.value)} />
+            <Button type="button" onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} disabled={!addition.trim() || [commonSettings.exclusions, addition].filter(Boolean).join("\n").length > 5000}
+              onClick={() => {
+                if (!proposed.session.valid()) return;
+                proposed.session.finish();
+                changeCommon({ exclusions: [commonSettings.exclusions, addition].filter(Boolean).join("\n") });
+                setAddition(null);
+              }}>Ajouter aux précisions</Button>
+          </div>
+        )}
         {reservedLineTitles.length > 0 && !commonDisabled ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -412,7 +431,7 @@ export function EstimateSettingsPanel({
             {glossary}
           </div>
           <div role="group" aria-labelledby="estimate-margin-mode-label">
-            <p id="estimate-margin-mode-label" className={GROUP_TITLE_CLASS}>
+            <p id={settingsAnchor("margin", false)!} className={GROUP_TITLE_CLASS}>
               Mode de marge
             </p>
             <div className="estimate-chip-row mt-3 flex flex-wrap gap-2">
@@ -439,14 +458,14 @@ export function EstimateSettingsPanel({
 
           {marginMode === "fixed" ? (
             <div className={FIELD_CLASS}>
-              <FieldLabel htmlFor="estimate-margin">Marge</FieldLabel>
+              <FieldLabel htmlFor={legacyPricingInputs.margin}>Marge</FieldLabel>
               <div id="estimate-margin-hint" className="space-y-1 text-xs text-muted-foreground">
                 <p>Multiplicateur appliqué au coût. Ex. : 1.20 = marge de 20 %.</p>
                 <p>Ex. : coût 1 000 € × 1.20 = vente 1 200 € (200 € de marge)</p>
               </div>
               <div className="flex items-center gap-3">
                 <NumberInput
-                  id="estimate-margin"
+                  id={legacyPricingInputs.margin}
                   className={cn(NUMBER_INPUT_CLASS, "flex-1")}
                   step="0.01"
                   min={0}
@@ -529,14 +548,14 @@ export function EstimateSettingsPanel({
             </div>
           )}
 
-          <div>
+          <div id={settingsAnchor("discount", false)!}>
             {discountMode === "simple" ? (
               <div className={FIELD_CLASS}>
-                <FieldLabel htmlFor="estimate-discount">
+                <FieldLabel htmlFor={legacyPricingInputs.discount}>
                   Remise ({settings.currency} HT)
                 </FieldLabel>
                 <NumberInput
-                  id="estimate-discount"
+                  id={legacyPricingInputs.discount}
                   className={NUMBER_INPUT_CLASS}
                   step="0.01"
                   min={0}
@@ -607,7 +626,7 @@ export function EstimateSettingsPanel({
               </label>
               <div className="estimate-tax-input">
                 <NumberInput
-                  id="estimate-tax"
+                  id={settingsAnchor("tax", false)!}
                   className={cn(NUMBER_INPUT_CLASS, "w-32")}
                   step="0.01"
                   min={0}
@@ -630,7 +649,7 @@ export function EstimateSettingsPanel({
           <div className={FIELD_CLASS}>
             <FieldLabel htmlFor="estimate-rounding">Arrondi</FieldLabel>
             <NativeSelect
-              id="estimate-rounding"
+              id={settingsAnchor("rounding", false)!}
               value={roundingValue}
               disabled={isReadOnly}
               aria-describedby="estimate-rounding-hint"

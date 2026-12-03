@@ -181,11 +181,13 @@ export function useEstimateEditorPasteController({
   const insertRows = useCallback(
     async ({
       actionLabel,
+      beforeSend,
       historyLabel,
       messages,
       resolvePlacement,
       buildPayloads,
     }: {
+      beforeSend?: (token: string) => void;
       actionLabel: string;
       historyLabel: string;
       messages: { create: string; reposition: string };
@@ -258,7 +260,8 @@ export function useEstimateEditorPasteController({
             payloadChunk.map((payload) => ({
               op: "create" as const,
               data: payload,
-            }))
+            })),
+            ...(beforeSend ? [{ beforeSend }] : [])
           );
           if (!isDocumentCurrent()) return null;
           if (!batchResult.committed) {
@@ -530,10 +533,12 @@ export function useEstimateEditorPasteController({
       anchorRowId,
       rows,
       laborRoleId = null,
+      proposal,
     }: {
       anchorRowId: string | null;
       rows: ClipboardPreviewValues[];
       laborRoleId?: string | null;
+      proposal?: { token: string; signal: AbortSignal; beforeSend(token: string): void };
     }) => {
       const validRows = rows.filter(
         (row) =>
@@ -542,6 +547,7 @@ export function useEstimateEditorPasteController({
       );
       await insertRows({
         actionLabel: "coller les lignes",
+        beforeSend: proposal?.beforeSend,
         historyLabel: "paste-insert",
         messages: {
           create: "Impossible d'insérer les lignes collées.",
@@ -551,6 +557,9 @@ export function useEstimateEditorPasteController({
           const anchorItem = anchorRowId
             ? (snapshot.find((item) => item.id === anchorRowId) ?? null)
             : null;
+          if (proposal && (proposal.signal.aborted || getVersionSnapshot()?.updated_at !== proposal.token || (anchorRowId && anchorItem?.item_type !== "section"))) {
+            return "La version ou la section de destination a changé.";
+          }
           return {
             parentId: anchorItem
               ? anchorItem.item_type === "section"
@@ -677,7 +686,7 @@ export function useEstimateEditorPasteController({
         },
       });
     },
-    [insertRows, isLaborSplitEnabled, supplyTypeIdByLowerName, v3Writer]
+    [getVersionSnapshot, insertRows, isLaborSplitEnabled, supplyTypeIdByLowerName, v3Writer]
   );
 
   /** Editor shortcuts: one blank line right below the active line (first in the active section). */

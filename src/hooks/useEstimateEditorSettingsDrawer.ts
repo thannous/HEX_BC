@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { findSettingsAnchor, settingsAnchor } from "@/lib/estimates/settings-anchor";
 import type { EstimateSettingsState, SettingsSection } from "@/lib/estimates/editor-settings-state";
 
 /**
@@ -10,10 +11,12 @@ import type { EstimateSettingsState, SettingsSection } from "@/lib/estimates/edi
  */
 export function useEstimateEditorSettingsDrawer({
   autoOpenSettingsSection,
+  engine3 = false,
   isLoading,
   settings,
 }: {
   autoOpenSettingsSection: SettingsSection | null;
+  engine3?: boolean;
   isLoading: boolean;
   settings: EstimateSettingsState | null;
 }) {
@@ -53,17 +56,10 @@ export function useEstimateEditorSettingsDrawer({
     if (!target) return;
     drawerScrollTargetRef.current = null;
     setDrawerScrollTarget(null);
-    const sectionIdMap: Record<SettingsSection, string> = {
-      margin: "estimate-margin",
-      discount: "estimate-discount",
-      tax: "estimate-tax",
-      rounding: "estimate-rounding",
-      exclusions: "estimate-exclusions",
-      general: "estimate-project-name",
-    };
-    const targetId = sectionIdMap[target];
+    if (!settingsAnchor(target, engine3)) return;
+    const findTarget = () => findSettingsAnchor(target, engine3);
     const scrollToTarget = () => {
-      const el = document.getElementById(targetId);
+      const el = findTarget();
       if (!el) return;
       let scrollable: HTMLElement | null = el.parentElement;
       while (scrollable) {
@@ -86,9 +82,9 @@ export function useEstimateEditorSettingsDrawer({
       timers.push(...[50, 150, 350].map((delay) => setTimeout(scrollToTarget, delay)));
     };
     const observer = new MutationObserver(() => {
-      if (document.getElementById(targetId)) settle();
+      if (findTarget()) settle();
     });
-    if (document.getElementById(targetId)) {
+    if (findTarget()) {
       settle();
     } else {
       observer.observe(document.body, { childList: true, subtree: true });
@@ -98,7 +94,7 @@ export function useEstimateEditorSettingsDrawer({
       observer.disconnect();
       timers.forEach(clearTimeout);
     };
-  }, [isSettingsDrawerOpen]);
+  }, [isSettingsDrawerOpen, engine3]);
   const closeSettingsDrawer = useCallback(() => {
     const url = new URL(window.location.href);
     if (url.pathname === autoOpenedSettingsPathRef.current && url.searchParams.has("openSettings")) {

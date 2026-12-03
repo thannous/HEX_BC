@@ -25,6 +25,11 @@ const fullTarget = "--supabase=production-full";
 const restrictedTarget = "--supabase=production";
 const productionConfigFile = ".env.supabase.production.local";
 const nextEnv = createRequire(import.meta.url).resolve("@next/env");
+const featureVariables = [
+  "TAKEOFF_MODULE_FORCE_ENABLED", "MERGEONE_ATELIER_UI_SDK", "MERGEONE_WEBMCP", "MERGEONE_UI_AGENT", "MERGEONE_ASSISTANT",
+  "MERGEONE_OPENAI_DECISIONS", "MERGEONE_INTAKE_DECISIONS", "MERGEONE_TAKEOFF_DECISIONS",
+  "MERGEONE_ASSISTANT_CCTP_DECISIONS", "MERGEONE_GOOGLE_DRIVE_ENABLED",
+];
 const nonLoopbackHostOptions = [
   ["--hostname", "0.0.0.0"], ["--hostname=0.0.0.0"],
   ["-H", "0.0.0.0"], ["-H0.0.0.0"], ["-H=0.0.0.0"],
@@ -48,11 +53,13 @@ async function withDevFixture(
         target: process.env.MERGEONE_DEV_SUPABASE_TARGET,
         chatgpt: process.env.MERGEONE_CHATGPT_LOCAL,
       }));
+      console.log("features " + JSON.stringify(Object.fromEntries(${JSON.stringify(featureVariables)}.map((name) => [name, process.env[name]]))));
     `);
     await writeFile(join(cwd, ".env.local"), production);
     const env = { ...process.env };
     for (const key of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-      "SUPABASE_SERVICE_ROLE_KEY", "E2E_ARMY", "MERGEONE_CHATGPT_LOCAL", "MERGEONE_DEV_SUPABASE_TARGET"]) delete env[key];
+      "SUPABASE_SERVICE_ROLE_KEY", "E2E_ARMY", "MERGEONE_CHATGPT_LOCAL", "MERGEONE_DEV_SUPABASE_TARGET",
+      "MERGEONE_ATELIER_WEBMCP", ...featureVariables]) delete env[key];
     const start = async (args: string[] = [], options: { script?: string; npmScript?: string; env?: Partial<NodeJS.ProcessEnv> } = {}) => {
       if (options.npmScript) {
         await copyFile(packageJson, join(cwd, "package.json"));
@@ -77,6 +84,74 @@ async function withDevFixture(
 function childSettings(stdout: string) {
   return JSON.parse(stdout.split("\n").find((line) => line.startsWith("{")) ?? "null");
 }
+
+/** The feature variables Next received from the launcher; one the launcher left alone is absent. */
+function childFeatures(stdout: string) {
+  return JSON.parse(stdout.split("\n").find((line) => line.startsWith("features "))?.slice("features ".length) ?? "null");
+}
+
+describe("features of a development server", () => {
+  it("turns on what is free on local Supabase and lists every feature with its variable", async () => {
+    await withDevFixture(async (start, cwd) => {
+      await writeFile(join(cwd, ".env.supabase.local"), local);
+      // An empty line copied from .env.example sets nothing.
+      await writeFile(join(cwd, ".env.local"), `${production}\nMERGEONE_ATELIER_UI_SDK=`);
+      const result = await start(["--port", "3001"]);
+      expect(childFeatures(result.stdout)).toEqual({
+        TAKEOFF_MODULE_FORCE_ENABLED: "1", MERGEONE_ATELIER_UI_SDK: "1", MERGEONE_WEBMCP: "1",
+      });
+      const lines = result.stdout.split("\n").map((line) => line.trim().split(/\s{2,}/));
+      expect(lines).toContainEqual(["on", "WebMCP tools of the takeoff and quote pages", "MERGEONE_WEBMCP=1 (local default)"]);
+      expect(lines).toContainEqual(["off", "Costing assistant", "MERGEONE_ASSISTANT=1, with npm run dev:chatgpt"]);
+      expect(lines).toContainEqual(["off", "AI suggestions (intake, preparation, cockpit)",
+        "MERGEONE_OPENAI_DECISIONS=1 to turn on (billed OpenAI API, with OPENAI_DECISIONS_API_KEY)"]);
+      expect(lines).toContainEqual(["on", "UI SDK tools of the quote editor", "MERGEONE_UI_AGENT=0 to turn off"]);
+    });
+  });
+
+  it("leaves a feature the shell or .env.local already sets, and the Atelier mode a developer chose", async () => {
+    await withDevFixture(async (start, cwd) => {
+      await writeFile(join(cwd, ".env.supabase.local"), local);
+      await writeFile(join(cwd, ".env.local"), `${production}\nTAKEOFF_MODULE_FORCE_ENABLED=0`);
+      const result = await start(["--port", "3001"], { env: { MERGEONE_WEBMCP: "0", MERGEONE_ATELIER_WEBMCP: "1" } });
+      // Next reads .env.local itself: the launcher passes nothing for a variable set there.
+      expect(childFeatures(result.stdout)).toEqual({ MERGEONE_WEBMCP: "0" });
+      const lines = result.stdout.split("\n").map((line) => line.trim().split(/\s{2,}/));
+      expect(lines).toContainEqual(["off", "Takeoff module", "TAKEOFF_MODULE_FORCE_ENABLED=0"]);
+      expect(lines).toContainEqual(["off", "WebMCP tools of the takeoff and quote pages", "MERGEONE_WEBMCP=0"]);
+    });
+  });
+
+  it("adds the assistant where the launch links the local ChatGPT plan", async () => {
+    await withDevFixture(async (start, cwd) => {
+      await writeFile(join(cwd, ".env.supabase.local"), local);
+      const result = await start(["--port", "3001"], { script: chatgpt });
+      expect(childFeatures(result.stdout)).toMatchObject({ MERGEONE_ASSISTANT: "1" });
+      expect(result.stdout).toMatch(/on\s+Costing assistant\s+MERGEONE_ASSISTANT=1 \(local default\)/);
+    });
+  });
+
+  it("adds nothing on production Supabase and says what the tenant or the target decides", async () => {
+    await withDevFixture(async (start) => {
+      const result = await start([restrictedTarget, "--port", "4200"], { script: chatgpt });
+      expect(childFeatures(result.stdout)).toEqual({});
+      const lines = result.stdout.split("\n").map((line) => line.trim().split(/\s{2,}/));
+      expect(lines).toContainEqual(["tenant", "Takeoff module", "TAKEOFF_MODULE_FORCE_ENABLED=1 to turn on"]);
+      expect(lines).toContainEqual(["off", "Atelier driven by the browser's agent", "local Supabase only"]);
+    });
+  });
+
+  it("adds and prints nothing in a TesterArmy run", async () => {
+    await withDevFixture(async (start) => {
+      const result = await start(["--port", "3120"], {
+        script: chatgpt,
+        env: { E2E_ARMY: "1", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:51234", NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-public-army" },
+      });
+      expect(childFeatures(result.stdout)).toEqual({});
+      expect(result.stdout).not.toContain("Features of this server");
+    });
+  });
+});
 
 describe("npm run start port convention", () => {
   it.each([

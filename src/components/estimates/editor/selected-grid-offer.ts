@@ -1,0 +1,14 @@
+import { createContext } from "react";
+import type { SupplierComparisonResult } from "@/components/estimates/hooks/useEstimateSupplierComparison";
+import type { EstimateItem } from "@/lib/estimates/editor-read-client";
+
+export type GridOfferCache = Record<string, SupplierComparisonResult>;
+
+export const GridOfferCacheContext = createContext<{ current: GridOfferCache } | null>(null);
+
+export function selectedGridOffer(item: Pick<EstimateItem, "selected_supplier_price_id" | "selected_supplier_details">, comparison?: SupplierComparisonResult) {
+  const id = item.selected_supplier_price_id;
+  const alternative = id ? comparison?.alternatives.find(offer => offer.supplier_price_id === id) : undefined;
+  const saved = item.selected_supplier_details?.price_id === id ? item.selected_supplier_details : null;
+  return { name: alternative?.supplier_name.trim() || saved?.name?.trim(), reference: alternative?.supplier_reference?.trim() || saved?.reference?.trim() };
+}

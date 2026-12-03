@@ -216,14 +216,14 @@ describe("takeoff client mapping rules wrappers", () => {
 
     const result = await fetchAllTakeoffDpgfComparison(JOB_ID, {
       version_id: DPGF_COMPARE_PAGE_1.version_id,
-      page_size: 200,
+      mode: "lecture", page_size: 200,
     });
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       `/api/takeoff/jobs/${JOB_ID}/dpgf-compare?version_id=${encodeURIComponent(
         DPGF_COMPARE_PAGE_1.version_id
-      )}&page_size=200`,
+      )}&page_size=200&mode=lecture`,
       expect.objectContaining({
         method: "GET",
         credentials: "same-origin",
@@ -233,7 +233,7 @@ describe("takeoff client mapping rules wrappers", () => {
       2,
       `/api/takeoff/jobs/${JOB_ID}/dpgf-compare?version_id=${encodeURIComponent(
         DPGF_COMPARE_PAGE_1.version_id
-      )}&cursor=${encodeURIComponent("cursor-2")}&page_size=200`,
+      )}&cursor=${encodeURIComponent("cursor-2")}&page_size=200&mode=lecture`,
       expect.objectContaining({
         method: "GET",
         credentials: "same-origin",

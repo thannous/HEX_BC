@@ -1,9 +1,38 @@
-# Outils de navigateur de l’éditeur de devis (essai)
+# Outils de navigateur du devis
 
-L’éditeur de devis déclare les trois outils WebMCP de UI SDK quand
-`MERGEONE_UI_AGENT=1` est défini côté serveur et que le navigateur propose
-WebMCP. Le paramètre est désactivé par défaut et ne dépend pas de
-`MERGEONE_WEBMCP`.
+Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils dans les navigateurs qui proposent `document.modelContext.registerTool`. Quitter l’éditeur retire les déclarations. Les trois outils de UI SDK décrits plus bas se déclarent indépendamment, sous leur propre paramètre `MERGEONE_UI_AGENT`.
+
+| Outil | Entrée | Résultat |
+| --- | --- | --- |
+| `lire_devis` | Objet vide | Affaire, numéro de version, statut, nombre de lignes, HT, montant et taux de TVA (pourcentages), TTC, marge et caractère provisoire. La marge historique est un pourcentage, la marge v3 un montant. |
+| `filtrer_lignes_devis` | Critères facultatifs cumulés `section` (identifiant du parent direct), `texte`, `sans_prix`, `quantite_zero`, `marge_sous` (pourcentage de marque) | Identifiant, libellé et quantité des lignes correspondantes. |
+| `lire_ligne_devis` | `ligne` | Quantité, fourniture unitaire, heures par unité en v3 ou totales sur les versions historiques, offre sélectionnée (identifiant, nom et référence), déboursé sec et coefficient FO effectif en v3 et coefficients MO de la grille, ventilés si nécessaire. |
+| `lire_source_quantite` | `ligne` | Origine, métré et postes contributeurs. Le bloc `import_dpgf` identifie la ligne, le fichier et la page importés. Le bloc `plan` concerne les lignes de source métré. |
+| `comparer_devis_metre` | `metre` (identifiant du traitement de métré) | Quantités du devis et quantités retenues différentes parmi les lignes DPGF rapprochées de ce métré. |
+| `expliquer_ecart_versions` | `version_precedente` | Écarts globaux HT et TTC, même pour un simple arrondi, puis changements depuis cette version, désignation, section et écart HT de la section. |
+| `lister_controles_avant_envoi` | Objet vide | Blocages et avertissements avec leur libellé et le nombre concerné. |
+| `lire_historique_devis` | Objet vide | Outil déclaré pour les administrateurs qui voient le journal. Événements de la version, date et auteur, du plus récent au plus ancien. |
+| `preparer_lignes_brouillon` | `section` (UUID ou null), `lignes` | Ouvre l’aperçu du collage avec 1 à 8 lignes dans une même section. Désignation de 200 caractères, unité du référentiel (32 caractères au plus), quantité entre 0 et 1 000 000 avec trois décimales au plus. L’aperçu affiche le numéro et le titre de la section de destination et fixe l’association des trois colonnes. Le chiffreur sélectionne les lignes et confirme leur insertion. |
+| `preparer_exclusions` | `texte` | Affiche un ajout éditable à côté des exclusions existantes. Seul « Ajouter aux précisions » transmet le texte aux réglages. Le total est limité à 5 000 caractères. |
+| `proposer_articles_catalogue` | `ligne` (UUID) | Sur un brouillon modifiable avec verrou, recherche les articles et offres pour une ligne sans prix. Les candidats suivent l’ordre de la recherche « Associer ou remplacer l’article », brouillons compris, avec l’offre principale de chaque article et, pour une unité incompatible, le même motif de refus que dans la fiche. Huit candidats au plus et le nombre restant. Le chiffreur choisit dans la grille. Toute saisie, fenêtre modale, sauvegarde en attente ou modification de version interrompt la consultation. |
+| `ouvrir_ligne_devis` | `ligne` | Focalise la ligne et retourne son identifiant. |
+| `ouvrir_reglages_devis` | `rubrique` parmi `marge`, `remise`, `tva`, `arrondi` | Ouvre les réglages sur la rubrique demandée. La marge historique est indisponible en v3. |
+| `ouvrir_metre_ligne` | `ligne` | Ouvre le plan retenu de la ligne DPGF quand le rapprochement identifie un plan unique. |
+
+Le détail de ligne respecte les colonnes affichées dans la grille. Le filtre `marge_sous` exige la colonne « Marque % ». Un contrôle avant envoi doit être relancé si une sauvegarde change la version pendant sa lecture.
+
+Les identifiants sont des UUID. Chaque liste contient au plus huit entrées dans `lignes`, avec le nombre restant dans `autres`. Les valeurs indisponibles sont nulles. Un refus renvoie un objet `erreur`. Une saisie active ou un dialogue modal empêche les trois actions de navigation.
+
+La comparaison de versions peut rafraîchir le cache de comparaison comme à l’ouverture de cet écran, sans modifier les versions. Le rapprochement DPGF utilise le mode de lecture qui conserve les preuves existantes. Les contrôles avant envoi et l’ouverture du métré attendent que le devis soit enregistré. Une annulation libère la consultation en cours.
+
+La lecture d’une version par ces outils réaligne le statut dérivé de son brouillon V0 sur ses lots, comme lors de l’affichage de la version.
+L’outil `ouvrir_metre_ligne` quitte l’éditeur comme l’entrée « Ouvrir le métré de cette ligne » du menu, ce qui libère le verrou du brouillon.
+
+## Outils de UI SDK
+
+L’éditeur de devis déclare les trois outils WebMCP de UI SDK dès que le
+navigateur propose WebMCP. `MERGEONE_UI_AGENT=0`, défini côté serveur, les
+retire ; le paramètre ne dépend pas de `MERGEONE_WEBMCP`.
 
 - `snapshot` liste les composants UI SDK de la page avec leur état.
 - `query` cherche un composant ou les choix d’une liste.
@@ -23,3 +52,5 @@ s’applique au pont et aux outils.
 La grille du devis n’est pas faite de composants UI SDK : ses cellules ne
 figurent pas dans `snapshot`. Les libellés renvoyés viennent du devis et sont
 signalés à l’agent comme contenu non fiable.
+
+Les outils de proposition sont réservés aux administrateurs et chiffreurs qui détiennent le verrou du brouillon modifiable d’une affaire active. Une seule proposition peut être ouverte. Une perte de droit, de verrou ou un changement de révision abandonne son contenu. Une section disparue bloque l’insertion. Une saisie, un dialogue ou une sauvegarde en cours bloque la proposition. Les entrées excluent les paramètres financiers et les caractères de contrôle. Les désignations, unités et précisions proposées ne peuvent commencer, après retrait des espaces, par `=`, `+`, `-` ou `@`. Les tabulations et retours chariot sont refusés partout. Fermer un aperçu de collage avant l’envoi annule l’insertion. Si la requête est déjà partie, la réservation dure jusqu’à son résultat. Le dialogue de structure exige un brouillon déjà enregistré sur le serveur et ne déclare donc aucun outil de préparation.

@@ -1,5 +1,6 @@
 "use client";
 
+import { settingsAnchor } from "@/lib/estimates/settings-anchor";
 import type { ReactNode } from "react";
 import { Loader2Icon } from "lucide-react";
 
@@ -298,7 +299,7 @@ export function EstimateV3SettingsSection({
               <V3TextField
                 controller={controller}
                 field="discount_amount"
-                id="estimate-v3-discount-amount"
+                id={settingsAnchor("discount", true)!}
                 label={`Remise (${currency} HT)`}
                 disabled={disabled}
                 currency={currency}
@@ -321,7 +322,7 @@ export function EstimateV3SettingsSection({
           <V3TextField
             controller={controller}
             field="tax_rate"
-            id="estimate-v3-tax-rate"
+            id={settingsAnchor("tax", true)!}
             label="TVA par défaut des nouvelles lignes"
             disabled={disabled}
             currency={currency}
@@ -331,7 +332,7 @@ export function EstimateV3SettingsSection({
           <div className={FIELD_CLASS}>
             <FieldLabel htmlFor="estimate-v3-rounding">Arrondi</FieldLabel>
             <NativeSelect
-              id="estimate-v3-rounding"
+              id={settingsAnchor("rounding", true)!}
               value={roundingValue}
               disabled={disabled}
               aria-describedby={roundingValue === "none" ? undefined : "estimate-v3-rounding-hint"}

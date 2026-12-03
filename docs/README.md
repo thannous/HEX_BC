@@ -16,6 +16,7 @@ contrat de contribution.
 | Statuts, approbation, émission et immutabilité | [Cycle de vie](metier/cycle-de-vie.md) |
 | Reprendre les prix d'un devis de référence | [Reprise des prix](metier/reprise-des-prix.md) |
 | Reprendre une analyse de métré arrêtée | [Reprise du métré](metier/reprise-metre.md) |
+| Règles du métré validées, leurs preuves et les cas tests | [Référentiel du métré](metier/referentiel-metre.md) |
 | Consulter les écarts de métré avec un agent dans le navigateur | [Outils WebMCP](domaines/webmcp-metre.md) |
 | Laisser un agent du navigateur lire l’éditeur de devis (essai) | [Outils WebMCP du devis](domaines/webmcp-devis.md) |
 | Authentification, tenants, RLS et accès privilégiés | [Sécurité](domaines/securite-multi-tenant.md) |

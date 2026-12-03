@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { normalizeMeasurementUnit } from "@/lib/units/normalize";
+import { PasteProposalContext, type PasteSession } from "../editor/proposal-context";
+import { useContext, useLayoutEffect, useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 
 import {
   CLIPBOARD_MAPPING_TARGETS,
@@ -59,6 +61,7 @@ type UseEstimateClipboardParams = {
   tableCardRef: RefObject<HTMLDivElement | null>;
   insertionAnchorItemIdRef: RefObject<string | null>;
   items: EstimateItem[];
+  itemNumberById: Readonly<Record<string, string>>;
   selectedLineIdList: string[];
   hasSelectedLines: boolean;
   mergedUnitDrafts: Record<string, string>;
@@ -69,6 +72,7 @@ type UseEstimateClipboardParams = {
     anchorRowId: string | null;
     rows: ClipboardPreviewValues[];
     laborRoleId?: string | null;
+    proposal?: Pick<PasteSession, "token" | "signal" | "beforeSend">;
   }) => Promise<void>;
   /**
    * Paste into the cells of the grid: called first with the clipboard text and
@@ -128,6 +132,7 @@ export function useEstimateClipboard({
   tableCardRef,
   insertionAnchorItemIdRef,
   items,
+  itemNumberById,
   selectedLineIdList,
   hasSelectedLines,
   mergedUnitDrafts,
@@ -136,6 +141,7 @@ export function useEstimateClipboard({
   onPasteRows,
   cellPasteHandlerRef,
 }: UseEstimateClipboardParams) {
+  const [session, setSession] = useState<PasteSession | null>(null);
   const [pasteMatrix, setPasteMatrix] = useState<ClipboardTsvMatrix | null>(null);
   const [pasteMapping, setPasteMapping] = useState<ClipboardColumnMapping>({});
   const [pastePreviewRows, setPastePreviewRows] = useState<ClipboardPreviewRow[]>([]);
@@ -254,8 +260,8 @@ export function useEstimateClipboard({
     return "generic";
   }, [detectedClipboardFormat]);
 
-  const openPastePreviewFromText = useCallback((rawText: string) => {
-    const matrix = parseTsvMatrix(rawText);
+  const proposal = useContext(PasteProposalContext);
+  const openMatrix = useCallback((matrix: ClipboardTsvMatrix, anchor: string | null) => {
     const errors: string[] = [];
 
     if (matrix.headers.length === 0 || matrix.rows.length === 0) {
@@ -272,7 +278,7 @@ export function useEstimateClipboard({
     setPasteMapping(suggestedMapping);
     setPastePreviewRows(preview.rows);
     setPasteErrors(errors);
-    setPasteAnchorRowId(insertionAnchorItemIdRef.current);
+    setPasteAnchorRowId(anchor);
     setPasteLaborRoleChoice(undefined);
     setPasteIncludedByLineNumber(() => {
       const initial: Record<number, boolean> = {};
@@ -282,11 +288,25 @@ export function useEstimateClipboard({
       return initial;
     });
     setIsPastePreviewOpen(true);
-  }, [insertionAnchorItemIdRef, isPasteableRow]);
+  }, [isPasteableRow]);
+
+  useLayoutEffect(() => {
+    if (!proposal || isReadOnly) return;
+    proposal.current = (matrix, anchor, next) => {
+      setSession(next);
+      openMatrix(matrix, anchor);
+    };
+    return () => { proposal.current = null; };
+  }, [proposal, openMatrix, isReadOnly]);
+
+  const openPastePreviewFromText = useCallback((rawText: string) => {
+    if (session) return;
+    openMatrix(parseTsvMatrix(rawText), insertionAnchorItemIdRef.current);
+  }, [session, openMatrix, insertionAnchorItemIdRef]);
 
   const handlePasteMappingChange = useCallback(
     (sourceColumn: string, targetField: string | null) => {
-      if (!pasteMatrix) return;
+      if (session || !pasteMatrix) return;
 
       setPasteMapping((previous) => {
         const next: ClipboardColumnMapping = { ...previous };
@@ -315,7 +335,7 @@ export function useEstimateClipboard({
         return next;
       });
     },
-    [isPasteableRow, isV3Paste, pasteMatrix, pastePreviewRows]
+    [session, isPasteableRow, isV3Paste, pasteMatrix, pastePreviewRows]
   );
 
   const handleTogglePasteRow = useCallback((rowId: string, include: boolean) => {
@@ -329,12 +349,28 @@ export function useEstimateClipboard({
   }, []);
 
   const closePastePreview = useCallback(() => {
+    setSession(null);
+    session?.finish();
     setIsPastePreviewOpen(false);
+    setPasteMatrix(null);
+    setPasteMapping({});
+    setPastePreviewRows([]);
+    setPasteIncludedByLineNumber({});
     setIsPastingRows(false);
     setPasteErrors([]);
     setPasteAnchorRowId(null);
     setPasteLaborRoleChoice(undefined);
-  }, []);
+  }, [session]);
+  const destination = items.find(row => row.id === pasteAnchorRowId && row.item_type === "section");
+  useLayoutEffect(() => {
+    if (!session) return;
+    if (isReadOnly || !session.valid() || (pasteAnchorRowId && !destination)) {
+      closePastePreview();
+      return;
+    }
+    session.signal.addEventListener("abort", closePastePreview, { once: true });
+    return () => session.signal.removeEventListener("abort", closePastePreview);
+  }, [session, isReadOnly, pasteAnchorRowId, destination, closePastePreview]);
 
   const handleConfirmPastePreview = useCallback(async () => {
     if (isReadOnly || isPastingRows) return;
@@ -348,7 +384,13 @@ export function useEstimateClipboard({
       setPasteErrors(["Aucune ligne valide sélectionnée pour insertion."]);
       return;
     }
-    if (pasteLaborRoleField?.blocking) {
+    if (session && (!session.valid() || (pasteAnchorRowId && !destination) || selectedRows.some(({ values }) =>
+      !normalizeMeasurementUnit(values.unit ?? "").unitCode || Object.entries(values).some(([field, value]) =>
+        value !== null && !["designation", "quantity", "unit"].includes(field))))) {
+      setPasteErrors(["Proposition invalide. Fermez cet aperçu."]);
+      return;
+    }
+    if (!session && pasteLaborRoleField?.blocking) {
       setPasteErrors([pasteLaborRoleField.message ?? "Choisissez le rôle MO des lignes collées."]);
       return;
     }
@@ -358,25 +400,28 @@ export function useEstimateClipboard({
 
     try {
       // v3 : la majoration de la ligne de paramètres (N2) vaut pour les lignes sans majoration, comme à l'import.
-      const sheetMajoration = isV3Paste ? readClipboardSheetMajoration(pastePreviewRows.map((row) => row.values)) : null;
+      const sheetMajoration = !session && isV3Paste ? readClipboardSheetMajoration(pastePreviewRows.map((row) => row.values)) : null;
       await onPasteRows({
         anchorRowId: pasteAnchorRowId,
         rows: selectedRows.map((row) => sheetMajoration !== null && row.values.h_mo_majoration === null
           ? { ...row.values, h_mo_majoration: sheetMajoration } : row.values),
-        ...(isV3Paste ? { laborRoleId: pasteLaborRoleResolution?.role?.id ?? null } : {}),
+        ...(session ? { proposal: { token: session.token, signal: session.signal, beforeSend: session.beforeSend } } : {}),
+        ...(!session && isV3Paste ? { laborRoleId: pasteLaborRoleResolution?.role?.id ?? null } : {}),
       });
-      closePastePreview();
+      if (!session?.signal.aborted) closePastePreview();
     } catch (error) {
+      if (session?.signal.aborted) return;
       const message =
         error instanceof Error
           ? error.message
           : "Impossible d'insérer les lignes collées.";
       setPasteErrors([message]);
     } finally {
-      setIsPastingRows(false);
+      session?.settled();
+      if (!session?.signal.aborted) setIsPastingRows(false);
     }
   }, [
-    closePastePreview,
+    closePastePreview, session, destination,
     isPasteableRow,
     isPastingRows,
     isReadOnly,
@@ -492,7 +537,8 @@ export function useEstimateClipboard({
     pasteDialogRows,
     pasteErrors,
     isPastingRows,
-    pasteLaborRoleField,
+    proposalDestination: session ? (destination ? [itemNumberById[destination.id], destination.title].filter(Boolean).join(" ") : "Racine du devis") : undefined,
+    pasteLaborRoleField: session ? null : pasteLaborRoleField,
     handlePasteLaborRoleChange,
     openPastePreviewFromText,
     handlePasteMappingChange,

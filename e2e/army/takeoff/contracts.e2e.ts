@@ -12,6 +12,7 @@ import {
   TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend,
 } from "./fixtures";
 import { nativeTest } from "./native-ui";
+import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { seedPublishedItemTable } from "./item-table-support";
@@ -488,6 +489,8 @@ armyTest("A remembered affaire and bookmarks respect the active engineer's owner
   const paletteMetres = palette.getByRole("group", { name: "Navigation", exact: true })
     .getByRole("option", { name: "Métrés", exact: true });
   await ui.app.open(`${projectPath}/plans`);
+  // The shortcut is heard once the page is hydrated: a key pressed before that opens nothing.
+  await waitForHydration(ui.browser);
   await ui.browser.keyboard.press("ControlOrMeta+k");
   await expect(paletteMetres).toBeVisible();
   expect(await clearRememberedAffaire()).toBe(true);

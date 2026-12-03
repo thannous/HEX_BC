@@ -182,6 +182,7 @@ export type EstimateEditorStateModel = {
       }
     | {
         kind: "ready";
+        getVersionToken: () => string | null;
         projectId: string | null;
         canRetryHistoryRecovery: boolean;
         /** Lot 2, sous-lot 2.6 : lignes du moteur v3 pour la grille, nul en v1. */
@@ -646,7 +647,7 @@ export function useEstimateEditorState({
     isOpen: isSettingsDrawerOpen,
     open: handleOpenSettingsDrawer,
     close: closeSettingsDrawer,
-  } = useEstimateEditorSettingsDrawer({ autoOpenSettingsSection, isLoading, settings });
+  } = useEstimateEditorSettingsDrawer({ autoOpenSettingsSection, isLoading, settings, engine3: Boolean(v3Settings) });
   const {
     audit: {
       entries: auditLogs,
@@ -2339,6 +2340,7 @@ export function useEstimateEditorState({
     actions: actionsModel,
     meta: {
       kind: "ready",
+      getVersionToken: () => getVersionSnapshot()?.updated_at ?? null,
       projectId: version.project_id ?? null,
       canRetryHistoryRecovery: !isSyncReadOnly && !isSaveBlocked && !isConflictLocked,
       v3Grid,

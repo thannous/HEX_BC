@@ -32173,6 +32173,15 @@
             }
           },
           {
+            "name": "mode",
+            "in": "query",
+            "description": "Le mode lecture calcule le rapprochement sans synchroniser les preuves de ligne.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffDpgfCompareModeQueryParameter"
+            }
+          },
+          {
             "name": "threshold",
             "in": "query",
             "description": "Seuil fuzzy de matching (entre 0.5 et 0.99, defaut 0.8).",
@@ -123999,6 +124008,10 @@
           "all",
           "exceptions_only"
         ]
+      },
+      "TakeoffDpgfCompareModeQueryParameter": {
+        "type": "string",
+        "const": "lecture"
       },
       "ApiTakeoffDpgfComparisonResponse": {
         "type": "object",

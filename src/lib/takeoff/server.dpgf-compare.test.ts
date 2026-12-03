@@ -1075,6 +1075,14 @@ describe("takeoff DPGF comparison server helpers", () => {
     } as never);
   }
 
+  it("compares the authorized version without touching evidence storage in read mode", async () => {
+    const mock = createSupabaseMock();
+    authenticate(mock);
+    const result = await fetchDpgfTakeoffComparison(JOB_ID, parseTakeoffDpgfComparisonQuery({ version_id: VERSION_ID, mode: "lecture" }));
+    expect(result.rows[0]).toMatchObject({ line_id: mock.state.estimateItems[0].id, takeoff_quantity: 80 });
+    expect(mock.fromMock).not.toHaveBeenCalledWith("estimate_line_evidences");
+  });
+
   it("keeps a matched line whose DPGF quantity cell is blank to confirm", async () => {
     const mock = createSupabaseMock();
     // The DPGF cell is blank; the estimator later typed a live quantity on the line.

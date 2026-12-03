@@ -1,6 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, renderHook, screen } from "@testing-library/react";
+import { ExclusionsProposalContext } from "./editor/proposal-context";
+import { useAutoSave } from "@/hooks/useAutoSave";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +62,7 @@ const baseSettings: EstimateSettingsState = {
   rounding_step_cents: 1,
 };
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("EstimateSettingsPanel", () => {
   it("keeps typing stable on simple numeric inputs", async () => {
@@ -188,4 +190,31 @@ describe("EstimateSettingsPanel", () => {
     expect(message).toHaveTextContent("raccourcissez « Établie sur » et « À confirmer selon »");
     expect(message).toHaveTextContent("retirez la déclaration des lignes dont la phrase manque");
   });
+});
+
+it("conserve les exclusions existantes jusqu’à la validation du texte corrigé", async () => {
+  const user = userEvent.setup();
+  const panel = <ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: "Initial" }} />;
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  const saveThroughShortcut = async () => {
+    await fetch("/api/estimates/fixture", { method: "PATCH" });
+    return "saved" as const;
+  };
+  renderHook(() => useAutoSave({ enabled: true, hasPendingChanges: false, allowManualSaveWithoutChanges: true, onSave: saveThroughShortcut }));
+  const first = render(<ExclusionsProposalContext value={{ text: "Option", session: { token: "1", signal: new AbortController().signal, valid: () => true, finish: vi.fn() } }}>{panel}</ExclusionsProposalContext>);
+  const proposed = screen.getByRole("textbox", { name: "Texte proposé à ajouter" });
+  await user.type(proposed, " A");
+  expect(screen.getByLabelText("Précisions et exclusions particulières")).toHaveValue("Initial");
+  const accept = screen.getByRole("button", { name: "Ajouter aux précisions" });
+  accept.focus();
+  await user.keyboard("{Enter}{Control>}s{/Control}");
+  expect(screen.getByLabelText("Précisions et exclusions particulières")).toHaveValue("Initial");
+  expect(request).not.toHaveBeenCalled();
+  await user.click(accept);
+  await user.keyboard("{Control>}s{/Control}");
+  expect(request).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("Précisions et exclusions particulières")).toHaveValue("Initial\nOption A");
+  first.unmount();
+  render(panel);
+  expect(screen.queryByLabelText("Texte proposé à ajouter")).toBeNull();
 });
