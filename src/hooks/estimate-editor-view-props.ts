@@ -244,7 +244,7 @@ export type EstimateEditorTableProps = {
     afterItemId: string | null
   ) => Promise<void>;
   onPasteRows: (input: {
-    proposal?: { token: string; signal: AbortSignal };
+    proposal?: { token: string; signal: AbortSignal; beforeSend(token: string): void };
     anchorRowId: string | null;
     rows: ClipboardPreviewValues[];
     laborRoleId?: string | null;

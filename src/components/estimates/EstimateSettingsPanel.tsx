@@ -1,7 +1,7 @@
 "use client";
 
 import { legacyPricingInputs, settingsAnchor } from "@/lib/estimates/settings-anchor";
-import { ExclusionsProposalContext } from "./editor/proposal-context";
+import { ExclusionsProposalContext, useProposalSaveShortcut } from "./editor/proposal-context";
 import { useContext, useEffect, useState } from "react";
 import { NumberInput, parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
 import { MarginTiersExplanation } from "@/components/estimates/MarginTiersExplanation";
@@ -135,6 +135,7 @@ export function EstimateSettingsPanel({
   // v3 : les champs communs sont ceux du brouillon v3, seule source de sa charge ; v1 : inchangés.
   const proposed = useContext(ExclusionsProposalContext);
   const [addition, setAddition] = useState(proposed?.text ?? null);
+  useProposalSaveShortcut(Boolean(proposed && addition !== null));
   const commonSettings = v3?.draft ?? settings;
   const changeCommon: (patch: CommonSettingsPatch) => void = v3 ? v3.updateDraft : onChange;
   // PR 5 : les phrases manquantes, ajoutées après le texte ; quand elles ne tiennent pas dans les 5 000 caractères des

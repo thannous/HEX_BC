@@ -279,14 +279,20 @@ describe("useEstimateEditorPasteController validation barrier", () => {
 describe("useEstimateEditorPasteController anchors and payloads", () => {
   it("refuse la proposition quand la section a disparu avant la création groupée", async () => {
     const version = createVersion();
-    const harness = createHarness({ items: [], version });
-    await act(async () => {
-      await harness.result.current.actions.pasteRows({
-        proposal: { token: version.updated_at, signal: new AbortController().signal }, anchorRowId: "section-disparue", rows: [createRow("Tube")],
-      });
+    const section = createItem("section-disparue", { item_type: "section" });
+    const harness = createHarness({ items: [section], version });
+    const barrier = Promise.withResolvers<boolean>();
+    harness.ensureGroupedActionCanProceed.mockReturnValueOnce(barrier.promise);
+    const insertion = harness.result.current.actions.pasteRows({
+      proposal: { token: version.updated_at, signal: new AbortController().signal, beforeSend: vi.fn() },
+      anchorRowId: section.id, rows: [createRow("Tube")],
     });
+    expect(harness.ensureGroupedActionCanProceed).toHaveBeenCalledOnce();
+    harness.setItems([]);
+    barrier.resolve(true);
+    await act(async () => { await insertion; });
     expect(mocks.batchEstimateOperations).not.toHaveBeenCalled();
-    expect(harness.setItems).not.toHaveBeenCalled();
+    expect(harness.getItems()).toEqual([]);
   });
 
   it("2.8: stores pasted hours per unit on a v1 as line hours h/u × Q (P-16)", async () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useProposalSaveShortcut } from "./editor/proposal-context";
 import { useMemo } from "react";
 import { XIcon } from "lucide-react";
 
@@ -113,6 +114,7 @@ export function PastePreviewDialog({
   onClose,
   laborRole = null,
 }: Readonly<PastePreviewDialogProps>) {
+  useProposalSaveShortcut(isOpen && proposalDestination !== undefined);
   const formatBadge = useMemo(
     () => getDetectedFormatBadge(detectedFormat),
     [detectedFormat]

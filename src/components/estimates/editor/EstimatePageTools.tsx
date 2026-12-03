@@ -3,7 +3,7 @@
 import { searchArticleSheet, articleSheetCandidate } from "../article-sheet-search";
 import { canWriteEstimateWorkflows, type EstimateTenantRole } from "@/lib/estimates/write-role";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
-import { formatDecimalInput } from "@/lib/numeric-input/parsers";
+import { formatDecimalInput, parseQuantity } from "@/lib/numeric-input/parsers";
 import type { ColumnKey } from "@/hooks/useColumnVisibility";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -14,17 +14,17 @@ import { quoteLineDetail, type ReadyEstimateEditor } from "./quote-line-detail";
 import type { GridOfferCache } from "./selected-grid-offer";
 import { computeEstimateLineMargin } from "@/lib/estimates/line-margin";
 import { fetchEstimateSendGating } from "@/lib/estimates/version-lifecycle-client";
-import { modalDialogOpen } from "@/lib/assistant/dock-presentation";
+import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-presentation";
 import { z } from "zod";
 import { fetchEstimateVersionEvents } from "@/lib/estimates/version-events-client";
 import { fetchAllTakeoffDpgfComparison } from "@/lib/takeoff/client";
 import { dpgfRowRetainedQuantity } from "@/lib/takeoff/dpgf-quantity-policy";
-import { readEstimateV3LineMargin, readEstimateV3SummaryMargin } from "@/lib/estimates/v3-editor";
+import { resolveEstimateArticleSheetUnit, readEstimateV3LineMargin, readEstimateV3SummaryMargin } from "@/lib/estimates/v3-editor";
 import { formatCurrency } from "@/lib/money";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
-import type { ExclusionsProposal, ProposalSession, PasteProposal } from "./proposal-context";
+import type { ExclusionsProposal, ProposalSession, PasteSession, PasteProposal } from "./proposal-context";
 
 type Props = {
   pasteProposal?: { current: PasteProposal | null };
@@ -69,22 +69,63 @@ function untilAbort<T>(request: Promise<T>, signal: AbortSignal) {
 }
 
 function writable({ meta, role }: Props) {
-  return canWriteEstimateWorkflows(role) && meta.editorTableProps.isReadOnly === false &&
+  return canWriteEstimateWorkflows(role) && meta.editorTableProps.isReadOnly === false && !meta.editorTableProps.projectIsArchived &&
     meta.toolbarProps.status === "draft" && !meta.drawerProps.isSaveBlocked;
 }
 
-function build(active: { current: ProposalSession | null }, versionId: string, isAdmin: boolean, editable: boolean, read: () => Props, navigate: (href: string) => void) {
+async function searchWhileIdle(versionId: string, title: string, signal: AbortSignal,
+  lookup: { current: AbortController | null }) {
+  const controller = new AbortController();
+  lookup.current = controller;
+  const combined = AbortSignal.any([controller.signal, signal]);
+  const checkFocus = () => { if (editing()) controller.abort(); };
+  const observer = new MutationObserver(records => {
+    if (modalDialogOpen() || records.some(record => {
+      if (record.type === "childList") return Array.from(record.addedNodes).some(node =>
+        node instanceof Element && (node.matches(OPEN_MODAL_SELECTOR) || modalDialogOpen(node)));
+      const target = record.target;
+      if (!(target instanceof Element)) return false;
+      // A popup can open and close within a single observer delivery.
+      if (record.attributeName === "aria-modal") return record.oldValue === "true";
+      if (record.attributeName === "hidden") return record.oldValue === null && target.matches('[aria-modal="true"]');
+      if (record.attributeName === "open") return target.matches("dialog") && record.oldValue !== null;
+      return record.attributeName === "data-open" && record.oldValue !== null &&
+        target.matches("[data-slot='dialog-content']:not([data-modal='false']), [data-slot='alert-dialog-content']");
+    })) controller.abort();
+  });
+  document.addEventListener("focusin", checkFocus, true);
+  observer.observe(document.documentElement, { subtree: true, childList: true, attributeOldValue: true,
+    attributeFilter: ["open", "data-open", "aria-modal", "hidden"] });
+  try {
+    return await untilAbort(searchArticleSheet(versionId, title, combined), combined);
+  } finally {
+    observer.disconnect();
+    document.removeEventListener("focusin", checkFocus, true);
+    if (lookup.current === controller) lookup.current = null;
+  }
+}
+
+function build(lookup: { current: AbortController | null }, active: { current: ProposalSession | null }, versionId: string, isAdmin: boolean, editable: boolean, read: () => Props, navigate: (href: string) => void) {
   let busy = false;
   function reserve() {
     const controller = new AbortController();
     const token = read().meta.getVersionToken();
     if (!token) throw new Error("Version indisponible.");
-    const session: ProposalSession = {
+    let sending = false;
+    const session: PasteSession = {
       token,
       signal: controller.signal,
       valid: () => !controller.signal.aborted && writable(read()) && read().versionId === versionId && token === read().meta.getVersionToken(),
+      beforeSend: queuedToken => {
+        if (queuedToken !== token || !session.valid()) throw new Error("Proposition annulée ou périmée.");
+        sending = true;
+      },
+      settled: () => {
+        sending = false;
+        if (controller.signal.aborted && active.current === session) active.current = null;
+      },
       finish: () => {
-        if (active.current === session) active.current = null;
+        if (!sending && active.current === session) active.current = null;
         controller.abort();
       },
     };
@@ -137,7 +178,7 @@ function build(active: { current: ProposalSession | null }, versionId: string, i
     ...(editable ? [
       tool("preparer_lignes_brouillon", "Préparer de 1 à 8 lignes dans l’aperçu du collage, dans une seule section.", z.strictObject({
         section: z.uuid().nullable(), lignes: z.array(z.strictObject({
-          designation: text(200), quantite: z.number().min(0).max(1000000).multipleOf(0.001), unite: text(32).refine(value => Boolean(normalizeMeasurementUnit(value).unitCode)),
+          designation: text(200), quantite: z.number().min(0).max(1000000).multipleOf(0.001).refine(value => parseQuantity(formatDecimalInput(value)) === value), unite: text(32).refine(value => Boolean(normalizeMeasurementUnit(value).unitCode)),
         })).min(1).max(8),
       }), false, ({ section, lignes }) => {
         const open = read().pasteProposal?.current;
@@ -166,11 +207,12 @@ function build(active: { current: ProposalSession | null }, versionId: string, i
       if (!item || !read().meta.editorTableProps.qualityFlagsByItemId[ligne]?.includes("missing_price")) {
         return { erreur: "Choisissez une ligne sans prix." };
       }
-      const suggestions = await untilAbort(searchArticleSheet(versionId, item.title, signal), signal);
+      const suggestions = await searchWhileIdle(versionId, item.title, signal, lookup);
       if (!ready() || token !== read().meta.getVersionToken()) return { erreur: "Le devis a changé." };
+      const { suggestionRefusal } = resolveEstimateArticleSheetUnit(Boolean(read().meta.v3Grid), item, undefined);
       const candidates = suggestions.map(suggestion => {
         const candidate = articleSheetCandidate(suggestion);
-        return { ...candidate, article: candidate.article.slice(0, 100), reference: candidate.reference?.slice(0, 50),
+        return { ...candidate, refus: suggestionRefusal?.(suggestion) ?? null, article: candidate.article.slice(0, 100), reference: candidate.reference?.slice(0, 50),
           fournisseur: candidate.fournisseur?.slice(0, 80) };
       });
       return list(candidates, { ligne, indication: "Aucun choix enregistré. Le chiffreur choisit l’article ou l’offre dans la grille." });
@@ -289,12 +331,14 @@ export function EstimatePageTools(props: Props) {
   useLayoutEffect(() => { latest.current = props; }, [props]);
   const isAdmin = meta.drawerProps.isAdmin;
   const editable = writable(props);
+  const lookup = useRef<AbortController | null>(null);
   const active = useRef<ProposalSession | null>(null);
   useLayoutEffect(() => {
+    if (lookup.current && (!editable || pending(meta))) lookup.current.abort();
     if (active.current && !active.current.valid()) active.current.finish();
   });
   useLayoutEffect(() => () => active.current?.finish(), []);
-  const tools = useMemo(() => build(active, versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
+  const tools = useMemo(() => build(lookup, active, versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
   useWebMcpTools(true, tools);
   return null;
 }

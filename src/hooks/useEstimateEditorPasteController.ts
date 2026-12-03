@@ -181,11 +181,13 @@ export function useEstimateEditorPasteController({
   const insertRows = useCallback(
     async ({
       actionLabel,
+      beforeSend,
       historyLabel,
       messages,
       resolvePlacement,
       buildPayloads,
     }: {
+      beforeSend?: (token: string) => void;
       actionLabel: string;
       historyLabel: string;
       messages: { create: string; reposition: string };
@@ -258,7 +260,8 @@ export function useEstimateEditorPasteController({
             payloadChunk.map((payload) => ({
               op: "create" as const,
               data: payload,
-            }))
+            })),
+            ...(beforeSend ? [{ beforeSend }] : [])
           );
           if (!isDocumentCurrent()) return null;
           if (!batchResult.committed) {
@@ -535,7 +538,7 @@ export function useEstimateEditorPasteController({
       anchorRowId: string | null;
       rows: ClipboardPreviewValues[];
       laborRoleId?: string | null;
-      proposal?: { token: string; signal: AbortSignal };
+      proposal?: { token: string; signal: AbortSignal; beforeSend(token: string): void };
     }) => {
       const validRows = rows.filter(
         (row) =>
@@ -544,6 +547,7 @@ export function useEstimateEditorPasteController({
       );
       await insertRows({
         actionLabel: "coller les lignes",
+        beforeSend: proposal?.beforeSend,
         historyLabel: "paste-insert",
         messages: {
           create: "Impossible d'insérer les lignes collées.",

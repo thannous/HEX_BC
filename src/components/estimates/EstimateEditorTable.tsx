@@ -1294,6 +1294,7 @@ export function EstimateEditorTable({
     closePastePreview,
     copySelectedRowsToClipboard,
   } = useEstimateClipboard({
+    itemNumberById,
     isReadOnly,
     tableCardRef,
     insertionAnchorItemIdRef,
