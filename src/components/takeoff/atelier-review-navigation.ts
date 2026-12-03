@@ -1,5 +1,6 @@
 import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
+import { UUID_PATTERN } from "@/lib/value-guards";
 
 export const ATELIER_REVIEW_PARAM = "revue";
 export const ATELIER_REVIEW_VALUE = "affaire";
@@ -11,9 +12,14 @@ export function returnToAtelierReview(query: string) {
   return search.toString();
 }
 
+export function readAtelierOpeningItemId(params: URLSearchParams) {
+  const itemId = params.get("depuisPostes");
+  return itemId && UUID_PATTERN.test(itemId) ? itemId : null;
+}
+
 export function readAtelierItemTableAddress(params: URLSearchParams) {
   const address = readItemTableAddress(params, "poste");
-  if (address.filter.gap === "review") address.filter.decisions = ["pending"];
+  if (address.filter.gap === "review" && !readAtelierOpeningItemId(params)) address.filter.decisions = ["pending"];
   return address;
 }
 

@@ -19,6 +19,19 @@ describe("Atelier TI-772", () => {
     ownEstimate(army, { projectId: fixture.projectId, versionId: fixture.quote.version });
     (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: fixture.planSetId, projectId: fixture.projectId });
     const initial = [await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)];
+    const tableQuery = new URLSearchParams({ posteSection: SDK_LOT, posteGap: "review", posteDecision: "accepted" });
+    await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff?${tableQuery}`);
+    await waitForHydration(browser);
+    const accepted = screen.getByRole("table", "Postes du métré").getByRole("link", SDK_RESOLVED, { exact: true });
+    await accepted.press("Enter");
+    await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
+    await expect(locator("[data-workshop-frame] canvas:not([hidden])").first()).toBeVisible();
+    await screen.getByRole("link", "Revenir aux postes", { exact: true }).press("Enter");
+    await expect(accepted).toBeFocused();
+    expect(Object.fromEntries(new URL(await browser.url()).searchParams)).toMatchObject({
+      ...Object.fromEntries(tableQuery), posteFocus: fixture.items[SDK_RESOLVED],
+    });
+
     await app.open("/dashboard");
     await waitForHydration(browser);
     await locator(`main a[href="/dashboard/affaires/${fixture.projectId}"]`).first().click();

@@ -18,13 +18,12 @@ import { fetchItemDetailPlan, ItemDetailPlanError } from "@/lib/takeoff/item-det
 import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import { fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
-import { UUID_PATTERN } from "@/lib/value-guards";
 import shellStyles from "@/components/DashboardShell.module.css";
 
 import styles from "./AtelierTypography.module.css";
 import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
-  readAtelierItemTableAddress, returnToAtelierReview } from "./atelier-review-navigation";
+  readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview } from "./atelier-review-navigation";
 import { TakeoffToolViewContext } from "./takeoff-tool-view";
 import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
 
@@ -88,8 +87,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const planName = proofPage?.name ?? workshopPlan?.name;
   const proofChoice = (answerId: string, pageNumber: number, index: number) =>
     `${data?.proofPlanNames?.[answerId] ?? `Feuille ${index + 1}`} · p. ${pageNumber}`;
-  const openingItemId = params.get("depuisPostes");
-  const returnToItems = openingItemId && UUID_PATTERN.test(openingItemId) ? atelierItemsReturnHref(projectId, params.toString(),
+  const openingItemId = readAtelierOpeningItemId(params);
+  const returnToItems = openingItemId ? atelierItemsReturnHref(projectId, params.toString(),
     { itemId: openingItemId, offset: data?.page.offset ?? address.offset }) : null;
   const [leftPanel, setLeftPanel] = useState<"posts" | "tools" | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
