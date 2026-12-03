@@ -76,11 +76,30 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
   useEffect(() => { if (controller.viewer) viewerHeading.current?.focus(); }, [controller.viewer]);
 
   function navigate(next: NonNullable<typeof navigation>, discard = false) {
-    if (dirty && !discard) { setNavigation(next); return; }
-    setNavigation(null); setDirty(false); controller.invalidatePreview(); controller.closeViewer();
-    if (next.action === "address") { setDrafts({ form: false, decision: false }); return; }
-    if (next.action === "new") { setNewId(crypto.randomUUID()); setCreating(true); }
-    else { setCreating(false); void controller.refresh(next.id); }
+    if (writing && !discard) {
+      setNavigation(next);
+      return;
+    }
+    setNavigation(null);
+    setDirty(false);
+    controller.invalidatePreview();
+    controller.closeViewer();
+    if (discard) {
+      setDrafts({ form: false, decision: false });
+      setArchiveReason("");
+    }
+    if (next.action === "address") return;
+    if (discard) {
+      // Refreshing can return the same revision, so explicitly reset the editors' local state.
+      setAddress((current) => ({ ...current, count: current.count + 1 }));
+    }
+    if (next.action === "new") {
+      setNewId(crypto.randomUUID());
+      setCreating(true);
+    } else {
+      setCreating(false);
+      void controller.refresh(next.id);
+    }
   }
   function save(payload: CoverageRequirementPayload) {
     if (!editorId) return;

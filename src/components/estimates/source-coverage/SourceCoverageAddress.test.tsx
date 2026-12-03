@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { CoverageRequirement, CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
+import { coverageRequirementSummarySchema, type CoverageRequirement, type CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
 import type { CoverageProposal } from "@/lib/estimates/source-coverage-proposal";
 
 import { SourceCoverageWorkspace } from "./SourceCoverageWorkspace";
@@ -27,7 +27,8 @@ const read = (selected: CoverageRequirement) => ({
   versionId: scope.versionId, projectId: id(10), referenceRevision: 1, activeCopyId: id(3), canWrite: true, readOnlyReason: null,
   counts: { total: 2, treatments: { unresolved: 2, priced: 0, included: 0, excluded: 0, other_lot: 0, provisional: 0 },
     validities: { unreviewed: 2, current: 0, needs_review: 0 } },
-  dimensions: [], requirements: [first, second], nextAfterId: null, selectedRequirement: selected, history: [], nextBeforeEvent: null, receipt: null,
+  dimensions: [], requirements: [first, second].map((requirement) => coverageRequirementSummarySchema.strip().parse(requirement)),
+  nextAfterId: null, selectedRequirement: selected, history: [], nextBeforeEvent: null, receipt: null,
 }) as CoverageWorkspace;
 const priced = (requirement: CoverageRequirement): CoverageProposal =>
   ({ requirementId: requirement.id, treatment: "priced", target: { id: lineFact.itemId, title: lineFact.title, fact: lineFact } });
@@ -124,4 +125,30 @@ it("asks before a link drops a prepared decision, and sends nothing but the memb
   expect(screen.getByDisplayValue(first.prescription)).toBeVisible();
   expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
     [`/api/estimates/${scope.versionId}/source-review/requirements/${first.id}/preview`, "GET"]]);
+});
+
+it("continues or discards edits when refreshing the same revision without saving", async () => {
+  const user = userEvent.setup();
+  fetchMock.mockImplementationOnce(async (input, options) => {
+    expect(input).toBe(`/api/estimates/${scope.versionId}/source-review/requirements?limit=20&requirementId=${first.id}`);
+    expect(options?.method).toBe("GET");
+    return Response.json({ ok: true, data: read(first) });
+  });
+  render(page(read(first)));
+  const refresh = () => screen.getByRole("button", { name: "Actualiser les exigences" });
+  const prescription = () => screen.getByRole("textbox", { name: "Prescription" });
+  await waitFor(() => expect(refresh()).toBeEnabled());
+  await user.clear(prescription());
+  await user.type(prescription(), "Projet de prescription.");
+  await user.click(refresh());
+  await user.click(screen.getByRole("button", { name: "Continuer la saisie" }));
+  expect(prescription()).toHaveValue("Projet de prescription.");
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  await user.click(refresh());
+  await user.click(screen.getByRole("button", { name: "Abandonner les modifications" }));
+  await waitFor(() => expect(refresh()).toBeEnabled());
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Vérification indisponible", { exact: false })).not.toBeInTheDocument();
+  expect(prescription()).toHaveValue(first.prescription);
 });
