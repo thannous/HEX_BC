@@ -10,7 +10,7 @@ import type { TakeoffReviewController } from "@/components/takeoff/takeoff-revie
 export type AssistantScope = { projectId: string; screen: AssistantScreen };
 /** The selected line of the estimate editor, with its designation for the composer's context chip. */
 export type EstimateSelection = { versionId: string; lineId: string | null; label?: string | null };
-export type RegisteredEstimateSelection = EstimateSelection & { pathname: string };
+export type RegisteredEstimateSelection = EstimateSelection & { pathname: string; selectedForWebMcp: boolean };
 /** What the estimate editor lets the assistant do on the page, from what it already holds. */
 export type EstimateTools = {
   versionId: string;

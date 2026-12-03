@@ -177,14 +177,14 @@ export function useEstimateAssistantSelection({
   versionId, navigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds,
 }: {
   versionId: string | null | undefined;
-  navigation: Pick<GridNavigationResult, "getActiveRowId" | "subscribe">;
+  navigation: Pick<GridNavigationResult, "getActiveRowId" | "getSelectedRowId" | "subscribe">;
   selectedLineIdList: readonly string[];
   itemById: ReadonlyMap<string, EstimateItem>;
   itemByClientKey: ReadonlyMap<string, EstimateItem>;
   visibleLineIds: ReadonlySet<string>;
 }) {
   const reportAssistantSelection = useDashboardAssistant()?.setEstimateSelection;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!reportAssistantSelection || !versionId) return;
     const pathname = window.location.pathname;
     const sync = () => {
@@ -192,14 +192,17 @@ export function useEstimateAssistantSelection({
       const item = selectedLineIdList.length === 1 ? itemById.get(selectedLineIdList[0])
         : selectedLineIdList.length === 0 && rowKey ? itemByClientKey.get(rowKey) : undefined;
       const line = item?.item_type === "line" && visibleLineIds.has(item.id) && !isPendingCreateEstimateItem(item) ? item : null;
-      reportAssistantSelection({ pathname, versionId, lineId: line?.id ?? null, label: line?.title ?? null });
+      reportAssistantSelection({
+        pathname, versionId, lineId: line?.id ?? null, label: line?.title ?? null,
+        selectedForWebMcp: line !== null && (selectedLineIdList.length === 1 || (rowKey !== null && navigation.getSelectedRowId() === rowKey)),
+      });
     };
     sync();
     return navigation.subscribe(sync);
   }, [reportAssistantSelection, versionId, navigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!reportAssistantSelection || !versionId) return;
     const pathname = window.location.pathname;
-    return () => reportAssistantSelection({ pathname, versionId, lineId: null });
+    return () => reportAssistantSelection({ pathname, versionId, lineId: null, selectedForWebMcp: false });
   }, [reportAssistantSelection, versionId]);
 }

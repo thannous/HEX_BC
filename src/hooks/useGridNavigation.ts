@@ -118,6 +118,8 @@ export type GridNavigationResult = SpreadsheetNavigationResult & {
   subscribe: (listener: () => void) => () => void;
   getRowSignature: (rowId: string) => string;
   getActiveRowId: () => string | null;
+  /** The row selected through the grid, once the member has used a cell. */
+  getSelectedRowId: () => string | null;
   getSelection: () => GridSelection | null;
   selectCell: (cell: SpreadsheetCell, options?: { focus?: boolean }) => void;
   focusActiveCell: () => void;
@@ -387,6 +389,7 @@ export function createGridEngine(): GridEngine {
 
   let activeId: string | null = null;
   let activeCell: SpreadsheetCell | null = null;
+  let hasCellSelection = false;
   let extentId: string | null = null;
   let editingId: string | null = null;
   let editingCell: SpreadsheetCell | null = null;
@@ -421,7 +424,8 @@ export function createGridEngine(): GridEngine {
     return rangeBounds;
   }
 
-  function setActive(cellId: string | null) {
+  function setActive(cellId: string | null, selected = false) {
+    hasCellSelection = selected;
     activeId = cellId;
     activeCell = cellId ? parseGridCellId(cellId) : null;
   }
@@ -560,10 +564,10 @@ export function createGridEngine(): GridEngine {
     }, 0);
   }
 
-  function activate(cellId: string, { focus = false }: { focus?: boolean } = {}) {
-    const changed = activeId !== cellId || extentId !== null;
+  function activate(cellId: string, { focus = false, select = true } = {}) {
+    const changed = activeId !== cellId || extentId !== null || hasCellSelection !== select;
     if (changed) {
-      setActive(cellId);
+      setActive(cellId, select);
       extentId = null;
       pendingFocusId = null;
       emit();
@@ -590,7 +594,7 @@ export function createGridEngine(): GridEngine {
     editInitialValue = editor.value;
     editMode = pendingEditMode ?? "edit";
     pendingEditMode = null;
-    setActive(cellId);
+    setActive(cellId, true);
     extentId = null;
     pendingFocusId = null;
     emit();
@@ -747,8 +751,13 @@ export function createGridEngine(): GridEngine {
       beginEditing(cellId, target);
       return;
     }
+    // The row checkbox owns row selection, even when its cell has the keyboard tab stop.
+    const select = !(target instanceof HTMLInputElement && target.type === "checkbox");
     if (activeId !== cellId) {
-      activate(cellId);
+      activate(cellId, { select });
+    } else if (hasCellSelection !== select) {
+      hasCellSelection = select;
+      emit();
     }
   }
 
@@ -1214,6 +1223,11 @@ export function createGridEngine(): GridEngine {
     },
     getRowSignature,
     getActiveRowId: () => activeCell?.rowId ?? null,
+    getSelectedRowId: () => {
+      if (!hasCellSelection) return null;
+      const bounds = getBounds();
+      return bounds && bounds.rowStart !== bounds.rowEnd ? null : activeCell?.rowId ?? null;
+    },
     getSelection,
     selectCell: (cell, selectOptions) => {
       if (disabled) return;

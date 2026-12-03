@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { z } from "zod";
 
 import {
@@ -18,42 +18,43 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import type { EstimateSelection } from "./dock-context";
 
 export function useAssistantWorkflowWebMcpTools({
-  enabled, pathname, userId, tenantId, versionId, canSelectLine, materialProjectId, selection, showWorkflow, materialDraftView,
+  enabled, pathname, userId, tenantId, versionId, hasSelectedLine, materialProjectId, getSelectedLine, showWorkflow, materialDraftView,
 }: {
   enabled: boolean;
   pathname: string;
   userId: string;
   tenantId: string;
   versionId?: string;
-  canSelectLine: boolean;
+  hasSelectedLine: boolean;
   materialProjectId?: string;
-  selection: EstimateSelection | null;
+  getSelectedLine(): EstimateSelection | null;
   showWorkflow(workflow: AssistantWorkflow): boolean;
   /** The open draft the card shows, given only while one may be corrected: its tools exist only then (TI-744). */
   materialDraftView?: () => AssistantMaterialDraftView | undefined;
 }) {
-  const selected = useRef(selection);
-  useLayoutEffect(() => { selected.current = selection; }, [selection]);
-
   const tools = useMemo(() => {
     const owner = { userId, tenantId };
     const tools: WebMcpTool[] = [];
     const active = (signal: AbortSignal) => !signal.aborted && window.location.pathname === pathname;
     const stale = { erreur: "La page active a changé. Relisez le contexte de la page." };
-    if (versionId && canSelectLine) tools.push({
+    if (versionId && hasSelectedLine) tools.push({
       name: selectedEstimateLineTool.name,
       description: selectedEstimateLineTool.description,
       inputSchema: z.toJSONSchema(selectedEstimateLineTool.input),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
         if (!active(signal)) return stale;
-        const line = selected.current;
+        const line = getSelectedLine();
         if (!selectedEstimateLineTool.input.safeParse(input).success || line?.versionId !== versionId || !line.lineId) {
           return { erreur: "Sélectionnez une seule ligne dans le devis." };
         }
         const result = await readSelectedEstimateLineFromPage(owner, versionId, line.lineId);
-        if (!active(signal)) return stale;
-        return result.ok ? result.data : { erreur: result.message };
+        const identity = { id: line.lineId, designation: line.label ?? null };
+        if (getSelectedLine() !== line) {
+          return { ...identity, erreur: "La sélection a changé. Relisez la ligne sélectionnée." };
+        }
+        if (!active(signal)) return { ...identity, ...stale };
+        return result.ok ? result.data : { ...identity, erreur: result.message };
       },
     });
     if (versionId) tools.push({
@@ -136,7 +137,7 @@ export function useAssistantWorkflowWebMcpTools({
       },
     });
     return tools;
-  }, [pathname, userId, tenantId, versionId, canSelectLine, materialProjectId, showWorkflow, materialDraftView]);
+  }, [pathname, userId, tenantId, versionId, hasSelectedLine, materialProjectId, getSelectedLine, showWorkflow, materialDraftView]);
 
   useWebMcpTools(enabled && tools.length > 0, tools);
 }
