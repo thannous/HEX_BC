@@ -46,6 +46,7 @@ import { planPosteBatches, POSTE_EXCHANGE_PROMPT_VERSION } from "@/lib/takeoff/p
 import type { TakeoffPlanLaunchManifest } from "@/lib/takeoff/launch-request";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { logCompletedAuditEvent } from "@/lib/takeoff/processing-audit";
+import { vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { buildTakeoffItemAnswersPublication, publishTakeoffItemAnswers } from "@/lib/takeoff/poste-publication-server";
 import { finishPlanReading, posteVectorReadings, readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
 import { processItemListLevelC, readTakeoffItemListOrder } from "@/lib/takeoff/poste-reading-job-server";
@@ -272,7 +273,7 @@ describe("buildTakeoffItemAnswersPublication", () => {
     const plan = options.plan ? options.plan(read) : read;
     const owned = options.snapshot === undefined ? job() : job({ preparation_snapshot: options.snapshot });
     return buildTakeoffItemAnswersPublication({ job: owned, items, list: { revisionId: REVISION, revision: 3, itemCount: items.length }, reading,
-      plan, planFile: { kind: "plan_file", plan_file_id: PLAN }, fileName: file.fileName, mimeType: file.mimeType, vectorOutcomes: vectors,
+      plan, planFile: { kind: "plan_file", plan_file_id: PLAN }, fileName: file.fileName, mimeType: file.mimeType, vectorOutcomes: vectors, renderWarnings: vectorRenderWarnings(vectors),
       runMetrics: [], model: "controlled", completedAt: new Date("2026-11-22T09:00:00.000Z"), totalDurationMs: 1_000 });
   }
 
@@ -658,6 +659,17 @@ describe("processItemListLevelC", () => {
   // order's end would refuse in it refuses the paid answers too. A vector page or a row the database cannot store (a text
   // with a NUL, a quantity beyond numeric(12,3) — a 1,000-point square at 1:100,000 reads 1,244,521,604.94 m² —, a
   // confidence above 1) is left out before sending, with a warning in the result; the answers are published.
+  it("keeps the partial drawing warning when its vector record exceeds the storage limit", async () => {
+    const page = surfaceOutcome(4, []);
+    page.record!.scale.reason = "x".repeat(262_145);
+    page.renderOmissions = { dropped_images: 0, annotations_omitted: true };
+    await run({ readVectors: async () => [page] });
+    const [, published] = vi.mocked(publishTakeoffItemAnswers).mock.calls[0];
+    expect(published.p_vector?.pages ?? []).toHaveLength(0);
+    expect(published.p_result.warnings).toContainEqual({ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning",
+      message: "Plan RDC.pdf, page 4 — Rendu partiel du classement (annotations du PDF omises). Vérifiez les groupes sur le plan original." });
+  });
+
   it("leaves out, with a warning, the vector pages and rows the database would refuse, and publishes the answers", async () => {
     const pageWithNul = { ...surfaceOutcome(4, [{ room: "Hall", quantity: 12 }]),
       record: { location: null, scale: { status: "verified", reason: "cartouche\u0000" }, mode: "vector", to_review: 0,

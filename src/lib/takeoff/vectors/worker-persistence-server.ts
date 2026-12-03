@@ -45,8 +45,9 @@ export function vectorRenderWarnings(outcomes: readonly VectorPageOutcome[]) {
     const missing = [];
     if (count > 0) missing.push(count === 1 ? "1 image du PDF omise" : `${count} images du PDF omises`);
     if (annotations) missing.push("annotations du PDF omises");
+    const name = cutToCodeUnits(fileName.replaceAll("\0", ""), 255) || "Plan";
     return missing.length ? [{ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning" as const,
-      message: `${fileName}, page ${page} — Rendu partiel du classement (${missing.join(", ")}). Vérifiez les groupes sur le plan original.`,
+      message: `${name}, page ${page} — Rendu partiel du classement (${missing.join(", ")}). Vérifiez les groupes sur le plan original.`,
     }] : [];
   });
 }
