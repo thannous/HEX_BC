@@ -2790,6 +2790,26 @@ describe("processLevelC", () => {
     expect(mock.state.takeoffResults[0].warnings).toEqual([{ ...warning, message: `${fileName} · page 2 — Conduite visible, aucune cote lisible.` }]);
   });
 
+  it("saves the partial drawing warning with the regular result", async () => {
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "1");
+    try {
+      const fileName = "Plan fictif.pdf";
+      const mock = createTakeoffProcessorSupabaseMock({ job: { level: "C", source_file_name: fileName,
+        source_file_path: DEFAULT_SOURCE_PATH_C, source_file_type: "application/pdf" },
+        downloadFile: { bytes: await createPdfArrayBuffer(1), mimeType: "application/pdf" } });
+      vi.mocked(readTakeoffVectorPages).mockResolvedValueOnce([{ document: { kind: "job_upload", job_id: JOB_ID },
+        fileName, page: 1, error: null, record: null, items: [], renderOmissions: { dropped_images: 1 } }]);
+      const exchange = buildTakeoffExchange([{ designation: "Conduite", quantity: 12, unit: "m" }]);
+      const call = vi.fn().mockResolvedValue(buildProviderResult(exchange));
+      await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID,
+        now: () => FIXED_NOW, resolveProvider: localProvider(call) });
+      expect(mock.state.takeoffResults[0].warnings).toContainEqual({ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning",
+        message: "Plan fictif.pdf, page 1 — Rendu partiel du classement (1 image du PDF omise). Vérifiez les groupes sur le plan original." });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   // TI-704 option B: with Decisions configured too, a job's vector groups are read by its creator's plan, never by
   // Decisions (a server key and its spending).
   it("reads a job's vector groups with its creator's plan, never Decisions", async () => {

@@ -276,6 +276,14 @@ describe("buildTakeoffItemAnswersPublication", () => {
       runMetrics: [], model: "controlled", completedAt: new Date("2026-11-22T09:00:00.000Z"), totalDurationMs: 1_000 });
   }
 
+  it("publishes the partial drawing warning with the item-list result", async () => {
+    const vectors = vectorOutcomes();
+    vectors[0].renderOmissions = { dropped_images: 2, annotations_omitted: true };
+    const published = await publication(vectors);
+    expect(published.p_result.warnings).toContainEqual({ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning",
+      message: "Plan RDC.pdf, page 5 — Rendu partiel du classement (2 images du PDF omises, annotations du PDF omises). Vérifiez les groupes sur le plan original." });
+  });
+
   // PR 3c closing round, point 1: 1,000 distinct items a room « Bureau » matches, 32 rooms on the page and short answers of
   // the model: every reading attached to every item would publish 12.8 MB of answers, past the command's 8 MiB. The
   // readings are attached while the answers stay within it; those left out stay the result's own and each answer says so.

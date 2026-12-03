@@ -19,7 +19,7 @@ import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 import type { TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
-import { buildTakeoffVectorPersistence, type VectorReadingLeftOut } from "@/lib/takeoff/vectors/worker-persistence-server";
+import { buildTakeoffVectorPersistence, vectorRenderWarnings, type VectorReadingLeftOut } from "@/lib/takeoff/vectors/worker-persistence-server";
 import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 
 /**
@@ -195,7 +195,7 @@ export function buildTakeoffItemAnswersPublication(input: {
         ...(unkept > 0 ? [{ code: "POSTE_HORS_LISTE_TRONQUE", severity: "warning" as const,
           message: `${unkept} ${unkept > 1 ? "autres ouvrages vus hors de la liste ne sont pas repris" : "autre ouvrage vu hors de la liste n’est pas repris"} `
             + `(${TAKEOFF_ITEM_ANSWERS_MAX_FINDINGS.toLocaleString("fr-FR")} au plus).` }] : []),
-        ...(input.vectorLeftOut ?? []).map(vectorLeftOutWarning)],
+        ...(input.vectorLeftOut ?? []).map(vectorLeftOutWarning), ...vectorRenderWarnings(input.vectorOutcomes)],
       tables: [],
       provider_meta: {
         provider: "chatgpt", model: input.model, prompt_version: POSTE_EXCHANGE_PROMPT_VERSION, schema_version: POSTE_EXCHANGE_SCHEMA_VERSION,
