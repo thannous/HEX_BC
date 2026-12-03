@@ -106,7 +106,7 @@ describe("Outils WebMCP du métré", () => {
     render(<TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT}>
       <Screen atelierScope={new AbortController().signal} />
     </TakeoffPageTools>);
-    await waitFor(() => expect([...model.tools.keys()]).toEqual([filterTool, detailTool]));
+    await waitFor(() => expect([...model.tools.keys()]).toEqual(ALL_TOOLS));
     window.history.replaceState(null, "", base);
 
     await expect(model.executeTool(filterTool, { section: "Autre affaire" })).resolves.toEqual({

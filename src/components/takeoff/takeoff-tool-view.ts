@@ -48,7 +48,7 @@ export type TakeoffToolReview = { id: string; opening: boolean; message: string 
 export type TakeoffToolViews = {
   atelierScope: AbortSignal;
   atelier: AtelierReviewNavigation;
-  atelierPlan: { query: string; visitId: number; answerRevision: string; painted: boolean; unavailable: string | null };
+  atelierPlan: { name: string | null; query: string; visitId: number; answerRevision: string; painted: boolean; unavailable: string | null };
   atelierSdk: {
     navigation: AtelierReviewNavigation;
     filter: (section: string | null | undefined, signal: AbortSignal) => Promise<string | null>;

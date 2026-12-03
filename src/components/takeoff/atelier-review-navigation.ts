@@ -22,7 +22,6 @@ export type AtelierProof = {
   answerId: string;
   answerRevision: string;
   page: number;
-  planName: string;
 };
 
 export type AtelierPlanVisit = { query: string; id: number; controller: AbortController };
@@ -53,10 +52,10 @@ export function createAtelierPlanVisits() {
 }
 
 export function atelierProofs(row: ItemTableResponseLine, planKey?: string): AtelierProof[] {
-  return row.readings.flatMap(({ answer, planName, planKey: key }) => {
+  return row.readings.flatMap(({ answer, planKey: key }) => {
     if (!answer || (planKey && key !== planKey)) return [];
     return [...new Set(answer.observations.map(({ page }) => page))].flatMap(page =>
-      page === null ? [] : [{ itemId: row.itemId, answerId: answer.answerId, answerRevision: answer.revision, page, planName }]);
+      page === null ? [] : [{ itemId: row.itemId, answerId: answer.answerId, answerRevision: answer.revision, page }]);
   });
 }
 

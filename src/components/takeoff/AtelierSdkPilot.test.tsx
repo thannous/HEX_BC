@@ -13,6 +13,7 @@ const transport = "[data-atelier-pilot-transport]";
 function scope(canReview: boolean) {
   const data = fixtureItemTable({ canReview, items: [fixturePoste(1, "Conduite fictive")],
     readings: [fixtureReading(1, "rdc", fixtureAnswer("measured", 105))] });
+  data.proofPlanNames = { [data.page.lines[0].readings[0].answer!.answerId]: "Plan scellé.pdf" };
   let url = new URL(`${path}?${query}`, "http://localhost");
   const visits = createAtelierPlanVisits();
   const navigate = vi.fn((next: string) => { visits.update(next); url = new URL(`?${next}`, url); });
@@ -69,7 +70,7 @@ describe("Atelier UI SDK", () => {
     const page = render(<AtelierSdkPilot navigation={reader.navigation} testTransport />);
     const element = page.container.querySelector(transport)!;
     const view = await request<{ ref: string }>(element, "snapshot");
-    expect(view).toMatchObject({ actions: [], proofs: [{ label: "Conduite fictive" }] });
+    expect(view).toMatchObject({ actions: [], proofs: [{ label: "Conduite fictive", plan: "Plan scellé.pdf" }] });
     expect(await request(element, "act", { ref: view.ref, action: "filterGaps", filter: "review" })).toEqual({ ok: false });
     expect(reader.navigate).not.toHaveBeenCalled();
   });

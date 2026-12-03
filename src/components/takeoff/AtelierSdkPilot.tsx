@@ -42,7 +42,7 @@ function createSession(navigation: AtelierReviewNavigation) {
   const owner = crypto.randomUUID();
   const proofs = navigation.data.page.lines.flatMap(row => atelierProofs(row)
     .filter(proof => !navigation.workshop || navigation.currentProof(proof))
-    .map(proof => ({ proof, visible: { ref: crypto.randomUUID(), label: shorten(row.label), plan: shorten(proof.planName), page: proof.page } })));
+    .map(proof => ({ proof, visible: { ref: crypto.randomUUID(), label: shorten(row.label), plan: navigation.data.proofPlanNames?.[proof.answerId] ? shorten(navigation.data.proofPlanNames[proof.answerId]) : null, page: proof.page } })));
   let lifetime: AbortController | null = null;
   let acting = false;
   const active = () => lifetime !== null && !lifetime.signal.aborted && navigation.current();

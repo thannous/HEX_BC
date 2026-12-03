@@ -25,7 +25,7 @@ import styles from "./AtelierTypography.module.css";
 import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
   readAtelierItemTableAddress, returnToAtelierReview } from "./atelier-review-navigation";
-import { TakeoffToolViewContext } from "./takeoff-tool-view";
+import { TakeoffToolViewContext, useTakeoffToolView } from "./takeoff-tool-view";
 import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
 
 const EMPTY_VECTOR_VIEWS: TakeoffVectorViews = new Map();
@@ -40,7 +40,7 @@ function useWorkshopProofPlan(projectId: string, viewerKey: string,
     return { state: "error", message: itemDetailPlanErrorLabel(failure?.code ?? null, failure?.status ?? null) };
   }
   if (!view) return { state: "loading" };
-  if (view.reading?.answer?.answerId !== target.answerId || view.reading.answer.revision !== target.answerRevision || !view.plan.planFileId || view.document.kind === "dossier" ||
+  if (view.reading?.answer?.answerId !== target.answerId || !view.plan.planFileId || view.document.kind === "dossier" ||
     (view.document.kind === "unavailable" && view.document.reason === "several_copies")) {
     return { state: "error", message: "Cette réponse ne désigne plus ce plan pour ce poste." };
   }
@@ -175,6 +175,12 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   }, [loadPilot]);
   const pilot = sdkPilot && Pilot && navigation && <Pilot navigation={navigation} testTransport={sdkTestTransport} />;
   const visitId = visit?.query === query ? visit.id : undefined;
+  const unavailable = resolution.state === "error" ? resolution.message : null;
+  const answerRevision = selectedAnswer?.revision;
+  const failedPlan = useMemo(() => unavailable && visitId !== undefined && answerRevision !== undefined
+    ? { query, answerRevision, visitId, name: null, painted: false, unavailable } : null,
+    [query, answerRevision, visitId, unavailable]);
+  useTakeoffToolView("atelierPlan", failedPlan);
   useEffect(() => {
     if (workshop) heading.current?.focus({ preventScroll: true });
     else if (selectedId) opener.current?.focus();
@@ -285,7 +291,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       : resolution.state === "error" ? <p role="status" className={styles.readingStatus}>{resolution.message}</p>
       : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <div className={styles.workspace}>
         <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
-          jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId}
+          jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
           renderSourcePdf={vectorState => <WorkshopSourcePdf resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
             atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
             workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}

@@ -69,12 +69,12 @@ type Workshop = {
   leftPanel: WorkshopPanel;
   setLeftPanel: (panel: WorkshopPanel) => void;
   postLabel: string;
-  answerRevision: string;
-  visitId: number | undefined;
+  answerRevision?: string;
+  visitId?: number | undefined;
   posts: ReactNode;
-  vectorViews: TakeoffVectorViews;
-  setVectorViews: Dispatch<SetStateAction<TakeoffVectorViews>>;
-  blocksNavigation: RefObject<(() => boolean) | null>;
+  vectorViews?: TakeoffVectorViews;
+  setVectorViews?: Dispatch<SetStateAction<TakeoffVectorViews>>;
+  blocksNavigation?: RefObject<(() => boolean) | null>;
 };
 type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
 
@@ -395,8 +395,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const answerRevision = workshop?.answerRevision;
   const visitId = workshop?.visitId;
   const atelierPlan = useMemo(() => answerRevision !== undefined && visitId !== undefined && page ? {
-    query: reviewQuery, answerRevision, visitId, painted: plan.painted, unavailable: planWarning || null,
-  } : null, [answerRevision, visitId, page, reviewQuery, plan.painted, planWarning]);
+    name: sourceName ?? page.source_file_name, query: reviewQuery, answerRevision, visitId, painted: plan.painted, unavailable: planWarning || null,
+  } : null, [answerRevision, visitId, page, sourceName, reviewQuery, plan.painted, planWarning]);
   useTakeoffToolView("atelierPlan", atelierPlan);
   const rendering = plan.rendering;
   const drawMode = editor.draft?.mode === "find" || editor.draft?.mode === "trace";

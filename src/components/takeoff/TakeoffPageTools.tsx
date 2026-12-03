@@ -1,5 +1,6 @@
 "use client";
 
+import { TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
@@ -36,7 +37,8 @@ const TOO_LARGE = { erreur: "Précisez une section." };
 const cut = (value: string, length: number) => Array.from(value).slice(0, length).join("");
 const fits = (value: object) => JSON.stringify(value).length <= OUTPUT_LIMIT;
 const queryOf = (url: URL) => url.searchParams.toString();
-const inAtelier = (params: Pick<URLSearchParams, "get">) => params.get(ATELIER_REVIEW_PARAM) === ATELIER_REVIEW_VALUE;
+const inAtelier = (params: Pick<URLSearchParams, "get">) =>
+  params.get(ATELIER_REVIEW_PARAM) === ATELIER_REVIEW_VALUE && params.get(TAKEOFF_ANALYSIS_POINT_PARAM) === null;
 const ATELIER_REFUSAL = { erreur: "La navigation assistée est indisponible dans cette revue." };
 const normalizeSection = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "")
   .toLocaleLowerCase("fr").replaceAll("œ", "oe").replaceAll("æ", "ae");
@@ -236,7 +238,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
           if (!shown) return ATELIER_REFUSAL;
           return shown.unavailable
             ? { ...lineFacts(line), poste: itemId, plan: null, planIndisponible: shown.unavailable }
-            : { ...lineFacts(line), poste: itemId, plan: { nom: cut(proof.planName, 70), page: proof.page, affiche: shown.painted } };
+            : { ...lineFacts(line), poste: itemId, plan: { nom: shown.name ? cut(shown.name, 70) : null, page: proof.page, affiche: shown.painted } };
         }
         const item = await fetchItemLine(projectId, itemId, false, { signal }).catch((error: unknown) => {
           if (isTakeoffApiError(error) && error.status === 404) return null;
@@ -292,14 +294,14 @@ function TakeoffToolRegistration({ projectId, enabled, store, atelierMode }: { p
   const sdkPilot = mode === "sdk";
   const scoped = atelierMode !== undefined;
   const scope = useSyncExternalStore(store.subscribe, () => mode ? store.read().atelierScope ?? null : null, () => null);
-  const tools = useMemo(() => [...makeTools(projectId, router, store, mode, scoped, scope), ...(!sdkPilot ? takeoffReviewWebMcpTools(review) : [])], [projectId, router, store, review, mode, sdkPilot, scoped, scope]);
+  const tools = useMemo(() => [...makeTools(projectId, router, store, mode, scoped, scope), ...(enabled ? takeoffReviewWebMcpTools(review) : [])], [projectId, router, store, review, mode, enabled, scoped, scope]);
   const onPage = pathname === review.pathname && !params.has(EARLIER_ANALYSIS_PARAM);
   useWebMcpTools((enabled || sdkPilot) && onPage && (!mode || scope !== null), tools);
   // The assistant's card and its written and spoken tools follow the same page (no assistant: no dock, nothing declared).
   const registerReview = useDashboardAssistant()?.registerTakeoffReview;
   useEffect(() => {
-    if (registerReview && onPage && !sdkPilot) return registerReview({ pathname: review.pathname, controller: review });
-  }, [registerReview, onPage, review, sdkPilot]);
+    if (registerReview && onPage) return registerReview({ pathname: review.pathname, controller: review });
+  }, [registerReview, onPage, review]);
   return null;
 }
 

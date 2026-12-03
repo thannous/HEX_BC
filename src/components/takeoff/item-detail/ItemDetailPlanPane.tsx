@@ -181,8 +181,8 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const answerRevision = atelierProof?.answerRevision;
   const visitId = atelierProof?.visitId;
   const atelierPlan = useMemo(() => atelierQuery === undefined || answerRevision === undefined || visitId === undefined ? null : {
-    query: atelierQuery, answerRevision, visitId, painted: reader.painted && !message, unavailable: message,
-  }, [atelierQuery, answerRevision, visitId, reader.painted, message]);
+    name: planName, query: atelierQuery, answerRevision, visitId, painted: reader.painted && !message, unavailable: message,
+  }, [planName, atelierQuery, answerRevision, visitId, reader.painted, message]);
   useTakeoffToolView("atelierPlan", atelierPlan);
 
   const pageSize = reader.size;

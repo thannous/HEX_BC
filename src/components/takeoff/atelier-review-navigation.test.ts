@@ -44,7 +44,7 @@ describe("Atelier proof navigation", () => {
     expect(second.query).toBe(first.query);
     store.publish("atelier", controllerAt(second.query));
     const resumed = waitForAtelierPlan(store, controller, second, proof);
-    const painted = { query: second.query, answerRevision: proof.answerRevision, painted: true, unavailable: null };
+    const painted = { name: "Scellé.pdf", query: second.query, answerRevision: proof.answerRevision, painted: true, unavailable: null };
     store.publish("atelierPlan", { ...painted, visitId: first.id });
     await expect(interrupted).resolves.toBeUndefined();
     store.publish("atelierPlan", { ...painted, visitId: second.id });
