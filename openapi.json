@@ -7379,6 +7379,15 @@
             }
           },
           {
+            "name": "proofPlanNames",
+            "in": "query",
+            "description": "Joindre les noms des plans des réponses affichées pour les choix de l’Atelier.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsProofPlanNamesParameter"
+            }
+          },
+          {
             "name": "plan",
             "in": "query",
             "description": "Portée d’un plan (son identité logique) ; sans valeur, toute l’affaire.",
@@ -30529,7 +30538,7 @@
           "Takeoff"
         ],
         "summary": "Lire la méthode et le gabarit d’une analyse",
-        "description": "Lecteurs de l’affaire. Les paramètres de lecture des analyses visibles et la révision de la liste de postes enregistrée avec la demande, avec le gabarit exact ou la source DPGF lorsque disponible.",
+        "description": "Lecteurs de l’affaire. Les paramètres de lecture des analyses visibles et la révision de la liste de postes enregistrée avec la demande, avec le gabarit exact ou la source DPGF lorsque disponible. Les points à vérifier identifient la réponse d’un poste ou la ligne d’une lecture libre, dans son travail de lecture d’origine.",
         "parameters": [
           {
             "name": "project_id",
@@ -54196,6 +54205,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemsProofPlanNamesParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsPlanParameter": {
         "type": "string",
         "maxLength": 200
@@ -56208,6 +56221,16 @@
                   "type": "string"
                 },
                 "description": "Noms des membres auteurs des décisions et des saisies affichées."
+              },
+              "proofPlanNames": {
+                "description": "Nom du plan de la réponse, indexé par identifiant de réponse.",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
               },
               "observedAt": {
                 "type": "string"
@@ -114053,6 +114076,66 @@
                             },
                             "reason": {
                               "type": "string"
+                            },
+                            "target": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "answer"
+                                    },
+                                    "itemId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "answerId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "jobId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "itemId",
+                                    "answerId",
+                                    "jobId"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "item"
+                                    },
+                                    "itemId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "jobId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "itemId",
+                                    "jobId"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -114060,7 +114143,8 @@
                             "label",
                             "quantity",
                             "unit",
-                            "reason"
+                            "reason",
+                            "target"
                           ],
                           "additionalProperties": false
                         }

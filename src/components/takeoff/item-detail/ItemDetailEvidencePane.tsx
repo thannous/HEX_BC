@@ -307,6 +307,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
               <p>{ITEM_DETAIL_OUTCOME_LABELS[answer.outcome]}{answer.quantity ? ` · ${formatItemQuantity(answer.quantity.quantity,
                 answer.quantity.unit)}` : ""}{answer.reasonText ? ` — ${answer.reasonText}` : ""}</p>
             )}
+            {!reading?.verifiedMarks?.pages.length && !answer.observations.some(({ page }) => page !== null) &&
+              <p>La lecture n’indique aucun emplacement pour ce poste.</p>}
             {showSummary && answer.observations.length ? (
               <ul className="space-y-2">
                 {answer.observations.slice(0, 2).map((observation) => (

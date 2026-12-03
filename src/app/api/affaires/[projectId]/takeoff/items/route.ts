@@ -9,8 +9,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
     const { projectId } = await uuidRouteParamsOr404(params, "Affaire introuvable.", "projectId");
     const query = new URL(request.url).searchParams;
     const includeDpgfReference = process.env.MERGEONE_WEBMCP === "1" && query.get("includeDpgfReference") === "1";
+    const includeProofPlanNames = query.get("proofPlanNames") === "1";
     return ok(await readAffaireItemTable(projectId, readItemTableAddress(query), query.get("detail") === "1",
-      query.get("sectionFacet") === "1", { includeDpgfReference }));
+      query.get("sectionFacet") === "1", { includeDpgfReference, ...(includeProofPlanNames && { includeProofPlanNames }) }));
   } catch (error) {
     return toErrorResponse(error);
   }

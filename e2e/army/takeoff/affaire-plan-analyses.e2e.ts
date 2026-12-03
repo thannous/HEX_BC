@@ -12,7 +12,10 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { armyTest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
+import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
+import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
 import { ownedWorkerHostId, ownedWorkerSelection, signUpWorkerOwner } from "./worker-support";
 
 // Lot 3, « Centre d'activité et revue anticipée »: plan A is reviewed while plan B is read and plan C waits, without a
@@ -245,6 +248,14 @@ commit;`);
   await openMethod();
   await expect(method).toContainText("Comptage ou quantités documentaires");
   await method.getByRole("button", "Fermer", { exact: true }).click();
+  await points.getByRole("link", "ARMY vanne A1", { exact: true }).click();
+  const freeSource = ui.screen.getByRole("region", "PDF source de la preuve", { exact: true });
+  await expect(freeSource.getByRole("img", `${NAMES.a}, page 2`, { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(freeSource).toContainText("Aucun emplacement repéré pour ce poste sur cette feuille.");
+  const screenshotFreeProof = await ui.app.screenshot("takeoff-free-source-page");
+  await ui.screen.getByRole("link", "Revenir aux analyses", { exact: true }).press("Enter");
+  await expect(historyPanel.getByRole("button", /P-202.*Terminée/)).toHaveAttribute("aria-pressed", "true");
+  await expect(points.getByRole("link", "ARMY vanne A1", { exact: true })).toBeFocused();
   await historyPanel.getByRole("button", /P-202.*En cours/).click();
 
   const oldest = historyPanel.getByRole("button", /Ancienne lecture 6\.pdf/);
@@ -360,7 +371,7 @@ commit;`);
   expect(await auditCount()).toBe(auditsBefore);
 
   await recordEvidence(ui.army, "TKPA01-plan-analyses", { projectId, requestId, olderId, jobs, reads: {
-    marker: count("marker"), light: count("light"), list: count("list"), detail: count("detail") }, screenshots: [screenshotRunning, screenshotReview, screenshotReader],
+    marker: count("marker"), light: count("light"), list: count("list"), detail: count("detail") }, screenshots: [screenshotRunning, screenshotReview, screenshotReader, screenshotFreeProof],
   boundary: "Owned stack; the request and its analyses written as fixtures (format 2 and format 1) with triggers off; no AI call, no e-mail, no worker." });
 });
 
@@ -395,4 +406,62 @@ armyTest("TKPA02 la barre du métré avance avec les postes mesurés", {
   const partialScreenshot = await app.screenshot("takeoff-measured-partial");
 
   await recordEvidence(army, "TKPA02-part-mesuree", { screenshots: [emptyScreenshot, partialScreenshot] });
+});
+
+armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes à vérifier", {
+  session: "army", trace: "off", tags: ["critical", "local"], timeout: 150_000,
+}, async ({ app, screen, browser, army }) => {
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "APREPER" });
+  const pipe = "Conduite EF à vérifier";
+  const pageOnly = "Gaine à vérifier sur la feuille";
+  const unlocated = "Tronçon illisible";
+  const pdfName = "P-202-fictif.pdf";
+  const sheet = await pipeFixture();
+  const vectors = sheet.vectors.filter(({ record }) => record.geometry.kind === "network");
+  const seeded = await seedItemSendAffaire(owner, {
+    name: `${army.runPrefix} Preuves de la lecture`, labels: [pipe, pageOnly, unlocated], unit: "m",
+    plans: [
+      { name: PIPE_SHEET.name, pdf: sheet.pdf, revision: PIPE_SHEET.revision,
+        measures: { [pipe]: { outcome: "uncertain", quantity: 6, page: 2 }, [unlocated]: { outcome: "uncertain", quantity: null, page: null } },
+        vectorSurfaces: vectors.map(vector => ({ ...vector, itemLabel: pipe })) },
+      { name: pdfName, pdf: await fictionalSendPlanPdf(pdfName), measures: { [pageOnly]: { outcome: "uncertain", quantity: 2, page: 2 } } },
+    ],
+  });
+  const summary = screen.getByRole("table", "Postes à vérifier", { exact: true });
+  const link = (label: string) => summary.getByRole("link", label, { exact: true });
+  const back = screen.getByRole("link", "Revenir aux analyses", { exact: true });
+  const focus = browser.locator(`${map} [data-focus]`);
+
+  await app.open(`/dashboard/affaires/${seeded.projectId}`);
+  await waitForHydration(browser);
+  await screen.getByRole("button", "Métrés", { exact: true }).click();
+
+  await link(pipe).click();
+  await expect(screen.getByLabel(`${PIPE_SHEET.name} · page 2`, { exact: true })).toBeVisible();
+  await expect(focus).toHaveAttribute("data-workshop-geometry", vectors[0]!.vectorId);
+  await expect(browser.locator("[data-workshop-frame] canvas:not([hidden])").first()).toBeVisible();
+  const answerId = await browser.evaluate(() => new URLSearchParams(location.search).get("pointAnalyse"));
+  expect(answerId).toBeTruthy();
+  expect(answerId).not.toBe(seeded.items[pipe]);
+  const screenshotLocated = await app.screenshot("takeoff-list-geometry");
+
+  await back.press("Enter");
+  await expect(link(pipe)).toBeFocused();
+  await link(pageOnly).press("Enter");
+  const source = screen.getByRole("region", "PDF source de la preuve", { exact: true });
+  await expect(source.getByRole("img", `${pdfName}, page 2`, { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(source).toContainText("Aucun emplacement repéré pour ce poste sur cette feuille.");
+  await expect(focus).toHaveCount(0);
+  const screenshotPageOnly = await app.screenshot("takeoff-list-page-without-geometry");
+
+  await back.click();
+  await expect(link(pageOnly)).toBeFocused();
+  await link(unlocated).click();
+  await expect(screen.getByText(`${unlocated} · Aucun emplacement repéré pour ce poste.`, { exact: true })).toBeVisible();
+  await expect(source).toHaveCount(0);
+  const screenshotMissing = await app.screenshot("takeoff-list-without-location");
+  await browser.back();
+  await expect(link(unlocated)).toBeFocused();
+  await expect(browser).toHaveURL(/[?&]view=takeoff(?:&|$)/);
+  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing] });
 });

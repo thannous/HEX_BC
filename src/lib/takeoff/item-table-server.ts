@@ -14,6 +14,7 @@ import { ITEM_AGGREGATE_STATES, type ItemAggregateState } from "./item-answer-ag
 import { readCountMarkSummariesForAccess } from "./count-marks-server";
 import { parseTakeoffItemAnswer, type TakeoffItemAnswer } from "./item-answers";
 import { getTakeoffLowConfidenceThresholdForTenant } from "./feature-flags";
+import { parsePreparationSnapshot } from "./preparation-source-loader";
 import { readTakeoffVisibleSources } from "./source-visibility-server";
 import {
   buildItemLines,
@@ -256,6 +257,53 @@ async function markedQuantities(access: AffaireAccess, revisions: ReadonlyMap<st
 
 function rawReadings(row: TableRow) {
   return Array.isArray(row.readings) ? row.readings.map((entry) => asRecord(entry) ?? {}) : [];
+}
+
+/** Labels for the visible answers, including copies superseded by a request that has not answered yet. */
+async function itemProofPlanNames(access: AffaireAccess, rows: readonly TableRow[], lines: readonly ItemTableLine[]) {
+  const visibleAnswers = new Set(lines.flatMap(line => line.readings.flatMap(({ answer }) =>
+    answer?.observations.some(({ page }) => page !== null) ? [answer.answerId] : [])));
+  const names: Record<string, string> = {};
+  const olderCopies = new Map<string, { fileId: string; jobId: string }>();
+  for (const row of rows) {
+    for (const reading of rawReadings(row)) {
+      const answer = asRecord(reading.answer);
+      const id = text(answer?.answer_id);
+      const fileId = text(answer?.plan_file_id);
+      const jobId = text(answer?.job_id);
+      if (!id || !visibleAnswers.has(id) || !fileId || !jobId) continue;
+      const name = text(reading.plan_name);
+      if (reading.job_id === jobId && reading.plan_file_id === fileId && name) names[id] = name;
+      else olderCopies.set(id, { fileId, jobId });
+    }
+  }
+  if (!olderCopies.size) return names;
+
+  const { supabase, tenantId } = access.context;
+  const projectId = access.project.id;
+  const copies = [...olderCopies.values()];
+  const [{ data: jobs, error }, visible] = await Promise.all([
+    selectInChunks([...new Set(copies.map(({ jobId }) => jobId))], ids => supabase.from("takeoff_jobs")
+      .select("id,plan_set_id,preparation_snapshot").eq("tenant_id", tenantId).eq("project_id", projectId).in("id", ids)),
+    readTakeoffVisibleSources({ supabase, tenantId, projectId, ids: copies.map(({ fileId }) => fileId) }),
+  ]);
+  if (error) readFailure(error);
+  const sourcesByJob = new Map<string, Map<string, string>>();
+  for (const job of jobs) {
+    try {
+      const snapshot = parsePreparationSnapshot(job.preparation_snapshot);
+      const sources = snapshot?.preparation.sources.filter(source => source.kind === "plan" && source.active && source.confirmed &&
+        source.plan_set_id === job.plan_set_id && source.content_hash && source.file_path) ?? [];
+      sourcesByJob.set(job.id, new Map(sources.map(source => [source.document_id, source.document_name])));
+    } catch {
+      // Earlier jobs without a readable sealed preparation cannot name this copy.
+    }
+  }
+  for (const [id, { fileId, jobId }] of olderCopies) {
+    const name = sourcesByJob.get(jobId)?.get(fileId);
+    if (name && (visible === "all" || visible.planFiles.has(fileId))) names[id] = name;
+  }
+  return names;
 }
 
 /**
@@ -570,7 +618,7 @@ export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: st
 
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
-  sectionFacet = false, options?: { includeDpgfReference?: boolean }): Promise<ItemTableResponse> {
+  sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean }): Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [list, facets, canReview] = await Promise.all([latestList(access), readFacets(access, query.scope), reviewerRight(access)]);
   const [{ filter, itemIds, checkRevision }, referencePresent] = await Promise.all([
@@ -596,8 +644,12 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
   const offset = byGap ? (focusIndex >= 0 ? Math.floor(focusIndex / query.limit) * query.limit
     : query.offset < matching.length ? query.offset : 0) : rows[0]?.page_offset ?? 0;
   const lines = byGap ? matching.slice(offset, offset + query.limit) : matching;
-  const detailPlans = detail && canReview && list && lines.some((line) => line.coverage.answered === 0)
-    ? await readFirstMeasurePlans(access.context, access.project.id) : plans;
+  const [detailPlans, names, proofPlanNames] = await Promise.all([
+    detail && canReview && list && lines.some((line) => line.coverage.answered === 0)
+      ? readFirstMeasurePlans(access.context, access.project.id) : plans,
+    memberNames(access.context.supabase as unknown as Client, lines),
+    options?.includeProofPlanNames ? itemProofPlanNames(access, rows, lines) : undefined,
+  ]);
   return {
     projectId: access.project.id,
     canReview,
@@ -609,7 +661,8 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
     facets: sectionFacet ? facets : knownFacets,
     page: { lines, total: byGap ? matching.length : rows[0]?.matching_items ?? 0, offset, limit: query.limit,
       focusFound: byGap ? focusIndex >= 0 : rows[0]?.focus_found ?? false },
-    names: await memberNames(access.context.supabase as unknown as Client, lines),
+    names,
+    ...(proofPlanNames && { proofPlanNames }),
     observedAt: new Date().toISOString(),
   };
 }
