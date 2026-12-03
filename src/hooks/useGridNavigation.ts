@@ -118,7 +118,7 @@ export type GridNavigationResult = SpreadsheetNavigationResult & {
   subscribe: (listener: () => void) => () => void;
   getRowSignature: (rowId: string) => string;
   getActiveRowId: () => string | null;
-  /** The row selected through the grid, once the member has used a cell. */
+  /** The row selected by a gesture, excluding any focus the grid restores. */
   getSelectedRowId: () => string | null;
   getSelection: () => GridSelection | null;
   selectCell: (cell: SpreadsheetCell, options?: { focus?: boolean }) => void;
@@ -577,7 +577,8 @@ export function createGridEngine(): GridEngine {
 
   function setExtent(cellId: string) {
     const next = cellId === activeId ? null : cellId;
-    if (next === extentId) return;
+    if (next === extentId && hasCellSelection) return;
+    hasCellSelection = true;
     extentId = next;
     emit();
   }
@@ -594,7 +595,7 @@ export function createGridEngine(): GridEngine {
     editInitialValue = editor.value;
     editMode = pendingEditMode ?? "edit";
     pendingEditMode = null;
-    setActive(cellId, true);
+    setActive(cellId, activeId === cellId && hasCellSelection);
     extentId = null;
     pendingFocusId = null;
     emit();
@@ -751,12 +752,10 @@ export function createGridEngine(): GridEngine {
       beginEditing(cellId, target);
       return;
     }
-    // The row checkbox owns row selection, even when its cell has the keyboard tab stop.
-    const select = !(target instanceof HTMLInputElement && target.type === "checkbox");
     if (activeId !== cellId) {
-      activate(cellId, { select });
-    } else if (hasCellSelection !== select) {
-      hasCellSelection = select;
+      activate(cellId, { select: false });
+    } else if (hasCellSelection && target instanceof HTMLInputElement && target.type === "checkbox") {
+      hasCellSelection = false;
       emit();
     }
   }
@@ -776,14 +775,18 @@ export function createGridEngine(): GridEngine {
     const { node, cellId, target } = context;
     if (!(target instanceof Element)) return;
 
-    // Ctrl/Cmd+click stays the row selection of the editor.
-    if (event.ctrlKey || event.metaKey) return;
-
     const nativeTarget = isNativePointerTarget(target, node, cellId);
+    if (event.ctrlKey || event.metaKey || (event.shiftKey && options.shouldExtendOnShiftClick?.() === false)) {
+      // When the editor handles a row toggle, its selection supersedes the active cell.
+      if (!nativeTarget && !isEditorElement(target) && hasCellSelection) {
+        hasCellSelection = false;
+        emit();
+      }
+      return;
+    }
 
     if (event.shiftKey) {
       if (nativeTarget || !activeId || !isInModel(cellId) || !isInModel(activeId)) return;
-      if (options.shouldExtendOnShiftClick?.() === false) return;
       event.preventDefault();
       event.stopPropagation();
       const anchorId = activeId;
@@ -795,15 +798,12 @@ export function createGridEngine(): GridEngine {
       return;
     }
 
-    // Touch and pen: a tap edits, so the virtual keyboard opens.
-    if (lastPointerType !== "mouse") return;
     // Already editing here: the press places the caret.
-    if (editingId === cellId) return;
-    if (nativeTarget) return;
-
-    event.preventDefault();
-    activate(cellId, { focus: true });
-    if (isInModel(cellId)) {
+    if (editingId === cellId || nativeTarget) return;
+    const mouse = lastPointerType === "mouse";
+    if (mouse) event.preventDefault();
+    activate(cellId, { focus: mouse });
+    if (mouse && isInModel(cellId)) {
       dragging = true;
       window.addEventListener("mouseup", stopDragging, true);
     }
@@ -828,10 +828,6 @@ export function createGridEngine(): GridEngine {
     if (editingId === cellId) return;
     if (target instanceof Element && isNativePointerTarget(target, node, cellId)) return;
     startEditingById(cellId, "edit");
-  }
-
-  function handleCellClick() {
-    // Selection happens on mouse down, like a spreadsheet.
   }
 
   function isComposing(event: KeyboardEvent<Element>) {
@@ -1076,7 +1072,7 @@ export function createGridEngine(): GridEngine {
       onKeyDown: handleCellKeyDown,
       onMouseDown: handleCellMouseDown,
       onMouseEnter: handleCellMouseEnter,
-      onClick: handleCellClick,
+      onClick: () => {},
       onDoubleClick: handleCellDoubleClick,
       "aria-selected": isCellSelected(cell) ? true : undefined,
       "data-testid": "estimate-cell",
@@ -1231,7 +1227,8 @@ export function createGridEngine(): GridEngine {
     getSelection,
     selectCell: (cell, selectOptions) => {
       if (disabled) return;
-      activate(toGridCellId(cell), { focus: selectOptions?.focus !== false });
+      const cellId = toGridCellId(cell);
+      activate(cellId, { focus: selectOptions?.focus !== false, select: activeId === cellId && hasCellSelection });
     },
     focusActiveCell: () => {
       if (disabled || !activeId) return;
@@ -1239,7 +1236,7 @@ export function createGridEngine(): GridEngine {
     },
     startEditing: (cell, mode = "edit") => {
       const cellId = toGridCellId(cell);
-      if (activeId !== cellId) activate(cellId);
+      if (activeId !== cellId) activate(cellId, { select: false });
       return startEditingById(cellId, mode);
     },
     collapseSelection,

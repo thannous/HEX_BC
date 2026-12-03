@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { z } from "zod";
 
 import {
@@ -17,6 +17,8 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import type { EstimateSelection } from "./dock-context";
 
+const stale = { erreur: "La page active a changé. Relisez le contexte de la page." };
+
 export function useAssistantWorkflowWebMcpTools({
   enabled, pathname, userId, tenantId, versionId, hasSelectedLine, materialProjectId, getSelectedLine, showWorkflow, materialDraftView,
 }: {
@@ -32,12 +34,11 @@ export function useAssistantWorkflowWebMcpTools({
   /** The open draft the card shows, given only while one may be corrected: its tools exist only then (TI-744). */
   materialDraftView?: () => AssistantMaterialDraftView | undefined;
 }) {
-  const tools = useMemo(() => {
-    const owner = { userId, tenantId };
-    const tools: WebMcpTool[] = [];
-    const active = (signal: AbortSignal) => !signal.aborted && window.location.pathname === pathname;
-    const stale = { erreur: "La page active a changé. Relisez le contexte de la page." };
-    if (versionId && hasSelectedLine) tools.push({
+  const owner = useMemo(() => ({ userId, tenantId }), [userId, tenantId]);
+  const active = useCallback((signal: AbortSignal) => !signal.aborted && window.location.pathname === pathname, [pathname]);
+  const lineTools = useMemo<WebMcpTool[]>(() => {
+    if (!versionId || !hasSelectedLine) return [];
+    return [{
       name: selectedEstimateLineTool.name,
       description: selectedEstimateLineTool.description,
       inputSchema: z.toJSONSchema(selectedEstimateLineTool.input),
@@ -56,7 +57,11 @@ export function useAssistantWorkflowWebMcpTools({
         if (!active(signal)) return { ...identity, ...stale };
         return result.ok ? result.data : { ...identity, erreur: result.message };
       },
-    });
+    }];
+  }, [active, owner, versionId, hasSelectedLine, getSelectedLine]);
+
+  const tools = useMemo(() => {
+    const tools: WebMcpTool[] = [];
     if (versionId) tools.push({
       name: assistantCctpReviewTool.name,
       description: assistantCctpReviewTool.description,
@@ -137,7 +142,8 @@ export function useAssistantWorkflowWebMcpTools({
       },
     });
     return tools;
-  }, [pathname, userId, tenantId, versionId, hasSelectedLine, materialProjectId, getSelectedLine, showWorkflow, materialDraftView]);
+  }, [pathname, active, owner, versionId, materialProjectId, showWorkflow, materialDraftView]);
 
+  useWebMcpTools(enabled && lineTools.length > 0, lineTools);
   useWebMcpTools(enabled && tools.length > 0, tools);
 }

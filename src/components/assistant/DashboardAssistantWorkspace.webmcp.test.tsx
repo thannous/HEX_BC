@@ -1,10 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { readAssistantCctpFromPage, readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { EstimateEditorRow } from "@/components/estimates/components/EstimateEditorRow";
+import { EstimateEditorRowActionsProvider } from "@/components/estimates/context/EstimateEditorRowActionsContext";
+import { EstimateSpreadsheetProvider } from "@/components/estimates/context/EstimateSpreadsheetContext";
 import { useEstimateAssistantSelection } from "@/components/estimates/hooks/useEstimateAssistantTools";
 import { useGridNavigation } from "@/hooks/useGridNavigation";
+import { useMultiSelect } from "@/hooks/useMultiSelect";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import type { Database } from "@/types/database";
 
@@ -20,6 +23,7 @@ const items = [first, second];
 const itemById = new Map(items.map((item) => [item.id, item]));
 const rows = items.map((item) => ({ rowId: item.id, columnKeys: ["quantity"] }));
 const visibleLineIds = new Set(itemById.keys());
+const visibleIds = [...visibleLineIds];
 const lineTool = "lire_ligne_selectionnee";
 const cctpTool = "revoir_exigences_cctp";
 const declared = new Map<string, WebMcpTool>();
@@ -38,22 +42,30 @@ vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({
   readEstimateSendBlockersFromPage: vi.fn(),
   readSelectedEstimateLineFromPage: vi.fn(),
 }));
+vi.mock("./AssistantCctpReview", () => ({ default: () => <div role="dialog" aria-label="Revue du CCTP" /> }));
 
 function Editor() {
-  const [checked, setChecked] = useState<string[]>([]);
+  const { selectedIds: checked, handleItemSelection } = useMultiSelect({ visibleIds });
   const navigation = useGridNavigation({ rows });
   useEstimateAssistantSelection({
     versionId, navigation, selectedLineIdList: checked, itemById, itemByClientKey: itemById, visibleLineIds,
   });
-  return <div role="grid">{items.map((item) => (
-    <div key={item.id} role="row">
-      <div {...navigation.getCellProps({ rowId: item.id, columnKey: "quantity" })}>
-        {item.title}
-        <input type="checkbox" aria-label={`Sélectionner ${item.title}`} checked={checked.includes(item.id)}
-          onChange={({ target }) => setChecked(target.checked ? [...checked, item.id] : checked.filter((id) => id !== item.id))} />
-      </div>
-    </div>
-  ))}</div>;
+  const idle = () => undefined;
+  return <EstimateSpreadsheetProvider navigation={navigation}>
+    <EstimateEditorRowActionsProvider value={{
+      onLineSelectionInteraction: handleItemSelection, onDeleteItem: idle, onOpenSupplierComparisonPanel: idle,
+      onOpenArticle: idle, onAssociateArticle: idle, onOpenSupplierComparisonContextMenu: idle, onOpenSectionContextMenu: idle,
+      onPatchItem: idle, onUnitChange: idle, onUnitCommit: idle, onAddLine: idle, onAddSection: idle,
+      onConvertLineToSection: idle, onToggleOutlierDismiss: idle,
+    }}>
+      <div role="grid">{items.map((item) => <EstimateEditorRow key={item.id}
+        item={item} versionId={versionId} estimateCurrency="EUR" depth={0} unitValue="u" supplyTypeValue=""
+        qualityFlags={[]} detectedOutlierFlags={[]} dismissedOutlierFlags={[]} supplyTypeById={new Map()} laborRoles={[]}
+        isLineSelected={checked.includes(item.id)} hasSupplierComparisonMismatch={false} sectionTotals={null}
+        isDragDisabled isOutlierActionPending={false} isReadOnly={false} hideEditingActions={false} isLaborSplitEnabled={false}
+      />)}</div>
+    </EstimateEditorRowActionsProvider>
+  </EstimateSpreadsheetProvider>;
 }
 
 function openEditor() {
@@ -61,7 +73,8 @@ function openEditor() {
 }
 
 const declaredNames = () => [...declared.keys()].filter((name) => name === lineTool || name === cctpTool).sort();
-const cell = (item: EstimateItem) => screen.getByText(item.title, { exact: true });
+const cell = (item: EstimateItem) => screen.getByRole("grid").querySelector<HTMLElement>(`[data-cell-id="${item.id}::quantity"]`)!;
+const checkbox = (item: EstimateItem) => screen.getByRole("checkbox", { name: `Sélectionner la ligne ${item.title}` });
 
 beforeEach(() => {
   window.history.replaceState(null, "", pathname);
@@ -84,7 +97,7 @@ afterEach(() => {
 
 it("offers the line read only with one checked row and withdraws it when the selection shrinks or grows", async () => {
   openEditor();
-  const checkbox = (item: EstimateItem) => screen.getByRole("checkbox", { name: `Sélectionner ${item.title}` });
+  await waitFor(() => expect(cell(first)).toHaveFocus());
   await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
   act(() => checkbox(first).focus());
 
@@ -94,6 +107,50 @@ it("offers the line read only with one checked row and withdraws it when the sel
     fireEvent.click(checkbox(item));
     await waitFor(() => expect(declaredNames()).toEqual(expected));
   }
+
+  act(() => cell(second).focus());
+  expect(cell(second)).toHaveFocus();
+  await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+  fireEvent.keyDown(cell(second), { key: "ArrowUp" });
+  expect(cell(first)).toHaveFocus();
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+});
+
+it("keeps keyboard focus and withdraws the line read when the last row is unchecked by a modifier click", async () => {
+  openEditor();
+  fireEvent.mouseDown(cell(first));
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+
+  fireEvent.mouseDown(cell(first), { ctrlKey: true });
+  expect(checkbox(first)).toBeChecked();
+  fireEvent.mouseDown(cell(first), { metaKey: true });
+  expect(checkbox(first)).not.toBeChecked();
+  expect(cell(first)).toHaveFocus();
+  await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+});
+
+it("opens the pending CCTP review when a line is selected and its selection withdrawn", async () => {
+  const read = vi.mocked(readAssistantCctpFromPage);
+  const result = Promise.withResolvers<Awaited<ReturnType<typeof readAssistantCctpFromPage>>>();
+  const report = { items: [], nextAfterId: null, canDecide: true };
+  read.mockReturnValueOnce(result.promise);
+  openEditor();
+  await waitFor(() => expect(cell(first)).toHaveFocus());
+  act(() => checkbox(first).focus());
+  await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+  const review = declared.get(cctpTool)!;
+  const pending = review.execute({ ouvrirPremiere: true }, { signal: new AbortController().signal });
+
+  fireEvent.click(checkbox(first));
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+  fireEvent.click(checkbox(first));
+  await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+  await act(async () => result.resolve({ ok: true, data: report }));
+
+  expect(read).toHaveBeenCalledWith(owner, versionId, { ouvrirPremiere: true });
+  await expect(pending).resolves.toEqual({ ...report, aperçu_affiché: true });
+  expect(declared.get(cctpTool)).toBe(review);
+  expect(await screen.findByRole("dialog", { name: "Revue du CCTP" })).toBeVisible();
 });
 
 it("offers the line read on a selected cell and withdraws it for a range across rows", async () => {
