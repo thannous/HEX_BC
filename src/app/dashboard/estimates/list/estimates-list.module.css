@@ -240,6 +240,10 @@
 }
 
 @media (48rem <= width < 64rem) {
+  .table :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
   .table .secondaryColumn {
     display: none;
   }
