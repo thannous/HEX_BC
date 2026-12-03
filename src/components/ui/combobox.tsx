@@ -6,6 +6,7 @@ import { CheckIcon, ChevronDownIcon, Loader2Icon, PlusIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { controlSizes, controlSurface, type ControlSize } from "@/components/ui/input"
+import { usePopupContainer } from "@/components/ui/popup-container"
 
 type ComboboxOption = {
   value: string
@@ -133,6 +134,14 @@ function Combobox({
 
   // What is being typed, for the entry that creates it; emptied once a choice is made or the text cleared.
   const [query, setQuery] = React.useState(defaultInputValue ?? "")
+  // A text put back in the field is one being typed: it filters the list and offers its creation again. UI SDK takes
+  // a first text for the label of a choice, which does neither, until its controller sets it.
+  const [controller] = React.useState(() => ComboboxPrimitive.createComboboxController<string>())
+  const restored = React.useRef(defaultInputValue)
+  React.useEffect(() => {
+    if (restored.current) controller.setQuery(restored.current)
+  }, [controller])
+  const container = usePopupContainer(undefined)
   const creatable = React.useMemo(() => {
     const typed = query.trim()
     if (!onCreate || typed === "") return null
@@ -160,6 +169,8 @@ function Combobox({
     <ComboboxPrimitive.Combobox<string>
       items={items}
       value={currentValue || null}
+      controller={controller}
+      container={container}
       defaultQuery={defaultInputValue}
       onValueChange={(nextValue) => {
         const normalized = nextValue ?? ""
@@ -169,7 +180,10 @@ function Combobox({
         onValueChange?.(normalized)
       }}
       onQueryChange={(text, details) => {
-        const typed = details.reason === "input-change" || details.reason === "clear-press"
+        const typed =
+          details.reason === "input-change" ||
+          details.reason === "clear-press" ||
+          (details.reason === "imperative" && text !== "" && text === restored.current)
         if (typed) onQueryChange?.(text)
         setQuery(typed ? text : "")
       }}
@@ -211,7 +225,7 @@ function Combobox({
         </ComboboxPrimitive.ComboboxTrigger>
       </div>
 
-      {/* UI SDK opens the list in the top layer, where it is rendered: no portal, no z-index. */}
+      {/* UI SDK opens the list in the top layer: no z-index. */}
       <ComboboxPrimitive.ComboboxContent
         sideOffset={4}
         className="max-h-[min(var(--available-height),18rem)] w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-dropdown duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:animate-none"
@@ -223,39 +237,41 @@ function Combobox({
           {(state) => (state.empty && !isLoading && creatable === null ? emptyMessage : null)}
         </ComboboxPrimitive.ComboboxEmpty>
         <ComboboxPrimitive.ComboboxList className="outline-none">
-          {(state) =>
-            (state.items as ComboboxItemData[]).map((item) => {
-              const option = getOption(item.value)
-              return (
-                <ComboboxPrimitive.ComboboxItem
-                  key={item.value}
-                  value={item.value}
-                  label={option?.label ?? item.value}
-                  disabled={option?.disabled}
-                  className="relative flex cursor-default items-center gap-2 rounded-md py-2 pr-8 pl-3 text-sm text-foreground outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-subtle-foreground data-[highlighted]:bg-muted data-[selected]:font-medium"
+          {(state) => (
+            <>
+              {(state.items as ComboboxItemData[]).map((item) => {
+                const option = getOption(item.value)
+                return (
+                  <ComboboxPrimitive.ComboboxItem
+                    key={item.value}
+                    value={item.value}
+                    label={option?.label ?? item.value}
+                    disabled={option?.disabled}
+                    className="relative flex cursor-default items-center gap-2 rounded-md py-2 pr-8 pl-3 text-sm text-foreground outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-subtle-foreground data-[highlighted]:bg-muted data-[selected]:font-medium"
+                  >
+                    <span className="min-w-0 flex-1 break-words">{option?.label ?? item.value}</span>
+                    <ComboboxPrimitive.ComboboxItemIndicator className="absolute right-2 flex size-4 items-center justify-center text-primary">
+                      <CheckIcon aria-hidden="true" className="size-4" />
+                    </ComboboxPrimitive.ComboboxItemIndicator>
+                  </ComboboxPrimitive.ComboboxItem>
+                )
+              })}
+              {/* Ours decides when the entry shows (labels and keywords, whatever the case and accents); UI SDK runs it. */}
+              {creatable === null ? null : (
+                <ComboboxPrimitive.ComboboxCreate
+                  onCreate={() => {
+                    onCreate?.(creatable)
+                    setQuery("")
+                  }}
+                  className="relative flex cursor-default items-center gap-2 rounded-md py-2 pr-3 pl-3 text-sm font-medium text-primary outline-none select-none data-[highlighted]:bg-muted"
                 >
-                  <span className="min-w-0 flex-1 break-words">{option?.label ?? item.value}</span>
-                  <ComboboxPrimitive.ComboboxItemIndicator className="absolute right-2 flex size-4 items-center justify-center text-primary">
-                    <CheckIcon aria-hidden="true" className="size-4" />
-                  </ComboboxPrimitive.ComboboxItemIndicator>
-                </ComboboxPrimitive.ComboboxItem>
-              )
-            })
-          }
+                  <PlusIcon aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1 break-words">{createLabel(creatable)}</span>
+                </ComboboxPrimitive.ComboboxCreate>
+              )}
+            </>
+          )}
         </ComboboxPrimitive.ComboboxList>
-        {/* Ours decides when the entry shows (labels and keywords, whatever the case and accents); UI SDK runs it. */}
-        {creatable === null ? null : (
-          <ComboboxPrimitive.ComboboxCreate
-            onCreate={() => {
-              onCreate?.(creatable)
-              setQuery("")
-            }}
-            className="relative flex cursor-default items-center gap-2 rounded-md py-2 pr-3 pl-3 text-sm font-medium text-primary outline-none select-none data-[highlighted]:bg-muted"
-          >
-            <PlusIcon aria-hidden="true" className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1 break-words">{createLabel(creatable)}</span>
-          </ComboboxPrimitive.ComboboxCreate>
-        )}
       </ComboboxPrimitive.ComboboxContent>
     </ComboboxPrimitive.Combobox>
   )

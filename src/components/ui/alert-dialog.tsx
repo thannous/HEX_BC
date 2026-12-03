@@ -7,9 +7,10 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { focusTarget, type FocusTarget } from "@/components/ui/focus-target"
 import { overlayClass } from "@/components/ui/dialog"
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container"
 
-function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialog>) {
-  return <AlertDialogPrimitive.AlertDialog {...props} />
+function AlertDialog({ container, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialog>) {
+  return <AlertDialogPrimitive.AlertDialog container={usePopupContainer(container)} {...props} />
 }
 
 function AlertDialogTrigger({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialogTrigger>) {
@@ -28,6 +29,7 @@ function AlertDialogContent({
   size = "default",
   initialFocus,
   finalFocus,
+  ref,
   ...props
 }: Omit<React.ComponentProps<typeof AlertDialogPrimitive.AlertDialogContent>, "initialFocus" | "finalFocus"> & {
   size?: "default" | "sm"
@@ -35,9 +37,10 @@ function AlertDialogContent({
   finalFocus?: FocusTarget
 }) {
   return (
-    <>
+    <PopupScope contentRef={ref}>{(content) => (<>
       <AlertDialogOverlay />
       <AlertDialogPrimitive.AlertDialogContent
+        ref={content}
         initialFocus={focusTarget(initialFocus)}
         finalFocus={focusTarget(finalFocus)}
         data-size={size}
@@ -47,7 +50,7 @@ function AlertDialogContent({
         )}
         {...props}
       />
-    </>
+    </>)}</PopupScope>
   )
 }
 

@@ -5,10 +5,11 @@ import * as MenuPrimitive from "@ui-sdk/react/menu"
 
 import { cn } from "@/lib/utils"
 import { focusTarget, type FocusTarget } from "@/components/ui/focus-target"
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
-function DropdownMenu({ ...props }: React.ComponentProps<typeof MenuPrimitive.Menu>) {
-  return <MenuPrimitive.Menu {...props} />
+function DropdownMenu({ container, ...props }: React.ComponentProps<typeof MenuPrimitive.Menu>) {
+  return <MenuPrimitive.Menu container={usePopupContainer(container)} {...props} />
 }
 
 function DropdownMenuTrigger({ ...props }: React.ComponentProps<typeof MenuPrimitive.MenuTrigger>) {
@@ -22,13 +23,16 @@ function DropdownMenuContent({
   sideOffset = 4,
   className,
   finalFocus,
+  ref,
   ...props
 }: Omit<React.ComponentProps<typeof MenuPrimitive.MenuContent>, "finalFocus"> & {
   finalFocus?: FocusTarget
 }) {
-  // UI SDK opens the menu in the top layer, where it is rendered: no portal, no z-index.
+  // UI SDK opens the menu in the top layer: no z-index.
   return (
+    <PopupScope contentRef={ref}>{(content) => (
     <MenuPrimitive.MenuContent
+      ref={content}
       finalFocus={focusTarget(finalFocus)}
       align={align}
       alignOffset={alignOffset}
@@ -37,6 +41,7 @@ function DropdownMenuContent({
       className={cn("max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-dropdown duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95", className )}
       {...props}
     />
+    )}</PopupScope>
   )
 }
 

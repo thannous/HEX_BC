@@ -7,6 +7,7 @@ import { XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { focusTarget, type FocusTarget } from "@/components/ui/focus-target"
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container"
 
 /** Backdrop shared by Dialog, AlertDialog and Sheet (legacy Modal tint). */
 const overlayClass =
@@ -28,10 +29,10 @@ type DialogProps = React.ComponentProps<typeof DialogPrimitive.Dialog>
 
 const DialogModalContext = React.createContext<DialogProps["modal"]>(true)
 
-function Dialog({ modal = true, ...props }: DialogProps) {
+function Dialog({ modal = true, container, ...props }: DialogProps) {
   return (
     <DialogModalContext.Provider value={modal}>
-      <DialogPrimitive.Dialog modal={modal} {...props} />
+      <DialogPrimitive.Dialog modal={modal} container={usePopupContainer(container)} {...props} />
     </DialogModalContext.Provider>
   )
 }
@@ -56,6 +57,7 @@ function DialogContent({
   overlayProps,
   initialFocus,
   finalFocus,
+  ref,
   ...props
 }: Omit<React.ComponentProps<typeof DialogPrimitive.DialogContent>, "children" | "initialFocus" | "finalFocus"> & {
   children?: React.ReactNode
@@ -66,11 +68,12 @@ function DialogContent({
   finalFocus?: FocusTarget
 }) {
   const modal = React.useContext(DialogModalContext)
-  // UI SDK opens the dialog in the top layer, where it is rendered: no portal, no z-index.
+  // UI SDK opens the dialog in the top layer: no z-index.
   return (
-    <>
+    <PopupScope contentRef={ref}>{(content) => (<>
       <DialogOverlay {...overlayProps} />
       <DialogPrimitive.DialogContent
+        ref={content}
         initialFocus={focusTarget(initialFocus)}
         finalFocus={focusTarget(finalFocus)}
         data-modal={modal === false ? "false" : "true"}
@@ -91,7 +94,7 @@ function DialogContent({
           </DialogPrimitive.DialogClose>
         )}
       </DialogPrimitive.DialogContent>
-    </>
+    </>)}</PopupScope>
   )
 }
 

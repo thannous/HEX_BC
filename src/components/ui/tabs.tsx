@@ -6,14 +6,17 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
+/** Arrow keys move the focus along the tabs; Enter or Space shows the focused one, as a click does. */
 function Tabs({
   className,
   orientation = "horizontal",
+  activation = "manual",
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Tabs>) {
   return (
     <TabsPrimitive.Tabs
       orientation={orientation}
+      activation={activation}
       className={cn(
         "group/tabs flex gap-2 data-horizontal:flex-col",
         className

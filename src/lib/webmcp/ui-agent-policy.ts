@@ -12,11 +12,20 @@ const VIEW_ACTIONS = new Map<string, readonly string[]>([
   ["combobox", ["setOpen"]],
 ]);
 
+const TEXT_ENTRY = "textarea, [contenteditable]:not([contenteditable='false']), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=file], [type=color])";
+
+/** A field holds the keyboard: what the member typed in it is not saved yet. */
+function memberIsTyping() {
+  return typeof document !== "undefined" && (document.activeElement?.matches(TEXT_ENTRY) ?? false);
+}
+
 /**
  * Whether the browser's agent may run a step by itself: only what changes the view. Every write stays with the
  * member, or with a tool of the page that states its own contract: a button pressed, a value typed in a field (a
- * price, a quantity), a choice made in a list, and whatever the page marked `data-agent-confirm`.
+ * price, a quantity), a choice made in a list, and whatever the page marked `data-agent-confirm`. Nothing while the
+ * member types in a field either: a view that opens takes the keyboard, and a quote cell left that way saves what
+ * it holds.
  */
 export function allowsViewStep(step: UiAgentStep) {
-  return !step.confirm && (VIEW_ACTIONS.get(step.component)?.includes(step.action) ?? false);
+  return !step.confirm && !memberIsTyping() && (VIEW_ACTIONS.get(step.component)?.includes(step.action) ?? false);
 }

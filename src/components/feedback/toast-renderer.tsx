@@ -14,16 +14,23 @@ const variants = {
   warning: { icon: TriangleAlertIcon, color: "text-warning" },
   info: { icon: InfoIcon, color: "text-info" },
 };
+/** Notices shown at once. */
+const VISIBLE = 3;
 type RendererProps = { connect: (controller: ToastController | null) => void };
 const isAction = (value: unknown): value is { label: string; href: string } => typeof value === "object" && value !== null
   && typeof (value as { label?: unknown }).label === "string" && typeof (value as { href?: unknown }).href === "string";
 
 export function ToastRenderer({ connect }: RendererProps) {
-  // A queue of our own: UI SDK owns its order, timers, hover/focus pause and announcements.
+  // A queue of our own: UI SDK owns its timers, hover/focus pause and announcements.
   const toaster = useMemo(() => createToaster({ duration: 4000 }), []);
-  const controller = useMemo<ToastController>(() => ({
-    push(notification: PendingToast) {
+  const controller = useMemo<ToastController>(() => {
+    // First in, first shown: a notice waits for one of the three places. Handed over at once, it would take the
+    // oldest notice's place, which UI SDK then holds back with its timer stopped.
+    let waiting: PendingToast[] = [];
+    const shown = new Set<string>();
+    const show = (notification: PendingToast) => {
       const variant = notification.variant ?? "info";
+      shown.add(notification.id);
       toaster({
         id: notification.id,
         title: notification.title,
@@ -32,18 +39,35 @@ export function ToastRenderer({ connect }: RendererProps) {
         type: variant,
         duration: notification.durationMs ?? 4000,
         priority: variant === "error" || variant === "warning" ? "assertive" : "polite",
+        onDismiss: () => {
+          shown.delete(notification.id);
+          // UI SDK finishes this closing before it takes the next notice.
+          queueMicrotask(admit);
+        },
       });
-    },
-    dismiss: (id: string) => { toaster.dismiss(id); },
-  }), [toaster]);
+    };
+    const admit = () => {
+      while (shown.size < VISIBLE && waiting.length > 0) show(waiting.shift()!);
+    };
+    return {
+      push(notification: PendingToast) {
+        if (shown.has(notification.id)) { show(notification); return; }
+        waiting.push(notification);
+        admit();
+      },
+      dismiss(id: string) {
+        waiting = waiting.filter((entry) => entry.id !== id);
+        toaster.dismiss(id);
+      },
+    };
+  }, [toaster]);
 
   useEffect(() => {
     connect(controller);
     return () => connect(null);
   }, [connect, controller]);
 
-  // Three notices show at once; the region holds the others, timers stopped, until there is room.
-  return <ToastRegion toaster={toaster} maxVisible={3} aria-label="Notifications">
+  return <ToastRegion toaster={toaster} maxVisible={VISIBLE} aria-label="Notifications">
     {(notification) => {
       const { icon: Icon, color } = variants[notification.type as ToastVariant] ?? variants.info;
       return <Toast data-toast-id={notification.id}>

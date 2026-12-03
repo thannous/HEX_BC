@@ -87,6 +87,17 @@ describe("the quote editor's agent bridge", () => {
     expect(screen.getByRole("tab", { name: "Prix" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("changes no view while the member types in a field, which keeps the keyboard", async () => {
+    render(<Editor />);
+    await waitFor(() => expect(declared.has("act")).toBe(true));
+    const quantity = screen.getByLabelText("Quantité");
+    quantity.focus();
+
+    expect(await act([{ ref: "Vues du devis", action: "setValue", args: ["synthese"] }])).toMatchObject({ ok: false });
+    expect(screen.getByRole("tab", { name: "Lignes" })).toHaveAttribute("aria-selected", "true");
+    expect(quantity).toHaveFocus();
+  });
+
   it("withdraws its tools when the editor leaves the page", async () => {
     const view = render(<Editor />);
     await waitFor(() => expect(declared.size).toBe(3));

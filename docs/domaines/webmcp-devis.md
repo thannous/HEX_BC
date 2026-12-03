@@ -14,7 +14,9 @@ menu, d’un dialogue, d’un panneau flottant ou d’une liste de choix. Toute
 autre étape est refusée et rien n’est écrit : un bouton pressé, une valeur
 saisie dans un champ (un prix, une quantité), un choix dans une liste. Une
 zone marquée `data-agent-confirm` reste au membre, même pour un changement de
-vue. La règle est `allowsViewStep`, dans
+vue. Tant que le membre saisit dans un champ, aucune étape n’est exécutée :
+une vue qui s’ouvre prend le clavier, et une cellule du devis quittée ainsi
+enregistre ce qu’elle contient. La règle est `allowsViewStep`, dans
 [`ui-agent-policy.ts`](../../src/lib/webmcp/ui-agent-policy.ts) ; elle
 s’applique au pont et aux outils.
 

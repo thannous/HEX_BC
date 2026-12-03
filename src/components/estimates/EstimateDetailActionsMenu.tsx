@@ -42,8 +42,7 @@ export function EstimateDetailActionsMenu({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        // Fade out behind the dialog an action opens (the popover layer sits above dialogs).
-        className="w-64 gap-1 p-1.5 [body:has([data-slot=dialog-content])_&]:pointer-events-none [body:has([data-slot=dialog-content])_&]:opacity-0"
+        className="w-64 gap-1 p-1.5"
         aria-label="Autres actions sur la version"
       >
         {/* A PDF prepared here lifts « PDF absent »: the page is read again, its send blockers with it (TI-691). */}

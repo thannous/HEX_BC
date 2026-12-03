@@ -11,9 +11,10 @@ import {
 
 import { cn } from "@/lib/utils"
 import { focusTarget, type FocusTarget } from "@/components/ui/focus-target"
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container"
 
-function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive>) {
-  return <PopoverPrimitive {...props} />
+function Popover({ container, ...props }: React.ComponentProps<typeof PopoverPrimitive>) {
+  return <PopoverPrimitive container={usePopupContainer(container)} {...props} />
 }
 
 function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverTriggerPrimitive>) {
@@ -28,14 +29,17 @@ function PopoverContent({
   sideOffset = 4,
   initialFocus,
   finalFocus,
+  ref,
   ...props
 }: Omit<React.ComponentProps<typeof PopoverContentPrimitive>, "initialFocus" | "finalFocus"> & {
   initialFocus?: FocusTarget
   finalFocus?: FocusTarget
 }) {
-  // UI SDK shows the popup in the top layer, in place: no portal, no z-index.
+  // UI SDK shows the popup in the top layer: no z-index.
   return (
+    <PopupScope contentRef={ref}>{(content) => (
     <PopoverContentPrimitive
+      ref={content}
       initialFocus={focusTarget(initialFocus)}
       finalFocus={focusTarget(finalFocus)}
       align={align}
@@ -48,6 +52,7 @@ function PopoverContent({
       )}
       {...props}
     />
+    )}</PopupScope>
   )
 }
 

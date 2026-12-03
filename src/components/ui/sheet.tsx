@@ -7,12 +7,13 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { focusTarget, type FocusTarget } from "@/components/ui/focus-target"
 import { DialogModalContext } from "@/components/ui/dialog"
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container"
 import { XIcon } from "lucide-react"
 
-function Sheet({ modal = true, ...props }: React.ComponentProps<typeof SheetPrimitive.Dialog>) {
+function Sheet({ modal = true, container, ...props }: React.ComponentProps<typeof SheetPrimitive.Dialog>) {
   return (
     <DialogModalContext.Provider value={modal}>
-      <SheetPrimitive.Dialog modal={modal} {...props} />
+      <SheetPrimitive.Dialog modal={modal} container={usePopupContainer(container)} {...props} />
     </DialogModalContext.Provider>
   )
 }
@@ -47,6 +48,7 @@ function SheetContent({
   overlayProps,
   initialFocus,
   finalFocus,
+  ref,
   ...props
 }: Omit<React.ComponentProps<typeof SheetPrimitive.DialogContent>, "children" | "initialFocus" | "finalFocus"> & {
   children?: React.ReactNode
@@ -60,9 +62,10 @@ function SheetContent({
 }) {
   const modal = React.useContext(DialogModalContext)
   return (
-    <>
+    <PopupScope contentRef={ref}>{(content) => (<>
       <SheetOverlay {...overlayProps} />
       <SheetPrimitive.DialogContent
+        ref={content}
         initialFocus={focusTarget(initialFocus)}
         finalFocus={focusTarget(finalFocus)}
         data-sheet="content"
@@ -90,7 +93,7 @@ function SheetContent({
           </SheetPrimitive.DialogClose>
         )}
       </SheetPrimitive.DialogContent>
-    </>
+    </>)}</PopupScope>
   )
 }
 

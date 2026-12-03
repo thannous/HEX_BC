@@ -179,6 +179,7 @@ function ReadyEditor({
   return (
     <Tabs
       value={step}
+      activation="manual"
       onValueChange={(value) => openStep(value as RequestStepKey)}
       className="material-request-editor space-y-0"
     >
