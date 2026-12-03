@@ -380,7 +380,7 @@ export function EstimateEditorTableChrome({
                 }}
                 aria-hidden="true"
               >
-                Vente
+                {v3?.lines.size ? "Lignes en brut HT" : "Vente"}
               </div>
               <div
                 className="estimate-super-head__spacer"
@@ -587,7 +587,7 @@ export function EstimateEditorTableChrome({
               />
               <ResizableColumnHeader
                 columnId="total_price"
-                label={v3?.lines.size ? "Brut HT" : "Prix total"}
+                label={v3?.lines.size ? "Montant HT" : "Prix total"}
                 className="estimate-col--sale"
                 {...columnResizeHandlers}
               />

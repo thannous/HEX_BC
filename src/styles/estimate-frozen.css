@@ -3321,6 +3321,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .estimate-editor-workspace .production-ribbon__breadcrumb {
+    display: flex;
+  }
+
   .estimate-editor-workspace .production-ribbon__actions {
     justify-content: flex-start;
   }
