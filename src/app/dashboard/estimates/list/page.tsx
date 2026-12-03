@@ -847,25 +847,21 @@ export default function EstimatesPage() {
                       </div>
                     </div>
                     <div className={styles.mobileFooter}>
-                      <div className="flex items-center gap-3 text-sm">
-                        <span className={styles.amount}>
-                          {formatCurrency(estimate.totalHtCents, currency)}
-                        </span>
-                        {showDeviseColumn ? (
-                          <>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                        <div className="flex items-center gap-2">
+                          <span className={styles.amount}>
+                            {formatCurrency(estimate.totalHtCents, currency)}
+                          </span>
+                          {showDeviseColumn ? (
                             <span className="rounded-full bg-[var(--slate-100)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--slate-600)]">
                               {currency}
                             </span>
-                            <span className="text-[var(--slate-400)]">|</span>
-                          </>
-                        ) : null}
-                        <span className="text-[var(--slate-500)]">
-                          {formatDate(estimate.updatedAt)}
-                        </span>
-                        <span className="text-[var(--slate-400)]">|</span>
-                        <span className="font-mono text-xs text-[var(--slate-500)]">
-                          V{estimate.versionNumber}
-                        </span>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center gap-2 text-[var(--slate-500)]">
+                          <span>{formatDate(estimate.updatedAt)}</span>
+                          <span className="font-mono text-xs">V{estimate.versionNumber}</span>
+                        </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <Link
