@@ -468,7 +468,7 @@
     padding-inline: var(--space-2);
   }
 
-  .previewTableFrame .libraryTable th,
+  .libraryTable > thead > tr > th,
   .previewTableFrame .libraryTable td[data-label="Type"] {
     overflow-wrap: normal;
   }
