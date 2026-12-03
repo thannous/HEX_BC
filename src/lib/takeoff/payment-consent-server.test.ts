@@ -10,7 +10,7 @@ import { confirmTakeoffPreparationAction } from "@/app/dashboard/affaires/_actio
 import { POST as remeasure } from "@/app/api/affaires/[projectId]/takeoff/items/remeasure/route";
 import { ITEM_REVIEW_COMMAND_VERSION } from "@/lib/takeoff/item-table-contracts";
 import { TAKEOFF_PAYMENT_SETTINGS_CHANGED } from "@/lib/takeoff/payment-choice";
-import { createEmptyTakeoffPreparation } from "@/lib/takeoff/preparation";
+import { createEmptyTakeoffPreparation, takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
 
 const fixture = vi.hoisted(() => {
   const id = (n: number) => `f1000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -23,7 +23,7 @@ const fixture = vi.hoisted(() => {
     if (name === "seal_takeoff_api_mandate") return { data: null, error: null };
     if (name === "takeoff_payer_notice") return { data: state.notice, error: null };
     if (name === "takeoff_launch_request_action") return { data: state.allowedAction, error: null };
-    if (name === "confirm_affaire_brief_plan_choice") {
+    if (name === "confirm_affaire_brief_framing") {
       return { data: [{ outcome: "confirmed", request_id: null, state: null, reason_code: null, payer_id: null }], error: null };
     }
     if (name === "take_on_takeoff_launch_request") {
@@ -32,7 +32,26 @@ const fixture = vi.hoisted(() => {
     throw new Error(`Unexpected RPC: ${name}`);
   });
   const request = { maybeSingle: async () => ({ data: { mandate_revision: state.mandateRevision }, error: null }) };
-  const from = vi.fn(() => ({ select: () => ({ eq: () => ({ eq: () => ({ eq: () => request }) }) }) }));
+  const from = vi.fn((table: string) => {
+    if (table === "takeoff_launch_requests") return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => request }) }) }) };
+    const filters = new Map<string, string>();
+    const relation = table === "plan_sets" ? "project_id" : "plan_set_id";
+    const rows = table === "plan_sets"
+      ? [{ id: id(4), estimate_version_id: null, name: "Plans import", metadata: {}, plan_files: [{ count: 1 }] }]
+      : [{ id: id(7), file_name: "Plan fictif.pdf", metadata: {} }];
+    if (table !== "plan_sets" && table !== "plan_files") throw new Error(`Unexpected table: ${table}`);
+    const query = {
+      eq(column: string, value: string) { filters.set(column, value); return query; },
+      order(column: string) {
+        if (column !== "id" || filters.get("tenant_id") !== id(1) || filters.get(relation) !== id(table === "plan_sets" ? 3 : 4)) {
+          throw new Error(`Unscoped query for ${table}`);
+        }
+        return query;
+      },
+      range: async () => ({ data: rows, error: null, count: rows.length }),
+    };
+    return { select: () => query };
+  });
   const context = { tenantId: id(1), userId: id(2), tenantRole: "engineer",
     supabase: { auth: { getClaims: async () => ({ data: { claims: {} } }) } } };
   return { id, context, rpc, from, state, costCents: 2500, connectionId: id(8), readBriefPlans: vi.fn(),
@@ -65,6 +84,16 @@ vi.mock("@/lib/takeoff/preparation-repository", async (original) => ({
 vi.mock("@/lib/takeoff/preparation-server", async (original) => ({
   ...await original<typeof import("./preparation-server")>(),
   assertConfirmedTakeoffPreparation: async () => ({ execution_selection: null, preparation: { sources: [] } }),
+  loadPreparation: async (_context: unknown, project: string, planSet: string) => {
+    if (project !== fixture.id(3) || planSet !== fixture.id(4)) throw new Error("Unscoped preparation read");
+    const draft = createEmptyTakeoffPreparation();
+    draft.provenance = { kind: "dossier", rule_version: 1, converted_from_legacy: false, plan_set_id: planSet,
+      brief_context: { buildings: [], lots: [], zones: [] } };
+    draft.scope.inclusions = ["Tout le plan fictif"];
+    draft.sources = [takeoffPreparationSourceSchema.parse({ document_id: fixture.id(7), document_name: "Plan fictif.pdf",
+      kind: "plan", revision: "A", source_version: "fixture-version", active: true, confirmed: true, pages: [] })];
+    return { draft, revision: 3 };
+  },
 }));
 vi.mock("@/lib/takeoff/job-creation-repository", async (original) => ({
   ...await original<typeof import("./job-creation-repository")>(),
@@ -73,7 +102,10 @@ vi.mock("@/lib/takeoff/job-creation-repository", async (original) => ({
 }));
 vi.mock("@/lib/takeoff/brief-plan-choice-server", async (original) => ({
   ...await original<typeof import("./brief-plan-choice-server")>(), readBriefPlanOptions: fixture.readBriefPlans,
-  attestBriefPlanChoice: async () => ({ plans: {} }),
+  attestBriefPlanChoice: async (_context: unknown, project: string, plans: Array<{ id: string; version: string }>) => {
+    if (project !== fixture.id(3) || plans.length !== 1 || plans[0].id !== fixture.id(7)) throw new Error("Unexpected plan choice");
+    return { plans: { [plans[0].id]: { version: plans[0].version, sha256: "b".repeat(64) } } };
+  },
 }));
 vi.mock("@/lib/takeoff/item-table-server", async (original) => ({
   ...await original<typeof import("./item-table-server")>(), itemReviewerRight: async () => true,
@@ -108,7 +140,7 @@ const choice = { source: "personal_api_key", model: "gpt-6.1-sol", effort: "medi
   expectedConnectionId: fixture.id(8), expectedMaxCostCents: 2500 } as const;
 const launch = { projectId, planSetId, preparationRevision: 3, level: "C", provider: "chatgpt", paymentChoice: choice } as const;
 const brief = { projectId, reviewedSections: [...BRIEF_REVIEW_SECTIONS], expectedUpdatedAt: "2026-11-26T10:00:00Z", plans: [{ id: planId, version: digest }],
-  payerNotice: digest, paymentChoice: choice };
+  payerNotice: digest, paymentChoice: choice, framing: { choice: { objective: "measure_all" as const }, preparationRevision: 3 } };
 const refusal = { code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, message: expect.stringMatching(/Le plafond du métré a changé.*Rechargez/u), reloadSettings: true };
 
 const remeasureCommand = () => remeasure(new Request("http://localhost/remeasure", { method: "POST", body: JSON.stringify({
@@ -206,7 +238,7 @@ describe("a payment choice sent by a member who may not pay the affaire's takeof
     fixture.state.payer = false;
     await expect(confirmAffaireBrief(brief)).rejects.toMatchObject(forbidden);
     expect(called()).not.toContain("seal_takeoff_api_mandate");
-    expect(called()).not.toContain("confirm_affaire_brief_plan_choice");
+    expect(called()).not.toContain("confirm_affaire_brief_framing");
   });
 
   it("is refused at remeasure confirmation, with no mandate", async () => {
@@ -226,12 +258,12 @@ describe("a gesture with a personal key refused after its settings were accepted
     expect(await confirmAffaireBrief(brief)).toMatchObject({ ok: false, code: "TAKEOFF_PAYER_NOTICE_CHANGED", reloadSettings: true });
     expect(called()).toContain("takeoff_payer_notice");
     expect(called()).not.toContain("seal_takeoff_api_mandate");
-    expect(called()).not.toContain("confirm_affaire_brief_plan_choice");
+    expect(called()).not.toContain("confirm_affaire_brief_framing");
   });
 
   it("records the brief's mandate immediately before the confirmation that names it", async () => {
     expect(await confirmAffaireBrief(brief)).toMatchObject({ ok: true, status: "confirme" });
-    expect(called().slice(-2)).toEqual(["seal_takeoff_api_mandate", "confirm_affaire_brief_plan_choice"]);
+    expect(called().slice(-2)).toEqual(["seal_takeoff_api_mandate", "confirm_affaire_brief_framing"]);
     const [, sealed] = fixture.rpc.mock.calls.find(([name]) => name === "seal_takeoff_api_mandate") as unknown as [string, Record<string, unknown>];
     const [, confirmed] = fixture.rpc.mock.calls.at(-1) as unknown as [string, { p_selection: { authorizationId: string; source: string } }];
     expect(confirmed.p_selection).toMatchObject({ source: "personal_api_key", authorizationId: sealed.p_id });

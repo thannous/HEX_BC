@@ -12,7 +12,8 @@ import { ApiError, badRequest, internalError, notFound } from "@/lib/http/api-er
 import { isIntakeDecisionsSelected } from "@/lib/affaires/intake-decisions";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { revalidatePath } from "next/cache";
-import { briefPlanSelectionSchema } from "@/lib/takeoff/brief-plan-choice";
+import { briefPlanSelectionSchema, type BriefPlanSelection } from "@/lib/takeoff/brief-plan-choice";
+import { briefTakeoffChoiceSchema, type BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
 import { z } from "zod";
 import { deleteIntakeDocumentCopy } from "@/lib/affaires/intake-document-store";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -26,6 +27,7 @@ import {
 import {
   confirmAffaireBrief as confirmAffaireBriefServer,
   readAffaireBriefChoices as readAffaireBriefChoicesServer,
+  previewAffaireBriefTakeoff as previewAffaireBriefTakeoffServer,
   updateAffaireBrief as updateAffaireBriefServer,
   resolveAffaireBriefPlanGap as resolveAffaireBriefPlanGapServer,
 } from "@/lib/affaires/intake-brief-server";
@@ -70,6 +72,7 @@ export type UpdateAffaireBriefInput = z.infer<
 >;
 
 const confirmAffaireBriefInputSchema = z.object({
+  framing: z.strictObject({ choice: briefTakeoffChoiceSchema, preparationRevision: z.number().int().positive().nullable() }).optional(),
   reviewedSections: reviewedBriefSectionsSchema.refine(
     sections => sections.length === BRIEF_REVIEW_SECTIONS.length, "Validez les quatre rubriques du brief."
   ),
@@ -343,8 +346,16 @@ export async function readAffaireBriefChoices(input: { projectId: string; paymen
   }
 }
 
+export async function previewAffaireBriefTakeoff(input: { projectId: string; plans: BriefPlanSelection; choice: BriefTakeoffChoice }) {
+  return previewAffaireBriefTakeoffServer(z.strictObject({ projectId: z.uuid(), plans: briefPlanSelectionSchema,
+    choice: briefTakeoffChoiceSchema }).parse(input));
+}
+
 export async function confirmAffaireBrief(input: ConfirmAffaireBriefInput) {
   const parsed = confirmAffaireBriefInputSchema.parse(input);
+  if (Boolean(parsed.plans.length) !== Boolean(parsed.framing)) {
+    return { ok: false, code: "TAKEOFF_BRIEF_FRAMING_REQUIRED", message: "Validez les objectifs du métré avant de lancer l’analyse.", takeoff: null } as const;
+  }
   try {
     const result = await confirmAffaireBriefServer(parsed);
     revalidatePath("/dashboard/affaires");

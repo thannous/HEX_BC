@@ -60,6 +60,27 @@ update storage.objects set metadata='{"size":80}' where name in (select file_pat
 select results_eq($$select plan_name from public.takeoff_brief_plan_options(pg_temp.f(10),pg_temp.f(20)) order by plan_file_id$$,
   $$values ('Plan R+1.pdf'::text),('Plan R-1.pdf')$$,'display labels distinguish the two floors with the same storage basename');
 select is((select plan_name from public.takeoff_brief_plan_options(pg_temp.f(10),pg_temp.f(21))),'Plan-R-1.pdf','legacy name fallback');
+-- The framed command validates the choice and persists it in the confirmation transaction.
+savepoint framed_confirmation;
+create function pg_temp.confirm_framing(framing jsonb, revision timestamptz)
+returns table(outcome text, request_id uuid) language sql as $$
+  select c.outcome,c.request_id from public.confirm_affaire_brief_framing(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+    revision,pg_temp.scope(20,40),framing,null,null,null,'MANDATE_REQUIRED',true,jsonb_build_object('sub',pg_temp.f(1))) c
+$$;
+create temp table framed_revision as select updated_at from public.affaire_briefs where project_id=pg_temp.f(20);
+grant select on framed_revision to service_role;
+set local role service_role;
+select throws_ok($$select * from pg_temp.confirm_framing(null,(select updated_at from framed_revision))$$,
+  '22023','TAKEOFF_BRIEF_FRAMING_REQUIRED','checking a plan alone cannot confirm the brief for analysis');
+select is((select count(*) from public.takeoff_launch_requests where project_id=pg_temp.f(20)),0::bigint,'missing objectives create no request');
+select is((select outcome from pg_temp.confirm_framing('{"objective":"count","conventions":{"unit":"u"}}',(select updated_at from framed_revision))),
+  'confirmed','the same gesture confirms the brief and reserves analysis with its objectives');
+select is((select brief_framing->>'objective' from public.takeoff_launch_requests where project_id=pg_temp.f(20) and selected_plans ? pg_temp.f(40)::text),
+  'count','the selected plan remains bound to its objective');
+select throws_ok($$select * from pg_temp.confirm_framing('{"objective":"measure_all","conventions":{}}',(select updated_at from framed_revision))$$,
+  '22023','TAKEOFF_BRIEF_FRAMING_CHANGED','the same selection cannot replay with different objectives');
+reset role;
+rollback to framed_confirmation;
 -- Older completed objects may carry only a Storage ETag.
 savepoint etag_only;
 update storage.objects set version=null,metadata=metadata || '{"eTag":"etag-a"}'

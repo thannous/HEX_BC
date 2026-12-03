@@ -17,7 +17,7 @@ import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { makeOwnedDirector, ownedPlanChoices, readOwnedBrief, readOwnedLaunchRequests } from "./automatic-start-support";
-import { createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
+import { approveBriefTakeoffObjectives, createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
 
 // Interrupted dossier launches and explicitly selected plan rereads.
 const server = chatGptLocalServer();
@@ -273,6 +273,7 @@ async function startTwoPlanRequest({ app, screen, browser }: Parameters<typeof h
   await brief.getByRole("checkbox", /N02\.pdf/).check();
   const readsBefore = await planReads();
   await setDecisionsControl(control);
+  await approveBriefTakeoffObjectives(brief);
   await brief.getByRole("button", "Confirmer et analyser 2 plans", { exact: true }).click();
   return { ui, army, projectId, first, second, readsBefore };
 }

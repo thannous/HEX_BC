@@ -1,7 +1,7 @@
 "use client";
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -23,6 +23,7 @@ import {
   updateAffaireBrief,
   confirmAffaireBrief,
   readAffaireBriefChoices,
+  previewAffaireBriefTakeoff,
   resolveAffaireBriefPlanGap,
 } from "@/app/dashboard/affaires/_actions/intake";
 import {
@@ -31,7 +32,9 @@ import {
 } from "@/lib/cockpit/events";
 import { ArrowRightIcon, FileIcon, InfoIcon } from "lucide-react";
 
-import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
+import { BriefTakeoffObjectiveFields } from "@/components/affaires/BriefTakeoffObjectiveFields";
+import type { BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
+import type { BriefPlanOption, BriefPlanSelection } from "@/lib/takeoff/brief-plan-choice";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "@/components/takeoff/TakeoffPaymentFields";
 import { useTakeoffPaymentSettings } from "@/components/takeoff/useTakeoffPaymentSettings";
@@ -52,6 +55,7 @@ type BriefDraftCardProps = {
 };
 
 type BriefChoices = Extract<Awaited<ReturnType<typeof readAffaireBriefChoices>>, { plans: unknown }>;
+type BriefFramingPreview = Awaited<ReturnType<typeof previewAffaireBriefTakeoff>>;
 type BriefChoicesRead =
   | { state: "pending" | "failed" }
   | ({ state: "ready" } & BriefChoices);
@@ -114,6 +118,29 @@ export function BriefDraftCard({
   const showConfirmDialog = dialogRevision === reviewKey && allReviewed && briefDraft?.status === "a_confirmer";
   const [checked, setChecked] = useState<string[]>([]);
   const [choices, setChoices] = useState<BriefChoicesRead>({ state: "pending" });
+  const [editedObjectives, setEditedObjectives] = useState<BriefTakeoffChoice | null>();
+  const [objectivesApproved, setObjectivesApproved] = useState(false);
+  const [preview, setPreview] = useState<{ plans: BriefPlanSelection; choice: BriefTakeoffChoice; result: BriefFramingPreview }>();
+  const selectedPlans = useMemo(() => choices.state === "ready"
+    ? choices.plans.filter(({ id }) => checked.includes(id)).map(({ id, version }) => ({ id, version })) : [], [choices, checked]);
+  const savedObjectives = choices.state === "ready" ? choices.savedObjectives : null;
+  const proposedObjectives = useMemo((): BriefTakeoffChoice | null => savedObjectives && selectedPlans.length
+    && selectedPlans.every(({ id }) => savedObjectives.planIds.includes(id))
+    ? { objective: savedObjectives.objective, unit: savedObjectives.unit ?? undefined } : null, [savedObjectives, selectedPlans]);
+  const objectiveChoice = editedObjectives === undefined ? proposedObjectives : editedObjectives;
+  const framingPreview = preview && preview.plans === selectedPlans && preview.choice === objectiveChoice ? preview.result : null;
+  useEffect(() => {
+    if (!showConfirmDialog || !selectedPlans.length || !objectiveChoice) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void previewAffaireBriefTakeoff({ projectId, plans: selectedPlans, choice: objectiveChoice }).then(
+        (result) => { if (active) setPreview({ plans: selectedPlans, choice: objectiveChoice, result }); },
+        () => { if (active) setPreview({ plans: selectedPlans, choice: objectiveChoice,
+          result: { ready: false, messages: ["Impossible de vérifier les objectifs. Modifiez le cadrage ou confirmez sans analyser."] } }); },
+      );
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [objectiveChoice, projectId, selectedPlans, showConfirmDialog]);
   const [paymentStale, setPaymentStale] = useState(false);
   const [shown, setShown] = useState<{ choice: TakeoffPaymentChoice; notice: BriefChoices["notice"]; error?: string }>();
   const showPayment = showConfirmDialog && choices.state === "ready" && Boolean(choices.notice);
@@ -138,7 +165,11 @@ export function BriefDraftCard({
   const choicesRead = useRef(0);
   const loadChoices = useCallback((keepSelection = false) => {
     const read = ++choicesRead.current;
-    if (!keepSelection) setChecked([]);
+    if (!keepSelection) {
+      setChecked([]);
+      setEditedObjectives(undefined);
+    }
+    setObjectivesApproved(false);
     setChoices({ state: "pending" });
     readAffaireBriefChoices({ projectId }).then(
       (result) => {
@@ -226,8 +257,11 @@ export function BriefDraftCard({
   // `payerNoticeDigest`: the notice this dialog showed, read at its opening; none engages nobody.
   const handleConfirm = useCallback((withAnalysis: boolean) => {
     if (!showConfirmDialog || isReadOnly) return;
-    const plans = withAnalysis && choices.state === "ready" ? choices.plans.filter(({ id }) => checked.includes(id)).map(({ id, version }) => ({ id, version })) : [];
-    if (withAnalysis && (!plans.length || !paymentCurrent || (showPayment && (!payment.ready || paymentStale)))) return;
+    const plans = withAnalysis ? selectedPlans : [];
+    if (withAnalysis && (!plans.length || !objectiveChoice || !framingPreview?.ready || !objectivesApproved || !paymentCurrent
+      || (showPayment && (!payment.ready || paymentStale)))) return;
+    const framing = withAnalysis && objectiveChoice && framingPreview?.ready
+      ? { choice: objectiveChoice, preparationRevision: framingPreview.preparationRevision } : undefined;
     const payerNoticeDigest = plans.length ? paymentNotice?.digest ?? null : null;
     setError(null);
     if (!briefDraft?.updatedAt) {
@@ -236,7 +270,7 @@ export function BriefDraftCard({
     }
     startTransition(async () => {
       try {
-        const result = await confirmAffaireBrief({ projectId, reviewedSections, expectedUpdatedAt: briefDraft.updatedAt!, plans, payerNotice: payerNoticeDigest,
+        const result = await confirmAffaireBrief({ projectId, reviewedSections, expectedUpdatedAt: briefDraft.updatedAt!, plans, payerNotice: payerNoticeDigest, ...(framing && { framing }),
           ...(payerNoticeDigest && paymentChoice && { paymentChoice }) });
         // What the confirmation did with the affaire's takeoff: why it waits, and the gesture it now offers this member.
         if (result?.ok === false) {
@@ -263,7 +297,7 @@ export function BriefDraftCard({
         });
       }
     });
-  }, [briefDraft, projectId, router, toast, choices, checked, closeConfirmDialog, loadChoices,
+  }, [briefDraft, projectId, router, toast, selectedPlans, objectiveChoice, objectivesApproved, framingPreview, closeConfirmDialog, loadChoices,
     paymentChoice, paymentCurrent, paymentNotice, payment.ready, paymentStale, showPayment, showConfirmDialog, isReadOnly, reviewedSections]);
 
   const handleResolvePlanGap = useCallback((entryIndex: number) => {
@@ -357,7 +391,8 @@ export function BriefDraftCard({
         title="Confirmer ce brief ?"
         message="Il deviendra la référence de travail pour la suite du chiffrage."
         confirmLabel={`Confirmer et analyser ${checked.length} plan${checked.length > 1 ? "s" : ""}`}
-        confirmDisabled={isPending || !checked.length || choices.state !== "ready" || !paymentCurrent || (showPayment && (!payment.ready || paymentStale))}
+        confirmDisabled={isPending || !checked.length || !objectivesApproved || !framingPreview?.ready || !paymentCurrent
+          || (showPayment && (!payment.ready || paymentStale))}
         cancelDisabled={isPending} errorMessage={error}
         secondaryAction={<Button size="lg" variant="outline" disabled={isPending} onClick={() => handleConfirm(false)}>Confirmer sans analyser</Button>}
         onConfirm={() => handleConfirm(true)} onCancel={closeConfirmDialog}>
@@ -383,7 +418,10 @@ export function BriefDraftCard({
               <label key={plan.id} className="flex items-start gap-3 rounded-md border px-3 py-2 text-sm">
                 <input className="mt-1" type="checkbox" checked={checked.includes(plan.id)}
                   disabled={plan.state === "analysed" || plan.state === "in_progress" || (checked.length >= 20 && !checked.includes(plan.id))}
-                  onChange={(event) => setChecked(event.target.checked ? [...checked, plan.id] : checked.filter((id) => id !== plan.id))} />
+                  onChange={(event) => {
+                    setChecked(event.target.checked ? [...checked, plan.id] : checked.filter((id) => id !== plan.id));
+                    setObjectivesApproved(false);
+                  }} />
                 <span className="min-w-0 break-words">{plan.name}<small className="block text-foreground-secondary">{PLAN_READING_LABELS[plan.state]}</small></span>
               </label>
             ))}
@@ -394,6 +432,12 @@ export function BriefDraftCard({
               : <p className="text-sm">{paymentNotice?.message ?? "Une personne habilitée pourra lancer les plans cochés avec son forfait."}</p>)}
           </fieldset>
         )}
+        {selectedPlans.length > 0 && <fieldset disabled={isPending}>
+          <BriefTakeoffObjectiveFields choice={objectiveChoice} onChange={(value) => {
+            setEditedObjectives(value);
+            setObjectivesApproved(false);
+          }} approval={objectivesApproved} onApproval={setObjectivesApproved} status={framingPreview} />
+        </fieldset>}
         {showPayment && <TakeoffPaymentFields settings={payment} disabled={isPending} stale={paymentStale || Boolean(paymentPreview?.error)} onReload={() => {
           setError(null);
           setPaymentStale(false);

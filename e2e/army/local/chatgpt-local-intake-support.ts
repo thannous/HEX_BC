@@ -24,6 +24,13 @@ export async function prepareIntakeBrief(screen: ReturnType<typeof hydratedUi>["
   await screen.getByRole("button", /^(Préparer|Actualiser) le brief$/).click(DEV_SERVER_WORK);
 }
 
+export const DEFAULT_BRIEF_FRAMING = { choice: { objective: "measure_all" }, preparationRevision: null } as const;
+
+export async function approveBriefTakeoffObjectives(dialog: ReturnType<ReturnType<typeof hydratedUi>["screen"]["getByRole"]>) {
+  await dialog.getByRole("button", "Tout mesurer", { exact: true }).click(DEV_SERVER_WORK);
+  await dialog.getByLabel("Je valide les objectifs du métré", { exact: true }).check(DEV_SERVER_WORK);
+}
+
 type IntakeReadiness = Pick<AffaireIntakeWorkspace, "launchRunning" | "briefDraft" | "pendingUploadIds">;
 type DossierAnalysisOptions = {
   launchRunning?: boolean;
