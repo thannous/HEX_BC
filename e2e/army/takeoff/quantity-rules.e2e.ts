@@ -8,7 +8,9 @@ import { PDFDocument } from "pdf-lib";
 
 import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { toPreparationPlanSource } from "@/lib/takeoff/preparation-sources";
+import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
+import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import {
   apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, resolveDownload,
@@ -80,7 +82,7 @@ async function pagesAlreadyInEstimate(ui: WorkerUi, jobId: string, versionId: st
 const zoneCode = (item: Item | undefined) => item?.rule_results?.find((entry) => entry.rule === "zone_overlap")?.code ?? null;
 
 /** Z1 then Z2: two level C jobs of one estimate version, each read by the real worker with the vector reading and the rules. */
-async function seedZoneJobs(ui: WorkerUi, journey: string, tag: string, title: string, revision?: "A" | "C") {
+async function seedZoneJobs(ui: WorkerUi, journey: string, tag: string, title: string, revision?: "A" | "C", diameterReview?: true) {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
   const owner = await signUpWorkerOwner(ui, tag);
   const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${journey}`, title }, ui.army);
@@ -91,7 +93,7 @@ async function seedZoneJobs(ui: WorkerUi, journey: string, tag: string, title: s
   const jobs: Record<"Z1" | "Z2", string> = { Z1: "", Z2: "" };
   async function addZone(zone: "Z1" | "Z2", revision?: "A" | "B" | "C") {
     const fileName = revision ? `revue-${revision}-R+1-${zone}.pdf` : ZONE_PLANS.zones[zone].fileName;
-    const bytes = Buffer.from(await buildZonePlanPdf(zone, revision));
+    const bytes = Buffer.from(await buildZonePlanPdf(zone, revision, { diameterReview }));
     const jobId = randomUUID();
     const sourcePath = `${tenantId}/${jobId}/${fileName}`;
     (ui.army.ownedTakeoffUploads ??= []).push({ projectId: ids.projectId, tenantId, jobId });
@@ -207,6 +209,68 @@ armyTest("TKR01 a run drawn on two zone plans warns with its reason and can be c
     expect(runs).toEqual([3, 4]);
     expect(runs.reduce((sum, quantity) => sum + quantity, 0)).toBe(ZONE_PLANS.zones.Z1.length_m + ZONE_PLANS.zones.Z2.length_m - ZONE_PLANS.overlap_m);
     await recordEvidence(ui.army, "TKR01-applied-once", { ids, jobs, estimateRuns: runs, target: target.parent_id });
+  });
+
+armyTest("TI-766 keeps ambiguous pipe lengths in review and applies proven diameters once across Z1 and Z2", options,
+  async ({ app, screen, browser, army }) => {
+    const ui = { app, screen, browser, army };
+    const { ids, target, jobs } = await seedZoneJobs(ui, "TI-766", "DNZ", "Diamètres et limite de zone", undefined, true);
+    const z1 = await readItems(ui, jobs.Z1);
+    const z2 = await readItems(ui, jobs.Z2);
+    const pipe = (items: Item[], dn: number) => items.find(item => item.designation === `EF cuivre DN ${dn}`)!;
+    const unknown = z1.find(item => item.designation === "EF")!;
+    const z1Pipes = [pipe(z1, 22), pipe(z1, 35), pipe(z1, 42)];
+    const z2Pipe = pipe(z2, 22);
+    expect(unknown).toMatchObject({ quantity: 3.25, unit: "ml", is_excluded: true, source_page: 1 });
+    expect(lineConfidence(unknown)).toMatchObject({ reasons: expect.arrayContaining([
+      "Une flèche de diamètre aboutit au croisement de deux conduites. Vérifiez le tronçon qu’elle désigne.",
+    ]) });
+    expect([...z1Pipes, z2Pipe].map(item => [item.quantity, item.unit, item.source_page])).toEqual([
+      [3, "ml", 1], [2, "ml", 1], [2, "ml", 1], [3, "ml", 1],
+    ]);
+
+    const response = await apiRequest<{ data: TakeoffVectorReadingResponse }>(browser, "GET", `/api/takeoff/jobs/${jobs.Z1}/vector-pages`);
+    expect(response.status).toBe(200);
+    const [page] = response.body.data.pages;
+    const segments = page.items.map(({ geometry }) => [geometry.dn, geometry.zone, geometry.segments_m]);
+    expect(segments).toEqual(expect.arrayContaining([
+      // DN 35 and DN 22 share the reducer station. The DN 42 is 14 cm away.
+      [35, "Z1", [[7.0584, 4.7916, 9.0583, 4.7916]]],
+      [22, "Z1", [[9.0583, 4.7916, 12.0583, 4.7916]]],
+      [42, "Z1", [[9.5583, 4.6517, 11.5584, 4.6517]]],
+      // The riser projection is 1.5 m in the drawing. No run yields a vertical height.
+      [null, "Z1", [[7.0584, 2.2916, 8.5584, 2.2916], [7.0584, 3.4916, 7.8084, 3.4916], [7.8084, 1.7916, 7.8084, 2.7917]]],
+    ]));
+    for (const [zone, items, confirmed] of [["Z1", z1, z1Pipes], ["Z2", z2, [z2Pipe]]] as const) {
+      await patchItems(ui, jobs[zone], items.flatMap(item => {
+        const keep = confirmed.includes(item);
+        if (item.is_excluded === !keep) return [];
+        return [{ item, fields: keep ? { is_excluded: false }
+          : { is_excluded: true, exclusion_reason: "Ligne de lecture non confirmée pour ces postes." } }];
+      }));
+    }
+
+    const boundary = (await readItems(ui, jobs.Z1)).find(item => item.id === z1Pipes[0].id)!;
+    const overlap = boundary.rule_results?.find(rule => rule.rule === "zone_overlap");
+    expect(overlap).toMatchObject({ code: "ZONE_OVERLAP_DUPLICATE",
+      details: { overlap_m: 1, reduction_target: { partner_item_id: z2Pipe.id, reason: "duplicate" } } });
+    const adjusted = await patchItems(ui, jobs.Z1, [{ item: boundary,
+      fields: { quantity: 2, reduction_target: overlap?.details?.reduction_target } }]);
+    expect(zoneCode(adjusted.get(boundary.id))).toBe("ZONE_OVERLAP_RESOLVED");
+
+    await browser.reload();
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+    expect((await readItems(ui, jobs.Z1)).find(item => item.id === unknown.id)).toMatchObject({ is_excluded: true, quantity: 3.25 });
+    for (const job of [jobs.Z1, jobs.Z2]) {
+      const applied = await applyWithLease(browser, ids.versionId, job, { strategy: "append", target_section_id: target.parent_id });
+      expect([applied.status, (applied.body as Envelope<{ job: { status: string } }>).data?.job?.status]).toEqual([200, "applied"]);
+    }
+    const estimate = await readEstimate(browser, ids.versionId);
+    const priced = estimate.items.filter(item => item.title.startsWith("EF"))
+      .map(item => [item.title, Number(item.quantity)]).sort();
+    expect(priced).toEqual([["EF cuivre DN 22", 2], ["EF cuivre DN 22", 3], ["EF cuivre DN 35", 2], ["EF cuivre DN 42", 2]]);
+    await recordEvidence(army, "TI-766-diametres-limite-postes", { segments, priced, unknown: lineConfidence(unknown).reasons,
+      overlap: overlap?.details ?? null });
   });
 
 // TI-664 L5c: the same two zone plans, settled in the targeted review (tool layout) by keyboard: the duplicate is
