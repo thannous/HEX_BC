@@ -71,8 +71,10 @@ armyTest("COL01 personal column order and width survive reload and another estim
     await expect(checkbox).toBeChecked();
   }
   await ui.screen.getByText("Ordre des colonnes, par groupe", { exact: true }).click();
-  await ui.screen.getByRole("button", "Déplacer K FO vers la gauche", { exact: true }).click();
-  await ui.screen.getByRole("button", "Déplacer K FO vers la gauche", { exact: true }).click();
+  const moveLeft = ui.screen.getByRole("button", "Déplacer K FO vers la gauche", { exact: true });
+  await moveLeft.click();
+  await moveLeft.click();
+  await moveLeft.click();
   await display.click();
   const designationWidth = () => ui.browser.evaluate(() =>
     document.querySelector('[data-testid="estimate-editor-table-head"] [data-estimate-column="designation"]')

@@ -35,6 +35,11 @@ export async function mountComponentFixture(
       // esbuild does not turn Next Server Actions into browser-side references.
       // Keep these transport boundaries local; UI01-UI04 never request AI settings.
       plugins: [{ name: "local-server-actions", setup(builder: import("esbuild").PluginBuild) {
+        builder.onResolve({ filter: /\/estimates\/price-gap-actions$/ }, () => ({ path: "price-gaps", namespace: "fixture" }));
+        builder.onLoad({ filter: /^price-gaps$/, namespace: "fixture" }, () => ({
+          contents: 'function unexpected() { throw new Error("Unexpected price gap request in ui-polish fixture"); } export { unexpected as readPriceGapReasons, unexpected as savePriceGapReason };',
+          loader: "js",
+        }));
         builder.onResolve({ filter: /\/dashboard\/_actions\/estimate-takeoff$/ }, () => ({ path: "estimate-takeoff", namespace: "fixture" }));
         builder.onLoad({ filter: /^estimate-takeoff$/, namespace: "fixture" }, () => ({
           contents: 'export async function readEstimateLineTakeoffPlan() { throw new Error("Unexpected takeoff request in ui-polish fixture"); }',

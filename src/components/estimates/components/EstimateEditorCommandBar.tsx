@@ -3,6 +3,7 @@
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { EstimateColumnOrderControls } from "@/components/estimates/components/EstimateColumnOrderControls";
 import { EstimateBulkSelectionBar, type BulkMoveDestination, type EstimateCategory, type LaborRole } from "@/components/estimates/components/EstimateBulkSelectionBar";
+import { positionToolbarPanel } from "./position-toolbar-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -459,6 +460,7 @@ export function EstimateEditorCommandBar({
             </Button>
             {controlsOpen ? (
               <div
+                ref={positionToolbarPanel}
                 id={CONTROLS_PANEL_ID}
                 role="dialog"
                 aria-label="Contrôles du chiffrage"
@@ -719,6 +721,7 @@ export function EstimateEditorCommandBar({
           </Button>
           {displayOpen ? (
             <div
+              ref={positionToolbarPanel}
               id={DISPLAY_PANEL_ID}
               role="dialog"
               aria-label="Options d’affichage du chiffrage"

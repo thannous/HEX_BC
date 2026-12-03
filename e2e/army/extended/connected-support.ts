@@ -1,6 +1,7 @@
 import { expect } from "e2e";
 
 import { apiRequest, ownEstimate, readEstimate, recordEvidence, type ArmyItem, type ArmyState, type ArmyEstimate } from "../critical/fixtures";
+import { seedLegacyVersionInAffaire } from "../local/engine-v3-creators-support";
 import type { NativeUi } from "../takeoff/native-ui";
 
 export type ConnectedUi = Pick<NativeUi, "app" | "screen" | "browser" | "army">;
@@ -31,16 +32,20 @@ export async function retainFixture(army: ArmyState, kind: string, id: string, n
 export async function connectedEstimate(ui: ConnectedUi, label: string, settings: Record<string, unknown> = {}) {
   await ui.app.open("/dashboard/affaires");
   const name = `${ui.army.runPrefix} ${label}`;
-  const created = await connectedApi<ArmyEstimate>(ui, "POST", "/api/estimates", {
-    creation_mode: "blank", project: { name }, version: {
-      expected_calc_engine_version: 3,
-      title: name, margin_mode: "fixed", margin_multiplier: 1.5, global_coefficient: 1,
-      discount_bp: 0, tax_rate_bp: 0, currency: "EUR", rounding_mode: "none", ...settings,
-    },
+  // These journeys preserve historical tier, discount and supplier-price settings.
+  const anchor = await connectedApi<ArmyEstimate>(ui, "POST", "/api/estimates", {
+    creation_mode: "blank", project: { name }, version: { title: name, expected_calc_engine_version: 3 },
   });
-  ownEstimate(ui.army, { projectId: created.project.id, versionId: created.version.id });
-  await recordEvidence(ui.army, "connected-created", { projectId: created.project.id, versionId: created.version.id, settings });
-  return created;
+  const projectId = anchor.project.id;
+  ownEstimate(ui.army, { projectId, versionId: anchor.version.id });
+  const snapshot = await readEstimate(ui.browser, anchor.version.id);
+  const project = snapshot.version.estimate_projects as { user_id: string };
+  const owner = { tenantId: String(snapshot.version.tenant_id), userId: project.user_id };
+  const versionId = await seedLegacyVersionInAffaire(ui.army, owner, projectId, name, {
+    margin_mode: "fixed", margin_multiplier: 1.5, tax_rate_bp: 0, ...settings,
+  });
+  await recordEvidence(ui.army, "connected-created", { projectId, versionId, settings });
+  return readEstimate(ui.browser, versionId);
 }
 
 type LeaseObservation = { versionId: string; status: number; ok: boolean; ownedBySession: boolean; expired: boolean | null; errorCode: string | null };
