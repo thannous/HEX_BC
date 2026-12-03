@@ -619,6 +619,19 @@ describe("graduated scale bar (TI-750)", () => {
     expect(read(page)).toMatchObject({ status: "unverified", denominator: null });
   });
 
+  it("holds the scale for review when equally aligned marks imply different intervals", () => {
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A0" });
+    const y = 600, first = 400, second = 405.3, fullMetre = 406 + sheetPoints(1, 100);
+    page.segments.push({ x0: first, y0: y, x1: 500, y1: y });
+    for (const x of [first, second, 406, fullMetre]) page.segments.push(tick({ x, y }));
+    text(page, "0", first, y - 2, 10).width = 12;
+    text(page, "1000 mm", second, y - 2, 10).width = 2 * (fullMetre - second);
+    const scale = read(page);
+    expect(scale).toMatchObject({ status: "unverified", reason: "dimension_mismatch", denominator: null });
+    expect(scale.cotes.map(cote => cote.measured_m).sort()).toEqual([0.187, 1]);
+  });
+
   it.each([
     ["4 m", "verified", [true, true, true]],
     ["5 m", "unverified", [true, false, true]],
