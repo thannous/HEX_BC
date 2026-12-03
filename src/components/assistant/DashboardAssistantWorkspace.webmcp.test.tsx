@@ -63,7 +63,7 @@ function Editor() {
         qualityFlags={[]} detectedOutlierFlags={[]} dismissedOutlierFlags={[]} supplyTypeById={new Map()} laborRoles={[]}
         isLineSelected={checked.includes(item.id)} hasSupplierComparisonMismatch={false} sectionTotals={null}
         isDragDisabled isOutlierActionPending={false} isReadOnly={false} hideEditingActions={false} isLaborSplitEnabled={false}
-        visibleColumns={new Set(["quantity", "marge"])}
+        visibleColumns={new Set(["marge"])}
       />)}</div>
     </EstimateEditorRowActionsProvider>
   </EstimateSpreadsheetProvider>;
