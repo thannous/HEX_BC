@@ -595,10 +595,10 @@ export default function EstimatesPage() {
               <thead>
                 <tr>
                   <th scope="col">Projet et titre du devis</th>
-                  {showClientColumn ? <th scope="col">Client</th> : null}
+                  {showClientColumn ? <th className={styles.secondaryColumn} scope="col">Client</th> : null}
                   <th scope="col">Version</th>
                   <th scope="col">Statut</th>
-                  {showDeviseColumn ? <th scope="col">Devise</th> : null}
+                  {showDeviseColumn ? <th className={styles.secondaryColumn} scope="col">Devise</th> : null}
                   <th scope="col" className={styles.amount}>Total net HT</th>
                   <th scope="col">Mise à jour</th>
                   <th scope="col">Actions</th>
@@ -682,10 +682,11 @@ export default function EstimatesPage() {
                                 {title}
                               </span>
                             ) : null}
+                            {estimate.projectClient && <span className={styles.tabletMeta}>{estimate.projectClient}</span>}
                           </div>
                         </td>
                         {showClientColumn ? (
-                          <td className="text-[var(--slate-600)]">
+                          <td className={styles.secondaryColumn}>
                             {estimate.projectClient || "—"}
                           </td>
                         ) : null}
@@ -714,12 +715,13 @@ export default function EstimatesPage() {
                           </div>
                         </td>
                         {showDeviseColumn ? (
-                          <td className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--slate-600)]">
+                          <td className={styles.secondaryColumn}>
                             {currency}
                           </td>
                         ) : null}
                         <td className={styles.amount}>
                           {formatCurrency(estimate.totalHtCents, currency)}
+                          {showDeviseColumn && <span className={styles.tabletMeta}>{currency}</span>}
                         </td>
                         <td className={styles.date}>
                           {formatDate(estimate.updatedAt)}

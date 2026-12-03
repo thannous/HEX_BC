@@ -232,6 +232,23 @@
   border-block-start: 1px solid var(--border);
 }
 
+.tabletMeta {
+  display: none;
+  color: var(--muted-foreground);
+  font-size: var(--type-caption);
+  font-weight: var(--font-weight-regular);
+}
+
+@media (48rem <= width < 64rem) {
+  .table .secondaryColumn {
+    display: none;
+  }
+
+  .tabletMeta {
+    display: block;
+  }
+}
+
 @media (width < 48rem) {
   .summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
