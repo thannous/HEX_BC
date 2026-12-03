@@ -495,7 +495,7 @@ const EXPECTED_EMPTY = {
         forcedLines: 0,
         falsePositiveLines: 0,
         falsePositiveRate: null,
-        canBlock: false,
+        canBlock: true,
       },
       {
         rule: "room_overlap",
@@ -795,7 +795,7 @@ const EXPECTED_SINGLE = {
         forcedLines: 0,
         falsePositiveLines: 0,
         falsePositiveRate: null,
-        canBlock: false,
+        canBlock: true,
       },
       {
         rule: "room_overlap",
@@ -1132,7 +1132,7 @@ const EXPECTED_MULTI = {
         forcedLines: 0,
         falsePositiveLines: 0,
         falsePositiveRate: null,
-        canBlock: false,
+        canBlock: true,
       },
       {
         rule: "room_overlap",
@@ -1743,7 +1743,7 @@ const EXPECTED_LISTS = {
         forcedLines: 0,
         falsePositiveLines: 0,
         falsePositiveRate: null,
-        canBlock: false,
+        canBlock: true,
       },
       {
         rule: "room_overlap",

@@ -39,12 +39,13 @@ import {
 type Line = { rule_results?: TakeoffRuleResult[]; rules_stale?: boolean; quantity: number };
 
 /** What the declared basis does to the quantity: D17 on the price line's basis, unless the outline differs (D21). */
-function basisSentence(sameBasis: boolean, measuredOutline: boolean, lineBasisKnown: boolean) {
-  if (sameBasis) {
+function basisSentence(comparable: boolean, sameBasis: boolean, measuredOutline: boolean, lineBasisKnown: boolean) {
+  if (comparable) {
     return measuredOutline
       ? "Même base, autre périmètre : la quantité reste celle de la ligne ; la surface écrite reste visible dans le contrôle."
       : "Même base que la prestation : les deux surfaces se comparent, la plus élevée est retenue.";
   }
+  if (sameBasis) return "La comparaison exige une même base mesurable et une échelle vérifiée. La quantité saisie reste celle de la ligne.";
   return lineBasisKnown
     ? "Bases différentes : la quantité reste celle de la ligne ; la surface écrite reste visible dans le contrôle."
     : "Base de la prestation non déterminée : la quantité reste celle de la ligne ; la surface écrite reste visible dans le contrôle.";
@@ -78,18 +79,20 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
   const [network, setNetwork] = useState({ reason: "", reference: "" });
   const [scale, setScale] = useState({ reason: "", note: "" });
   const [area, setArea] = useState({ reason: "", basis: "", note: "" });
+  const basis = comparison?.printed_basis ?? area.basis;
 
   const value = {
     ...(required.includes("dn_network") ? { reason_code: network.reason, system_reference: network.reference } : {}),
     ...(required.includes("scale_dimension") ? { scale_dimension: { reason_code: scale.reason, note: scale.note } } : {}),
     ...(required.includes("area_printed")
-      ? { area_printed: { reason_code: area.reason, retained_basis: area.basis, note: area.note } } : {}),
+      ? { area_printed: { reason_code: area.reason, retained_basis: basis, note: area.note } } : {}),
   };
   const parsed = verificationJustificationSchema.safeParse(value);
   const refusal = parsed.success ? verificationError(item.rule_results, item.rules_stale, parsed.data, item.quantity) : null;
   const accepted = parsed.success && refusal === null;
-  const sameBasis = comparison !== null && comparison.expected_basis !== null && area.basis === comparison.expected_basis;
-  const printed = printedAreaToReach(item.rule_results, { reason_code: area.reason, retained_basis: area.basis });
+  const printed = printedAreaToReach(item.rule_results, { reason_code: area.reason, retained_basis: basis });
+  const sameBasis = comparison !== null && basis === comparison.expected_basis;
+  const comparable = printedAreaToReach(item.rule_results, { reason_code: "", retained_basis: basis }) !== null;
   const retain = printed !== null && belowPrintedArea(item.quantity, printed) ? printed : null;
   // Why a complete form still cannot be confirmed (a line left stale by its last save, a failure V never settles), said
   // where the user acts; a quantity below the printed surface is already said by the button that retains it (D17).
@@ -158,7 +161,9 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
                 {Object.entries(AREA_PRINTED_REASONS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
               </NativeSelect>
             </Field>
-            <FieldSet className="gap-1.5">
+            {comparison?.printed_basis ? (
+              <p className="text-xs text-foreground-secondary">Base de la surface écrite · {RETAINED_SURFACE_BASES[comparison.printed_basis]}</p>
+            ) : <FieldSet className="gap-1.5">
               <FieldLegend variant="label">Base de la surface écrite</FieldLegend>
               {Object.entries(RETAINED_SURFACE_BASES).map(([code, label]) => (
                 <label key={code} className="flex items-center gap-2 text-sm">
@@ -167,10 +172,10 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
                   {label}
                 </label>
               ))}
-            </FieldSet>
-            {area.basis ? (
+            </FieldSet>}
+            {basis ? (
               <p role="status" className="text-xs text-foreground-secondary">
-                {basisSentence(sameBasis, area.reason === MEASURED_OUTLINE_REASON, Boolean(comparison?.expected_basis))}
+                {basisSentence(comparable, sameBasis, area.reason === MEASURED_OUTLINE_REASON, Boolean(comparison?.expected_basis))}
               </p>
             ) : null}
             {retain !== null ? (

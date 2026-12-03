@@ -7,7 +7,7 @@ import type { TakeoffRuleId } from "@/lib/takeoff/rules/types";
 // 10 to 500 characters (the acceptance notes' rule, noteText). The reasons that name a rule hold on the failures that
 // block the line as TI-681 defines them: the guard's rule_failures (blockingRules without the quantity warnings, the
 // plan's exclusions left out), on results that are readable and not to compute again (the route reads unreadable
-// results as none and stale). The four other reasons always hold. Twin of private.takeoff_apply_forced_item_valid
+// results as none and stale). An equipped area still to enter cannot be forced. Twin of private.takeoff_apply_forced_item_valid
 // (migration …_takeoff_apply_force_reasons.sql), which the apply trigger checks; the SQL is never stricter: it reads
 // the stored results as they are, where this side refuses what it cannot read.
 // No zod here: the guard panel and the apply wizard use it in the browser. The codes are in force-reason-codes.ts, their
@@ -24,6 +24,7 @@ export const FORCE_MESSAGES = {
   falsePositiveRules: "Désignez, une fois chacune, la ou les règles fautives parmi celles dont l’échec bloque la ligne.",
   falsePositiveRulesForbidden: "La règle fautive ne se désigne que pour un faux positif de règle.",
   duplicateResolved: "Un doublon résolu suppose un doublon ou un chevauchement qui bloque la ligne, sur des résultats à jour.",
+  equippedArea: "Saisissez et justifiez la surface réellement équipée avant de reporter ce plancher chauffant.",
   justification: JUSTIFICATION_MESSAGE,
 } as const;
 
@@ -39,6 +40,10 @@ export type ForcedOverride = { forced_justifications: string[]; forced_items: Fo
 
 type BlockedLine = Pick<GuardBlockedItem, "reasons" | "rule_failures">;
 
+export function needsEquippedSurfaceBeforeSend(line: { rule_failures?: readonly { code: string }[] }) {
+  return line.rule_failures?.some(failure => failure.code === "AREA_EQUIPPED_TO_ENTER") === true;
+}
+
 /** The rules whose failure blocks the line, on results to trust (readable, not to compute again); none otherwise. */
 export function forceRulesOf(line: BlockedLine): TakeoffRuleId[] {
   if (line.reasons.includes("rules_stale")) return [];
@@ -47,6 +52,7 @@ export function forceRulesOf(line: BlockedLine): TakeoffRuleId[] {
 
 /** The reasons an administrator may give to force this line, in the panel's order. */
 export function forceReasonsFor(line: BlockedLine): ForceReason[] {
+  if (needsEquippedSurfaceBeforeSend(line)) return [];
   const rules = forceRulesOf(line);
   return FORCE_REASON_CODES.filter((code) => {
     if (code === "rule_false_positive") return rules.length > 0;
@@ -58,6 +64,7 @@ export function forceReasonsFor(line: BlockedLine): ForceReason[] {
 /** Why this forced entry does not hold for its line (null when it does), against the request's justifications. */
 export function forcedItemError(line: BlockedLine, forced: Omit<ForcedItem, "item_id">,
   justifications: readonly string[]): string | null {
+  if (needsEquippedSurfaceBeforeSend(line)) return FORCE_MESSAGES.equippedArea;
   const reasons = forceReasonsFor(line);
   if (forced.reason_code === "rule_false_positive") {
     if (!reasons.includes("rule_false_positive")) return FORCE_MESSAGES.falsePositive;

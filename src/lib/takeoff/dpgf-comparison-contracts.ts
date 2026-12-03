@@ -36,6 +36,8 @@ export const takeoffDpgfComparisonDpgfLineSchema = z.object({
 export const takeoffDpgfComparisonTakeoffLineSchema = z.object({
   item_id: uuid, designation: z.string(), quantity, unit: z.string(), source_page: page,
   source_file_name: z.string().nullable(), confidence: score.nullable(), evidence: z.string().nullable(),
+  /** An equipped area may have been identified by the rules through the matched price line. */
+  equipped_surface: z.literal(true).optional(),
   metadata: z.record(z.string(), z.unknown()),
 });
 

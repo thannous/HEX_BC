@@ -1,10 +1,10 @@
 import { ruleInputsFromDesignation } from "@/lib/takeoff/rules/inputs";
 import { findNetworkDiameterEntries } from "@/lib/takeoff/rules/network-diameters";
-import { surfaceLineBasis } from "@/lib/takeoff/quantity-policy";
+import { isSquareMetres, requiresEquippedSurface, surfaceLineBasis, type EquippedSurfaceSource } from "@/lib/takeoff/quantity-policy";
 import { normalizeMeasurementUnit, measurementUnitToken } from "@/lib/units/normalize";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 
-type QuantityLine = { designation: string; description?: string | null; unit: string; quantity: number; metadata?: Record<string, unknown> };
+type QuantityLine = EquippedSurfaceSource & { description?: string | null; quantity: number; metadata?: Record<string, unknown> };
 
 /**
  * Precompute once per line, rather than parsing both designations for every candidate pair. Sizes are read in the
@@ -14,6 +14,7 @@ type QuantityLine = { designation: string; description?: string | null; unit: st
 export function quantityIdentity(line: QuantityLine) {
   const designation = [line.designation, line.description].filter(Boolean).join(" ");
   const parsed = ruleInputsFromDesignation({ ...line, designation });
+  const basis = requiresEquippedSurface({ ...line, designation }) ? "equipped" : surfaceLineBasis(designation);
   const stored = readRuleInputs(line.metadata);
   const token = measurementUnitToken(line.unit);
   const aliases: Record<string, string> = { un: "u", unit: "u", mlt: "ml", lm: "ml", sqm: "m2", for: "fft" };
@@ -21,7 +22,7 @@ export function quantityIdentity(line: QuantityLine) {
     unit: normalizeMeasurementUnit(line.unit).unitCode ?? (token ? aliases[token] ?? token : null),
     sizes: new Set(parsed.dn === null ? [] : findNetworkDiameterEntries(parsed.dn, parsed.network, parsed.material)
       .map(entry => `${entry.family}:${entry.od_mm}`)),
-    basis: stored?.source === "vector" && stored.kind === "surface" ? "net_floor" : surfaceLineBasis(designation) };
+    basis: isSquareMetres(line.unit) && stored?.source === "vector" && stored.kind === "surface" && basis !== "equipped" ? "net_floor" : basis };
 }
 export type QuantityIdentity = ReturnType<typeof quantityIdentity>;
 

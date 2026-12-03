@@ -389,7 +389,8 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
       .filter((hole) => hole.length <= 2 * VECTOR_GEOMETRY_LIMITS.holePoints).map((hole) => hole.map(metres)) : [];
     records.push({
       item: {
-        designation: `Surface « ${cutToCodeUnits(surface.room, 120)} »`, quantity: pricedSurfaceQuantity(surface)!, unit: "m2", ...surfaceWording(surface, scale),
+        designation: `Surface « ${cutToCodeUnits(surface.room, 120)} »`,
+        quantity: pricedSurfaceQuantity(surface, reading.scale.status)!, unit: "m2", ...surfaceWording(surface, scale),
         confidence: VECTOR_ITEM_CONFIDENCE.labelled,
       },
       doubts: [],

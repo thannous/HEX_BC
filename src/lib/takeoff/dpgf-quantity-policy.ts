@@ -1,7 +1,24 @@
-import { compareQuantityPairs, surfaceBasis } from "@/lib/takeoff/quantity-policy";
+import { compareQuantityPairs, isSquareMetres, requiresEquippedSurface, surfaceBasis } from "@/lib/takeoff/quantity-policy";
+import { readPageSurfaceMeasure } from "@/lib/takeoff/page-surface-basis";
 import { lengthFactor, roundedMeasure } from "@/lib/takeoff/page-replacement";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
-import type { TakeoffDpgfComparisonRow } from "@/lib/takeoff/types";
+import type { TakeoffDpgfComparisonRow, TakeoffDpgfComparisonTakeoffLine } from "@/lib/takeoff/types";
+
+export type DpgfPrintedSurfaceSource = Pick<TakeoffDpgfComparisonTakeoffLine, "unit" | "designation" | "quantity" | "equipped_surface">
+  & { metadata: unknown };
+
+export function dpgfPrintedSurfacePair(line: DpgfPrintedSurfaceSource) {
+  const { unit, metadata, quantity } = line;
+  // An equipped quantity is justified separately from the room's printed surface.
+  if (!isSquareMetres(unit) || requiresEquippedSurface(line)) return null;
+  const inputs = readRuleInputs(metadata);
+  const saved = readPageSurfaceMeasure(metadata);
+  const comparable = saved ? saved.comparable : surfaceBasis(inputs?.room ?? "") === "net_floor";
+  if (!comparable || inputs?.source !== "vector" || inputs.kind !== "surface" || inputs.printed_m2 == null || inputs.printed_m2 <= 0) return null;
+  const reference = inputs.printed_m2;
+  const measured = saved?.measured ?? inputs.model_quantity;
+  return { reference, measured, protective: Math.max(0, Math.max(reference, measured) - (saved ? quantity : measured)) };
+}
 
 /**
  * The DPGF total is one real pair. Known printed/measured sub-pairs may reveal errors its total would cancel.
@@ -14,14 +31,12 @@ export function dpgfQuantityPolicy(row: Pick<TakeoffDpgfComparisonRow, "dpgf_qua
   if (row.takeoff_quantity === null) return null;
   const measured = row.takeoff_quantity + (earlier?.measured ?? 0);
   const pairs = row.linked_takeoff_items.flatMap(item => {
-    const inputs = readRuleInputs(item.metadata);
-    return inputs?.source === "vector" && inputs.kind === "surface" && surfaceBasis(inputs.room ?? "") === "net_floor"
-      && typeof inputs.printed_m2 === "number" && inputs.printed_m2 > 0
-      ? [{ reference: inputs.printed_m2, measured: inputs.model_quantity }] : [];
+    const pair = dpgfPrintedSurfacePair(item);
+    return pair ? [pair] : [];
   });
   const printed = compareQuantityPairs(pairs);
   // Keep the other measured contributions, without assigning them invented printed references.
-  const protectiveMeasured = measured + (printed ? printed.priced - printed.measured : 0) + (earlier?.protective ?? 0);
+  const protectiveMeasured = measured + pairs.reduce((sum, pair) => sum + pair.protective, 0) + (earlier?.protective ?? 0);
   if (row.dpgf_quantity === null) return { reference: null, measured, priced: protectiveMeasured,
     absoluteGap: null, percentGap: null, requiresReview: false };
   const total = compareQuantityPairs([{ reference: row.dpgf_quantity, measured }])!;

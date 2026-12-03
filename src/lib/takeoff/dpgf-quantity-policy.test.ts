@@ -32,6 +32,22 @@ describe("TI-680 DPGF quantity comparison", () => {
       measured: 19.85, priced: 20, absoluteGap: null, percentGap: null });
   });
 
+  it("keeps the maximum from a page declaration in the DPGF calculation", () => {
+    const line = surface(49.6, 50, "Atelier");
+    const metadata = { ...line.metadata, page_surface_measure: { comparable: true, measured: 49.6, retained: 50 } };
+    expect(dpgfQuantityPolicy({ dpgf_quantity: null, takeoff_quantity: 49.6,
+      linked_takeoff_items: [{ ...line, metadata }] })).toMatchObject({ measured: 49.6, priced: 50 });
+    expect(dpgfQuantityPolicy({ dpgf_quantity: null, takeoff_quantity: 49.6,
+      linked_takeoff_items: [{ ...line, unit: "u", metadata }] })).toMatchObject({ measured: 49.6, priced: 49.6 });
+  });
+
+  it("keeps an explicit printed amount out of the DPGF protection after a contradictory dimension", () => {
+    const line = surface(49.6, 50);
+    const metadata = { ...line.metadata, page_surface_measure: { comparable: false, measured: 49.6, retained: null } };
+    expect(dpgfQuantityPolicy({ dpgf_quantity: null, takeoff_quantity: 49.6, linked_takeoff_items: [{ ...line, metadata }] }))
+      .toMatchObject({ measured: 49.6, priced: 49.6 });
+  });
+
   it("retains known sub-pair gaps and maxima even when another source has no comparable printed basis", () => {
     expect(dpgfQuantityPolicy({ dpgf_quantity: 1000, takeoff_quantity: 1000,
       linked_takeoff_items: [surface(60, 50), surface(40, 50), surface(900, 900, "Local")] }))

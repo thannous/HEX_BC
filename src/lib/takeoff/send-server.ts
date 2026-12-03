@@ -15,7 +15,7 @@ import { mapApplyTakeoffRpcError, takeoffOverrideLimitError, type ApplyTakeoffRp
 import { takeoffAuditMetadataBuilders } from "@/lib/takeoff/audit";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import { getTakeoffLowConfidenceThresholdForTenant } from "@/lib/takeoff/feature-flags";
-import { forcedItemError, FORCE_MESSAGES, packForcedItems, type ForcedEntry } from "@/lib/takeoff/force-reasons";
+import { forcedItemError, FORCE_MESSAGES, needsEquippedSurfaceBeforeSend, packForcedItems, type ForcedEntry } from "@/lib/takeoff/force-reasons";
 import { checkApplyGuard, type GuardBlockedItem } from "@/lib/takeoff/guards";
 import { takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
 import { getAuthenticatedTakeoffContext, readTakeoffApplyItems, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
@@ -373,22 +373,28 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   // What enters: the lines the review retains, the administrator's mapping rules without any price effect.
   const original = await buildTakeoffMappingPreviewForJob({ supabase: ctx.supabase, tenantId: ctx.tenantId,
     jobId: job.id, forApply: true, request: parseApplyTakeoffPayload({ strategy: "append", target_section_id: sectionId }) });
-  const preview = withoutPriceEffects(original);
   const items = await readSendItems(ctx, job.id);
   const byId = new Map(items.map((item) => [item.id, item]));
   const priceRulesIgnored = original.items.filter((item) => !item.original.is_excluded && PRICE_ACTIONS.has(item.action))
     .map((item) => ({ takeoff_item_id: item.item_id, designation: item.original.designation, rule_name: item.rule_name,
       action: item.action as "set_price" | "apply_assembly" }));
-  const sentItems = preview.items.filter((item) => !item.original.is_excluded && item.action !== "skip");
-  const leftOut = preview.items.filter((item) => item.original.is_excluded || item.action === "skip").map((item) => ({
-    takeoff_item_id: item.item_id, designation: item.original.designation,
-    reason: item.original.is_excluded ? "excluded" as const : "rule_skip" as const, rule_name: item.original.is_excluded ? null : item.rule_name }));
-
   // The controls, evaluated for this destination against the takeoffs its lines come from: those the draft holds or a
   // copy carried over to it, and its DPGF lines; for a copy, those of the version it copies; none for a first draft.
   // Nothing is shown as checked that was not evaluated here: a takeoff whose lines carry no rule inputs says so.
   const rules = destination ? await evaluateTakeoffRulesForDestination({ tenantId: ctx.tenantId, projectId: job.project_id,
     jobId: job.id, destinationVersionId: readVersionId, supabase: service }) : null;
+  const quantities = new Map((rules?.writes ?? []).flatMap(write =>
+    write.surface_quantity ? [[write.id, write.surface_quantity.quantity] as const] : []));
+  const preview = withoutPriceEffects(original);
+  preview.items = preview.items.map(item => {
+    const quantity = quantities.get(item.item_id);
+    return quantity === undefined ? item : { ...item, original: { ...item.original, quantity },
+      transformed: { ...item.transformed, quantity } };
+  });
+  const sentItems = preview.items.filter((item) => !item.original.is_excluded && item.action !== "skip");
+  const leftOut = preview.items.filter((item) => item.original.is_excluded || item.action === "skip").map((item) => ({
+    takeoff_item_id: item.item_id, designation: item.original.designation,
+    reason: item.original.is_excluded ? "excluded" as const : "rule_skip" as const, rule_name: item.original.is_excluded ? null : item.rule_name }));
   const threshold = await getTakeoffLowConfidenceThresholdForTenant(ctx.tenantId, { supabase: ctx.supabase });
   const storedGuardItems = await listTakeoffApplyGuardItems({ supabase: ctx.supabase, tenantId: ctx.tenantId, jobId: job.id });
   const skipped = new Set(preview.items.filter((item) => item.action === "skip").map((item) => item.item_id));
@@ -401,7 +407,8 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     // to that state, the one the application's trigger reads (takeoff_apply_override_state_holds).
     const evaluatedLine = { ...kept, rule_results: evaluated, rules_stale: false,
       is_verified: item.is_verified && !ruleFailuresReopen(item.rule_results ?? [], evaluated) };
-    return { ...evaluatedLine, override_state: { ...item.override_state, rule_failures: ruleOverrideFailureKeys(evaluated),
+    return { ...evaluatedLine, override_state: { ...item.override_state, quantity: quantities.get(item.id) ?? item.override_state.quantity,
+      rule_failures: ruleOverrideFailureKeys(evaluated),
       rules_stale: false, is_verified: evaluatedLine.is_verified } };
   });
   const ownIds = new Set(guardItems.map((item) => item.id.toLowerCase()));
@@ -529,7 +536,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   if (parts) {
     if ((pageProposal?.pages.length ?? 0) > 0 && pageDecisions.length === 0) {
       outcomePending = "page_decisions";
-    } else if (blockedItems.length > 0 && ctx.tenantRole !== TAKEOFF_TENANT_ADMIN_ROLE) {
+    } else if (blockedItems.some(needsEquippedSurfaceBeforeSend) || (blockedItems.length > 0 && ctx.tenantRole !== TAKEOFF_TENANT_ADMIN_ROLE)) {
       outcomePending = "blocked";
     } else {
       const run = await dryRunSend(ctx, job.id, parts, blockedItems.length > 0 ? dryRunOverride(blockedItems, guardItems, threshold) : null);

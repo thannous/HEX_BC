@@ -51,8 +51,7 @@ référence par tronçon.
   identiques, mais un écart cumulé de 2 m sur 100 m : une vérification est exigée.
 
 La proposition antérieure `max(2 %, 0,1 m²)` est remplacée par ce contrat dans la
-règle `area_printed`, version 2 puis version 3 (TI-686, qui ajoute la base attendue par la
-ligne de prix au résultat). Le contrôle distinct du
+règle `area_printed`, aujourd’hui en version 4 (TI-705). Le contrôle distinct du
 chevauchement géométrique des pièces conserve son propre contrat.
 
 ## Bases des surfaces
@@ -61,17 +60,27 @@ chevauchement géométrique des pièces conserve son propre contrat.
   est le **sol net à exécuter**, sauf indication explicite de la ligne.
 - La **SHAB** s'utilise seulement lorsque la ligne de prix la demande
   explicitement.
-- Le **plancher chauffant est exclu du périmètre de TI-680**. Aucune convention
-  propre à cet ouvrage n'est validée ici et son étude n'est pas un préalable
-  à la clôture du ticket. Une même zone peut alimenter des prestations de sol
-  et de chauffage dont les périmètres diffèrent.
+- Pour le **plancher chauffant**, saisir la **surface réellement équipée**
+  avec une justification qui indique son origine, par exemple un calepinage
+  ou une étude. Une même pièce peut avoir deux superficies différentes pour
+  son revêtement et son chauffage.
 
 La base par défaut de la prestation ne prouve pas celle de l'étiquette du plan.
-Avant de comparer une surface imprimée et une surface mesurée, vérifier la même
-base, le même périmètre et le bon indice, ainsi que l'échelle de la mesure.
-Une annotation « 20 m² » dont la base est inconnue reste à vérifier ; recopier
-20 m² dans la quantité chiffrée ne résout pas cette inconnue. Une surface SHAB
-ne se compare pas automatiquement à un contour mesuré en sol net.
+Dans la revue ciblée, une seule question par feuille indique combien de lignes
+attendent la base des surfaces imprimées. Déclarer **sol net**, **SHAB**,
+**surface équipée** ou **autre base**, puis indiquer le type et le repère de la
+source (légende, cartouche, tableau des surfaces ou autre document). La base
+explicitement lue sur une étiquette reste prioritaire. Si la feuille ou la base
+reste indéterminée, la surface attend une relecture.
+
+La comparaison en m² exige la même base, le même périmètre, le bon indice et
+une échelle utilisable pour la surface. Une seconde cote contradictoire
+suspend la comparaison dans son périmètre. Le contour du lecteur vectoriel
+mesure le sol net. La SHAB et la surface équipée nécessitent leur propre source
+de mesure. Pour les paires
+comparables, la quantité retenue est la plus élevée des deux et la mesure
+d’origine reste conservée. Le cumul des écarts absolus déclenche une revue
+quand il dépasse 1 % de la référence de la ligne de prix.
 
 Sans seconde quantité comparable, produire le métré et sa provenance : la règle
 du maximum et le seuil d'écart ne peuvent pas être appliqués artificiellement.
@@ -85,15 +94,12 @@ sans compensation, le seuil de 1 % et le refus des comparaisons de bases ou de
 lignes différentes. La simple suggestion de la valeur supérieure dans la revue
 ne suffit pas si l'application SQL utilise encore une autre quantité.
 
-L'acceptation d'un échec de surface exige, depuis TI-686 (D9), un motif codé, la base
-reconnue à la surface écrite et une note ; elle est journalisée avec les clés des échecs
-acquittés. Quand cette base est celle de la ligne de prix, les deux surfaces se comparent
-et la plus élevée est retenue : l'acceptation exige une quantité au moins égale à la
-surface écrite, relevée avant l'acceptation. Le motif « contour mesuré retenu » fait
-exception (D21) : il dit que la surface écrite ne couvre pas le même périmètre, et
-la quantité reste alors la mesure. Avec une autre base, la quantité reste celle de la
-ligne (voir « Aire du polygone cohérente avec la surface imprimée » dans les
-[règles actuelles du métré](regles-metre.md)).
+L’acceptation d’un écart exige un motif codé, la base de la surface écrite et
+une note (TI-686, D9). La revue reprend la base connue depuis l’étiquette ou la
+déclaration. Le motif « contour mesuré retenu » indique que la surface écrite
+couvre un autre périmètre et permet de garder le contour (D21). Une déclaration
+modifiée rouvre les acceptations dont le contexte a changé. Voir
+[Aire du polygone cohérente avec la surface imprimée](regles-metre.md#aire-du-polygone-cohérente-avec-la-surface-imprimée).
 Voir les [règles actuelles du métré](regles-metre.md) et la
 [lecture vectorielle](lecture-vectorielle.md) pour le comportement du code
 existant. Une migration locale validée ne prouve pas son application sur la base

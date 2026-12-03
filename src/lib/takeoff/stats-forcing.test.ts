@@ -98,7 +98,7 @@ describe("buildRuleForcingStats", () => {
       row("zone_coverage", "Couverture des plans agrandis", 0, 0, 0, null),
       row("plan_revision", "Indices des plans", 0, 0, 0, null),
       row("scale_dimension", "Échelle et cotes", 5, 0, 0, 0, true),
-      row("area_printed", "Aire et surface imprimée", 2, 0, 0, null),
+      row("area_printed", "Aire et surface imprimée", 2, 0, 0, 0, true),
       row("room_overlap", "Pièces qui se chevauchent", 0, 0, 0, null),
       row("closed_box", "Boîte fermée", 0, 0, 0, null),
       row("non_observable", "Quantité à saisir", 0, 0, 0, null),

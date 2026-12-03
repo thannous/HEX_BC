@@ -6,6 +6,7 @@ import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/li
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
 import { surfaceDeductionCommandSchema, surfaceDeductionResponseSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
+import { pageSurfaceBasisResultSchema, savePageSurfaceBasisSchema } from "@/lib/takeoff/page-surface-basis";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
 import { takeoffLaunchPageContributionsRequestSchema, takeoffPageContributionsResponseSchema } from "@/lib/takeoff/page-contributions-contracts";
 import { takeoffPageReplacementRequestSchema, takeoffPageReplacementResponseSchema } from "@/lib/takeoff/page-replacement-contracts";
@@ -3448,6 +3449,19 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
         successResponseSchemaDefinition("ApiTakeoffCalibrationCheckResponse", saveCalibrationCheckResultSchema)),
       ...takeoffJobsErrorResponses,
     },
+  },
+  {
+    method: "post",
+    path: "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/surface-basis",
+    summary: "Déclarer la base des surfaces imprimées d’une feuille",
+    description: "Enregistre la source, contrôle la révision et recalcule les comparaisons concernées. Une déclaration nulle retire la base de la feuille.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter, pathParameter({ name: "pageId", description: "Identifiant de la feuille lue.",
+      schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema })],
+    requestBody: jsonBody({ name: "TakeoffPageSurfaceBasisRequest", description: "Révision lue et déclaration fondée sur une source.",
+      schema: savePageSurfaceBasisSchema }),
+    responses: { "200": jsonResponse("État enregistré et nombre de lignes rouvertes.",
+      successResponseSchemaDefinition("ApiTakeoffPageSurfaceBasisResponse", pageSurfaceBasisResultSchema)), ...takeoffJobsErrorResponses },
   },
   {
     method: "get",

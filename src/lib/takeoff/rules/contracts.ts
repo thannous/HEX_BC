@@ -86,7 +86,11 @@ const RESULT_BOUNDS = [
 function detailNumbers(details: NonNullable<TakeoffRuleResult["details"]>) {
   const kept = Object.entries(details).filter(([, value]) => typeof value === "number" && Number.isFinite(value));
   return { ...Object.fromEntries([...kept, ...(typeof details.level === "string" ? [["level", clip(details.level, LIMITS.zone)]] : [])]),
-    ...(details.expected_basis === "net_floor" || details.expected_basis === "shab" ? { expected_basis: details.expected_basis } : {}),
+    ...(details.expected_basis ? { expected_basis: details.expected_basis } : {}),
+    ...(details.printed_basis ? { printed_basis: details.printed_basis } : {}),
+    ...(details.comparable !== undefined ? { comparable: details.comparable } : {}),
+    ...(details.surface_basis_page_id ? { surface_basis_page_id: details.surface_basis_page_id, page_surface_basis: details.page_surface_basis,
+      surface_basis_sheet: details.surface_basis_sheet } : {}),
     ...(typeof details.duplicate_reduction_uncertain === "boolean" ? { duplicate_reduction_uncertain: details.duplicate_reduction_uncertain } : {}),
     ...(details.evaluation_scope ? { evaluation_scope: details.evaluation_scope } : {}),
     ...(details.cross_job_comparison ? { cross_job_comparison: details.cross_job_comparison } : {}),
