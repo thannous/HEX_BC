@@ -41,12 +41,14 @@ function SummaryChip({
   variant = "default",
   onClick,
   ariaLabel,
+  emphasizeTotal = false,
 }: {
   label: string;
   value: string;
   variant?: ChipVariant;
   onClick: () => void;
   ariaLabel?: string;
+  emphasizeTotal?: boolean;
 }) {
   const variantClass =
     variant === "primary"
@@ -60,6 +62,7 @@ function SummaryChip({
       type="button"
       className={`estimate-summary-bar__chip${variantClass}`}
       onClick={onClick}
+      data-emphasize-total={emphasizeTotal || undefined}
       aria-label={ariaLabel ?? `${label} : ${value}`}
     >
       <span className="estimate-summary-bar__chip-label">{label}</span>
@@ -172,7 +175,7 @@ function V3SummaryItems({
       <>
       {marginNode}
       <div className="estimate-summary-bar__items">
-        <SummaryChip label={totalHt.label} value={totalHt.value} variant="primary" onClick={openSection("general")} />
+        <SummaryChip emphasizeTotal label={totalHt.label} value={totalHt.value} variant="primary" onClick={openSection("general")} />
         {entries.map((entry) => (
           <SummaryChip key={entry.key} label={entry.label} value={entry.value} variant={entry.variant} onClick={openSection(entry.section)} />
         ))}
@@ -184,7 +187,7 @@ function V3SummaryItems({
     <>
     {marginNode}
     <div className="estimate-summary-bar__items">
-      <SummaryChip label={totalHt.label} value={totalHt.value} variant="primary" onClick={openSection("general")} />
+      <SummaryChip emphasizeTotal label={totalHt.label} value={totalHt.value} variant="primary" onClick={openSection("general")} />
       <Popover open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
         <PopoverTrigger
           openOnHover
@@ -293,6 +296,7 @@ export function EstimateSettingsSummaryBar({
                 onClick={openSection("discount")}
               />
               <SummaryChip
+                emphasizeTotal
                 label="Total HT"
                 value={derived.totalHt}
                 variant="primary"
@@ -322,6 +326,7 @@ export function EstimateSettingsSummaryBar({
             <>
               {/* Total HT — always visible in simplified */}
               <SummaryChip
+                emphasizeTotal
                 label="Total HT"
                 value={derived.totalHt}
                 variant="primary"

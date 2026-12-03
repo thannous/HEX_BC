@@ -20,7 +20,7 @@ import {
 import { buildGroupEvidence, pageJson, type CandidateEvidence } from "@/lib/takeoff/vectors/group-evidence";
 import { planEvidenceImages, type EvidenceImagePlan } from "@/lib/takeoff/vectors/group-evidence-images";
 import {
-  startGroupEvidenceRender, type GroupEvidenceImages, type GroupEvidenceSession, type GroupImage,
+  startGroupEvidenceRender, type GroupEvidenceImages, type GroupRenderOmissions, type GroupEvidenceSession, type GroupImage,
 } from "@/lib/takeoff/vectors/group-evidence-render-server";
 import { heldProposal, propagateSameColour, ruleClassOf, type ChainEntry, type RuleSource } from "@/lib/takeoff/vectors/group-rules";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
@@ -142,7 +142,7 @@ export type GroupDecisionsOutcome = {
   filtered: Partial<Record<CandidateFilterReason, number>>;
   /** Candidates the rules classed: before any call (same colour, band), then by propagation. */
   ruled: { same_colour: number; band: number; propagated: number };
-  render: { page_ms: number | null; legends_ms: number[]; groups_ms: number[]; dropped_images: number };
+  render: GroupRenderOmissions & { page_ms: number | null; legends_ms: number[]; groups_ms: number[] };
   /** Time with at least one call in flight: the calls' latencies, those run together counted once; null without a call. */
   calls_ms: number | null;
 };
@@ -363,7 +363,8 @@ export async function classifyVectorGroups(input: {
         if (!feed.ended()) session?.cancel();
         const images = await feed.done;
         outcome.render = { page_ms: images.render_ms.page, legends_ms: images.render_ms.legends.map((value) => value ?? 0),
-          groups_ms: images.render_ms.groups.map((value) => value ?? 0), dropped_images: images.dropped_images };
+          groups_ms: images.render_ms.groups.map((value) => value ?? 0), dropped_images: images.dropped_images,
+          ...(images.annotations_omitted && { annotations_omitted: true }) };
         if (images.dropped_images > 0) input.log?.(`page : ${images.dropped_images} image(s) du PDF absente(s) du rendu (trop lourdes ou illisibles)`);
       }
       propagate();

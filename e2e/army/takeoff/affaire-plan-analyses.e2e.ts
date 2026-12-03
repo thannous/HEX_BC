@@ -12,6 +12,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { armyTest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
+import { seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { ownedWorkerHostId, ownedWorkerSelection, signUpWorkerOwner } from "./worker-support";
 
 // Lot 3, « Centre d'activité et revue anticipée »: plan A is reviewed while plan B is read and plan C waits, without a
@@ -361,4 +362,37 @@ commit;`);
   await recordEvidence(ui.army, "TKPA01-plan-analyses", { projectId, requestId, olderId, jobs, reads: {
     marker: count("marker"), light: count("light"), list: count("list"), detail: count("detail") }, screenshots: [screenshotRunning, screenshotReview, screenshotReader],
   boundary: "Owned stack; the request and its analyses written as fixtures (format 2 and format 1) with triggers off; no AI call, no e-mail, no worker." });
+});
+
+armyTest("TKPA02 la barre du métré avance avec les postes mesurés", {
+  session: "army", trace: "off", tags: ["critical", "local"], timeout: 120_000,
+}, async ({ app, screen, browser, army }) => {
+  const owner = await signUpWorkerOwner({ app, screen, browser, army }, "APROG");
+  const seed = (name: string, answers: SeededAnswer[]) => seedPublishedItemTable(owner, {
+    name: `${army.runPrefix} ${name}`,
+    labels: answers.map((_, index) => `Poste fictif ${index + 1}`),
+    answers,
+  });
+  const empty = await seed("Métré sans poste mesuré", [
+    ...Array<SeededAnswer>(12).fill("uncertain"), ...Array<SeededAnswer>(11).fill("not_found"),
+  ]);
+  const partial = await seed("Métré avec un poste mesuré", ["measured", "uncertain", "uncertain", "not_found"]);
+  const reading = screen.getByRole("region", /^Lecture du /);
+  const progress = reading.getByRole("progressbar", "Postes mesurés", { exact: true });
+
+  await app.open(`/dashboard/affaires/${empty.projectId}/takeoff`);
+  await expect(reading.getByRole("status").filter({ hasText: "0 mesuré · 12 à vérifier · 11 non mesurés" })).toBeVisible();
+  await expect(progress).toHaveAttribute("value", "0");
+  await expect(progress).toHaveAttribute("max", "23");
+  await expect(reading.getByText(/^0\s+%$/)).toBeVisible();
+  const emptyScreenshot = await app.screenshot("takeoff-measured-zero");
+
+  await app.open(`/dashboard/affaires/${partial.projectId}/takeoff`);
+  await expect(reading.getByRole("status").filter({ hasText: "1 mesuré · 2 à vérifier · 1 non mesuré" })).toBeVisible();
+  await expect(progress).toHaveAttribute("value", "1");
+  await expect(progress).toHaveAttribute("max", "4");
+  await expect(reading.getByText(/^25\s+%$/)).toBeVisible();
+  const partialScreenshot = await app.screenshot("takeoff-measured-partial");
+
+  await recordEvidence(army, "TKPA02-part-mesuree", { screenshots: [emptyScreenshot, partialScreenshot] });
 });

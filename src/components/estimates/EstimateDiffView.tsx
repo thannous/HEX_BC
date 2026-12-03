@@ -4,7 +4,8 @@ import { EstimateExplanationTrigger } from "@/components/estimates/EstimateExpla
 import { EmptyState } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { formatEUR } from "@/lib/money";
+import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
+import reading from "./estimate-reading.module.css";
 import { cn } from "@/lib/utils";
 import type {
   EstimateDiffEntry,
@@ -20,6 +21,7 @@ type EstimateDiffViewProps = {
   compareVersionId: string;
   previousVersionLabel: string;
   currentVersionLabel: string;
+  currency?: SupportedEstimateCurrency;
 };
 
 const NUMERIC_FORMATTER = new Intl.NumberFormat("fr-FR", {
@@ -40,12 +42,14 @@ function formatPercentValue(value: number) {
 
 function formatFieldValue(
   change: EstimateDiffFieldChange,
-  value: string | number | null
+  value: string | number | null,
+  currency: SupportedEstimateCurrency,
+  unit?: string | null,
 ) {
   if (value === null) return "-";
   if (change.kind === "money") {
     if (typeof value !== "number") return value;
-    return formatEUR(value);
+    return <span className={reading.money}>{formatCurrency(value, currency)}</span>;
   }
   if (change.kind === "percent") {
     if (typeof value !== "number") return value;
@@ -53,7 +57,9 @@ function formatFieldValue(
   }
   if (change.kind === "number") {
     if (typeof value !== "number") return value;
-    return formatNumericValue(value);
+    return change.field === "quantity" && unit
+      ? `${formatNumericValue(value)} ${unit}`
+      : formatNumericValue(value);
   }
   return String(value);
 }
@@ -109,26 +115,31 @@ function formatSectionPath(sectionPath: string[]) {
   return sectionPath.join(" / ");
 }
 
-function formatDelta(cents: number) {
+function formatDelta(cents: number, currency: SupportedEstimateCurrency) {
   const prefix = cents > 0 ? "+" : "";
-  return `${prefix}${formatEUR(cents)}`;
+  return `${prefix}${formatCurrency(cents, currency)}`;
 }
 
-function renderSnapshotLine(entry: EstimateDiffEntry) {
-  const sourceItem = entry.afterItem ?? entry.beforeItem;
-  if (!sourceItem || sourceItem.item_type !== "line") return null;
+function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimateCurrency) {
+  const item = entry.afterItem ?? entry.beforeItem;
+  if (!item || item.item_type !== "line") return null;
+  const quantity = item.quantity === null ? "—" : formatNumericValue(item.quantity);
+  const money = (cents: number | null) => cents === null ? "—" : formatCurrency(cents, currency);
+  const unitPrice = item.pricing_status && item.pricing_status !== "priced"
+    ? null
+    : item.pu_ht_cents ?? item.unit_price_ht_cents;
 
   return (
-    <div className="mt-3 grid gap-1 text-xs text-foreground-secondary sm:grid-cols-2 md:grid-cols-4">
-      <span>Quantité : {sourceItem.quantity ?? "-"}</span>
-      <span>PU HT : {formatEUR(sourceItem.unit_price_ht_cents ?? 0)}</span>
-      <span>Total HT : {formatEUR(sourceItem.line_total_ht_cents ?? 0)}</span>
-      <span>Total TTC : {formatEUR(sourceItem.line_total_ttc_cents ?? 0)}</span>
+    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--type-table)] text-foreground-secondary">
+      <span>Quantité : {quantity} {item.unit_code}</span>
+      <span>PU HT : <span className={reading.money}>{money(unitPrice)}</span></span>
+      <span>Total HT : <span className={reading.money}>{money(item.line_total_ht_cents)}</span></span>
+      <span>Total TTC : <span className={reading.money}>{money(item.line_total_ttc_cents)}</span></span>
     </div>
   );
 }
 
-function InlineEntry({ entry }: { entry: EstimateDiffEntry }) {
+function InlineEntry({ entry, currency }: { entry: EstimateDiffEntry; currency: SupportedEstimateCurrency }) {
   return (
     <article className={cn(entryCardClass, changeCardClass(entry.changeType))}>
       <EntryHeader entry={entry} />
@@ -138,23 +149,23 @@ function InlineEntry({ entry }: { entry: EstimateDiffEntry }) {
           {entry.fieldChanges.map((change) => (
             <div
               key={`${entry.key}:${change.field}`}
-              className="grid gap-x-2 gap-y-1 rounded-lg border border-border-subtle bg-surface-subtle px-3 py-2 text-sm md:grid-cols-[180px_1fr_auto_1fr] md:items-center"
+              className={reading.inlineChange}
             >
               <span className="font-medium text-foreground-secondary">{change.label}</span>
-              <span className="text-muted-foreground line-through">
+              <span className="text-muted-foreground">
                 <span className="sr-only">Avant : </span>
-                {formatFieldValue(change, change.beforeValue)}
+                {formatFieldValue(change, change.beforeValue, currency, entry.beforeItem?.unit_code)}
               </span>
-              <ArrowRightIcon aria-hidden="true" className="hidden size-3.5 text-subtle-foreground md:block" />
+              <ArrowRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
               <span className="font-medium text-foreground">
                 <span className="sr-only">Après : </span>
-                {formatFieldValue(change, change.afterValue)}
+                {formatFieldValue(change, change.afterValue, currency, entry.afterItem?.unit_code)}
               </span>
             </div>
           ))}
         </div>
       ) : (
-        renderSnapshotLine(entry)
+        renderSnapshotLine(entry, currency)
       )}
     </article>
   );
@@ -164,18 +175,20 @@ function SideBySideEntry({
   entry,
   previousVersionLabel,
   currentVersionLabel,
+  currency,
 }: {
   entry: EstimateDiffEntry;
   previousVersionLabel: string;
   currentVersionLabel: string;
+  currency: SupportedEstimateCurrency;
 }) {
   return (
     <article className={cn(entryCardClass, changeCardClass(entry.changeType))}>
       <EntryHeader entry={entry} />
 
       {entry.changeType === "modified" ? (
-        <div className="mt-4 overflow-hidden rounded-lg border border-border bg-surface">
-          <table className="data-table w-full [&_td]:break-words">
+        <div className={reading.comparisonFieldPanel}>
+          <table className={reading.comparisonFields}>
             <thead>
               <tr>
                 <th scope="col">Champ</th>
@@ -188,10 +201,10 @@ function SideBySideEntry({
                 <tr key={`${entry.key}:${change.field}`}>
                   <td className="font-medium">{change.label}</td>
                   <td className="text-muted-foreground">
-                    {formatFieldValue(change, change.beforeValue)}
+                    {formatFieldValue(change, change.beforeValue, currency, entry.beforeItem?.unit_code)}
                   </td>
                   <td className="font-semibold text-foreground">
-                    {formatFieldValue(change, change.afterValue)}
+                    {formatFieldValue(change, change.afterValue, currency, entry.afterItem?.unit_code)}
                   </td>
                 </tr>
               ))}
@@ -208,12 +221,7 @@ function SideBySideEntry({
               <p className="font-medium text-foreground">
                 {entry.beforeItem ? entry.beforeItem.title : "-"}
               </p>
-              {entry.beforeItem?.item_type === "line" ? (
-                <p className="mt-1 text-xs text-foreground-secondary">
-                  HT {formatEUR(entry.beforeItem.line_total_ht_cents ?? 0)} · TTC{" "}
-                  {formatEUR(entry.beforeItem.line_total_ttc_cents ?? 0)}
-                </p>
-              ) : null}
+              {renderSnapshotLine(entry, currency)}
             </div>
           ) : null}
           {entry.changeType !== "removed" ? (
@@ -224,12 +232,7 @@ function SideBySideEntry({
               <p className="font-medium text-foreground">
                 {entry.afterItem ? entry.afterItem.title : "-"}
               </p>
-              {entry.afterItem?.item_type === "line" ? (
-                <p className="mt-1 text-xs text-foreground-secondary">
-                  HT {formatEUR(entry.afterItem.line_total_ht_cents ?? 0)} · TTC{" "}
-                  {formatEUR(entry.afterItem.line_total_ttc_cents ?? 0)}
-                </p>
-              ) : null}
+              {renderSnapshotLine(entry, currency)}
             </div>
           ) : null}
         </div>
@@ -245,6 +248,7 @@ export function EstimateDiffView({
   compareVersionId,
   previousVersionLabel,
   currentVersionLabel,
+  currency = "EUR",
 }: Readonly<EstimateDiffViewProps>) {
   // Une remise, un coefficient global ou un arrondi modifie le total de version
   // sans changer aucune ligne (diff.entries reste vide). Ne masquer le résumé
@@ -267,10 +271,10 @@ export function EstimateDiffView({
       <Card className="p-4">
         <section aria-labelledby="estimate-diff-summary-title">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <h2 id="estimate-diff-summary-title" className="text-sm font-semibold text-foreground">
+            <h2 id="estimate-diff-summary-title" className={reading.panelTitle}>
               Résumé des changements
             </h2>
-            <EstimateExplanationTrigger
+            {currency === "EUR" ? <EstimateExplanationTrigger
               kind="delta"
               versionId={versionId}
               compareVersionId={compareVersionId}
@@ -278,9 +282,9 @@ export function EstimateDiffView({
               compareVersionLabel={previousVersionLabel}
               triggerLabel="Expliquer l’écart"
               surfaceLabel="Explication de l’écart entre versions"
-            />
+            /> : null}
           </div>
-          <dl className="mt-3 grid gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <dl className={reading.changeStats}>
             <div className="rounded-lg border border-border bg-surface px-3 py-2">
               <dt className="text-xs text-muted-foreground">Ajouts</dt>
               <dd className="text-lg font-semibold tabular-nums text-success">
@@ -300,14 +304,14 @@ export function EstimateDiffView({
               </dd>
             </div>
             <div className="rounded-lg border border-border bg-surface px-3 py-2">
-              <dt className="text-xs text-muted-foreground">Écart HT</dt>
+              <dt className="text-xs text-muted-foreground">Écart net HT</dt>
               <dd
                 className={cn(
                   "text-lg font-semibold tabular-nums",
                   diff.summary.deltaHtCents >= 0 ? "text-success" : "text-danger"
                 )}
               >
-                {formatDelta(diff.summary.deltaHtCents)}
+                {formatDelta(diff.summary.deltaHtCents, currency)}
               </dd>
             </div>
             <div className="rounded-lg border border-border bg-surface px-3 py-2">
@@ -318,18 +322,7 @@ export function EstimateDiffView({
                   diff.summary.deltaTtcCents >= 0 ? "text-success" : "text-danger"
                 )}
               >
-                {formatDelta(diff.summary.deltaTtcCents)}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2 min-[420px]:col-span-2 lg:col-span-1">
-              <dt className="text-xs text-muted-foreground">Totaux</dt>
-              <dd className="text-xs text-foreground-secondary">
-                {previousVersionLabel} : HT {formatEUR(diff.summary.previousTotals.totalHtCents)} · TTC{" "}
-                {formatEUR(diff.summary.previousTotals.totalTtcCents)}
-              </dd>
-              <dd className="text-xs text-foreground">
-                {currentVersionLabel} : HT {formatEUR(diff.summary.currentTotals.totalHtCents)} · TTC{" "}
-                {formatEUR(diff.summary.currentTotals.totalTtcCents)}
+                {formatDelta(diff.summary.deltaTtcCents, currency)}
               </dd>
             </div>
           </dl>
@@ -345,13 +338,14 @@ export function EstimateDiffView({
         ) : null}
         {diff.entries.map((entry) =>
           mode === "inline" ? (
-            <InlineEntry key={entry.key} entry={entry} />
+            <InlineEntry key={entry.key} entry={entry} currency={currency} />
           ) : (
             <SideBySideEntry
               key={entry.key}
               entry={entry}
               previousVersionLabel={previousVersionLabel}
               currentVersionLabel={currentVersionLabel}
+              currency={currency}
             />
           )
         )}

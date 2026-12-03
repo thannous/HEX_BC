@@ -3215,3 +3215,138 @@
 .estimate-input:focus + .estimate-unit-code {
   display: none;
 }
+
+/* Quotation workspace: keep the common ribbon and the existing spreadsheet geometry. */
+.estimate-editor-workspace {
+  --font-body-family: var(--font-geist, sans-serif);
+  --font-display-family: var(--font-body-family);
+  --font-mono-family: var(--font-geist-mono, monospace);
+  font-family: var(--font-body-family);
+  min-width: 0;
+}
+
+.estimate-editor-workspace .production-ribbon {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: none;
+}
+
+.estimate-editor-workspace .production-ribbon__primary {
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-6);
+}
+
+.estimate-editor-workspace .production-ribbon__title-row {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.estimate-editor-workspace .production-ribbon__title {
+  flex-shrink: 1;
+  font-family: var(--font-body-family);
+  font-size: var(--type-screen-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.75rem;
+}
+
+.estimate-editor-workspace .production-ribbon__breadcrumb,
+.estimate-editor-workspace .estimate-autosave-status {
+  font-size: var(--type-caption);
+  line-height: 1rem;
+}
+
+.estimate-editor-workspace .production-ribbon__breadcrumb {
+  gap: var(--space-2);
+}
+
+.estimate-editor-workspace .production-ribbon__breadcrumb-link {
+  max-width: 36ch;
+  min-width: 0;
+}
+
+.estimate-editor-workspace .production-ribbon__commands {
+  gap: var(--space-2);
+  padding-inline: var(--space-6);
+}
+
+.estimate-editor-workspace .production-ribbon__commands :is(input, button) {
+  font-size: var(--type-body);
+}
+
+.estimate-editor-workspace .estimate-table__head > div > span,
+.estimate-editor-workspace .estimate-cell,
+.estimate-editor-workspace .estimate-cell :is(.estimate-input, .editable-cell__display) {
+  font-size: var(--type-table);
+}
+
+.estimate-editor-workspace .estimate-table__head > div > span {
+  letter-spacing: normal;
+}
+
+.estimate-editor-workspace :is(.estimate-cell, .estimate-totals-footer) {
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate-editor-workspace .estimate-totals-footer {
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+  padding-inline-start: var(--space-4);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+}
+
+.estimate-editor-workspace [data-emphasize-total] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-color: var(--border);
+  border-radius: var(--radius-md);
+  text-align: end;
+}
+
+.estimate-editor-workspace [data-emphasize-total] .estimate-summary-bar__chip-value {
+  color: var(--foreground);
+  font-size: var(--type-summary-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: 2.25rem;
+}
+
+@media (max-width: 767px) {
+  .estimate-editor-workspace .production-ribbon {
+    border-radius: 0;
+  }
+
+  .estimate-editor-workspace :is(.production-ribbon__primary, .production-ribbon__commands) {
+    padding-inline: var(--space-3);
+  }
+
+  .estimate-editor-workspace .production-ribbon__primary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .estimate-editor-workspace .production-ribbon__breadcrumb {
+    display: flex;
+  }
+
+  .estimate-editor-workspace .production-ribbon__actions {
+    justify-content: flex-start;
+  }
+
+  .estimate-editor-workspace .production-ribbon__actions > * {
+    flex-wrap: wrap;
+  }
+
+  .estimate-editor-workspace [data-testid="estimate-page-toolbar-actions"] > button {
+    min-height: 2.75rem;
+  }
+
+  .estimate-editor-workspace .estimate-mobile-line__total {
+    display: grid;
+    justify-items: end;
+    gap: var(--space-1);
+  }
+
+  .estimate-editor-workspace .estimate-totals-footer {
+    padding-inline-start: var(--space-3);
+  }
+}

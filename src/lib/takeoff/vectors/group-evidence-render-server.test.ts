@@ -125,6 +125,24 @@ describe("images of the v2 group questions (group-evidence-render-server.ts)", (
     expect(Math.max(...windows)).toBeLessThan(pageMs / 2);
   });
 
+  it("renders the pipe after a dense field of short strokes under a fixed heap limit", SPAWN, async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([1190.55, 841.89]);
+    const strokes = Array.from({ length: 120_000 }, (_, i) => {
+      const x = (7 * i) % 1190, y = (13 * i) % 180;
+      return `${x} ${y} m ${x + 3} ${y} l S`;
+    });
+    strokes.push("1 0 0 RG 2 w 300 441.89 m 900 441.89 l S");
+    page.node.set(PDFName.of("Contents"), doc.context.register(doc.context.flateStream(strokes.join("\n"))));
+    const { groups } = evidencePlan();
+    const result = await renderGroupEvidence(await doc.save(), { page: 1, legends: [], groups }, { maxHeapMb: 82 });
+    expect(result.issue).toBeNull();
+    const sheet = await pixels(result.groups[0]!.data);
+    // The last stroke is at page y=400 in panel A, independent of the many strokes outside this window.
+    const y = Math.round(C + (400 - groups[0].detail.y0) * (P - C) / GROUP_EVIDENCE_IMAGES.detailPt);
+    expect(sheet.share({ x0: 20, y0: y - 4, x1: P - 20, y1: y + 4 }, red)).toBeGreaterThan(0.3);
+  });
+
   it("starts the page's analysis before its plan: ready once the child has the PDF, drawn later, or cancelled unused", SPAWN, async () => {
     const bytes = await plan();
     const session = startGroupEvidenceRender(bytes, 1);
@@ -139,6 +157,20 @@ describe("images of the v2 group questions (group-evidence-render-server.ts)", (
     await unused.ready;
     unused.cancel();
     expect(await unused.draw(evidencePlan())).toMatchObject({ groups: [null], legends: [null] });
+  });
+
+  it("reports when the overview and its windows had to be drawn without annotations", SPAWN, async () => {
+    const doc = await PDFDocument.load(await plan());
+    const broken = doc.context.register(doc.context.stream("BT 10 10 Td (X) Tj ET", {
+      Type: "XObject", Subtype: "Form", BBox: [0, 0, 100, 100],
+    }));
+    const annotation = doc.context.register(doc.context.obj({
+      Type: "Annot", Subtype: "Square", Rect: [400, 250, 500, 350], AP: { N: broken },
+    }));
+    doc.getPage(0).node.set(PDFName.of("Annots"), doc.context.obj([annotation]));
+    const images = await renderGroupEvidence(await doc.save(), evidencePlan());
+    expect(images).toMatchObject({ issue: null, dropped_images: 0, annotations_omitted: true });
+    expect(images.groups[0]?.width).toBe(2 * P);
   });
 
   it("keeps what a page paints after a raster above the bound, and counts that raster", SPAWN, async () => {

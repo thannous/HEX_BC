@@ -8,6 +8,7 @@ import {
 } from "@/lib/estimates/v3-editor";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import reading from "@/components/estimates/estimate-reading.module.css";
 
 /**
  * Lot 2, sous-lot 2.6 - lecture d'une v3 sur sa fiche (conception §14 « 2.6 », D7, D8). Montants
@@ -29,24 +30,24 @@ export function EstimateV3DraftTotals({
   currency,
 }: Readonly<{ summary: EstimateV3SummaryView; currency: SupportedEstimateCurrency }>) {
   const money = (cents: number) => formatCurrency(cents, currency);
-  const rows: Array<{ label: string; value: string; strong?: boolean }> = [
+  const rows: Array<{ label: string; value: string; primary?: boolean }> = [
     { label: "HT brut", value: money(summary.grossHtCents) },
-    ...(summary.discountAppliedCents > 0 ? [{ label: "Remise commerciale", value: `−${money(summary.discountAppliedCents)}` }] : []),
-    ...(summary.commercialRoundingCents > 0 ? [{ label: "Arrondi commercial", value: `−${money(summary.commercialRoundingCents)}` }] : []),
-    { label: "HT net", value: money(summary.totalHtCents), strong: true },
+    { label: "Remise commerciale", value: money(summary.discountAppliedCents === 0 ? 0 : -summary.discountAppliedCents) },
+    ...(summary.commercialRoundingCents > 0 ? [{ label: "Arrondi commercial", value: money(-summary.commercialRoundingCents) }] : []),
+    { label: "HT net", value: money(summary.totalHtCents), primary: true },
     ...summary.taxByRate.map((row) => ({
       label: `TVA ${formatEstimateV3TaxRate(row.rateBp)} % sur ${money(row.baseCents)}`,
       value: money(row.taxCents),
     })),
     { label: "TVA", value: money(summary.totalTaxCents) },
-    { label: "TTC à payer", value: money(summary.payableTtcCents), strong: true },
+    { label: "TTC à payer", value: money(summary.payableTtcCents) },
   ];
   return (
-    <dl className="divide-y divide-border text-sm" data-testid="estimate-v3-draft-totals">
+    <dl className={reading.totals} data-testid="estimate-v3-draft-totals">
       {rows.map((row) => (
-        <div key={row.label} className="flex items-baseline justify-between gap-4 py-2">
-          <span className={row.strong ? "font-semibold text-foreground" : "text-muted-foreground"}>{row.label}</span>
-          <span className={`tabular-nums ${row.strong ? "font-semibold text-foreground" : "text-foreground-secondary"}`}>{row.value}</span>
+        <div key={row.label} className={row.primary ? reading.primaryTotal : undefined}>
+          <dt className={reading.caption}>{row.label}</dt>
+          <dd className={reading.amount}>{row.value}</dd>
         </div>
       ))}
     </dl>
@@ -62,46 +63,48 @@ export function EstimateV3DraftSummary({
   const lines = items.filter((item) => item.item_type === "line");
   const money = (cents: number | null) => (cents === null ? "—" : formatCurrency(cents, currency));
   return (
-    <Card className="p-4 sm:p-6" data-testid="estimate-v3-draft-summary">
-      <h2 className="text-base font-semibold text-foreground">
-        {issued ? "Devis émis au moteur de calcul 3" : "Brouillon au moteur de calcul 3"}
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {issued
-          ? "Montants figés à l’émission. Le document client s’imprime et se télécharge depuis cette fiche."
-          : "Montants enregistrés du brouillon. Le document client se prépare depuis cette fiche (Imprimer, Préparer le PDF)."}
-      </p>
-      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 overflow-x-auto">
-          <table className="sheet-table w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th scope="col" className="py-2 pr-3 font-medium">Désignation</th>
-                <th scope="col" className="py-2 pr-3 font-medium">U</th>
-                <th scope="col" className="py-2 pr-3 text-right font-medium">Qté</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Statut</th>
-                <th scope="col" className="py-2 pr-3 text-right font-medium">TVA</th>
-                <th scope="col" className="py-2 pr-3 text-right font-medium">PU HT</th>
-                <th scope="col" className="py-2 text-right font-medium">Net HT</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((line) => (
-                <tr key={line.id} className="border-b border-border/60">
-                  <td className="py-2 pr-3">{line.title}</td>
-                  <td className="py-2 pr-3 whitespace-nowrap">{formatEstimateV3UnitLabel(line.unit_code) || "—"}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity)}</td>
-                  <td className="py-2 pr-3 whitespace-nowrap">{STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{money(line.pu_ht_cents)}</td>
-                  <td className="py-2 text-right tabular-nums">{money(line.line_total_ht_cents)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <EstimateV3DraftTotals summary={summary} currency={currency} />
+    <Card className={reading.linePanel} data-testid="estimate-v3-draft-summary">
+      <div className={reading.panelHeading}>
+        <h2 className={reading.panelTitle}>
+          {issued ? "Devis émis au moteur de calcul 3" : "Brouillon au moteur de calcul 3"}
+        </h2>
+        <p className={reading.caption}>
+          {issued ? "Montants figés à l’émission." : "Montants enregistrés du brouillon."}
+        </p>
       </div>
+      <EstimateV3DraftTotals summary={summary} currency={currency} />
+      {lines.length > 0 ? (
+        <table className={reading.estimateLines} role="table">
+          <caption className="sr-only">Lignes du devis</caption>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Désignation</th>
+              <th scope="col" role="columnheader">Quantité</th>
+              <th scope="col" role="columnheader">Statut</th>
+              <th scope="col" role="columnheader">TVA</th>
+              <th scope="col" role="columnheader">PU HT</th>
+              <th scope="col" role="columnheader">Net HT</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {lines.map((line) => (
+              <tr key={line.id} role="row">
+                <th scope="row" role="rowheader">{line.title}</th>
+                <td role="cell" data-label="Quantité">
+                  {line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity)}
+                  {line.unit_code ? <> <abbr title={formatEstimateV3UnitLabel(line.unit_code)}>{line.unit_code}</abbr></> : null}
+                </td>
+                <td role="cell" data-label="Statut">{STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status}</td>
+                <td role="cell" data-label="TVA">{line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`}</td>
+                <td role="cell" data-label="PU HT">{money(line.pu_ht_cents)}</td>
+                <td role="cell" data-label="Net HT">{money(line.line_total_ht_cents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className={reading.panelHeading}>Aucune ligne dans cette version.</p>
+      )}
     </Card>
   );
 }

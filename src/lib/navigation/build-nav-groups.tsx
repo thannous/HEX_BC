@@ -43,6 +43,12 @@ const AFFAIRES_ITEM: NavItem = {
   ),
 };
 
+const ESTIMATE_LIST_ITEM: NavItem = {
+  href: "/dashboard/estimates/list",
+  label: "Chiffrages",
+  icon: <FileTextIcon aria-hidden="true" strokeWidth="1.75" size={20} />,
+};
+
 const TAKEOFF_NAV_ITEM: NavItem = {
   href: "/dashboard/affaires?reprendre=metre",
   label: "Métrés",
@@ -126,7 +132,7 @@ export function buildNavGroups(input: BuildNavGroupsInput): NavGroup[] {
   groups.push({ key: "accueil", label: "Accueil", items: [HOME_ITEM] });
 
   // --- Affaires (all roles) ---
-  const affairesItems: NavItem[] = [AFFAIRES_ITEM];
+  const affairesItems: NavItem[] = [AFFAIRES_ITEM, ESTIMATE_LIST_ITEM];
   if (featureFlags.takeoffEnabled) {
     // The current affaire is available before its remember cookie is written.
     // The takeoff route still checks access to the project on the server.

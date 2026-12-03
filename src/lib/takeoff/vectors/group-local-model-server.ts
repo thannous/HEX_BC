@@ -272,7 +272,8 @@ export async function classifyVectorGroupsLocal(input: {
       if (!feed.ended()) session?.cancel();
       const drawn = await feed.done;
       outcome.render = { page_ms: drawn.render_ms.page, legends_ms: drawn.render_ms.legends.map((value) => value ?? 0),
-        groups_ms: drawn.render_ms.groups.map((value) => value ?? 0), dropped_images: drawn.dropped_images };
+        groups_ms: drawn.render_ms.groups.map((value) => value ?? 0), dropped_images: drawn.dropped_images,
+        ...(drawn.annotations_omitted && { annotations_omitted: true }) };
     };
     const renderFailure = (): GroupDecisionsStop => ({ reason: feed?.ended()?.issue === "canvas_unavailable" ? "canvas_unavailable" : "render_failed",
       message: "Les images des groupes n’ont pas pu être dessinées : les groupes suivent les règles ou restent à revoir." });

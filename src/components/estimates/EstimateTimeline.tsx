@@ -4,6 +4,7 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import reading from "./estimate-reading.module.css";
 import {
   formatCurrency,
   normalizeEstimateCurrency,
@@ -108,7 +109,7 @@ export function EstimateTimeline({
       <section aria-labelledby="estimate-timeline-title">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 id="estimate-timeline-title" className="text-sm font-semibold text-foreground">
+            <h2 id="estimate-timeline-title" className={reading.panelTitle}>
               Historique des versions
             </h2>
             <p className="text-xs text-muted-foreground">
@@ -225,14 +226,15 @@ export function EstimateTimeline({
                         </div>
                         <div className="shrink-0 text-left sm:text-right">
                           <p className="text-xs text-muted-foreground">Total HT</p>
-                          <div className="flex items-center gap-1.5 sm:justify-end">
-                            <p className="text-sm font-semibold tabular-nums text-foreground">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                            <p className={cn("text-sm font-semibold text-foreground", reading.money)}>
                               {money(version.total_ht_cents)}
                             </p>
                             {delta !== 0 ? (
                               <span
                                 className={cn(
-                                  "text-xs font-medium tabular-nums",
+                                  "text-xs font-medium",
+                                  reading.money,
                                   delta > 0 ? "text-success" : "text-danger"
                                 )}
                               >
@@ -242,7 +244,7 @@ export function EstimateTimeline({
                             ) : null}
                           </div>
                           <p className="mt-0.5 text-xs text-muted-foreground">Total TTC</p>
-                          <p className="text-sm font-semibold tabular-nums text-foreground">
+                          <p className={cn("text-sm font-semibold text-foreground", reading.money)}>
                             {money(version.total_ttc_cents)}
                           </p>
                         </div>

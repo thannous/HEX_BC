@@ -62,8 +62,9 @@ import { formatEstimateReference } from "@/lib/estimates/reference";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { canUseDevelopmentEstimateTerms } from "@/lib/estimates/pdf-terms-server";
 import {
-  formatEUR,
+  formatCurrency,
   normalizeEstimateCurrency,
+  type SupportedEstimateCurrency,
 } from "@/lib/money";
 import { ESTIMATE_DOCUMENTS_BUCKET } from "@/lib/storage/buckets";
 import { classifyEstimatePdfStorageFailure, logEstimatePdfStorageFailure } from "@/lib/estimates/pdf-storage-error";
@@ -1282,20 +1283,21 @@ export async function getEstimatePdfStatus(
   };
 }
 
-function formatChangelogDelta(cents: number) {
+function formatChangelogDelta(cents: number, currency: SupportedEstimateCurrency) {
   const prefix = cents > 0 ? "+" : "";
-  return `${prefix}${formatEUR(cents)}`;
+  return `${prefix}${formatCurrency(cents, currency)}`;
 }
 
 function formatChangelogFieldValue(
   field: EstimateVersionChangelogField,
   value: string | number | null,
+  currency: SupportedEstimateCurrency,
 ) {
   if (value === null) return "-";
 
   if (field.kind === "money") {
     if (typeof value !== "number") return value;
-    return formatEUR(value);
+    return formatCurrency(value, currency);
   }
 
   if (field.kind === "percent") {
@@ -1328,6 +1330,7 @@ function changelogEntityLabel(
 
 function buildEstimateChangelogPdfDocument(input: {
   changelog: EstimateVersionChangelog;
+  currency: SupportedEstimateCurrency;
   previousVersionLabel: string;
   currentVersionLabel: string;
 }) {
@@ -1361,13 +1364,13 @@ function buildEstimateChangelogPdfDocument(input: {
           <View style={changelogStyles.summaryCard}>
             <Text style={changelogStyles.summaryLabel}>Delta HT total</Text>
             <Text style={changelogStyles.summaryValue}>
-              {formatChangelogDelta(input.changelog.summary.deltaHtCents)}
+              {formatChangelogDelta(input.changelog.summary.deltaHtCents, input.currency)}
             </Text>
           </View>
           <View style={changelogStyles.summaryCard}>
             <Text style={changelogStyles.summaryLabel}>Delta TTC total</Text>
             <Text style={changelogStyles.summaryValue}>
-              {formatChangelogDelta(input.changelog.summary.deltaTtcCents)}
+              {formatChangelogDelta(input.changelog.summary.deltaTtcCents, input.currency)}
             </Text>
           </View>
           <View style={changelogStyles.summaryCard}>
@@ -1383,8 +1386,8 @@ function buildEstimateChangelogPdfDocument(input: {
             <View style={changelogStyles.sectionHeader}>
               <Text style={changelogStyles.sectionTitle}>{section.label}</Text>
               <Text style={changelogStyles.sectionDelta}>
-                HT {formatChangelogDelta(section.deltaHtCents)} | TTC{" "}
-                {formatChangelogDelta(section.deltaTtcCents)}
+                HT {formatChangelogDelta(section.deltaHtCents, input.currency)} | TTC{" "}
+                {formatChangelogDelta(section.deltaTtcCents, input.currency)}
               </Text>
             </View>
 
@@ -1402,9 +1405,9 @@ function buildEstimateChangelogPdfDocument(input: {
                       </Text>
                     </View>
                     <Text style={changelogStyles.changeDelta}>
-                      HT {formatChangelogDelta(change.deltaHtCents)}
+                      HT {formatChangelogDelta(change.deltaHtCents, input.currency)}
                       {"\n"}
-                      TTC {formatChangelogDelta(change.deltaTtcCents)}
+                      TTC {formatChangelogDelta(change.deltaTtcCents, input.currency)}
                     </Text>
                   </View>
 
@@ -1448,6 +1451,7 @@ function buildEstimateChangelogPdfDocument(input: {
                               {formatChangelogFieldValue(
                                 field,
                                 field.beforeValue,
+                                input.currency,
                               )}
                             </Text>
                           </View>
@@ -1456,6 +1460,7 @@ function buildEstimateChangelogPdfDocument(input: {
                               {formatChangelogFieldValue(
                                 field,
                                 field.afterValue,
+                                input.currency,
                               )}
                             </Text>
                           </View>
@@ -1479,6 +1484,7 @@ function buildEstimateChangelogPdfDocument(input: {
 
 export async function renderEstimateChangelogPdfBuffer(input: {
   changelog: EstimateVersionChangelog;
+  currency: SupportedEstimateCurrency;
   previousVersionLabel: string;
   currentVersionLabel: string;
 }): Promise<Buffer> {

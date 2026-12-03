@@ -5,7 +5,8 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { formatEUR } from "@/lib/money";
+import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
+import reading from "./estimate-reading.module.css";
 import { cn } from "@/lib/utils";
 import type {
   EstimateVersionChangelog,
@@ -20,6 +21,7 @@ type EstimateChangelogViewProps = {
   previousVersionLabel: string;
   currentVersionLabel: string;
   exportPdfHref: string | null;
+  currency: SupportedEstimateCurrency;
 };
 
 const NUMBER_FORMATTER = new Intl.NumberFormat("fr-FR", {
@@ -30,20 +32,21 @@ const PERCENT_FORMATTER = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 2,
 });
 
-function formatDelta(cents: number) {
+function formatDelta(cents: number, currency: SupportedEstimateCurrency) {
   const prefix = cents > 0 ? "+" : "";
-  return `${prefix}${formatEUR(cents)}`;
+  return `${prefix}${formatCurrency(cents, currency)}`;
 }
 
 function formatFieldValue(
   field: EstimateVersionChangelogField,
-  value: string | number | null
+  value: string | number | null,
+  currency: SupportedEstimateCurrency,
 ) {
   if (value === null) return "-";
 
   if (field.kind === "money") {
     if (typeof value !== "number") return value;
-    return formatEUR(value);
+    return <span className={reading.money}>{formatCurrency(value, currency)}</span>;
   }
 
   if (field.kind === "percent") {
@@ -104,8 +107,11 @@ export function EstimateChangelogView({
   previousVersionLabel,
   currentVersionLabel,
   exportPdfHref,
+  currency,
 }: Readonly<EstimateChangelogViewProps>) {
-  if (changelog.summary.totalChangeCount === 0) {
+  const { summary } = changelog;
+  const hasTotalDelta = summary.deltaHtCents !== 0 || summary.deltaTtcCents !== 0;
+  if (summary.totalChangeCount === 0 && !hasTotalDelta) {
     return (
       <EmptyState
         title="Aucun changement détecté"
@@ -122,7 +128,7 @@ export function EstimateChangelogView({
         <section aria-labelledby="estimate-changelog-title">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 id="estimate-changelog-title" className="text-sm font-semibold text-foreground">
+              <h2 id="estimate-changelog-title" className={reading.panelTitle}>
                 Journal des modifications
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -130,7 +136,7 @@ export function EstimateChangelogView({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <EstimateExplanationTrigger
+              {currency === "EUR" ? <EstimateExplanationTrigger
                 kind="delta"
                 versionId={versionId}
                 compareVersionId={compareVersionId}
@@ -138,12 +144,12 @@ export function EstimateChangelogView({
                 compareVersionLabel={previousVersionLabel}
                 triggerLabel="Expliquer l’écart"
                 surfaceLabel="Explication de l’écart entre versions"
-              />
+              /> : null}
               {exportPdfHref ? <ExportPdfLink href={exportPdfHref} /> : null}
             </div>
           </div>
 
-          <dl className="mt-3 grid gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <dl className={reading.changeStats}>
             <div className="rounded-lg border border-border bg-surface px-3 py-2">
               <dt className="text-xs text-muted-foreground">Ajouts</dt>
               <dd className="text-lg font-semibold tabular-nums text-success">
@@ -165,13 +171,13 @@ export function EstimateChangelogView({
             <div className="rounded-lg border border-border bg-surface px-3 py-2">
               <dt className="text-xs text-muted-foreground">Écart HT total</dt>
               <dd className={cn("text-lg font-semibold tabular-nums", deltaToneClass(changelog.summary.deltaHtCents))}>
-                {formatDelta(changelog.summary.deltaHtCents)}
+                {formatDelta(changelog.summary.deltaHtCents, currency)}
               </dd>
             </div>
             <div className="rounded-lg border border-border bg-surface px-3 py-2">
               <dt className="text-xs text-muted-foreground">Écart TTC total</dt>
               <dd className={cn("text-lg font-semibold tabular-nums", deltaToneClass(changelog.summary.deltaTtcCents))}>
-                {formatDelta(changelog.summary.deltaTtcCents)}
+                {formatDelta(changelog.summary.deltaTtcCents, currency)}
               </dd>
             </div>
             <div className="rounded-lg border border-border bg-surface px-3 py-2">
@@ -183,6 +189,13 @@ export function EstimateChangelogView({
           </dl>
         </section>
       </Card>
+
+      {summary.totalChangeCount === 0 ? (
+        <Card className="p-4 text-sm text-foreground-secondary">
+          Aucune ligne modifiée. L&apos;écart de total provient des paramètres
+          globaux du devis (remise, coefficient global ou arrondi).
+        </Card>
+      ) : null}
 
       {changelog.sections.map((section, sectionIndex) => (
         <details
@@ -207,14 +220,14 @@ export function EstimateChangelogView({
               <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-right text-xs">
                 <div>
                   <dt className="text-muted-foreground">Écart HT</dt>
-                  <dd className={cn("font-semibold tabular-nums", deltaToneClass(section.deltaHtCents))}>
-                    {formatDelta(section.deltaHtCents)}
+                  <dd className={cn("font-semibold", reading.money, deltaToneClass(section.deltaHtCents))}>
+                    {formatDelta(section.deltaHtCents, currency)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Écart TTC</dt>
-                  <dd className={cn("font-semibold tabular-nums", deltaToneClass(section.deltaTtcCents))}>
-                    {formatDelta(section.deltaTtcCents)}
+                  <dd className={cn("font-semibold", reading.money, deltaToneClass(section.deltaTtcCents))}>
+                    {formatDelta(section.deltaTtcCents, currency)}
                   </dd>
                 </div>
               </dl>
@@ -242,19 +255,19 @@ export function EstimateChangelogView({
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
                     <span className={cn("font-semibold tabular-nums", deltaToneClass(change.deltaHtCents))}>
-                      HT {formatDelta(change.deltaHtCents)}
+                      HT <span className={reading.money}>{formatDelta(change.deltaHtCents, currency)}</span>
                     </span>
                     <span className={cn("font-semibold tabular-nums", deltaToneClass(change.deltaTtcCents))}>
-                      TTC {formatDelta(change.deltaTtcCents)}
+                      TTC <span className={reading.money}>{formatDelta(change.deltaTtcCents, currency)}</span>
                     </span>
                   </div>
                 </header>
 
                 {change.fields.length > 0 ? (
-                  <div className="mt-3 overflow-hidden rounded-lg border border-border">
-                    <table className="data-table w-full [&_td]:break-words">
+                  <div className={reading.comparisonFieldPanel}>
+                    <table className={reading.comparisonFields}>
                       <thead>
                         <tr>
                           <th scope="col">Champ</th>
@@ -267,10 +280,10 @@ export function EstimateChangelogView({
                           <tr key={`${change.key}:${field.field}`}>
                             <td className="font-medium">{field.label}</td>
                             <td className="text-muted-foreground">
-                              {formatFieldValue(field, field.beforeValue)}
+                              {formatFieldValue(field, field.beforeValue, currency)}
                             </td>
                             <td className="font-semibold text-foreground">
-                              {formatFieldValue(field, field.afterValue)}
+                              {formatFieldValue(field, field.afterValue, currency)}
                             </td>
                           </tr>
                         ))}

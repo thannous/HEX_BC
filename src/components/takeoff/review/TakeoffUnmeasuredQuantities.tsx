@@ -13,7 +13,8 @@ export function TakeoffUnmeasuredQuantities({ messages }: { messages: string[] }
 export function takeoffUnmeasuredQuantityMessages(warnings: unknown[] | null | undefined) {
   const messages = new Set<string>();
   for (const warning of warnings ?? []) {
-    if (warning && typeof warning === "object" && "code" in warning && warning.code === "QUANTITE_A_VERIFIER" &&
+    if (warning && typeof warning === "object" && "code" in warning
+        && (warning.code === "QUANTITE_A_VERIFIER" || warning.code === "RENDU_CLASSEMENT_PARTIEL") &&
         "message" in warning && typeof warning.message === "string") messages.add(warning.message);
   }
   return [...messages];

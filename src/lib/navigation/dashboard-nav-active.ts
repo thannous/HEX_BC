@@ -11,7 +11,7 @@ export function isDashboardNavItemActive(pathname: string, href: string, navId?:
   }
 
   if (href === "/dashboard/affaires") {
-    if (isTakeoff) return false;
+    if (isTakeoff || pathname === "/dashboard/estimates/list") return false;
     return (
       pathname.startsWith("/dashboard/affaires") ||
       pathname.startsWith("/dashboard/estimates")

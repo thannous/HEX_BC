@@ -51,20 +51,22 @@ import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
 import { estimateLinesInOrder } from "@/lib/estimates/send-blockers";
+import { canAccessOwnerResource } from "@/lib/estimates/server-context";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
-import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
+import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { describeEstimateSend, type EstimateLastSend } from "@/lib/email/describe-estimate-send";
 import type { Database } from "@/types/database";
+import reading from "@/components/estimates/estimate-reading.module.css";
 
 type EstimateProject =
   Database["public"]["Tables"]["estimate_projects"]["Row"];
 type EstimateVersion =
   Database["public"]["Tables"]["estimate_versions"]["Row"] & {
     estimate_projects:
-      | Pick<EstimateProject, "name" | "reference" | "estimate_reference" | "site_address" | "client_name">
-      | Pick<EstimateProject, "name" | "reference" | "estimate_reference" | "site_address" | "client_name">[]
+      | Pick<EstimateProject, "name" | "reference" | "estimate_reference" | "site_address" | "client_name" | "user_id">
+      | Pick<EstimateProject, "name" | "reference" | "estimate_reference" | "site_address" | "client_name" | "user_id">[]
       | null;
   };
 type LaborRoleRate = Pick<
@@ -153,13 +155,48 @@ async function loadEmailDispatchState(
     .catch(() => ({ problem: null, lastSend: null }));
 }
 
-/** The last send under the status, for every reader of the page. */
+/** The last send, for every reader of the page. */
 function EstimateLastSendLine({ send }: { send: EstimateLastSend | null }) {
   if (!send) return null;
   return (
     <p className="mt-2 text-xs text-muted-foreground" data-testid="estimate-last-send">
       {describeEstimateSend(send)}
     </p>
+  );
+}
+
+function EstimateDeliveryPanel({
+  version,
+  projectName,
+  items,
+  canEditVersion,
+  emailDispatch,
+}: Readonly<{
+  version: EstimateVersion;
+  projectName: string | null | undefined;
+  items: Awaited<ReturnType<typeof readAllEstimateItems>>;
+  canEditVersion: boolean;
+  emailDispatch: EstimateEmailDispatchState;
+}>) {
+  const hasActions = canEditVersion && (version.status !== "archived" || Boolean(emailDispatch.problem));
+  if (!hasActions && !emailDispatch.lastSend) return null;
+
+  return (
+    <Card className={reading.panelHeading}>
+      <h2 className={reading.panelTitle}>Envoi du devis</h2>
+      {hasActions ? (
+        <EstimateStatusActions
+          versionId={version.id}
+          currentStatus={version.status}
+          updatedAt={version.updated_at}
+          projectName={projectName ?? undefined}
+          projectId={version.project_id}
+          sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
+          emailDispatchProblem={emailDispatch.problem}
+        />
+      ) : null}
+      <EstimateLastSendLine send={emailDispatch.lastSend} />
+    </Card>
   );
 }
 
@@ -204,6 +241,7 @@ async function renderEstimateV3Detail(input: {
   approvalSummary: Awaited<ReturnType<typeof getEstimateApprovalSummary>> | null;
   approvalJournal: Awaited<ReturnType<typeof listEstimateApprovalDecisionJournal>> | null;
   canEditVersion: boolean;
+  canCompareVersions: boolean;
 }) {
   const { version, versionId, items } = input;
   const project = resolveEmbeddedOne(version.estimate_projects);
@@ -225,8 +263,9 @@ async function renderEstimateV3Detail(input: {
   const expiry = computeExpiryInfo(version.date_devis, version.validite_jours);
   const statusBadge = STATUS_BADGES[version.status] ?? STATUS_BADGES.draft;
   return (
-    <div className="animate-fade-in">
+    <div className={reading.page}>
       <PageHeader
+        className={reading.header}
         breadcrumbs={[
           { label: "Affaires", href: "/dashboard/affaires" },
           ...(version.project_id && project?.name
@@ -235,10 +274,19 @@ async function renderEstimateV3Detail(input: {
           { label: `V${version.version_number}` },
         ]}
         title={`Chiffrage V${version.version_number}`}
-        description={project?.name ? [project.name, project.client_name].filter(Boolean).join(" — ") : undefined}
+        description={version.title?.trim() || undefined}
         meta={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
         actions={
           <>
+            {input.canCompareVersions && versionTimeline.pagination.total_count > 1 ? (
+              <Link
+                className={buttonVariants({ variant: "outline", size: "md" })}
+                href={`/dashboard/estimates/${versionId}/diff`}
+              >
+                <GitCompareArrowsIcon aria-hidden="true" />
+                Comparer
+              </Link>
+            ) : null}
             <Link className={buttonVariants({ variant: "outline", size: "md" })} href={`/dashboard/estimates/${versionId}/print`}>
               <PrinterIcon aria-hidden="true" />
               Imprimer
@@ -253,37 +301,28 @@ async function renderEstimateV3Detail(input: {
           </>
         }
       />
-      <Card className="mb-6 p-4 sm:p-6">
-        <dl className="grid grid-cols-1 gap-6 min-[420px]:grid-cols-2 lg:grid-cols-4">
+      <Card>
+        <dl className={reading.metrics}>
           <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Projet</dt>
+            <dt className={reading.caption}>Projet</dt>
             <dd className="mt-1 break-words text-sm font-semibold text-foreground">{project?.name ?? "—"}</dd>
+            {project?.client_name ? (
+              <dd className={reading.caption}>{project.client_name}</dd>
+            ) : null}
           </div>
           <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Statut</dt>
+            <dt className={reading.caption}>Statut</dt>
             <dd className="mt-1">
               <Badge variant={statusBadge.variant} dot>{statusBadge.label}</Badge>
-              {input.canEditVersion ? (
-                <EstimateStatusActions
-                  versionId={versionId}
-                  currentStatus={version.status}
-                  updatedAt={version.updated_at}
-                  projectName={project?.name ?? undefined}
-                  projectId={version.project_id}
-                  sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
-                  emailDispatchProblem={emailDispatch.problem}
-                />
-              ) : null}
-              <EstimateLastSendLine send={emailDispatch.lastSend} />
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total HT</dt>
-            <dd className="mt-1 text-lg font-bold tabular-nums text-foreground">{formatCurrency(summary.totalHtCents, currency)}</dd>
+            <dt className={reading.caption}>Total HT</dt>
+            <dd className={reading.amount}>{formatCurrency(summary.totalHtCents, currency)}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total TTC</dt>
-            <dd className="mt-1 text-lg font-bold tabular-nums text-foreground">{formatCurrency(summary.payableTtcCents, currency)}</dd>
+            <dt className={reading.caption}>Total TTC</dt>
+            <dd className={reading.amount}>{formatCurrency(summary.payableTtcCents, currency)}</dd>
             {expiry ? (
               <dd className={`mt-1 text-xs ${expiry.expired ? "text-danger" : "text-muted-foreground"}`}>
                 {expiry.expired ? "Expiré le" : "Valide jusqu’au"} {expiry.expiryDate}
@@ -292,8 +331,12 @@ async function renderEstimateV3Detail(input: {
           </div>
         </dl>
       </Card>
-      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[360px_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-6">
+      <div className={reading.detailColumns}>
+        <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
+        <div className={reading.sidebar}>
+          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} />
+          {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
+          <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           {input.approvalSummary ? (
             <EstimateApprovalSummaryCard summary={input.approvalSummary}>
               <EstimateApprovalActions
@@ -317,11 +360,6 @@ async function renderEstimateV3Detail(input: {
           {input.approvalJournal ? (
             <EstimateApprovalDecisionJournalCard versionId={versionId} initialJournal={input.approvalJournal} />
           ) : null}
-          {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
-          <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
-        </div>
-        <div className="min-w-0">
-          <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         </div>
       </div>
     </div>
@@ -360,7 +398,7 @@ export default async function EstimateDetailPage({
   const versionPromise = approvalSummaryPromise.then(() => supabase
     .from("estimate_versions")
     .select(
-      "id, project_id, tenant_id, version_number, status, updated_at, seal_hash, seal_payload_version, title, exclusions, date_devis, validite_jours, margin_multiplier, margin_mode, discount_bp, discount_amount_cents, discount_mode, discount_steps, global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, calc_engine_version, sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents, content_revision, calc_snapshot_content_revision, calc_snapshot_context, contractor_role, currency, total_ht_cents, total_tax_cents, total_ttc_cents, rounding_adjustment_cents, estimate_projects ( name, reference, estimate_reference, site_address, client_name )"
+      "id, project_id, tenant_id, version_number, status, updated_at, seal_hash, seal_payload_version, title, exclusions, date_devis, validite_jours, margin_multiplier, margin_mode, discount_bp, discount_amount_cents, discount_mode, discount_steps, global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, calc_engine_version, sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents, content_revision, calc_snapshot_content_revision, calc_snapshot_context, contractor_role, currency, total_ht_cents, total_tax_cents, total_ttc_cents, rounding_adjustment_cents, estimate_projects ( name, reference, estimate_reference, site_address, client_name, user_id )"
     )
     .eq("id", versionId)
     .single());
@@ -393,23 +431,28 @@ export default async function EstimateDetailPage({
       />
     );
   }
+  const project = resolveEmbeddedOne(version.estimate_projects);
+  const profile = userContext.profile;
+  const tenantRole = profile?.tenant_role ?? null;
+  const canEditVersion = tenantRole === "admin" || tenantRole === "engineer";
+  const canCompareVersions = Boolean(profile && tenantRole && project && canAccessOwnerResource({
+    context: { userId: profile.id, tenantRole },
+    resourceUserId: project.user_id,
+  }));
   const items = await readAllEstimateItems({
     supabase,
     tenantId: version.tenant_id,
     versionId,
   });
   if (usesSaleCoefficients(estimateEngine)) {
-    const tenantRoleV3 = userContext.profile?.tenant_role ?? null;
     return renderEstimateV3Detail({
       supabase, version, versionId, items, timelinePage, approvalSummary, approvalJournal,
-      canEditVersion: tenantRoleV3 === "admin" || tenantRoleV3 === "engineer",
+      canEditVersion, canCompareVersions,
     });
   }
   const calcEngineVersion = requireHistoricalEngine(estimateEngine);
   const preserveStoredSnapshot = resolveEstimateAmountsSource(calcEngineVersion, version) === "frozen";
-  const project = resolveEmbeddedOne(version.estimate_projects);
-  const tenantRole = userContext.profile?.tenant_role ?? null;
-  const canEditVersion = tenantRole === "admin" || tenantRole === "engineer";
+  const currency = normalizeEstimateCurrency(version.currency) ?? "EUR";
   const [versionTimeline, variantComparison, isLaborSplitEnabled] = await Promise.all([
     listEstimateProjectVersions({
       projectId: version.project_id,
@@ -556,8 +599,9 @@ export default async function EstimateDetailPage({
   ];
 
   return (
-    <div className="animate-fade-in">
+    <div className={reading.page}>
       <PageHeader
+        className={reading.header}
         breadcrumbs={breadcrumbs}
         title={`Chiffrage V${version.version_number}`}
         description={
@@ -575,13 +619,15 @@ export default async function EstimateDetailPage({
             >
               Référence CCTP
             </Link>
-            <Link
-              className={buttonVariants({ variant: "outline", size: "md" })}
-              href={`/dashboard/estimates/${versionId}/diff`}
-            >
-              <GitCompareArrowsIcon aria-hidden="true" />
-              Comparer
-            </Link>
+            {canCompareVersions && versionTimeline.pagination.total_count > 1 ? (
+              <Link
+                className={buttonVariants({ variant: "outline", size: "md" })}
+                href={`/dashboard/estimates/${versionId}/diff`}
+              >
+                <GitCompareArrowsIcon aria-hidden="true" />
+                Comparer
+              </Link>
+            ) : null}
             <Link
               className={buttonVariants({ variant: "outline", size: "md" })}
               href={`/dashboard/estimates/${versionId}/print`}
@@ -603,42 +649,30 @@ export default async function EstimateDetailPage({
         }
       />
 
-      <Card className="mb-6 p-4 sm:p-6">
-        <dl className="grid grid-cols-1 gap-6 min-[420px]:grid-cols-2 lg:grid-cols-4">
+      <Card>
+        <dl className={reading.metrics}>
           <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Projet</dt>
+            <dt className={reading.caption}>Projet</dt>
             <dd className="mt-1 break-words text-sm font-semibold text-foreground">{project?.name ?? "—"}</dd>
             {project?.client_name ? (
               <dd className="text-xs text-muted-foreground">{project.client_name}</dd>
             ) : null}
           </div>
           <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Statut</dt>
+            <dt className={reading.caption}>Statut</dt>
             <dd className="mt-1">
               <Badge variant={statusBadge.variant} dot>
                 {statusBadge.label}
               </Badge>
-              {canEditVersion ? (
-                <EstimateStatusActions
-                  versionId={versionId}
-                  currentStatus={version.status}
-                  updatedAt={version.updated_at}
-                  projectName={project?.name ?? undefined}
-                  projectId={version.project_id}
-                  sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
-                  emailDispatchProblem={emailDispatch.problem}
-                />
-              ) : null}
-              <EstimateLastSendLine send={emailDispatch.lastSend} />
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total HT</dt>
-            <dd className="mt-1 text-lg font-bold tabular-nums text-foreground">{formatEUR(totalHtCents ?? 0)}</dd>
+            <dt className={reading.caption}>Total HT</dt>
+            <dd className={reading.amount}>{formatCurrency(totalHtCents ?? 0, currency)}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total TTC</dt>
-            <dd className="mt-1 text-lg font-bold tabular-nums text-foreground">{formatEUR(totalTtcCents ?? 0)}</dd>
+            <dt className={reading.caption}>Total TTC</dt>
+            <dd className={reading.amount}>{formatCurrency(totalTtcCents ?? 0, currency)}</dd>
             {expiry ? (
               <dd className={`mt-1 text-xs ${expiry.expired ? "text-danger" : "text-muted-foreground"}`}>
                 {expiry.expired ? "Expiré le" : "Valide jusqu’au"} {expiry.expiryDate}
@@ -648,8 +682,37 @@ export default async function EstimateDetailPage({
         </dl>
       </Card>
 
-      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[360px_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-6">
+      <div className={reading.detailColumns}>
+        <div className="min-w-0">
+          <EstimateDocument
+            calculationVersion={version}
+            calcEngineVersion={calcEngineVersion}
+            preserveStoredSnapshot={preserveStoredSnapshot}
+            vatReverseCharge={version.contractor_role === "subcontractor"}
+            projectName={project?.name ?? "Projet"}
+            projectSiteAddress={project?.site_address}
+            currency={currency}
+            projectClient={project?.client_name}
+            projectReference={project?.reference}
+            estimateReference={project?.estimate_reference}
+            versionNumber={version.version_number}
+            dateDevis={version.date_devis}
+            validiteJours={version.validite_jours}
+            marginMultiplier={appliedMarginMultiplier}
+            globalCoefficient={version.global_coefficient}
+            discountCents={discountCents}
+            taxRateBp={version.tax_rate_bp}
+            isLaborSplitEnabled={isLaborSplitEnabled}
+            laborRateById={laborRateById}
+            totalHtCents={totalHtCents}
+            totalTaxCents={totalTaxCents}
+            totalTtcCents={totalTtcCents}
+            roundingAdjustmentCents={roundingAdjustmentCents}
+            items={items}
+          />
+        </div>
+        <div className={reading.sidebar}>
+          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={canEditVersion} emailDispatch={emailDispatch} />
           {approvalSummary ? (
             <EstimateApprovalSummaryCard summary={approvalSummary}>
               <EstimateApprovalActions
@@ -682,37 +745,11 @@ export default async function EstimateDetailPage({
             currentVersionId={versionId}
             versions={versionTimeline.items}
             pagination={versionTimeline.pagination}
-          />
-        </div>
-        <div className="min-w-0">
-          <EstimateDocument
-            calculationVersion={version}
-            calcEngineVersion={calcEngineVersion}
-            preserveStoredSnapshot={preserveStoredSnapshot}
-            vatReverseCharge={version.contractor_role === "subcontractor"}
-            projectName={project?.name ?? "Projet"}
-            projectSiteAddress={project?.site_address}
-            projectClient={project?.client_name}
-            projectReference={project?.reference}
-            estimateReference={project?.estimate_reference}
-            versionNumber={version.version_number}
-            dateDevis={version.date_devis}
-            validiteJours={version.validite_jours}
-            marginMultiplier={appliedMarginMultiplier}
-            globalCoefficient={version.global_coefficient}
-            discountCents={discountCents}
-            taxRateBp={version.tax_rate_bp}
-            isLaborSplitEnabled={isLaborSplitEnabled}
-            laborRateById={laborRateById}
-            totalHtCents={totalHtCents}
-            totalTaxCents={totalTaxCents}
-            totalTtcCents={totalTtcCents}
-            roundingAdjustmentCents={roundingAdjustmentCents}
-            items={items}
+            inVersionCurrency
           />
         </div>
       </div>
-      <div className="mt-6">
+      <div>
         <VariantComparisonTable
           currentVersionId={versionId}
           baseVersionId={variantComparison.base_version_id}

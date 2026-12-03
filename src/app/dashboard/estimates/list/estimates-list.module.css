@@ -1,0 +1,309 @@
+.page,
+.menu {
+  font-family: var(--font-geist, sans-serif);
+  font-size: var(--type-body);
+}
+
+.page {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-4);
+}
+
+.heading,
+.panelHeading,
+.actions,
+.filters,
+.filterControls,
+.status,
+.rowActions,
+.mobileFooter,
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.heading,
+.panelHeading,
+.filters,
+.mobileFooter,
+.pagination {
+  justify-content: space-between;
+}
+
+.heading {
+  gap: var(--space-3);
+}
+
+.heading h1,
+.panelHeading h2 {
+  margin: 0;
+  color: var(--foreground);
+  font-weight: var(--font-weight-semibold);
+}
+
+.heading h1 {
+  font-size: var(--type-screen-title);
+  line-height: 1.75rem;
+  letter-spacing: var(--tracking-heading);
+}
+
+.panelHeading h2 {
+  font-size: var(--type-panel-title);
+  line-height: 1.5rem;
+}
+
+.menu {
+  min-inline-size: 12rem;
+  border: 1px solid var(--border);
+}
+
+.menu [role="menuitem"] {
+  min-block-size: var(--space-8);
+  padding-inline: var(--space-3);
+  font-size: var(--type-action);
+}
+
+.summary,
+.panel {
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr) repeat(2, minmax(0, 1fr));
+}
+
+.metric,
+.toolbar,
+.pagination {
+  padding: var(--space-3) var(--space-4);
+}
+
+.metric + .metric {
+  border-inline-start: 1px solid var(--border);
+}
+
+.caption {
+  color: var(--muted-foreground);
+  font-size: var(--type-caption);
+  line-height: 1rem;
+}
+
+.metricValue {
+  margin-block-start: var(--space-1);
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: var(--type-summary-title);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 2.25rem;
+}
+
+.currencyMetric .metricValue {
+  white-space: nowrap;
+}
+
+.metricValue[data-warning] {
+  color: var(--warning-foreground);
+}
+
+.toolbar {
+  display: grid;
+  gap: var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+
+.filterControls {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.search {
+  flex: 1 1 16rem;
+  max-inline-size: 30rem;
+}
+
+.search :global(.table-filter-bar__search) {
+  min-inline-size: 0;
+}
+
+.filterControls :is(input, select, button),
+.page [aria-label="Filtrer par statut"] button,
+.rowActions a {
+  font-size: var(--type-action);
+}
+
+.tableViewport {
+  overflow-x: auto;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: var(--type-table);
+  line-height: 1.125rem;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+}
+
+.table th {
+  background: var(--surface-subtle);
+  color: var(--muted-foreground);
+  font-weight: var(--font-weight-semibold);
+}
+
+.table td:first-child {
+  min-inline-size: 12rem;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:is(:hover, :focus-within) {
+  background: var(--surface-subtle);
+}
+
+.row[data-expiration] {
+  box-shadow: inset 2px 0 var(--warning);
+}
+
+.row[data-expiration="expired"] {
+  box-shadow: inset 2px 0 var(--danger);
+}
+
+.projectLink {
+  color: var(--primary);
+  font-weight: var(--font-weight-semibold);
+  text-underline-offset: 0.2em;
+}
+
+.projectLink:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.version {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-subtle);
+  color: var(--foreground-secondary);
+  font-size: var(--type-caption);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.version:hover {
+  text-decoration: underline;
+}
+
+.table .amount,
+.amount {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.date {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rowActions {
+  flex-wrap: nowrap;
+}
+
+.mobileFooter {
+  margin-block-start: var(--space-3);
+}
+
+.pagination {
+  border-block-start: 1px solid var(--border);
+}
+
+.tabletMeta {
+  display: none;
+  color: var(--muted-foreground);
+  font-size: var(--type-caption);
+  font-weight: var(--font-weight-regular);
+}
+
+@media (48rem <= width < 64rem) {
+  .table :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
+  .table .secondaryColumn {
+    display: none;
+  }
+
+  .tabletMeta {
+    display: block;
+  }
+}
+
+@media (width < 48rem) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr);
+  }
+
+  .metric:nth-child(odd) {
+    border-inline-start: 0;
+  }
+
+  .metric:nth-child(n+3) {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .toolbar,
+  .pagination {
+    padding-inline: var(--space-3);
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
+}
+
+@media (width < 28rem) {
+  .summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .summary .currencyMetric {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    border: 0;
+  }
+
+  .metric:not(.currencyMetric) {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .metric:nth-child(n + 3) {
+    border-inline-start: 1px solid var(--border);
+  }
+}
+
+@media (pointer: coarse) {
+  .page :is(.actions, .rowActions, .filterControls, .mobileFooter) :is(a, button, select),
+  .page [aria-label="Filtrer par statut"] button,
+  .menu [role="menuitem"] {
+    min-block-size: 2.75rem;
+  }
+}

@@ -10,7 +10,7 @@ import {
   SearchParamsContext,
 } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
-import EstimatesPage from "../../src/app/dashboard/estimates/page";
+import EstimatesPage from "../../src/app/dashboard/estimates/list/page";
 
 function EstimateListFixture() {
   const [href, setHref] = useState(window.location.href);
