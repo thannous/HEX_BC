@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDecimalInput, parseAmountCents } from "@/lib/numeric-input/parsers";
-import { checkoutCents, checkoutOrderLimit, type PurchaseOrderCheckout, type sharedCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
+import type { PurchaseOrderCheckout, sharedCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
+import { checkoutOrderLimit, isCheckoutCents } from "@/lib/purchase-orders/checkout-limits";
 import { prepareOnlineBasket } from "@/lib/purchase-orders/online-basket";
 import type { z } from "zod";
 
@@ -42,7 +43,10 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
   const canEditCharges = selected.length >= 2 && (!checkout?.grouped ||
     (checkout.complete_group && checkout.orders.every((order) => order.status === "draft")));
   const initialDraft = checkout?.orders.find((order) => order.id === orderId);
-  const amount = (input: string) => checkoutCents.safeParse(input.trim() ? parseAmountCents(input) : 0);
+  const amount = (input: string) => {
+    const cents = input.trim() ? parseAmountCents(input) : 0;
+    return isCheckoutCents(cents) ? cents : null;
+  };
   const formattedAmount = (cents: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: checkout?.currency ?? "EUR" }).format(cents / 100);
 
   async function loadCheckout() {
@@ -102,11 +106,11 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
   async function applyCharges() {
     const shippingCents = amount(shipping);
     const discountCents = amount(discount);
-    if (!shippingCents.success || !discountCents.success) {
+    if (shippingCents === null || discountCents === null) {
       setError("Saisissez des montants HT positifs, avec deux décimales au maximum.");
       return;
     }
-    if (!checkout?.grouped && shippingCents.data === 0 && discountCents.data === 0) {
+    if (!checkout?.grouped && shippingCents === 0 && discountCents === 0) {
       setError("Saisissez le montant du port ou de la remise commune.");
       return;
     }
@@ -126,13 +130,13 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orders,
-          shipping_cents: shippingCents.data, discount_cents: discountCents.data,
+          shipping_cents: shippingCents, discount_cents: discountCents,
         }),
       });
       setAllocation(data.orders);
-      const grouped = shippingCents.data > 0 || discountCents.data > 0;
+      const grouped = shippingCents > 0 || discountCents > 0;
       setCheckout(checkout && {
-        ...checkout, grouped, shipping_cents: shippingCents.data, discount_cents: discountCents.data,
+        ...checkout, grouped, shipping_cents: shippingCents, discount_cents: discountCents,
         orders: (grouped ? selected : checkout.orders).map((order) => ({ ...order,
           edit_revision: data.orders.find((updated) => updated.id === order.id)?.edit_revision ?? order.edit_revision,
         })),

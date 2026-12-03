@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 import { productParamsSchema, uuidParamSchema } from "@/lib/http/request";
-import { formatDecimalInput, parseQuantity } from "@/lib/numeric-input/parsers";
+import { parseQuantity } from "@/lib/numeric-input/parsers";
+
+export { describePackaging, packagingUnitLabel } from "@/lib/catalogue/packaging-display";
 
 /**
  * Sale packagings of a catalogue article (« conditionnements de vente »): a label and how many units of the article
@@ -111,19 +113,4 @@ export const PRODUCT_UNIT_HAS_PACKAGINGS_MESSAGE =
 /** The refusal of a write that would change the unit of an article that has packagings. */
 export function isProductUnitHeldByPackagings(error: { code?: string | null; message?: string | null }): boolean {
   return error.code === "23503" && (error.message ?? "").includes("product_packagings_article_unit_fkey");
-}
-
-const UNIT_LABELS: Record<string, string> = { m2: "m²", m3: "m³" };
-
-/** The article's unit as the form shows it. */
-export function packagingUnitLabel(unit: string | null | undefined): string {
-  const trimmed = unit?.trim() ?? "";
-  return UNIT_LABELS[trimmed] ?? trimmed;
-}
-
-/** « Barre de 6 ml », « Touret de 100 ml », « Boîte de 2,5 kg ». */
-export function describePackaging(packaging: Pick<ProductPackaging, "label" | "quantity">, unit: string | null | undefined) {
-  const unitLabel = packagingUnitLabel(unit);
-  const amount = formatDecimalInput(packaging.quantity);
-  return `${packaging.label} de ${amount}${unitLabel ? ` ${unitLabel}` : ""}`;
 }
