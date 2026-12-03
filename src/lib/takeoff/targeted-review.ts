@@ -4,6 +4,7 @@ import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import {
   checkApplyGuard,
   getTakeoffVerificationReadiness,
+  MEDIUM_CONFIDENCE_CEILING,
   type ApplyGuardBlockReason,
   type ApplyGuardItem,
   type ApplyGuardResult,
@@ -71,7 +72,18 @@ export function targetedReviewLines<T extends ReviewItem>(items: readonly T[], t
     if (warnings.length > 0 && !line.reasons.includes("rule_failed")) line.reasons.push("rule_failed");
     line.rule_failures = [...line.rule_failures, ...warnings.filter(warning => !line.rule_failures.some(rule => rule.code === warning.code))];
   }
-  return { guard, lines };
+  const individual = lines.flatMap(line => {
+    if (!line.item.rule_results?.some(entry => entry.code === "AREA_PRINTED_BASIS_TO_DECLARE" && entry.details?.surface_basis_page_id)) return [line];
+    const remaining = line.rule_failures.filter(failure => failure.code !== "AREA_PRINTED_BASIS_TO_DECLARE");
+    const reasons = remaining.length ? line.reasons : line.reasons.filter(reason => reason !== "rule_failed");
+    if (reasons.length || remaining.length) return [{ ...line, reasons, rule_failures: remaining }];
+    const confidence = line.item.confidence;
+    if (line.arrival || important.has(line.item.id) || (confidence !== null && confidence < MEDIUM_CONFIDENCE_CEILING)) {
+      return [{ ...line, tier: "uncertain" as const, reasons: [], rule_failures: [] }];
+    }
+    return [];
+  });
+  return { guard, lines: individual };
 }
 
 export type Acceptance = { enabled: boolean; reason: string | null };
@@ -97,6 +109,12 @@ export function acceptanceOf(item: ReviewItem, level: string | null): Acceptance
   }
   if (failures.some((failure) => failure.code === "SCALE_DIMENSION_SCOPE_UNLOCATED")) {
     return { enabled: false, reason: UNLOCATED_SURFACE_REASON };
+  }
+  if (failures.some(failure => failure.code === "AREA_PRINTED_BASIS_TO_DECLARE")) {
+    return { enabled: false, reason: "Déclarez la base des surfaces imprimées dans l’encadré de la page." };
+  }
+  if (failures.some(failure => failure.code === "AREA_EQUIPPED_TO_ENTER")) {
+    return { enabled: false, reason: "Saisissez et justifiez la surface réellement équipée (F2, puis Entrée)." };
   }
   // TI-686 H17: a failure V never settles (a quantity to enter) refuses V on the whole line, as the database does
   // (TAKEOFF_RULE_NOT_ACCEPTABLE), even beside failures V settles.

@@ -2273,24 +2273,33 @@ contredite garde son motif.
 
 Le contrat validé le 8 novembre 2026 est décrit dans
 [Quantités de référence et métré](quantites-reference-metre.md). La règle
-`area_printed` est en version 3 (TI-686, D9) ; les règles géométriques de chevauchement et de
-boîte conservent leur version et leurs seuils.
+`area_printed` est en version 4 (TI-705).
 
 - Comparer la mesure originelle (géométrie, sinon mesure conservée du worker),
   jamais la quantité chiffrée corrigée.
-- Vérifier la base de l'étiquette, celle de la prestation et l'échelle. Le sol
-  net par défaut de la prestation ne prouve pas la base d'une étiquette sans
-  précision ; SHAB et contour net restent des bases différentes.
+- Lire la base explicite de l’étiquette en priorité. Quand elle est absente,
+  utiliser la déclaration de la feuille exacte du plan. En revue ciblée, une
+  question par feuille compte les lignes qui attendent la déclaration. Le membre
+  choisit la base et indique une légende, un cartouche, un tableau des surfaces
+  ou un autre document, avec son repère.
+- Comparer les surfaces en m² sur la même base et à une échelle utilisable.
+  Une seconde cote contradictoire sort les surfaces concernées du cumul.
+  Le contour mesure le sol net. Si la prestation attend une surface réellement
+  équipée, le lecteur demande une saisie positive et une justification de
+  10 à 500 caractères. Ni l’étiquette ni le contour ne remplacent cette saisie.
 - Cumuler les écarts absolus des contributions rattachées à la même ligne de
   devis ; demander une revue lorsqu'ils dépassent strictement 1 % de sa
   référence. Un rattachement ambigu ne permet pas de grouper les quantités.
-- Conserver une identité du contexte comparé dans les clés d'échec : changer
-  une contribution ou son rattachement rouvre une acceptation antérieure.
-- Garder dans le résultat la base attendue par la ligne de prix
-  (`details.expected_basis` : `net_floor` ou `shab`, absente quand elle est inconnue),
-  y compris à la dernière borne de stockage. Cette base fait déjà partie du contexte
-  comparé (`quantity_context_key`, donc de la clé d'échec) : la recopier dans le résultat
-  ne change aucune clé.
+- La quantité automatique conserve le maximum de chaque paire comparable. La
+  mesure d’origine reste disponible pour la comparaison suivante. Si une
+  déclaration est retirée, change de base ou que l’échelle est contredite,
+  le relèvement automatique est réévalué en préservant les quantités corrigées à la main.
+- Les clés d’échec conservent le contexte de comparaison, dont la révision de
+  la déclaration utilisée. Changer la source, une contribution ou son
+  rattachement rouvre les acceptations concernées. Le passage de la version 3
+  à la version 4 met les résultats concernés des métrés en cours de revue à
+  recalculer. Au recalcul, une ancienne acceptation de ce contrôle est rouverte
+  même si le contrôle passe désormais. Les métrés appliqués gardent leurs résultats.
 
 **Acceptation (TI-686, D9).** V exige un motif codé, la base reconnue à la surface écrite
 et une note de 10 à 500 caractères (clé `area_printed` de la justification). Motifs et
@@ -2303,11 +2312,11 @@ bases, provisoires jusqu'à l'accord du métier :
 | `confirmed_by_other_document` | Base et surface confirmées par un autre document (CCTP, DPGF, notice) |
 | `deviation_explained` | Écart expliqué (gaines, trémies, arrondi de l'étiquette) |
 
-Bases de la surface écrite (`retained_basis`) : `net_floor` (sol net), `shab` (SHAB),
-`other` (autre base, à préciser dans la note).
+Bases de la surface écrite (`retained_basis`) · `net_floor` (sol net), `shab`
+(SHAB), `equipped` (surface équipée), `other` (autre base, à préciser dans la note).
 
 - **Même base que la ligne de prix** (D17) : les deux surfaces se comparent et la plus
-  élevée est retenue. V exige une quantité au moins égale à la surface écrite, au
+  élevée est retenue. V exige une quantité au moins égale au maximum, au
   millième près (`TAKEOFF_RULE_AREA_QUANTITY_BELOW_PRINTED`). La quantité se relève
   avant V, dans un enregistrement à part (« Retenir … m² » dans le dialogue) : une
   quantité modifiée dans la même requête rend les règles à recalculer et V serait
@@ -2320,9 +2329,9 @@ Bases de la surface écrite (`retained_basis`) : `net_floor` (sol net), `shab` (
   Les trois autres motifs gardent la règle D17 sur la même base.
 - **Autre base, ou base de la ligne inconnue** : rien n'est comparé, la quantité reste
   celle de la ligne ; la surface écrite reste visible dans le contrôle.
-- La base déclarée (`retained_basis`) n'entre ni dans la clé d'échec ni dans le contexte
-  comparé. La version 3 rouvre, au prochain recalcul, toute ligne vérifiée sans motif ni
-  base.
+- La base connue de l’étiquette ou de la feuille est reprise dans l’acceptation.
+  Quand elle reste à préciser au niveau de la ligne, le motif et la note indiquent
+  ce qui a permis de reconnaître la base utilisée.
 
 La proposition historique `max(2 %, 0,1 m²)` reposait sur seulement deux
 polygones de pièce fermés du banc (D RDC, hors réserve), dont un juste à −0,1 % et

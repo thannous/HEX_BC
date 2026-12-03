@@ -1838,7 +1838,7 @@ describe("scale, rooms and boxes", () => {
 
   // TI-686 D9: V on these failures now needs a coded reason; without a new version an earlier V would stay valid
   // without one. The printed area also carries the basis the price line expects, read by the acceptance (D17).
-  it("versions the scale rule 2 and the printed-area rule 3, which carries the basis the price line expects", () => {
+  it("keeps scale rule 2 and reads the price line’s basis in printed-area rule 4", () => {
     const pages = [page("job-z1#1", { scale: { status: "unverified", reason: "dimension_mismatch" } }), page("job-z1#2")];
     const { results } = evaluateTakeoffRules({ pages, lines: [
       line("ml", { inputs: ruleInputsFromDesignation({ designation: "EF cuivre DN 22", unit: "ml", quantity: 5 }) }),
@@ -1848,12 +1848,11 @@ describe("scale, rooms and boxes", () => {
     ] });
     expect(rule(results, "ml", "scale_dimension")).toMatchObject({ status: "fail", code: "SCALE_DIMENSION_MISMATCH", version: 2 });
     expect(rule(results, "pass", "scale_dimension")).toMatchObject({ status: "pass", version: 2 });
-    expect(rule(results, "floor", "area_printed")).toMatchObject({ status: "fail", version: 3,
+    expect(rule(results, "floor", "area_printed")).toMatchObject({ status: "fail", version: 4,
       details: { printed_m2: 18.5, expected_basis: "net_floor" } });
-    expect(rule(results, "pass", "area_printed")).toMatchObject({ status: "pass", version: 3, details: { expected_basis: "net_floor" } });
-    // A heated floor has no basis of its own (quantity-policy.ts): the acceptance compares nothing.
-    expect(rule(results, "heated", "area_printed")).toMatchObject({ status: "fail", version: 3, details: { cause: "basis_unknown" } });
-    expect(rule(results, "heated", "area_printed")?.details).not.toHaveProperty("expected_basis");
+    expect(rule(results, "pass", "area_printed")).toMatchObject({ status: "pass", version: 4, details: { expected_basis: "net_floor" } });
+    expect(rule(results, "heated", "area_printed")).toMatchObject({ status: "fail", version: 4, code: "AREA_EQUIPPED_TO_ENTER",
+      details: { expected_basis: "equipped" } });
   });
 
   it("fails overlapping rooms, never two rooms sharing a wall", () => {

@@ -1,6 +1,4 @@
-import { compareQuantityPairs, surfaceBasis } from "@/lib/takeoff/quantity-policy";
-import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
-import { round4 } from "@/lib/takeoff/dpgf-quantity-policy";
+import { dpgfPrintedSurfacePair, round4, type DpgfPrintedSurfaceSource } from "@/lib/takeoff/dpgf-quantity-policy";
 import { asRecord } from "@/lib/value-guards";
 
 // TI-682 lot D4: a DPGF target sums the measures it keeps. Its composition is the list of what each takeoff line still
@@ -27,15 +25,12 @@ export type DpgfContribution = {
 };
 
 /** A takeoff line as the reconciliation reads it (quantity already the one it compares: a vector surface's model). */
-export type DpgfContributingLine = { item_id: string; quantity: number; metadata: Record<string, unknown> | null };
+export type DpgfContributingLine = DpgfPrintedSurfaceSource & { item_id: string };
 
 export function dpgfLineContribution(jobId: string, line: DpgfContributingLine): DpgfContribution {
-  const inputs = readRuleInputs(line.metadata);
-  const printed = inputs?.source === "vector" && inputs.kind === "surface" && surfaceBasis(inputs.room ?? "") === "net_floor"
-    && typeof inputs.printed_m2 === "number" && inputs.printed_m2 > 0
-    ? compareQuantityPairs([{ reference: inputs.printed_m2, measured: inputs.model_quantity }]) : null;
+  const pair = dpgfPrintedSurfacePair(line);
   return { job_id: jobId, item_ids: [line.item_id], quantity: line.quantity,
-    protective: printed ? printed.priced - printed.measured : 0, printed_gap: printed ? printed.absoluteGap : 0 };
+    protective: pair?.protective ?? 0, printed_gap: pair ? Math.abs(pair.reference - pair.measured) : 0 };
 }
 
 export type StoredDpgfComposition =

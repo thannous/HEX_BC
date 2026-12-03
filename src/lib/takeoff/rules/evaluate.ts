@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { scoredUnit } from "@/lib/takeoff/bench/item-keys";
 import { MATERIALS, NETWORKS } from "@/lib/takeoff/trade-keys";
 import { isSamePage, type TakeoffPageIdentity } from "@/lib/takeoff/page-contributions";
-import { surfaceBasis, type SurfaceBasis } from "@/lib/takeoff/quantity-policy";
-import { areaQuantityContexts, expectedSurfaceBasis, type AreaQuantityContext } from "@/lib/takeoff/rules/area-context";
+import type { PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
+import { isSquareMetres, type SurfaceBasis } from "@/lib/takeoff/quantity-policy";
+import { areaQuantityContexts, comparableFloor, comparableSurfaceScale, expectedSurfaceBasis, printedSurfaceBasis, type AreaQuantityContext } from "@/lib/takeoff/rules/area-context";
+import { validNote } from "@/lib/takeoff/rules/acceptance-note";
 import { buildingPerimeter } from "@/lib/takeoff/rules/coverage-perimeter";
 import { planRevisionWarning, type PlanRevisionIssue } from "@/lib/takeoff/rules/plan-revisions";
 import { DIAMETER_FAMILIES, findDiameterEntries, hasDiameterSeries, sameSizeWithoutSeries } from "@/lib/takeoff/diameters";
@@ -136,6 +138,8 @@ export type RulePage = {
   /** Its scale denominator, when measurable: the band of its drawing sets the smallest duplicate (minCommonLength). */
   denominator?: number | null;
   anchors: PageAnchors | null;
+  surfaceBasis?: PageSurfaceBasis | null;
+  surfaceSheet?: { file_name: string | null; page: number; revision: string | null };
   /** The plan document and page this page reads (page-contributions.ts); null or absent when unknown. */
   identity?: TakeoffPageIdentity | null;
   revisionIssues?: readonly PlanRevisionIssue[];
@@ -155,6 +159,7 @@ export type RuleLine = {
   frozen: boolean;
   /** A user attested the line's current quantity with its category (TI-686 D12): a quantity to enter is entered. */
   quantity_entered?: boolean;
+  quantity_entry_note?: string | null;
   /** Persisted lines always supply this, including historical lines with an empty list. */
   quantity_reductions?: readonly QuantityReduction[];
   /** Actual estimate line, assigned server-side from the DPGF links or a unique exact match. */
@@ -327,7 +332,7 @@ function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<
 export function calibrationCheckApplies(line: RuleLine, check: CalibrationCheck, denominator: number,
   zones?: readonly { denominator: number }[]): boolean | null {
   const unit = scoredUnit(line.unit);
-  const area = isTakeoffAreaUnit(line.unit) || unit === "m2";
+  const area = isTakeoffAreaUnit(line.unit) || isSquareMetres(line.unit);
   if (line.ambiguousCalibrationSource || line.inputs?.kind === "count" ||
       (!area && !isTakeoffLengthUnit(line.unit) && unit !== "ml")) return false;
   if (check.zone === null) return true;
@@ -346,8 +351,8 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
   if (!scale || line.inputs?.kind === "count") return null;
   const calibration = scale.calibration;
   const unit = scoredUnit(line.unit);
-  const usesScale = calibration ? isTakeoffLengthUnit(line.unit) || isTakeoffAreaUnit(line.unit) || unit === "ml" || unit === "m2"
-    : unit === "ml" || unit === "m2";
+  const usesScale = isSquareMetres(line.unit) || unit === "ml"
+    || Boolean(calibration && (isTakeoffLengthUnit(line.unit) || isTakeoffAreaUnit(line.unit)));
   if (!usesScale || (calibration && line.ambiguousCalibrationSource)) return null;
   const checks = calibration ? activeCalibrationChecks(calibration.checks).filter(check => !check.comparison.consistent)
     .map(check => ({ id: check.id, applies: calibrationCheckApplies(line, check, calibration.denominator, scale.zones) })) : [];
@@ -386,36 +391,50 @@ function roomLabel(inputs: TakeoffRuleInputs) {
 }
 
 function areaPrinted(line: RuleLine, inputs: TakeoffRuleInputs, context: AreaQuantityContext | undefined,
-  page: RulePage | undefined): TakeoffRuleResult | null {
-  if (inputs.kind !== "surface" || inputs.printed_m2 === null || inputs.printed_m2 === undefined || inputs.printed_m2 <= 0) return null;
+  page: RulePage | undefined, scale: TakeoffRuleResult | null | undefined): TakeoffRuleResult | null {
+  if (inputs.kind !== "surface" || !isSquareMetres(line.unit) || inputs.printed_m2 == null || inputs.printed_m2 <= 0) return null;
   const printed = inputs.printed_m2;
   const measured = line.geometry?.area_m2 ?? inputs.model_quantity;
   const deviation = Math.round(((measured - printed) / printed) * 10_000) / 10_000;
-  const printedBasis = surfaceBasis(inputs.room ?? "");
+  const { basisPage, printedBasis } = printedSurfaceBasis(line, page);
   const expectedBasis = expectedSurfaceBasis(line);
-  // The basis the price line expects: the acceptance compares it with the basis the user recognizes to the printed
-  // surface (TI-686 D9). It is already part of the compared context (quantity_context_key, area-context.ts), so copying
-  // it here changes no key; the declared basis (retained_basis) enters neither.
-  const details = { printed_m2: printed, measured_m2: measured, deviation,
+  const sameBasis = comparableFloor(printedBasis, expectedBasis);
+  const comparable = sameBasis && comparableSurfaceScale(line, page, scale);
+  const details = { printed_m2: printed, measured_m2: measured, deviation, comparable,
     ...(expectedBasis ? { expected_basis: expectedBasis } : {}),
+    ...(printedBasis ? { printed_basis: printedBasis } : {}),
+    ...(basisPage ? { surface_basis_page_id: basisPage.key, page_surface_basis: basisPage.surfaceBasis ?? null,
+      surface_basis_sheet: basisPage.surfaceSheet } : {}),
     ...(context ? { quantity_context_key: context.key } : {}) };
+  if (basisPage && !printedBasis) return result("area_printed", "fail", "AREA_PRINTED_BASIS_TO_DECLARE",
+    "Déclarez la base des surfaces imprimées pour cette page.", { ...details, cause: "basis_unknown" }, false);
   if (!printedBasis || !expectedBasis) return result("area_printed", "fail", "AREA_PRINTED_MISMATCH",
     "Base de la surface imprimée ou de la prestation inconnue : confirmez la base avant de comparer les quantités.",
     { ...details, cause: "basis_unknown" });
-  if (printedBasis !== expectedBasis || expectedBasis !== "net_floor") return result("area_printed", "fail", "AREA_PRINTED_MISMATCH",
-    "La surface imprimée et le contour mesuré ne portent pas sur la même base : SHAB et sol net ne sont pas interchangeables.",
+  if (!sameBasis) return result("area_printed", "fail", "AREA_PRINTED_MISMATCH",
+    "Les bases de la surface imprimée, du contour mesuré et de la prestation doivent correspondre pour comparer les quantités.",
     { ...details, cause: "basis_mismatch" });
-  if (!page?.scale || page.scale.status === "unverified" || page.scale.status === "zoned") return result("area_printed", "fail", "AREA_PRINTED_MISMATCH",
+  if (!comparable) return result("area_printed", "fail", "AREA_PRINTED_MISMATCH",
     "Échelle non vérifiée : confirmez la mesure avant de comparer les surfaces.", { ...details, cause: "scale_unverified" });
   const policy = context?.policy;
+  const compared = { ...details, ...(line.is_excluded ? {} : { retained_m2: Math.max(printed, measured) }) };
   const text = `${squareMetres(measured)} mesurés pour ${squareMetres(printed)} imprimés dans ${roomLabel(inputs)} (${percent(deviation)}).`;
   return policy && !policy.requiresReview
-    ? result("area_printed", "pass", "AREA_PRINTED_CONSISTENT", `Aire cohérente : ${text}`, details)
-    : result("area_printed", "fail", "AREA_PRINTED_MISMATCH", `Aire différente de la surface imprimée : ${text}`, details);
+    ? result("area_printed", "pass", "AREA_PRINTED_CONSISTENT", `Aire cohérente : ${text}`, compared)
+    : result("area_printed", "fail", "AREA_PRINTED_MISMATCH", `${text} L’écart cumulé de la ligne dépasse 1 %.`,
+      { ...compared, cause: "quantity_gap" });
+}
+
+function equippedSurface(line: RuleLine) {
+  const details = { expected_basis: "equipped" as const };
+  return line.quantity_entered && line.quantity > 0 && validNote(line.quantity_entry_note ?? "")
+    ? result("area_printed", "pass", "AREA_EQUIPPED_ENTERED", "Surface réellement équipée saisie et justifiée.", details, false)
+    : result("area_printed", "fail", "AREA_EQUIPPED_TO_ENTER",
+      "Saisissez et justifiez la surface réellement équipée du plancher chauffant à partir de sa source.", details, false);
 }
 
 function closedBox(line: RuleLine, inputs: TakeoffRuleInputs): TakeoffRuleResult | null {
-  if (inputs.kind !== "surface") return null;
+  if (inputs.kind !== "surface" || !isSquareMetres(line.unit)) return null;
   // Nothing to read: no printed label and no contour (a surface the model proposed).
   if (!inputs.room && !line.geometry?.polygon_m) return null;
   if (inputs.room && isBoxLabel(inputs.room)) {
@@ -436,7 +455,8 @@ function roomOverlaps(lines: readonly RuleLine[], results: Map<string, TakeoffRu
   type Floor = { line: RuleLine; points: Array<[number, number]>; holes: Array<Array<[number, number]>>; area: number };
   const byPage = new Map<string, Floor[]>();
   for (const line of lines) {
-    if (line.inputs?.kind !== "surface" || line.page_key === null || !line.geometry?.polygon_m) continue;
+    if (line.inputs?.kind !== "surface" || !isSquareMetres(line.unit) || line.page_key === null || !line.geometry?.polygon_m
+      || expectedSurfaceBasis(line) === "equipped") continue;
     const points = polygonPoints(line.geometry.polygon_m);
     if (points.length < 3) continue;
     // A filled floor's holes are not its floor: a room around another room does not overlap it (TI-677).
@@ -1171,20 +1191,25 @@ const RULE_ORDER = new Map<TakeoffRuleId, number>([
   ["closed_box", 7],
 ]);
 
-/** Every rule on every line of the version; a line without inputs gets no result. */
+/** Rules of the version, including controls that only need the line's designation or calibration. */
 export function evaluateTakeoffRules(input: { lines: readonly RuleLine[]; pages: readonly RulePage[] }): RuleEvaluation {
   const pages = new Map(input.pages.map((page) => [page.key, page]));
-  const areaContexts = areaQuantityContexts(input.lines, pages);
+  const pageOf = (line: RuleLine) => line.page_key === null ? undefined : pages.get(line.page_key);
+  const scaleChecks = new Map(input.lines.map(line => [line.id, scaleDimension(line, pageOf(line))]));
+  const areaContexts = areaQuantityContexts(input.lines, pages, scaleChecks);
   const results = new Map<string, TakeoffRuleResult[]>();
   for (const line of input.lines) {
-    const page = line.page_key === null ? undefined : pages.get(line.page_key);
-    const scale = scaleDimension(line, page);
+    if (expectedSurfaceBasis(line) === "equipped" && (isTakeoffAreaUnit(line.unit) || isSquareMetres(line.unit))) {
+      push(results, line.id, equippedSurface(line));
+      continue;
+    }
+    const scale = scaleChecks.get(line.id);
     if (!line.inputs) {
       if (scale) push(results, line.id, scale);
       continue;
     }
     for (const entry of [nonObservable(line, line.inputs), dnNetwork(line.inputs), scale,
-      areaPrinted(line, line.inputs, areaContexts.get(line.id), page), closedBox(line, line.inputs)]) {
+      areaPrinted(line, line.inputs, areaContexts.get(line.id), pageOf(line), scale), closedBox(line, line.inputs)]) {
       if (entry) push(results, line.id, entry);
     }
   }

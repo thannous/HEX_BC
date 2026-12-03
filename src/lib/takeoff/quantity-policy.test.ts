@@ -36,6 +36,7 @@ describe("TI-680 protective quantities", () => {
     expect(surfaceBasis("Bureau 20 m²")).toBeNull();
     expect(surfaceBasis("Bureau — sol net 20 m²")).toBe("net_floor");
     expect(surfaceBasis("Surface habitable 20 m²")).toBe("shab");
-    expect(surfaceLineBasis("Plancher chauffant")).toBeNull();
+    expect(surfaceLineBasis("Plancher chauffant")).toBe("equipped");
+    expect(surfaceLineBasis("Chape pour plancher chauffant")).toBe("net_floor");
   });
 });

@@ -87,6 +87,13 @@ function mayHidePartners(entry: unknown): boolean {
  * SQL compares the exact sets when deciding whether to withdraw an already stored verification. The browser
  * sees only the displayed identities and their digest: it replays only when inclusion can be proved. */
 export function ruleFailuresReopen(previous: unknown, next: unknown): boolean {
+  const area = (value: unknown) => Array.isArray(value) ? value.find((entry): entry is JsonObject =>
+    isObject(entry) && entry.rule === "area_printed") : undefined;
+  const before = area(previous);
+  const after = area(next);
+  const context = (entry: JsonObject) => isObject(entry.details) ? entry.details.quantity_context_key : undefined;
+  if (before && after && typeof after.version === "number" && after.version >= 4
+    && (before.version !== after.version || context(before) !== context(after))) return true;
   const digest = failureDigest(next);
   if (digest && digest === failureDigest(previous)) return false;
   if (Array.isArray(next) && next.some(mayHidePartners)) return true;

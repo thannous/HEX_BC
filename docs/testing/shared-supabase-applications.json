@@ -1585,6 +1585,20 @@
         "Parmi les rôles API, authenticated peut appeler save_affaire_brief_edit avec les droits de l’appelant. Seul service_role peut appeler confirm_affaire_brief_framing et intake_requires_validated_documents. Une lecture sur un dossier inexistant a renvoyé false pour cette dernière fonction.",
         "Supabase a indiqué ACTIVE_HEALTHY avant et après. Le conseiller de sécurité a retourné les quatre mêmes catégories de constat aux mêmes niveaux. Vercel a servi le commit cea11a8aa7cf6f14950f7155c19d4465da5039b4 sur le domaine de production et le point de santé de l’application a confirmé la connexion à la base."
       ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": "Métré · déclaration des bases de surface par feuille (TI-705, PR #927)",
+      "migrations": [
+        "20261203165514_takeoff_page_surface_basis"
+      ],
+      "checks": [
+        "La PR https://github.com/thannous/HEX_BC/pull/927 a été fusionnée dans main au commit 220727c1215d69b34ef2cd67e49bf8d22ede2775. Le prévol a trouvé zéro ligne candidate à la mise à jour des résultats de règle v3 ou des surfaces équipées, y compris les anciennes lignes sans entrées de règles. Aucun des nouveaux objets attendus n’était présent.",
+        "L’outil officiel de migration Supabase a enregistré la version 20261203184259 en un bloc de 43 010 octets. L’empreinte SHA-256 ab3e0e5296f5b9eddec29c327e914d1a42572cc4acb5104d72a6221e529b668c correspond au fichier fusionné. Le registre est passé de 513 à 514 entrées et l’empreinte des 513 couples version et nom antérieurs est restée identique.",
+        "La colonne surface_basis est de type JSONB et accepte la valeur nulle. Sa contrainte est validée et le déclencheur validate_takeoff_equipped_surface_entry est actif. Aucune déclaration de base n’était préexistante.",
+        "La fonction save_takeoff_page_surface_basis utilise SECURITY INVOKER. Parmi les rôles API, seul service_role peut l’exécuter. Les dix signatures associées vérifiées sont présentes au catalogue.",
+        "Le projet indiquait ACTIVE_HEALTHY avant et après l’application. Le conseiller de sécurité a retourné les quatre avis de mêmes identifiants avant et après."
+      ]
     }
   ]
 }

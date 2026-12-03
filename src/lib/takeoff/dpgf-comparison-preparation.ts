@@ -3,6 +3,8 @@ import { z } from "zod";
 import { unprocessableEntity } from "@/lib/http/api-response";
 import { normalizeTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-compare";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
+import { readPageSurfaceMeasure } from "@/lib/takeoff/page-surface-basis";
+import { isSquareMetres, requiresEquippedSurface, type EquippedSurfaceSource } from "@/lib/takeoff/quantity-policy";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { takeoffDpgfCompareEstimateItemRowSchema } from "@/lib/takeoff/estimate-line-read-contract";
 import { lengthFactor } from "@/lib/takeoff/page-replacement";
@@ -231,21 +233,29 @@ export function normalizeDpgfComparisonEstimateItems(input: {
     });
 }
 
-export function normalizeTakeoffComparisonItems(items: TakeoffJobItem[]): TakeoffDpgfComparisonTakeoffLine[] {
-  return items.filter(item => !item.is_excluded).map((item) => ({
-    item_id: item.id,
-    designation: item.designation,
-    quantity: (() => {
-      const inputs = readRuleInputs(item.metadata);
-      return inputs?.source === "vector" && inputs.kind === "surface" ? inputs.model_quantity : item.quantity;
-    })(),
-    unit: item.unit,
-    source_page: item.source_page,
-    source_file_name: item.source_file_name,
-    confidence: item.confidence,
-    evidence: item.evidence,
-    metadata: item.metadata,
-  }));
+export type TakeoffDpgfComparisonSource = Pick<TakeoffJobItem,
+  "id" | "designation" | "quantity" | "unit" | "source_page" | "source_file_name" | "confidence" | "evidence" |
+  "metadata" | "is_excluded"> & Pick<EquippedSurfaceSource, "rule_results">;
+
+export function normalizeTakeoffComparisonItems(items: readonly TakeoffDpgfComparisonSource[]): TakeoffDpgfComparisonTakeoffLine[] {
+  return items.filter(item => !item.is_excluded).map((item) => {
+    const equipped = requiresEquippedSurface(item);
+    let quantity = item.quantity;
+    if (isSquareMetres(item.unit) && !equipped) {
+      const saved = readPageSurfaceMeasure(item.metadata);
+      if (saved?.retained === item.quantity) quantity = saved.measured;
+      if (!saved) {
+        const inputs = readRuleInputs(item.metadata);
+        if (inputs?.source === "vector" && inputs.kind === "surface") quantity = inputs.model_quantity;
+      }
+    }
+    return {
+      item_id: item.id, designation: item.designation, quantity, unit: item.unit,
+      source_page: item.source_page, source_file_name: item.source_file_name,
+      confidence: item.confidence, evidence: item.evidence, metadata: item.metadata,
+      ...(equipped ? { equipped_surface: true as const } : {}),
+    };
+  });
 }
 
 export function getCarriedOverVersionIds(rows: unknown[]): string[] {

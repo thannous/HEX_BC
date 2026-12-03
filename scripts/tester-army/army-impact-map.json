@@ -1543,6 +1543,21 @@
       ]
     },
     {
+      "id": "takeoff-page-surface-basis",
+      "paths": [
+        "src/lib/takeoff/page-surface-basis*.ts",
+        "src/lib/takeoff/rules/{area-context,evaluate,recompute-server,verification}.ts",
+        "src/lib/takeoff/quantity-{policy,entry}.ts",
+        "src/lib/takeoff/item-patch-preparation.ts",
+        "src/lib/takeoff/targeted-review.ts",
+        "src/components/takeoff/review/{TakeoffPageSurfaceBases,TakeoffTargetedReview,VerificationJustificationDialog,QuantityEntryDialog}.tsx",
+        "src/app/api/takeoff/jobs/**/surface-basis/**",
+        "supabase/migrations/*_takeoff_page_surface_basis.sql",
+        "e2e/army/takeoff/page-surface-basis.e2e.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/page-surface-basis.e2e.ts"]
+    },
+    {
       "id": "takeoff-page-once",
       "note": "Une page de plan n'entre qu'une fois au devis (TI-682, lot D) : pages déjà au devis par un autre métré, lues dans les lignes du devis ; bandeau des deux revues et notice du lancement (TKD01) ; remplacer la mesure précédente ou garder les deux à la confirmation, refus sans décision (TKD02) ; contrat de l'écran avec la base, chaque confirmation permise acceptée, sur une matrice de situations (TKD03) ; somme d'une ligne DPGF alimentée par deux métrés (TKD04) ; part DPGF de part par page inconnue, ses issues nommées et ses pages remplacées ensemble (TKD05, TI-716) ; « Fusionner » sur une ligne DPGF que l'application ne compose pas, nommé avant l'envoi et refusé, puis le lien du rapprochement qui l'alimente (TKD06, TI-723) ; « Remplacer la section » sur des lignes DPGF refusé par la route, les lignes nommées et gardées (TKD07, TI-726) ; contrôle négatif de deux plans de zone (TKR01, TKR02).",
       "paths": [

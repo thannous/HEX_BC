@@ -30,6 +30,7 @@ const REQUEST_NOTE_MAX = 2000;
 
 export const QUANTITY_ENTRY_MESSAGES = {
   hypothesisNote: `Une hypothèse doit dire ce qui est supposé (${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères).`,
+  equippedSurfaceNote: `Justifiez la surface réellement équipée (${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères).`,
   noteTooLong: `Ce qui fonde la quantité tient en ${QUANTITY_ENTRY_NOTE_MAX} caractères au plus.`,
 } as const;
 
@@ -44,8 +45,9 @@ export const quantityEntrySchema = z.object({
 export type QuantityEntry = z.infer<typeof quantityEntrySchema>;
 
 /** Why the entry cannot be saved (the database's checks, in its order), or null. */
-export function quantityEntryError(entry: QuantityEntry): string | null {
+export function quantityEntryError(entry: QuantityEntry, equippedSurface = false): string | null {
   const length = noteLength(entry.note ?? "");
+  if (equippedSurface && (length < HYPOTHESIS_NOTE.min || length > HYPOTHESIS_NOTE.max)) return QUANTITY_ENTRY_MESSAGES.equippedSurfaceNote;
   if (entry.category === "hypothesis" && (length < HYPOTHESIS_NOTE.min || length > HYPOTHESIS_NOTE.max)) {
     return QUANTITY_ENTRY_MESSAGES.hypothesisNote;
   }

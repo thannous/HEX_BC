@@ -2,7 +2,7 @@ import "server-only";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
-import { normalizeTakeoffComparisonItems } from "@/lib/takeoff/dpgf-comparison-preparation";
+import { normalizeTakeoffComparisonItems, type TakeoffDpgfComparisonSource } from "@/lib/takeoff/dpgf-comparison-preparation";
 import {
   readStoredDpgfComposition,
   upgradeDpgfComposition,
@@ -11,7 +11,6 @@ import {
 import type { DpgfApplyComposition } from "@/lib/takeoff/dpgf-apply-quantities";
 import { TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
-import type { TakeoffJobItem } from "@/lib/takeoff/types";
 
 // TI-682 lot D4: what each DPGF target of a version holds, read from the target itself (its policy) and the frozen
 // takeoff lines it names, with the user's session (RLS). A version 1 policy (one takeoff, written before D4) is read as a
@@ -48,8 +47,7 @@ export type DpgfCompositions = {
   jobs: Map<string, DpgfComposedJob>;
 };
 
-type ItemRow = Pick<TakeoffJobItem, "id" | "designation" | "quantity" | "unit" | "source_file_name" | "source_page"
-  | "metadata" | "is_excluded" | "confidence" | "evidence"> & { job_id: string };
+type ItemRow = TakeoffDpgfComparisonSource & { job_id: string };
 
 function readFailed(error: unknown, message: string): never {
   throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false });
@@ -58,7 +56,7 @@ function readFailed(error: unknown, message: string): never {
 async function readItems(context: Context, ids: readonly string[]): Promise<ItemRow[]> {
   if (!ids.length) return [];
   const { data, error } = await readAllRowsInChunks(ids, (chunk) => context.supabase.from("takeoff_items" as never)
-    .select("id,job_id,designation,quantity,unit,source_file_name,source_page,metadata,is_excluded,confidence,evidence" as never,
+    .select("id,job_id,designation,quantity,unit,source_file_name,source_page,metadata,is_excluded,confidence,evidence,rule_results" as never,
       { count: "exact" })
     .eq("tenant_id" as never, context.tenantId as never).in("id" as never, chunk as never) as never);
   if (error) readFailed(error, "Impossible de lire les métrés qui alimentent les lignes DPGF.");
@@ -83,8 +81,8 @@ export async function loadDpgfTargetCompositions(context: Context,
   const lines = new Map(rows.map((row) => [row.id, { item_id: row.id, job_id: row.job_id, designation: row.designation,
     source_file_name: row.source_file_name, source_page: row.source_page }]));
   // What a frozen line brings is read as the reconciliation reads it (a vector surface by its model quantity).
-  const contributing = new Map(normalizeTakeoffComparisonItems(rows.map((row) => ({ ...row, is_excluded: false }) as unknown as TakeoffJobItem))
-    .map((line) => [line.item_id, { item_id: line.item_id, quantity: line.quantity, metadata: line.metadata }]));
+  const contributing = new Map(normalizeTakeoffComparisonItems(rows.map((row) => ({ ...row, is_excluded: false })))
+    .map((line) => [line.item_id, line]));
   const compositions = new Map<string, DpgfTargetComposition>(stored.map(({ target, stored: entry }): [string, DpgfTargetComposition] => {
     if (entry.version === 2) {
       return [target.id, { target_id: target.id, updated_at: target.updated_at, version: 2 as const, unsplit: false,

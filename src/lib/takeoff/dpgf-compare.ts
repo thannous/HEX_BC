@@ -718,6 +718,7 @@ function buildRow(input: {
       confidence: item.confidence,
       evidence: item.evidence,
       metadata: item.metadata,
+      ...(item.equipped_surface ? { equipped_surface: item.equipped_surface } : {}),
     })),
     dpgf_quantity: input.dpgf.quantity,
     takeoff_quantity: aggregatedMetrics.quantity,

@@ -20,7 +20,7 @@ import { stripAccents } from "@/lib/text/fold";
 export const ROOM_RULES_VERSION = 1;
 // 3 (TI-686 D9): V needs a coded reason and the basis of the printed surface; the details carry the basis the price
 // line expects. A new version reopens every earlier V given without them.
-export const AREA_PRINTED_RULE_VERSION = 3;
+export const AREA_PRINTED_RULE_VERSION = 4;
 
 export const ROOM_OVERLAP = { relative: 0.02, absolute_m2: 0.1, step_m: 0.05, maxSamples: 250_000 } as const;
 export const CLOSED_BOX = { maxShare: 0.5 } as const;

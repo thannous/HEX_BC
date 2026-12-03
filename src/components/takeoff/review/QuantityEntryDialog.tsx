@@ -24,8 +24,9 @@ import { QUANTITY_FORMAT } from "@/lib/format/fr";
 
 export const quantityText = (value: number) => QUANTITY_FORMAT.format(value);
 
-export function QuantityEntryDialog({ quantity, unit, busy, onClose, onConfirm }: Readonly<{
+export function QuantityEntryDialog({ quantity, unit, busy, equippedSurface = false, onClose, onConfirm }: Readonly<{
   quantity: number; unit: string; busy: boolean; onClose: () => void; onConfirm: (entry: QuantityEntry) => void;
+  equippedSurface?: boolean;
 }>) {
   const categoryId = useId();
   const noteId = useId();
@@ -35,10 +36,11 @@ export function QuantityEntryDialog({ quantity, unit, busy, onClose, onConfirm }
   const text = noteText(note);
   const parsed = quantityEntrySchema.safeParse({ category, ...(text ? { note: text } : {}) });
   const entry = parsed.success ? parsed.data : null;
-  const complete = entry !== null && quantityEntryError(entry) === null;
+  const complete = entry !== null && quantityEntryError(entry, equippedSurface) === null && (!equippedSurface || quantity >= 0.0005);
   const hypothesis = category === "hypothesis";
+  const noteRequired = equippedSurface || hypothesis;
   const length = noteLength(note);
-  const noteValid = hypothesis ? length >= HYPOTHESIS_NOTE.min && length <= HYPOTHESIS_NOTE.max : length <= QUANTITY_ENTRY_NOTE_MAX;
+  const noteValid = noteRequired ? length >= HYPOTHESIS_NOTE.min && length <= HYPOTHESIS_NOTE.max : length <= QUANTITY_ENTRY_NOTE_MAX;
   const confirm = () => { if (entry && complete && !busy) onConfirm(entry); };
 
   return (
@@ -47,8 +49,9 @@ export function QuantityEntryDialog({ quantity, unit, busy, onClose, onConfirm }
         <DialogHeader>
           <DialogTitle>Justifier la quantité saisie</DialogTitle>
           <DialogDescription>
-            Le plan ne montre pas cette quantité. La quantité saisie, {quantityText(quantity)} {unit}, sera enregistrée avec ce
-            qui la fonde. La décision reste dans le journal.
+            {equippedSurface
+              ? `Surface réellement équipée saisie · ${quantityText(quantity)} ${unit}. Indiquez la source qui établit cette surface.`
+              : `Le plan ne montre pas cette quantité. La quantité saisie, ${quantityText(quantity)} ${unit}, sera enregistrée avec ce qui la fonde. La décision reste dans le journal.`}
           </DialogDescription>
         </DialogHeader>
         {/* Enter saves from the list or the note (a select never submits by itself), never from a button. */}
@@ -66,10 +69,12 @@ export function QuantityEntryDialog({ quantity, unit, busy, onClose, onConfirm }
           </Field>
           <Field>
             <FieldLabel htmlFor={noteId}>Ce qui fonde la quantité</FieldLabel>
-            <Input id={noteId} size="sm" value={note} onChange={(event) => setNote(event.target.value)} required={hypothesis}
+            <Input id={noteId} size="sm" value={note} onChange={(event) => setNote(event.target.value)} required={noteRequired}
               aria-describedby={`${noteId}-hint`} aria-invalid={note !== "" && !noteValid} />
             <FieldDescription id={`${noteId}-hint`} className={noteValid || (note === "" && !hypothesis) ? undefined : "text-danger"}>
-              {hypothesis
+              {equippedSurface && !hypothesis
+                ? `Indiquez le document ou le calcul et son repère (${length} / ${HYPOTHESIS_NOTE.max} caractères, au moins ${HYPOTHESIS_NOTE.min}).`
+                : hypothesis
                 ? `Obligatoire pour une hypothèse : dites ce qui est supposé et ce qui reste à confirmer (${length} / ${HYPOTHESIS_NOTE.max} caractères, au moins ${HYPOTHESIS_NOTE.min}).`
                 : `Facultatif : la fiche, le plan ou le calcul qui la fonde (${length} / ${QUANTITY_ENTRY_NOTE_MAX} caractères).`}
             </FieldDescription>
