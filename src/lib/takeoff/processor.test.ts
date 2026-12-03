@@ -51,6 +51,7 @@ import {
 import type { TakeoffExchange } from "@/lib/takeoff/types";
 import { processTakeoffJobAttempt } from "@/lib/takeoff/async-worker";
 import { normalizeTakeoffWorkerJobRow } from "@/lib/takeoff/job-lifecycle";
+import type { TakeoffObjective } from "@/lib/takeoff/preparation";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "@/lib/takeoff/hypothesis";
 
@@ -2743,19 +2744,25 @@ describe("processLevelC", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each([
+  it.each<[string, string, boolean, string?, NonNullable<TakeoffObjective>?]>([
     ["keeps documentary review warnings when every quantity remains unknown", "Page 1 : Conduite visible, aucune cote lisible.", true],
+    ["saves a located review warning without inventing a quantity for combined plan objectives", "Page 1 : Conduite visible, aucune cote lisible.", true, undefined, ["count", "measure_length"]],
+    ["still refuses a warning-only answer for objectives without a plan measurement", "Page 1 : Conduite visible, aucune cote lisible.", false, undefined, ["extract_quantities", "prepare_purchase"]],
     ["refuses a warning-only answer without a usable model-reported page", "Conduite visible, aucune cote lisible.", false],
     ["refuses a warning-only answer with an out-of-fragment page", "Page 2 : Conduite visible, aucune cote lisible.", false],
     ["refuses a warning-only answer whose located warning observes nothing", "Page 1 :", false],
     ["keeps a located warning of a file whose name reads like an undetermined page", "Page 1 : Conduite visible, aucune cote lisible.", true, "Plan · page indéterminée (fragment 1).pdf"],
-  ])("%s", async (_name, message, hasUsablePage, fileName = "plan-fictif.pdf") => {
+  ])("%s", async (_name, message, hasUsablePage, fileName = "plan-fictif.pdf", objective = "measure_all") => {
     const bytes = await createPdfArrayBuffer(3);
     const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
     const snapshot = confirmedPreparationFixture();
-    snapshot.preparation.objective = "measure_all";
+    snapshot.preparation.objective = objective;
     snapshot.preparation.provenance = { kind: "dossier", rule_version: 1, converted_from_legacy: false, plan_set_id: "jeu-fictif", brief_context: { buildings: [], lots: [], zones: [] } };
-    snapshot.preparation.conventions = { unit: null, unit_mode: "per_item", measurement_basis: "documentary_evidence", calibration: null, purchase: null, confirmed: false };
+    snapshot.preparation.conventions = {
+      unit: null, unit_mode: "per_item", measurement_basis: objective === "measure_all" ? "documentary_evidence" : "dimensioned",
+      calibration: null, confirmed: objective !== "measure_all",
+      purchase: objective.includes("prepare_purchase") ? { deductions: "Aucune", waste_percent: 0, rounding: "Au-dessus", packaging: "Par unité" } : null,
+    };
     snapshot.preparation.sources[0] = {
       ...snapshot.preparation.sources[0], document_id: `upload:${hash}`, source_version: hash, content_hash: hash,
       kind: "plan", pages: [2], page_count: 3, document_name: fileName,

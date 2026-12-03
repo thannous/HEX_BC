@@ -47,6 +47,18 @@ Dans la fenêtre de préparation, le bouton **Options du métré** ouvre quatre 
    devis utilisée par le lancement manuel. Une fois actif, l’analyse n’a pas de
    version : celle qui reçoit ses quantités se choisit à leur envoi.
 
+Les deux étapes **Ce que je veux mesurer** et **Vérifier et lancer** indiquent
+la qualification des mesures. Les comptages sont **à vérifier un par un**. Les
+longueurs et les surfaces restent **derrière relecture**. **Tout mesurer**
+détaille les mêmes états dans le récapitulatif. Les usages documentaires, la
+comparaison au DPGF et les achats gardent la qualification des mesures qui les
+alimentent. L’état affiché suit le dernier verdict publié. Les choix enregistrés
+conservent leur format.
+
+Une lecture détaillée qui combine des objectifs dont une mesure sur les plans
+peut conserver un signalement situé sur une page, même si aucune quantité ne
+peut être retenue. La page affichée correspond à la feuille d’origine.
+
 Les choix sont enregistrés avec un contrôle de révision. Une pièce ajoutée au
 dossier (plan du jeu choisi, CCTP ou DPGF) après l’ouverture, ou reclassée (une
 pièce jointe devenue CCTP, par exemple), n’est jamais enregistrée comme écartée :

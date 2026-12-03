@@ -280,6 +280,22 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   await dialog.getByRole("button", /Vérifier et lancer$/).click();
   await expect(launch).toBeEnabled();
   await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
+  const count = dialog.getByRole("checkbox", { name: "Compter sur les plans", exact: true });
+  await count.check();
+  const objectiveOptions = dialog.getByRole("group", "Objectifs du métré", { exact: true });
+  await expect(objectiveOptions.getByText("À vérifier un par un", { exact: true })).toBeVisible();
+  await expect(objectiveOptions.getByText("Derrière relecture", { exact: true })).toHaveCount(2);
+  await dialog.getByLabel("Je confirme ces objectifs", { exact: true }).check();
+  await dialog.getByRole("button", /Vérifier et lancer$/).click();
+  const selectedObjectives = dialog.getByRole("list", "Objectifs retenus", { exact: true });
+  const selectedItems = selectedObjectives.getByRole("listitem");
+  await expect(selectedItems).toHaveCount(2);
+  await expect(selectedItems.filter({ hasText: "Compter sur les plans" })).toContainText("À vérifier un par un");
+  await expect(selectedItems.filter({ hasText: "Mesurer des longueurs" })).toContainText("Derrière relecture");
+  await expect(selectedObjectives).not.toContainText("%");
+  const objectiveQualifications = await selectedObjectives.textContent();
+  await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
+  await count.uncheck();
   await dialog.getByRole("checkbox", { name: "Comparer au DPGF", exact: true }).check();
   await expect(dialog.getByRole("checkbox", { name: "Mesurer des longueurs", exact: true })).toBeChecked();
   await dialog.getByLabel("Je confirme ces objectifs", { exact: true }).check();
@@ -297,7 +313,7 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   });
   await recordEvidence(ui.army, "PRE01-conditional-prerequisites", {
     estimate, noJobCreated: true, geometricWithoutCalibrationBlocked: true, primaryCalibration, anchoredCalibration, dimensionedGeometryReady: true,
-    comparisonWithoutDpgfBlocked: true, savedObjectives: saved.draft.objective,
+    comparisonWithoutDpgfBlocked: true, savedObjectives: saved.draft.objective, objectiveQualifications,
   });
 });
 
