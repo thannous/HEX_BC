@@ -1282,6 +1282,7 @@ export function EstimateEditorTable({
   const {
     isPastePreviewOpen,
     detectedClipboardFormatForDialog,
+    proposalDestination,
     pasteMappingEntries,
     pasteDialogRows,
     pasteErrors,
@@ -1293,6 +1294,7 @@ export function EstimateEditorTable({
     closePastePreview,
     copySelectedRowsToClipboard,
   } = useEstimateClipboard({
+    itemNumberById,
     isReadOnly,
     tableCardRef,
     insertionAnchorItemIdRef,
@@ -2745,6 +2747,7 @@ export function EstimateEditorTable({
         <PastePreviewDialog
           isOpen
           detectedFormat={detectedClipboardFormatForDialog}
+          proposalDestination={proposalDestination}
           mapping={pasteMappingEntries}
           rows={pasteDialogRows}
           errors={pasteErrors}

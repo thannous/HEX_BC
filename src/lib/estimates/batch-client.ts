@@ -56,7 +56,7 @@ function sameIdentity(left: EstimateBatchIdentity, right: EstimateBatchIdentity)
   return left.actorId === right.actorId && left.tenantId === right.tenantId && left.versionId === right.versionId;
 }
 
-async function submit(transport: Transport, intention: EstimateBatchIntention, recovering = false): Promise<EstimateBatchResult> {
+async function submit(transport: Transport, intention: EstimateBatchIntention, recovering = false, beforeSend?: (token: string) => void): Promise<EstimateBatchResult> {
   if (intention.workflow) throw new EstimateBatchPendingError("Une autre opération attend une vérification.");
   if (!sameIdentity(requireIdentity(intention.versionId), intention)) {
     throw new EstimateBatchPendingError("Le compte ou l'affaire a changé. La demande précédente n'a pas été renvoyée.");
@@ -64,6 +64,12 @@ async function submit(transport: Transport, intention: EstimateBatchIntention, r
   retainEstimateBatchIntention(intention);
   setEstimateBatchSending(intention, true);
   try {
+    try {
+      beforeSend?.(intention.expectedUpdatedAt);
+    } catch (error) {
+      clearEstimateBatchIntention(intention, intention.operationKey);
+      throw error;
+    }
     let payload: unknown;
     try {
       payload = await transport(`/api/estimates/${intention.versionId}/batch`, {
@@ -87,7 +93,7 @@ async function submit(transport: Transport, intention: EstimateBatchIntention, r
 
 export async function executeClientEstimateBatch(input: {
   transport: Transport; versionId: string; updatedAtToken: string; operations: BatchOperationInput[];
-  dryRun?: boolean; attempt?: EstimateBatchAttempt;
+  beforeSend?: (token: string) => void; dryRun?: boolean; attempt?: EstimateBatchAttempt;
 }): Promise<{ value: EstimateBatchResult; version: EstimateVersionToken; structural: boolean; deletedIds: string[]; totals?: EstimateBatchResult["totals"] }> {
   const operations = canonicalizeEstimateBatchOperations(input.operations);
   const attempt = input.attempt ?? createEstimateBatchAttempt();
@@ -112,7 +118,7 @@ export async function executeClientEstimateBatch(input: {
     } else if (JSON.stringify((JSON.parse(attempt.intention.body) as RequestBody).operations) !== JSON.stringify(operations)) {
       throw new EstimateBatchPendingError("La demande de reprise a changé. Vérifiez d'abord l'opération précédente.");
     }
-    result = await submit(input.transport, attempt.intention);
+    result = await submit(input.transport, attempt.intention, false, input.beforeSend);
   }
   return {
     value: result, version: result.currentVersionToken ?? result.versionToken,

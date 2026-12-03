@@ -26,11 +26,15 @@ let meta: Props["meta"];
 let mount: ReturnType<typeof render>;
 let versionId = version;
 let token: string;
+let role: Props["role"];
 const gridColumns: Props["gridColumns"] = { current: new Set() };
 const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 
+const pasteProposal = { current: vi.fn() };
+const proposeExclusions = vi.fn();
+
 function editor() {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
     showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /></>;
 }
 
@@ -42,6 +46,7 @@ beforeEach(async () => {
       signal.addEventListener("abort", () => tools.delete(tool.name));
     },
   } });
+  role = "engineer";
   versionId = version;
   token = "2026-10-01T10:00:00Z";
   gridColumns.current = new Set(["supplier", "k_mo", "k_fo", "marque", "ds"]);
@@ -310,4 +315,179 @@ it("respecte les colonnes Essentiel puis les valeurs par défaut d’une ligne h
   expect(await run("filtrer_lignes_devis", { marge_sous: 10 })).toHaveProperty("erreur");
   gridColumns.current = new Set(["k_fo", "k_mo"]);
   expect(await run("lire_ligne_devis", { ligne })).toEqual({ ...result, coefficient_fo: 1, coefficient_mo: 1 });
+});
+
+it("consulte le catalogue pour une ligne sans prix sans écrire dans le devis", async () => {
+  expect(tools.has("proposer_articles_catalogue")).toBe(false);
+  meta.editorTableProps.isReadOnly = false;
+  meta.editorTableProps.qualityFlagsByItemId = { [ligne]: ["missing_price"] };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("proposer_articles_catalogue")).toBe(true));
+  Object.assign(meta, { v3Grid: { lines: new Map() } });
+  meta.editorTableProps.items[0].unit_code = "m²";
+  const before = structuredClone(meta.editorTableProps.items);
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ ok: true, data: { suggestions: [
+    { product_designation: "Sol fictif", unit: "kg", supplier_name: "Atelier fictif", product_catalogue_status: "draft", alternatives: [{ supplier_price_id: autre }] },
+  ] } }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await run("proposer_articles_catalogue", { ligne })).toMatchObject({
+    lignes: [{ article: "Sol fictif", fournisseur: "Atelier fictif", brouillon: true, refus: expect.stringContaining("offre en kg, ligne en m²") }],
+  });
+  expect(fetcher.mock.calls).toEqual([[expect.stringContaining("/suggest-prices?q=Sol&include_drafts=1"), expect.objectContaining({ method: "GET" })]]);
+  expect(meta.editorTableProps.items).toEqual(before);
+});
+
+it("remet les lignes et les exclusions aux aperçus sans modifier le devis", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "Réserve initiale" };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_exclusions")).toBe(true));
+  const before = structuredClone(meta.editorTableProps.items);
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const input = { section: autre, lignes: [{ designation: "Dalle fictive", quantite: 2.125, unite: "m²" }] };
+  await run("preparer_lignes_brouillon", input);
+  expect(pasteProposal.current).toHaveBeenCalledWith(expect.objectContaining({ rows: [["Dalle fictive", "2,125", "m²"]] }), autre, expect.any(Object));
+  expect(await run("preparer_exclusions", { texte: "Échafaudage" })).toHaveProperty("erreur");
+  pasteProposal.current.mock.lastCall![2].finish();
+  await run("preparer_exclusions", { texte: "Échafaudage" });
+  expect(proposeExclusions).toHaveBeenCalledWith(expect.objectContaining({ text: "Échafaudage" }));
+  expect(settings).toHaveBeenCalledWith("exclusions");
+  expect(meta.drawerProps.settings.exclusions).toBe("Réserve initiale");
+  expect(meta.editorTableProps.items).toEqual(before);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("interrompt la préparation lorsque la saisie, la sauvegarde ou la version changent", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  mount.rerender(editor());
+  const name = "preparer_lignes_brouillon";
+  await waitFor(() => expect(tools.has(name)).toBe(true));
+  const input = { section: null, lignes: [{ designation: "Dalle", quantite: 1, unite: "u" }] };
+  const error = { erreur: expect.any(String) };
+  expect(await run(name, { ...input, prix: 2 })).toEqual(error);
+  expect(await run(name, { ...input, lignes: [{ ...input.lignes[0], designation: "A\tB" }] })).toEqual(error);
+  const field = mount.getByRole("textbox");
+  field.focus();
+  expect(await run(name, input)).toEqual(error);
+  field.blur();
+  meta.toolbarProps.hasPendingChanges = true;
+  expect(await run(name, input)).toEqual(error);
+  meta.toolbarProps.hasPendingChanges = false;
+  meta.toolbarProps.autoSaveStatus = "saving";
+  expect(await run(name, input)).toEqual(error);
+  meta.toolbarProps.autoSaveStatus = "idle";
+  const request = run(name, input);
+  token = "autre";
+  expect(await request).toEqual(error);
+  const controller = new AbortController();
+  const cancelled = tools.get(name)!.execute(input, { signal: controller.signal });
+  controller.abort();
+  expect(await cancelled).toEqual(error);
+  expect(pasteProposal.current).not.toHaveBeenCalled();
+});
+
+it("retire les propositions au directeur et invalide le brouillon ouvert à la perte des droits ou de révision", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "" };
+  mount.rerender(editor());
+  const name = "preparer_exclusions";
+  await waitFor(() => expect(tools.has(name)).toBe(true));
+  await run(name, { texte: "Option" });
+  const first = proposeExclusions.mock.lastCall![0].session;
+  token += "2";
+  mount.rerender(editor());
+  expect(first.signal.aborted).toBe(true);
+  await run(name, { texte: "Option B" });
+  const second = proposeExclusions.mock.lastCall![0].session;
+  role = "director";
+  mount.rerender(editor());
+  expect(second.signal.aborted).toBe(true);
+  for (const tool of [name, "preparer_lignes_brouillon", "proposer_articles_catalogue"]) {
+    expect(tools.has(tool)).toBe(false);
+  }
+});
+
+it("refuse les statuts, unités inconnues, quantités trop précises et préfixes de formule avant ouverture", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "" };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_lignes_brouillon")).toBe(true));
+  const baseline = { designation: "Tube", quantite: 2, unite: "m" };
+  for (const patch of [{ unite: "19,90" }, { unite: "Hors lot" }, { quantite: 2.1234 }, { quantite: 999999.9999999999 }, { quantite: 1e-19 },
+    ...[" =1+1", "+1", "-1", "@test", "\ttest", "\rtest"].map(designation => ({ designation }))]) {
+    expect(await run("preparer_lignes_brouillon", { section: null, lignes: [{ ...baseline, ...patch }] })).toHaveProperty("erreur");
+  }
+  expect(await run("preparer_exclusions", { texte: " @option" })).toHaveProperty("erreur");
+  expect(pasteProposal.current).not.toHaveBeenCalled();
+  expect(proposeExclusions).not.toHaveBeenCalled();
+});
+
+it("compte la séparation dans les 5 000 caractères des exclusions", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "a".repeat(4998) };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_exclusions")).toBe(true));
+  expect(await run("preparer_exclusions", { texte: "bc" })).toHaveProperty("erreur");
+  await run("preparer_exclusions", { texte: "b" });
+  expect(proposeExclusions).toHaveBeenCalledOnce();
+});
+
+it("retire les trois propositions quand l’affaire est archivée", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_lignes_brouillon")).toBe(true));
+  meta.editorTableProps.projectIsArchived = true;
+  expect(await run("preparer_lignes_brouillon", { section: null, lignes: [{ designation: "Tube", quantite: 2, unite: "m" }] })).toHaveProperty("erreur");
+  mount.rerender(editor());
+  for (const name of ["preparer_lignes_brouillon", "preparer_exclusions", "proposer_articles_catalogue"]) {
+    expect(tools.has(name)).toBe(false);
+  }
+});
+
+it.each(["dialogue", "saisie", "sauvegarde"])("interrompt la recherche dès une brève interruption de type %s", async kind => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.editorTableProps.qualityFlagsByItemId = { [ligne]: ["missing_price"] };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("proposer_articles_catalogue")).toBe(true));
+  const pending = Promise.withResolvers<Response>();
+  const fetcher = vi.fn<(url: string, init: RequestInit) => Promise<Response>>().mockReturnValue(pending.promise);
+  vi.stubGlobal("fetch", fetcher);
+  const request = run("proposer_articles_catalogue", { ligne });
+  await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+  if (kind === "dialogue") {
+    const dialog = document.createElement("dialog");
+    dialog.open = true;
+    document.body.append(dialog);
+    dialog.remove();
+  } else if (kind === "saisie") {
+    const field = mount.getByRole("textbox");
+    field.focus();
+    field.blur();
+  } else {
+    meta.toolbarProps.autoSaveStatus = "saving";
+    mount.rerender(editor());
+    meta.toolbarProps.autoSaveStatus = "idle";
+    mount.rerender(editor());
+  }
+  await Promise.resolve();
+  expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(true);
+  pending.resolve(Response.json({ ok: true, data: { suggestions: [] } }));
+  expect(await request).toHaveProperty("erreur");
+});
+
+it("conserve la réservation d’un collage envoyé jusqu’au résultat", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "" };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_lignes_brouillon")).toBe(true));
+  await run("preparer_lignes_brouillon", { section: null, lignes: [{ designation: "Tube", quantite: 2, unite: "m" }] });
+  const session = pasteProposal.current.mock.lastCall![2];
+  expect(() => session.beforeSend("autre révision")).toThrow();
+  session.beforeSend(token);
+  session.finish();
+  expect(await run("preparer_exclusions", { texte: "Option" })).toHaveProperty("erreur");
+  session.settled();
+  await run("preparer_exclusions", { texte: "Option" });
+  expect(proposeExclusions).toHaveBeenCalledOnce();
 });

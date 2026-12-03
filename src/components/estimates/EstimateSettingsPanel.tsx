@@ -1,7 +1,8 @@
 "use client";
 
 import { legacyPricingInputs, settingsAnchor } from "@/lib/estimates/settings-anchor";
-import { useEffect, useState } from "react";
+import { ExclusionsProposalContext, useProposalSaveShortcut } from "./editor/proposal-context";
+import { useContext, useEffect, useState } from "react";
 import { NumberInput, parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
 import { MarginTiersExplanation } from "@/components/estimates/MarginTiersExplanation";
 import { getCommercialRoundingOptions } from "@/components/estimates/rounding-options";
@@ -132,6 +133,9 @@ export function EstimateSettingsPanel({
   // Replié par défaut : le glossaire ne s'affiche que si l'utilisateur l'a ouvert (choix mémorisé).
   const [glossaryDismissed, setGlossaryDismissed] = useState(true);
   // v3 : les champs communs sont ceux du brouillon v3, seule source de sa charge ; v1 : inchangés.
+  const proposed = useContext(ExclusionsProposalContext);
+  const [addition, setAddition] = useState(proposed?.text ?? null);
+  useProposalSaveShortcut(Boolean(proposed && addition !== null));
   const commonSettings = v3?.draft ?? settings;
   const changeCommon: (patch: CommonSettingsPatch) => void = v3 ? v3.updateDraft : onChange;
   // PR 5 : les phrases manquantes, ajoutées après le texte ; quand elles ne tiennent pas dans les 5 000 caractères des
@@ -314,6 +318,20 @@ export function EstimateSettingsPanel({
           placeholder="Ex. : cordiste, DOE, équilibrage, calorifuge des robinetteries…"
           onChange={(event) => changeCommon({ exclusions: event.target.value })}
         />
+        {proposed && addition !== null && !commonDisabled && (
+          <div className="space-y-2">
+            <FieldLabel htmlFor="estimate-proposed-exclusions">Texte proposé à ajouter</FieldLabel>
+            <Textarea id="estimate-proposed-exclusions" value={addition} maxLength={5000}
+              onChange={event => setAddition(event.target.value)} />
+            <Button type="button" onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} disabled={!addition.trim() || [commonSettings.exclusions, addition].filter(Boolean).join("\n").length > 5000}
+              onClick={() => {
+                if (!proposed.session.valid()) return;
+                proposed.session.finish();
+                changeCommon({ exclusions: [commonSettings.exclusions, addition].filter(Boolean).join("\n") });
+                setAddition(null);
+              }}>Ajouter aux précisions</Button>
+          </div>
+        )}
         {reservedLineTitles.length > 0 && !commonDisabled ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button

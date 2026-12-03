@@ -47,7 +47,7 @@ export async function batchEstimateOperations(
   versionId: string,
   updatedAtToken: string,
   operations: EstimateBatchOperation[],
-  options: { dryRun?: boolean; attempt?: EstimateBatchAttempt; onPrepared?: (data: EstimateEditorData) => void } = {}
+  options: { beforeSend?: (token: string) => void; dryRun?: boolean; attempt?: EstimateBatchAttempt; onPrepared?: (data: EstimateEditorData) => void } = {}
 ): Promise<EstimateBatchResult> {
   // Load the receipt/parser only for batch work; the editor's initial bundle
   // does not need the recovery implementation to display a quote.
