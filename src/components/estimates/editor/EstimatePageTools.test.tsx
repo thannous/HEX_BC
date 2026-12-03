@@ -100,7 +100,7 @@ it("rapporte le changement de section entre les versions demandées", async () =
 });
 function AssistantDeclarations({ enabled }: { enabled: boolean }) {
   useAssistantWorkflowWebMcpTools({ enabled, pathname: location.pathname, userId: autre, tenantId: autre, versionId: version,
-    canSelectLine: false, selection: null, showWorkflow: () => false });
+    hasSelectedLine: false, getSelectedLine: () => null, showWorkflow: () => false });
   return null;
 }
 
