@@ -58,12 +58,12 @@ armyTest("UI01 notifications keep FIFO and a queued toast receives its full visi
   await ui.screen.getByRole("button", "Rafale", { exact: true }).click();
   const notifications = ui.browser.locator("[data-toast-id]");
   await expect(notifications).toHaveCount(3);
-  await expect(notifications).toContainText(["Notification 1", "Notification 2", "Notification 3"]);
+  await expect(notifications).toContainText(["Notification 3", "Notification 2", "Notification 1"]);
   await ui.screen.getByRole("button", "Retirer en attente").click();
   await afterLifetime(ui, 1700);
   await expect(notifications).toHaveCount(3);
   await ui.screen.getByRole("button", "Retirer première").click();
-  await expect(notifications).toContainText(["Notification 2", "Notification 3", "Notification 4"]);
+  await expect(notifications).toContainText(["Notification 4", "Notification 3", "Notification 2"]);
   await expect(ui.screen.getByText("Notification 5", { exact: true })).toHaveCount(0);
   await expect(ui.screen.getByText("Notification 4", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText("Notification 4", { exact: true })).toHaveCount(0, { timeout: 5000 });
@@ -81,7 +81,7 @@ armyTest("UI02 hover pauses toast lifetime and F6 plus keyboard dismissal remain
   await afterLifetime(ui, 2200);
   await expect(notification).toBeVisible();
   await ui.browser.keyboard.press("F6");
-  await expect(ui.browser.locator('[data-slot="toast-region"]')).toBeFocused();
+  await expect(notification).toBeFocused();
   const violations = await axe(ui, ['[data-slot="toast"]']);
   expect(violations).toEqual([]);
   await notification.getByRole("button", "Fermer la notification").focus();

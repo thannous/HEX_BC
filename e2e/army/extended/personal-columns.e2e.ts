@@ -92,6 +92,11 @@ armyTest("COL01 personal column order and width survive reload and another estim
   expect(headers).toContain("Marque %"); expect(headers).toContain("Fournisseur");
   expect(headers.indexOf("K FO")).toBeGreaterThanOrEqual(0);
   expect(headers.indexOf("K FO")).toBeLessThan(headers.indexOf("PR FO"));
+  const readColumnOrder = () => ui.browser.evaluate(() =>
+    Array.from(document.querySelectorAll('[data-testid="estimate-editor-table-head"] [data-estimate-column]'),
+      (node) => node.getAttribute("data-estimate-column")));
+  const expectedOrder = await readColumnOrder();
+  expect(expectedOrder).toContain("k_fo");
   const layout = await ui.browser.evaluate(() => {
     const columns = (selector: string) => Array.from(document.querySelectorAll(`${selector} [data-estimate-column]`))
       .map((element) => element.getAttribute("data-estimate-column"));
@@ -116,14 +121,14 @@ armyTest("COL01 personal column order and width survive reload and another estim
   await expect.poll(designationWidth, { message: "Désignation retains its rendered width after reload" })
     .toBeCloseTo(resizedWidth, 0);
   const reloadedWidth = await designationWidth();
-  await expect.poll(readHeaders).toBe(headers);
+  await expect.poll(readColumnOrder).toEqual(expectedOrder);
   await expect(total).toHaveText(initialTotal);
   await ui.app.open(`/dashboard/estimates/${second.versionId}/edit`);
   await expect(table).toBeVisible();
   await expect.poll(designationWidth, { message: "Désignation retains its rendered width on another estimate" })
     .toBeCloseTo(resizedWidth, 0);
   const secondEstimateWidth = await designationWidth();
-  await expect.poll(readHeaders).toBe(headers);
+  await expect.poll(readColumnOrder).toEqual(expectedOrder);
   await ui.app.open(`/dashboard/estimates/${first.versionId}/edit`);
   await expect(table).toBeVisible();
   await openDisplay();
