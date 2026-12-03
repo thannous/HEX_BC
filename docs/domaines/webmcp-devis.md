@@ -1,4 +1,31 @@
-# Outils de navigateur de l’éditeur de devis
+# Outils de navigateur du devis
+
+Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils dans les navigateurs qui proposent `document.modelContext.registerTool`. Quitter l’éditeur retire les déclarations. Les trois outils de UI SDK décrits plus bas se déclarent indépendamment, sous leur propre paramètre `MERGEONE_UI_AGENT`.
+
+| Outil | Entrée | Résultat |
+| --- | --- | --- |
+| `lire_devis` | Objet vide | Affaire, numéro de version, statut, nombre de lignes, HT, montant et taux de TVA (pourcentages), TTC, marge et caractère provisoire. La marge historique est un pourcentage, la marge v3 un montant. |
+| `filtrer_lignes_devis` | Critères facultatifs cumulés `section` (identifiant du parent direct), `texte`, `sans_prix`, `quantite_zero`, `marge_sous` (pourcentage de marque) | Identifiant, libellé et quantité des lignes correspondantes. |
+| `lire_ligne_devis` | `ligne` | Quantité, fourniture unitaire, heures par unité en v3 ou totales sur les versions historiques, offre sélectionnée (identifiant, nom et référence), déboursé sec et coefficient FO effectif en v3 et coefficients MO de la grille, ventilés si nécessaire. |
+| `lire_source_quantite` | `ligne` | Origine, métré et postes contributeurs. Le bloc `import_dpgf` identifie la ligne, le fichier et la page importés. Le bloc `plan` concerne les lignes de source métré. |
+| `comparer_devis_metre` | `metre` (identifiant du traitement de métré) | Quantités du devis et quantités retenues différentes parmi les lignes DPGF rapprochées de ce métré. |
+| `expliquer_ecart_versions` | `version_precedente` | Écarts globaux HT et TTC, même pour un simple arrondi, puis changements depuis cette version, désignation, section et écart HT de la section. |
+| `lister_controles_avant_envoi` | Objet vide | Blocages et avertissements avec leur libellé et le nombre concerné. |
+| `lire_historique_devis` | Objet vide | Outil déclaré pour les administrateurs qui voient le journal. Événements de la version, date et auteur, du plus récent au plus ancien. |
+| `ouvrir_ligne_devis` | `ligne` | Focalise la ligne et retourne son identifiant. |
+| `ouvrir_reglages_devis` | `rubrique` parmi `marge`, `remise`, `tva`, `arrondi` | Ouvre les réglages sur la rubrique demandée. La marge historique est indisponible en v3. |
+| `ouvrir_metre_ligne` | `ligne` | Ouvre le plan retenu de la ligne DPGF quand le rapprochement identifie un plan unique. |
+
+Le détail de ligne respecte les colonnes affichées dans la grille. Le filtre `marge_sous` exige la colonne « Marque % ». Un contrôle avant envoi doit être relancé si une sauvegarde change la version pendant sa lecture.
+
+Les identifiants sont des UUID. Chaque liste contient au plus huit entrées dans `lignes`, avec le nombre restant dans `autres`. Les valeurs indisponibles sont nulles. Un refus renvoie un objet `erreur`. Une saisie active ou un dialogue modal empêche les trois actions de navigation.
+
+La comparaison de versions peut rafraîchir le cache de comparaison comme à l’ouverture de cet écran, sans modifier les versions. Le rapprochement DPGF utilise le mode de lecture qui conserve les preuves existantes. Les contrôles avant envoi et l’ouverture du métré attendent que le devis soit enregistré. Une annulation libère la consultation en cours.
+
+La lecture d’une version par ces outils réaligne le statut dérivé de son brouillon V0 sur ses lots, comme lors de l’affichage de la version.
+L’outil `ouvrir_metre_ligne` quitte l’éditeur comme l’entrée « Ouvrir le métré de cette ligne » du menu, ce qui libère le verrou du brouillon.
+
+## Outils de UI SDK
 
 L’éditeur de devis déclare les trois outils WebMCP de UI SDK dès que le
 navigateur propose WebMCP. `MERGEONE_UI_AGENT=0`, défini côté serveur, les

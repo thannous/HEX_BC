@@ -1,5 +1,6 @@
 "use client";
 
+import { legacyPricingInputs, settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { useEffect, useState } from "react";
 import { NumberInput, parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
 import { MarginTiersExplanation } from "@/components/estimates/MarginTiersExplanation";
@@ -276,7 +277,7 @@ export function EstimateSettingsPanel({
         <div className={cn(FIELD_CLASS, "sm:col-span-2")}>
           <FieldLabel htmlFor="estimate-project-name">Projet</FieldLabel>
           <Input
-            id="estimate-project-name"
+            id={settingsAnchor("general", false)!}
             className={READ_ONLY_INPUT_CLASS}
             value={projectName}
             readOnly
@@ -304,7 +305,7 @@ export function EstimateSettingsPanel({
           Uniquement les prestations, fournitures ou limites propres à cette offre.
         </FieldDescription>
         <Textarea
-          id="estimate-exclusions"
+          id={settingsAnchor("exclusions", false)!}
           className="min-h-24 resize-y text-sm"
           value={commonSettings.exclusions}
           disabled={commonDisabled}
@@ -412,7 +413,7 @@ export function EstimateSettingsPanel({
             {glossary}
           </div>
           <div role="group" aria-labelledby="estimate-margin-mode-label">
-            <p id="estimate-margin-mode-label" className={GROUP_TITLE_CLASS}>
+            <p id={settingsAnchor("margin", false)!} className={GROUP_TITLE_CLASS}>
               Mode de marge
             </p>
             <div className="estimate-chip-row mt-3 flex flex-wrap gap-2">
@@ -439,14 +440,14 @@ export function EstimateSettingsPanel({
 
           {marginMode === "fixed" ? (
             <div className={FIELD_CLASS}>
-              <FieldLabel htmlFor="estimate-margin">Marge</FieldLabel>
+              <FieldLabel htmlFor={legacyPricingInputs.margin}>Marge</FieldLabel>
               <div id="estimate-margin-hint" className="space-y-1 text-xs text-muted-foreground">
                 <p>Multiplicateur appliqué au coût. Ex. : 1.20 = marge de 20 %.</p>
                 <p>Ex. : coût 1 000 € × 1.20 = vente 1 200 € (200 € de marge)</p>
               </div>
               <div className="flex items-center gap-3">
                 <NumberInput
-                  id="estimate-margin"
+                  id={legacyPricingInputs.margin}
                   className={cn(NUMBER_INPUT_CLASS, "flex-1")}
                   step="0.01"
                   min={0}
@@ -529,14 +530,14 @@ export function EstimateSettingsPanel({
             </div>
           )}
 
-          <div>
+          <div id={settingsAnchor("discount", false)!}>
             {discountMode === "simple" ? (
               <div className={FIELD_CLASS}>
-                <FieldLabel htmlFor="estimate-discount">
+                <FieldLabel htmlFor={legacyPricingInputs.discount}>
                   Remise ({settings.currency} HT)
                 </FieldLabel>
                 <NumberInput
-                  id="estimate-discount"
+                  id={legacyPricingInputs.discount}
                   className={NUMBER_INPUT_CLASS}
                   step="0.01"
                   min={0}
@@ -607,7 +608,7 @@ export function EstimateSettingsPanel({
               </label>
               <div className="estimate-tax-input">
                 <NumberInput
-                  id="estimate-tax"
+                  id={settingsAnchor("tax", false)!}
                   className={cn(NUMBER_INPUT_CLASS, "w-32")}
                   step="0.01"
                   min={0}
@@ -630,7 +631,7 @@ export function EstimateSettingsPanel({
           <div className={FIELD_CLASS}>
             <FieldLabel htmlFor="estimate-rounding">Arrondi</FieldLabel>
             <NativeSelect
-              id="estimate-rounding"
+              id={settingsAnchor("rounding", false)!}
               value={roundingValue}
               disabled={isReadOnly}
               aria-describedby="estimate-rounding-hint"

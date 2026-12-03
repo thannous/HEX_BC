@@ -8,6 +8,7 @@ import { useEstimateAssistantSelection, useEstimateAssistantTools } from "@/comp
 import { EstimateAutomaticKfoNotice } from "@/components/estimates/components/EstimateAutomaticKfoNotice";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
+import { useViewportColumns } from "./editor/grid-column-context";
 import dynamic from "next/dynamic";
 import {
   Fragment,
@@ -653,14 +654,7 @@ export function resolveEstimateEditorGridStyle(
   } as CSSProperties;
 }
 
-const MOBILE_ESSENTIAL_COLUMNS = new Set<ColumnKey>();
-
-export function resolveEstimateViewportColumns(
-  visibleColumns: ReadonlySet<ColumnKey>,
-  isMobileViewport: boolean
-): ReadonlySet<ColumnKey> {
-  return isMobileViewport ? MOBILE_ESSENTIAL_COLUMNS : visibleColumns;
-}
+export { resolveEstimateViewportColumns } from "./editor/grid-column-context";
 
 export function EstimateEditorTable({
   projectId,
@@ -762,14 +756,7 @@ export function EstimateEditorTable({
   const isMobileViewport = useIsMobileViewport();
   const [priceGapsOpen, setPriceGapsOpen] = useState(false);
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
-  const viewportVisibleColumns = useMemo(
-    () =>
-      resolveEstimateViewportColumns(
-        columnVisibility.visibleColumns,
-        isMobileViewport && !showFullTableOnMobile
-      ),
-    [columnVisibility.visibleColumns, isMobileViewport, showFullTableOnMobile]
-  );
+  const viewportVisibleColumns = useViewportColumns(columnVisibility.visibleColumns, isMobileViewport && !showFullTableOnMobile);
   const [unitDrafts, setUnitDrafts] = useState<Record<string, string>>({});
   const [supplyTypeDrafts, setSupplyTypeDrafts] = useState<Record<string, string>>({});
   const [isAssemblyPickerOpen, setIsAssemblyPickerOpen] = useState(false);

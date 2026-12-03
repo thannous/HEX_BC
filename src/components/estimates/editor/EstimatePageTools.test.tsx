@@ -1,0 +1,313 @@
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
+import { EstimateV3SettingsSection } from "@/components/estimates/v3/EstimateV3SettingsSection";
+import type { WebMcpTool } from "@/lib/webmcp/model-context";
+import { EstimatePageTools } from "./EstimatePageTools";
+
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), plan: vi.fn(), events: vi.fn(), gating: vi.fn(), comparison: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/app/dashboard/_actions/estimate-takeoff", () => ({ readEstimateLineTakeoffPlan: mocks.plan }));
+vi.mock("@/lib/estimates/version-events-client", () => ({ fetchEstimateVersionEvents: mocks.events }));
+vi.mock("@/lib/estimates/version-lifecycle-client", () => ({ fetchEstimateSendGating: mocks.gating }));
+vi.mock("@/lib/takeoff/client", () => ({ fetchAllTakeoffDpgfComparison: mocks.comparison }));
+
+const version = "00000000-0000-4000-8000-000000000001";
+const ligne = "00000000-0000-4000-8000-000000000002";
+const autre = "00000000-0000-4000-8000-000000000003";
+const tools = new Map<string, WebMcpTool>();
+const run = (name: string, input: object = {}) => tools.get(name)!.execute(input, { signal: new AbortController().signal });
+const settings = vi.fn();
+
+type Props = ComponentProps<typeof EstimatePageTools>;
+let meta: Props["meta"];
+let mount: ReturnType<typeof render>;
+let versionId = version;
+let token: string;
+const gridColumns: Props["gridColumns"] = { current: new Set() };
+const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
+
+function editor() {
+  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+    showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /></>;
+}
+
+beforeEach(async () => {
+  history.replaceState(null, "", `/dashboard/estimates/${version}/edit`);
+  Object.defineProperty(document, "modelContext", { configurable: true, value: {
+    registerTool(tool: WebMcpTool, { signal }: { signal: AbortSignal }) {
+      tools.set(tool.name, tool);
+      signal.addEventListener("abort", () => tools.delete(tool.name));
+    },
+  } });
+  versionId = version;
+  token = "2026-10-01T10:00:00Z";
+  gridColumns.current = new Set(["supplier", "k_mo", "k_fo", "marque", "ds"]);
+  offerCache.current = {};
+  meta = {
+    getVersionToken: () => token,
+    drawerProps: { isAdmin: true },
+    editorTableProps: { laborRoles: [], items: [{ id: ligne, item_type: "line", title: "Sol", quantity: 3, source_provider: "dpgf",
+      source_metadata: { mapped_row_id: autre }, unit_price_ht_cents: 138, k_fo: 1.2 }, { id: autre, item_type: "section", title: "Toiture" }] },
+    toolbarProps: { projectName: "Atelier", versionNumber: 4, status: "draft" },
+    summaryBarProps: { taxRateBp: 550, currency: "EUR", onOpenSettings: settings, totals: { saleTotalCents: 100, roundedTtcCents: 120, taxCents: 20, appliedMarginMultiplier: 1.25 } },
+  } as unknown as ComponentProps<typeof EstimatePageTools>["meta"];
+  mount = render(editor());
+  await waitFor(() => expect(tools.size).toBe(11));
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "modelContext");
+});
+
+it("lit les totaux affichés et compte uniquement les lignes", async () => {
+  expect(await run("lire_devis")).toMatchObject({ affaire: "Atelier", version: 4, marge: "25%", ht: expect.stringContaining("1,00"), lignes: 1 });
+});
+it("filtre le libellé et exclut une section", async () => {
+  expect(await run("filtrer_lignes_devis", { texte: "SOL" })).toEqual({ lignes: [{ ligne, libelle: "Sol", quantite: 3 }], autres: 0 });
+  expect(await run("filtrer_lignes_devis", { texte: "Toiture" })).toEqual({ lignes: [], autres: 0 });
+});
+it("lit les composantes de prix de la ligne", async () => {
+  expect(await run("lire_ligne_devis", { ligne })).toMatchObject({ coefficient_fo: 1.2, fourniture_unitaire: expect.stringContaining("1,38") });
+});
+it("retrouve la ligne du mapping DPGF", async () => {
+  expect(await run("lire_source_quantite", { ligne })).toMatchObject({ origine: "dpgf", import_dpgf: { ligne: autre } });
+});
+it("compare les quantités de la ligne rapprochée", async () => {
+  mocks.comparison.mockResolvedValue({ rows: [{ line_id: ligne, linked_takeoff_items: [{ quantity: 5 }], takeoff_quantity: null,
+    dpgf_quantity: 5, dpgf: { unit: "u" }, composition: { earlier_quantity: 5, earlier_protective: 0, earlier_printed_gap: 0 } }] });
+  expect(await run("comparer_devis_metre", { metre: autre })).toMatchObject({ lignes: [{ devis: 3, retenue: 5 }] });
+  expect(mocks.comparison).toHaveBeenCalledWith(autre, { version_id: version, mode: "lecture" }, { signal: expect.anything() });
+});
+it("rapporte le changement de section entre les versions demandées", async () => {
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, changelog: {
+    summary: { deltaHtCents: 250, deltaTtcCents: 300 }, sections: [{ label: "Sol", deltaHtCents: 250, changes: [{ designation: "Dalle", changeType: "added", entityType: "line" }] }],
+  } } }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await run("expliquer_ecart_versions", { version_precedente: autre })).toMatchObject({ lignes: [{ libelle: "Dalle", changement: "added", ecart_ht_section: expect.stringContaining("2,50") }] });
+  expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/changelog?compare=${autre}`, { signal: expect.anything() });
+});
+it("rapporte les contrôles du devis demandé", async () => {
+  mocks.gating.mockResolvedValue({ blockingFlags: [{ severity: "blocking", label: "PDF", count: 2 }], warningFlags: [] });
+  expect(await run("lister_controles_avant_envoi")).toEqual({ lignes: [{ niveau: "blocking", controle: "PDF", nombre: 2 }], autres: 0 });
+  expect(mocks.gating).toHaveBeenCalledWith(version, expect.any(AbortSignal));
+});
+it("borne les événements du plus récent au plus ancien", async () => {
+  mocks.events.mockResolvedValue(Array.from({ length: 10 }, (_, i) => ({ occurredAt: `2026-01-${String(i+1).padStart(2, "0")}`, eventType: "sent" })));
+  const result = await run("lire_historique_devis") as { lignes: { date: string }[]; autres: number };
+  expect(result.lignes[0].date).toBe("2026-01-10");
+  expect(result.autres).toBe(2);
+  expect(mocks.events).toHaveBeenCalledWith(version, { signal: expect.anything() });
+});
+it("protège le brouillon puis focalise la ligne demandée", async () => {
+  const field = document.querySelector("input")!;
+  field.focus();
+  expect(await run("ouvrir_ligne_devis", { ligne })).toHaveProperty("erreur");
+  expect(document.activeElement).toBe(field);
+  field.blur();
+  expect(await run("ouvrir_ligne_devis", { ligne })).toEqual({ ligne });
+  expect(document.activeElement?.id).toBe(ligne);
+});
+it("amène le champ TVA v3 dans la zone visible du tiroir", async () => {
+  const controller = { errors: {}, texts: {}, draft: null, taxPropagation: null } as unknown as ComponentProps<typeof EstimateV3SettingsSection>["controller"];
+  Object.assign(meta.drawerProps, { v3Settings: controller });
+  const scroll = vi.fn();
+  function Drawer() {
+    const drawer = useEstimateEditorSettingsDrawer({ settings: null, autoOpenSettingsSection: null, isLoading: false, engine3: true });
+    meta.summaryBarProps.onOpenSettings = drawer.open;
+    return drawer.isOpen ? <div ref={el => { if (el) el.scrollTo = scroll; }} style={{ overflowY: "auto" }}>
+      <EstimateV3SettingsSection controller={controller} fallbackCurrency="EUR" isSaving={false} isReadOnly onSave={() => {}} />
+    </div> : null;
+  }
+  render(<Drawer />);
+  await act(async () => { expect(await run("ouvrir_reglages_devis", { rubrique: "tva" })).toEqual({ rubrique: "tva" }); });
+  const field = document.getElementById("estimate-v3-tax-rate")!;
+  vi.spyOn(field, "getBoundingClientRect").mockReturnValue({ top: 320 } as DOMRect);
+  await waitFor(() => expect(scroll).toHaveBeenCalledWith({ top: 320, behavior: "smooth" }));
+});
+it("ouvre le plan résolu pour cette ligne", async () => {
+  mocks.plan.mockResolvedValue({ ok: true, href: "/plan-exemple" });
+  expect(await run("ouvrir_metre_ligne", { ligne })).toEqual({ ligne });
+  expect(mocks.plan).toHaveBeenCalledWith(version, ligne);
+  expect(router.push).toHaveBeenCalledWith("/plan-exemple");
+});
+it("retire les outils et interrompt une lecture en cours", async () => {
+  let finish!: (value: object[]) => void;
+  mocks.events.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const pending = run("lire_historique_devis");
+  expect(await run("lire_devis")).toHaveProperty("erreur");
+  cleanup();
+  expect(tools.size).toBe(0);
+  finish([]);
+  expect(await pending).toHaveProperty("erreur");
+});
+
+it("retire le journal dès que le membre perd le panneau administrateur", async () => {
+  const previous = tools.get("lire_historique_devis")!;
+  meta = { ...meta, drawerProps: { ...meta.drawerProps, isAdmin: false } };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.size).toBe(10));
+  expect(tools.has(previous.name)).toBe(false);
+  expect(await previous.execute({}, { signal: new AbortController().signal })).toHaveProperty("erreur");
+  expect(mocks.events).not.toHaveBeenCalled();
+});
+
+it("lit les nouvelles valeurs sans redéclarer les outils puis retire la version précédente", async () => {
+  const previous = tools.get("lire_ligne_devis")!;
+  meta = { ...meta, editorTableProps: { ...meta.editorTableProps, items: meta.editorTableProps.items.map(item => ({ ...item, quantity: 9 })) } };
+  mount.rerender(editor());
+  expect(tools.get(previous.name)).toBe(previous);
+  expect(await run(previous.name, { ligne })).toMatchObject({ quantite: 9 });
+  versionId = autre;
+  history.replaceState(null, "", `/dashboard/estimates/${autre}/edit`);
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.size).toBe(11));
+  expect(await previous.execute({ ligne }, { signal: new AbortController().signal })).toHaveProperty("erreur");
+  expect(await run(previous.name, { ligne })).toMatchObject({ quantite: 9 });
+});
+
+it("retire les déclarations précédentes et vérifie la capacité d’enregistrement du nouveau document", async () => {
+  const previous = tools.get("lire_devis")!;
+  const lookup = vi.fn(() => undefined);
+  Object.defineProperty(document, "modelContext", { configurable: true, get: lookup });
+  versionId = autre;
+  history.replaceState(null, "", `/dashboard/estimates/${autre}/edit`);
+  mount.rerender(editor());
+  expect(lookup).toHaveBeenCalled();
+  expect([...tools.keys()]).toEqual([]);
+  expect(await previous.execute({}, { signal: new AbortController().signal })).toHaveProperty("erreur");
+});
+
+it("refuse les identifiants absents et les paramètres supplémentaires avant toute navigation", async () => {
+  expect(await run("ouvrir_ligne_devis", { ligne: autre })).toHaveProperty("erreur");
+  expect(await run("ouvrir_metre_ligne", { ligne: autre })).toHaveProperty("erreur");
+  expect(await run("ouvrir_reglages_devis", { rubrique: "inconnue" })).toHaveProperty("erreur");
+  expect(await run("ouvrir_reglages_devis", { rubrique: "tva", valeur: 0 })).toEqual({ erreur: "Paramètres invalides." });
+  expect(settings).not.toHaveBeenCalled();
+  expect(mocks.plan).not.toHaveBeenCalled();
+});
+
+it("reprend les montants v3, les deux taux et les coefficients et heures de la grille ventilée", async () => {
+  Object.assign(meta.summaryBarProps, { v3Summary: { totalHtCents: 1999, totalTaxCents: 120, payableTtcCents: 2119,
+    costSubtotalCents: 1200, taxByRate: [{ rateBp: 550 }, { rateBp: 2000 }] } });
+  Object.assign(meta, { v3Grid: { lines: new Map([[ligne, { cost_ht_cents: 1200, snapshot_mo_chantier_ht_cents: 330 }]]) } });
+  Object.assign(meta.editorTableProps, { isLaborSplitEnabled: true });
+  Object.assign(meta.editorTableProps.items[0], { fo_provision: 1.1, k_mo: 8, k_mo_atelier: 1.4, k_mo_chantier: 1.6,
+    h_mo_atelier_per_unit: 2, h_mo_chantier_per_unit: 3, h_mo_atelier: 9, selected_supplier_price_id: autre,
+    selected_supplier_details: { price_id: autre, name: "Ancien", reference: "A" } });
+  Object.assign(offerCache.current, { [ligne]: { alternatives: [{ supplier_price_id: autre, supplier_name: "Atelier B", supplier_reference: "B-42" }] } });
+  expect(await run("lire_devis")).toMatchObject({ ht: expect.stringContaining("19,99"), montant_tva: expect.stringContaining("1,20"),
+    ttc: expect.stringContaining("21,19"), marge: expect.stringContaining("7,99"), taux_tva_pct: [5.5, 20] });
+  const result = await run("lire_ligne_devis", { ligne });
+  expect(result).toMatchObject({ coefficient_fo: 1.32, coefficient_mo_atelier: 1.4, coefficient_mo_chantier: 1.6,
+    heures_atelier_par_unite: 2, heures_chantier_par_unite: 3, offre_fournisseur: { id: autre, nom: "Atelier B", reference: "B-42" } });
+  expect(result).not.toHaveProperty("coefficient_mo");
+});
+
+it("distingue le fichier importé du poste de métré qui contribue à la quantité", async () => {
+  Object.assign(meta.editorTableProps.items[0], { source_metadata: { mapped_row_id: autre, takeoff_item_id: ligne },
+    source_file_name: "Devis.xlsx", source_page: 4, source_job_id: version });
+  expect(await run("lire_source_quantite", { ligne })).toEqual({ origine: "métré", metre: version, plan: null,
+    import_dpgf: { ligne: autre, fichier: "Devis.xlsx", page: 4 }, lignes: [{ poste: ligne }], autres: 0 });
+});
+
+it("conserve l’écart TTC d’arrondi sans ligne modifiée", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre,
+    changelog: { sections: [], summary: { deltaHtCents: 0, deltaTtcCents: -12 } } } })));
+  expect(await run("expliquer_ecart_versions", { version_precedente: autre })).toMatchObject({
+    lignes: [], ecart_ht: expect.stringContaining("0,00"), ecart_ttc: expect.stringContaining("-0,12"),
+  });
+});
+
+it.each(["pending", "saving"] as const)("protège les contrôles et la sortie du devis %s", async status => {
+  Object.assign(meta.toolbarProps, { hasPendingChanges: status === "pending", autoSaveStatus: status === "saving" ? "saving" : "idle" });
+  expect(await run("lister_controles_avant_envoi")).toHaveProperty("erreur");
+  expect(await run("ouvrir_metre_ligne", { ligne })).toHaveProperty("erreur");
+  expect(mocks.gating).not.toHaveBeenCalled();
+  expect(mocks.plan).not.toHaveBeenCalled();
+});
+
+it("reste sur le devis modifié pendant la recherche du plan", async () => {
+  let finish!: (value: object) => void;
+  mocks.plan.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const pending = run("ouvrir_metre_ligne", { ligne });
+  meta = { ...meta, toolbarProps: { ...meta.toolbarProps, hasPendingChanges: true } };
+  mount.rerender(editor());
+  finish({ ok: true, href: "/plan" });
+  expect(await pending).toHaveProperty("erreur");
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+it.each(["ouvrir_metre_ligne", "lister_controles_avant_envoi"])("libère la consultation annulée de %s", async name => {
+  mocks.plan.mockReturnValue(new Promise(() => {}));
+  const fetcher = vi.fn<(url: string, init: RequestInit) => Promise<Response>>().mockReturnValue(new Promise(() => {}));
+  if (name === "lister_controles_avant_envoi") {
+    const client = await vi.importActual<typeof import("@/lib/estimates/version-lifecycle-client")>("@/lib/estimates/version-lifecycle-client");
+    mocks.gating.mockImplementationOnce(client.fetchEstimateSendGating);
+    vi.stubGlobal("fetch", fetcher);
+  }
+  const caller = new AbortController();
+  const first = tools.get(name)!.execute(name === "ouvrir_metre_ligne" ? { ligne } : {}, { signal: caller.signal });
+  caller.abort();
+  expect(await first).toHaveProperty("erreur");
+  if (name === "lister_controles_avant_envoi") {
+    expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/gating`, expect.objectContaining({ method: "GET" }));
+    expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(true);
+  }
+  expect(await run("lire_devis")).toHaveProperty("affaire", "Atelier");
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+it("refuse la marge historique sur un devis à coefficients de vente v3", async () => {
+  Object.assign(meta.drawerProps, { v3Settings: {} });
+  expect(await run("ouvrir_reglages_devis", { rubrique: "marge" })).toHaveProperty("erreur");
+  expect(settings).not.toHaveBeenCalled();
+});
+
+it("combine les critères de section, prix, quantité et marque", async () => {
+  const id = "00000000-0000-4000-8000-000000000004";
+  const first = { ...meta.editorTableProps.items[0], quantity: 0, parent_id: autre };
+  const second = { ...first, id, quantity: 2, parent_id: null };
+  Object.assign(meta.editorTableProps, { items: [first, second], qualityFlagsByItemId: { [ligne]: ["missing_price"] } });
+  Object.assign(meta, { v3Grid: { lines: new Map([[ligne, { gross_ht_cents: 100, cost_ht_cents: 99 }],
+    [id, { gross_ht_cents: 100, cost_ht_cents: 10 }]]) } });
+  for (const criterion of [{ section: autre }, { sans_prix: true }, { quantite_zero: true }, { marge_sous: 5 }]) {
+    expect(await run("filtrer_lignes_devis", criterion)).toMatchObject({ lignes: [{ ligne }] });
+  }
+});
+
+it("écarte les contrôles d’une révision dont la sauvegarde suivante a déjà abouti", async () => {
+  let answer!: (result: object) => void;
+  mocks.gating.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+  const pending = run("lister_controles_avant_envoi");
+  expect(mocks.gating).toHaveBeenCalledOnce();
+  token = "2026-10-01T10:00:02Z";
+  answer({ blockingFlags: [{ severity: "blocking", label: "Ancien prix", count: 1 }], warningFlags: [] });
+  expect(await pending).toHaveProperty("erreur");
+});
+
+it("vérifie le droit de lire le journal au retour du serveur", async () => {
+  let answer!: (events: object[]) => void;
+  mocks.events.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+  const pending = run("lire_historique_devis");
+  expect(mocks.events).toHaveBeenCalledOnce();
+  // La décision de lecture doit tenir même avant le retrait de l’ancienne déclaration.
+  meta.drawerProps.isAdmin = false;
+  answer([{ occurredAt: "2026-10-01", eventType: "sent", actorName: "Atelier" }]);
+  expect(await pending).toHaveProperty("erreur");
+});
+
+it("respecte les colonnes Essentiel puis les valeurs par défaut d’une ligne historique figée", async () => {
+  gridColumns.current = new Set();
+  Object.assign(meta.editorTableProps, { isReadOnly: true, isViewerMode: true });
+  Object.assign(meta.editorTableProps.items[0], { k_fo: null, k_mo: null, h_mo: null, snapshot_mo_chantier_ht_cents: 320 });
+  const result = await run("lire_ligne_devis", { ligne });
+  expect(result).toEqual({ ligne, libelle: "Sol", quantite: 3, heures_totales: 0, fourniture_unitaire: expect.stringContaining("1,38") });
+  expect(await run("filtrer_lignes_devis", { marge_sous: 10 })).toHaveProperty("erreur");
+  gridColumns.current = new Set(["k_fo", "k_mo"]);
+  expect(await run("lire_ligne_devis", { ligne })).toEqual({ ...result, coefficient_fo: 1, coefficient_mo: 1 });
+});

@@ -19,6 +19,8 @@ import { useUserContext } from "@/lib/auth/user-context";
 import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
 import { useEstimateEditorActivityController } from "@/hooks/useEstimateEditorActivityController";
 import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
+import { essentialColumns, GridColumnContext } from "./grid-column-context";
+import { GridOfferCacheContext, type GridOfferCache } from "./selected-grid-offer";
 import { useEstimateEditorState } from "@/hooks/useEstimateEditorState";
 import { useAssistantScreen } from "@/components/assistant/dock-context";
 import { CircleXIcon, FileSearchIcon } from "lucide-react";
@@ -33,6 +35,7 @@ const backToAffairesLink = (
 );
 
 type EstimateEditorPageProps = {
+  webMcpEnabled?: boolean;
   versionId: string;
   focusItemId?: string | null;
   autoOpenVersionZero?: boolean;
@@ -42,6 +45,7 @@ type EstimateEditorPageProps = {
 
 // Dialogs and the settings drawer only open on demand: they load after hydration instead of
 // weighing on the editor's initial bundle (performance budget in config/performance-budgets.json).
+const EstimatePageTools = dynamic(() => import("./EstimatePageTools").then(module => module.EstimatePageTools), { ssr: false });
 const VersionZeroDraftDialog = dynamic(
   () =>
     import("@/components/estimates/VersionZeroDraftDialog").then((module) => ({
@@ -128,6 +132,7 @@ function focusEditorRow(row: HTMLElement) {
 
 export function EstimateEditorPage({
   versionId,
+  webMcpEnabled = false,
   focusItemId = null,
   autoOpenVersionZero = false,
   autoOpenStructureDraft = false,
@@ -174,6 +179,8 @@ export function EstimateEditorPage({
   const projectId = readyMeta?.projectId ?? null;
   useAssistantScreen(projectId ? { projectId, screen: { screen: "estimate_editor", versionId } } : null);
   const editorTableProps = readyMeta?.editorTableProps ?? null;
+  const gridColumns = useRef(essentialColumns);
+  const offerCache = useRef<GridOfferCache>({});
   const lineFocus = useRef<((itemId: string) => boolean) | null>(null);
   const [scrollFocusTarget, setScrollFocusTarget] = useState<{ versionId: string; itemId: string } | null>(null);
   const scrollFocusItemId = scrollFocusTarget?.versionId === versionId ? scrollFocusTarget.itemId : null;
@@ -393,8 +400,11 @@ export function EstimateEditorPage({
 
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
+      {webMcpEnabled && <EstimatePageTools gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
       <EstimateLineFocusContext value={lineFocus}>
-        {tableRegion}
+        <GridColumnContext value={webMcpEnabled ? gridColumns : null}>
+          <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}>{tableRegion}</GridOfferCacheContext>
+        </GridColumnContext>
       </EstimateLineFocusContext>
       <EstimateEditorHistoryFeedback
         feedback={historyFeedback}

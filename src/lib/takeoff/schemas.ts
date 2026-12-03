@@ -813,6 +813,7 @@ export const compareTakeoffJobsQuerySchema = z
 
 export const takeoffDpgfComparisonQuerySchema = z
   .object({
+    mode: z.literal("lecture").optional(),
     version_id: requiredUuidSearchParamSchema,
     cursor: optionalCursorSearchParamSchema,
     page_size: optionalDpgfComparePageSizeSearchParamSchema,

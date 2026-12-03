@@ -3521,6 +3521,13 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       takeoffDpgfCompareCursorQueryParameter,
       takeoffDpgfComparePageSizeQueryParameter,
       takeoffDpgfCompareViewQueryParameter,
+      queryParameter({
+        name: "mode",
+        description: "Le mode lecture calcule le rapprochement sans synchroniser les preuves de ligne.",
+        schemaName: "TakeoffDpgfCompareModeQueryParameter",
+        schema: z.literal("lecture"),
+        required: false,
+      }),
       takeoffCompareThresholdQueryParameter,
     ],
     responses: {
