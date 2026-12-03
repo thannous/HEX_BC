@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import {
-  SUPPLIER_BASE_FILE_TOO_LARGE, SUPPLIER_BASE_MAX_FILE_BYTES,
-  type SupplierBaseGap, type SupplierBaseGroup, type SupplierBasePlannedRow, type SupplierBasePreview, type SupplierBaseRow,
+import type {
+  SupplierBaseGap, SupplierBaseGroup, SupplierBasePlannedRow, SupplierBasePreview, SupplierBaseRow,
 } from "@/lib/catalogue/supplier-base-contract";
+import { SUPPLIER_BASE_FILE_TOO_LARGE, SUPPLIER_BASE_MAX_FILE_BYTES } from "@/lib/catalogue/supplier-base-limits";
 
 const GROUPS = [
   { key: "known", label: "Références connues" },
