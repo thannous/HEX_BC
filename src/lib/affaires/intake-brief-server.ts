@@ -10,8 +10,9 @@ import {
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { syncAffaireRegisterFromBrief } from "@/lib/affaires/register-sync-server";
-import { resolveSupabaseQuery, insertAffaireIntakeEvent } from "@/lib/affaires/intake-rows";
-import { replaceAffaireBriefSourceLinks, getComparableBriefPayload, fetchAffaireBriefForProject } from "@/lib/affaires/intake-brief-store";
+import { insertAffaireIntakeEvent } from "@/lib/affaires/intake-rows";
+import { getComparableBriefPayload, fetchAffaireBriefForProject } from "@/lib/affaires/intake-brief-store";
+import type { Json } from "@/types/database";
 
 /** The affaire's brief as its readers see it (owner, admin or director), or null when none was drafted yet. */
 export async function readAffaireBriefDraft(projectId: string) {
@@ -50,7 +51,7 @@ function remapBriefSourcesForEditedDraft(input: {
   }
 
   const remapListBlock = (
-    blockKey: "scope" | "assumptions" | "vigilance_points",
+    blockKey: "scope" | "assumptions" | "vigilance_points" | "missing_elements",
     previousValues: ReadonlyArray<string>,
     nextValues: ReadonlyArray<string>
   ) => {
@@ -80,12 +81,15 @@ function remapBriefSourcesForEditedDraft(input: {
     input.next.vigilancePoints
   );
 
+  remapListBlock("missing_elements", input.previous.missingElements, input.next.missingElements);
+
   for (const source of input.previous.sources) {
     if (
       source.blockKey !== "summary" &&
       source.blockKey !== "scope" &&
       source.blockKey !== "assumptions" &&
-      source.blockKey !== "vigilance_points"
+      source.blockKey !== "vigilance_points" &&
+      source.blockKey !== "missing_elements"
     ) {
       nextSources.push(source);
     }
@@ -110,10 +114,12 @@ export async function resolveAffaireBriefPlanGap(input: {
 
 export async function updateAffaireBrief(input: {
   projectId: string;
-  summary: string;
-  scope: string[];
-  vigilancePoints: string[];
-  assumptions: string[];
+  expectedUpdatedAt?: string;
+  summary?: string;
+  scope?: string[];
+  vigilancePoints?: string[];
+  assumptions?: string[];
+  missingElements?: string[];
 }) {
   // The brief is completed by every reader of the affaire, a director included: read access is enough.
   const { context, project } = await requireAffaireAccess(input.projectId, "read");
@@ -126,21 +132,24 @@ export async function updateAffaireBrief(input: {
     throw notFound("Brief affaire introuvable.");
   }
 
+  const staleMessage = "Le brief a changé. Actualisez avant d’enregistrer vos modifications.";
+  if (input.expectedUpdatedAt && input.expectedUpdatedAt !== existing.draft.updatedAt) throw conflict(staleMessage);
+
+  function editedList(value: string[] | undefined, previous: string[]) {
+    return value === undefined ? previous : normalizeAffaireIntakeTextList(value, { maxItems: 12, maxLength: 280 });
+  }
+
+  const missingElements = editedList(input.missingElements, existing.draft.missingElements);
+  const resolvedPlans = new Set((existing.draft.resolvedPlanGapIndexes ?? []).map(index => existing.draft.missingElements[index]));
+  const resolvedPlanGapIndexes = missingElements.flatMap((item, index) => item === "Plans manquants" && resolvedPlans.has(item) ? [index] : []);
   const nextDraft = affaireIntakeBriefDraftSchema.parse({
     ...existing.draft,
-    summary: input.summary.trim(),
-    scope: normalizeAffaireIntakeTextList(input.scope, {
-      maxItems: 12,
-      maxLength: 280,
-    }),
-    vigilancePoints: normalizeAffaireIntakeTextList(input.vigilancePoints, {
-      maxItems: 12,
-      maxLength: 280,
-    }),
-    assumptions: normalizeAffaireIntakeTextList(input.assumptions, {
-      maxItems: 12,
-      maxLength: 280,
-    }),
+    summary: input.summary?.trim() ?? existing.draft.summary,
+    scope: editedList(input.scope, existing.draft.scope),
+    vigilancePoints: editedList(input.vigilancePoints, existing.draft.vigilancePoints),
+    assumptions: editedList(input.assumptions, existing.draft.assumptions),
+    missingElements,
+    resolvedPlanGapIndexes,
     status: "a_confirmer",
     confirmedAt: null,
   });
@@ -160,32 +169,25 @@ export async function updateAffaireBrief(input: {
     next: nextDraft,
   });
 
-  const { error } = await resolveSupabaseQuery<{ error: unknown }>(
-    context.supabase
-      .from("affaire_briefs")
-      .update({
-        summary: nextDraft.summary,
-        scope: nextDraft.scope,
-        vigilance_points: nextDraft.vigilancePoints,
-        assumptions: nextDraft.assumptions,
-        status: "a_confirmer",
-        confirmed_at: null,
-        confirmed_by: null,
-        updated_by: context.userId,
-      } as never)
-      .eq("id", existing.brief.id)
-  );
+  const { data: saved, error } = await context.supabase.rpc("save_affaire_brief_edit", {
+    p_project_id: project.id,
+    p_brief_id: existing.brief.id,
+    p_expected_updated_at: existing.brief.updated_at,
+    p_changes: {
+      summary: nextDraft.summary,
+      scope: nextDraft.scope,
+      vigilance_points: nextDraft.vigilancePoints,
+      assumptions: nextDraft.assumptions,
+      missing_elements: missingElements,
+      generation_metadata: { ...existing.brief.generation_metadata, resolved_plan_gap_indexes: resolvedPlanGapIndexes } as Json,
+    },
+    p_sources: nextSources,
+  });
 
   if (error) {
     throw internalError("Impossible de mettre à jour le brief affaire.", error);
   }
-
-  await replaceAffaireBriefSourceLinks({
-    supabase: context.supabase,
-    briefId: existing.brief.id,
-    sources: nextSources,
-    actorUserId: context.userId,
-  });
+  if (saved !== true) throw conflict(staleMessage);
 
   await insertAffaireIntakeEvent({
     supabase: context.supabase,

@@ -27,7 +27,7 @@ function show(documents: DossierDocument[], isReadOnly = false) {
   };
   return render(<AffaireDossierOverview workspace={workspace} clientName={null} registerSummary={null}
     registerEntries={[]} isReadOnly={isReadOnly} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
-    onOpenDocument={vi.fn()} onReviewBrief={vi.fn()} onOpenRegister={vi.fn()} estimateHref={null} versionLabel="V1" />);
+    onOpenDocument={vi.fn()} onReviewBrief={vi.fn()} onOpenRegister={vi.fn()} />);
 }
 
 describe("dossier selection validation", () => {
@@ -130,10 +130,10 @@ describe("affaire navigation", () => {
 });
 
 describe("affaireSectionFromLocation", () => {
-  // The takeoff's zone sits in « Vue d’ensemble » and « Chiffrage »: its anchor lands on one of them, never on the dossier.
-  it("opens the takeoff's zone from its anchor, in the overview unless the link names « Chiffrage »", () => {
-    expect(affaireSectionFromLocation(new URLSearchParams(), "#metre")).toBe("overview");
+  it("opens the takeoff's zone in Métrés, keeping explicit links from Chiffrage", () => {
+    expect(affaireSectionFromLocation(new URLSearchParams(), "#metre")).toBe("takeoff");
     expect(affaireSectionFromLocation(new URLSearchParams("view=estimate"), "#metre")).toBe("estimate");
-    expect(affaireSectionFromLocation(new URLSearchParams("view=dossier"), "#metre")).toBe("overview");
+    expect(affaireSectionFromLocation(new URLSearchParams("view=overview"), "#metre")).toBe("takeoff");
+    expect(affaireSectionFromLocation(new URLSearchParams("view=overview&metreOptions=1"), "")).toBe("takeoff");
   });
 });

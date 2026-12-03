@@ -5,7 +5,7 @@ import { takeoffPaymentRefusal } from "@/lib/takeoff/action-errors-server";
 
 import { after } from "next/server";
 import { createIntakeAiRunner, intakeAiScopeArgs, readIntakeAiBatch, readIntakeAiOptions, resolveIntakeAiSelection, IntakeAiBudgetStopped } from "@/lib/affaires/intake-ai-server";
-import { intakeAiChoiceSchema, type IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
+import { intakeAiChoiceSchema, intakeLaunchPhaseSchema, type IntakeAiChoice, type IntakeLaunchPhase } from "@/lib/affaires/intake-ai-settings";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { buildIntakeAnalysisFeedback, type IntakeAnalysisAttempt } from "@/lib/affaires/intake-analysis-feedback";
 import { ApiError, badRequest, internalError, notFound } from "@/lib/http/api-error";
@@ -21,7 +21,7 @@ import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-docum
 
 import {
   affaireIntakeDocumentKindSchema,
-  normalizeAffaireIntakeTextList,
+  BRIEF_REVIEW_SECTIONS, reviewedBriefSectionsSchema,
 } from "@/lib/affaires/intake";
 import {
   confirmAffaireBrief as confirmAffaireBriefServer,
@@ -57,10 +57,12 @@ export type SetAffaireDocumentAsPrimaryInput = z.infer<
 
 const updateAffaireBriefInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
-  summary: z.string().trim().min(1, "Le résumé est requis.").max(900),
-  scope: z.array(z.string()).max(12),
-  vigilancePoints: z.array(z.string()).max(12),
-  assumptions: z.array(z.string()).max(12),
+  expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
+  summary: z.string().trim().min(1, "Le résumé est requis.").max(900).optional(),
+  scope: z.array(z.string()).max(12).optional(),
+  vigilancePoints: z.array(z.string()).max(12).optional(),
+  assumptions: z.array(z.string()).max(12).optional(),
+  missingElements: z.array(z.string()).max(12).optional(),
 });
 
 export type UpdateAffaireBriefInput = z.infer<
@@ -68,6 +70,9 @@ export type UpdateAffaireBriefInput = z.infer<
 >;
 
 const confirmAffaireBriefInputSchema = z.object({
+  reviewedSections: reviewedBriefSectionsSchema.refine(
+    sections => sections.length === BRIEF_REVIEW_SECTIONS.length, "Validez les quatre rubriques du brief."
+  ),
   projectId: z.string().uuid("projectId invalide."),
   expectedUpdatedAt: z.string().datetime({ offset: true }),
   plans: briefPlanSelectionSchema,
@@ -90,6 +95,7 @@ const launchOutcome = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("brief_only"), batch_id: z.string().uuid(), piece_count: z.literal(0) }),
   z.object({ outcome: z.literal("already_running"), batch_id: z.string().uuid() }),
   z.object({ outcome: z.literal("nothing_waiting"), batch_id: z.null() }),
+  z.object({ outcome: z.literal("needs_validation"), batch_id: z.null() }),
 ]);
 
 export async function readAffaireIntakeAiOptions(projectId: string) {
@@ -103,6 +109,7 @@ async function startIntakeAiBatch(
   projectId: string,
   choice: IntakeAiChoice,
   retry: boolean,
+  phase?: IntakeLaunchPhase,
 ) {
   const requested = intakeAiChoiceSchema.parse(choice);
   if (retry && requested.source === "rules_only" && !isIntakeDecisionsSelected()) {
@@ -111,17 +118,19 @@ async function startIntakeAiBatch(
   const selection = await resolveIntakeAiSelection(owner, requested);
   const { data, error } = await service.rpc("start_affaire_intake_ai_batch", {
     p_project_id: projectId, p_tenant_id: owner.tenantId, p_payer_id: owner.userId,
-    p_selection: selection, p_retry: retry,
+    p_selection: { ...selection, ...(phase ? { phase } : {}) }, p_retry: retry,
   });
   if (error) throw internalError("Impossible de réserver les pièces pour l’analyse.", error);
   return data?.[0];
 }
 
-export async function launchAffaireIntakeAnalysis(projectId: string, choice: IntakeAiChoice) {
+export async function launchAffaireIntakeAnalysis(projectId: string, choice: IntakeAiChoice, phase: IntakeLaunchPhase) {
   const { context, project } = await requireAffaireAccess(z.uuid().parse(projectId), "write");
+  const requestedPhase = intakeLaunchPhaseSchema.parse(phase);
   try {
-    const result = launchOutcome.parse(await startIntakeAiBatch(createServiceRoleClient(), context, project.id, choice, false));
-    if (result.outcome === "nothing_waiting") return { message: "Aucune pièce n’attend son lancement." };
+    const result = launchOutcome.parse(await startIntakeAiBatch(createServiceRoleClient(), context, project.id, choice, false, requestedPhase));
+    if (result.outcome === "needs_validation") return { message: "Validez les catégories des pièces avant de préparer le brief." };
+    if (result.outcome === "nothing_waiting") return { message: requestedPhase === "brief" ? "Le brief est déjà à jour." : "Aucune pièce à classer." };
     if (result.outcome === "already_running") return { message: "Une analyse du dossier est déjà en cours." };
     after(async () => {
       try {
@@ -131,9 +140,7 @@ export async function launchAffaireIntakeAnalysis(projectId: string, choice: Int
       catch { console.error("La reprise du lancement intake est nécessaire.", { launchId: result.batch_id }); }
     });
     revalidatePath(`/dashboard/affaires/${project.id}`);
-    return { message: result.outcome === "brief_only"
-      ? "Préparation du brief lancée. Les pièces déjà classées gardent leur classement."
-      : "Analyse du dossier lancée." };
+    return { message: null };
   } catch (error) {
     if (error instanceof ApiError && error.status < 500) return { message: error.message };
     throw error;
@@ -315,21 +322,7 @@ export async function resolveAffaireBriefPlanGap(input: { projectId: string; ent
 }
 
 export async function updateAffaireBrief(input: UpdateAffaireBriefInput) {
-  const parsed = updateAffaireBriefInputSchema.parse({
-    ...input,
-    scope: normalizeAffaireIntakeTextList(input.scope, {
-      maxItems: 12,
-      maxLength: 280,
-    }),
-    vigilancePoints: normalizeAffaireIntakeTextList(input.vigilancePoints, {
-      maxItems: 12,
-      maxLength: 280,
-    }),
-    assumptions: normalizeAffaireIntakeTextList(input.assumptions, {
-      maxItems: 12,
-      maxLength: 280,
-    }),
-  });
+  const parsed = updateAffaireBriefInputSchema.parse(input);
   const result = await updateAffaireBriefServer(parsed);
 
   revalidatePath("/dashboard/affaires");

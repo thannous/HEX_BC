@@ -132,7 +132,7 @@ export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff,
   );
 }
 
-export function AffaireDossierOverview({ workspace, clientName, registerSummary, registerEntries, isReadOnly, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister, estimateHref, versionLabel }: {
+export function AffaireDossierOverview({ workspace, clientName, registerSummary, registerEntries, isReadOnly, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
   workspace: AffaireIntakeWorkspace | null | undefined;
   clientName: string | null;
   registerSummary: AffaireRegisterSummary | null | undefined;
@@ -143,8 +143,6 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
   onOpenDocument: (documentId: string) => void;
   onReviewBrief: () => void;
   onOpenRegister: () => void;
-  estimateHref: string | null;
-  versionLabel: string;
 }) {
   const [drafts, setDrafts] = useState<Record<string, AffaireIntakeDocumentKind>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -306,7 +304,6 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
           <div className="affaire-register-access"><button type="button" className="affaire-workbench-text-action" onClick={onOpenRegister}>Ouvrir le registre <ArrowRight size={17} aria-hidden="true" /></button><span>{registerSummary ? `${registerSummary.openQuestionsCount} points ouverts` : "Registre indisponible"}</span></div>
         </section>
       </div>
-      {estimateHref ? <a className="affaire-workbench-estimate-link" href={estimateHref}><Calculator size={22} aria-hidden="true" /><strong>Chiffrage</strong><span>{versionLabel}</span><span className="affaire-workbench-estimate-action">Ouvrir le devis <ArrowRight size={18} aria-hidden="true" /></span></a> : <p className="affaire-workbench-estimate-link"><Calculator size={22} aria-hidden="true" /><strong>Chiffrage</strong><span>{versionLabel}</span></p>}
     </section>
   );
 }

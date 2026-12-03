@@ -19,8 +19,6 @@ import {
   type AffaireIntakeSupabaseClient,
   toNumberOrZero,
   resolveSupabaseQuery,
-  getAffaireIntakeInsertTable,
-  getAffaireIntakeDeleteTable,
   insertAffaireIntakeEvent,
 } from "@/lib/affaires/intake-rows";
 import { AFFAIRE_BRIEF_PROMPT_VERSION } from "@/lib/affaires/intake-brief-generation";
@@ -197,51 +195,6 @@ function normalizeAffaireBriefSourceRow(row: unknown): AffaireBriefSourceRow | n
   };
 }
 
-export async function replaceAffaireBriefSourceLinks(input: {
-  supabase: AffaireIntakeSupabaseClient;
-  briefId: string;
-  sources: AffaireIntakeBriefDraft["sources"];
-  actorUserId?: string | null;
-}) {
-  const { error: deleteError } = await resolveSupabaseQuery<{ error: unknown }>(
-    getAffaireIntakeDeleteTable(input.supabase, "affaire_brief_source_links")
-      .delete()
-      .eq("brief_id", input.briefId)
-  );
-
-  if (deleteError) {
-    throw internalError("Impossible de remplacer les sources du brief affaire.", deleteError);
-  }
-
-  if (input.sources.length === 0) {
-    return;
-  }
-
-  const { error: insertSourceError } = await resolveSupabaseQuery<{
-    error: unknown;
-  }>(
-    getAffaireIntakeInsertTable(input.supabase, "affaire_brief_source_links")
-      .insert(
-        input.sources.map((source) => ({
-          brief_id: input.briefId,
-          source_document_id: source.sourceDocumentId,
-          created_by: input.actorUserId ?? null,
-          block_key: source.blockKey,
-          entry_index: source.entryIndex,
-          source_file_name: source.sourceFileName,
-          rationale: source.rationale,
-        }))
-      )
-  );
-
-  if (insertSourceError) {
-    throw internalError(
-      "Impossible de persister les sources du brief affaire.",
-      insertSourceError
-    );
-  }
-}
-
 export function normalizeAffaireBriefDraftFromRows(input: {
   brief: AffaireBriefRow;
   sources: AffaireBriefSourceRow[];
@@ -363,6 +316,8 @@ export async function fetchAffaireBriefForProject(input: {
   };
 }
 
+export class IntakeBriefValidationRequired extends Error {}
+
 export async function persistAffaireBriefDraft(input: {
   supabase: AffaireIntakeSupabaseClient;
   service: ReturnType<typeof createServiceRoleClient>;
@@ -395,6 +350,7 @@ export async function persistAffaireBriefDraft(input: {
   if (error) {
     if (error.message === "INTAKE_LEASE_LOST") throw new AffaireIntakeLeaseUnavailableError(input.uploadId);
     if (error.message === "INTAKE_PUBLICATION_FORBIDDEN") throw new IntakePayerAccessLost();
+    if (error.message === "INTAKE_BRIEF_VALIDATION_REQUIRED") throw new IntakeBriefValidationRequired();
     if (error.message === "INTAKE_BRIEF_INPUT_CHANGED") throw conflict("Les pièces ou le brief ont changé pendant la préparation. Actualisez le dossier.");
     throw internalError("Impossible de publier le brief et ses sources.", error);
   }

@@ -306,7 +306,7 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
   } });
   expect(upload.status()).toBe(201);
   await page.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-  await page.getByRole("button", { name: "Lancer l’analyse", exact: true }).click();
+  await page.getByRole("button", { name: "Classer les pièces", exact: true }).click();
   await expect.poll(async () => (await activeGaps()).map((entry) => entry.code)).toContain("missing_dpgf");
   await expect.poll(async () => (await activeGaps()).map((entry) => entry.code)).toContain("missing_plans");
   expect((await activeGaps()).filter((entry) => entry.severity === "critical")).toEqual([]);
@@ -322,7 +322,7 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
     } });
     expect(response.status()).toBe(201);
     await page.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-    await page.getByRole("button", { name: "Lancer l’analyse", exact: true }).click();
+    await page.getByRole("button", { name: "Classer les pièces", exact: true }).click();
     await expect.poll(async () => {
       const docs = await client.from("affaire_intake_documents").select("classification_status")
         .eq("project_id", projectId).eq("file_name", name);

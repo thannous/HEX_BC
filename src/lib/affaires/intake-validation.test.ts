@@ -186,11 +186,11 @@ describe("human classification confirmation", () => {
     expect(callStructuredAi).not.toHaveBeenCalled();
   });
 
-  it("still reconciles derived data when changing a document to a different non-plan category", async () => {
+  it("reconciles derived data without a model call when changing a document to a different non-plan category", async () => {
     const state = harness();
     await reclassifyAffaireDocument({ projectId, documentId, category: "annexes" });
     expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledTimes(1);
-    expect(callStructuredAi).toHaveBeenCalledTimes(1);
+    expect(callStructuredAi).not.toHaveBeenCalled();
     expect(state.document.classified_at).not.toBe(classifiedAt);
   });
 

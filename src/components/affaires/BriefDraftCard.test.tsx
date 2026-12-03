@@ -2,6 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { updateAffaireBrief } from "@/app/dashboard/affaires/_actions/intake";
 import { ToastProvider } from "@/components/feedback/toast-provider";
 import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
@@ -39,12 +40,15 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function renderCard() {
-  render(<ToastProvider><BriefDraftCard projectId={PROJECT} briefDraft={brief} /></ToastProvider>);
+function renderCard(draft = brief) {
+  render(<ToastProvider><BriefDraftCard projectId={PROJECT} briefDraft={draft} /></ToastProvider>);
   return userEvent.setup();
 }
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+  for (const button of screen.queryAllByRole("button", { name: /^Valider la rubrique/ })) {
+    await user.click(button);
+  }
   await user.click(screen.getByRole("button", { name: "Confirmer le brief" }));
   return screen.getByRole("alertdialog", { name: "Confirmer ce brief ?" });
 }
@@ -54,6 +58,92 @@ beforeEach(() => {
   refresh.mockReset();
   readNotice.mockReset();
   confirmBrief.mockReset().mockResolvedValue({ ok: true, status: "confirme", takeoff: null });
+});
+
+it("opens only the documents associated with the selected scope entry", async () => {
+  const basementPlan = "Plan sous-sol.pdf";
+  const upperPlans = ["Plan RDC.pdf", "Plan R+1.pdf", "Plan R+9.pdf"];
+  const user = renderCard({
+    ...brief,
+    scope: ["Réseau du sous-sol", "Niveaux RDC, R+1 et R+9"],
+    sources: [basementPlan, ...upperPlans].map((sourceFileName, index) => ({
+      sourceDocumentId: plans[index].id,
+      sourceFileName,
+      blockKey: "scope",
+      entryIndex: index === 0 ? 0 : 1,
+      rationale: null,
+    })),
+  });
+
+  const basement = screen.getByText("Réseau du sous-sol").closest("li")!;
+  await user.click(within(basement).getByRole("button", { name: "1 pièce" }));
+  const basementSources = within(await screen.findByRole("dialog", { name: "Pièces associées" }));
+  expect(basementSources.getAllByRole("link").map((link) => link.textContent)).toEqual([basementPlan]);
+  await user.keyboard("{Escape}");
+
+  const levels = screen.getByText("Niveaux RDC, R+1 et R+9").closest("li")!;
+  await user.click(within(levels).getByRole("button", { name: "3 pièces" }));
+  const levelSources = within(await screen.findByRole("dialog", { name: "Pièces associées" }));
+  expect(levelSources.getAllByRole("link").map((link) => link.textContent)).toEqual(upperPlans);
+});
+
+it("summarizes received pieces by category without listing the filenames", () => {
+  renderCard({
+    ...brief,
+    receivedPieces: [
+      "Plans · Niveau RDC.pdf",
+      "Plans · Niveau R+1.pdf",
+      "DPGF · Prix.xlsx",
+      "CCTP",
+      "Annexes · Notice.pdf",
+      "Pièce historique.pdf",
+    ],
+  });
+
+  const inventory = within(screen.getByRole("region", { name: "Pièces reçues" }));
+  expect(inventory.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "2 plans reçus", "1 DPGF", "1 CCTP", "1 annexe", "1 autre pièce",
+  ]);
+});
+
+it("requires all four reviews and disables confirmation again when one is withdrawn", async () => {
+  const user = renderCard();
+  const confirm = screen.getByRole("button", { name: "Confirmer le brief" });
+  expect(confirm).toBeDisabled();
+  const buttons = screen.getAllByRole("button", { name: /^Valider la rubrique/ });
+  expect(buttons).toHaveLength(4);
+  for (const button of buttons.slice(0, 3)) await user.click(button);
+  expect(confirm).toBeDisabled();
+  await user.click(buttons[3]);
+  expect(confirm).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Annuler la validation – Hypothèses" }));
+  expect(confirm).toBeDisabled();
+  expect(screen.getByText("3 sur 4")).toBeVisible();
+});
+
+it("edits a validated rubric in place and retains the other approvals after reopening the affaire", async () => {
+  const view = (draft: AffaireIntakeBriefDraft) => (
+    <ToastProvider><BriefDraftCard viewerProfileId="reviewer" projectId={PROJECT} briefDraft={draft} /></ToastProvider>
+  );
+  const first = render(view(brief));
+  const user = userEvent.setup();
+  for (const button of screen.getAllByRole("button", { name: /^Valider la rubrique/ })) await user.click(button);
+  const scope = within(screen.getByRole("region", { name: "Périmètre du brief" }));
+  await user.click(scope.getByRole("button", { name: "Modifier – Périmètre" }));
+  await user.clear(scope.getByRole("textbox"));
+  await user.type(scope.getByRole("textbox"), "Plomberie et chauffage");
+  await user.click(scope.getByRole("button", { name: "Enregistrer" }));
+  expect(updateAffaireBrief).toHaveBeenCalledWith({
+    projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, scope: ["Plomberie et chauffage"],
+  });
+  first.unmount();
+  sessionStorage.clear();
+  render(view({ ...brief, updatedAt: "2026-11-23T09:00:00.000Z", scope: ["Plomberie et chauffage"] }));
+  expect(await screen.findByText("3 sur 4")).toBeVisible();
+  expect(screen.getAllByRole("button", { name: /^Valider la rubrique/ })).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();
 });
 
 describe("BriefDraftCard confirmation dialog", () => {
@@ -96,7 +186,7 @@ describe("BriefDraftCard confirmation dialog", () => {
     expect(dialog.queryByLabelText("Source IA")).toBeNull();
     expect(readPayment).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Confirmer et analyser 1 plan" }));
-    expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
+    expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], expectedUpdatedAt: UPDATED_AT,
       plans: [{ id: plans[0].id, version: plans[0].version }], payerNotice: null });
   });
   it("sends only checked versions with the payer notice actually shown", async () => {
@@ -113,7 +203,7 @@ describe("BriefDraftCard confirmation dialog", () => {
     await user.click(first);
     expect(dialog.getByText(NOTICE.message)).toBeVisible();
     await user.click(dialog.getByRole("button", { name: "Confirmer et analyser 1 plan" }));
-    expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
+    expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], expectedUpdatedAt: UPDATED_AT,
       plans: [{ id: plans[0].id, version: plans[0].version }], payerNotice: NOTICE.digest });
   });
 
@@ -123,7 +213,7 @@ describe("BriefDraftCard confirmation dialog", () => {
     const dialog = within(await openDialog(user));
     await user.click(await dialog.findByRole("checkbox", { name: /Niveau 3/ }));
     await user.click(dialog.getByRole("button", { name: "Confirmer sans analyser" }));
-    expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, plans: [], payerNotice: null });
+    expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], expectedUpdatedAt: UPDATED_AT, plans: [], payerNotice: null });
   });
 
   it("allows confirm only on a failed read and offers a retry", async () => {

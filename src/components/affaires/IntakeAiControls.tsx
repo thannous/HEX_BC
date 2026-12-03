@@ -34,7 +34,8 @@ export function IntakeAiControls({ projectId, retry = false, disabled, submitLab
   if (error) return <p role="status">Impossible de lire les réglages IA.{" "}
     <Button type="button" variant="link" onClick={() => setRetryLoad(value => value + 1)}>Réessayer</Button>
   </p>;
-  if (!data) return <p role="status">Chargement des réglages IA…</p>;
+  if (!data) return retry ? <p role="status">Chargement des réglages IA…</p>
+    : <Button type="button" loading>{submitLabel}</Button>;
 
   const allowRules = !retry || data.decisionsSelected;
   const value = selection ?? defaultAiRequestSettings(data.defaultSource, data.sources);
@@ -45,6 +46,17 @@ export function IntakeAiControls({ projectId, retry = false, disabled, submitLab
     : source === "personal_api_key" && preferences && data.sources[source]?.available && data.keyConnectionId
       ? { source, model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId: data.keyConnectionId }
       : source === null && allowRules && (selection || noPersonalSourceAvailable || data.decisionsSelected) ? { source: "rules_only" } : null;
+
+  if (!retry) {
+    return (
+      <>
+        <Button type="button" disabled={!choice} loading={disabled}
+          onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
+        {!choice && <p role="status" className="text-xs text-muted-foreground">Source IA par défaut indisponible. Vérifiez vos réglages dans Mon profil.</p>}
+      </>
+    );
+  }
+
   const personalAi = choice && choice.source !== "rules_only";
   const hasQualifiedTranscription = Boolean(source && data.sources[source]?.models?.some(
     (model) => model.id === "gpt-6.1-terra" && model.reasoningEfforts.includes("high"),
@@ -71,19 +83,22 @@ export function IntakeAiControls({ projectId, retry = false, disabled, submitLab
   </div>;
 }
 
-export function IntakeAnalysisRetryDialog({ projectId, count, onClose, onSubmit }: {
+export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, onClose, onSubmit }: {
   projectId: string;
   count: number;
+  isRelaunch: boolean;
   onClose: () => void;
   onSubmit: (choice: IntakeAiChoice) => void;
 }) {
+  const title = isRelaunch ? "Relancer l’analyse" : "Analyser les pièces";
+  const action = isRelaunch ? "réanalyser" : "analyser";
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Relancer l’analyse</DialogTitle>
-        <DialogDescription>{count === 1 ? "1 pièce à réanalyser." : `${count} pièces à réanalyser avec les mêmes réglages.`}</DialogDescription>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{count === 1 ? `1 pièce à ${action}.` : `${count} pièces à ${action} avec les mêmes réglages.`}</DialogDescription>
       </DialogHeader>
-      <IntakeAiControls projectId={projectId} retry submitLabel="Démarrer la relance" onSubmit={onSubmit} />
+      <IntakeAiControls projectId={projectId} retry submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l’analyse"} onSubmit={onSubmit} />
     </DialogContent>
   </Dialog>;
 }

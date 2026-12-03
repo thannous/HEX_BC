@@ -26,6 +26,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { CheckIcon, CircleCheckBigIcon, FileIcon, LinkIcon, PackageIcon, SearchIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { cn } from "@/lib/utils";
 
 type PlansStepProps = {
@@ -383,7 +384,7 @@ export function PlansStep({
                   L’état du métré de l’affaire dit où en est l’analyse de ces plans et ouvre ses options.
                 </p>
                 <Link
-                  href={`/dashboard/affaires/${projectId}?view=overview#metre`}
+                  href={affaireTakeoffZoneHref(projectId)}
                   className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-2")}
                 >
                   Voir l’état du métré

@@ -70,11 +70,11 @@ armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboar
   // The plans card leads there too.
   await plansSection.getByRole("button", "État du métré", { exact: true }).click();
   await expect(zone).toBeFocused();
-  // The overview shows the same zone; its anchor lands on it from a link or a bookmark.
-  await ui.app.open(`/dashboard/affaires/${estimate.projectId}#metre`);
+  // The old overview bookmark focuses the zone in « Métrés ».
+  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=overview#metre`);
   await waitForHydration(ui.browser);
   await expect(ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
-    .getByRole("button", "Vue d’ensemble", { exact: true })).toHaveAttribute("aria-current", "page");
+    .getByRole("button", "Métrés", { exact: true })).toHaveAttribute("aria-current", "page");
   await expect(zone).toBeFocused();
   expect(await jobs.list()).toEqual([]);
   await recordEvidence(ui.army, "HUB07-zone-entries", { estimate, entries: ["menu", "plans-card", "anchor"], keyboard: true, jobs: 0 });

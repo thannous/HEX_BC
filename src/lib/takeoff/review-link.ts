@@ -1,3 +1,4 @@
+import { affaireTakeoffZoneHref } from "../affaires/hub-panels";
 import { ITEM_TABLE_PARAM_PREFIX } from "./item-detail-address";
 import type { ItemLineDecision } from "./item-table";
 import { itemTableAddressParams, withItemTableParams } from "./item-table-query";
@@ -149,7 +150,7 @@ export function takeoffExceptionsLinkHref(input: Pick<TakeoffReviewHrefInput, "p
 
 /** The end of a launch request, as its notification opens it: the affaire's takeoff zone, or the table for a list. */
 export function takeoffRequestNoticeHref(projectId: string, requestId: string, readsList: boolean) {
-  if (!readsList) return `/dashboard/affaires/${projectId}?view=overview#metre`;
+  if (!readsList) return affaireTakeoffZoneHref(projectId);
   return `${takeoffPath(projectId)}?request=${encodeURIComponent(requestId)}#postes-du-metre`;
 }
 

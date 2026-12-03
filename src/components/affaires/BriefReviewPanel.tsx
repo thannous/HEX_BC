@@ -1,13 +1,16 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-import { FileTextIcon, InfoIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { SquarePenIcon, CheckIcon, ChevronDownIcon, FileTextIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type {
-  AffaireIntakeBriefBlockKey,
-  AffaireIntakeBriefDraft,
-  AffaireIntakeBriefSource,
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import {
+  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
+  type AffaireIntakeBriefBlockKey,
+  type AffaireIntakeBriefDraft,
+  type AffaireIntakeBriefSource,
+  type BriefReviewSection,
 } from "@/lib/affaires/intake";
 
 export const BRIEF_REVIEW_LABELS: Record<AffaireIntakeBriefBlockKey, string> = {
@@ -20,6 +23,35 @@ export const BRIEF_REVIEW_LABELS: Record<AffaireIntakeBriefBlockKey, string> = {
   vigilance_points: "Points de vigilance",
   missing_elements: "Éléments manquants",
 };
+
+const documentKindLabels = AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS;
+const receivedPieceLabels: ReadonlyArray<readonly [category: string, singular?: string, plural?: string]> = [
+  [documentKindLabels.plans, "plan reçu", "plans reçus"],
+  [documentKindLabels.dpgf],
+  [documentKindLabels.cctp],
+  [documentKindLabels.bpu_dqe],
+  [documentKindLabels.annexes, "annexe", "annexes"],
+  [documentKindLabels.emails, "e-mail ou courrier", "e-mails ou courriers"],
+  [documentKindLabels.a_classer, "pièce à classer", "pièces à classer"],
+  ["Autres", "autre pièce", "autres pièces"],
+];
+
+const receivedPieceCategories = new Set(receivedPieceLabels.map(([category]) => category.toLowerCase()));
+
+function countReceivedPieces(pieces: readonly string[]) {
+  const counts = new Map<string, number>();
+
+  for (const piece of pieces) {
+    const category = piece.split(" · ", 1)[0].trim().toLowerCase();
+    const key = receivedPieceCategories.has(category) ? category : "autres";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return receivedPieceLabels.flatMap(([category, singular = category, plural = category]) => {
+    const count = counts.get(category.toLowerCase());
+    return count ? [{ category, count, label: count === 1 ? singular : plural }] : [];
+  });
+}
 
 function buildBriefSourceHref(projectId: string, source: AffaireIntakeBriefSource) {
   const params = new URLSearchParams({
@@ -34,171 +66,145 @@ export function BriefSourceAnnotation({ projectId, sources }: {
   projectId: string;
   sources: AffaireIntakeBriefSource[];
 }) {
-  if (sources.length === 0) {
-    return <span className="brief-proof-label">Sans preuve directe</span>;
-  }
-  const uniqueSources = Array.from(new Map(sources.map((source) => [
-    `${source.sourceDocumentId}:${source.sourceFileName}`, source,
-  ])).values());
+  if (sources.length === 0) return null;
+
+  const uniqueSources = [...new Map(sources.map((source) => [source.sourceDocumentId, source])).values()];
   return (
-    <div className="brief-source-links">
-      {uniqueSources.map((source) => (
-        <a key={`${source.sourceDocumentId}:${source.sourceFileName}`} href={buildBriefSourceHref(projectId, source)}
-          title={`Ouvrir ${source.sourceFileName} dans le dossier ; passage non vérifié`}>
-          <FileTextIcon size={15} aria-hidden="true" />
-          <span>Document associé · {source.sourceFileName}</span>
-        </a>
-      ))}
-      <small>Passage non vérifié</small>
-    </div>
+    <Popover>
+      <PopoverTrigger render={<Button variant="link" size="xs" />} className="brief-source-trigger">
+        {uniqueSources.length} pièce{uniqueSources.length > 1 ? "s" : ""}
+        <ChevronDownIcon aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
+        <PopoverTitle>Pièces associées</PopoverTitle>
+        <ul className="brief-source-links">
+          {uniqueSources.map((source) => (
+            <li key={source.sourceDocumentId}>
+              <a href={buildBriefSourceHref(projectId, source)}>
+                <FileTextIcon size={15} aria-hidden="true" />
+                <span>{source.sourceFileName}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }
 
-type ReviewKey = "summary" | "scope" | "object_lots" | "assumptions" | "vigilance_points" | "missing_elements";
-type ReviewEntry = {
-  text: string;
-  blockKey: AffaireIntakeBriefBlockKey;
-  index: number;
-  empty?: boolean;
-};
-type ReviewGroup = { key: ReviewKey; label: string; entries: ReviewEntry[] };
-
 export function BriefReviewPanel({
   projectId, briefDraft, sourceLookup, hasPlans, onResolvePlanGap, onOpenDocuments,
+  reviewedSections, onToggleReview, reviewPending, onEdit, editingSection, editor,
 }: {
   projectId: string;
   briefDraft: AffaireIntakeBriefDraft;
+  reviewedSections: readonly BriefReviewSection[];
+  onToggleReview?: (key: BriefReviewSection) => void;
+  reviewPending: boolean;
+  onEdit?: (section: BriefReviewSection | "summary") => void;
+  editingSection?: BriefReviewSection | "summary";
+  editor: ReactNode;
   sourceLookup: Map<string, AffaireIntakeBriefSource[]>;
   hasPlans: boolean;
   onResolvePlanGap?: (index: number) => void;
   onOpenDocuments?: () => void;
 }) {
-  const [selected, setSelected] = useState<ReviewKey>("scope");
-  const inspectorId = useId();
-  const inspectorRef = useRef<HTMLElement>(null);
-  const listEntries = (blockKey: AffaireIntakeBriefBlockKey, items: string[]) =>
-    items.map((text, index) => ({ text, blockKey, index }));
-  const groups: ReviewGroup[] = [
-    { key: "summary", label: "Synthèse du dossier", entries: [{ text: briefDraft.summary, blockKey: "summary", index: 0 }] },
-    { key: "scope", label: "Périmètre", entries: listEntries("scope", briefDraft.scope) },
-    { key: "object_lots", label: "Objet et lots", entries: [
-      { text: briefDraft.projectObject, blockKey: "project_object", index: 0 },
-      ...(briefDraft.lots.length > 0 ? listEntries("lots", briefDraft.lots) : [
-        { text: "Aucun lot détecté — à préciser.", blockKey: "lots" as const, index: 0, empty: true },
-      ]),
-    ] },
-    { key: "assumptions", label: "Hypothèses initiales", entries: listEntries("assumptions", briefDraft.assumptions) },
-    { key: "vigilance_points", label: "Points de vigilance", entries: listEntries("vigilance_points", briefDraft.vigilancePoints) },
-    { key: "missing_elements", label: "Réserves à qualifier", entries: listEntries("missing_elements", briefDraft.missingElements) },
-  ];
-  const selectedGroup = groups.find((group) => group.key === selected)!;
-  const sourcesFor = (entry: ReviewEntry) => entry.empty ? [] : sourceLookup.get(`${entry.blockKey}:${entry.index}`) ?? [];
-  const sourcedEntries = selectedGroup.entries.filter((entry) => sourcesFor(entry).length > 0);
-  const inspect = (key: ReviewKey) => {
-    setSelected(key);
-    requestAnimationFrame(() => {
-      const inspector = inspectorRef.current;
-      if (!inspector) return;
-      inspector.focus({ preventScroll: true });
-      const heading = inspector.querySelector("h3")?.getBoundingClientRect();
-      const topInset = Number.parseFloat(window.getComputedStyle(inspector).scrollMarginTop) || 0;
-      if (heading && (heading.top < topInset || heading.bottom > window.innerHeight)) {
-        inspector.scrollIntoView({ block: "start" });
-      }
-    });
-  };
+  const receivedPieceCounts = countReceivedPieces(briefDraft.receivedPieces);
+  const reviewGroups = [
+    { key: "scope", label: "Périmètre", items: briefDraft.scope, empty: "Périmètre à préciser." },
+    { key: "assumptions", label: "Hypothèses", items: briefDraft.assumptions, empty: "Aucune hypothèse formulée." },
+    { key: "vigilance_points", label: "Points de vigilance", items: briefDraft.vigilancePoints, empty: "Aucun point de vigilance signalé." },
+    { key: "missing_elements", label: "Réserves", items: briefDraft.missingElements, empty: "Aucune réserve signalée." },
+  ] as const;
 
-  const renderGroup = (group: ReviewGroup) => {
-    const entries = group.entries.length > 0 ? group.entries : [{
-      text: group.key === "vigilance_points" ? "Aucun point détecté — à relire."
-        : group.key === "missing_elements" ? "Aucun manque signalé dans le brief."
-          : "Aucun élément détecté — à préciser.",
-      blockKey: group.key === "object_lots" ? "project_object" : group.key,
-      index: 0, empty: true,
-    } satisfies ReviewEntry];
+  function editButton(section: BriefReviewSection | "summary", label: string) {
+    return onEdit && <Button variant="ghost" size="sm" disabled={reviewPending} data-edit-section={section}
+      aria-label={`Modifier – ${label}`} onClick={() => onEdit(section)}>
+      <SquarePenIcon aria-hidden="true" />Modifier
+    </Button>;
+  }
+
+  function renderEntries(blockKey: AffaireIntakeBriefBlockKey, items: string[]) {
     return (
-      <tbody key={group.key}>
-        {entries.map((entry, index) => {
-          const sources = sourcesFor(entry);
-          const planGap = entry.blockKey === "missing_elements" && entry.text === "Plans manquants";
-          const resolved = Boolean(planGap && hasPlans && briefDraft.resolvedPlanGapIndexes?.includes(entry.index));
+      <ul className="brief-entry-list">
+        {items.map((text, index) => {
+          const sources = sourceLookup.get(`${blockKey}:${index}`) ?? [];
+          const planGap = blockKey === "missing_elements" && text === "Plans manquants" && hasPlans;
+          const resolved = planGap && briefDraft.resolvedPlanGapIndexes?.includes(index);
           return (
-            <tr key={`${entry.blockKey}:${entry.index}`} className={`${selected === group.key ? "is-selected " : ""}${index === 0 ? "brief-group-start " : ""}${index === entries.length - 1 ? "brief-group-end" : ""}`}>
-              <td>
-                {index === 0 && group.key !== "missing_elements" ? (
-                  <h3><button type="button" aria-label={`Examiner les preuves : ${group.label}`}
-                    aria-pressed={selected === group.key} aria-controls={inspectorId} onClick={() => inspect(group.key)}>
-                    {group.label}{group.key === "assumptions" && briefDraft.assumptions.length > 0 ? ` (${briefDraft.assumptions.length})` : ""}
-                  </button></h3>
-                ) : null}
-                <p className={entry.empty ? "brief-empty-text" : undefined}>{entry.text}{resolved ? " · mention historique, plans reçus" : ""}</p>
-                {resolved ? <span className="brief-resolved-label">Traité</span> : null}
-                {planGap && hasPlans && !resolved && onResolvePlanGap ? (
-                  <button type="button" className="brief-text-action" onClick={() => onResolvePlanGap(entry.index)}>
-                    Marquer les plans comme reçus
-                  </button>
-                ) : null}
-              </td>
-              <td>
-                {entry.empty ? <span className="brief-empty-text">{group.key === "missing_elements" ? "Aucun signalement" : "Non renseigné"}</span> : (
-                  <>
-                    <span className={`brief-proof-label${sources.length > 0 ? " has-document" : ""}`}>{sources.length > 0 ? "Document associé" : "Sans preuve directe"}</span>
-                    {sources.length > 0 ? <small className="brief-proof-note">Passage non vérifié</small> : null}
-                  </>
-                )}
-              </td>
-            </tr>
+            <li key={index}>
+              <p>{text}</p>
+              {sources.length > 0
+                ? <BriefSourceAnnotation projectId={projectId} sources={sources} />
+                : <span className={blockKey === "scope" ? "brief-empty-text" : "sr-only"}>Aucune pièce associée</span>}
+              {resolved && <span className="brief-resolved-label">Traité · plans reçus</span>}
+              {planGap && !resolved && onResolvePlanGap && (
+                <Button variant="link" size="sm" onClick={() => onResolvePlanGap(index)}>Marquer les plans comme reçus</Button>
+              )}
+            </li>
           );
         })}
-      </tbody>
+      </ul>
     );
-  };
+  }
 
   return (
-    <div className="brief-review-columns">
-      <div className="brief-review-information">
-        <table className="sheet-table brief-information-table" aria-label="Informations du brief">
-          <colgroup><col /><col className="brief-proof-column" /></colgroup>
-          <thead><tr><th scope="col">Information</th><th scope="col">État de preuve</th></tr></thead>
-          {groups.filter((group) => group.key !== "missing_elements").map(renderGroup)}
-        </table>
-        <div className="brief-reserves-heading"><h3><button type="button" aria-label="Examiner les preuves : Réserves à qualifier"
-          aria-pressed={selected === "missing_elements"} aria-controls={inspectorId} onClick={() => inspect("missing_elements")}>Réserves à qualifier</button></h3></div>
-        <table className="sheet-table brief-information-table brief-reserves-table" aria-label="Réserves du brief">
-          <colgroup><col /><col className="brief-proof-column" /></colgroup>
-          <thead className="sr-only"><tr><th scope="col">Réserve</th><th scope="col">État de preuve</th></tr></thead>
-          {renderGroup(groups[groups.length - 1])}
-        </table>
-      </div>
-      <aside id={inspectorId} ref={inspectorRef} tabIndex={-1} aria-label="Preuves du brief" className="brief-proof-inspector">
-        <h3>{selectedGroup.label}</h3>
-        {sourcedEntries.length === 0 ? (
-          <>
-            <p className="brief-proof-notice"><InfoIcon size={19} aria-hidden="true" /><strong>Aucune preuve directe associée</strong></p>
-            <p className="brief-inspector-description">{selectedGroup.entries.length === 0
-              ? "Aucun élément détecté pour cette rubrique."
-              : "Aucun document n’est lié à cette information."}</p>
-          </>
-        ) : (
-          <>
-            <p className="brief-inspector-description">Les documents ci-dessous sont associés aux informations indiquées. Leurs passages ne sont pas vérifiés.</p>
-            {sourcedEntries.map((entry) => (
-              <div key={`${entry.blockKey}:${entry.index}`} role="group" aria-label={entry.text} className="brief-inspector-entry">
-                <p>{entry.text}</p>
-                <BriefSourceAnnotation projectId={projectId} sources={sourcesFor(entry)} />
-              </div>
+    <div className="brief-review-body">
+      <section aria-label="Pièces reçues" className="brief-received-summary">
+        {receivedPieceCounts.length > 0 ? (
+          <ul>
+            {receivedPieceCounts.map(({ category, count, label }) => (
+              <li key={category}><strong>{count}</strong> {label}</li>
             ))}
-          </>
-        )}
-        <div className="brief-received-inventory">
-          <h3>Pièces reçues · inventaire</h3>
-          {briefDraft.receivedPieces.length > 0 ? <ul>
-            {briefDraft.receivedPieces.map((piece, index) => <li key={index}><FileTextIcon size={24} className={piece.toLowerCase().endsWith(".pdf") ? "brief-file-pdf" : undefined} aria-hidden="true" /><span>{piece}</span></li>)}
-          </ul> : <p className="brief-empty-text">Aucune pièce répertoriée dans le brief.</p>}
-          {onOpenDocuments ? <Button onClick={onOpenDocuments}><FileTextIcon size={16} aria-hidden="true" />Consulter les pièces</Button>
-            : <a className="brief-text-action" href={`/dashboard/affaires/${projectId}#intake`}>Consulter les pièces</a>}
+          </ul>
+        ) : <p className="brief-empty-text">Aucune pièce répertoriée dans le brief.</p>}
+        {onOpenDocuments ? <Button variant="outline" size="sm" onClick={onOpenDocuments}><FileTextIcon size={16} aria-hidden="true" />Consulter les pièces</Button>
+          : <a className="brief-text-action" href={`/dashboard/affaires/${projectId}#intake`}>Consulter les pièces</a>}
+      </section>
+      <div className="brief-review-grid">
+        {reviewGroups.map((group) => {
+          const confirmed = briefDraft.status === "confirme";
+          const validated = confirmed || reviewedSections.includes(group.key);
+          return (
+            <section key={group.key} aria-label={group.key === "scope" ? "Périmètre du brief" : group.label}
+              className="brief-section-card" data-validated={validated}>
+              <header>
+                <h3>{group.label}</h3>
+                <span className="brief-section-status">
+                  {validated && <CheckIcon size={15} aria-hidden="true" />}
+                  {confirmed ? "Brief confirmé" : validated ? "Validée" : "À valider"}
+                </span>
+              </header>
+              {editingSection !== group.key && group.key === "scope" && group.items.length > 1 && (
+                <p className="brief-scope-explanation">Les pièces sont regroupées par constat. Plusieurs plans peuvent ainsi documenter une même observation.</p>
+              )}
+              {editingSection === group.key ? editor : group.items.length > 0 ? renderEntries(group.key, group.items) : <p className="brief-empty-text">{group.empty}</p>}
+              {editingSection !== group.key && (onEdit || onToggleReview) && (
+                <footer>
+                  {editButton(group.key, group.label)}
+                  {onToggleReview && (
+                    <Button variant="outline" size="sm" disabled={reviewPending} onClick={() => onToggleReview(group.key)}
+                      aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
+                      {validated ? "Annuler la validation" : "Valider la rubrique"}
+                    </Button>
+                  )}
+                </footer>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      <details className="brief-context">
+        <summary>Synthèse, objet et lots</summary>
+        <div className="brief-context-content">
+          <div className="flex items-baseline gap-2"><h4>Synthèse du dossier</h4>{editingSection !== "summary" && editButton("summary", "Synthèse")}</div>
+          {editingSection === "summary" ? editor : renderEntries("summary", [briefDraft.summary])}
+          <h4>Objet du projet</h4>
+          {renderEntries("project_object", [briefDraft.projectObject])}
+          <h4>Lots concernés</h4>
+          {briefDraft.lots.length > 0 ? renderEntries("lots", briefDraft.lots) : <p className="brief-empty-text">Aucun lot renseigné.</p>}
         </div>
-      </aside>
+      </details>
     </div>
   );
 }

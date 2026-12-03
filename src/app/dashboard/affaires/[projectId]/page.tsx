@@ -347,9 +347,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   });
 
   const takeoffZone = await takeoffZonePromise;
-  // Former launch links (`/takeoff?launch=1`, an old bookmark) open the options of the takeoff's zone: opening launches nothing.
-  const takeoffOptionsPlanSetId = typeof search.launchPlanSet === "string" && /^[0-9a-f-]{36}$/i.test(search.launchPlanSet)
-    ? search.launchPlanSet.toLowerCase() : null;
 
   return (
     <AffaireHub
@@ -386,11 +383,9 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       takeoffContent={search.view === "takeoff" && takeoffEnabled ? (
         <Suspense fallback={<p className="text-sm text-muted-foreground" role="status">Chargement des métrés…</p>}>
           <AffaireTakeoffContent projectId={projectId} tenantId={tenantId} profileId={profile?.id ?? null}
-            viewerRole={viewerRole} query={search} embedded />
+            viewerRole={viewerRole} query={search} embedded canPrepareTakeoff={takeoffZone?.canOperate === true} />
         </Suspense>
       ) : null}
-      takeoffOptionsRequested={search.metreOptions === "1"}
-      takeoffOptionsPlanSetId={takeoffOptionsPlanSetId}
     />
   );
 }

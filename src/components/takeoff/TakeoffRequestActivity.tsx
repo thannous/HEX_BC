@@ -292,7 +292,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   onShowLatest: () => void;
   /** After a member's action: every list of the page is read again. */
   onChanged: () => void;
-  overview?: Pick<ComponentProps<typeof TakeoffAnalysisOverview>, "canManageTemplate" | "standaloneJobs">;
+  overview?: Pick<ComponentProps<typeof TakeoffAnalysisOverview>, "canManageTemplate" | "standaloneJobs" | "emptyAction">;
   overviewOnly?: boolean;
   afterOverview?: ReactNode;
 }) {
@@ -367,7 +367,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   const overviewPanel = overview ? (
     <TakeoffAnalysisOverview key={linked?.target ?? "latest"} projectId={projectId} viewerKey={viewerKey} current={current}
       history={olders} describeStatus={describeRequestState} loading={live.isLoading || (!linked && history.isLoading)}
-      pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs} />
+      pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs}
+      emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null} />
   ) : null;
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;

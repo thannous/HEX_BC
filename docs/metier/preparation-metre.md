@@ -47,6 +47,18 @@ Dans la fenêtre de préparation, le bouton **Options du métré** ouvre quatre 
    devis utilisée par le lancement manuel. Une fois actif, l’analyse n’a pas de
    version : celle qui reçoit ses quantités se choisit à leur envoi.
 
+Les deux étapes **Ce que je veux mesurer** et **Vérifier et lancer** indiquent
+la qualification des mesures. Les comptages sont **à vérifier un par un**. Les
+longueurs et les surfaces restent **derrière relecture**. **Tout mesurer**
+détaille les mêmes états dans le récapitulatif. Les usages documentaires, la
+comparaison au DPGF et les achats gardent la qualification des mesures qui les
+alimentent. L’état affiché suit le dernier verdict publié. Les choix enregistrés
+conservent leur format.
+
+Une lecture détaillée qui combine des objectifs dont une mesure sur les plans
+peut conserver un signalement situé sur une page, même si aucune quantité ne
+peut être retenue. La page affichée correspond à la feuille d’origine.
+
 Les choix sont enregistrés avec un contrôle de révision. Une pièce ajoutée au
 dossier (plan du jeu choisi, CCTP ou DPGF) après l’ouverture, ou reclassée (une
 pièce jointe devenue CCTP, par exemple), n’est jamais enregistrée comme écartée :
@@ -121,13 +133,10 @@ la base en garantit l’unicité et l’admission (migration
   fenêtre « Confirmer ce brief ? » lit cette mention à son ouverture, pour ce
   membre et le brief tel qu’il est alors (la même règle pour tout appelant :
   seulement un brief à confirmer, un membre qui peut payer, l’activation en
-  place), et non sur la page affichée avant l’arrivée du brief. L’analyse d’un
-  lot de pièces classe les pièces, écrit le brief, puis enregistre la fin du
-  lot (le statut final de son dépôt) : la lecture du dossier lit les lots en
-  cours avant le brief, et les relectures de la page continuent tant qu’un lot
-  de l’affaire est en cours, en plus de leurs conditions habituelles. Un membre
-  resté sur l’affaire pendant l’analyse voit donc le brief arriver, le confirme
-  et voit la mention. Pendant la lecture,
+  place), et non sur la page affichée avant l’arrivée du brief. Le classement
+  propose les catégories des pièces. Une fois les catégories validées manuellement,
+  **Préparer le brief** génère le brouillon. La page relit le dossier tant que
+  le classement ou la préparation est en cours. Pendant la lecture,
   la fenêtre l’indique et « Oui, confirmer » attend. Si la lecture échoue, elle
   dit qu’elle n’a pas pu vérifier le forfait, propose « Réessayer » et laisse
   confirmer sans démarrer d’analyse. Le mandat n’est payable que si la
@@ -254,9 +263,9 @@ la base en garantit l’unicité et l’admission (migration
 
 ## La zone du métré sur l’affaire
 
-La zone **Métré de l’affaire** est la seule place du métré sur la page de
-l’affaire, dans la vue d’ensemble et dans « Chiffrage », y compris sans version
-de devis. Le modèle est dans
+La zone **Métré de l’affaire** donne l’état et les options du métré dans
+l’onglet « Métrés » quand on suit un raccourci vers la zone, ainsi que dans
+« Chiffrage », y compris sans version de devis. Le modèle est dans
 [`affaire-takeoff-zone.ts`](../../src/lib/takeoff/affaire-takeoff-zone.ts), la
 lecture dans
 [`affaire-takeoff-zone-server.ts`](../../src/lib/takeoff/affaire-takeoff-zone-server.ts).
