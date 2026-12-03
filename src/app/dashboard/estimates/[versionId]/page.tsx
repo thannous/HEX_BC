@@ -53,7 +53,7 @@ import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/
 import { estimateLinesInOrder } from "@/lib/estimates/send-blockers";
 import { canAccessOwnerResource } from "@/lib/estimates/server-context";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
-import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
+import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { describeEstimateSend, type EstimateLastSend } from "@/lib/email/describe-estimate-send";
@@ -407,30 +407,28 @@ export default async function EstimateDetailPage({
       />
     );
   }
+  const project = resolveEmbeddedOne(version.estimate_projects);
+  const profile = userContext.profile;
+  const tenantRole = profile?.tenant_role ?? null;
+  const canEditVersion = tenantRole === "admin" || tenantRole === "engineer";
+  const canCompareVersions = Boolean(profile && tenantRole && project && canAccessOwnerResource({
+    context: { userId: profile.id, tenantRole },
+    resourceUserId: project.user_id,
+  }));
   const items = await readAllEstimateItems({
     supabase,
     tenantId: version.tenant_id,
     versionId,
   });
   if (usesSaleCoefficients(estimateEngine)) {
-    const profile = userContext.profile;
-    const tenantRoleV3 = profile?.tenant_role ?? null;
-    const resourceUserId = resolveEmbeddedOne(version.estimate_projects)?.user_id;
-    const canCompareVersions = Boolean(profile && tenantRoleV3 && resourceUserId && canAccessOwnerResource({
-      context: { userId: profile.id, tenantRole: tenantRoleV3 },
-      resourceUserId,
-    }));
     return renderEstimateV3Detail({
       supabase, version, versionId, items, timelinePage, approvalSummary, approvalJournal,
-      canEditVersion: tenantRoleV3 === "admin" || tenantRoleV3 === "engineer",
-      canCompareVersions,
+      canEditVersion, canCompareVersions,
     });
   }
   const calcEngineVersion = requireHistoricalEngine(estimateEngine);
   const preserveStoredSnapshot = resolveEstimateAmountsSource(calcEngineVersion, version) === "frozen";
-  const project = resolveEmbeddedOne(version.estimate_projects);
-  const tenantRole = userContext.profile?.tenant_role ?? null;
-  const canEditVersion = tenantRole === "admin" || tenantRole === "engineer";
+  const currency = normalizeEstimateCurrency(version.currency) ?? "EUR";
   const [versionTimeline, variantComparison, isLaborSplitEnabled] = await Promise.all([
     listEstimateProjectVersions({
       projectId: version.project_id,
@@ -597,13 +595,15 @@ export default async function EstimateDetailPage({
             >
               Référence CCTP
             </Link>
-            <Link
-              className={buttonVariants({ variant: "outline", size: "md" })}
-              href={`/dashboard/estimates/${versionId}/diff`}
-            >
-              <GitCompareArrowsIcon aria-hidden="true" />
-              Comparer
-            </Link>
+            {canCompareVersions && versionTimeline.pagination.total_count > 1 ? (
+              <Link
+                className={buttonVariants({ variant: "outline", size: "md" })}
+                href={`/dashboard/estimates/${versionId}/diff`}
+              >
+                <GitCompareArrowsIcon aria-hidden="true" />
+                Comparer
+              </Link>
+            ) : null}
             <Link
               className={buttonVariants({ variant: "outline", size: "md" })}
               href={`/dashboard/estimates/${versionId}/print`}
@@ -656,11 +656,11 @@ export default async function EstimateDetailPage({
           </div>
           <div className="min-w-0">
             <dt className={reading.caption}>Total HT</dt>
-            <dd className={reading.amount}>{formatEUR(totalHtCents ?? 0)}</dd>
+            <dd className={reading.amount}>{formatCurrency(totalHtCents ?? 0, currency)}</dd>
           </div>
           <div className="min-w-0">
             <dt className={reading.caption}>Total TTC</dt>
-            <dd className={reading.amount}>{formatEUR(totalTtcCents ?? 0)}</dd>
+            <dd className={reading.amount}>{formatCurrency(totalTtcCents ?? 0, currency)}</dd>
             {expiry ? (
               <dd className={`mt-1 text-xs ${expiry.expired ? "text-danger" : "text-muted-foreground"}`}>
                 {expiry.expired ? "Expiré le" : "Valide jusqu’au"} {expiry.expiryDate}
@@ -679,6 +679,7 @@ export default async function EstimateDetailPage({
             vatReverseCharge={version.contractor_role === "subcontractor"}
             projectName={project?.name ?? "Projet"}
             projectSiteAddress={project?.site_address}
+            currency={currency}
             projectClient={project?.client_name}
             projectReference={project?.reference}
             estimateReference={project?.estimate_reference}
@@ -731,6 +732,7 @@ export default async function EstimateDetailPage({
             currentVersionId={versionId}
             versions={versionTimeline.items}
             pagination={versionTimeline.pagination}
+            inVersionCurrency
           />
         </div>
       </div>
