@@ -30,12 +30,14 @@ create trigger require_validated_documents_on_deposit
 
 create function private.intake_documents_validated(p_project_id uuid) returns boolean
 language sql stable set search_path = '' as $$
+  -- An empty dossier has no category to validate. Publication may then retire an
+  -- existing brief, but a newly uploaded piece still has to pass this check.
   select coalesce(bool_and(
     d.deletion_token is null and d.classification_status = 'classified'
     and d.document_kind <> 'a_classer'
     and (d.classification_source is not distinct from 'manual' or d.manually_overridden_at is not null)
     and not ('Analyse IA en cours.' = any(d.issues))
-  ), false)
+  ), true)
   from public.affaire_intake_documents d
   where d.project_id = p_project_id and d.upload_status = 'uploaded' and d.deleted_at is null
 $$;
@@ -194,7 +196,11 @@ begin
     else
       insert into private.affaire_intake_contracts (project_id, requires_validated_documents)
         values (p_project_id, true) on conflict (project_id) do update set requires_validated_documents = true;
-      if private.intake_brief_state(p_project_id, false) = 'required' then
+      if private.intake_brief_state(p_project_id, false) = 'required' and (
+        exists(select 1 from public.affaire_briefs b where b.project_id = p_project_id)
+        or exists(select 1 from public.affaire_intake_documents d where d.project_id = p_project_id
+          and d.upload_status = 'uploaded' and d.deleted_at is null)
+      ) then
         insert into public.affaire_intake_uploads (project_id, tenant_id, created_by, status, launch_read_scans)
           values (p_project_id, p_tenant_id, p_payer_id, 'launch_queued', false) returning id into batch_id;
         outcome := 'brief_only';

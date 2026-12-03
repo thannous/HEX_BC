@@ -10,7 +10,8 @@ insert into auth.users(id,email,email_confirmed_at) values
 insert into public.estimate_projects(id,tenant_id,user_id,name)
   select scope.id,member.tenant_id,member.user_id,scope.name
   from public.tenant_memberships member
-  cross join (values (pg_temp.f(20),'Dossier fictif'), (pg_temp.f(21),'Autre dossier fictif')) scope(id,name)
+  cross join (values (pg_temp.f(20),'Dossier fictif'), (pg_temp.f(21),'Autre dossier fictif'),
+    (pg_temp.f(22),'Dossier fictif vidé')) scope(id,name)
   where member.user_id=pg_temp.f(1) and member.is_default;
 insert into public.affaire_intake_uploads(id,project_id,created_by,status) values(pg_temp.f(30),pg_temp.f(20),pg_temp.f(1),'deposited');
 insert into public.affaire_intake_documents(upload_id,file_name,upload_status,classification_status)
@@ -206,6 +207,31 @@ select is((select summary from public.affaire_briefs where id=pg_temp.f(53)), 'N
 select results_eq($$select source_document_id, block_key, entry_index from public.affaire_brief_source_links
   where brief_id=pg_temp.f(53)$$,$$values (pg_temp.f(51),'summary'::text,0)$$,
   'the saved revision keeps the exact source after a concurrent stale edit');
+reset role;
+
+-- The source was removed and the prior brief is still present. A launch may
+-- retire it, but a waiting piece is excluded from the digest, so publication
+-- must also validate the live dossier under its locks.
+insert into public.affaire_intake_uploads(id,project_id,created_by,status) values(pg_temp.f(60),pg_temp.f(22),pg_temp.f(1),'deposited');
+insert into public.affaire_briefs(id,project_id,tenant_id,upload_id,summary,project_object,updated_at)
+  values(pg_temp.f(61),pg_temp.f(22),pg_temp.tenant(),pg_temp.f(60),'Brief précédent','Objet','2026-01-01T00:00:00Z');
+set local role service_role;
+create temp table empty_batch as select * from public.start_affaire_intake_ai_batch(
+  pg_temp.f(22),pg_temp.tenant(),pg_temp.f(1),' {"source":"rules_only","phase":"brief"}',false);
+select is((select outcome from empty_batch),'brief_only','a brief with no remaining piece can be retired');
+select is((select count(*) from public.claim_affaire_intake_analysis_launch_v2(pg_temp.f(62),(select batch_id from empty_batch))),
+  1::bigint,'the retirement batch can be claimed');
+create temp table before_replacement as select public.read_affaire_intake_brief_inputs(pg_temp.f(22)) as snapshot;
+insert into public.affaire_intake_documents(id,upload_id,file_name,upload_status,classification_status)
+  values(pg_temp.f(63),pg_temp.f(60),'Nouvelle pièce.pdf','uploaded','awaiting_launch');
+select is(public.read_affaire_intake_brief_inputs(pg_temp.f(22))->>'revision',
+  (select snapshot->>'revision' from before_replacement),'the new waiting piece is outside the brief input digest');
+select throws_ok($$select public.publish_affaire_intake_brief((select batch_id from empty_batch),pg_temp.f(62),null,
+  (select snapshot->>'revision' from before_replacement),(select (snapshot->>'brief_updated_at')::timestamptz from before_replacement),null,'[]')$$,
+  '40001','INTAKE_BRIEF_VALIDATION_REQUIRED','publication cannot retire a brief after a waiting piece was deposited');
+select results_eq($$select id,summary,updated_at from public.affaire_briefs where project_id=pg_temp.f(22)$$,
+  $$values (pg_temp.f(61),'Brief précédent'::text,'2026-01-01T00:00:00Z'::timestamptz)$$,
+  'the refused retirement keeps the exact brief revision');
 reset role;
 select * from finish();
 rollback;

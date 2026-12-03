@@ -9,7 +9,7 @@ import { expect } from "e2e";
 
 import { createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { localDriveStore } from "../critical/google-drive-local-store";
-import { hydratedUi, signIn } from "../critical/hydration-support";
+import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
 import { readPlanFiles, readPlanSets } from "../critical/plans-support";
 import {
   chatGptLocalServer, isAbsorbedClientAbort, liveProbePath, localChatGptClient, openProjectAssistant, writeDecisionsControl, writePlanFixture, type ChatGptLiveProbe, type ChatGptLocalServer,
@@ -406,6 +406,109 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
   }
 });
 
+test("INTEMPTY01 retires an empty dossier brief and preserves it when other pieces exist", {
+  tags: ["critical", "local", "chatgpt", "intake"], session: "army", timeout: 240_000,
+}, async ({ app, screen, browser }) => {
+  if (liveProbe || !await preparePlanFixture()) throw new Error("Isolated fictional plan required.");
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    const { client } = await localClient();
+    const prefix = `ARMY-empty-brief-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const { projectId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Brief à retirer" }, army);
+    const dossier = `/dashboard/affaires/${projectId}?view=dossier`;
+    const fixtureDirectory = path.resolve(".e2e/army/critical/artifacts/fixtures", projectId);
+    await mkdir(fixtureDirectory, { recursive: true });
+    const original = await readFile("e2e/fixtures/sample-plan.pdf");
+    const readBrief = async () => {
+      const { data, error } = await client.from("affaire_briefs").select("id,updated_at,received_pieces")
+        .eq("project_id", projectId).maybeSingle();
+      expect(error).toBeNull();
+      return data;
+    };
+    const sends = async () => (await readFile(transportLog, "utf8")).split("\n").filter(Boolean)
+      .map(line => JSON.parse(line)).filter(row => row.provider === "chatgpt-fixture" || row.provider === "decisions-fixture").length;
+    async function deposit(name: string, initial = false) {
+      const file = path.join(fixtureDirectory, name);
+      await writeFile(file, Buffer.concat([original, Buffer.from(`\n% ${name}\n`)]));
+      await ui.app.open(dossier);
+      if (initial) {
+        await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(file);
+      } else {
+        await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
+        await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
+          .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
+      }
+      const readPiece = () => client.from("affaire_intake_documents").select("id,upload_status")
+        .eq("project_id", projectId).eq("file_name", name).single();
+      await expect.poll(async () => (await readPiece()).data?.upload_status, DEV_SERVER_WORK).toBe("uploaded");
+      await ui.app.open(dossier);
+      await browser.reload();
+      await waitForHydration(browser);
+      return (await readPiece()).data!.id;
+    }
+    async function remove(id: string, name: string) {
+      await ui.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${id}#intake`);
+      const row = browser.locator(`[aria-label="Dossier de consultation"] tr[data-document-id="${id}"]`);
+      await row.getByRole("button", `Détails de ${name}`, { exact: true }).click();
+      await screen.getByRole("dialog", "Document et détails", { exact: true }).getByRole("button", "Supprimer la copie", { exact: true }).click();
+      await screen.getByRole("button", "Confirmer la suppression", { exact: true }).click();
+      await expect(row).toHaveCount(0, DEV_SERVER_WORK);
+      await ui.app.open(dossier);
+      await browser.reload();
+      await waitForHydration(browser);
+    }
+    const first = await deposit("Plan initial.pdf", true);
+    await validateIntakeDocument(screen, "Plan initial.pdf", "plans");
+    await prepareIntakeBrief(screen);
+    await waitForDossierAnalysis(ui, projectId);
+    const published = await readBrief();
+    expect(published?.received_pieces).toEqual(["Plans · Plan initial.pdf"]);
+    await remove(first, "Plan initial.pdf");
+    expect(await readBrief()).toEqual(published);
+    const before = await sends();
+    const refresh = screen.getByRole("button", "Actualiser le brief", { exact: true });
+    await expect(refresh).toBeVisible();
+
+    const replacement = await deposit("Plan de remplacement.pdf");
+    await expect(refresh).toHaveCount(0);
+    expect(await readBrief()).toEqual(published);
+    expect(await sends()).toBe(before);
+    await validateIntakeDocument(screen, "Plan de remplacement.pdf", "plans");
+    await prepareIntakeBrief(screen);
+    await expect.poll(async () => (await readBrief())?.received_pieces, DEV_SERVER_WORK)
+      .toEqual(["Plans · Plan de remplacement.pdf"]);
+    await waitForDossierAnalysis(ui, projectId);
+    const replaced = await readBrief();
+    expect(replaced).toMatchObject({ id: published?.id, received_pieces: ["Plans · Plan de remplacement.pdf"] });
+    expect(replaced?.updated_at).not.toBe(published?.updated_at);
+
+    const second = await deposit("Autre plan.pdf");
+    await validateIntakeDocument(screen, "Autre plan.pdf", "plans");
+    await remove(replacement, "Plan de remplacement.pdf");
+    expect(await readBrief()).toEqual(replaced);
+    await prepareIntakeBrief(screen);
+    await expect.poll(async () => (await readBrief())?.received_pieces, DEV_SERVER_WORK).toEqual(["Plans · Autre plan.pdf"]);
+    await waitForDossierAnalysis(ui, projectId);
+    expect(await readBrief()).toMatchObject({ id: published?.id, received_pieces: ["Plans · Autre plan.pdf"] });
+
+    await remove(second, "Autre plan.pdf");
+    const beforeRetirement = await sends();
+    await refresh.click();
+    await expect.poll(readBrief, DEV_SERVER_WORK).toBeNull();
+    await browser.reload();
+    await expect(refresh).toHaveCount(0);
+    await expect(screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toBeVisible();
+    expect(await sends()).toBe(beforeRetirement);
+    await recordEvidence(army, "INTEMPTY01-brief-retired", { projectId, briefRetired: true, sourceUploads: 3,
+      awaitingReplacementPreservedRevision: true, remainingPiecePreservedBriefId: true, providerCalledForRetirement: false });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
 /** A disconnected Drive piece in a closed release 0.9.0 lot, on the owned stack. */
 async function historicalDriveLink(projectId: string, lotId: string, abandoned: boolean) {
   const { client, userId } = await localClient();
@@ -556,6 +659,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
       await expect.poll(async () => (await client.from("affaire_intake_documents").select("classification_source")
         .eq("id", manualId).single()).data?.classification_source, DEV_SERVER_WORK).toBe("manual");
       await ui.app.open(url);
+      await validateIntakeDocument(screen, "historique.pdf", "plans");
       await setDecisionsControl({ holdIntakeLaunchClosure: projectId });
       let closureHeld = false;
       try {

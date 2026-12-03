@@ -7,7 +7,7 @@ import { expect } from "e2e";
 
 import { createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { localDriveStore } from "../critical/google-drive-local-store";
-import { hydratedUi, signIn } from "../critical/hydration-support";
+import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
 import {
   chatGptLocalServer,
   isAbsorbedClientAbort,
@@ -22,7 +22,7 @@ import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { makeOwnedDirector } from "./automatic-start-support";
-import { createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument, waitForIntakeLaunchToClose } from "./chatgpt-local-intake-support";
 
 // Dossier documents, their classification and transcription, and the assistant that reads them.
 const server = chatGptLocalServer();
@@ -116,8 +116,14 @@ test("INTBRIEF01 a held brief cannot restore a removed plan or overwrite a corre
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(files);
     await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible();
     await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
+    await expect.poll(async () => (await client.from("affaire_intake_documents").select("id")
+      .eq("project_id", ids.projectId).in("classification_status", ["classified", "ambiguous"])).data?.length, DEV_SERVER_WORK)
+      .toBe(2);
+    await waitForIntakeLaunchToClose(client, ids.projectId);
     await validateIntakeDocument(screen, "Conserver.pdf", "annexes");
     await validateIntakeDocument(screen, "Retirer.pdf", "annexes");
+    await expect.poll(async () => (await client.from("affaire_intake_documents").select("classification_source")
+      .eq("project_id", ids.projectId)).data?.map(piece => piece.classification_source), DEV_SERVER_WORK).toEqual(["manual", "manual"]);
     expect(await sentBriefs()).toBe(before);
     await prepareIntakeBrief(screen);
     await expect.poll(sentBriefs, DEV_SERVER_WORK).toBe(before + 1);
@@ -193,7 +199,14 @@ test("INTBRIEF02 a historical lot finishing after an explicit launch keeps the n
     await ui.screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
     await ui.screen.getByRole("dialog", "Ajouter des documents", { exact: true })
       .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
+    await expect.poll(async () => (await client.from("affaire_intake_documents").select("upload_status")
+      .eq("project_id", projectId).eq("file_name", "sample-plan.pdf").single()).data?.upload_status, DEV_SERVER_WORK).toBe("uploaded");
+    await browser.reload();
+    await waitForHydration(browser);
     await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
+    await expect.poll(async () => (await client.from("affaire_intake_documents").select("classification_status")
+      .eq("project_id", projectId).eq("file_name", "sample-plan.pdf").single()).data?.classification_status, DEV_SERVER_WORK).toBe("classified");
+    await waitForIntakeLaunchToClose(client, projectId);
     await validateIntakeDocument(screen, "sample-plan.pdf", "plans");
     await prepareIntakeBrief(screen);
     const brief = async () => (await client.from("affaire_briefs").select("id,upload_id,summary,received_pieces,updated_at,affaire_brief_source_links(source_document_id)")
@@ -494,6 +507,8 @@ for (const unavailableAt of ["classification", "transcription", "lease expiry"] 
       }, DEV_SERVER_WORK).toBe("partial_failure");
       expect((await batch())?.brief_published_revision).toBeNull();
       expect((await client.from("affaire_briefs").select("id").eq("project_id", projectId)).data).toEqual([]);
+      expect((await documents())[1]).toMatchObject({ classification_status: "failed", analysis_completed_at: expect.any(String),
+        issues: expect.arrayContaining([expect.stringMatching(/source/i)]) });
       for (const piece of [first, second, third]) await validateIntakeDocument(screen, piece.file_name, "annexes");
       await prepareIntakeBrief(screen);
       await expect.poll(async () => (await client.from("affaire_briefs").select("received_pieces")
@@ -505,8 +520,6 @@ for (const unavailableAt of ["classification", "transcription", "lease expiry"] 
       expect(readings.data).toHaveLength(2);
       expect(readings.data).toEqual(expect.arrayContaining([first, third].map(doc => ({ document_id: doc.id, status: "completed" }))));
       expect(await reads()).toBe(before + 2);
-      expect((await documents())[1]).toMatchObject({ classification_status: "failed", analysis_completed_at: expect.any(String),
-        issues: expect.arrayContaining([expect.stringMatching(/source/i)]) });
       const restored = await client.storage.from("affaire-intake").upload(second.storage_path!,
         await readFile(path.join(directory, second.file_name)), { contentType: "image/png" });
       expect(restored.error).toBeNull();

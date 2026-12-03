@@ -26,7 +26,7 @@ import {
   ownedPlanChoices, makeOwnedDirector, readOwnedAffaireJobs, readOwnedAffaireNotices,
   readOwnedBrief, readOwnedLaunchRequests, readOwnedPayerNoticeBasis, readOwnedVersionCount,
 } from "./automatic-start-support";
-import { createIntakePlanActions, DEV_SERVER_WORK, PAYER_NOTICE } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, PAYER_NOTICE, prepareIntakeBrief } from "./chatgpt-local-intake-support";
 
 // The automatic start of the takeoff (lot 2, migration 20261121170448_takeoff_launch_requests.sql). Each journey has
 // owners of its own (createLocalChatGptOwner): their analyses count against no other journey's admission budget, and the
@@ -391,6 +391,13 @@ if (!existsSync(liveProbePath)) test("AUTO08 unchecked 201-page PDF", {
     expect((await owner.client.from("plan_files").insert({ id, tenant_id: set.tenant_id, plan_set_id: set.id,
       file_name: extra, file_path: filePath, file_type: "application/pdf", file_size_bytes: bytes.length, page_count: null })).error).toBeNull();
     expect((await owner.client.storage.from("plan-files").upload(filePath, bytes, { contentType: "application/pdf" })).error).toBeNull();
+    const beforeCopyPublication = (await readOwnedBrief(ids.projectId))!.updated_at;
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
+    await browser.reload();
+    await waitForHydration(browser);
+    await prepareIntakeBrief(screen);
+    await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeCopyPublication);
+    await waitForDossierAnalysis(ui, ids.projectId);
     await (await openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
     const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
     await expect(dialog.getByRole("checkbox")).toHaveCount(2);
@@ -459,6 +466,10 @@ for (const scenario of copyScenarios) {
         } : undefined,
       });
       if (exerciseClosureRace) expect(released).toBe(true);
+      if (scenario.startsWith("AUTO12")) {
+        // Isolate the global cut-over on a dossier from before manual validation was required.
+        await querySql(`update private.affaire_intake_contracts set requires_validated_documents=false where project_id='${projectId}';`);
+      }
       await expect.poll(async () => (await ownedPlanChoices(projectId)).length, DEV_SERVER_WORK).toBe(1);
       const [set] = await readPlanSets(browser, projectId);
       const id = randomUUID();
@@ -472,6 +483,17 @@ for (const scenario of copyScenarios) {
         file_name: copy, file_path: filePath, file_type: "application/pdf", file_size_bytes: bytes.length })).error).toBeNull();
       const bucket = owner.client.storage.from("plan-files");
       expect((await bucket.upload(filePath, bytes, { contentType: "application/pdf" })).error).toBeNull();
+      if (!scenario.startsWith("AUTO12")) {
+        // The confirmation starts with a current brief. In AUTO11 the later
+        // replacement, after the RPC has started, is the change under test.
+        const beforeCopyPublication = (await readOwnedBrief(projectId))!.updated_at;
+        await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+        await browser.reload();
+        await waitForHydration(browser);
+        await prepareIntakeBrief(screen);
+        await expect.poll(async () => (await readOwnedBrief(projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeCopyPublication);
+        await waitForDossierAnalysis(ui, projectId);
+      }
       await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
       const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
       const first = dialog.getByRole("checkbox", /Plan-original\.pdf/);
@@ -558,6 +580,7 @@ for (const scenario of copyScenarios) {
           errorMessage: "Un plan choisi a changé ou a été retiré. Rouvrez la liste des plans avant de confirmer." });
       } else {
         // The second working copy arrived after the published dossier brief.
+        expect(await querySql(`select public.read_affaire_intake_brief_state('${projectId}');`)).toEqual(["legacy"]);
         await querySql("insert into private.intake_current_brief_activation(active_from) values(clock_timestamp());");
         try {
           expect(await querySql("select public.intake_current_brief_active();")).toContain("t");

@@ -71,7 +71,7 @@ export type AffaireIntakeDocumentRow = {
 
 export function areAffaireIntakeDocumentsValidated(documents: readonly AffaireIntakeDocumentRow[]) {
   const uploaded = documents.filter(document => document.upload_status === "uploaded");
-  return uploaded.length > 0 && uploaded.every(document =>
+  return uploaded.every(document =>
     !document.deletion_token && document.classification_status === "classified" && document.document_kind !== "a_classer" &&
     (document.classification_source === "manual" || Boolean(document.manually_overridden_at)) &&
     !isAffaireIntakeReanalysisPending(document));

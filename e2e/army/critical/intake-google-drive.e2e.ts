@@ -11,11 +11,26 @@ import { relativeOutputPath } from "../local/sdk-results";
 import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence, resolveDownload } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 
+const driveTest = armyTest.extend<{ ownDriveConnection: (id: string) => void }>({
+  ownDriveConnection: async ({}, provideFixture) => {
+    let connectionId: string | undefined;
+    try {
+      await provideFixture(id => { connectionId = id; });
+    } finally {
+      if (connectionId) {
+        const { client } = await localClient();
+        const { error } = await client.from("google_drive_connections").delete().eq("id", connectionId);
+        expect(error).toBeNull();
+      }
+    }
+  },
+});
+
 // A folder selection includes descendants and later pages. The receipt and the
 // database must agree on which links failed and which ones remain to retry.
-armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the same brief", {
+driveTest("DRV03 links 45 Drive files, retries three failures and refreshes the same brief", {
   session: "army", trace: "off", tags: ["critical", "google-drive", "local"], timeout: 180_000,
-}, async ({ app, screen, browser, army }) => {
+}, async ({ app, screen, browser, army, ownDriveConnection }) => {
   const ui = { app, screen, browser, army };
   const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-DRV03`, title: "Dossier complet" }, army);
   const source = await PDFDocument.create();
@@ -67,21 +82,37 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
       { purpose: "read", generation: await worker.readDriveAuthorizationGeneration(access.context) },
     );
   });
+  ownDriveConnection(connectionId);
   const account = { id: connectionId, email: profile.emailAddress, displayName: profile.displayName, status: "active", writeEnabled: false, grantVersion: "33333333-3333-4333-8333-333333333333", connectedAt: "2026-10-29T12:00:00Z" };
   async function analyze(pieceCount: number, dossierSize: number) {
-    const launch = await server.rpc("start_affaire_intake_ai_batch", {
-      p_project_id: ids.projectId, p_tenant_id: scope.tenantId, p_payer_id: userId,
-      p_selection: { source: "rules_only" }, p_retry: false,
-    });
-    expect(launch.error).toBeNull();
-    expect(launch.data).toEqual([expect.objectContaining({ outcome: "launched", piece_count: pieceCount })]);
-    const launchId = launch.data![0].batch_id as string;
-    await fixture.simulateGoogle(filesById, bytesForFile, (worker) =>
-      worker.processAffaireIntakeAnalysisLaunch(launchId, null, scope));
-    expect((await client.from("affaire_intake_uploads").select("status,completed_at")
-      .eq("id", launchId).single()).data).toEqual({ status: "ready", completed_at: expect.any(String) });
-    const briefs = await client.from("affaire_briefs").select("id,received_pieces")
+    const readBriefs = () => client.from("affaire_briefs").select("id,received_pieces")
       .eq("project_id", ids.projectId);
+    async function run(phase: "classify" | "brief", outcome: "launched" | "brief_only", count: number) {
+      const launch = await server.rpc("start_affaire_intake_ai_batch", {
+        p_project_id: ids.projectId, p_tenant_id: scope.tenantId, p_payer_id: userId,
+        p_selection: { source: "rules_only", phase }, p_retry: false,
+      });
+      expect(launch.error).toBeNull();
+      expect(launch.data).toEqual([expect.objectContaining({ outcome, piece_count: count })]);
+      const launchId = launch.data![0].batch_id as string;
+      await fixture.simulateGoogle(filesById, bytesForFile, (worker) =>
+        worker.processAffaireIntakeAnalysisLaunch(launchId, null, scope));
+      expect((await client.from("affaire_intake_uploads").select("status,completed_at")
+        .eq("id", launchId).single()).data).toEqual({ status: "ready", completed_at: expect.any(String) });
+      return launchId;
+    }
+    const before = await readBriefs();
+    expect(before.error).toBeNull();
+    const classification = await run("classify", "launched", pieceCount);
+    expect((await readBriefs()).data).toEqual(before.data);
+    const validated = await client.from("affaire_intake_documents")
+      .update({ classification_source: "manual", manually_overridden_at: new Date().toISOString() })
+      .eq("project_id", ids.projectId).eq("analysis_launch_id", classification)
+      .eq("classification_status", "classified").neq("document_kind", "a_classer").select("id");
+    expect(validated.error).toBeNull();
+    expect(validated.data).toHaveLength(pieceCount);
+    await run("brief", "brief_only", 0);
+    const briefs = await readBriefs();
     expect(briefs.error).toBeNull();
     expect(briefs.data).toHaveLength(1);
     expect(briefs.data![0].received_pieces).toHaveLength(dossierSize);
@@ -255,9 +286,9 @@ armyTest("DRV01 Google Drive POC stays disabled until OAuth approval and links n
 });
 
 
-armyTest("DRV02 fictional Drive links persist under real RLS without any stored copy and stay listed across visits", {
+driveTest("DRV02 fictional Drive links persist under real RLS without any stored copy and stay listed across visits", {
   session: "army", trace: "off", tags: ["critical", "google-drive", "local"], timeout: 120_000,
-}, async ({ app, screen, browser, army }) => {
+}, async ({ app, screen, browser, army, ownDriveConnection }) => {
   const ui = { app, screen, browser, army };
   const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-DRV02`, title: "Liens Drive fictifs" }, army);
   const { client, userId } = await localClient();
@@ -277,6 +308,7 @@ armyTest("DRV02 fictional Drive links persist under real RLS without any stored 
   const saved = await server.rpc("save_google_drive_connection", account);
   expect(saved.error).toBeNull();
   const connectionId = saved.data as string;
+  ownDriveConnection(connectionId);
   const tokenRead = await client.rpc("google_drive_connection_secret", { p_connection_id: connectionId });
   expect(tokenRead.error).not.toBeNull();
   expect((await client.from("google_drive_connections").select("id,email,status").eq("id", connectionId)).data)

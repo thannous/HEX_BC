@@ -193,16 +193,17 @@ export function shouldShowAffaireCreatedOnboardingBanner(input: {
 }
 
 /**
- * Démarrage du hub : ni document, ni DPGF lié, ni ligne dans aucune version de l'affaire (décision du 18/10/2026).
+ * Démarrage du hub : ni document, ni brief, ni DPGF lié, ni ligne dans l'affaire.
  * Une V2 vierge après une V1 chiffrée garde le hub complet, V1 comprise.
  */
 export function isAffaireFreshStartState(input: {
-  intakeWorkspace: Pick<AffaireIntakeWorkspace, "documents"> | null | undefined;
+  intakeWorkspace: Pick<AffaireIntakeWorkspace, "documents" | "briefDraft"> | null | undefined;
   dpgfSource: AffaireHubDpgfSourceResult;
   affaireHasLines: boolean;
 }) {
   return (
     (input.intakeWorkspace?.documents?.length ?? 0) === 0 &&
+    !input.intakeWorkspace?.briefDraft &&
     !input.dpgfSource &&
     !input.affaireHasLines
   );
@@ -1105,7 +1106,7 @@ export function AffaireHub({
         <PlanDossierSyncNotice projectId={summary.project.id} automatic onSynchronized={(changed) => { if (changed) void dossier.reload(); }} />
       ) : null}
 
-      {!editingProject && <div className={`${shellStyles.contextBar} ${shellStyles.affaireContext} flex min-w-0 items-center`}>
+      <div className={`${shellStyles.contextBar} ${shellStyles.affaireContext} flex min-w-0 items-center`}>
         <Breadcrumbs
           className="flex-1 [&_li:first-child]:shrink-0 [&_li:last-child]:shrink-0 [@media(pointer:coarse)]:[&_a]:py-3"
           keepCurrentOnMobile
@@ -1115,7 +1116,7 @@ export function AffaireHub({
             { label: sectionLabels[activeSection] },
           ]}
         />
-      </div>}
+      </div>
 
       {shouldShowAffaireCreatedOnboardingBanner({
         showOnboardingBanner,
@@ -1149,10 +1150,6 @@ export function AffaireHub({
             editing={editingProject}
             onEditingChange={setEditingProject}
             editPortalTarget={projectEditorTarget}
-            editBreadcrumbs={[
-              { label: "Affaires", href: "/dashboard/affaires" },
-              { label: summary.project.name },
-            ]}
             compact
             headingContext={<><strong>{journey.stages.find((stage) => stage.key === journey.current)?.label}</strong><span>{summary.currentVersion ? `V${summary.currentVersion.versionNumber} · ${summary.currentVersion.status === "draft" ? "Brouillon" : summary.currentVersion.status === "accepted" ? "Accepté" : summary.currentVersion.status === "sent" ? "Envoyé" : summary.currentVersion.status === "sending" ? "Envoi en cours" : "Archivé"}` : "Aucun devis"}</span></>}
           />

@@ -129,7 +129,8 @@ test("INTHOST01 a signed-out host leaves a launch for its authorised host, and a
         await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
           .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
       }
-      await expect(screen.getByText("1 pièce à classer", { exact: true }).first()).toBeVisible();
+      await expect.poll(async () => (await client.from("affaire_intake_documents").select("upload_status")
+        .eq("project_id", projectId).eq("classification_status", "awaiting_launch").single()).data?.upload_status, DEV_SERVER_WORK).toBe("uploaded");
       // Interrupt immediately after reservation, before Next's after() takes the lot.
       const result = await client.rpc("start_affaire_intake_analysis", { p_project_id: projectId, p_read_scans: true });
       expect(result.data?.[0].outcome).toBe("launched");

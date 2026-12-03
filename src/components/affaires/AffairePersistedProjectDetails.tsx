@@ -12,7 +12,6 @@ import {
   type AffaireSiteContactDraft,
 } from "@/components/affaires/AffaireProjectDetailsCard";
 import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
-import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import type { AffaireSiteContact } from "@/lib/affaires/site-contacts";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -24,7 +23,6 @@ type AffairePersistedProjectDetailsProps = {
   editing?: boolean;
   onEditingChange?: (editing: boolean) => void;
   editPortalTarget?: HTMLElement | null;
-  editBreadcrumbs?: BreadcrumbItem[];
   /** Toolbar slot rendered below the project details (e.g. ActionBar) */
   toolbar?: React.ReactNode;
   compact?: boolean;
@@ -62,7 +60,6 @@ export function AffairePersistedProjectDetails({
   editing,
   onEditingChange,
   editPortalTarget,
-  editBreadcrumbs,
   toolbar,
   compact = false,
   headingContext,
@@ -201,8 +198,7 @@ export function AffairePersistedProjectDetails({
 
   const editor = (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
-        {editBreadcrumbs && <Breadcrumbs items={editBreadcrumbs} className="flex-1" />}
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2 sm:gap-4">
         {editButtons}
       </div>
       {card}

@@ -58,6 +58,12 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
       await ui.screen.getByRole("dialog", "Ajouter des documents", { exact: true })
         .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
     }
+    await expect.poll(async () => (await client.from("affaire_intake_documents").select("upload_status")
+      .eq("project_id", projectId).eq("file_name", name).single()).data?.upload_status, DEV_SERVER_WORK).toBe("uploaded");
+    // Classification now starts in the dossier. Wait for the upload before leaving the import surface.
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+    await ui.browser.reload();
+    await waitForHydration(ui.browser);
     await ui.screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     await expect.poll(async () => {
       const { data } = await client.from("affaire_intake_documents").select("file_name,classification_status,document_kind").eq("project_id", projectId);
@@ -66,6 +72,7 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
         : doc.classification_status === "classified" && doc.document_kind === "plans"));
     }, DEV_SERVER_WORK).toBe(true);
     if (until === "classifying") return;
+    await waitForIntakeLaunchToClose(client, projectId);
     await validateIntakeDocument(ui.screen, name);
     await beforePrepare?.();
     await prepareIntakeBrief(ui.screen);
@@ -119,4 +126,13 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     .filter(entry => entry.provider === "forbidden").length;
 
   return { signInAs, uploadDossierPlan, waitForDossierAnalysis, openBriefConfirmation, planCalls, planReads, forbiddenRequests };
+}
+
+export async function waitForIntakeLaunchToClose(client: Awaited<ReturnType<typeof localChatGptClient>>["client"], projectId: string) {
+  await expect.poll(async () => {
+    const { data, error } = await client.from("affaire_intake_uploads").select("id")
+      .eq("project_id", projectId).in("status", ["launch_queued", "launch_processing"]);
+    if (error) throw error;
+    return data.length;
+  }, DEV_SERVER_WORK).toBe(0);
 }

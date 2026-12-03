@@ -52,7 +52,6 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const before = await client.from("affaire_briefs").select("id").eq("project_id", ids.projectId);
   expect(before.error).toBe(null);
   expect(before.data).toEqual([]);
-  await expect(screen.getByText("4 pièces à classer", { exact: true }).first()).toBeVisible();
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
   await expect(drawer.getByRole("button", "Classer les pièces", { exact: true })).toHaveCount(0);

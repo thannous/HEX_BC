@@ -166,7 +166,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     .map(normalizeDocumentRow)
     .filter((row): row is AffaireIntakeDocumentRow => row !== null);
   const documentsValidated = areAffaireIntakeDocumentsValidated(documents);
-  const hasUnvalidatedDocuments = !documentsValidated && documents.some(doc => doc.upload_status === "uploaded");
+  const hasUploadedDocuments = documents.some(doc => doc.upload_status === "uploaded");
   // Plan presence depends on the documents, but not on the brief.
   const missingPiecesPromise = startConcurrentRead(getMissingPiecesForProject({
     supabase: context.supabase, project, documents,
@@ -180,7 +180,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     readAllRowsInChunks(retryCandidates.map(doc => doc.upload_id), ids => context.supabase.from("affaire_intake_uploads")
       .select("id", { count: "exact" }).eq("project_id", project.id).in("id", ids)
       .eq("status", "failed").is("launch_read_scans", null).not("completed_at", "is", null)),
-    hasUnvalidatedDocuments ? "legacy" : readIntakeBriefState(project.id),
+    documentsValidated ? readIntakeBriefState(project.id) : "legacy",
   ]);
   if (closedLots.error) throw internalError("Impossible de vérifier les relances du dossier.", closedLots.error);
   const closedIds = new Set(closedLots.data?.map(lot => lot.id));
@@ -229,8 +229,9 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     ...(connectionUnavailable ? { launchConnectionUnavailable: true } : {}),
     ...(stopped?.last_error === INTAKE_AI_BUDGET_STOP || stopped?.last_error === INTAKE_AI_COST_ABOVE_HOLD
       ? { launchBudgetNotice: stopped.last_error } : {}),
-    ...(brief && (briefState === "required" || hasUnvalidatedDocuments) ? { briefOutdated: true } : {}),
-    briefPreparationDue: pendingUploads.ids.length === 0 && documentsValidated &&
+    ...(brief && (briefState === "required" || !documentsValidated) ? { briefOutdated: true } : {}),
+    // Historical uploads keep polling, but the reservation only excludes another explicit launch.
+    briefPreparationDue: !pendingUploads.launchRunning && documentsValidated && (hasUploadedDocuments || Boolean(brief)) &&
       (briefState === "required" || publicationDebt.data.length > 0 || (!brief && upload.status === "deposited" && documents.some(doc => doc.upload_status === "uploaded" &&
         (doc.analysis_completed_at || doc.classification_source === "manual" || doc.manually_overridden_at)))),
     analysisAvailability,

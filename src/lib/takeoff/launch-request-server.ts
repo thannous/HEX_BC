@@ -177,8 +177,18 @@ export async function confirmAffaireBriefWithTakeoff(input: {
       ? BRIEF_PLAN_CHANGED : "Le lancement par plan est indisponible. Vous pouvez confirmer sans analyser." };
   }
   if (error?.message === "INTAKE_ANALYSIS_REQUIRED" || error?.message === "INTAKE_ANALYSIS_RUNNING") {
+    const outdatedBrief = "Lancez l’analyse pour actualiser le brief avant de confirmer.";
+    if (error.message === "INTAKE_ANALYSIS_REQUIRED" && error.hint === outdatedBrief && input.plans.length) {
+      // The confirmation transaction was rolled back. If a checked copy caused
+      // the refusal, give the member the specific recovery action for that copy.
+      const current = await service.rpc("takeoff_brief_plan_options", { p_tenant_id: context.tenantId,
+        p_project_id: input.projectId, p_plans: choice.plans });
+      if (!current.error && current.data.length !== input.plans.length) {
+        return { outcome: "choice_refused" as const, takeoff: null, code: "TAKEOFF_BRIEF_PLAN_CHANGED", message: BRIEF_PLAN_CHANGED };
+      }
+    }
     return { outcome: "analysis_pending" as const, takeoff: null, message: error.message === "INTAKE_ANALYSIS_REQUIRED"
-      ? (error.hint === "Lancez l’analyse ou retirez les pièces en attente avant de confirmer." ? error.hint : "Lancez l’analyse pour actualiser le brief avant de confirmer.")
+      ? (error.hint === "Lancez l’analyse ou retirez les pièces en attente avant de confirmer." ? error.hint : outdatedBrief)
       : "Attendez la fin de l’analyse du dossier avant de confirmer." };
   }
   if (error?.code === "P0002") return { outcome: "not_found" as const, takeoff: null };
