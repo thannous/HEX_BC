@@ -19,7 +19,7 @@ import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useUiMode } from "@/hooks/useUiMode";
-import { MAPPING_TARGET_FIELD_OPTIONS, filterMappingToSourceColumns } from "@/lib/mappings/schemas";
+import { MAPPING_TARGET_FIELD_OPTIONS, filterMappingToSourceColumns } from "@/lib/mappings/target-fields";
 import type {
   MappingAutoValidation,
   MappingSuggestionConfidence,

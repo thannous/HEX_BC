@@ -1,5 +1,5 @@
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
-import { MAPPING_TARGET_FIELD_OPTIONS } from "@/lib/mappings/schemas";
+import { MAPPING_TARGET_FIELD_OPTIONS } from "@/lib/mappings/target-fields";
 import type {
   MappingAutoValidation,
   MappingSuggestionConfidence,
