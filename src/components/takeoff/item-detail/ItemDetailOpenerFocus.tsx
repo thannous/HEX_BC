@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
@@ -67,8 +67,15 @@ const WAIT_MS = 15_000;
 export function ItemDetailOpenerFocus({ projectId, viewerKey }: { projectId: string; viewerKey: string }) {
   const router = useRouter();
   const pathname = usePathname();
+  const pending = useRef<{ scope: string; opener: ItemOpener | null } | null>(null);
   useEffect(() => {
-    const opener = takeItemDetailOpener(projectId, viewerKey, window.location.search);
+    const query = window.location.search;
+    const scope = JSON.stringify([projectId, viewerKey, pathname, query]);
+    // The effect can restart while the table is loading. Keep its consumed opener until the line is drawn.
+    if (pending.current?.scope !== scope) {
+      pending.current = { scope, opener: takeItemDetailOpener(projectId, viewerKey, query) };
+    }
+    const opener = pending.current.opener;
     if (!opener) return;
     // The line the address names: the one the table gives the keyboard back to, which the opener takes over.
     const named = readItemTableAddress(new URLSearchParams(window.location.search), PREFIX).focusItemId;
@@ -80,6 +87,7 @@ export function ItemDetailOpenerFocus({ projectId, viewerKey }: { projectId: str
       const link = linkOf();
       if (!link || done) return false;
       done = true;
+      pending.current = null;
       const focused = document.activeElement;
       // Nothing holds the keyboard, or the table gave it to the line the address named: not a line the member focused.
       const free = !focused || focused === document.body || (focused instanceof HTMLElement
@@ -99,7 +107,10 @@ export function ItemDetailOpenerFocus({ projectId, viewerKey }: { projectId: str
       if (give()) observer.disconnect();
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    const timer = window.setTimeout(() => observer.disconnect(), WAIT_MS);
+    const timer = window.setTimeout(() => {
+      pending.current = null;
+      observer.disconnect();
+    }, WAIT_MS);
     return () => {
       observer.disconnect();
       window.clearTimeout(timer);
