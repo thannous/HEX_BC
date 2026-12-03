@@ -54,12 +54,18 @@
 }
 
 .takeoff-reading-progress {
-  display: flex;
-  height: 7px;
+  display: block;
+  width: 100%;
+  appearance: none;
   overflow: hidden;
+  border: 0;
   border-radius: 999px;
   background: var(--muted);
 }
+
+.takeoff-reading-progress::-webkit-progress-bar { background: var(--muted); }
+.takeoff-reading-progress::-webkit-progress-value { background: var(--success); }
+.takeoff-reading-progress::-moz-progress-bar { background: var(--success); }
 
 .takeoff-reading-facts {
   display: grid;
