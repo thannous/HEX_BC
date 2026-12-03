@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { mapSupabaseError } from "@/lib/http/api-response";
+import { internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { IMPORT_ROW_STRUCTURE_KEY, readImportRowStructure } from "@/lib/imports/payload";
 import type { ImportStructureDecision } from "@/lib/imports/structure";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -87,15 +87,19 @@ function storedExclusions(value: unknown): DpgfStructuralExclusion[] {
   });
 }
 
-/**
- * The sources of an affaire's list, resolved on the server under the affaire's own rule: the caller has checked that
- * the member may read the affaire; every import linked to it is then read whoever uploaded it, so that an import the
- * member's own session cannot see is still known to exist and gives the same list to every reader. The DPGF of the
- * dossier gives the list once its import is complete, mapped and its rows attested; without one, the tenant's
- * published template (or the definition shipped with the application). Nothing here reads a price.
- */
-export function hasUsableDpgf(source: ItemListSourceState) {
-  return source.kind === "dpgf" && source.drafts.length > 0;
+export function hasUsableDpgf(source: ItemListSourceState | null) {
+  return source?.kind === "dpgf" && source.drafts.length > 0;
+}
+
+/** Read before projecting the DPGF, so a change during projection cannot be sealed as if it were the same state. */
+export async function readItemListDpgfGeneration(scope: PosteListScope, service: Service) {
+  const { data, error } = await service.rpc("read_takeoff_item_list_dpgf_generation", {
+    p_tenant_id: scope.tenantId, p_project_id: scope.projectId,
+  });
+  const message = "Impossible de vérifier l’état de la DPGF de l’affaire.";
+  if (error) readFailure(error, message);
+  if (typeof data !== "string") throw internalError(message);
+  return data;
 }
 
 export async function resolveTemplateItemListSource(scope: PosteListScope, service: Service) {
@@ -103,7 +107,21 @@ export async function resolveTemplateItemListSource(scope: PosteListScope, servi
   return { kind: "template" as const, template, drafts: templatePosteDrafts(template.template) };
 }
 
+/**
+ * The sources of an affaire's list, resolved on the server under the affaire's own rule: the caller has checked that
+ * the member may read the affaire; every import linked to it is then read whoever uploaded it, so that an import the
+ * member's own session cannot see is still known to exist and gives the same list to every reader. The DPGF of the
+ * dossier gives the list once its import is complete, mapped and its rows attested; without one, the tenant's
+ * published template (or the definition shipped with the application). Nothing here reads a price.
+ */
 export async function resolveItemListSources(scope: PosteListScope, service: Service): Promise<ItemListSourceState> {
+  return await resolveDpgfItemListSource(scope, service) ?? resolveTemplateItemListSource(scope, service);
+}
+
+type DpgfItemListSource = Exclude<ItemListSourceState, { kind: "template" }>;
+
+/** The same DPGF projection for list proposals, the personal template write and its eventual seal. */
+export async function resolveDpgfItemListSource(scope: PosteListScope, service: Service): Promise<DpgfItemListSource | null> {
   const { tenantId, projectId } = scope;
   const [imports, documents] = await Promise.all([
     service.from("dpgf_imports").select("id, filename, source_format, status, row_count, sheet_first_row")
@@ -121,12 +139,12 @@ export async function resolveItemListSources(scope: PosteListScope, service: Ser
 
   const source = imports.data[0];
   const document = documents.data[0];
-  const prepare = (reason: ItemListPrepareReason, projection: DpgfPosteProjection | null = null): ItemListSourceState => ({
+  const prepare = (reason: ItemListPrepareReason, projection: DpgfPosteProjection | null = null): DpgfItemListSource => ({
     kind: "prepare", reason, filename: source?.filename ?? null, sourceFormat: source?.source_format ?? null, projection,
   });
   if (!source) {
     if (document) return prepare("document_without_import");
-    return resolveTemplateItemListSource(scope, service);
+    return null;
   }
   if (source.status === "failed") return prepare("import_failed");
   if (source.status !== "completed" || source.row_count === 0) return prepare("import_in_progress");

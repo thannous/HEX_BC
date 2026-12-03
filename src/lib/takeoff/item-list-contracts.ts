@@ -33,6 +33,15 @@ export const itemListAddRequestSchema = z.object({
   section_of_item_id: uuid.nullable().optional(),
 }).strict();
 
+export const itemListApplyPersonalTemplateRequestSchema = z.object({
+  expected_revision: z.number().int().min(0),
+  template_id: uuid,
+  template_revision: z.number().int().positive(),
+  intent_key: uuid,
+}).strict();
+
+export type ItemListApplyPersonalTemplateRequest = z.infer<typeof itemListApplyPersonalTemplateRequestSchema>;
+
 export const itemListRecordedSchema = z.object({
   revisionId: uuid, revision: z.number().int().positive(), contentSha256: z.string().regex(/^[0-9a-f]{64}$/),
   replayed: z.boolean(),

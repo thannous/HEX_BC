@@ -191,7 +191,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
       </p>
     );
   }
-  const list = await loadAffaireItemList(projectId).catch(() => null);
+  const list = await loadAffaireItemList(projectId, { includePersonalTemplates: true }).catch(() => null);
   if (!list) {
     return (
       <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
@@ -225,7 +225,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   ] : [];
   const sectionChoices = [...new Map((list.current?.items ?? []).filter(({ sections }) => sections.length)
     .map((item) => [sectionPath(item), { itemId: item.id, label: sectionPath(item) }])).values()];
-  const offerFallback = !list.fallbackConfirmed;
+  const offerFallback = prepareFromDossier && !list.fallbackConfirmed;
   const preferred = planSets.find(({ id }) => id === query.dossierPlans)?.id;
   const author = list.current ? list.names[list.current.created_by] : null;
 
@@ -233,11 +233,12 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
     <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
       <div className="journey-panel-body space-y-3">
         {list.originLine && <p className="text-sm">{list.originLine}</p>}
-        {(!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans) && <SourceLine list={list} />}
-        {prepareFromDossier && (planSets.length > 0 || offerFallback) && (
+        {(!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
+          && (!list.current?.personalTemplate || list.sources.kind !== "template") && <SourceLine list={list} />}
+        {((prepareFromDossier && planSets.length > 0) || offerFallback || list.personalTemplates !== undefined) && (
           <DossierItemProposalForm key={`${expectedRevision}:${preferred ?? ""}`} projectId={projectId}
-            planSets={planSets} initialPlanSetId={preferred} revision={expectedRevision}
-            offerFallback={offerFallback} />
+            planSets={prepareFromDossier ? planSets : []} initialPlanSetId={preferred} revision={expectedRevision}
+            offerFallback={offerFallback} personalTemplates={list.personalTemplates} />
         )}
         {list.current ? (
           <p className="text-sm">
@@ -364,6 +365,9 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                   Révision {revision.revision} · {CAUSE_LABELS[revision.cause]} · {revision.item_count} postes · le{" "}
                   {dateFormat.format(new Date(revision.created_at))}
                   {list.names[revision.created_by] ? ` par ${list.names[revision.created_by]}` : ""}
+                  {revision.personalTemplate && <p>
+                    Gabarit personnel · {revision.personalTemplate.title} · version {revision.personalTemplate.version}
+                  </p>}
                   <Omissions omissions={revision.omissions} sourceFormat={sourceFormat}
                     label={`Ce que la révision ${revision.revision} a écarté`} />
                 </li>

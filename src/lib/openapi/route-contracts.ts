@@ -4,6 +4,7 @@ import { affaireLinkedDpgfSourceResponseSchema } from "@/lib/estimates/linked-dp
 import {
   itemListAcceptRequestSchema,
   itemListAddRequestSchema,
+  itemListApplyPersonalTemplateRequestSchema,
   itemListRecordedSchema,
   itemTemplateDiscardRequestSchema,
   itemTemplatePublishRequestSchema,
@@ -624,6 +625,15 @@ const administrationContracts: RouteContract[] = [
     summary: "Lire la liste des postes d'une affaire", tags: ["Takeoff"],
     description: "Lecteurs de l'affaire. La révision enregistrée de la liste (immuable), son historique, ses sources (l'import DPGF de l'affaire et les décisions de structure de sa confirmation, la version du gabarit ou l’origine plan et page des postes validés) résolues par le serveur sous la règle de l'affaire, les continuités acceptées, et la révision que les sources proposent maintenant, jamais appliquée seule. Aucun prix n'est lu.",
     pathParameters: [projectIdParameter],
+  },
+  {
+    id: "apply-affaire-personal-takeoff-template", method: "post", path: "/api/affaires/{projectId}/takeoff/item-list/templates",
+    summary: "Bâtir une liste de postes avec son gabarit personnel", tags: ["Takeoff"],
+    description: "L’éditeur de l’affaire choisit un gabarit qui lui appartient dans l’entreprise active. La liste conserve le titre, la version et les postes.",
+    pathParameters: [projectIdParameter],
+    body: { schema: itemListApplyPersonalTemplateRequestSchema, description: "Révisions attendues de la liste et du gabarit, et clé de l’opération." },
+    success: [{ status: "200", description: "Révision de liste enregistrée.",
+      schema: { schemaName: "TakeoffItemListRecordedResponse", schema: z.object({ ok: z.literal(true), data: itemListRecordedSchema }), io: "output" } }],
   },
   {
     id: "accept-affaire-takeoff-item-list-revision", method: "post", path: "/api/affaires/{projectId}/takeoff/item-list/revisions",

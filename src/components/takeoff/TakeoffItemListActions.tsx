@@ -27,9 +27,9 @@ function pairingText({ previousLabel, previousFacts, nextLabel, nextFacts, ambig
  * answer at all (`unanswered`: a network failure, the gesture may have been recorded; sent again with the same key, it
  * is replayed, never recorded twice).
  */
-type PostFailure = { kind: "refused" | "unanswered"; message: string };
+type PostFailure = { kind: "refused"; status: number; message: string } | { kind: "unanswered"; message: string };
 
-async function post(url: string, body: unknown, unanswered: string): Promise<PostFailure | null> {
+export async function postItemListCommand(url: string, body: unknown, unanswered: string): Promise<PostFailure | null> {
   let response: Response;
   try {
     response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -38,7 +38,7 @@ async function post(url: string, body: unknown, unanswered: string): Promise<Pos
   }
   if (response.ok) return null;
   const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-  return { kind: "refused", message: payload?.error?.message ?? "La liste des postes n’a pas pu être enregistrée." };
+  return { kind: "refused", status: response.status, message: payload?.error?.message ?? "La liste des postes n’a pas pu être enregistrée." };
 }
 
 /** A new list revision updates both the open item table and the server-rendered list panel. */
@@ -69,7 +69,7 @@ export function TakeoffItemListProposalForm({ projectId, expectedRevision, diges
     setPending(true);
     setError(null);
     try {
-      const failure = await post(`/api/affaires/${projectId}/takeoff/item-list/revisions`, {
+      const failure = await postItemListCommand(`/api/affaires/${projectId}/takeoff/item-list/revisions`, {
         expected_revision: expectedRevision, proposal_digest: digest, intent_key: intent.current,
         continuities: continuities.filter((continuity) => accepted.has(key(continuity)))
           .map(({ previousItemId, nextItemId }) => ({ previous_item_id: previousItemId, next_item_id: nextItemId })),
@@ -130,7 +130,7 @@ export function TakeoffItemListAddForm({ projectId, expectedRevision, sections }
     setPending(true);
     setError(null);
     try {
-      const failure = await post(`/api/affaires/${projectId}/takeoff/item-list/items`, {
+      const failure = await postItemListCommand(`/api/affaires/${projectId}/takeoff/item-list/items`, {
         expected_revision: expectedRevision, intent_key: intent.current, label: text("label"),
         expected_unit: text("unit") || null, measurement_basis: text("basis") || null,
         qualifiers: Object.fromEntries(["network", "material", "diameter"].flatMap((name) => text(name) ? [[name, text(name)]] : [])),

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
+import { signIn, waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
@@ -263,5 +263,208 @@ describe("Gabarit de postes de l’entreprise", () => {
       (select count(*)::int from private.takeoff_item_list_order_activation) as activations`))
       .toEqual([{ launches: 0, activations: 0 }]);
     await recordEvidence(army, "AJOUT", { tenantId: owner.tenantId, projectId, jobId, versionId });
+  });
+});
+
+const personalTemplatesPath = "/dashboard/takeoff/gabarits";
+const companyTemplatePath = "/dashboard/admin/takeoff/item-template";
+const personalTemplatesUrl = /\/dashboard\/takeoff\/gabarits$/;
+const exact = { exact: true } as const;
+
+async function signUpTemplateMember(ui: NativeUi, tenantId: string, role: "director" | "engineer", tag: string) {
+  const account = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, {
+    tag, password: process.env.E2E_LOGIN_PASSWORD!,
+  });
+  await querySql(`begin;
+    update public.tenant_memberships set is_default = false where user_id = '${account.userId}';
+    insert into public.tenant_memberships (tenant_id, user_id, role, is_default)
+    values ('${tenantId}', '${account.userId}', '${role}', true);
+    commit;`);
+  return account;
+}
+
+async function switchTemplateMember(ui: NativeUi, email: string) {
+  await ui.screen.getByRole("button", "Se déconnecter", exact).click();
+  await expect(ui.browser).toHaveURL(/\/login(?:[?#].*)?$/);
+  await signIn(ui, ui.app.baseUrl!, email);
+}
+
+async function openPersonalTemplates(ui: NativeUi) {
+  await ui.app.open(personalTemplatesPath);
+  await waitForHydration(ui.browser);
+  await expect(ui.screen.getByRole("heading", "Gabarits de postes", exact)).toBeVisible();
+}
+
+function personalTemplateLink(ui: NativeUi, title: string) {
+  return ui.screen.getByRole("link", title, exact);
+}
+
+async function savePersonalTemplate(ui: NativeUi, title: string) {
+  await ui.screen.getByRole("textbox", "Nom du gabarit", exact).fill(title);
+  await ui.screen.getByRole("button", "Enregistrer mon gabarit", exact).click();
+  await expect(ui.browser).toHaveURL(personalTemplatesUrl);
+  await expect(personalTemplateLink(ui, title)).toBeVisible();
+}
+
+async function openTemplateDossier(ui: NativeUi, projectId: string) {
+  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff&metreDetails=1&postes=liste`);
+  await waitForHydration(ui.browser);
+  return ui.screen.getByRole("table", "Postes à mesurer", exact);
+}
+
+describe("Gabarits personnels de postes", () => {
+  test("TI741-01 un directeur crée son gabarit et copie le repli, puis les retrouve sur écran étroit", options, async ({ ui }) => {
+    const { app, army, browser, screen } = ui;
+    await app.open("/dashboard/affaires");
+    const company = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "T741V1A" });
+    await signUpTemplateMember(ui, company.tenantId, "director", "T741V1D");
+
+    await app.open("/dashboard/profile");
+    await screen.getByRole("link", "Mes gabarits de postes", exact).click();
+    await expect(browser).toHaveURL(personalTemplatesUrl);
+    await waitForHydration(browser);
+    await expect(screen.getByRole("link", "Gérer la publication", exact)).toHaveCount(0);
+
+    const created = "Robinetterie de précision";
+    await screen.getByRole("link", "Créer un gabarit", exact).click();
+    await expect(screen.getByRole("heading", "Nouveau gabarit personnel", exact)).toBeVisible();
+    const line = screen.getByRole("group", /^Poste /);
+    await expect(line).toHaveCount(0);
+    await screen.getByRole("textbox", "Nouveau poste de Postes", exact).fill("Brise-jet");
+    await screen.getByRole("button", "Ajouter à Postes", exact).click();
+    const unit = line.getByRole("textbox", /^Unité du poste /);
+    await unit.fill("u");
+    await savePersonalTemplate(ui, created);
+
+    const copied = "Plomberie de l’atelier";
+    await screen.getByRole("link", "Dupliquer le gabarit d’entreprise", exact).click();
+    await expect(screen.getByRole("textbox", "Désignation du poste lavabo", exact)).toHaveValue("Lavabo");
+    await savePersonalTemplate(ui, copied);
+
+    await browser.setViewport({ width: 1440, height: 900 });
+    await openPersonalTemplates(ui);
+    await expect(personalTemplateLink(ui, copied)).toBeVisible();
+    await expect(personalTemplateLink(ui, created)).toBeVisible();
+    const desktop = await app.screenshot("ti741-gabarits-gestion-1440");
+    await personalTemplateLink(ui, copied).click();
+    await expect(screen.getByRole("group", /^Poste /)).toHaveCount(23);
+    await expect(screen.getByRole("textbox", "Désignation du poste lavabo", exact)).toHaveValue("Lavabo");
+    await screen.getByRole("link", "Retour aux gabarits", exact).click();
+
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect(personalTemplateLink(ui, copied)).toBeVisible();
+    await expect(personalTemplateLink(ui, created)).toBeVisible();
+    expect(await browser.evaluate(() => ({
+      width: document.documentElement.clientWidth, content: document.documentElement.scrollWidth,
+    }))).toEqual({ width: 390, content: 390 });
+    const phone = await app.screenshot("ti741-gabarits-gestion-390");
+    await personalTemplateLink(ui, created).click();
+    const designation = line.getByRole("textbox", /^Désignation du poste /);
+    await expect(designation).toHaveValue("Brise-jet");
+    await expect(unit).toHaveValue("u");
+    await designation.fill("Brise-jet orientable");
+    await savePersonalTemplate(ui, created);
+    await openPersonalTemplates(ui);
+    await expect(personalTemplateLink(ui, copied)).toBeVisible();
+    await personalTemplateLink(ui, created).click();
+    await expect(designation).toHaveValue("Brise-jet orientable");
+    await recordEvidence(army, "TI741-01", { copied, created, editedLine: "Brise-jet orientable", screenshots: [desktop, phone] });
+  });
+
+  test("TI741-02 un ingénieur copie la publication, seul retrouve sa copie et fige ses postes dans une affaire", options, async ({ ui }) => {
+    const { app, army, browser, screen } = ui;
+    await app.open("/dashboard/affaires");
+    const admin = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, {
+      tag: "T741V2A", password: process.env.E2E_LOGIN_PASSWORD!,
+    });
+    const companyDesignation = "Lavabo suspendu collectif";
+    await app.open(companyTemplatePath);
+    await waitForHydration(browser);
+    await screen.getByRole("textbox", "Désignation du poste lavabo", exact).fill(companyDesignation);
+    await screen.getByRole("button", "Enregistrer le brouillon", exact).click();
+    await screen.getByRole("button", "Publier la version 2", exact).click();
+    await expect(screen.getByText("Version publiée : 2.", { exact: false })).toBeVisible();
+
+    const author = await signUpTemplateMember(ui, admin.tenantId, "engineer", "T741V2E");
+    const projectId = await affaire(admin.tenantId, author.userId, `${army.runPrefix} affaire gabarit personnel`);
+    await openPersonalTemplates(ui);
+    const title = "Sanitaires du petit atelier";
+    const designation = "Lavabo à double vasque";
+    await screen.getByRole("link", "Dupliquer le gabarit d’entreprise", exact).click();
+    const lavabo = screen.getByRole("textbox", "Désignation du poste lavabo", exact);
+    await expect(lavabo).toHaveValue(companyDesignation);
+    await lavabo.fill(designation);
+    await screen.getByRole("textbox", "Unité du poste lavabo", exact).fill("m");
+    await savePersonalTemplate(ui, title);
+
+    let table = await openTemplateDossier(ui, projectId);
+    const choice = screen.getByRole("combobox", "Gabarit personnel", exact);
+    await choice.selectOption({ label: `${title} · version 1` });
+    await screen.getByRole("button", "Appliquer le gabarit personnel", exact).click();
+    const origin = screen.getByText(`Gabarit personnel appliqué · ${title} · version 1.`, exact);
+    const applied = async () => {
+      await expect(origin).toBeVisible();
+      await expect(screen.getByText("Liste enregistrée · révision 1 · 23 postes", { exact: false })).toBeVisible();
+      await expect(table.getByRole("rowheader", designation, exact)).toBeVisible();
+      await expect(table.getByRole("rowheader", companyDesignation, exact)).toHaveCount(0);
+    };
+    await applied();
+    const screenshot = await app.screenshot("ti741-affaire-gabarit-personnel-applique");
+
+    const savedTitle = "Sanitaires révisés de l’atelier";
+    const revisedDesignation = "Lavabo double suspendu";
+    await screen.getByRole("link", "Mes gabarits de postes", exact).click();
+    await personalTemplateLink(ui, title).click();
+    await expect(lavabo).toHaveValue(designation);
+    await lavabo.fill(revisedDesignation);
+    await screen.getByRole("textbox", "Unité du poste lavabo", exact).fill("u");
+    await savePersonalTemplate(ui, savedTitle);
+    table = await openTemplateDossier(ui, projectId);
+    await applied();
+    await expect(table.getByRole("rowheader", revisedDesignation, exact)).toHaveCount(0);
+
+    const otherTitle = "Accessoires de secours";
+    await openPersonalTemplates(ui);
+    await screen.getByRole("link", "Dupliquer le gabarit d’entreprise", exact).click();
+    await savePersonalTemplate(ui, otherTitle);
+
+    const colleague = await signUpTemplateMember(ui, admin.tenantId, "engineer", "T741V2C");
+    const colleagueProject = await affaire(admin.tenantId, colleague.userId, `${army.runPrefix} affaire d’un collègue`);
+    await openPersonalTemplates(ui);
+    await expect(personalTemplateLink(ui, savedTitle)).toHaveCount(0);
+    await openTemplateDossier(ui, colleagueProject);
+    await expect(screen.getByText("Gabarit Plomberie · version 2 publiée le", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Créez un gabarit personnel pour le choisir ici.", exact)).toBeVisible();
+    await expect(screen.getByRole("option", savedTitle, { exact: false })).toHaveCount(0);
+
+    await switchTemplateMember(ui, admin.email);
+    await openPersonalTemplates(ui);
+    await expect(personalTemplateLink(ui, savedTitle)).toHaveCount(0);
+    await screen.getByRole("link", "Gérer la publication", exact).click();
+    await expect(screen.getByText("Version publiée : 2.", { exact: false })).toBeVisible();
+    await expect(lavabo).toHaveValue(companyDesignation);
+
+    await switchTemplateMember(ui, author.email);
+    await openPersonalTemplates(ui);
+    await personalTemplateLink(ui, savedTitle).click();
+    await expect(lavabo).toHaveValue(revisedDesignation);
+    await screen.getByRole("button", "Supprimer mon gabarit", exact).click();
+    await screen.getByRole("button", "Confirmer la suppression", exact).click();
+    await expect(browser).toHaveURL(personalTemplatesUrl);
+
+    await openPersonalTemplates(ui);
+    await expect(personalTemplateLink(ui, savedTitle)).toHaveCount(0);
+    await expect(personalTemplateLink(ui, otherTitle)).toBeVisible();
+    table = await openTemplateDossier(ui, projectId);
+    await applied();
+    const stored = await rows(`select r.revision, r.item_count, r.sources, e.label, e.expected_unit
+      from public.takeoff_list_revisions r
+      join public.takeoff_list_revision_entries e on e.revision_id = r.id
+      where r.project_id = '${projectId}' and e.label = '${designation}'`);
+    expect(stored).toEqual([{ revision: 1, item_count: 23, label: designation, expected_unit: "m", sources: {
+      kind: "template", templateScope: "personal", title, version: 1, fallback: true,
+    } }]);
+    expect(await rows(`select id from public.estimate_versions where project_id = '${projectId}'`)).toEqual([]);
+    await recordEvidence(army, "TI741-02", { projectId, colleagueProject, stored, screenshot });
   });
 });

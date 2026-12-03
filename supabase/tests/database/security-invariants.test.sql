@@ -16,10 +16,14 @@ where namespace.nspname = 'public'
 with required_service_role_privileges(privilege_name) as (
   values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')
 )
-select ok(
+-- The personal-template recorder exposes a single project-scoped operation
+-- to the service role. Direct access to the private definitions is revoked.
+select is(
   has_table_privilege('service_role', relation.oid, required.privilege_name),
+  relation.relname <> 'takeoff_personal_item_templates',
   format(
-    'service_role keeps %s on public.%I',
+    'service_role %s %s on public.%I',
+    case when relation.relname = 'takeoff_personal_item_templates' then 'does not receive' else 'keeps' end,
     required.privilege_name,
     relation.relname
   )

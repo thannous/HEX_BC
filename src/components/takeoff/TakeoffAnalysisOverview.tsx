@@ -168,7 +168,7 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
           ))}
         </ul>
       ) : null}
-      {source.kind === "template" && canManageTemplate ? (
+      {source.kind === "template" && source.scope !== "personal" && canManageTemplate ? (
         <Link className="journey-text-action [&>svg]:size-3.5" href="/dashboard/admin/takeoff/item-template">
           Ouvrir le gabarit actuel en administration <ArrowRight aria-hidden="true" />
         </Link>

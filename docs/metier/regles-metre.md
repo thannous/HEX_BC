@@ -140,6 +140,15 @@ le brouillon qu’elle a publié. La nouvelle version vaut pour les affaires san
 liste. Une affaire qui a déjà une liste se voit proposer l’écart. Une publication ne
 modifie aucun devis, aucune analyse et aucune demande déjà scellée.
 
+**Gabarits personnels.** Depuis **Mon profil › Mes gabarits de postes**, chaque membre
+peut partir d’une liste vide ou copier la version publiée de l’entreprise, puis
+nommer, modifier et supprimer ses propres gabarits. Un administrateur voit
+uniquement ses propres gabarits personnels et gère séparément le brouillon
+et la publication de l’entreprise. Dans une affaire où il peut modifier la
+liste, le membre peut utiliser un de ses gabarits. La liste enregistre les postes,
+le titre et la version retenus. Les lecteurs de l’affaire retrouvent cette origine.
+Les éditions ou suppressions ultérieures du gabarit privé préservent cette liste.
+
 **Demande d’analyse.** Une demande scelle la liste à son admission derrière
 l’activation du second ordre de mesure : la révision enregistrée, son numéro,
 l’empreinte calculée par la base et son nombre de postes. Tant que l’activation

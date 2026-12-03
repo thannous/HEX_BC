@@ -51,6 +51,7 @@ export const takeoffAnalysisSettingsSchema = z.object({
     source: z.discriminatedUnion("kind", [
       z.object({
         kind: z.literal("template"),
+        scope: z.literal("personal").optional(),
         title: z.string(),
         version: z.number().int().positive(),
         families: z.array(z.object({ title: z.string(), lines: z.array(z.object({

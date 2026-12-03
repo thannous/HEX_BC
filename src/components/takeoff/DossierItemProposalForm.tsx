@@ -1,50 +1,71 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
 import { prepareDossierItemListAction } from "@/app/dashboard/affaires/_actions/takeoff-dossier-item-list";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { DOSSIER_ITEM_STAGES, type DossierItemProposal, type DossierItemProposalRequest } from "@/lib/takeoff/dossier-item-proposal";
-import { useRefreshItemList } from "./TakeoffItemListActions";
+import type { ItemListApplyPersonalTemplateRequest } from "@/lib/takeoff/item-list-contracts";
+import { postItemListCommand, useRefreshItemList } from "./TakeoffItemListActions";
 
-export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId, revision, offerFallback }: {
+type Request = DossierItemProposalRequest | { kind: "personal-template"; body: ItemListApplyPersonalTemplateRequest };
+
+export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId, revision, offerFallback, personalTemplates }: {
   projectId: string;
   planSets: { id: string; name: string }[];
   initialPlanSetId?: string;
   revision: number;
   offerFallback: boolean;
+  personalTemplates?: Array<{ id: string; revision: number; title: string }> | null;
 }) {
   const labelId = useId();
+  const personalTemplateLabelId = useId();
   const refresh = useRefreshItemList(projectId);
   const [planSetId, setPlanSetId] = useState(initialPlanSetId ?? planSets[0]?.id ?? "");
   const [preview, setPreview] = useState<{ proposal: DossierItemProposal; signature: string } | null>(null);
   const [retained, setRetained] = useState<Set<string>>(new Set());
-  const [status, setStatus] = useState<"generate" | "accept" | "template" | null>(null);
+  const [status, setStatus] = useState<Request["kind"] | null>(null);
+  const [personalTemplateId, setPersonalTemplateId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const outstanding = useRef<{ gesture: string; key: string } | null>(null);
   const busy = useRef(false);
 
-  async function submit(request: DossierItemProposalRequest) {
+  const personalTemplate = personalTemplates?.find(({ id }) => id === personalTemplateId);
+
+  async function submit(request: Request) {
     if (busy.current) return;
     busy.current = true;
     setStatus(request.kind);
     setError(null);
     setSaved(null);
     try {
-      const result = unwrapTakeoffActionResult(await prepareDossierItemListAction(projectId, request));
-      if (result.kind === "proposal") {
-        setPreview({ proposal: result.proposal, signature: result.signature });
-        setRetained(new Set(result.proposal.items.map(({ key }) => key)));
+      if (request.kind === "personal-template") {
+        const failure = await postItemListCommand(`/api/affaires/${projectId}/takeoff/item-list/templates`, request.body,
+          "La réponse du serveur n’est pas arrivée. Vous pouvez réessayer.");
+        if (failure) {
+          if (failure.kind === "refused" && failure.status < 500) outstanding.current = null;
+          setError(failure.message);
+          return;
+        }
       } else {
-        outstanding.current = null;
-        setPreview(null);
-        setSaved(request.kind === "template" ? "Gabarit de repli enregistré." : "Liste validée pour le métré.");
-        await refresh();
+        const result = unwrapTakeoffActionResult(await prepareDossierItemListAction(projectId, request));
+        if (result.kind === "proposal") {
+          setPreview({ proposal: result.proposal, signature: result.signature });
+          setRetained(new Set(result.proposal.items.map(({ key }) => key)));
+          return;
+        }
       }
+      outstanding.current = null;
+      setPreview(null);
+      setSaved(request.kind === "personal-template" ? "Gabarit personnel appliqué."
+        : request.kind === "template" ? "Gabarit de repli enregistré." : "Liste validée pour le métré.");
+      await refresh();
     } catch (failure) {
       if (failure instanceof TakeoffActionError && failure.status < 500) outstanding.current = null;
       setError(failure instanceof TakeoffActionError ? failure.message : "La réponse du serveur n’est pas arrivée. Vous pouvez réessayer.");
@@ -137,6 +158,42 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
               setError(null);
             }}>Écarter la proposition</Button>
           </div>
+        </div>
+      )}
+      {personalTemplates !== undefined && !preview && (
+        <div className="space-y-2">
+          {personalTemplates?.length ? (
+            <>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-0 space-y-1">
+                  <Label htmlFor={personalTemplateLabelId}>Gabarit personnel</Label>
+                  <NativeSelect id={personalTemplateLabelId} value={personalTemplate?.id ?? ""}
+                    disabled={Boolean(status)} onChange={(event) => {
+                      setPersonalTemplateId(event.target.value);
+                      setError(null);
+                      setSaved(null);
+                    }}>
+                    <option value="">Choisir un gabarit</option>
+                    {personalTemplates.map(({ id, title, revision: version }) => (
+                      <option key={id} value={id}>{title} · version {version}</option>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <Button type="button" variant="outline" disabled={Boolean(status) || !personalTemplate} onClick={() => {
+                  if (!personalTemplate) return;
+                  void submit({ kind: "personal-template", body: { expected_revision: revision,
+                    template_id: personalTemplate.id, template_revision: personalTemplate.revision,
+                    intent_key: intentKey(`personal-template:${revision}:${personalTemplate.id}:${personalTemplate.revision}`) } });
+                }}>{status === "personal-template" ? "Enregistrement…" : "Appliquer le gabarit personnel"}</Button>
+              </div>
+              {revision > 0 && personalTemplate && <p className="text-sm">
+                Cette application remplacera les postes issus de la source précédente et conservera les ajouts manuels.
+              </p>}
+            </>
+          ) : personalTemplates === null
+            ? <p className="text-sm">Vos gabarits personnels sont indisponibles.</p>
+            : <p className="text-sm">Créez un gabarit personnel pour le choisir ici.</p>}
+          <Link href="/dashboard/takeoff/gabarits" className="text-sm underline">Mes gabarits de postes</Link>
         </div>
       )}
       {offerFallback && !preview && (
