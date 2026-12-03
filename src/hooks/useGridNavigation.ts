@@ -120,6 +120,7 @@ export type GridNavigationResult = SpreadsheetNavigationResult & {
   getActiveRowId: () => string | null;
   /** The row selected by a gesture, excluding any focus the grid restores. */
   getSelectedRowId: () => string | null;
+  clearCellSelection: () => void;
   getSelection: () => GridSelection | null;
   selectCell: (cell: SpreadsheetCell, options?: { focus?: boolean }) => void;
   focusActiveCell: () => void;
@@ -649,7 +650,7 @@ export function createGridEngine(): GridEngine {
       const target = from ? resolveGridMove(model, from, direction, pageSize()) : null;
       if (!target) return false;
       const targetId = toGridCellId(target);
-      setExtent(targetId);
+      if (targetId !== (extentId ?? activeId)) setExtent(targetId);
       const node = cells.get(targetId);
       if (node) {
         reveal(node);
@@ -663,7 +664,7 @@ export function createGridEngine(): GridEngine {
     if (!target) return false;
     const targetId = toGridCellId(target);
     const moved = targetId !== activeId || extentId !== null;
-    activate(targetId, { focus: true });
+    activate(targetId, { focus: true, select: targetId !== activeId || hasCellSelection });
     return moved;
   }
 
@@ -676,7 +677,7 @@ export function createGridEngine(): GridEngine {
       // Commit now: the target row has to be scrolled in before it gets focus.
       editor.blur();
     }
-    activate(targetId, { focus: true });
+    activate(targetId, { focus: true, select: targetId !== cellId || hasCellSelection });
   }
 
   function cancelEditing(cellId: string, editor: SpreadsheetEditorElement) {
@@ -754,9 +755,6 @@ export function createGridEngine(): GridEngine {
     }
     if (activeId !== cellId) {
       activate(cellId, { select: false });
-    } else if (hasCellSelection && target instanceof HTMLInputElement && target.type === "checkbox") {
-      hasCellSelection = false;
-      emit();
     }
   }
 
@@ -775,18 +773,13 @@ export function createGridEngine(): GridEngine {
     const { node, cellId, target } = context;
     if (!(target instanceof Element)) return;
 
-    const nativeTarget = isNativePointerTarget(target, node, cellId);
-    if (event.ctrlKey || event.metaKey || (event.shiftKey && options.shouldExtendOnShiftClick?.() === false)) {
-      // When the editor handles a row toggle, its selection supersedes the active cell.
-      if (!nativeTarget && !isEditorElement(target) && hasCellSelection) {
-        hasCellSelection = false;
-        emit();
-      }
-      return;
-    }
+    // Ctrl/Cmd+click stays the row selection of the editor.
+    if (event.ctrlKey || event.metaKey) return;
 
+    const nativeTarget = isNativePointerTarget(target, node, cellId);
     if (event.shiftKey) {
       if (nativeTarget || !activeId || !isInModel(cellId) || !isInModel(activeId)) return;
+      if (options.shouldExtendOnShiftClick?.() === false) return;
       event.preventDefault();
       event.stopPropagation();
       const anchorId = activeId;
@@ -1223,6 +1216,11 @@ export function createGridEngine(): GridEngine {
       if (!hasCellSelection) return null;
       const bounds = getBounds();
       return bounds && bounds.rowStart !== bounds.rowEnd ? null : activeCell?.rowId ?? null;
+    },
+    clearCellSelection: () => {
+      if (!hasCellSelection) return;
+      hasCellSelection = false;
+      emit();
     },
     getSelection,
     selectCell: (cell, selectOptions) => {

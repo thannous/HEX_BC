@@ -177,14 +177,18 @@ export function useEstimateAssistantSelection({
   versionId, navigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds,
 }: {
   versionId: string | null | undefined;
-  navigation: Pick<GridNavigationResult, "getActiveRowId" | "getSelectedRowId" | "subscribe">;
+  navigation: Pick<GridNavigationResult, "clearCellSelection" | "getActiveRowId" | "getSelectedRowId" | "subscribe">;
   selectedLineIdList: readonly string[];
   itemById: ReadonlyMap<string, EstimateItem>;
   itemByClientKey: ReadonlyMap<string, EstimateItem>;
   visibleLineIds: ReadonlySet<string>;
 }) {
   const reportAssistantSelection = useDashboardAssistant()?.setEstimateSelection;
+  const hadCheckedLines = useRef(false);
   useLayoutEffect(() => {
+    const hasCheckedLines = selectedLineIdList.length > 0;
+    if (hadCheckedLines.current && !hasCheckedLines) navigation.clearCellSelection();
+    hadCheckedLines.current = hasCheckedLines;
     if (!reportAssistantSelection || !versionId) return;
     const pathname = window.location.pathname;
     const sync = () => {

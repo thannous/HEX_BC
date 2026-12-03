@@ -63,6 +63,7 @@ function Editor() {
         qualityFlags={[]} detectedOutlierFlags={[]} dismissedOutlierFlags={[]} supplyTypeById={new Map()} laborRoles={[]}
         isLineSelected={checked.includes(item.id)} hasSupplierComparisonMismatch={false} sectionTotals={null}
         isDragDisabled isOutlierActionPending={false} isReadOnly={false} hideEditingActions={false} isLaborSplitEnabled={false}
+        visibleColumns={new Set(["quantity", "marge"])}
       />)}</div>
     </EstimateEditorRowActionsProvider>
   </EstimateSpreadsheetProvider>;
@@ -116,17 +117,49 @@ it("offers the line read only with one checked row and withdraws it when the sel
   await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
 });
 
-it("keeps keyboard focus and withdraws the line read when the last row is unchecked by a modifier click", async () => {
+it("preserves selection at a keyboard boundary and lets Tab leave the grid", async () => {
+  openEditor();
+  await waitFor(() => expect(cell(first)).toHaveFocus());
+  await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+
+  for (const [line, key, shiftKey] of [
+    [first, "Tab", true], [second, "Tab", false], [first, "ArrowUp", false], [first, "ArrowUp", true],
+  ] as const) {
+    act(() => cell(line).focus());
+    expect(fireEvent.keyDown(cell(line), { key, shiftKey })).toBe(key === "Tab");
+    expect(declaredNames()).toEqual([cctpTool]);
+  }
+
+  fireEvent.keyDown(cell(first), { key: "F2" });
+  const editor = screen.getByLabelText(`Quantité pour ${first.title}`);
+  expect(editor).toHaveFocus();
+  fireEvent.keyDown(editor, { key: "Tab", shiftKey: true });
+  expect(cell(first)).toHaveFocus();
+  expect(declaredNames()).toEqual([cctpTool]);
+
+  fireEvent.mouseDown(cell(first));
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+  expect(fireEvent.keyDown(cell(first), { key: "Tab", shiftKey: true })).toBe(true);
+  expect(declaredNames()).toEqual([lineTool, cctpTool]);
+});
+
+it.each(["quantity", "marge"])("keeps keyboard focus and withdraws the line read when a modifier click unchecks the last row in %s", async (column) => {
   openEditor();
   fireEvent.mouseDown(cell(first));
   await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+  const target = column === "quantity" ? cell(first)
+    : cell(first).closest('[role="row"]')!.querySelector('[data-estimate-column="marge"] span')!;
 
-  fireEvent.mouseDown(cell(first), { ctrlKey: true });
+  fireEvent.mouseDown(target, { ctrlKey: true });
   expect(checkbox(first)).toBeChecked();
-  fireEvent.mouseDown(cell(first), { metaKey: true });
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+  fireEvent.mouseDown(target, { metaKey: true });
   expect(checkbox(first)).not.toBeChecked();
   expect(cell(first)).toHaveFocus();
   await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+
+  fireEvent.mouseDown(cell(first));
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
 });
 
 it("opens the pending CCTP review when a line is selected and its selection withdrawn", async () => {
