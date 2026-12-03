@@ -112,7 +112,7 @@ describe("TI-705 · Bases de surfaces par page", () => {
     const atelier = await readItem("Chape atelier");
     expect([atelier.quantity, area(atelier)?.status, area(atelier)?.details?.measured_m2]).toEqual([50, "pass", 49.6]);
     const reserve = await readItem("Chape réserve");
-    expect([reserve.quantity, area(reserve)?.details?.cause]).toEqual([51, "quantity_gap"]);
+    expect([reserve.quantity, area(reserve)?.details?.measured_m2, area(reserve)?.details?.cause]).toEqual([51, 49.6, "quantity_gap"]);
     expect(area(await readItem("Carrelage accueil"))?.details?.printed_basis).toBe("shab");
     expect(area(await readItem("Parquet bureau"))?.code).toBe("AREA_PRINTED_BASIS_TO_DECLARE");
 
@@ -163,6 +163,7 @@ describe("TI-705 · Bases de surfaces par page", () => {
     await acceptance.getByRole("button", "Confirmer l’acceptation", { exact: true }).click();
     expect((await acceptedRequest).status).toBe(200);
     await expect(list.getByRole("option", /^Chape réserve/)).toHaveCount(0);
+    await browser.reload();
     const acceptedOutline = await readItem("Chape réserve");
     expect([acceptedOutline.is_verified, acceptedOutline.quantity, acceptedOutline.verification_justification?.area_printed?.reason_code])
       .toEqual([true, 49.6, "measured_outline_retained"]);
@@ -326,6 +327,10 @@ describe("TI-705 · Bases de surfaces par page", () => {
     expect(persisted.map(line => line.replace(/\.0+$/, "").replace(/(\.\d*?[1-9])0+$/, "$1"))).toEqual(expect.arrayContaining([
       "Chape étalon|50", "Carrelage sans échelle|49.6", "Plancher chauffant sans entrée historique|11",
     ]));
+    const { version_id: versionId, lines_created: created } = sent.body.data;
+    expect(created).toHaveLength(5);
+    await app.open(`/dashboard/estimates/${versionId}/edit?focusItemId=${created[0]}`);
+    await expect(browser.locator(`[data-estimate-item-id="${created[0]}"]`)).toBeVisible({ timeout: 30_000 });
     await recordEvidence(army, "TI-705-envoi-surfaces", { blockedStatus: refused.status, sentStatus: sent.status, persisted });
   });
 });
