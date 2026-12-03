@@ -221,28 +221,47 @@ armyTest("SC09 unavailable workspace never becomes an empty or current coverage 
     }
     await route.fallback();
   });
+  const list = c.screen.getByRole("region", "Exigences identifiées", { exact: true });
+  const refresh = list.getByRole("button", "Actualiser les exigences", { exact: true });
+  const prepare = c.screen.getByRole("button", "Préparer la décision", { exact: true });
+  const confirm = c.screen.getByRole("button", "Confirmer le traitement", { exact: true });
+  const selected = c.screen.getByTestId(`coverage-requirement-${prepared.ids.E5}`);
   await selectRequirement(c, prepared.ids.E5);
-  await c.screen.getByRole("button", "Préparer la décision", { exact: true }).tap();
+  await prepare.tap();
   await c.screen.getByLabel("Traitement", { exact: true }).selectOption({ value: "excluded" });
   await c.screen.getByLabel("Motif de décision", { exact: true }).fill("Aperçu réel ouvert avant la panne de lecture.");
   await c.screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check();
-  await expect(c.screen.getByRole("button", "Confirmer le traitement", { exact: true })).toBeEnabled();
+  await expect(confirm).toBeEnabled();
   for (const fault of ["503", "malformed"] as const) {
-    mode = fault; const previous = intercepted;
-    await c.screen.getByRole("region", "Exigences identifiées", { exact: true }).getByRole("button", "Actualiser les exigences", { exact: true }).tap();
-    await expect.poll(() => intercepted > previous).toBe(true);
+    mode = fault;
+    const previous = intercepted;
+    await refresh.tap();
+    if (fault === "503") {
+      const discard = c.screen.getByRole("button", "Abandonner les modifications", { exact: true });
+      await expect(discard).toBeVisible();
+      expect(intercepted).toBe(previous);
+      await discard.tap();
+    }
+    await expect.poll(() => intercepted).toBe(previous + 1);
     await expect(c.screen.getByRole("alert").filter({ hasText: "Vérification indisponible" })).toBeVisible();
-    const confirm = c.screen.getByRole("button", "Confirmer le traitement", { exact: true });
-    if (await confirm.count()) await expect(confirm).toBeDisabled();
-    else await expect(confirm).toHaveCount(0);
+    await expect(prepare).toBeDisabled();
+    await expect(confirm).toBeDisabled();
+    await expect(selected.getByText("Dernière lecture : À jour", { exact: true })).toBeVisible();
+    await expect(c.screen.getByLabel("Motif de décision", { exact: true })).toHaveValue("");
+    for (const { id, prescription } of prepared.state.requirements) {
+      await expect(c.screen.getByTestId(`coverage-requirement-${id}`).getByText(prescription, { exact: true })).toBeVisible();
+    }
     const observation = await c.browser.evaluate(() => ({ text: document.body.innerText, requirements: document.querySelectorAll('[data-testid^="coverage-requirement-"]').length }));
+    expect(observation.requirements).toBe(prepared.state.requirements.length);
+    expect(posts).toBe(0);
     await recordEvidence(c.army, `unavailable-${fault}`, { observation, intercepted, posts });
-    expect(observation.text.includes("indisponible") || observation.text.includes("Impossible") || observation.text.includes("invalide")).toBe(true);
-    expect(observation.text.includes("0 exigence")).toBe(false); expect(posts).toBe(0);
   }
-  mode = "real"; await c.browser.reload();
+  mode = "real";
+  await c.browser.reload();
   await expect(c.screen.getByRole("table", "Traitement et validité des exigences identifiées", { exact: true })).toBeVisible();
   expect((await workspace(c)).counts).toEqual(s1Counts);
+  await selectRequirement(c, prepared.ids.E5);
+  await expect(prepare).toBeEnabled();
   await financial(c, "unavailable-recovered-finances");
 });
 
