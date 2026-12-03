@@ -817,6 +817,13 @@ revue des lignes, ni les contrôles d’envoi ne l’utilisent encore.
 
 ## Une analyse par plan (lot 3)
 
+Dans **Revoir le brief**, cochez les plans puis choisissez les objectifs du
+métré, ou relisez les objectifs déjà enregistrés pour ces plans. Les mesures
+qui en ont besoin demandent des cotes utilisables ou une calibration applicable.
+Le lancement attend la validation du cadrage. La demande conserve les objectifs
+validés et leurs conventions avec les plans retenus. **Confirmer sans analyser**
+valide le brief et laisse le choix des objectifs pour plus tard.
+
 Une analyse par plan est inactive tant que le propriétaire n’a pas posé sa date
 d’activation (`private.takeoff_plan_dispatch_activation`), après les deux dates du
 démarrage automatique et une fois le Mac autorisé passé à cette version. Avant,
