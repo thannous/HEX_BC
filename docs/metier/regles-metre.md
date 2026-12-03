@@ -136,9 +136,11 @@ retiré : la base le refuse à la publication, et une affaire se voit proposer u
 rapprochement au lieu de le subir. Un onglet périmé ne publie, n’abandonne ni
 n’écrase le brouillon d’un autre administrateur : chaque enregistrement du brouillon
 lui donne un jeton jamais réutilisé. Rejouer une publication ne rend son reçu que pour
-le brouillon qu’elle a publié. La nouvelle version vaut pour les affaires sans
-liste. Une affaire qui a déjà une liste se voit proposer l’écart. Une publication ne
-modifie aucun devis, aucune analyse et aucune demande déjà scellée.
+le brouillon qu’elle a publié. Une affaire sans liste peut utiliser la nouvelle
+version. Si sa liste suit déjà les publications de l’entreprise, l’affaire propose
+les changements au chiffreur pour acceptation. S’il a choisi une version depuis
+**Appliquer un gabarit**, il garde cette version et peut rouvrir le sélecteur pour
+examiner la suivante. Les devis et les analyses déjà scellées gardent leur contenu.
 
 **Gabarits personnels.** Depuis **Mon profil › Mes gabarits de postes**, chaque membre
 peut partir d’une liste vide ou copier la version publiée de l’entreprise, puis

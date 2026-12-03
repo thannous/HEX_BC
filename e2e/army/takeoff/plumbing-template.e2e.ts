@@ -4,7 +4,7 @@ import { recordEvidence } from "../critical/fixtures";
 import { signIn, waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { readOwnedEntries } from "./item-table-support";
+import { readCountAnswers } from "./count-marks-support";
 import { openTemplateSelection, selectNamedTemplate, showTemplatePreview } from "./item-template-application-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
 import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
@@ -546,6 +546,11 @@ describe("Gabarits personnels de postes", () => {
     const observations = () => rows(`select a.item_id, a.job_id, a.quantity as observed, o.id as proof_id, o.page, o.evidence
       from public.takeoff_item_answers a join public.takeoff_item_answer_observations o on o.answer_id = a.id
       where a.project_id = '${projectId}' order by o.id`);
+    const corrections = () => rows(`select d.answer_id, d.item_id, d.kind, d.quantity_source, d.command_id, d.marks_revision,
+      private.takeoff_verified_count(d.answer_id) as verified,
+      (select jsonb_agg(jsonb_build_object('id', m.id, 'x', m.x, 'y', m.y) order by m.x)
+        from public.takeoff_count_marks m where m.project_id = d.project_id) as points
+      from public.takeoff_item_answer_decisions d where d.project_id = '${projectId}' order by d.answer_id`);
     const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", exact);
     const openProof = async () => {
       await app.open(`/dashboard/affaires/${projectId}/takeoff?postes=liste`);
@@ -557,25 +562,31 @@ describe("Gabarits personnels de postes", () => {
     await openProof();
     await expect(evidence).toContainText("Mesuré · 3 u");
 
-    const correction = "Recomptage sur la feuille fictive.";
-    await evidence.getByRole("button", "Saisir une quantité", exact).click();
-    const entryDialog = screen.getByRole("dialog");
-    await entryDialog.getByLabel("Quantité", exact).fill("5");
-    await entryDialog.getByRole("button", "Continuer", exact).click();
-    await entryDialog.getByLabel("Portée de la saisie").selectOption({ label: planName });
-    await entryDialog.getByLabel("Ce qui fonde ces quantités").selectOption({ value: "site_survey" });
-    await entryDialog.getByLabel("Note (facultative)", exact).fill(correction);
-    await entryDialog.getByRole("button", "Enregistrer", exact).click();
-    await expect(screen.getByTestId("poste-detail-decision")).toContainText("Poste saisi.");
+    const answerId = (await readCountAnswers(projectId))[itemId];
+    expect(answerId).toBeTruthy();
+    const points = [0.2, 0.35, 0.5, 0.65, 0.8];
+    const marked = await ui.request.post(`/api/affaires/${projectId}/takeoff/count-marks`, { data: {
+      intentKey: randomUUID(), revisions: { [answerId]: 0 },
+      gestures: [
+        ...points.map(x => ({ op: "add", answer_id: answerId, key: randomUUID(), page: 2, x, y: 0.5,
+          geometry: { version: 1, view_box: [0, 0, 595, 842], rotation: 0, user_unit: 1, width: 595, height: 842 } })),
+        { op: "verify", answer_id: answerId, pages: [2, 7] },
+      ],
+    } });
+    expect(marked.status()).toBe(200);
+    await openProof();
+    await evidence.getByRole("button", "Retenir le comptage vérifié (5 u)", exact).click();
+    await expect(evidence).toContainText("Comptage vérifié retenu · 5 u");
     const before = {
-      entries: await entries(), measurements: await observations(), corrections: await readOwnedEntries(projectId),
+      entries: await entries(), measurements: await observations(), corrections: await corrections(),
     };
     expect(before.entries).toEqual([expect.objectContaining({ item_id: itemId, label, expected_unit: "u",
       reference_quantity: null, origin: expect.objectContaining({ kind: "template", templateId: "plomberie", lineId: "lavabo" }) })]);
     expect(before.measurements).toEqual([expect.objectContaining({ item_id: itemId, job_id: plan.jobId, observed: 3, page: 2,
       evidence: "Symboles relevés (fictif)", proof_id: expect.any(String) })]);
-    expect(before.corrections).toEqual([expect.objectContaining({ item_id: itemId, quantity: 5, unit: "u", category: "site_survey",
-      note: correction, included: true })]);
+    expect(before.corrections).toEqual([expect.objectContaining({ answer_id: answerId, item_id: itemId, kind: "accepted",
+      quantity_source: "verified_count", verified: expect.objectContaining({ quantity: 5, unit: "u", pages: [2] }),
+      points: points.map(x => ({ id: expect.any(String), x, y: 0.5 })) })]);
 
     const title = "Compléments du sanitaire";
     const added = "Tronçon EF témoin";
@@ -596,7 +607,7 @@ describe("Gabarits personnels de postes", () => {
     const preview = await showTemplatePreview(screen);
     await expect(preview).toContainText("22 postes à ajouter · 1 poste de l’affaire à conserver");
     const conflict = preview.getByRole("region", "Appareils sanitaires", exact).getByRole("listitem")
-      .filter({ has: preview.getByText(label, exact) });
+      .filter({ has: screen.getByText(label, exact) });
     await expect(conflict.getByText("m", exact)).toBeVisible();
     await expect(conflict.getByText("Unité conservée dans l’affaire · u", exact)).toBeVisible();
     await conflict.scrollIntoView();
@@ -617,9 +628,9 @@ describe("Gabarits personnels de postes", () => {
     expect(withCompany.every(entry => entry.reference_quantity === null)).toBe(true);
     expect(withCompany.find(entry => entry.item_id === itemId)).toEqual(before.entries[0]);
     expect(await observations()).toEqual(before.measurements);
-    expect(await readOwnedEntries(projectId)).toEqual(before.corrections);
+    expect(await corrections()).toEqual(before.corrections);
     await openProof();
-    await expect(evidence).toContainText("5 u");
+    await expect(evidence).toContainText("Comptage vérifié retenu · 5 u");
 
     let table = await openTemplateDossier(ui, projectId);
     await selectNamedTemplate(await openTemplateSelection(screen), "Mes gabarits", title);
@@ -642,7 +653,7 @@ describe("Gabarits personnels de postes", () => {
     await expect(table.getByRole("rowheader", added, exact)).toBeVisible();
     await expect(table.getByRole("rowheader", edited, exact)).toHaveCount(0);
     const after = {
-      entries: await entries(), measurements: await observations(), corrections: await readOwnedEntries(projectId),
+      entries: await entries(), measurements: await observations(), corrections: await corrections(),
     };
     expect(after.entries).toHaveLength(24);
     expect(after.entries.find(entry => entry.item_id === itemId)).toEqual(before.entries[0]);
@@ -651,7 +662,7 @@ describe("Gabarits personnels de postes", () => {
     expect(after.corrections).toEqual(before.corrections);
     expect(await rows(`select id from public.estimate_versions where project_id = '${projectId}'`)).toEqual([]);
     await openProof();
-    await expect(evidence).toContainText("5 u");
+    await expect(evidence).toContainText("Comptage vérifié retenu · 5 u");
     await recordEvidence(army, "TI741-03", { projectId, plan, before, after,
       screenshots: { desktopPicker, desktopPreview, tabletPicker, tabletPreview } });
   });
