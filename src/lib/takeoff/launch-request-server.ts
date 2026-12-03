@@ -51,7 +51,7 @@ import { sealedMeasuringOrder } from "@/lib/takeoff/item-list-seal-server";
 import { itemListReadingRefusalDetails, itemListReadingTooLarge, sealItemListReading } from "@/lib/takeoff/poste-reading-admission-server";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { readPosteReadingBoundsFacts, type PosteReadingBoundsFacts } from "@/lib/takeoff/poste-reading-bounds-text";
-import { applyBriefTakeoffFraming, briefTakeoffFramingSchema, buildBriefTakeoffFraming, scopeBriefTakeoffDraft,
+import { briefTakeoffFramingSchema, buildBriefTakeoffFraming, scopeBriefTakeoffDraft,
   type BriefTakeoffChoice, type BriefTakeoffFraming } from "@/lib/takeoff/brief-takeoff-framing";
 import { reopenDeducedPlanCandidates, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
@@ -146,18 +146,21 @@ export async function isTakeoffLaunchActive(service: Service = createServiceRole
  */
 export async function readSavedBriefTakeoffObjectives(context: Context, projectId: string) {
   const { draft, revision, changedSourceIds } = await loadPreparation(context, projectId);
-  if (revision === null || !draft.objective) return null;
-  return {
-    objective: draft.objective,
-    unit: draft.conventions.unit,
-    planIds: draft.sources.filter((source) => source.kind === "plan" && source.active && !changedSourceIds.includes(source.document_id))
-      .map((source) => source.document_id),
-  };
+  const planIds = draft.sources.filter((source) => source.kind === "plan" && source.active && !changedSourceIds.includes(source.document_id))
+    .map((source) => source.document_id);
+  return revision !== null && draft.objective && planIds.length ? { objective: draft.objective, unit: draft.conventions.unit, planIds } : null;
 }
 
 export async function readBriefTakeoffFraming(context: Context, projectId: string, plans: BriefPlanSelection, choice: BriefTakeoffChoice) {
-  const planSet = await readDossierPlanSet(createServiceRoleClient(), context.tenantId, projectId);
-  if (!planSet || !plans.length || plans.some((plan) => !planSet.files.some((file) => file.id === plan.id))) {
+  const service = createServiceRoleClient();
+  const [planSet, current] = await Promise.all([
+    readDossierPlanSet(service, context.tenantId, projectId),
+    service.rpc("takeoff_brief_plan_options", { p_tenant_id: context.tenantId, p_project_id: projectId }),
+  ]);
+  if (current.error) databaseError(current.error, "Impossible de vérifier les versions des plans choisis.");
+  const versions = new Map(current.data.map((plan) => [plan.plan_file_id, plan.plan_version]));
+  if (!planSet || !plans.length || plans.some((plan) => versions.get(plan.id) !== plan.version
+    || !planSet.files.some((file) => file.id === plan.id))) {
     return { ready: false as const, messages: [BRIEF_PLAN_CHANGED] };
   }
   const loaded = await loadPreparation(context, projectId, planSet.id);
@@ -165,8 +168,14 @@ export async function readBriefTakeoffFraming(context: Context, projectId: strin
   if (draft.sources.filter((source) => source.kind === "plan").length !== plans.length) {
     return { ready: false as const, messages: [BRIEF_PLAN_CHANGED] };
   }
+  const mayReuseBasis = loaded.draft.conventions.confirmed && plans.every(({ id }) => !loaded.changedSourceIds.includes(id)
+    && loaded.draft.sources.some((source) => source.document_id === id && source.active));
+  if (!mayReuseBasis) {
+    draft.conventions.measurement_basis = "unknown";
+    draft.conventions.calibration = null;
+  }
   const framing = buildBriefTakeoffFraming(draft, choice, loaded.revision);
-  const readiness = evaluateTakeoffPreparation(applyBriefTakeoffFraming(draft, framing));
+  const readiness = evaluateTakeoffPreparation(framing.preparation);
   return readiness.can_launch ? { ready: true as const, framing }
     : { ready: false as const, messages: readiness.blockers.map((blocker) => blocker.message) };
 }
@@ -194,29 +203,35 @@ export async function confirmAffaireBriefWithTakeoff(input: {
     if (!input.notice || expected !== input.notice) return { outcome: "choice_refused" as const, takeoff: null,
       code: "TAKEOFF_PAYER_NOTICE_CHANGED", message: "Le payeur, les réglages ou le budget du métré ont changé. Rechargez la mention de paiement." };
   }
-  let framing: BriefTakeoffFraming | null = null;
+  let framing: BriefTakeoffFraming | typeof input.framing;
+  let replayOnly = false;
+  let framingError = "La préparation a changé. Vérifiez à nouveau les objectifs du métré.";
   if (input.framing) {
     const checked = await readBriefTakeoffFraming(context, input.projectId, input.plans, input.framing.choice);
-    if (!checked.ready || checked.framing.preparationRevision !== input.framing.preparationRevision) {
-      return { outcome: "choice_refused" as const, takeoff: null, code: "TAKEOFF_BRIEF_FRAMING_CHANGED",
-        message: checked.ready ? "La préparation a changé. Vérifiez à nouveau les objectifs du métré." : checked.messages[0] };
+    if (checked.ready && checked.framing.preparationRevision === input.framing.preparationRevision) {
+      framing = checked.framing;
+    } else {
+      // The exact receipt can still be replayed after the saved draft changes.
+      framing = input.framing;
+      replayOnly = true;
+      if (!checked.ready) framingError = checked.messages[0] ?? framingError;
     }
-    framing = checked.framing;
   }
-  await sealTakeoffPayment(payer, await payment, service); // last: the plans and the notice confirmed are the ones just read
+  if (!replayOnly) await sealTakeoffPayment(payer, await payment, service);
   const parameters = {
     p_tenant_id: context.tenantId, p_project_id: input.projectId, p_actor: context.userId,
     // No notice: the brief is confirmed and engages nobody.
-    p_expected_updated_at: input.expectedUpdatedAt, p_plans: choice.plans, p_notice: (subscription ? input.notice : null) as string,
-    p_module_default: takeoffModuleDefault(), ...(subscription ? selectionParameters(subscription) : {}),
+    p_expected_updated_at: input.expectedUpdatedAt, p_plans: choice.plans, p_notice: (!replayOnly && subscription ? input.notice : null) as string,
+    p_module_default: takeoffModuleDefault(), ...(replayOnly ? { p_blocked_reason: "MANDATE_REQUIRED" }
+      : subscription ? selectionParameters(subscription) : {}),
     p_actor_claims: session as unknown as Json,
   };
   const { data, error } = framing
-    ? await service.rpc("confirm_affaire_brief_framing", { ...parameters, p_framing: framing })
+    ? await service.rpc("confirm_affaire_brief_framing", { ...parameters, p_framing: framing, p_replay_only: replayOnly })
     : await service.rpc("confirm_affaire_brief_plan_choice", parameters);
   if (error?.message === "TAKEOFF_BRIEF_FRAMING_CHANGED") {
     return { outcome: "choice_refused" as const, takeoff: null, code: error.message,
-      message: "La demande a déjà un autre cadrage. Rouvrez l’affaire pour vérifier les objectifs retenus." };
+      message: framingError };
   }
   if (error?.message === "TAKEOFF_BRIEF_PLAN_CHANGED" || error?.message === "TAKEOFF_LAUNCH_INACTIVE") {
     return { outcome: "choice_refused" as const, takeoff: null, code: error.message, message: error.message === "TAKEOFF_BRIEF_PLAN_CHANGED"
@@ -367,10 +382,14 @@ async function sealAutomaticSnapshot(service: Service, input: {
 }): Promise<Sealed | Refusal> {
   const loaded = await loadPreparation({ supabase: service, tenantId: input.tenantId }, input.projectId, input.planSet.id);
   const { selectedPlans, briefFraming } = input;
-  const scoped = selectedPlans ? scopeBriefTakeoffDraft(loaded.draft, Object.keys(selectedPlans)) : structuredClone(loaded.draft);
-  const draft = briefFraming ? applyBriefTakeoffFraming(scoped, briefFraming) : scoped;
+  const draft = briefFraming ? structuredClone(briefFraming.preparation)
+    : selectedPlans ? scopeBriefTakeoffDraft(loaded.draft, Object.keys(selectedPlans)) : structuredClone(loaded.draft);
   // The automatic analysis reads the affaire without a version and sends nothing: analysis only, no reviewer.
   draft.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
+  if (briefFraming && selectedPlans) {
+    // The confirmation may drop a plan another reader already started.
+    draft.sources = draft.sources.filter((source) => source.kind !== "plan" || Object.hasOwn(selectedPlans, source.document_id));
+  }
   if (!selectedPlans) reopenDeducedPlanCandidates(draft.sources);
   if (selectedPlans && draft.sources.filter((source) => source.kind === "plan").length !== Object.keys(selectedPlans).length) {
     return { state: "blocked", reason: "PLAN_COPY_MISSING", pieces: [] };

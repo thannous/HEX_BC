@@ -7,6 +7,7 @@ import { GET as getVectorPlan } from "@/app/api/takeoff/jobs/[jobId]/vector-plan
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow } from "@/lib/takeoff/job-read-server";
 import { describeTakeoffLaunchReason, type TakeoffLaunchManifest, type TakeoffLaunchPiece, type TakeoffLaunchReason } from "@/lib/takeoff/launch-request";
+import { buildBriefTakeoffFraming, type BriefTakeoffFraming } from "@/lib/takeoff/brief-takeoff-framing";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 
 import { readChatGptStore } from "@/lib/ai/chatgpt-local-store";
@@ -115,6 +116,7 @@ function dossier(input: { classification?: string; copy?: "same" | "older" | "le
   perPlan?: boolean;
   /** The owner activated the second measuring order (lot 4). */
   listActive?: boolean;
+  existingFraming?: boolean;
   /** The plan copy's bytes, and the page count its row stores (null: not counted yet). */
   bytes?: Uint8Array; storedPageCount?: number | null } = {}) {
   const planBytes = input.bytes ?? BYTES;
@@ -137,11 +139,16 @@ function dossier(input: { classification?: string; copy?: "same" | "older" | "le
     size_bytes: reference.recordedSize ?? reference.bytes.byteLength, document_kind: reference.kind }));
   const admitted: unknown[] = [];
   const recorded: unknown[] = [];
+  let briefFraming: BriefTakeoffFraming | null = null;
   const fake = createSupabaseFake({
     tables: {
       takeoff_launch_requests: (query: FakeQuery) => filterValue(query, "state") === "admitted"
         ? { data: input.running ? [{ id: "aaaaaaaa-0000-4000-8000-000000000031" }] : [], error: null }
-        : { data: filterValue(query, "evaluation_lease_token") ? { selected_plans: null } : [], error: null },
+        : { data: filterValue(query, "evaluation_lease_token") && filterValue(query, "id") === REQUEST
+          && filterValue(query, "tenant_id") === TENANT && filterValue(query, "project_id") === PROJECT
+          ? { brief_framing: briefFraming, selected_plans: briefFraming ? {
+            [PLAN_FILE]: { version: "a".repeat(64), sha256: createHash("sha256").update(planBytes).digest("hex") },
+          } : null } : [], error: null },
       affaire_briefs: () => ({ data: { status: "confirme" }, error: null }),
       affaire_intake_documents: () => ({ data: [document, ...referenceDocuments], error: null, count: 1 + referenceDocuments.length }),
       plan_sets: () => ({ data: [{ id: PLAN_SET, estimate_version_id: null, name: "Plans import", metadata: AFFAIRE_INTAKE_PLAN_SET_METADATA,
@@ -189,8 +196,17 @@ function dossier(input: { classification?: string; copy?: "same" | "older" | "le
     source_updated_at: "2026-11-21T08:00:00Z", mime_type: "application/pdf",
   });
   const references = referenceDocuments.map((row) => toPreparationIntakeSource({ ...row, updated_at: "2026-11-21T08:00:00Z" }));
+  const draft = buildDeducedTakeoffPreparation({ sources: [source, ...references], planSetId: PLAN_SET });
+  if (input.existingFraming) {
+    const checkedDraft = { ...draft, scope: { ...draft.scope, inclusions: ["Plomberie du RDC"] },
+      sources: [{ ...source, pages: [1] }, { ...source,
+        document_id: "aaaaaaaa-0000-4000-8000-000000000051", document_name: "Plan déjà pris en charge.pdf",
+      }, ...references] };
+    briefFraming = buildBriefTakeoffFraming(checkedDraft, { objective: "count" }, 2);
+    draft.scope.inclusions = ["Périmètre modifié dans un autre onglet"];
+  }
   vi.mocked(loadPreparation).mockResolvedValue({
-    draft: buildDeducedTakeoffPreparation({ sources: [source, ...references], planSetId: PLAN_SET }), revision: null,
+    draft, revision: input.existingFraming ? 3 : null,
     availableSources: [source, ...references],
   } as never);
   return { fake, admitted, recorded, document, copy };
@@ -316,6 +332,15 @@ describe("evaluateTakeoffLaunchRequests", () => {
   // Lot 3: once the owner activated one analysis per plan, the same seal is admitted as one unit per plan, each with its
   // own job identified by the request and its unit, and the Mac's dispatcher is handed them. Budget task: a request of the
   // free extraction keeps the tenant's envelope and its split by pages, as before the list's budget was sized.
+  it("admits the approved scope and pages for the plan that remains after another reader claims one", async () => {
+    const { admitted } = dossier({ perPlan: true, existingFraming: true });
+    const [result] = await evaluateTakeoffLaunchRequests();
+    expect(result).toMatchObject({ outcome: "admitted" });
+    expect((admitted[0] as Admission).p_snapshot).toMatchObject({ preparation_revision: 2,
+      preparation: { objective: "count", scope: { inclusions: ["Plomberie du RDC"] }, sources: [{ document_id: PLAN_FILE, pages: [1] }] },
+    });
+  });
+
   it("admits one unit per plan with its job once one analysis per plan is active", async () => {
     const { admitted } = dossier({ perPlan: true });
     const [result] = await evaluateTakeoffLaunchRequests();

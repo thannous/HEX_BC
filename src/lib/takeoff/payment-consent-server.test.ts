@@ -22,6 +22,7 @@ const fixture = vi.hoisted(() => {
     if (name === "replay_manual_takeoff_plan_request") return { data: [], error: null };
     if (name === "seal_takeoff_api_mandate") return { data: null, error: null };
     if (name === "takeoff_payer_notice") return { data: state.notice, error: null };
+    if (name === "takeoff_brief_plan_options") return { data: [{ plan_file_id: id(7), plan_version: "a".repeat(64) }], error: null };
     if (name === "takeoff_launch_request_action") return { data: state.allowedAction, error: null };
     if (name === "confirm_affaire_brief_framing") {
       return { data: [{ outcome: "confirmed", request_id: null, state: null, reason_code: null, payer_id: null }], error: null };

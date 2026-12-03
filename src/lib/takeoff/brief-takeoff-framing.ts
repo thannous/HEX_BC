@@ -16,8 +16,8 @@ export const briefTakeoffChoiceSchema = z.strictObject({
 export type BriefTakeoffChoice = z.infer<typeof briefTakeoffChoiceSchema>;
 
 export const briefTakeoffFramingSchema = z.strictObject({
-  objective,
-  conventions: takeoffPreparationSchema.shape.conventions,
+  choice: briefTakeoffChoiceSchema,
+  preparation: takeoffPreparationSchema,
   preparationRevision: z.number().int().positive().nullable(),
 });
 export type BriefTakeoffFraming = z.infer<typeof briefTakeoffFramingSchema>;
@@ -42,7 +42,9 @@ export function buildBriefTakeoffFraming(draft: TakeoffPreparation, choice: Brie
   const known = getTakeoffObjectives(draft.objective);
   const same = known.length === objectives.length && known.every((value) => objectives.includes(value));
   const { conventions } = changeTakeoffObjective(draft, choice.objective);
-  if (choice.objective === "measure_all") return { objective: choice.objective, conventions, preparationRevision };
+  if (choice.objective === "measure_all") {
+    return { choice, preparation: { ...draft, objective: choice.objective, objective_confirmed: true, conventions }, preparationRevision };
+  }
 
   const geometry = objectives.includes("measure_length") || objectives.includes("measure_area");
   if (choice.explicitDimensions && geometry) {
@@ -57,9 +59,5 @@ export function buildBriefTakeoffFraming(draft: TakeoffPreparation, choice: Brie
     conventions.unit = choice.unit ?? (same ? conventions.unit : defaultUnit) ?? defaultUnit;
   }
   conventions.confirmed = true;
-  return { objective: choice.objective, conventions, preparationRevision };
-}
-
-export function applyBriefTakeoffFraming(draft: TakeoffPreparation, framing: BriefTakeoffFraming) {
-  return { ...draft, objective: framing.objective, objective_confirmed: true, conventions: framing.conventions };
+  return { choice, preparation: { ...draft, objective: choice.objective, objective_confirmed: true, conventions }, preparationRevision };
 }

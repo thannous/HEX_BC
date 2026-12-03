@@ -137,6 +137,13 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     const confirmAction = await serverActionId("confirmAffaireBrief", actionManifest());
     const plans = (await ownedPlanChoices(ids.projectId)).filter(({ id }) => id === sealedPlan);
     expect(plans).toHaveLength(1);
+    // A later edit to the draft leaves an exact replay of the approved briefing intact.
+    const edited = await querySql(`insert into public.takeoff_preparations(tenant_id, project_id, revision, draft, updated_by)
+      select tenant_id, project_id, 2, jsonb_set(preparation_snapshot->'preparation', '{scope,inclusions}', '["Étage"]'), '${owner.userId}'
+      from public.takeoff_launch_requests where id='${request.id}'
+      on conflict (tenant_id, project_id) do update set revision=excluded.revision,draft=excluded.draft
+      returning revision`);
+    expect(edited).toContain("2");
     const replay = await callServerAction(browser, confirmAction, { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: briefBefore.updated_at, plans, payerNotice: null, framing });
     expect(replay).toMatchObject({ ok: true, errorCode: null });
     const stale = await callServerAction(browser, confirmAction,

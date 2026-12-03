@@ -72,13 +72,35 @@ grant select on framed_revision to service_role;
 set local role service_role;
 select throws_ok($$select * from pg_temp.confirm_framing(null,(select updated_at from framed_revision))$$,
   '22023','TAKEOFF_BRIEF_FRAMING_REQUIRED','checking a plan alone cannot confirm the brief for analysis');
-select is((select count(*) from public.takeoff_launch_requests where project_id=pg_temp.f(20)),0::bigint,'missing objectives create no request');
-select is((select outcome from pg_temp.confirm_framing('{"objective":"count","conventions":{"unit":"u"}}',(select updated_at from framed_revision))),
-  'confirmed','the same gesture confirms the brief and reserves analysis with its objectives');
-select is((select brief_framing->>'objective' from public.takeoff_launch_requests where project_id=pg_temp.f(20) and selected_plans ? pg_temp.f(40)::text),
-  'count','the selected plan remains bound to its objective');
-select throws_ok($$select * from pg_temp.confirm_framing('{"objective":"measure_all","conventions":{}}',(select updated_at from framed_revision))$$,
+select throws_ok($$select * from public.confirm_affaire_brief_framing(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+  (select updated_at from framed_revision),pg_temp.scope(20,40),'{"choice":{"objective":"count"},"preparationRevision":2}',
+  null,null,null,'MANDATE_REQUIRED',true,jsonb_build_object('sub',pg_temp.f(1)),true)$$,
+  '22023','TAKEOFF_BRIEF_FRAMING_CHANGED','a stale gesture without an existing receipt cannot reserve a reading');
+select is((select count(*) from public.takeoff_launch_requests where project_id=pg_temp.f(20)),0::bigint,'missing objectives and an invalid replay create no request');
+select is((select outcome from pg_temp.confirm_framing(jsonb_build_object('choice','{"objective":"count"}'::jsonb, 'preparationRevision',2,
+  'preparation',jsonb_build_object('schema_version',1,'objective','count','objective_confirmed',true,
+    'scope','{"lots":[],"networks":[],"levels":[],"zones":[],"inclusions":["RDC"],"exclusions":[],"confirmed":true}'::jsonb,
+    'sources',jsonb_build_array(jsonb_build_object('document_id',pg_temp.f(40),'document_name','Plan RDC.pdf','kind','plan','revision','A',
+      'source_version','fixture','pages','[1]'::jsonb,'active',true,'confirmed',true)),
+    'conventions','{"unit":"u","measurement_basis":"documented","calibration":null,"purchase":null,"confirmed":true}'::jsonb,
+    'unknowns','[]'::jsonb,'destination','{"kind":"analysis_only","estimate_version_id":null,"reviewer":null,"confirmed":true}'::jsonb,
+    'profile',null,'processing','{"level":"C","provider":"chatgpt"}'::jsonb)),(select updated_at from framed_revision))),
+  'confirmed','the same gesture confirms the brief and reserves analysis with its framing');
+select is((select brief_framing #>> '{preparation,scope,inclusions,0}' from public.takeoff_launch_requests
+  where project_id=pg_temp.f(20) and selected_plans ? pg_temp.f(40)::text), 'RDC','the selected plan remains bound to its approved scope');
+select is((select outcome from public.confirm_affaire_brief_framing(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+  (select updated_at from framed_revision),pg_temp.scope(20,40),'{"choice":{"objective":"count"},"preparationRevision":2}',
+  null,null,null,'MANDATE_REQUIRED',true,jsonb_build_object('sub',pg_temp.f(1)),true)),
+  'replayed','the previous receipt returns without reconstructing the original preparation');
+select throws_ok($$select * from public.confirm_affaire_brief_framing(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+  (select updated_at from framed_revision),pg_temp.scope(20,40),'{"choice":{"objective":"measure_all"},"preparationRevision":2}',
+  null,null,null,'MANDATE_REQUIRED',true,jsonb_build_object('sub',pg_temp.f(1)),true)$$,
   '22023','TAKEOFF_BRIEF_FRAMING_CHANGED','the same selection cannot replay with different objectives');
+reset role;
+select pg_temp.reopen();
+select is((select outcome from pg_temp.confirm(pg_temp.scope(20,40),false)),'confirmed','a released caller still confirms the plan');
+select is((select brief_framing from public.takeoff_launch_requests where project_id=pg_temp.f(20)),null::jsonb,
+  'a released caller never carries a previous framing into its new reservation');
 reset role;
 rollback to framed_confirmation;
 -- Older completed objects may carry only a Storage ETag.
@@ -103,6 +125,8 @@ select throws_ok($$select * from public.confirm_affaire_brief_plan_choice(pg_tem
   'a mismatched session cannot confirm even without a reading');
 select ok(not has_function_privilege('authenticated',
   'public.confirm_affaire_brief_plan_choice(uuid,uuid,uuid,timestamptz,jsonb,text,text,jsonb,text,boolean,jsonb)','EXECUTE')
+  and not has_function_privilege('authenticated',
+    'public.confirm_affaire_brief_framing(uuid,uuid,uuid,timestamptz,jsonb,jsonb,text,text,jsonb,text,boolean,jsonb,boolean)','EXECUTE')
   and not has_function_privilege('anon','public.takeoff_brief_plan_options(uuid,uuid,jsonb)','EXECUTE')
   and not has_function_privilege('authenticated','public.takeoff_brief_plan_options(uuid,uuid,jsonb)','EXECUTE'),
   'browser roles cannot invoke server operations with arbitrary tenant or actor IDs');
