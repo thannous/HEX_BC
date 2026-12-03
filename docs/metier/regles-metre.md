@@ -2908,12 +2908,15 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
 ## Confiance élevée fondée sur les erreurs observées (TI-749)
 
 Une longueur lue sur les vecteurs n'est à haute confiance que si aucun doute retenu ne la
-touche. La règle est en version 1 (`CONFIDENCE_RULE_VERSION`).
+touche. La version 2 (`CONFIDENCE_RULE_VERSION`) demande aussi une relecture quand
+la pointe d’une flèche de diamètre aboutit sur deux axes qui se croisent et se poursuivent.
+Les tronçons concernés gardent leur longueur et restent sans diamètre en l’absence d’un
+libellé qui les désigne clairement.
 
 Avant elle, une ligne vectorielle valait 0,9 dès que son DN et son matériau étaient lus,
 0,5 sinon. Cette constante laissait passer des erreurs à haute confiance. Désormais, une
 longueur et son calorifuge valent 0,9 sans doute retenu, 0,5 avec. Une surface n'a aucun
-doute en version 1 : elle garde 0,9. Le garde d'application et le SQL lisent toujours le
+doute : elle garde 0,9. Le garde d'application et le SQL lisent toujours le
 seul nombre `confidence`, sans changement : la règle n'ajoute aucun blocage. Le banc compte
 une ligne à haute confiance à partir de 0,8 (section « Banc »).
 
@@ -2929,7 +2932,7 @@ n, matériau, DN, notation) :
 
 « Dépasse » est strict : une part égale au seuil n'est pas un doute.
 
-| Code | Présent quand | Retenu en v1 | Libellé |
+| Code | Présent quand | Retenu en v2 | Libellé |
 | --- | --- | --- | --- |
 | `DN_NOT_READ` | T n'a pas de DN | oui | Diamètre non lu sur le plan. |
 | `MATERIAL_NOT_READ` | T n'a pas de matériau | oui | Matériau non lu sur le plan. |
@@ -2941,6 +2944,7 @@ n, matériau, DN, notation) :
 | `DN_FROM_NEIGHBOUR_ONLY` | T a un DN, et aucun de ses tronçons ne porte son propre libellé | non | Diamètre repris d’un tronçon voisin, sans libellé sur cette conduite. |
 | `DASHED_STROKE` | un groupe mesuré de classe n est tracé avec un motif de tirets du PDF | non | Tracé en tirets. |
 | `LABEL_CONFLICT` | un tronçon de la famille porte des libellés qui se contredisent au même endroit | non | Des libellés se contredisent sur ce réseau. |
+| `LABEL_CROSSING_AMBIGUOUS` | T contient un tronçon sans diamètre confirmé dont une flèche pointe sur un croisement de conduites | oui | Une flèche de diamètre aboutit au croisement de deux conduites. Vérifiez le tronçon qu’elle désigne. |
 | `CLASS_FROM_MODEL` | un groupe mesuré de classe n tient sa classe d'un modèle | non | Réseau classé par un modèle. |
 
 Longueur jumelle : pour chaque tronçon a de T, le plus long recouvrement le long de a avec
@@ -2949,12 +2953,11 @@ un autre tronçon de la famille, parallèle à 3° près, dont les deux bouts so
 borné à la longueur de a, s'additionnent. Deux tronçons de T côte à côte comptent donc
 chacun.
 
-Un doute **retenu** a été vu au moins une fois avec une erreur sur une clé jugée au trait
-ou au générateur. Il retire la haute confiance. Un doute non retenu est calculé, enregistré
-et compté par le banc ; il ne change pas le niveau. La liste des doutes retenus est une
-donnée de la version 1, écrite à un seul endroit (`RETAINED_DOUBTS` de
-[`confidence-doubts.ts`](../../src/lib/takeoff/confidence-doubts.ts)). La changer, c'est
-passer à la version 2.
+En version 1, chaque doute **retenu** a été observé avec une erreur sur une clé jugée au
+trait ou au générateur. La version 2 ajoute le croisement ambigu, reproduit sur des PDF
+fictifs dont le tracé est connu. Un doute retenu retire la haute confiance. Le banc compte
+aussi les doutes non retenus. La liste figure dans `RETAINED_DOUBTS` de
+[`confidence-doubts.ts`](../../src/lib/takeoff/confidence-doubts.ts).
 
 Les libellés sont ceux que l'utilisateur lira. Aucun ne contient « illisible », « peu
 lisible » ni « non observable » : la revue rendrait sinon la quantité « faible ».
@@ -2975,7 +2978,7 @@ lisible » ni « non observable » : la revue rendrait sinon la quantité « fai
 ### Ce que la ligne enregistre
 
 Le worker écrit sur chaque ligne vectorielle
-`metadata.confidence = { rule_version: 1, doubts: [...] }`, avec tous les doutes présents,
+`metadata.confidence = { rule_version: 2, doubts: [...] }`, avec tous les doutes présents,
 retenus ou non, dans l'ordre du tableau. Une longueur découpée en plusieurs lignes (plus
 de 4 000 axes) et son calorifuge portent les doutes de leur total ; une surface, une liste
 vide.
@@ -2989,8 +2992,7 @@ donne :
   vectorielle (`metadata.vector`) sans `metadata.confidence` a été lue avant la règle : sa
   seule raison est « Lecture antérieure à la règle de confiance : relisez le plan pour
   établir son niveau. » (`RULE_NOT_APPLIED`, jamais écrit par le lecteur). Une surface
-  (`metadata.vector.kind`) fait exception : elle n'a aucun doute en version 1, la relire
-  ne changerait rien, elle n'a donc pas cette raison.
+  (`metadata.vector.kind`) garde une liste vide pour cette lecture.
 
 ### Ce que les écrans montrent
 

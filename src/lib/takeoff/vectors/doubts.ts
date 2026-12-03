@@ -21,6 +21,7 @@ import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 // - DN_FROM_NEIGHBOUR_ONLY: T has a DN, and no run of `mine` carries a label of its own;
 // - DASHED_STROKE: a measured group of class n is drawn with a dash pattern of the PDF;
 // - LABEL_CONFLICT: a run of the family has labels that disagree at one place;
+// - LABEL_CROSSING_AMBIGUOUS: a run in this total has a size leader on an unjoined crossing;
 // - CLASS_FROM_MODEL: a measured group of class n holds its class from a model.
 // « More than » is strict: a share exactly at the threshold is no doubt.
 
@@ -101,6 +102,7 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
     DN_FROM_NEIGHBOUR_ONLY: total.dn !== null && !mine.some((run) => run.attached === "label"),
     DASHED_STROKE: measured.some((group) => group.dash !== null && group.dash !== ""),
     LABEL_CONFLICT: family.some((run) => run.attached === "conflict"),
+    LABEL_CROSSING_AMBIGUOUS: mine.some((run) => run.reviewDiameterCrossing),
     CLASS_FROM_MODEL: measured.some((group) => isModelSource(group.source)),
   };
   return CONFIDENCE_DOUBT_CODES.filter((code) => present[code]);

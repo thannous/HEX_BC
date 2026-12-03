@@ -1,9 +1,10 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isGrey, isNearWhite, parseHexColor } from "@/lib/takeoff/vectors/colors";
-import type { VectorText } from "@/lib/takeoff/vectors/extraction";
+import type { VectorGroupKey, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { GroupStats, PageModel } from "@/lib/takeoff/vectors/page-model";
-import { airDuctOfLegendCode, networkOfLegendCode, networkOfLegendText, normalizeToken } from "@/lib/takeoff/vectors/vocabulary";
+import type { NetworkRun, Run } from "@/lib/takeoff/vectors/measure";
+import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, networkOfLegendText, normalizeToken } from "@/lib/takeoff/vectors/vocabulary";
 
 // Legend of a page without layers (TI-662 step 3, keywords): an entry is a
 // text that is a network code alone (« ECS », « EU/EV », « EG VC »),
@@ -41,7 +42,7 @@ import { airDuctOfLegendCode, networkOfLegendCode, networkOfLegendText, normaliz
 // - The legend box (entries and samples, plus 2 text heights) is excluded from
 //   the measure.
 
-export const LEGEND_RULE_VERSION = 5;
+export const LEGEND_RULE_VERSION = 6;
 /** Longest legend sample, in text heights: a longer run after a code is a pipe tagged inline, not a sample. */
 export const LEGEND_SAMPLE_MAX_HEIGHTS = 25;
 
@@ -95,6 +96,39 @@ export type PageLegend = { version: number; entries: LegendEntry[]; colors: Lege
 
 function dashPattern(dash: string | null) {
   return dash?.split("@", 1)[0] ?? null;
+}
+
+/** Match only an exact, unambiguous legend sample. A simple code or a
+ * retained network drawn with the same pen makes its material uncertain. */
+export function completeLegendMaterials(legend: PageLegend, groups: readonly VectorGroupKey[], geometry: readonly Run[], measured: NetworkRun[]) {
+  type Specification = NonNullable<ReturnType<typeof legendPipeSpecification>> & { source: string };
+  const byInk = new Map<string, Specification | null>();
+  const ink = (color: string, dash: string | null) => color + ":" + (dash ?? "");
+  for (const entry of legend.entries) {
+    const specification = legendPipeSpecification(entry.text);
+    for (const stroke of entry.strokes) {
+      const key = ink(stroke.color, stroke.dashPattern);
+      const previous = byInk.get(key);
+      const conflicting = previous !== undefined && (!previous || !specification ||
+        previous.network !== specification.network || previous.material !== specification.material ||
+        previous.notation !== specification.notation || previous.dn !== specification.dn);
+      byInk.set(key, !specification || conflicting ? null : { ...specification, source: entry.text });
+    }
+  }
+  for (const stroke of legend.nonProject) byInk.delete(ink(stroke.color, stroke.dashPattern));
+  if (![...byInk.values()].some(Boolean)) return;
+  const specifications = groups.map(group => byInk.get(ink(group.color, dashPattern(group.dash))) ?? null);
+  for (const [id, run] of measured.entries()) {
+    if (run.material !== null || run.dn === null) continue;
+    const styles = geometry[id].styles;
+    const first = specifications[styles[0]];
+    if (!first || !styles.every(style => {
+      const spec = specifications[style];
+      return spec?.network === run.network && spec.dn === run.dn && spec.notation === run.notation && spec.material === first.material;
+    })) continue;
+    run.material = first.material;
+    run.materialLegend = first.source;
+  }
 }
 
 export function readLegend(model: PageModel): PageLegend {
