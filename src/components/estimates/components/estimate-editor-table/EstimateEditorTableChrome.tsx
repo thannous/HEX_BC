@@ -378,7 +378,7 @@ export function EstimateEditorTableChrome({
                 style={{
                   gridColumn: `${superHeaderSpans.puStart} / span 2`,
                 }}
-                aria-hidden="true"
+                aria-hidden={!v3?.lines.size}
               >
                 {v3?.lines.size ? "Lignes en brut HT" : "Vente"}
               </div>
