@@ -48,8 +48,8 @@ sheets, popovers, tooltips, menus, comboboxes, tabs, buttons, form controls,
 top layer, so they take no `z-index` and whatever is appended to `<body>`
 shows under them. Our wrappers render a popup into `<body>`, and one declared
 in another popup's content into that content
-(`src/components/ui/popup-container.tsx`); tooltips stay where they are
-declared, hidden until shown.
+(`src/components/ui/popup-container.tsx`); a tooltip is in the page from the
+start, hidden, where it is declared or in the container of the popup around it.
 For patterns outside `src/components/ui` (such as
 `<details>` disclosures, layout, CSS animations, scrollbars, performance and
 platform APIs), follow Modern Web Guidance. Keep `src/styles/tokens.css` as

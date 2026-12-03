@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
@@ -60,4 +60,20 @@ it("keeps a dialog declared in a popover inside that popover, which stays open u
 
   const dialog = await screen.findByRole("dialog", { name: "Modèle" });
   expect(dialog.parentElement?.closest("[data-slot=popover-content]")).toHaveAccessibleName("Autres actions");
+
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Modèle" })).not.toBeInTheDocument());
+  expect(screen.getByRole("dialog", { name: "Autres actions" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sauvegarder comme modèle" })).toHaveFocus();
+});
+
+it("runs the cleanup a content's ref returned when the popup closes", async () => {
+  const cleanup = vi.fn();
+  const ref = () => cleanup;
+  const view = render(<Dialog open><DialogContent ref={ref}><DialogTitle>Importer</DialogTitle></DialogContent></Dialog>);
+  await screen.findByRole("dialog", { name: "Importer" });
+
+  view.rerender(<Dialog open={false}><DialogContent ref={ref}><DialogTitle>Importer</DialogTitle></DialogContent></Dialog>);
+
+  await waitFor(() => expect(cleanup).toHaveBeenCalled());
 });

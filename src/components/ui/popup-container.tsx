@@ -12,8 +12,9 @@ const neverChanges = () => () => {}
  * contain, a grid whose shortcuts stop at its own cells, text styles that must not reach the popup. A popup declared
  * in another one's content goes into that content: UI SDK ties a popup opened without a trigger of its own to the
  * popup around it by its place in the page alone, and would take one put in `<body>` for the outside of its parent.
- * A `container` the caller passes wins. `null` (in place) on the server and while hydrating, where content kept
- * mounted is already in the markup.
+ * An element the caller passes as `container` wins. `null` leaves the choice to UI SDK: where the popup is declared,
+ * or the container of the popup around it, which a tooltip follows the same way. That is the case on the server and
+ * while hydrating, so content kept mounted and rendered by the server is mounted again once `<body>` takes it.
  */
 function usePopupContainer(own: Element | DocumentFragment | null | undefined) {
   const parent = React.useContext(ParentPopup)
@@ -37,8 +38,17 @@ function PopupScope<T extends HTMLElement>({
   const both = React.useCallback(
     (node: T | null) => {
       setContent(node)
-      if (typeof contentRef === "function") contentRef(node)
-      else if (contentRef) contentRef.current = node
+      if (typeof contentRef !== "function") {
+        if (contentRef) contentRef.current = node
+        return
+      }
+      // A ref that returns its cleanup is not called again with `null`: ours hands that cleanup on.
+      const cleanup = contentRef(node)
+      if (typeof cleanup !== "function") return
+      return () => {
+        setContent(null)
+        cleanup()
+      }
     },
     [contentRef]
   )

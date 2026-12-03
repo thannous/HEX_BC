@@ -42,12 +42,18 @@ async function listDrive(endpoint: string, account: string, location: DriveLocat
   return (await responseData<{ listing: DriveListing }>(await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
     signal, body: JSON.stringify({ action: "list", connectionId: account, location, ...(pageToken ? { pageToken } : {}) }) }))).listing;
 }
-/** Opens the affaire's mounted Drive dialog from another surface, which may unmount once links arrive. */
-export function openGoogleDriveImport(projectId: string) {
-  document.dispatchEvent(new CustomEvent<{ projectId: string }>(OPEN_EVENT, { detail: { projectId } }));
+type OpenRequest = { projectId: string; host?: string };
+/**
+ * Opens the affaire's mounted Drive dialog from another surface, which may unmount once links arrive. An affaire can
+ * mount two (its dossier and its documents drawer): `host` names the one to open; without it, the first one opens.
+ */
+export function openGoogleDriveImport(projectId: string, host?: string) {
+  document.dispatchEvent(new CustomEvent<OpenRequest>(OPEN_EVENT, { detail: { projectId, host }, cancelable: true }));
 }
-export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, showTrigger = true, fallbackFocus }: {
+export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, showTrigger = true, fallbackFocus, host }: {
   projectId: string; onUploadComplete: (uploadId: string) => void; onRefresh?: () => void; showTrigger?: boolean;
+  /** The name `openGoogleDriveImport` opens this dialog by, when the affaire mounts another one. */
+  host?: string;
   /** Receives focus on close when the control that opened the dialog left the page meanwhile. */
   fallbackFocus?: React.RefObject<HTMLElement | null>;
 }) {
@@ -58,10 +64,16 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
   const opener = useRef<HTMLElement | null>(null);
   function openDialog() { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setOpen(true); }
   useEffect(() => {
-    const openFor = (event: Event) => { if ((event as CustomEvent<{ projectId: string }>).detail?.projectId === projectId) openDialog(); };
+    const openFor = (event: Event) => {
+      const request = (event as CustomEvent<OpenRequest>).detail;
+      // One dialog per request: the one it names, else the first to hear it.
+      if (event.defaultPrevented || request?.projectId !== projectId || (request.host !== undefined && request.host !== host)) return;
+      event.preventDefault();
+      openDialog();
+    };
     document.addEventListener(OPEN_EVENT, openFor);
     return () => document.removeEventListener(OPEN_EVENT, openFor);
-  }, [projectId]);
+  }, [projectId, host]);
   const [state, setState] = useState<DriveState>();
   const [connectionId, setConnectionId] = useState<string>();
   const [listing, setListing] = useState<DriveListing>();

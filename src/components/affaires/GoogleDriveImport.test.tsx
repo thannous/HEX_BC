@@ -218,6 +218,22 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     expect(document.querySelector("[data-slot='dialog-backdrop']")).toBeVisible();
   });
 
+  it("opens one dialog for a request when the affaire mounts two: the one named, else the first", async () => {
+    render(<>
+      <GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} showTrigger={false} />
+      <GoogleDriveImport projectId="project_demo" host="documents" onUploadComplete={onUploadComplete} showTrigger={false} fallbackFocus={{ current: document.body }} />
+    </>);
+
+    act(() => openGoogleDriveImport("project_demo", "documents"));
+    const named = await screen.findAllByRole("dialog", { name: "Ajouter depuis Google Drive" });
+    expect(named).toHaveLength(1);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    act(() => openGoogleDriveImport("project_demo"));
+    expect(await screen.findAllByRole("dialog", { name: "Ajouter depuis Google Drive" })).toHaveLength(1);
+  });
+
   it("announces folder loading, keeps the selection and returns to the parent folder", async () => {
     const archives: DriveFile = {
       id: "child_demo",
