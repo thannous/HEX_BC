@@ -530,10 +530,12 @@ export function useEstimateEditorPasteController({
       anchorRowId,
       rows,
       laborRoleId = null,
+      proposal,
     }: {
       anchorRowId: string | null;
       rows: ClipboardPreviewValues[];
       laborRoleId?: string | null;
+      proposal?: { token: string; signal: AbortSignal };
     }) => {
       const validRows = rows.filter(
         (row) =>
@@ -551,6 +553,9 @@ export function useEstimateEditorPasteController({
           const anchorItem = anchorRowId
             ? (snapshot.find((item) => item.id === anchorRowId) ?? null)
             : null;
+          if (proposal && (proposal.signal.aborted || getVersionSnapshot()?.updated_at !== proposal.token || (anchorRowId && anchorItem?.item_type !== "section"))) {
+            return "La version ou la section de destination a changé.";
+          }
           return {
             parentId: anchorItem
               ? anchorItem.item_type === "section"
@@ -677,7 +682,7 @@ export function useEstimateEditorPasteController({
         },
       });
     },
-    [insertRows, isLaborSplitEnabled, supplyTypeIdByLowerName, v3Writer]
+    [getVersionSnapshot, insertRows, isLaborSplitEnabled, supplyTypeIdByLowerName, v3Writer]
   );
 
   /** Editor shortcuts: one blank line right below the active line (first in the active section). */

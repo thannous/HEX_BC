@@ -1,6 +1,9 @@
 "use client";
 
-import { fetchCatalogueSuggestions } from "../components/estimate-editor-row/shared";
+import { searchArticleSheet, articleSheetCandidate } from "../article-sheet-search";
+import { canWriteEstimateWorkflows, type EstimateTenantRole } from "@/lib/estimates/write-role";
+import { normalizeMeasurementUnit } from "@/lib/units/normalize";
+import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { ColumnKey } from "@/hooks/useColumnVisibility";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -21,11 +24,12 @@ import { formatCurrency } from "@/lib/money";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
-import type { PasteProposal } from "./proposal-context";
+import type { ExclusionsProposal, ProposalSession, PasteProposal } from "./proposal-context";
 
 type Props = {
   pasteProposal?: { current: PasteProposal | null };
-  proposeExclusions?(text: string): void;
+  role?: EstimateTenantRole | null;
+  proposeExclusions?(proposal: ExclusionsProposal): void;
   meta: ReadyEstimateEditor;
   versionId: string;
   gridColumns: { current: ReadonlySet<ColumnKey> };
@@ -64,8 +68,29 @@ function untilAbort<T>(request: Promise<T>, signal: AbortSignal) {
   });
 }
 
-function build(versionId: string, isAdmin: boolean, editable: boolean, read: () => Props, navigate: (href: string) => void) {
+function writable({ meta, role }: Props) {
+  return canWriteEstimateWorkflows(role) && meta.editorTableProps.isReadOnly === false &&
+    meta.toolbarProps.status === "draft" && !meta.drawerProps.isSaveBlocked;
+}
+
+function build(active: { current: ProposalSession | null }, versionId: string, isAdmin: boolean, editable: boolean, read: () => Props, navigate: (href: string) => void) {
   let busy = false;
+  function reserve() {
+    const controller = new AbortController();
+    const token = read().meta.getVersionToken();
+    if (!token) throw new Error("Version indisponible.");
+    const session: ProposalSession = {
+      token,
+      signal: controller.signal,
+      valid: () => !controller.signal.aborted && writable(read()) && read().versionId === versionId && token === read().meta.getVersionToken(),
+      finish: () => {
+        if (active.current === session) active.current = null;
+        controller.abort();
+      },
+    };
+    active.current = session;
+    return session;
+  }
   function tool<S extends z.ZodObject>(name: string, description: string, schema: S, readOnly: boolean,
     run: (input: z.output<S>, signal: AbortSignal, props: Props) => object | Promise<object>, proposal = false): WebMcpTool {
     const current = () => window.location.pathname === `/dashboard/estimates/${versionId}/edit`;
@@ -73,7 +98,7 @@ function build(versionId: string, isAdmin: boolean, editable: boolean, read: () 
       annotations: { untrustedContentHint: true, ...(readOnly && { readOnlyHint: true }) },
       async execute(input, { signal }) {
         if (signal.aborted || !current()) return { erreur: "Le devis demandé n’est plus affiché." };
-        if (busy) return { erreur: "Une consultation est en cours." };
+        if (busy || (proposal && active.current)) return { erreur: "Une consultation est en cours." };
         const parsed = schema.safeParse(input);
         if (!parsed.success) return { erreur: "Paramètres invalides." };
         if (!readOnly && editing()) return { erreur: "Terminez la saisie ou fermez le dialogue." };
@@ -92,6 +117,7 @@ function build(versionId: string, isAdmin: boolean, editable: boolean, read: () 
           if (JSON.stringify(result).length > 1500) return { erreur: "Le résultat dépasse la limite de lecture." };
           return result;
         } catch {
+          if (proposal) active.current?.finish();
           return { erreur: "Consultation impossible." };
         } finally {
           busy = false;
@@ -102,24 +128,23 @@ function build(versionId: string, isAdmin: boolean, editable: boolean, read: () 
   const lines = () => read().meta.editorTableProps.items.filter(item => item.item_type === "line");
   const missing = { erreur: "Ligne inconnue." };
   const money = (value: number | null | undefined) => value == null ? null : formatCurrency(value, read().meta.summaryBarProps.currency);
-  const text = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}]+$/u).trim().min(1);
+  const text = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u).trim().min(1).regex(/^[^=+@-]/u);
   function ready() {
     const { meta } = read();
-    return meta.editorTableProps.isReadOnly === false && meta.toolbarProps.status === "draft" &&
-      !meta.drawerProps.isSaveBlocked && Boolean(meta.getVersionToken()) && !pending(meta) && !editing();
+    return writable(read()) && Boolean(meta.getVersionToken()) && !pending(meta) && !editing();
   }
   return [
     ...(editable ? [
       tool("preparer_lignes_brouillon", "Préparer de 1 à 8 lignes dans l’aperçu du collage, dans une seule section.", z.strictObject({
         section: z.uuid().nullable(), lignes: z.array(z.strictObject({
-          designation: text(200), quantite: z.number().min(0).max(1000000), unite: text(32),
+          designation: text(200), quantite: z.number().min(0).max(1000000).multipleOf(0.001), unite: text(32).refine(value => Boolean(normalizeMeasurementUnit(value).unitCode)),
         })).min(1).max(8),
       }), false, ({ section, lignes }) => {
         const open = read().pasteProposal?.current;
         if (!open || !ready()) return awaitingSave;
         if (section && !read().meta.editorTableProps.items.some(row => row.id === section && row.item_type === "section")) return { erreur: "Section inconnue." };
         open({ headers: ["Désignation", "Quantité", "Unité"], columnCount: 3,
-          rows: lignes.map(row => [row.designation, String(row.quantite), row.unite]) }, section);
+          rows: lignes.map(row => [row.designation, formatDecimalInput(row.quantite), row.unite]) }, section, reserve());
         return { nombre: lignes.length, indication: "Aperçu ouvert. Les lignes seront insérées après validation du chiffreur." };
       }, true),
       tool("preparer_exclusions", "Proposer un ajout aux précisions et exclusions de l’offre (5 000 caractères au total).",
@@ -129,27 +154,24 @@ function build(versionId: string, isAdmin: boolean, editable: boolean, read: () 
           if (!ready() || !proposeExclusions || drawer.isOpen || drawer.isSaveBlocked || (drawer.v3Settings && !drawer.v3Settings.draft)) return awaitingSave;
           const previous = (drawer.v3Settings?.draft ?? drawer.settings).exclusions;
           if ([previous, texte].filter(Boolean).join("\n").length > 5000) return { erreur: "Les précisions dépasseraient 5 000 caractères." };
-          proposeExclusions(texte);
+          proposeExclusions({ text: texte, session: reserve() });
           meta.summaryBarProps.onOpenSettings("exclusions");
           return { indication: "Texte proposé dans les réglages. Le chiffreur doit cliquer sur Ajouter aux précisions pour le conserver." };
         }, true),
     ] : []),
     ...(editable ? [tool("proposer_articles_catalogue", "Consulter les articles et offres pour une ligne sans prix. Le chiffreur choisit dans la grille.", line, false, async ({ ligne }, signal) => {
-      const available = () => read().meta.editorTableProps.isReadOnly === false &&
-        read().meta.toolbarProps.status === "draft" && !pending(read().meta) && !editing();
       const token = read().meta.getVersionToken();
-      if (!token || !available()) return awaitingSave;
+      if (!token || !ready()) return awaitingSave;
       const item = lines().find(row => row.id === ligne);
       if (!item || !read().meta.editorTableProps.qualityFlagsByItemId[ligne]?.includes("missing_price")) {
         return { erreur: "Choisissez une ligne sans prix." };
       }
-      const suggestions = await untilAbort(fetchCatalogueSuggestions(versionId, item.title.slice(0, 120), signal), signal);
-      if (!available() || token !== read().meta.getVersionToken()) return { erreur: "Le devis a changé." };
-      const candidates = suggestions.flatMap(article => {
-        const base = { article: article.product_designation.slice(0, 100), reference: article.product_reference?.slice(0, 50) };
-        const offers = new Map([[article.supplier_price_id, article.supplier_name]]);
-        for (const offer of article.alternatives ?? []) offers.set(offer.supplier_price_id, offer.supplier_name);
-        return Array.from(offers, ([offre, supplier]) => ({ ...base, offre, fournisseur: supplier?.slice(0, 80) }));
+      const suggestions = await untilAbort(searchArticleSheet(versionId, item.title, signal), signal);
+      if (!ready() || token !== read().meta.getVersionToken()) return { erreur: "Le devis a changé." };
+      const candidates = suggestions.map(suggestion => {
+        const candidate = articleSheetCandidate(suggestion);
+        return { ...candidate, article: candidate.article.slice(0, 100), reference: candidate.reference?.slice(0, 50),
+          fournisseur: candidate.fournisseur?.slice(0, 80) };
       });
       return list(candidates, { ligne, indication: "Aucun choix enregistré. Le chiffreur choisit l’article ou l’offre dans la grille." });
     }, true)] : []),
@@ -266,8 +288,13 @@ export function EstimatePageTools(props: Props) {
   const latest = useRef(props);
   useLayoutEffect(() => { latest.current = props; }, [props]);
   const isAdmin = meta.drawerProps.isAdmin;
-  const editable = meta.editorTableProps.isReadOnly === false && meta.toolbarProps.status === "draft" && !meta.drawerProps.isSaveBlocked;
-  const tools = useMemo(() => build(versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
+  const editable = writable(props);
+  const active = useRef<ProposalSession | null>(null);
+  useLayoutEffect(() => {
+    if (active.current && !active.current.valid()) active.current.finish();
+  });
+  useLayoutEffect(() => () => active.current?.finish(), []);
+  const tools = useMemo(() => build(active, versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
   useWebMcpTools(true, tools);
   return null;
 }

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { PasteProposalContext, ExclusionsProposalContext, type PasteProposal } from "./proposal-context";
+import { PasteProposalContext, ExclusionsProposalContext, type PasteProposal, type ExclusionsProposal } from "./proposal-context";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { EstimateChecklist } from "@/components/estimates/EstimateChecklist";
@@ -181,7 +181,7 @@ export function EstimateEditorPage({
   useAssistantScreen(projectId ? { projectId, screen: { screen: "estimate_editor", versionId } } : null);
   const editorTableProps = readyMeta?.editorTableProps ?? null;
   const pasteProposal = useRef<PasteProposal | null>(null);
-  const [exclusions, setExclusions] = useState<string | null>(null);
+  const [exclusions, setExclusions] = useState<ExclusionsProposal | null>(null);
   const gridColumns = useRef(essentialColumns);
   const offerCache = useRef<GridOfferCache>({});
   const lineFocus = useRef<((itemId: string) => boolean) | null>(null);
@@ -344,8 +344,16 @@ export function EstimateEditorPage({
     [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, showLine, totalsFooter, undoHistory, v3Grid]
   );
   useLayoutEffect(() => {
-    if (!readyMeta?.drawerProps.isOpen) setExclusions(null);
-  }, [readyMeta?.drawerProps.isOpen, versionId]);
+    if (!exclusions) return;
+    if (!readyMeta?.drawerProps.isOpen || !exclusions.session.valid()) {
+      exclusions.session.finish();
+      setExclusions(null);
+      return;
+    }
+    const clear = () => setExclusions(null);
+    exclusions.session.signal.addEventListener("abort", clear);
+    return () => exclusions.session.signal.removeEventListener("abort", clear);
+  }, [readyMeta?.drawerProps.isOpen, exclusions, versionId]);
 
   const drawerRegion = useMemo(
     () =>
@@ -407,7 +415,7 @@ export function EstimateEditorPage({
 
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
-      {webMcpEnabled && <EstimatePageTools pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
+      {webMcpEnabled && <EstimatePageTools role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
       <EstimateLineFocusContext value={lineFocus}>
         <GridColumnContext value={webMcpEnabled ? gridColumns : null}>
           <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><PasteProposalContext value={pasteProposal}>{tableRegion}</PasteProposalContext></GridOfferCacheContext>

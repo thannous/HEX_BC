@@ -277,6 +277,18 @@ describe("useEstimateEditorPasteController validation barrier", () => {
 });
 
 describe("useEstimateEditorPasteController anchors and payloads", () => {
+  it("refuse la proposition quand la section a disparu avant la création groupée", async () => {
+    const version = createVersion();
+    const harness = createHarness({ items: [], version });
+    await act(async () => {
+      await harness.result.current.actions.pasteRows({
+        proposal: { token: version.updated_at, signal: new AbortController().signal }, anchorRowId: "section-disparue", rows: [createRow("Tube")],
+      });
+    });
+    expect(mocks.batchEstimateOperations).not.toHaveBeenCalled();
+    expect(harness.setItems).not.toHaveBeenCalled();
+  });
+
   it("2.8: stores pasted hours per unit on a v1 as line hours h/u × Q (P-16)", async () => {
     const harness = createHarness({ items: [] });
 

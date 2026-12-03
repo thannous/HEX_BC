@@ -1,14 +1,8 @@
-import type { Database } from "@/types/database";
-
+import { canWriteEstimateWorkflows, type EstimateTenantRole } from "./write-role";
+export { canWriteEstimateWorkflows } from "./write-role";
 import { forbidden } from "@/lib/http/api-response";
 
-type TenantRole = Database["public"]["Enums"]["tenant_role"];
-
-export function canWriteEstimateWorkflows(role: TenantRole) {
-  return role === "admin" || role === "engineer";
-}
-
-export function assertCanWriteEstimateWorkflows(role: TenantRole) {
+export function assertCanWriteEstimateWorkflows(role: EstimateTenantRole) {
   if (canWriteEstimateWorkflows(role)) {
     return;
   }

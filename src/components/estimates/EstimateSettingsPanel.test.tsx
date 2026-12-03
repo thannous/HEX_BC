@@ -194,11 +194,15 @@ describe("EstimateSettingsPanel", () => {
 it("conserve les exclusions existantes jusqu’à la validation du texte corrigé", async () => {
   const user = userEvent.setup();
   const panel = <ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: "Initial" }} />;
-  const first = render(<ExclusionsProposalContext value="Option">{panel}</ExclusionsProposalContext>);
+  const first = render(<ExclusionsProposalContext value={{ text: "Option", session: { token: "1", signal: new AbortController().signal, valid: () => true, finish: vi.fn() } }}>{panel}</ExclusionsProposalContext>);
   const proposed = screen.getByRole("textbox", { name: "Texte proposé à ajouter" });
   await user.type(proposed, " A");
   expect(screen.getByLabelText("Précisions et exclusions particulières")).toHaveValue("Initial");
-  await user.click(screen.getByRole("button", { name: "Ajouter aux précisions" }));
+  const accept = screen.getByRole("button", { name: "Ajouter aux précisions" });
+  accept.focus();
+  await user.keyboard("{Enter}{Control>}s{/Control}");
+  expect(screen.getByLabelText("Précisions et exclusions particulières")).toHaveValue("Initial");
+  await user.click(accept);
   expect(screen.getByLabelText("Précisions et exclusions particulières")).toHaveValue("Initial\nOption A");
   first.unmount();
   render(panel);

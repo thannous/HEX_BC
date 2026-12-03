@@ -26,6 +26,7 @@ let meta: Props["meta"];
 let mount: ReturnType<typeof render>;
 let versionId = version;
 let token: string;
+let role: Props["role"];
 const gridColumns: Props["gridColumns"] = { current: new Set() };
 const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 
@@ -33,7 +34,7 @@ const pasteProposal = { current: vi.fn() };
 const proposeExclusions = vi.fn();
 
 function editor() {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
     showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /></>;
 }
 
@@ -45,6 +46,7 @@ beforeEach(async () => {
       signal.addEventListener("abort", () => tools.delete(tool.name));
     },
   } });
+  role = "engineer";
   versionId = version;
   token = "2026-10-01T10:00:00Z";
   gridColumns.current = new Set(["supplier", "k_mo", "k_fo", "marque", "ds"]);
@@ -323,13 +325,13 @@ it("consulte le catalogue pour une ligne sans prix sans écrire dans le devis", 
   await waitFor(() => expect(tools.has("proposer_articles_catalogue")).toBe(true));
   const before = structuredClone(meta.editorTableProps.items);
   const fetcher = vi.fn().mockResolvedValue(Response.json({ ok: true, data: { suggestions: [
-    { product_designation: "Sol fictif", supplier_name: "Atelier fictif" },
+    { product_designation: "Sol fictif", supplier_name: "Atelier fictif", product_catalogue_status: "draft", alternatives: [{ supplier_price_id: autre }] },
   ] } }));
   vi.stubGlobal("fetch", fetcher);
   expect(await run("proposer_articles_catalogue", { ligne })).toMatchObject({
-    lignes: [{ article: "Sol fictif", fournisseur: "Atelier fictif" }],
+    lignes: [{ article: "Sol fictif", fournisseur: "Atelier fictif", brouillon: true }],
   });
-  expect(fetcher.mock.calls).toEqual([[expect.stringContaining("/suggest-prices?q=Sol"), expect.objectContaining({ method: "GET" })]]);
+  expect(fetcher.mock.calls).toEqual([[expect.stringContaining("/suggest-prices?q=Sol&include_drafts=1"), expect.objectContaining({ method: "GET" })]]);
   expect(meta.editorTableProps.items).toEqual(before);
 });
 
@@ -341,11 +343,13 @@ it("remet les lignes et les exclusions aux aperçus sans modifier le devis", asy
   const before = structuredClone(meta.editorTableProps.items);
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
-  const input = { section: autre, lignes: [{ designation: "Dalle fictive", quantite: 2, unite: "m²" }] };
+  const input = { section: autre, lignes: [{ designation: "Dalle fictive", quantite: 2.125, unite: "m²" }] };
   await run("preparer_lignes_brouillon", input);
-  expect(pasteProposal.current).toHaveBeenCalledWith(expect.objectContaining({ rows: [["Dalle fictive", "2", "m²"]] }), autre);
+  expect(pasteProposal.current).toHaveBeenCalledWith(expect.objectContaining({ rows: [["Dalle fictive", "2,125", "m²"]] }), autre, expect.any(Object));
+  expect(await run("preparer_exclusions", { texte: "Échafaudage" })).toHaveProperty("erreur");
+  pasteProposal.current.mock.lastCall![2].finish();
   await run("preparer_exclusions", { texte: "Échafaudage" });
-  expect(proposeExclusions).toHaveBeenCalledWith("Échafaudage");
+  expect(proposeExclusions).toHaveBeenCalledWith(expect.objectContaining({ text: "Échafaudage" }));
   expect(settings).toHaveBeenCalledWith("exclusions");
   expect(meta.drawerProps.settings.exclusions).toBe("Réserve initiale");
   expect(meta.editorTableProps.items).toEqual(before);
@@ -379,4 +383,50 @@ it("interrompt la préparation lorsque la saisie, la sauvegarde ou la version ch
   controller.abort();
   expect(await cancelled).toEqual(error);
   expect(pasteProposal.current).not.toHaveBeenCalled();
+});
+
+it("retire les propositions au directeur et invalide le brouillon ouvert à la perte des droits ou de révision", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "" };
+  mount.rerender(editor());
+  const name = "preparer_exclusions";
+  await waitFor(() => expect(tools.has(name)).toBe(true));
+  await run(name, { texte: "Option" });
+  const first = proposeExclusions.mock.lastCall![0].session;
+  token += "2";
+  mount.rerender(editor());
+  expect(first.signal.aborted).toBe(true);
+  await run(name, { texte: "Option B" });
+  const second = proposeExclusions.mock.lastCall![0].session;
+  role = "director";
+  mount.rerender(editor());
+  expect(second.signal.aborted).toBe(true);
+  for (const tool of [name, "preparer_lignes_brouillon", "proposer_articles_catalogue"]) {
+    expect(tools.has(tool)).toBe(false);
+  }
+});
+
+it("refuse les statuts, unités inconnues, quantités trop précises et préfixes de formule avant ouverture", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "" };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_lignes_brouillon")).toBe(true));
+  const baseline = { designation: "Tube", quantite: 2, unite: "m" };
+  for (const patch of [{ unite: "19,90" }, { unite: "Hors lot" }, { quantite: 2.1234 },
+    ...[" =1+1", "+1", "-1", "@test", "\ttest", "\rtest"].map(designation => ({ designation }))]) {
+    expect(await run("preparer_lignes_brouillon", { section: null, lignes: [{ ...baseline, ...patch }] })).toHaveProperty("erreur");
+  }
+  expect(await run("preparer_exclusions", { texte: " @option" })).toHaveProperty("erreur");
+  expect(pasteProposal.current).not.toHaveBeenCalled();
+  expect(proposeExclusions).not.toHaveBeenCalled();
+});
+
+it("compte la séparation dans les 5 000 caractères des exclusions", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "a".repeat(4998) };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_exclusions")).toBe(true));
+  expect(await run("preparer_exclusions", { texte: "bc" })).toHaveProperty("erreur");
+  await run("preparer_exclusions", { texte: "b" });
+  expect(proposeExclusions).toHaveBeenCalledOnce();
 });

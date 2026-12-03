@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import type { CatalogueItem } from "@/components/catalogue/types";
-import { fetchCatalogueSuggestions } from "@/components/estimates/components/estimate-editor-row/shared";
+import { searchArticleSheet, articleSheetCandidate } from "./article-sheet-search";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -163,7 +163,7 @@ export function EstimateArticleSheet({
     const timeoutId = window.setTimeout(() => {
       setIsLoading(true);
       setError(null);
-      void fetchCatalogueSuggestions(versionId, trimmedQuery, abortController.signal, { includeDrafts: true })
+      void searchArticleSheet(versionId, trimmedQuery, abortController.signal)
         .then((data) => {
           if (!abortController.signal.aborted) setSuggestions(data);
         })
@@ -241,6 +241,7 @@ export function EstimateArticleSheet({
             {suggestions.length > 0 ? (
               <div className="min-h-0 overflow-y-auto rounded-lg border border-border">
                 {suggestions.map((suggestion) => {
+                  const candidate = articleSheetCandidate(suggestion);
                   const linePrice = alternativePriceForLineUnit(suggestion, lineUnit);
                   const refusal = suggestionRefusal?.(suggestion) ?? null;
                   return (
@@ -253,13 +254,13 @@ export function EstimateArticleSheet({
                     >
                       <span className="min-w-0">
                         <span className="block truncate font-medium text-foreground">
-                          {suggestion.product_designation}
+                          {candidate.article}
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {suggestion.product_reference ?? "Sans référence"}
-                          {suggestion.supplier_name ? ` · ${suggestion.supplier_name}` : ""}
+                          {candidate.reference ?? "Sans référence"}
+                          {candidate.fournisseur ? ` · ${candidate.fournisseur}` : ""}
                         </span>
-                        {suggestion.product_catalogue_status === "draft" ? (
+                        {candidate.brouillon ? (
                           <Badge variant="warning" size="sm" className="mt-1">
                             Brouillon
                           </Badge>

@@ -51,6 +51,7 @@ export type PastePreviewLaborRole = PasteLaborRoleField & { onChange: (value: st
 export type PastePreviewDialogProps = {
   isOpen: boolean;
   detectedFormat: PastePreviewDetectedFormat;
+  proposalDestination?: string;
   mapping: PastePreviewMappingEntry[];
   rows: PastePreviewRow[];
   errors: string[];
@@ -102,6 +103,7 @@ function uniqueRowsErrors(rows: PastePreviewRow[]) {
 export function PastePreviewDialog({
   isOpen,
   detectedFormat,
+  proposalDestination,
   mapping,
   rows,
   errors,
@@ -197,6 +199,7 @@ export function PastePreviewDialog({
       >
         <DialogHeader>
           <DialogTitle>Aperçu du collage</DialogTitle>
+          {proposalDestination && <p>Destination : {proposalDestination}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <span className={formatBadge.className}>{formatBadge.label}</span>
             <DialogDescription className="text-xs">
@@ -307,6 +310,7 @@ export function PastePreviewDialog({
                           <td>
                             <NativeSelect
                               size="sm"
+                              disabled={proposalDestination !== undefined}
                               value={currentTarget}
                               onChange={(event) =>
                                 onMappingChange(
@@ -398,6 +402,9 @@ export function PastePreviewDialog({
             </Button>
             <Button
               size="lg"
+              onKeyDown={event => {
+                if (proposalDestination !== undefined && event.key === "Enter") event.preventDefault();
+              }}
               onClick={onConfirm}
               disabled={!canConfirm}
               data-testid="paste-preview-dialog-confirm-button"
