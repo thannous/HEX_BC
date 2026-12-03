@@ -139,7 +139,8 @@ La fonctionnalité Decisions reste indépendante : si elle est déjà configuré
 elle utilise son accès API OpenAI distinct et sa facturation propre.
 
 L'assistant de chiffrage (conversation sur une affaire, lecture seule) utilise
-aussi ce forfait. Il s'active à part avec `MERGEONE_ASSISTANT=1` : voir
+aussi ce forfait. `npm run dev:chatgpt` l'active sur Supabase local ; avec
+Supabase de production, il s'active à part avec `MERGEONE_ASSISTANT=1` : voir
 [Assistant de chiffrage](../metier/assistant.md).
 
 ## Stockage et frontières

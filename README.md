@@ -35,6 +35,14 @@ Chaque développeur obtient ses propres identifiants dans
 Git. Pour retrouver son chemin, utilisez `npm run supabase:local -- status`.
 Le redémarrage conserve les comptes et les données de test.
 
+Sur cette base locale, le lanceur allume ce qui ne coûte rien : le module de
+métré, l’Atelier piloté par l’agent du navigateur et les outils WebMCP, ainsi
+que l’assistant avec `npm run dev:chatgpt`. Au démarrage, il affiche chaque
+fonction, son état et la variable qui la change. Une valeur posée dans
+`.env.local` ou dans le shell l’emporte. Les fonctions qui facturent une API
+(Decisions) ou demandent des clés (Google Drive) restent éteintes tant que vous
+ne les réglez pas. Avec Supabase de production, rien n’est ajouté.
+
 - Port 3001 occupé. Lancez `npm run start -- --port 3002`, puis ouvrez
   [localhost:3002/login](http://localhost:3002/login). Il faut un checkout
   distinct pour faire tourner deux serveurs Next en même temps.
