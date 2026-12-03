@@ -500,20 +500,20 @@ export function AssemblyLibraryTable({
                           <EllipsisIcon aria-hidden="true" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-44">
-                          <DropdownMenuItem onClick={() => onEdit(assembly)}>
+                          <DropdownMenuItem onSelect={() => onEdit(assembly)}>
                             <PencilIcon aria-hidden="true" />
                             Éditer
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onRename(assembly)}>
+                          <DropdownMenuItem onSelect={() => onRename(assembly)}>
                             <TypeIcon aria-hidden="true" />
                             Renommer
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onDuplicate(assembly)}>
+                          <DropdownMenuItem onSelect={() => onDuplicate(assembly)}>
                             <CopyIcon aria-hidden="true" />
                             Dupliquer
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onClick={() => onDelete(assembly)}>
+                          <DropdownMenuItem variant="destructive" onSelect={() => onDelete(assembly)}>
                             <Trash2Icon aria-hidden="true" />
                             Supprimer
                           </DropdownMenuItem>

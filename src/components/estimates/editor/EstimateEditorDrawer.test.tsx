@@ -22,7 +22,13 @@ describe("settings drawer close confirmation", () => {
   it.each(["button", "backdrop", "escape"])("asks before closing via %s", (source) => {
     const props = setup();
     if (source === "button") fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
-    if (source === "backdrop") fireEvent.click(screen.getByTestId("estimate-editor-drawer-backdrop"));
+    if (source === "backdrop") {
+      // An outside press is a press released outside, not a bare click.
+      const backdrop = screen.getByTestId("estimate-editor-drawer-backdrop");
+      fireEvent.pointerDown(backdrop);
+      fireEvent.pointerUp(backdrop);
+      fireEvent.click(backdrop);
+    }
     if (source === "escape") fireEvent.keyDown(screen.getByTestId("estimate-editor-drawer"), { key: "Escape" });
     expect(screen.getByText("Enregistrer les modifications du paramétrage ?")).toBeTruthy();
     expect(props.onClose).not.toHaveBeenCalled();

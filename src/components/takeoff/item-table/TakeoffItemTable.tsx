@@ -94,8 +94,8 @@ function QuantityColumnHelp({ label, description }: { label: string; description
   return (
     <span className="inline-flex items-center gap-1">
       {label}
-      <Popover>
-        <PopoverTrigger openOnHover delay={200} aria-label={`Définition de « ${label} »`}
+      <Popover openOnHover delay={200}>
+        <PopoverTrigger aria-label={`Définition de « ${label} »`}
           className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
           <CircleHelp className="size-3.5" aria-hidden="true" />
         </PopoverTrigger>

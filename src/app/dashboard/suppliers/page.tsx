@@ -298,7 +298,7 @@ export default function SuppliersPage() {
       ) : null}
 
       <Dialog
-        disablePointerDismissal
+        closeOnOutsidePress={false}
         open={isFormOpen}
         onOpenChange={(open) => {
           if (!open && !isSubmitting) closeForm();

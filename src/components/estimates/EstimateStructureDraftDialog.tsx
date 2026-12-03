@@ -228,7 +228,7 @@ function EstimateStructureDraftWizard({
   return (
     <Dialog
       open
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       onOpenChange={(open) => {
         if (!open && !isSubmitting && !isGenerating.current) onClose();
       }}

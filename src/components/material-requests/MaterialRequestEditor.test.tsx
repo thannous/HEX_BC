@@ -596,6 +596,8 @@ describe("MaterialRequestEditor", () => {
     expect(writes()).toEqual([]);
     expect(screen.getByText(/lecture seule/i)).toBeVisible();
 
+    // An open menu takes the next press outside it: it is closed before the page is used again.
+    await user.keyboard("{Escape}");
     const original = await openOriginal(user);
     expect(await within(original).findByRole("img", { name: /photo-essai\.jpg/ })).toBeVisible();
     expect(within(original).getAllByRole("button").map((button) => button.getAttribute("aria-label") || button.textContent?.trim()).sort()).toEqual(["Agrandir", "Fermer"]);

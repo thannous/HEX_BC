@@ -1,11 +1,12 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import * as React from "react"
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Loader2 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
 /**
- * House buttons on Base UI. Sizes map the legacy classes: `.btn-sm` → md (36px),
+ * House buttons on UI SDK. Sizes map the legacy classes: `.btn-sm` → md (36px),
  * `.btn` → lg (density input height, 40px), `.btn-lg` → xl. `secondary` is the navy
  * outline of the legacy React Button; `outline` is the neutral `.btn-secondary`.
  */
@@ -56,12 +57,13 @@ function buttonVariants(props?: Parameters<typeof buttonCva>[0]) {
   return cn(buttonCva(props))
 }
 
-type ButtonProps = ButtonPrimitive.Props &
+type ButtonProps = Omit<React.ComponentProps<typeof ButtonPrimitive>, "children"> &
   VariantProps<typeof buttonCva> & {
     /** Keeps the width, shows a spinner and blocks repeated clicks. */
     loading?: boolean
     leftIcon?: React.ReactNode
     rightIcon?: React.ReactNode
+    children?: React.ReactNode
   }
 
 function Button({
@@ -77,7 +79,6 @@ function Button({
 }: ButtonProps) {
   return (
     <ButtonPrimitive
-      data-slot="button"
       className={cn(buttonVariants({ variant, size }), className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}

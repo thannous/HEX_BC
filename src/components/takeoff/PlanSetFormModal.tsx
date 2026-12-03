@@ -55,7 +55,7 @@ export function PlanSetFormModal({
   }
 
   return (
-    <Dialog disablePointerDismissal open={open} onOpenChange={(nextOpen) => !nextOpen && handleClose()}>
+    <Dialog closeOnOutsidePress={false} open={open} onOpenChange={(nextOpen) => !nextOpen && handleClose()}>
       <DialogContent size="md" showCloseButton={false} initialFocus={nameInputRef}>
         <DialogHeader>
           <DialogTitle>Nouveau jeu de plans</DialogTitle>

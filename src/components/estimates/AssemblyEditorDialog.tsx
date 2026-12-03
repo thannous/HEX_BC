@@ -674,7 +674,7 @@ export function AssemblyEditorDialog({
   return (
     <Dialog
       open
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       onOpenChange={(open) => {
         if (!open && !isSubmitting) onClose();
       }}

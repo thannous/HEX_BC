@@ -87,7 +87,7 @@ describe("ProductFormModal, code d’import", () => {
     expect(dialog).toHaveTextContent("Oublier le code d’import « A-12 » ?");
     expect(dialog).toHaveTextContent("La prochaine importation de ce code proposera un nouvel article.");
     expect(sent).toEqual([]);
-    await user.click(screen.getByRole("button", { name: "Oublier ce code" }));
+    await user.click(within(dialog).getByRole("button", { name: "Oublier ce code" }));
 
     expect(await screen.findByText("Code d’import oublié.")).toBeVisible();
     const status = screen.getAllByRole("status").find((element) => element.textContent === "Code d’import oublié.");

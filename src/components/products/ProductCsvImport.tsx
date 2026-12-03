@@ -136,7 +136,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
 
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !isImporting) onClose();

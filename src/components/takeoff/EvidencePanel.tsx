@@ -151,7 +151,7 @@ export function EvidencePanel({
   const hasInvalidSourcePage =
     requiresLocalizedProof && getSourcePageError(editPageValue) !== null;
 
-  // Focus trap, Escape and focus restoration come from the Sheet (Base UI dialog).
+  // Focus trap, Escape and focus restoration come from the Sheet (UI SDK dialog).
   // Escape is ignored while editing so an unsaved proof is not lost.
   const handleOpenChange = useCallback(
     (open: boolean, details: { reason: string; cancel: () => void }) => {

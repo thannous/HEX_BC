@@ -125,7 +125,7 @@ export function EstimateEditorDrawer({
           onOpenChange={(open) => {
             if (!savingBeforeClose) setConfirmClose(open);
           }}
-          disablePointerDismissal={savingBeforeClose}
+          closeOnOutsidePress={!savingBeforeClose}
         >
           <DialogContent size="md" showCloseButton={false} initialFocus={continueEditingRef}>
             <DialogHeader>

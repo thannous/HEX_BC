@@ -3,7 +3,6 @@
 import { SWRConfig, type SWRConfiguration } from "swr";
 
 import { ConfirmProvider } from "@/components/feedback/confirm-provider";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastProvider } from "@/components/feedback/toast-provider";
 
 // Disable focus-switch refetch storms globally and dedupe reads started by a
@@ -26,9 +25,7 @@ export default function AppProviders({
   return (
     <SWRConfig value={APP_SWR_CONFIG}>
       <ToastProvider>
-        <TooltipProvider>
-          <ConfirmProvider>{children}</ConfirmProvider>
-        </TooltipProvider>
+        <ConfirmProvider>{children}</ConfirmProvider>
       </ToastProvider>
     </SWRConfig>
   );

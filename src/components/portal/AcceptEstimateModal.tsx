@@ -94,7 +94,7 @@ export function AcceptEstimateModal({
   );
 
   return (
-    <Dialog disablePointerDismissal open={open} onOpenChange={handleOpenChange}>
+    <Dialog closeOnOutsidePress={false} open={open} onOpenChange={handleOpenChange}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Accepter le devis</DialogTitle>

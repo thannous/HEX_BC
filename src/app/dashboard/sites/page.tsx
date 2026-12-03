@@ -288,7 +288,7 @@ export default function SitesPage() {
       ) : null}
 
       <Dialog
-        disablePointerDismissal
+        closeOnOutsidePress={false}
         open={isFormOpen}
         onOpenChange={(open) => {
           if (!open && !isSubmitting) closeForm();

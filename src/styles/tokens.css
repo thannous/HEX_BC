@@ -173,7 +173,7 @@
   --info-subtle: #eff6ff;
   --info-border: #bfdbfe;
 
-  /* Stacking scale. Base UI popups sit above the legacy Modal (z-[100]). */
+  /* Stacking scale of what stays in the page. UI SDK popups open in the top layer, above all of it. */
   --z-sticky: 30;
   --z-topbar: 50;
   --z-drawer: 60;

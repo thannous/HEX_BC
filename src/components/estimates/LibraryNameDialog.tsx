@@ -38,7 +38,7 @@ export function LibraryNameDialog({
 }: Readonly<LibraryNameDialogProps>) {
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onCancel();

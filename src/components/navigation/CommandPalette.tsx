@@ -31,7 +31,7 @@ function KeyHint({ children }: { children: React.ReactNode }) {
 
 /**
  * Global quick search (Ctrl/⌘ K) on the house dialog: focus trap, Escape and focus return
- * come from Base UI; the search field is an ARIA combobox driving the listbox through
+ * come from UI SDK; the search field is an ARIA combobox driving the listbox through
  * `aria-activedescendant` (focus stays in the field while arrows move the selection).
  */
 export function CommandPalette() {

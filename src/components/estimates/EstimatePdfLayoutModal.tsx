@@ -332,7 +332,7 @@ export function EstimatePdfLayoutModal({
   return (
     <Dialog
       open={open}
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && isSubmitting) return;
         onOpenChange(nextOpen);

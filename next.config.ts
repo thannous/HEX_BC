@@ -17,7 +17,6 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: AFFAIRE_INTAKE_MAX_MULTIPART_BODY_BYTES,
     optimizePackageImports: [
       "lucide-react",
-      "@base-ui/react",
       "@dnd-kit/core",
       "@dnd-kit/sortable",
       "motion",

@@ -66,7 +66,8 @@ const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
  * TI-541. The « coût chantier » of one line: a cost typed for this quote with its source. Saving writes the line
  * only; the catalogue, its offers and its reference price are never touched. A dialog, not the line menu: the menu
  * hangs under its line and a six-field form left its save button outside the window. Events are stopped at the
- * wrapper because a portal bubbles through the row that renders it, which would read them as grid gestures.
+ * wrapper because the row that renders the dialog would read them as grid gestures. The wrapper takes no box and
+ * is never `hidden`: the dialog opens in the top layer from where it is rendered, and a hidden ancestor hides it.
  */
 export function V3SiteCostDialog({ item, open, isReadOnly, onClose, onPatchItem }: {
   item: EstimateItem;
@@ -79,7 +80,7 @@ export function V3SiteCostDialog({ item, open, isReadOnly, onClose, onPatchItem 
   useEffect(() => { if (open && isReadOnly) onClose(); }, [open, isReadOnly, onClose]);
   if (!open || isReadOnly) return null;
   return (
-    <span hidden onClick={stop} onDoubleClick={stop} onMouseDown={stop} onPointerDown={stop} onContextMenu={stop}
+    <span className="contents" onClick={stop} onDoubleClick={stop} onMouseDown={stop} onPointerDown={stop} onContextMenu={stop}
       onKeyDown={(event) => { if (event.key !== "Escape") event.stopPropagation(); }}>
       <SiteCostForm item={item} onClose={onClose} onPatchItem={onPatchItem} />
     </span>

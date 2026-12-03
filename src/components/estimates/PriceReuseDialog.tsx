@@ -265,7 +265,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
   }
 
   return (
-    <Dialog open={isOpen} disablePointerDismissal onOpenChange={(open) => { if (!open && !isBusy) onClose(); }}>
+    <Dialog open={isOpen} closeOnOutsidePress={false} onOpenChange={(open) => { if (!open && !isBusy) onClose(); }}>
       <DialogContent size="full" className="sm:max-w-6xl">
         <DialogHeader>
           <DialogTitle>Reprendre les prix d’un devis de référence</DialogTitle>

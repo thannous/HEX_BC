@@ -879,7 +879,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             if (contextual && frame.current) measureFrame(frame.current, true);
             changeView(() => FITTED);
           }}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
-          {measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} portalContainer={workshop?.root} locate={(surface, zone) => {
+          {measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} locate={(surface, zone) => {
             editor.clear();
             setCapture(null);
             trace.cancel();

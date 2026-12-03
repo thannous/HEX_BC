@@ -221,7 +221,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     : data?.destination?.kind === "version_copy" ? "Créer la copie et envoyer" : "Confirmer l'envoi";
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} disablePointerDismissal={submitting}>
+    <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!submitting}>
       <DialogContent size="xl" showCloseButton={!submitting}>
         <DialogHeader>
           <DialogTitle>{TAKEOFF_SEND_TITLE}</DialogTitle>

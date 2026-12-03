@@ -17,6 +17,7 @@ contrat de contribution.
 | Reprendre les prix d'un devis de référence | [Reprise des prix](metier/reprise-des-prix.md) |
 | Reprendre une analyse de métré arrêtée | [Reprise du métré](metier/reprise-metre.md) |
 | Consulter les écarts de métré avec un agent dans le navigateur | [Outils WebMCP](domaines/webmcp-metre.md) |
+| Laisser un agent du navigateur lire l’éditeur de devis (essai) | [Outils WebMCP du devis](domaines/webmcp-devis.md) |
 | Authentification, tenants, RLS et accès privilégiés | [Sécurité](domaines/securite-multi-tenant.md) |
 | Lancer les tests et choisir une recette | [Guide de tests](../e2e/README.md) |
 | Migrations, types, sauvegarde et reprise des tâches | [Exploitation](../supabase/README.md) |

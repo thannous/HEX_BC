@@ -32,5 +32,5 @@
   .affaire-documents-drawer .document-desk-table-scroll { max-height: 45dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .affaire-documents-drawer[data-side=right], body:has(.affaire-documents-drawer) [data-slot=sheet-overlay] { transition: none; }
+  .affaire-documents-drawer[data-side=right], body:has(.affaire-documents-drawer) [data-sheet=overlay] { transition: none; }
 }

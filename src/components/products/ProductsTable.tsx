@@ -314,7 +314,7 @@ export function ProductsTable({
                         <EllipsisIcon aria-hidden="true" className="size-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48! p-1.5" sideOffset={4}>
-                        <DropdownMenuItem className="min-h-10 px-2" onClick={() => onEdit(product)}>
+                        <DropdownMenuItem className="min-h-10 px-2" onSelect={() => onEdit(product)}>
                           <PencilIcon aria-hidden="true" />
                           Modifier
                         </DropdownMenuItem>
@@ -333,7 +333,7 @@ export function ProductsTable({
                           <DropdownMenuItem
                             className="min-h-10 px-2"
                             disabled={isUpdating}
-                            onClick={() => onValidate(product)}
+                            onSelect={() => onValidate(product)}
                           >
                             <CircleCheckIcon aria-hidden="true" />
                             Valider
@@ -343,7 +343,7 @@ export function ProductsTable({
                         <DropdownMenuItem
                           className="min-h-10 px-2"
                           disabled={isUpdating}
-                          onClick={() => onToggleArchive(product)}
+                          onSelect={() => onToggleArchive(product)}
                         >
                           {product.is_active ? (
                             <ArchiveIcon aria-hidden="true" />

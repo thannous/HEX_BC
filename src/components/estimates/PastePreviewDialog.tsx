@@ -183,7 +183,7 @@ export function PastePreviewDialog({
 
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={isOpen}
       onOpenChange={(open) => {
         if (!open) onClose();

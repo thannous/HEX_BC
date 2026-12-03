@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Input as InputPrimitive } from "@base-ui/react/input"
+import { Input as InputPrimitive } from "@ui-sdk/react/input"
 
 import { cn } from "@/lib/utils"
 
@@ -15,15 +15,19 @@ const controlSizes = {
 
 type ControlSize = keyof typeof controlSizes
 
-type InputProps = Omit<React.ComponentProps<"input">, "size"> & {
+/** UI SDK's input holds text: a number given as `value` or `defaultValue` is written as its text. */
+type InputProps = Omit<React.ComponentProps<typeof InputPrimitive>, "size" | "value" | "defaultValue"> & {
   size?: ControlSize
+  value?: string | number
+  defaultValue?: string | number
 }
 
-function Input({ className, type, size = "md", ...props }: InputProps) {
+function Input({ className, type, size = "md", value, defaultValue, ...props }: InputProps) {
   return (
     <InputPrimitive
       type={type}
-      data-slot="input"
+      value={value === undefined ? undefined : String(value)}
+      defaultValue={defaultValue === undefined ? undefined : String(defaultValue)}
       className={cn(
         controlSurface,
         controlSizes[size],

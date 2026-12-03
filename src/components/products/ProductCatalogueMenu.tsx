@@ -102,11 +102,11 @@ export function ProductCatalogueMenu({
           <DropdownMenuLabel className="px-2 py-1.5 text-micro uppercase tracking-wide">
             Imports
           </DropdownMenuLabel>
-          <DropdownMenuItem className="min-h-10 px-2" onClick={onTemplateImport}>
+          <DropdownMenuItem className="min-h-10 px-2" onSelect={onTemplateImport}>
             <UploadIcon aria-hidden="true" />
             Importer produits et tarifs
           </DropdownMenuItem>
-          <DropdownMenuItem className="min-h-10 px-2" onClick={onCsvImport}>
+          <DropdownMenuItem className="min-h-10 px-2" onSelect={onCsvImport}>
             <FileSpreadsheetIcon aria-hidden="true" />
             Importer un CSV produits
           </DropdownMenuItem>
@@ -132,7 +132,7 @@ export function ProductCatalogueMenu({
 
         <DropdownMenuSeparator />
         {onSupplyTypes ? (
-          <DropdownMenuItem className="min-h-10 px-2" onClick={onSupplyTypes}>
+          <DropdownMenuItem className="min-h-10 px-2" onSelect={onSupplyTypes}>
             <LayersIcon aria-hidden="true" />
             Familles
           </DropdownMenuItem>

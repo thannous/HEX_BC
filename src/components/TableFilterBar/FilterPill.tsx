@@ -7,8 +7,8 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuChoiceItem,
+  DropdownMenuGroup,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -66,9 +66,9 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
           {hasSelection && (
             <>
               <DropdownMenuItem
-                closeOnClick={!isMultiSelect}
+                closeOnSelect={!isMultiSelect}
                 className="font-medium text-primary"
-                onClick={onClear}
+                onSelect={onClear}
               >
                 <XIcon aria-hidden="true" />
                 Effacer
@@ -89,22 +89,18 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
               </DropdownMenuCheckboxItem>
             ))
           ) : (
-            <DropdownMenuRadioGroup
-              value={typeof value === "string" ? value : ""}
-              aria-label={`Options pour ${config.label}`}
-            >
+            <DropdownMenuGroup aria-label={`Options pour ${config.label}`}>
               {config.options.map((option) => (
-                <DropdownMenuRadioItem
+                <DropdownMenuChoiceItem
                   key={option.value}
-                  value={option.value}
-                  closeOnClick
+                  checked={option.value === value}
                   className="min-h-10"
-                  onClick={() => onChange(option.value === value ? "" : option.value)}
+                  onSelect={() => onChange(option.value === value ? "" : option.value)}
                 >
                   {option.label}
-                </DropdownMenuRadioItem>
+                </DropdownMenuChoiceItem>
               ))}
-            </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

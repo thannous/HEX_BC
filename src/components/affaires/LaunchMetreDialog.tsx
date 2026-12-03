@@ -549,7 +549,7 @@ function LaunchMetreDialogContent({
   ]);
 
   return (
-    <Dialog disablePointerDismissal open={open} onOpenChange={handleOpenChange}>
+    <Dialog closeOnOutsidePress={false} open={open} onOpenChange={handleOpenChange}>
       <DialogContent size="lg" showCloseButton={!isSubmitting}>
         <DialogHeader>
           <DialogTitle>Préparer le métré</DialogTitle>

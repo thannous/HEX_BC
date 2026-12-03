@@ -212,7 +212,7 @@ export function CockpitCommandBar({
               <DropdownMenuItem
                 key={suggestion.actionId}
                 className="min-h-10 px-2"
-                onClick={() => onExecute(suggestion)}
+                onSelect={() => onExecute(suggestion)}
               >
                 {INTENT_ICONS[suggestion.intent]}
                 <span className="flex-1">{suggestion.label}</span>

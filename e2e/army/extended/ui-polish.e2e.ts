@@ -81,7 +81,7 @@ armyTest("UI02 hover pauses toast lifetime and F6 plus keyboard dismissal remain
   await afterLifetime(ui, 2200);
   await expect(notification).toBeVisible();
   await ui.browser.keyboard.press("F6");
-  await expect(ui.browser.locator('[data-slot="toast-viewport"]')).toBeFocused();
+  await expect(ui.browser.locator('[data-slot="toast-region"]')).toBeFocused();
   const violations = await axe(ui, ['[data-slot="toast"]']);
   expect(violations).toEqual([]);
   await notification.getByRole("button", "Fermer la notification").focus();
@@ -109,7 +109,7 @@ armyTest("UI03 supplier comparison uses API freshness threshold and historical f
     if (days === 45) {
       await ui.browser.evaluate(() => { window.dispatchEvent(new Event("fixture-notification")); return true; });
       await expect(ui.browser.locator('[data-slot="toast"]')).toContainText("Notification pendant la comparaison");
-      await ui.browser.locator('[data-slot="toast-close"]').click();
+      await ui.browser.locator('[data-slot="toast"]').getByRole("button", { name: "Fermer la notification" }).click();
       await expect(ui.browser.locator('[data-slot="toast"]')).toHaveCount(0);
     }
     await ui.browser.keyboard.press("Escape");

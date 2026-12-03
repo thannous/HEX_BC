@@ -99,7 +99,7 @@ it("answers Ctrl+J beside a dialog kept mounted while it is closed, and leaves i
   );
   const { rerender } = render(page(false));
   const chatbox = screen.getByRole("region", { name: "Assistant MergeOne", hidden: true });
-  // Base UI keeps the closed popup in the page, hidden.
+  // The closed popup stays in the page, hidden.
   expect(document.querySelector("[data-slot='dialog-content']")).toHaveAttribute("hidden");
 
   await user.keyboard("{Control>}j{/Control}");

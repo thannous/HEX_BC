@@ -22,7 +22,6 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import { SignOutButton } from "@/components/SignOutButton";
-import { TooltipProvider } from "@/components/ui/tooltip";
 
 describe("SignOutButton", () => {
   beforeEach(() => {
@@ -35,11 +34,7 @@ describe("SignOutButton", () => {
 
   it("defers Supabase browser client creation until the user clicks sign out", async () => {
     const user = userEvent.setup();
-    render(
-      <TooltipProvider>
-        <SignOutButton />
-      </TooltipProvider>
-    );
+    render(<SignOutButton />);
 
     expect(createSupabaseBrowserClientMock).not.toHaveBeenCalled();
 

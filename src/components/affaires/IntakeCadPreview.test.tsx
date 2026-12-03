@@ -364,7 +364,7 @@ describe("IntakeCadPreview", () => {
 
   it("draws the sketches of a FreeCAD model, and says in the large view what they are and what the model holds", async () => {
     const { dialog } = await enlarged({ kind: "drawing", drawing, source: fcstdSummary({ ...MODEL, sketches: 3 }) }, FCSTD);
-    expect(screen.getByRole("img", { name: "Plan Chaufferie.FCStd" })).toBeInTheDocument();
+    expect(dialog.getByRole("img", { name: "Plan Chaufferie.FCStd" })).toBeInTheDocument();
     expect(dialog.getByText(/^Esquisses de la maquette FreeCAD 1\.0 · /)).toBeInTheDocument();
     expect(dialog.getByText(/Chaque esquisse est dessinée dans son propre plan/)).toBeInTheDocument();
     expect(dialog.queryByText(/LibreDWG/)).not.toBeInTheDocument();

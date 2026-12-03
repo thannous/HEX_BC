@@ -139,7 +139,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
 
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !isSubmitting) {

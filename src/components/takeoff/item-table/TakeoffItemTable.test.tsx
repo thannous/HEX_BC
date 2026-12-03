@@ -694,7 +694,8 @@ describe("TakeoffItemTable", () => {
     await screen.findByRole("row", { name: /Baignoire/ });
     tick("Baignoire");
     fireEvent.click(screen.getByRole("button", { name: "Demander une nouvelle mesure (1)" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("revoyez les options du métré");
+    // The page behind the dialog keeps its own alerts: the refusal is read in the dialog.
+    expect(await within(await screen.findByRole("dialog")).findByRole("alert")).toHaveTextContent("revoyez les options du métré");
     expect(screen.queryByTestId("poste-remeasure-reading")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirmer la demande sur mon forfait" })).toBeDisabled();
   });

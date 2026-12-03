@@ -120,8 +120,10 @@ it.each([
   fireEvent.click(await screen.findByRole("radio", { name: /^Retenir le métré/ }));
   await waitFor(() => expect(sendButton()).toBeEnabled());
   fireEvent.click(sendButton());
-  await waitFor(() => expect(network.preview).toHaveBeenCalledTimes(3));
   await screen.findByTestId("item-send-notice");
+  // Read again with the choice, then without it once the new preview no longer applies it. The reads are counted
+  // once they are all made: a count caught between two of them depends on when it is looked at.
+  await waitFor(() => expect(network.preview.mock.calls.map(([, request]) => request.resolutions?.length ?? 0)).toEqual([0, 1, 1, 0]));
   await screen.findByRole("radio", { name: /^Retenir le métré/ });
   expect({ checked: radio(/^Retenir le métré/).checked, confirmable: !sendButton().disabled }).toEqual({ checked: false, confirmable: false });
 });

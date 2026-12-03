@@ -409,11 +409,11 @@ export function AffaireDocumentDesk({
                 <ChevronDown className="size-3.5" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => { chosenUploadSource.current = "local"; }}>
+                <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => { chosenUploadSource.current = "local"; }}>
                   <Monitor aria-hidden="true" />
                   Fichiers locaux
                 </DropdownMenuItem>
-                <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => { chosenUploadSource.current = "drive"; }}>
+                <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => { chosenUploadSource.current = "drive"; }}>
                   <HardDrive aria-hidden="true" />
                   Google Drive
                 </DropdownMenuItem>

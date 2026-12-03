@@ -311,7 +311,7 @@ function TakeoffApplyScreen({
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => handleOpenChange(nextOpen)}
-      disablePointerDismissal={isSubmitting}
+      closeOnOutsidePress={!isSubmitting}
     >
       <DialogContent size="xl" showCloseButton={!isSubmitting}>
         <DialogHeader>

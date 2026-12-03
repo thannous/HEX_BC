@@ -125,7 +125,7 @@ export function DeliverySiteCreateModal({
 
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !isSubmitting) {

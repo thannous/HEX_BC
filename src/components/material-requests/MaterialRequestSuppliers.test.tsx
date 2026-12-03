@@ -721,7 +721,8 @@ describe("suppliers of request lines", () => {
     await user.click(within(group as HTMLElement).getByRole("button", { name: "Afficher les suggestions" }));
     expect(await screen.findByRole("option", { name: "Quincaillerie Delta" })).toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getByLabelText("Fournisseur, ligne 1")).toHaveValue("Comptoir Bêta"));
+    // The open list carries the label of its field: the field is read by its role.
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Fournisseur, ligne 1" })).toHaveValue("Comptoir Bêta"));
     expect(writes().filter((call) => call.method === "PATCH")).toEqual([
       { method: "PATCH", path: `${BASE}/lines/${LINE_A}`, body: { supplier_id: BETA } },
     ]);

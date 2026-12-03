@@ -61,12 +61,12 @@ export function MaterialRequestOptions({
           <Settings aria-hidden="true" className="size-5" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72! max-w-[calc(100vw-2rem)] p-1.5">
-          <DropdownMenuItem className={ITEM} onClick={onEdit}>
+          <DropdownMenuItem className={ITEM} onSelect={onEdit}>
             <PencilLine aria-hidden="true" />
             {canWrite ? "Modifier la demande" : "Détails de la demande"}
           </DropdownMenuItem>
           {technicianName ? (
-            <DropdownMenuItem className={ITEM} onClick={onHistory}>
+            <DropdownMenuItem className={ITEM} onSelect={onHistory}>
               <History aria-hidden="true" />
               {`Demandes précédentes de ${technicianName}`}
             </DropdownMenuItem>
@@ -78,7 +78,7 @@ export function MaterialRequestOptions({
                 className={ITEM}
                 variant="destructive"
                 disabled={hasOrderedLines}
-                onClick={() => {
+                onSelect={() => {
                   setError(null);
                   setConfirming(true);
                 }}
