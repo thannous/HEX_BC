@@ -12,7 +12,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailShown } from "@/components/takeoff/item-detail/TakeoffItemDetail";
-import { forgetItemDetailOpener, rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
+import { forgetItemDetailOpener, readItemDetailOpener, rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { AcceptMeasuredDialog, SetAsideDialog } from "@/components/takeoff/item-table/ItemTableGestureDialogs";
 import { isTakeoffReadRefusal } from "@/components/takeoff/useTakeoffRequestActivity";
@@ -247,14 +247,24 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
   /** Commands under way, an inclusion (no confirmation) included. */
   const [saving, setSaving] = useState(0);
 
-  // The line whose « Détail » opened this detail: the browser's back gives it the keyboard again (ItemDetailOpenerFocus).
-  // « Revenir aux postes » names the item last shown itself, and forgets it.
+  // The return from a label belongs to its opener. The detail's own return follows the last item viewed.
   const opened = useRef(!analysis && detail.kind === "detail" ? { query, itemId: detail.address.itemId } : null);
+  const openedFromLabel = useRef(false);
   useEffect(() => {
-    if (opened.current) rememberItemDetailOpener(projectId, viewerKey, opened.current.query, opened.current.itemId);
+    if (!opened.current) return;
+    const { query, itemId } = opened.current;
+    const opener = readItemDetailOpener(projectId, viewerKey, query);
+    openedFromLabel.current = opener?.itemId === itemId && opener.control === "label";
+    if (!openedFromLabel.current) rememberItemDetailOpener(projectId, viewerKey, query, itemId);
   }, [projectId, viewerKey]);
   const back = useCallback((href: string) => {
     forgetItemDetailOpener(projectId, viewerKey);
+    if (openedFromLabel.current && opened.current) {
+      const { itemId, query } = opened.current;
+      const { offset } = readItemTableAddress(new URLSearchParams(query), ITEM_TABLE_PARAM_PREFIX);
+      href = itemTableReturnHref(projectId, query, { itemId, offset });
+      rememberItemDetailOpener(projectId, viewerKey, new URL(href, window.location.origin).search, itemId, "label");
+    }
     router.replace(href, { scroll: false });
   }, [projectId, router, viewerKey]);
   const tableHref = itemTableReturnHref(projectId, query, detail.kind === "detail" ? { itemId: detail.address.itemId, offset: 0 } : null);

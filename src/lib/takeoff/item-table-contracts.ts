@@ -201,6 +201,7 @@ export const itemTableResponseSchema = z.object({
   }).strict(),
   page: z.object({ lines: z.array(lineSchema), total: count, offset: count, limit: count, focusFound: z.boolean() }).strict(),
   names: z.record(z.string(), z.string()).describe("Noms des membres auteurs des décisions et des saisies affichées."),
+  proofPlanNames: z.record(z.string(), z.string()).optional().describe("Nom du plan de la réponse, indexé par identifiant de réponse."),
   observedAt: timestamp,
 }).strict();
 

@@ -6,6 +6,8 @@ import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readOwnedDecisions, readOwnedRows, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
+import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
+import { fictionalSendPlanPdf, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
 
 // Lot 5, the detail of an item on its plan, opened from the table of items, on the owned stack: an affaire whose plan
 // (fictional bytes of nine pages, sealed by their digest) was read against its list and published (item-table-support.ts).
@@ -28,6 +30,85 @@ async function fictionalPlanPdf(label: string) {
 }
 
 describe("Détail du poste", () => {
+  test("POSTE-REPERE01 ouvre la preuve depuis le libellé et indique l’absence de repère", options, async ({ ui }) => {
+    const { app, screen, browser, army } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "REPERE" });
+    const pipe = "Conduite EF";
+    const unlocated = "Gaine sans emplacement";
+    const notFound = "Robinet non trouvé";
+    const samePage = "Deux feuilles témoins";
+    const firstPlan = "A-001-fictif.pdf";
+    const sheet = await pipeFixture();
+    const vectors = sheet.vectors.filter(({ record }) => record.geometry.kind === "network");
+    const seeded = await seedItemSendAffaire(owner, {
+      name: `${army.runPrefix} Repérage des postes`, labels: [pipe, unlocated, notFound, samePage], unit: "m",
+      sectionPaths: { [pipe]: ["Plomberie"], [unlocated]: ["Plomberie"], [notFound]: ["Plomberie"], [samePage]: ["Plomberie"] },
+      plans: [
+        { name: firstPlan, pdf: await fictionalSendPlanPdf(firstPlan), measures: { [pipe]: { quantity: 3, page: 7 }, [samePage]: { quantity: 2, page: 2 } } },
+        { name: PIPE_SHEET.name, pdf: sheet.pdf, revision: PIPE_SHEET.revision,
+          measures: { [pipe]: { quantity: 6, page: 2 }, [unlocated]: { quantity: 2, page: 2 }, [samePage]: { quantity: 4, page: 2 } },
+          vectorSurfaces: vectors.map(vector => ({ ...vector, itemLabel: pipe })) },
+      ],
+    });
+    const pathname = `/dashboard/affaires/${seeded.projectId}/takeoff`;
+    const laterName = "P-201-indice-C.pdf";
+    const later = await seedUnansweredPlanRevision(owner, seeded, PIPE_SHEET.name, laterName);
+    const published = seeded.plans.find(plan => plan.name === PIPE_SHEET.name)!;
+    const [currentPair] = await querySql(`select plan_name || '|' || job_id || '|' || answer_job_id
+      from private.takeoff_item_table_pairs ('${owner.tenantId}', '${seeded.projectId}', '${published.fileId}')
+      where item_id = '${seeded.items[pipe]}';`);
+    expect(currentPair).toBe(`${laterName}|${later.jobId}|${published.jobId}`);
+    const table = screen.getByRole("table", "Postes du métré", { exact: true });
+    const post = (name: string) => table.getByRole("link", name, { exact: true });
+    const planLabel = `${PIPE_SHEET.name} · page ${PIPE_SHEET.page}`;
+    const geometry = ui.locator(`${map} [data-focus]`);
+    const back = screen.getByRole("link", "Revenir aux postes", { exact: true });
+    const query = () => browser.evaluate(() => Object.fromEntries(new URLSearchParams(location.search)));
+
+    await app.open(`${pathname}?posteSection=Plomberie&posteLimit=25`);
+    await waitForHydration(browser);
+    await expect(table).toBeVisible();
+
+    await post(pipe).press("Enter");
+    await expect(screen.getByLabel(planLabel, { exact: true })).toBeVisible();
+    await expect(screen.getByLabel(`${laterName} · page ${PIPE_SHEET.page}`, { exact: true })).toHaveCount(0);
+    await expect(geometry).toHaveCount(1);
+    await expect(geometry).toHaveAttribute("data-workshop-geometry", vectors[0]!.vectorId);
+    await expect(ui.locator("[data-workshop-frame] canvas:not([hidden])").first()).toBeVisible();
+    expect(await query()).toMatchObject({ ligne: seeded.items[pipe], feuille: "2", posteSection: "Plomberie" });
+    const located = await app.screenshot("poste-feuille-et-repere");
+
+    await back.press("Enter");
+    await expect(post(pipe)).toBeFocused();
+    await expect(ui.locator(`[data-testid="poste-${seeded.items[pipe]}"]`)).toHaveAttribute("aria-current", "true");
+    expect(await query()).toMatchObject({ posteFocus: seeded.items[pipe], posteSection: "Plomberie", posteLimit: "25" });
+
+    await post(unlocated).click();
+    await expect(screen.getByLabel(planLabel, { exact: true })).toBeVisible();
+    await expect(screen.getByText("Aucun emplacement repéré pour ce poste sur cette feuille.", { exact: true })).toBeVisible();
+    await expect(geometry).toHaveCount(0);
+    const withoutLocation = await app.screenshot("poste-feuille-sans-repere");
+
+    await browser.back();
+    await expect(post(unlocated)).toBeFocused();
+    await post(notFound).click();
+    await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n’est proposé.");
+    await expect(screen.getByRole("img", `${firstPlan}, page 2`, { exact: true })).toBeVisible();
+    const withoutObservation = await app.screenshot("poste-sans-observation");
+    await screen.getByRole("button", "Revenir aux postes", { exact: true }).press("Enter");
+    await expect(post(notFound)).toBeFocused();
+
+    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    const choices = screen.getByRole("table", "Quantités par lot et poste", { exact: true }).getByRole("row", /Deux feuilles témoins/);
+    await expect(choices).toContainText(`${firstPlan} · p. 2`);
+    await expect(choices).toContainText(`${PIPE_SHEET.name} · p. 2`);
+    await expect(choices).not.toContainText(laterName);
+    await choices.getByRole("button", "Atelier de métré", { exact: true }).nth(1).press("Enter");
+    await expect(screen.getByLabel(planLabel, { exact: true })).toBeVisible();
+
+    await recordEvidence(army, "POSTE-REPERE01", { sheet: PIPE_SHEET, screenshots: [located, withoutLocation, withoutObservation] });
+  });
+
   test("POSTE-DETAIL01 ouvre un poste depuis le tableau sur son plan, décide par la commande du tableau et y revient", options,
     async ({ ui }) => {
       const { app, screen, army } = ui;

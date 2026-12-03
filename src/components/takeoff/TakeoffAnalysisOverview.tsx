@@ -2,7 +2,8 @@
 
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import useSWR from "swr";
 
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
@@ -10,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { takeoffAnalysisSettingsSchema, type TakeoffAnalysisReview, type TakeoffAnalysisSettings } from "@/lib/takeoff/analysis-settings-contract";
+import { analysisPointReturnQuery, atelierAnalysisPointHref, takeoffAnalysisSelectionKey,
+  TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { formatItemCount } from "@/lib/takeoff/item-table-labels";
@@ -244,9 +247,33 @@ function ReviewProgress({ analysis, review }: { analysis: Analysis; review: Take
   );
 }
 
-function ReviewPoints({ projectId, analysis, review, pending, unavailable }: {
-  projectId: string; analysis: Analysis; review: TakeoffAnalysisReview | null; pending: boolean; unavailable: boolean;
+function ReviewPoints({ projectId, analysis, query, review, pending, unavailable }: {
+  projectId: string; analysis: Analysis; query: string; review: TakeoffAnalysisReview | null; pending: boolean; unavailable: boolean;
 }) {
+  const params = new URLSearchParams(query);
+  const pointToRestore = params.get(TAKEOFF_ANALYSIS_PARAM) === takeoffAnalysisSelectionKey(analysis)
+    ? params.get(TAKEOFF_ANALYSIS_POINT_PARAM) : null;
+  const linkToRestore = useRef<HTMLAnchorElement>(null);
+  const restoredPoint = useRef<string | null>(null);
+  useEffect(() => {
+    const link = linkToRestore.current;
+    if (!link || restoredPoint.current === pointToRestore) return;
+    let returnFrame: number | undefined;
+    const navigationFrame = window.requestAnimationFrame(() => {
+      // The dashboard first focuses its main landmark on a change of route.
+      returnFrame = window.requestAnimationFrame(() => {
+        if (!link.isConnected) return;
+        const active = document.activeElement;
+        if (active === document.body || active?.id === "dashboard-main-content") link.focus();
+        restoredPoint.current = pointToRestore;
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(navigationFrame);
+      if (returnFrame !== undefined) window.cancelAnimationFrame(returnFrame);
+    };
+  }, [pointToRestore, review]);
+
   return (
     <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading">
       <header className="takeoff-overview-card-heading">
@@ -264,7 +291,12 @@ function ReviewPoints({ projectId, analysis, review, pending, unavailable }: {
             <tbody>
               {review.points.map((point) => (
                 <tr key={point.id}>
-                  <th scope="row">{point.label}</th>
+                  <th scope="row">
+                    <Link href={atelierAnalysisPointHref(projectId, analysis, point.id, query)} prefetch={false}
+                      ref={pointToRestore === point.id ? linkToRestore : undefined}
+                      onNavigate={() => window.history.replaceState(null, "", `?${analysisPointReturnQuery(analysis, point.id, query)}`)}
+                      className="underline underline-offset-2">{point.label}</Link>
+                  </th>
                   <td>{point.quantity === null ? "—" : [QUANTITY_FORMAT.format(point.quantity), point.unit].filter(Boolean).join(" ")}</td>
                   <td className="font-medium text-warning">{point.reason}</td>
                 </tr>
@@ -281,8 +313,8 @@ function ReviewPoints({ projectId, analysis, review, pending, unavailable }: {
   );
 }
 
-function SelectedAnalysis({ projectId, viewerKey, analysis, canManageTemplate }: {
-  projectId: string; viewerKey: string; analysis: Analysis; canManageTemplate: boolean;
+function SelectedAnalysis({ projectId, viewerKey, analysis, query, canManageTemplate }: {
+  projectId: string; viewerKey: string; analysis: Analysis; query: string; canManageTemplate: boolean;
 }) {
   const { data, error, mutate } = useSWR(
     ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const,
@@ -340,14 +372,14 @@ function SelectedAnalysis({ projectId, viewerKey, analysis, canManageTemplate }:
         ) : !settings ? <p role="status" className="text-sm text-muted-foreground">Chargement des réglages…</p> : null}
         <ReviewAction projectId={projectId} analysis={analysis} />
       </section>
-      <ReviewPoints projectId={projectId} analysis={analysis} review={review} pending={!settings && !error}
+      <ReviewPoints projectId={projectId} analysis={analysis} query={query} review={review} pending={!settings && !error}
         unavailable={Boolean(error || settings?.reviewUnavailable)} />
     </>
   );
 }
 
 export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs, describeStatus,
-  canManageTemplate, pageControls, loading, emptyAction }: {
+  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
@@ -357,14 +389,24 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   canManageTemplate: boolean;
   pageControls: ReactNode;
   loading: boolean;
+  paginatedHistory: boolean;
   emptyAction?: ReactNode;
 }) {
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const query = useSearchParams()?.toString() ?? "";
+  const selectedKey = new URLSearchParams(query).get(TAKEOFF_ANALYSIS_PARAM);
   const analyses = [...(current ? [current] : []), ...history.filter((entry) => entry.id !== current?.id)]
     .map((entry) => fromRequest(entry, describeStatus)).concat(standaloneJobs.map(fromJob))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const analysisKey = (analysis: Analysis) => `${analysis.kind}:${analysis.id}`;
-  const selected = analyses.find((analysis) => analysisKey(analysis) === selectedKey) ?? analyses[0];
+  const selected = analyses.find((analysis) => takeoffAnalysisSelectionKey(analysis) === selectedKey) ?? analyses[0];
+  const proofQuery = new URLSearchParams(query);
+  // A return from a paginated history can reopen the exact analysis through its existing linked view.
+  if (selected && paginatedHistory) proofQuery.set(selected.kind, selected.id);
+  const select = (analysis: Analysis) => {
+    const next = new URLSearchParams(query);
+    next.set(TAKEOFF_ANALYSIS_PARAM, takeoffAnalysisSelectionKey(analysis));
+    next.delete(TAKEOFF_ANALYSIS_POINT_PARAM);
+    window.history.replaceState(null, "", `?${next}`);
+  };
 
   return (
     <div className="takeoff-analysis-overview">
@@ -374,10 +416,10 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
           <>
             <ul className="space-y-2.5">
               {analyses.map((analysis) => (
-                <li key={analysisKey(analysis)}>
+                <li key={takeoffAnalysisSelectionKey(analysis)}>
                   <Button variant="outline" aria-pressed={analysis === selected}
                     className="takeoff-history-entry h-auto w-full justify-start whitespace-normal text-left"
-                    onClick={() => setSelectedKey(analysisKey(analysis))}>
+                    onClick={() => select(analysis)}>
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">
                         <time dateTime={analysis.createdAt}>{historyDate.format(new Date(analysis.createdAt))}</time>
@@ -403,8 +445,8 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
         )}
         {pageControls}
       </section>
-      {selected ? <SelectedAnalysis key={analysisKey(selected)} projectId={projectId} viewerKey={viewerKey} analysis={selected}
-        canManageTemplate={canManageTemplate} /> : null}
+      {selected ? <SelectedAnalysis key={takeoffAnalysisSelectionKey(selected)} projectId={projectId} viewerKey={viewerKey} analysis={selected}
+        query={proofQuery.toString()} canManageTemplate={canManageTemplate} /> : null}
     </div>
   );
 }

@@ -796,7 +796,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     method: "get",
     path: "/api/takeoff/activity-center/analysis-settings",
     summary: "Lire la méthode et le gabarit d’une analyse",
-    description: "Lecteurs de l’affaire. Les paramètres de lecture des analyses visibles et la révision de la liste de postes enregistrée avec la demande, avec le gabarit exact ou la source DPGF lorsque disponible.",
+    description: "Lecteurs de l’affaire. Les paramètres de lecture des analyses visibles et la révision de la liste de postes enregistrée avec la demande, avec le gabarit exact ou la source DPGF lorsque disponible. Les points à vérifier identifient la réponse d’un poste ou la ligne d’une lecture libre, dans son travail de lecture d’origine.",
     tags: ["Takeoff"],
     queryParameters: [
       { name: "project_id", schema: uuidSchema, description: "Affaire cible.", required: true },
@@ -818,6 +818,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     queryParameters: [
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
       { name: "includeDpgfReference", schema: z.literal("1"), description: "Inclure la présence d’une référence DPGF dans l’affaire lorsque WebMCP est activé." },
+      { name: "proofPlanNames", schema: z.literal("1"), description: "Joindre les noms des plans des réponses affichées pour les choix de l’Atelier." },
       { name: "plan", schema: z.string().max(200), description: "Portée d’un plan (son identité logique) ; sans valeur, toute l’affaire." },
       { name: "state", schema: z.enum(ITEM_AGGREGATE_STATES), description: "États à garder (répétable ou séparé par des virgules)." },
       { name: "family", schema: z.string().max(4000), description: "Chemins de sections à garder (répétable)." },
