@@ -109,7 +109,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
   };
   const atelier = () => {
     const view = store.read().atelier;
-    if (view?.current() && view.lifetime?.() === scope && (!sdkPilot || view.data.canReview)) return view;
+    if (view?.current() && view.lifetime?.() === scope) return view;
   };
   function waitForAtelier(from: URL, signal: AbortSignal) {
     if (!scope || scope.aborted) return Promise.resolve(null);
@@ -118,7 +118,6 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
       const { atelier: view, atelierSdk: sdk } = store.read();
       if (!view?.current() || view.lifetime?.() !== scope) return;
       if (!sdkPilot) return { view, sdk: null };
-      if (!view.data.canReview) return null;
       if (sdk?.navigation === view) return { view, sdk };
     }, AbortSignal.any([scope, signal, AbortSignal.timeout(VIEW_TIMEOUT)]));
   }

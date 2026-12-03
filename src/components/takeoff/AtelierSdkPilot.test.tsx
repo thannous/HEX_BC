@@ -65,13 +65,14 @@ describe("Atelier UI SDK", () => {
     expect(await inFlight).toBeNull();
   });
 
-  it("lets a reader consult the projection without taking over navigation", async () => {
+  it("lets a reader filter the visible items while refusing decision actions", async () => {
     const reader = scope(false);
     const page = render(<AtelierSdkPilot navigation={reader.navigation} testTransport />);
     const element = page.container.querySelector(transport)!;
     const view = await request<{ ref: string }>(element, "snapshot");
-    expect(view).toMatchObject({ actions: [], proofs: [{ label: "Conduite fictive", plan: "Plan scellé.pdf" }] });
-    expect(await request(element, "act", { ref: view.ref, action: "filterGaps", filter: "review" })).toEqual({ ok: false });
-    expect(reader.navigate).not.toHaveBeenCalled();
+    expect(view).toMatchObject({ actions: ["filterGaps", "openEvidence"], proofs: [{ label: "Conduite fictive", plan: "Plan scellé.pdf" }] });
+    expect(await request(element, "act", { ref: view.ref, action: "approve" })).toEqual({ ok: false });
+    expect(await request(element, "act", { ref: view.ref, action: "filterGaps", filter: "review" })).toEqual({ ok: true });
+    expect(reader.navigate).toHaveBeenCalledWith("revue=affaire&posteGap=review", false);
   });
 });

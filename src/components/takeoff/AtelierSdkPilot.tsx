@@ -48,12 +48,11 @@ function createSession(navigation: AtelierReviewNavigation) {
   const active = () => lifetime !== null && !lifetime.signal.aborted && navigation.current();
   const own = (entry: AgentComponent) => !entry.offPage && entry.component === component && entry.value === owner;
   const current = () => active() ? bridge.snapshot().find(own) : undefined;
-  const canAct = () => active() && navigation.data.canReview;
   const project = (entry: AgentComponent) => ({
     ref: owner,
     filter: navigation.data.filter.gap === "review" ? "review" : "all",
     proofs: proofs.map(({ visible }) => visible),
-    actions: canAct() ? entry.actions.filter(action => action === "filterGaps" || (action === "openEvidence" && proofs.length)) : [],
+    actions: entry.actions.filter(action => action === "filterGaps" || (action === "openEvidence" && proofs.length)),
   });
 
   function snapshot() {
@@ -73,7 +72,7 @@ function createSession(navigation: AtelierReviewNavigation) {
   }
 
   async function perform<T>(action: "filterGaps" | "openEvidence", run: () => T | null, signal?: AbortSignal) {
-    if (!lifetime || !canAct() || acting || signal?.aborted) return null;
+    if (!lifetime || !active() || acting || signal?.aborted) return null;
     const entry = current();
     if (!entry || !entry.actions.includes(action)) return null;
     const cancellation = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
@@ -115,7 +114,7 @@ function createSession(navigation: AtelierReviewNavigation) {
     stop() { lifetime?.abort(); },
     run(ticket: string) {
       const call = pending.get(ticket);
-      if (!canAct() || call?.owner !== owner) return false;
+      if (!active() || call?.owner !== owner) return false;
       pending.delete(ticket);
       return call.run();
     },
