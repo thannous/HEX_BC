@@ -4,6 +4,7 @@ import {
   apiRequest, armyTest, createEstimateViaWizard, createLineViaApi,
   readEstimate, recordEvidence, setLineCoreValues,
 } from "../critical/fixtures";
+import { seedLegacyAffaire, signUpCreatorOwner } from "../local/engine-v3-creators-support";
 import { waitForAutoSave } from "../critical/wait-for-auto-save";
 
 import {
@@ -23,7 +24,9 @@ async function openSettings(ui: Ui) {
 
 armyTest("SET01 tenant admin can edit tiers while the old V0 deep link remains dormant", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const ids = await createEstimateViaWizard(ui, { projectName: ui.army.projectName, title: `${ui.army.runPrefix} settings access` }, ui.army);
+  await ui.app.open("/dashboard/affaires");
+  const owner = await signUpCreatorOwner(ui, ui.army);
+  const ids = await seedLegacyAffaire(ui.army, owner, ui.army.projectName, { margin_mode: "tiered" });
   const v0Requests: string[] = [];
   await ui.browser.route("**/api/estimates/**/version-zero-drafts**", async (route) => {
     v0Requests.push(route.request.method);
@@ -57,8 +60,7 @@ armyTest("SET02 a frozen read uses its captured coefficient without changing the
   const variant = structuredClone(response.body);
   Object.assign(variant.data.version, {
     status: "sent", margin_mode: "tiered", calc_engine_version: 1,
-    calc_snapshot_content_revision: variant.data.version.content_revision,
-    calc_snapshot_context: { ...(variant.data.version.calc_snapshot_context as object ?? {}), effective_margin_multiplier: 1.7 },
+    margin_multiplier: 1.7,
     total_ht_cents: 5100, total_tax_cents: 0, total_ttc_cents: 5100,
   });
   for (const item of variant.data.items) if (item.item_type === "line") Object.assign(item, {
