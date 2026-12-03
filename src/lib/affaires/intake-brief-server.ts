@@ -227,15 +227,15 @@ export async function updateAffaireBrief(input: {
  */
 export async function previewAffaireBriefTakeoff(input: { projectId: string; plans: BriefPlanSelection; choice: BriefTakeoffChoice }) {
   const { context, project } = await requireAffaireAccess(input.projectId, "read");
-  const { readBriefTakeoffFraming } = await import("@/lib/takeoff/launch-request-server");
+  const { readBriefTakeoffFraming } = await import("@/lib/takeoff/launch-dossier-server");
   const result = await readBriefTakeoffFraming(context, project.id, input.plans, input.choice);
   return result.ready ? { ready: true as const, preparationRevision: result.framing.preparationRevision } : result;
 }
 
 export async function readAffaireBriefChoices(input: { projectId: string; paymentChoice?: TakeoffPaymentChoice }) {
   const { context, project } = await requireAffaireAccess(input.projectId, "read");
-  const [{ readBriefConfirmationPayerNotice, readSavedBriefTakeoffObjectives }, { headers }] = await Promise.all([
-    import("@/lib/takeoff/launch-request-server"), import("next/headers"),
+  const [{ readBriefConfirmationPayerNotice }, { readSavedBriefTakeoffObjectives }, { headers }] = await Promise.all([
+    import("@/lib/takeoff/launch-payer-server"), import("@/lib/takeoff/launch-dossier-server"), import("next/headers"),
   ]);
   const { readBriefPlanOptions } = await import("@/lib/takeoff/brief-plan-choice-server");
   const plans = await readBriefPlanOptions(context, project.id);

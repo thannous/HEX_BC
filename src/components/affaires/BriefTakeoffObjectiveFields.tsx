@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
 import {
-  getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_PREPARATION_OBJECTIVES,
+  getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS, TAKEOFF_PREPARATION_OBJECTIVES,
   TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffObjective,
 } from "@/lib/takeoff/preparation";
 
@@ -47,7 +47,12 @@ export function BriefTakeoffObjectiveFields({ choice, onChange, approval, onAppr
               }} />
             <span>
               <span id={`${id}-${value}`} className="block font-medium">{TAKEOFF_PREPARATION_OBJECTIVES[value]}</span>
-              <span id={`${id}-${value}-detail`} className="block text-xs text-muted-foreground">{TAKEOFF_OBJECTIVE_DETAILS[value]}</span>
+              <span id={`${id}-${value}-detail`} className="block text-xs text-muted-foreground">
+                <span className="block">{TAKEOFF_OBJECTIVE_DETAILS[value]}</span>
+                {TAKEOFF_OBJECTIVE_QUALIFICATIONS[value] && (
+                  <span className="block font-medium">{TAKEOFF_OBJECTIVE_QUALIFICATIONS[value]}</span>
+                )}
+              </span>
             </span>
           </label>
         ))}

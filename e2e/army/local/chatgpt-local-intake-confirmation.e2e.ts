@@ -86,6 +86,11 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     const launch = dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true });
     await expect(launch).toBeDisabled();
     await expect(dialog.getByRole("button", "Confirmer sans analyser", { exact: true })).toBeEnabled();
+    const objectives = dialog.getByRole("group", "Objectifs du métré", { exact: true });
+    await expect(objectives.getByText("À vérifier un par un", { exact: true })).toBeVisible();
+    await expect(objectives.getByText("Derrière relecture", { exact: true })).toHaveCount(2);
+    await objectives.scrollIntoView();
+    const labelsScreenshot = await app.screenshot("objectifs-du-metre-avant-analyse");
     await dialog.getByRole("checkbox", "Compter sur les plans", { exact: true }).check();
     await expect(launch).toBeDisabled();
     await dialog.getByLabel("Je valide les objectifs du métré", { exact: true }).check(DEV_SERVER_WORK);
@@ -163,7 +168,7 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     expect(await planReads() - readsBefore).toBe(1);
     expect(await forbiddenRequests()).toBe(0);
     await recordEvidence(army, "AUTO01-automatic-start", { ids, request, jobs, planReads: 1, review: { locations: locations.body.data.plans, original },
-      replayedConfirmation: replay, staleConfirmation: stale,
+      replayedConfirmation: replay, staleConfirmation: stale, labelsScreenshot,
       addedAfterAnalysis: added.map(file => file.id), boundary: "Fictional dossier and ChatGPT transport fixture on an owned local backend." });
   } finally {
     // The next journey signs its own account in: leave no session of these owners.
