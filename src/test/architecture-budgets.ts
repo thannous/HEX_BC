@@ -3,6 +3,15 @@ import path from "node:path";
 
 import ts from "typescript";
 
+/**
+ * A package that must not be loaded by the code an entry module pulls into its own chunk, such as zod from the
+ * dashboard shell, which every dashboard page loads.
+ */
+export interface ForbiddenRuntimePackage {
+  entry: string;
+  package: string;
+}
+
 export interface ArchitectureBudgetConfig {
   version: 1;
   sourceDirectory: string;
@@ -10,12 +19,20 @@ export interface ArchitectureBudgetConfig {
   allowedCycles: string[][];
   hotspotNonEmptyLineBudgets: Record<string, number>;
   maxNewModuleNonEmptyLines: number;
+  forbiddenRuntimePackages: ForbiddenRuntimePackage[];
 }
 
 export interface ArchitectureModuleMetric {
   path: string;
   nonEmptyLines: number;
+  /** Local modules loaded at runtime, `import()` included: the graph of the cycle check. */
   runtimeDependencies: string[];
+  /** Local modules loaded with the module itself: static imports and re-exports, `require`, no `import()`. */
+  staticDependencies: string[];
+  /** Packages (bare specifiers) loaded with the module itself, under the same rule as `staticDependencies`. */
+  staticPackages: string[];
+  /** A `"use server"` module reaches the browser as references to its actions, never as its own imports. */
+  serverActions: boolean;
 }
 
 export interface ArchitectureAnalysis {
@@ -98,12 +115,19 @@ function isRuntimeExportDeclaration(node: ts.ExportDeclaration) {
   );
 }
 
-function collectRuntimeModuleSpecifiers(sourceFile: ts.SourceFile) {
-  const specifiers = new Set<string>();
+interface RuntimeModuleSpecifier {
+  specifier: string;
+  /** Loaded by `import()` (including `next/dynamic(() => import(...))`), which the bundler splits into its own chunk. */
+  dynamic: boolean;
+}
 
-  function addStringLiteral(node: ts.Node | undefined) {
+function collectRuntimeModuleSpecifiers(sourceFile: ts.SourceFile): RuntimeModuleSpecifier[] {
+  const specifiers = new Map<string, boolean>();
+
+  function addStringLiteral(node: ts.Node | undefined, dynamic = false) {
     if (node && ts.isStringLiteralLike(node)) {
-      specifiers.add(node.text);
+      // A module both imported statically and with import() is loaded statically.
+      specifiers.set(node.text, (specifiers.get(node.text) ?? true) && dynamic);
     }
   }
 
@@ -127,7 +151,7 @@ function collectRuntimeModuleSpecifiers(sourceFile: ts.SourceFile) {
       const isRequireCall =
         ts.isIdentifier(node.expression) && node.expression.text === "require";
       if (isDynamicImport || isRequireCall) {
-        addStringLiteral(node.arguments[0]);
+        addStringLiteral(node.arguments[0], isDynamicImport);
       }
     }
 
@@ -135,7 +159,28 @@ function collectRuntimeModuleSpecifiers(sourceFile: ts.SourceFile) {
   }
 
   visit(sourceFile);
-  return [...specifiers];
+  return [...specifiers].map(([specifier, dynamic]) => ({ specifier, dynamic }));
+}
+
+function hasUseServerDirective(sourceFile: ts.SourceFile) {
+  for (const statement of sourceFile.statements) {
+    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) {
+      return false;
+    }
+    if (statement.expression.text === "use server") {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** `zod` for `zod` and `zod/v4`, `@scope/name` for `@scope/name/sub`; null for a path or a Node built-in. */
+function packageName(specifier: string) {
+  if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("node:")) {
+    return null;
+  }
+  const parts = specifier.split("/");
+  return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 }
 
 function loadCompilerOptions(rootDirectory: string) {
@@ -360,6 +405,22 @@ export function parseArchitectureBudgetConfig(
     )
   );
 
+  const rawForbidden = raw.forbiddenRuntimePackages ?? [];
+  if (!Array.isArray(rawForbidden)) {
+    throw new Error("forbiddenRuntimePackages must be an array");
+  }
+  const forbiddenRuntimePackages = rawForbidden.map((rule: unknown, index) => {
+    const candidate = (rule ?? {}) as Record<string, unknown>;
+    const packageNameValue = candidate.package;
+    if (typeof packageNameValue !== "string" || packageName(packageNameValue) !== packageNameValue) {
+      throw new Error(`forbiddenRuntimePackages[${index}].package must be a package name`);
+    }
+    return {
+      entry: assertRelativeModulePath(candidate.entry, `forbiddenRuntimePackages[${index}].entry`),
+      package: packageNameValue,
+    };
+  });
+
   return {
     version: 1,
     sourceDirectory,
@@ -367,6 +428,7 @@ export function parseArchitectureBudgetConfig(
     allowedCycles,
     hotspotNonEmptyLineBudgets,
     maxNewModuleNonEmptyLines,
+    forbiddenRuntimePackages,
   };
 }
 
@@ -394,6 +456,10 @@ export function analyzeArchitecture({
     ])
   );
   const graph = new Map<string, string[]>();
+  const staticFacts = new Map<
+    string,
+    Pick<ArchitectureModuleMetric, "staticDependencies" | "staticPackages" | "serverActions">
+  >();
 
   for (const [absolutePath, relativePath] of [...modulePaths.entries()].sort(
     ([, left], [, right]) => left.localeCompare(right)
@@ -413,8 +479,14 @@ export function analyzeArchitecture({
       scriptKind
     );
     const dependencies = new Set<string>();
-    for (const specifier of collectRuntimeModuleSpecifiers(sourceFile)) {
+    const staticDependencies = new Set<string>();
+    const staticPackages = new Set<string>();
+    for (const { specifier, dynamic } of collectRuntimeModuleSpecifiers(sourceFile)) {
       if (!specifier.startsWith(".") && !specifier.startsWith("@/")) {
+        const name = packageName(specifier);
+        if (name && !dynamic) {
+          staticPackages.add(name);
+        }
         continue;
       }
       const resolved = ts.resolveModuleName(
@@ -434,9 +506,17 @@ export function analyzeArchitecture({
       const dependency = modulePaths.get(path.resolve(resolved.resolvedFileName));
       if (dependency) {
         dependencies.add(dependency);
+        if (!dynamic) {
+          staticDependencies.add(dependency);
+        }
       }
     }
     graph.set(relativePath, [...dependencies].sort());
+    staticFacts.set(relativePath, {
+      staticDependencies: [...staticDependencies].sort(),
+      staticPackages: [...staticPackages].sort(),
+      serverActions: hasUseServerDirective(sourceFile),
+    });
   }
 
   const components = findStronglyConnectedComponents(graph);
@@ -455,9 +535,56 @@ export function analyzeArchitecture({
       path: modulePath,
       nonEmptyLines: countNonEmptyLines(sourceByRelativePath.get(modulePath) ?? ""),
       runtimeDependencies: dependencies,
+      staticDependencies: staticFacts.get(modulePath)?.staticDependencies ?? [],
+      staticPackages: staticFacts.get(modulePath)?.staticPackages ?? [],
+      serverActions: staticFacts.get(modulePath)?.serverActions ?? false,
     })),
     cycles,
   };
+}
+
+/**
+ * The shortest static import chain from `entry` to each module that imports `packageName`, entry first and the
+ * importing module last. The walk follows what the bundler puts in the entry's own chunk: static imports and
+ * re-exports (type-only ones excluded) and `require`. It does not follow `import()`, which includes
+ * `next/dynamic(() => import(...))` and `React.lazy`: the bundler emits those as separate chunks loaded on demand.
+ * It does not enter a `"use server"` module either, which the client receives as action references.
+ */
+export function findRuntimePackageChains(
+  analysis: ArchitectureAnalysis,
+  entry: string,
+  packageName: string
+): string[][] {
+  const modules = new Map(analysis.modules.map((module) => [module.path, module]));
+  if (!modules.has(entry)) {
+    throw new Error(`Runtime package rule entry is not a scanned module: ${entry}`);
+  }
+  const parent = new Map<string, string | null>([[entry, null]]);
+  const queue = [entry];
+  const chains: string[][] = [];
+  for (let index = 0; index < queue.length; index += 1) {
+    const modulePath = queue[index];
+    const metric = modules.get(modulePath);
+    if (!metric || (metric.serverActions && modulePath !== entry)) {
+      continue;
+    }
+    if (metric.staticPackages.includes(packageName)) {
+      const chain: string[] = [];
+      for (let step: string | null = modulePath; step !== null; step = parent.get(step) ?? null) {
+        chain.unshift(step);
+      }
+      chains.push(chain);
+    }
+    for (const dependency of metric.staticDependencies) {
+      if (!parent.has(dependency)) {
+        parent.set(dependency, modulePath);
+        queue.push(dependency);
+      }
+    }
+  }
+  return chains.sort((left, right) =>
+    (left[left.length - 1] ?? "").localeCompare(right[right.length - 1] ?? "")
+  );
 }
 
 export function validateArchitectureBudgets(
@@ -497,6 +624,17 @@ export function validateArchitectureBudgets(
         `module exceeds the new-module non-empty LOC ceiling: ` +
           `${moduleMetric.path} (${moduleMetric.nonEmptyLines} > ` +
           `${config.maxNewModuleNonEmptyLines})`
+      );
+    }
+  }
+
+  for (const rule of config.forbiddenRuntimePackages) {
+    for (const chain of findRuntimePackageChains(analysis, rule.entry, rule.package)) {
+      errors.push(
+        `${rule.entry} must not load ${rule.package} at runtime; import chain: ` +
+          `${[...chain, rule.package].join(" -> ")}. ` +
+          `Fix: move the constant or helper this chain needs into a module without ${rule.package} ` +
+          `and re-export it from the original module; \`import type\` is fine.`
       );
     }
   }

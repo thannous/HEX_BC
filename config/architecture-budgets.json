@@ -39,5 +39,9 @@
     "src/lib/takeoff/server.ts": 100,
     "src/lib/takeoff/types.ts": 600
   },
-  "maxNewModuleNonEmptyLines": 1200
+  "maxNewModuleNonEmptyLines": 1200,
+  "_forbiddenRuntimePackages": "Le shell du tableau de bord est sur chaque page du tableau de bord : il ne charge pas zod (37 ko gzip). Une constante ou un helper dont il a besoin vit dans un module sans zod, reexporte par le contrat ; import type reste libre.",
+  "forbiddenRuntimePackages": [
+    { "entry": "src/components/DashboardShell.tsx", "package": "zod" }
+  ]
 }
