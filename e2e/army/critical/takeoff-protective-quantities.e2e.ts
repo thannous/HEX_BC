@@ -79,7 +79,7 @@ armyTest("TI680 copying a printed quantity cannot validate an unknown or SHAB fl
   const itemId = job.items[0].id;
   const { client: worker } = await localTakeoffWorkerClient(ui.army, ids.versionId);
   for (const fixture of [{ label: "Bureau", cause: "basis_unknown", message: "Base de la surface" },
-    { label: "Bureau SHAB", cause: "basis_mismatch", message: "même base" }]) {
+    { label: "Bureau SHAB", cause: "basis_mismatch", message: "doivent correspondre" }]) {
     const seeded = await worker.from("takeoff_items").update({ rules_stale: true, metadata: { rule_inputs: { version: 1,
       source: "vector", kind: "surface", network: null, material: null, dn: null, non_observable: null,
       model_quantity: 19.5, room: fixture.label, printed_m2: 20 } } }).eq("id", itemId);

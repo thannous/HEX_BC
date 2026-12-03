@@ -48,16 +48,15 @@ describe("TI-705 · Bases de surfaces par page", () => {
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "TI705" });
     const fixture = await seedItemSendAffaire(owner, {
       name: `${army.runPrefix}-TI705`, labels: floors.map(line => line.title), unit: "m2",
-      calibration: { planName: sheet, page: 2, referenceMetres: 1.764, paperMillimetres: 35.278 },
       plans: [{ name: sheet, revision: "A", pdf: await fictionalSendPlanPdf("Surfaces"),
         measures: Object.fromEntries(floors.map(line => [line.title, { quantity: line.measured, page: line.page }])) }],
     });
-    const { jobId, fileId, digest } = fixture.plans[0];
+    const { jobId, fileId } = fixture.plans[0];
     const pageIds = { 2: randomUUID(), 7: randomUUID() };
     await querySql(`begin;
       ${Object.entries(pageIds).map(([number, id]) => `
         insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, plan_file_id, source_file_name, source_page, reading, schema_version)
-          select '${id}', tenant_id, job_id, id, '${fileId}', ${sqlText(sheet)}, ${Number(number)}, ${sqlJson(number === "2" ? calibrated : reading)}, 1
+          select '${id}', tenant_id, job_id, id, '${fileId}', ${sqlText(sheet)}, ${Number(number)}, ${sqlJson(reading)}, 1
           from public.takeoff_results where job_id = '${jobId}';`).join("\n")}
       ${floors.slice(0, -1).map(line => `
         update public.takeoff_items set metadata = metadata || jsonb_build_object('rule_inputs', ${sqlJson(inputsFor(line))})
@@ -115,32 +114,6 @@ describe("TI-705 · Bases de surfaces par page", () => {
     expect([reserve.quantity, area(reserve)?.details?.measured_m2, area(reserve)?.details?.cause]).toEqual([51, 49.6, "quantity_gap"]);
     expect(area(await readItem("Carrelage accueil"))?.details?.printed_basis).toBe("shab");
     expect(area(await readItem("Parquet bureau"))?.code).toBe("AREA_PRINTED_BASIS_TO_DECLARE");
-
-    const check = (expected: string, replaces_check_id?: string) => apiRequest<{ data: { check: CalibrationCheck } }>(
-      browser, "POST", `${jobPath}/vector-pages/${pageIds[2]}/calibration-check`, {
-        source_sha256: digest, calibration_line: calibrationLine, check_line: [{ x: 10, y: 30 }, { x: 110, y: 30 }],
-        zone: null, expected, unit: "m", ...(replaces_check_id ? { replaces_check_id } : {}),
-      });
-    const contradicted = await check("3.500");
-    expect(contradicted.status).toBe(200);
-    expect(contradicted.body.data.check.comparison.consistent).toBe(false);
-    const unprotected = await readItem("Chape atelier");
-    expect([unprotected.quantity, area(unprotected)?.details?.comparable]).toEqual([49.6, false]);
-    const acceptWithoutMaximum = await apiRequest<{ data: { results: Array<{ success: boolean }> } }>(browser, "PATCH", `${jobPath}/items`,
-      { items: [{ item_id: unprotected.id, updated_at: unprotected.updated_at, fields: {
-        is_verified: true, verification_justification: {
-          scale_dimension: { reason_code: "quantity_from_dimensions", note: "Contour confirmé à partir de la cote fictive." },
-          area_printed: { reason_code: "deviation_explained", retained_basis: "net_floor", note: "Le contrôle suspend la comparaison de surfaces." },
-        },
-      } }] });
-    expect(acceptWithoutMaximum.status).toBe(200);
-    expect(acceptWithoutMaximum.body.data.results[0].success).toBe(true);
-    const recalibrated = await check("1.764", contradicted.body.data.check.id);
-    expect(recalibrated.status).toBe(200);
-    expect(recalibrated.body.data.check.comparison.consistent).toBe(true);
-    const protectedAgain = await readItem("Chape atelier");
-    expect([protectedAgain.quantity, protectedAgain.is_verified]).toEqual([50, false]);
-    await browser.reload();
 
     const decision = screen.getByRole("region", "Décision sur la ligne", { exact: true });
     await list.getByRole("option", /^Chape réserve/).click();
@@ -203,8 +176,68 @@ describe("TI-705 · Bases de surfaces par page", () => {
     expect([equipped.quantity, equipped.quantity_entry_note, area(equipped)?.code]).toEqual([11, "Calepinage fictif PC-02, zone du hall.", "AREA_EQUIPPED_ENTERED"]);
     await recordEvidence(army, "TI-705-surface-bases", { initialQuantity: atelier.quantity, originalMeasure: 49.6,
       reopened: revised.reopened, obsoleteRevisionStatus: stale.status, heatingQuantity: equipped.quantity,
-      restoredOnContradiction: unprotected.quantity, restoredOnWithdrawal: withdrawn.quantity,
-      acceptedCorrectedOutline: acceptedOutline.quantity });
+      restoredOnWithdrawal: withdrawn.quantity, acceptedCorrectedOutline: acceptedOutline.quantity });
+  });
+
+  test("retire la protection D17 quand une seconde cote contredit la calibration, puis rouvre l’acceptation à sa correction", {
+    session: "army", trace: "off", tags: ["critical", "local"], timeout: 180_000,
+  }, async ({ ui: { app, army, browser } }) => {
+    await app.open("/dashboard");
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "TI705CAL" });
+    const title = "Chape étalon";
+    const fixture = await seedItemSendAffaire(owner, {
+      name: `${army.runPrefix}-TI705CAL`, labels: [title], unit: "m2", pages: [2],
+      calibration: { planName: sheet, page: 2, referenceMetres: 1.764, paperMillimetres: 35.278 },
+      plans: [{ name: sheet, revision: "B", pdf: await fictionalSendPlanPdf("Cote de contrôle"),
+        measures: { [title]: { quantity: 49.6, page: 2 } } }],
+    });
+    const { jobId, fileId, digest } = fixture.plans[0];
+    const pageId = randomUUID();
+    await querySql(`begin;
+      insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, plan_file_id, source_file_name, source_page, reading, schema_version)
+        select '${pageId}', tenant_id, job_id, id, '${fileId}', ${sqlText(sheet)}, 2, ${sqlJson(calibrated)}, 1
+        from public.takeoff_results where job_id = '${jobId}';
+      update public.takeoff_items set metadata = metadata || jsonb_build_object('rule_inputs', ${sqlJson(inputsFor({
+        room: "Atelier sol net", measured: 49.6, printed: 50,
+      }))}) where job_id = '${jobId}';
+      commit;`);
+    const jobPath = `/api/takeoff/jobs/${jobId}`;
+    const readItem = async () => {
+      const read = await apiRequest<{ data: TakeoffJobDetailResponse }>(browser, "GET", jobPath);
+      expect(read.status).toBe(200);
+      return read.body.data.items.data[0];
+    };
+    const recomputed = await apiRequest<{ data: { pending: boolean } }>(browser, "POST", `${jobPath}/rules/recompute`);
+    expect([recomputed.status, recomputed.body.data.pending]).toEqual([200, false]);
+    expect((await readItem()).quantity).toBe(50);
+
+    const check = (expected: string, replaces_check_id?: string) => apiRequest<{ data: { check: CalibrationCheck; reopened: number } }>(
+      browser, "POST", `${jobPath}/vector-pages/${pageId}/calibration-check`, {
+        source_sha256: digest, calibration_line: calibrationLine, check_line: [{ x: 10, y: 30 }, { x: 110, y: 30 }],
+        zone: null, expected, unit: "m", ...(replaces_check_id ? { replaces_check_id } : {}),
+      });
+    const contradicted = await check("3.500");
+    expect(contradicted.status).toBe(200);
+    expect(contradicted.body.data.check.comparison.consistent).toBe(false);
+    const unprotected = await readItem();
+    expect([unprotected.quantity, area(unprotected)?.details?.comparable]).toEqual([49.6, false]);
+    const acceptWithoutMaximum = await apiRequest<{ data: { results: Array<{ success: boolean }> } }>(browser, "PATCH", `${jobPath}/items`,
+      { items: [{ item_id: unprotected.id, updated_at: unprotected.updated_at, fields: {
+        is_verified: true, verification_justification: {
+          scale_dimension: { reason_code: "quantity_from_dimensions", note: "Contour confirmé à partir de la cote fictive." },
+          area_printed: { reason_code: "deviation_explained", retained_basis: "net_floor", note: "Le contrôle suspend la comparaison de surfaces." },
+        },
+      } }] });
+    expect(acceptWithoutMaximum.status).toBe(200);
+    expect(acceptWithoutMaximum.body.data.results[0].success).toBe(true);
+    const recalibrated = await check("1.764", contradicted.body.data.check.id);
+    expect(recalibrated.status).toBe(200);
+    expect([recalibrated.body.data.check.comparison.consistent, recalibrated.body.data.reopened]).toEqual([true, 1]);
+    const protectedAgain = await readItem();
+    expect([protectedAgain.quantity, protectedAgain.is_verified]).toEqual([50, false]);
+    await recordEvidence(army, "TI-705-calibration-surfaces", {
+      restoredOnContradiction: unprotected.quantity, recalibratedQuantity: protectedAgain.quantity, reopened: recalibrated.body.data.reopened,
+    });
   });
 
   test("borne les feuilles au métré actif et reporte au devis les bases comparables et la saisie équipée", {
@@ -279,12 +312,6 @@ describe("TI-705 · Bases de surfaces par page", () => {
     expect(blocked.body.data.outcome_pending).toBe("blocked");
     expect(blocked.body.data.controls.blocked_items).toEqual(expect.arrayContaining([expect.objectContaining({ item_id: heat,
       rule_failures: expect.arrayContaining([expect.objectContaining({ code: "AREA_EQUIPPED_TO_ENTER" })]) })]));
-    const refused = await send(blocked.body.data.fingerprint, { override: true,
-      forced_justifications: ["Hypothèse chiffrée sur le plan fictif."],
-      forced_items: [{ item_id: heat, reason_code: "priced_hypothesis", justification_index: 0 }] });
-    expect(refused.status).toBe(422);
-    expect(await querySql(`select count(*) from public.takeoff_send_receipts where job_id = '${own.job}';`)).toEqual(["0"]);
-
     const item = async (id: string) => {
       const read = await apiRequest<{ data: TakeoffJobDetailResponse }>(browser, "GET", path);
       expect(read.status).toBe(200);
@@ -299,7 +326,6 @@ describe("TI-705 · Bases de surfaces par page", () => {
       return changed.body.data.results[0].success;
     };
     expect(await patch(heat, { is_verified: true })).toBe(false);
-    expect(await patch(heat, { quantity: 11, quantity_entry: { category: "other_drawing", note: "Calepinage fictif PC-02, zone du hall." } })).toBe(true);
     expect(await patch(beforeDeclaration, { unit: "u", quantity: 49.6 })).toBe(true);
     expect((await saveBasis(own.job, countPage)).status).toBe(200);
     expect((await item(correction)).quantity).toBe(50);
@@ -308,6 +334,16 @@ describe("TI-705 · Bases de surfaces par page", () => {
       const row = await item(id);
       expect([row.unit, row.quantity, area(row), row.metadata?.page_surface_measure]).toEqual(["u", quantity, undefined, undefined]);
     }
+
+    const onlyHeating = await preview();
+    expect(onlyHeating.status).toBe(200);
+    expect(onlyHeating.body.data.controls.blocked_items.map(line => line.item_id)).toEqual([heat]);
+    const refused = await send(onlyHeating.body.data.fingerprint, { override: true,
+      forced_justifications: ["Hypothèse chiffrée sur le plan fictif."],
+      forced_items: [{ item_id: heat, reason_code: "priced_hypothesis", justification_index: 0 }] });
+    expect(refused.status).toBe(422);
+    expect(await querySql(`select count(*) from public.takeoff_send_receipts where job_id = '${own.job}';`)).toEqual(["0"]);
+    expect(await patch(heat, { quantity: 11, quantity_entry: { category: "other_drawing", note: "Calepinage fictif PC-02, zone du hall." } })).toBe(true);
 
     // Historically saved vector amounts were written before destination comparability was considered.
     await querySql(`update public.takeoff_items set metadata = metadata - 'page_surface_measure',

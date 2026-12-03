@@ -55,6 +55,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
   sectionPaths?: Record<string, string[]>; unit?: "u" | "m" | "m2"; itemUnits?: Record<string, "u" | "m" | "m2">; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
+  pages?: number[];
   calibration?: { planName: string; page: number; referenceMetres: number; paperMillimetres: number };
 }): Promise<SeededSend> {
   const ids = { project: randomUUID(), upload: randomUUID(), brief: randomUUID(), planSet: randomUUID(), revision: randomUUID(),
@@ -63,6 +64,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   const items = Object.fromEntries(input.labels.map((label) => [label, randomUUID()]));
   const dpgfImport = randomUUID();
   const unit = input.unit ?? "u";
+  const pages = input.pages ?? PAGES;
   const listSource = input.shippedTemplateSource
     ? { kind: "template", templateKey: "plomberie", title: "Plomberie", version: 1, publicationId: null } : {};
   const originOf = (label: string, intent: string) => (input.dpgfLabels ?? []).includes(label)
@@ -106,7 +108,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   preparation.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
   preparation.processing = { level: "C", provider: "chatgpt" };
   preparation.sources = plans.map((plan) => ({ document_id: plan.fileId, document_name: plan.name, kind: "plan" as const, revision: plan.spec.revision ?? "A",
-    source_version: "version-fictive-1", pages: PAGES, active: true, confirmed: true, plan_set_id: ids.planSet, file_path: plan.path,
+    source_version: "version-fictive-1", pages, active: true, confirmed: true, plan_set_id: ids.planSet, file_path: plan.path,
     page_count: 9, logical_document_id: null, content_hash: plan.digest, source_updated_at: null, mime_type: "application/pdf",
     page_triage: null }));
   if (input.initiallyDistinct) {
@@ -123,10 +125,10 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
     order: { kind: "item_list", version: 2, list: { revision_id: ids.revision, revision: 1, content_sha256: "1".repeat(64),
       item_count: input.labels.length } },
     dispatch: { order: "display_name", version: 1 },
-    units: plans.map((plan, index) => ({ key: `plan:${plan.fileId}`, ordinal: index + 1, plans: [plan.fileId], pages: PAGES, page_count: 9,
+    units: plans.map((plan, index) => ({ key: `plan:${plan.fileId}`, ordinal: index + 1, plans: [plan.fileId], pages, page_count: 9,
       vector_pages: new Set(plan.spec.vectorSurfaces?.map(({ pageId }) => pageId)).size, budget: unitBudget })),
     plans: plans.map((plan) => ({ entry_key: plan.fileId, plan_file_id: plan.fileId, name: plan.name, logical_id: plan.fileId,
-      intake_document_id: null, generation: "generation-fictive-1", content_sha256: plan.digest, pages: PAGES, page_count: 9 })),
+      intake_document_id: null, generation: "generation-fictive-1", content_sha256: plan.digest, pages, page_count: 9 })),
     // The request's budget is its plans' (the seal compares the sum of the units' budgets with it).
     coverage: { plans_retained: plans.length, plans_omitted: [] }, references: [],
     budget: { tokens: unitBudget.tokens * plans.length, cost_cents: unitBudget.cost_cents * plans.length },
@@ -141,7 +143,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
     const rows: Array<Record<string, unknown>> = [];
     const answers = input.labels.map((label) => {
       const measure = plan.spec.measures[label];
-      const base = { item_id: items[label], searched_pages: PAGES, unreadable_pages: [] as number[], candidate: null, quantity: null };
+      const base = { item_id: items[label], searched_pages: pages, unreadable_pages: [] as number[], candidate: null, quantity: null };
       if (!measure) {
         return { ...base, outcome: "not_found", observations: [],
           reasons: [{ code: "NO_INDICATION", by: "model", text: "Aucun indice sur les pages lues (fictif).", chunk_id: "f1-b1" }] };
@@ -174,7 +176,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
 select count(*) from public.claim_observed_local_takeoff_job('${plan.jobId}', '${owner.tenantId}', ${text(host)}, clock_timestamp(),
   '${plan.token}', clock_timestamp() + interval '30 minutes', 'modele-fictif', 'fixture', 'pending', 0);
 select answer_count from public.publish_takeoff_item_answers('${plan.jobId}', '${plan.token}', now(), 'modele-fictif',
-  'takeoff-c-postes-v1', '{"schema_version":"v2","prompt_version":"takeoff-c-postes-v1"}'::jsonb, array[${PAGES.join(", ")}], ${literal(answers)},
+  'takeoff-c-postes-v1', '{"schema_version":"v2","prompt_version":"takeoff-c-postes-v1"}'::jsonb, array[${pages.join(", ")}], ${literal(answers)},
   '[]'::jsonb, ${literal(result)}, ${literal(rows)}, ${vector});
 -- The server evaluated the rules of the rows: none fails.
 update public.takeoff_items set rules_stale = false, rules_evaluated_at = now(), rule_results = '[]'::jsonb where job_id = '${plan.jobId}';`;
