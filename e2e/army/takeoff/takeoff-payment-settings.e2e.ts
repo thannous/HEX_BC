@@ -15,7 +15,7 @@ import { type WorkerOwner } from "./worker-support";
 import { ownedPlanChoices, readOwnedAffaireJobs, readOwnedBrief, readOwnedLaunchRequests } from "../local/automatic-start-support";
 import { querySql } from "../local/calculation-gate-support";
 import { chatGptLocalServer, writeDecisionsControl, writePlanFixture, type ChatGptLocalServer } from "../local/chatgpt-local-journey-support";
-import { createIntakePlanActions, DEV_SERVER_WORK } from "../local/chatgpt-local-intake-support";
+import { approveBriefTakeoffObjectives, createIntakePlanActions, DEFAULT_BRIEF_FRAMING, DEV_SERVER_WORK } from "../local/chatgpt-local-intake-support";
 import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "../local/chatgpt-server-support";
 import { callServerAction, serverActionId } from "../local/engine-v3-creators-support";
 
@@ -149,6 +149,7 @@ describe("Paid takeoff request settings", () => {
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
       const dialog = ui.screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
       await dialog.getByRole("checkbox", /Plan plomberie fictif/).check();
+      await approveBriefTakeoffObjectives(dialog);
       await showOverride(dialog);
       await expect(dialog.getByText(/Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de 25/)).toBeVisible();
       const screenshot = await app.screenshot("paidmetre02-brief");
@@ -174,7 +175,7 @@ describe("Paid takeoff request settings", () => {
       const brief = (await readOwnedBrief(ids.projectId))!;
       const manifest = `.build/tester-army/next-${local.workspace.id}/dev/server/server-reference-manifest.json`;
       const reserved = await callServerAction(ui.browser, await serverActionId("confirmAffaireBrief", manifest),
-        { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId), payerNotice: null });
+        { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId), framing: DEFAULT_BRIEF_FRAMING, payerNotice: null });
       expect(reserved.ok).toBe(true);
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => request.reason_code),
         DEV_SERVER_WORK).toEqual(["MANDATE_REQUIRED"]);
@@ -206,6 +207,7 @@ describe("Paid takeoff request settings", () => {
       const brief = ui.screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
+      await approveBriefTakeoffObjectives(brief);
       await brief.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
@@ -259,6 +261,7 @@ describe("Paid takeoff request settings", () => {
       const brief = ui.screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
+      await approveBriefTakeoffObjectives(brief);
       await brief.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
@@ -343,6 +346,7 @@ describe("Paid takeoff request settings", () => {
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
       const brief = ui.screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
+      await approveBriefTakeoffObjectives(brief);
       await brief.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
       const requests = async () => (await readOwnedLaunchRequests(ids.projectId))
         .map((request) => [request.state, request.reason_code, request.payer_id, request.outcome]);

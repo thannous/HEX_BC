@@ -11,11 +11,12 @@ import { BriefDraftCard } from "./BriefDraftCard";
 // The confirmation dialog tells the member who pays from a read made when it opens (lot 2): never from what the page
 // rendered before the brief reached it.
 const { refresh, readNotice, confirmBrief } = vi.hoisted(() => ({ refresh: vi.fn(), readNotice: vi.fn(), confirmBrief: vi.fn() }));
+const previewTakeoff = vi.hoisted(() => vi.fn());
 const readPayment = vi.hoisted(() => vi.fn());
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ readTakeoffPaymentOptionsAction: readPayment }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({
-  readAffaireBriefChoices: readNotice, confirmAffaireBrief: confirmBrief, updateAffaireBrief: vi.fn(), resolveAffaireBriefPlanGap: vi.fn(),
+  readAffaireBriefChoices: readNotice, confirmAffaireBrief: confirmBrief, previewAffaireBriefTakeoff: previewTakeoff, updateAffaireBrief: vi.fn(), resolveAffaireBriefPlanGap: vi.fn(),
 }));
 
 const PROJECT = "aaaaaaaa-0000-4000-8000-000000000020";
@@ -24,7 +25,8 @@ const NOTICE = { message: "Une fois les plans prêts, le métré utilisera votre
 const plans = ["not_analysed", "analysed", "in_progress", "unverified"].map((state, i) => ({
   id: `aaaaaaaa-0000-4000-8000-00000000000${i}`, version: "b".repeat(64), name: `Niveau ${i}.pdf`, state,
 }));
-const choices = { plans, notice: NOTICE };
+const choices = { plans, notice: NOTICE, savedObjectives: null };
+const framing = { choice: { objective: "measure_all" }, preparationRevision: null };
 
 const brief: AffaireIntakeBriefDraft = {
   status: "a_confirmer", summary: "Rénovation fictive des réseaux d’un immeuble de bureaux.", projectObject: "Immeuble fictif",
@@ -57,6 +59,7 @@ beforeEach(() => {
   readPayment.mockReset().mockResolvedValue(NO_PAYMENT_OPTIONS);
   refresh.mockReset();
   readNotice.mockReset();
+  previewTakeoff.mockReset().mockResolvedValue({ ready: true, preparationRevision: null });
   confirmBrief.mockReset().mockResolvedValue({ ok: true, status: "confirme", takeoff: null });
 });
 
@@ -164,6 +167,8 @@ describe("BriefDraftCard confirmation dialog", () => {
     expect(await dialog.findByText(keyNotice.message)).toBeVisible();
     // The key's notice reads at the size of the plan's, in the same list.
     expect(dialog.getByText(keyNotice.message)).toHaveClass("text-sm");
+    await user.click(dialog.getByRole("button", { name: "Tout mesurer" }));
+    await user.click(await dialog.findByLabelText("Je valide les objectifs du métré"));
     await user.click(dialog.getByRole("button", { name: "Confirmer et analyser 1 plan" }));
     expect(confirmBrief).toHaveBeenLastCalledWith(expect.objectContaining({ payerNotice: keyNotice.digest,
       paymentChoice: { source: "personal_api_key", model: "gpt-6.2-sol", effort: "high", expectedConnectionId: FIXTURE_KEY_CONNECTION, expectedMaxCostCents: 2500 } }));
@@ -173,6 +178,8 @@ describe("BriefDraftCard confirmation dialog", () => {
     expect(await dialog.findByText(/Plafond pour cette demande.*30.*US/)).toBeVisible();
     expect(dialog.getByLabelText("Modèle")).toHaveValue("gpt-6.1-sol");
     await dialog.findByText(keyNotice.message);
+    await user.click(dialog.getByRole("button", { name: "Tout mesurer" }));
+    await user.click(await dialog.findByLabelText("Je valide les objectifs du métré"));
     await user.click(dialog.getByRole("button", { name: "Confirmer et analyser 1 plan" }));
     expect(confirmBrief).toHaveBeenLastCalledWith(expect.objectContaining({ payerNotice: keyNotice.digest,
       paymentChoice: expect.objectContaining({ expectedConnectionId: newConnection, expectedMaxCostCents: 3000 }) }));
@@ -185,9 +192,11 @@ describe("BriefDraftCard confirmation dialog", () => {
     await user.click(await dialog.findByRole("checkbox", { name: /Niveau 0/ }));
     expect(dialog.queryByLabelText("Source IA")).toBeNull();
     expect(readPayment).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole("button", { name: "Tout mesurer" }));
+    await user.click(await dialog.findByLabelText("Je valide les objectifs du métré"));
     await user.click(dialog.getByRole("button", { name: "Confirmer et analyser 1 plan" }));
     expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], expectedUpdatedAt: UPDATED_AT,
-      plans: [{ id: plans[0].id, version: plans[0].version }], payerNotice: null });
+      plans: [{ id: plans[0].id, version: plans[0].version }], payerNotice: null, framing });
   });
   it("sends only checked versions with the payer notice actually shown", async () => {
     readNotice.mockResolvedValue(choices);
@@ -202,9 +211,29 @@ describe("BriefDraftCard confirmation dialog", () => {
     expect(dialog.getByRole("button", { name: "Confirmer et analyser 0 plan" })).toBeDisabled();
     await user.click(first);
     expect(dialog.getByText(NOTICE.message)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Tout mesurer" }));
+    await user.click(await dialog.findByLabelText("Je valide les objectifs du métré"));
     await user.click(dialog.getByRole("button", { name: "Confirmer et analyser 1 plan" }));
     expect(confirmBrief).toHaveBeenCalledWith({ projectId: PROJECT, reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], expectedUpdatedAt: UPDATED_AT,
-      plans: [{ id: plans[0].id, version: plans[0].version }], payerNotice: NOTICE.digest });
+      plans: [{ id: plans[0].id, version: plans[0].version }], payerNotice: NOTICE.digest, framing });
+  });
+
+  it("offers the saved objectives for the selected plan and sends the member's edited, approved framing", async () => {
+    readNotice.mockResolvedValue({ ...choices, savedObjectives: { objective: "count", unit: "u", planIds: [plans[0].id] } });
+    previewTakeoff.mockResolvedValue({ ready: true, preparationRevision: 7 });
+    const user = renderCard();
+    const dialog = within(await openDialog(user));
+    await user.click(await dialog.findByRole("checkbox", { name: /Niveau 0/ }));
+    expect(dialog.getByRole("checkbox", { name: "Compter sur les plans" })).toBeChecked();
+    const launch = dialog.getByRole("button", { name: "Confirmer et analyser 1 plan" });
+    expect(launch).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox", { name: "Mesurer des longueurs" }));
+    await user.click(dialog.getByRole("checkbox", { name: /cotes utilisables/ }));
+    await user.click(await dialog.findByLabelText("Je valide les objectifs du métré"));
+    await user.click(launch);
+    expect(confirmBrief).toHaveBeenLastCalledWith(expect.objectContaining({ framing: {
+      choice: { objective: ["count", "measure_length"], explicitDimensions: true }, preparationRevision: 7,
+    } }));
   });
 
   it("confirms without a notice or selections even when a plan was checked", async () => {
@@ -224,6 +253,8 @@ describe("BriefDraftCard confirmation dialog", () => {
     await user.click(await dialog.findByRole("button", { name: "Réessayer" }));
     await user.click(await dialog.findByRole("checkbox", { name: /Niveau 0/ }));
     expect(dialog.queryByText(NOTICE.message)).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Tout mesurer" }));
+    await user.click(await dialog.findByLabelText("Je valide les objectifs du métré"));
     await user.click(dialog.getByRole("button", { name: "Confirmer et analyser 1 plan" }));
     expect(confirmBrief).toHaveBeenCalledWith(expect.objectContaining({ payerNotice: null }));
   });
