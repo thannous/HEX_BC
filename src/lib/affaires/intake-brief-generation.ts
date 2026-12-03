@@ -19,7 +19,7 @@ import type { AffaireAccessProject } from "@/lib/affaires/access-server";
 import type { AffaireIntakeDocumentRow } from "@/lib/affaires/intake-rows";
 import { getSafeProviderErrorCode } from "@/lib/affaires/intake-classification";
 
-export const AFFAIRE_BRIEF_PROMPT_VERSION = "dos01_affaire_brief_v2";
+export const AFFAIRE_BRIEF_PROMPT_VERSION = "dos01_affaire_brief_v3";
 const AFFAIRE_BRIEF_MODEL = "gemini-3-flash-preview";
 
 const affaireBriefEntrySchema = z
@@ -333,6 +333,8 @@ function buildBriefGenerationPrompt(input: {
     "2. receivedPieces doit lister les pièces reçues sans omettre une catégorie importante.",
     "3. assumptions et vigilancePoints doivent mettre en evidence les zones grises, sans dramatiser.",
     "4. missingElements doit reprendre les vrais manques ou doutes encore ouverts.",
+    "Dans scope, rédige une observation par aspect du périmètre. Nomme le lot, la zone ou les niveaux qui justifient le regroupement quand les pièces le permettent.",
+    "Si deux groupes se distinguent par les informations disponibles, précise dans le texte ce qui vient des intitulés et ce qui vient des métadonnées extraites. Cite uniquement les pièces qui étayent chaque observation.",
     "5. Quand aucune source documentaire directe n'est disponible pour une entrée, retourne sourceDocumentIds: []. Ne remplace jamais une preuve absente par une piece proche.",
   ].join("\n");
 }

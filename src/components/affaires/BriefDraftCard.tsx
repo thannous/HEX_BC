@@ -1,7 +1,7 @@
 "use client";
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -9,14 +9,14 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Button } from "@/components/ui/button";
 import { AffaireConfirmDialog } from "@/components/affaires/AffaireConfirmDialog";
-import { BRIEF_REVIEW_LABELS, BriefReviewPanel, BriefSourceAnnotation } from "@/components/affaires/BriefReviewPanel";
+import { BriefReviewPanel } from "@/components/affaires/BriefReviewPanel";
 import { useToast } from "@/components/feedback/toast-provider";
 import type {
-  AffaireIntakeBriefBlockKey,
   AffaireIntakeBriefDraft,
   AffaireIntakeBriefSource,
 } from "@/lib/affaires/intake";
 import {
+  BRIEF_REVIEW_SECTIONS, BRIEF_REVIEW_FIELDS, type BriefReviewSection,
   normalizeAffaireIntakeTextList,
 } from "@/lib/affaires/intake";
 import {
@@ -29,7 +29,7 @@ import {
   COCKPIT_OPEN_SURFACE_EVENT,
   type CockpitOpenSurfaceEventDetail,
 } from "@/lib/cockpit/events";
-import { ArrowRightIcon, FileIcon, InfoIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, FileIcon, InfoIcon } from "lucide-react";
 
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
@@ -37,7 +37,11 @@ import { TakeoffPaymentFields } from "@/components/takeoff/TakeoffPaymentFields"
 import { useTakeoffPaymentSettings } from "@/components/takeoff/useTakeoffPaymentSettings";
 import "./BriefDraftCard.css";
 
+import { useBriefSectionReview } from "./useBriefSectionReview";
+import { BriefSectionEditor } from "./BriefSectionEditor";
+
 type BriefDraftCardProps = {
+  viewerProfileId?: string | null;
   projectId: string;
   briefDraft: AffaireIntakeBriefDraft | null;
   isReadOnly?: boolean;
@@ -46,8 +50,6 @@ type BriefDraftCardProps = {
   onOpenDocuments?: () => void;
   onBackToDossier?: () => void;
 };
-
-type BadgeVariant = "neutral" | "info" | "success" | "warning" | "danger";
 
 type BriefChoices = Extract<Awaited<ReturnType<typeof readAffaireBriefChoices>>, { plans: unknown }>;
 type BriefChoicesRead =
@@ -59,34 +61,6 @@ const PLAN_READING_LABELS: Record<BriefPlanOption["state"], string> = {
   in_progress: "Analyse en cours",
   not_analysed: "Non analysé",
   unverified: "Lecture à vérifier. L’empreinte de cette copie est inconnue. Son contenu sera comparé aux lectures précédentes avant tout lancement.",
-};
-
-const EDITABLE_BLOCKS = new Set<AffaireIntakeBriefBlockKey>([
-  "summary",
-  "scope",
-  "vigilance_points",
-  "assumptions",
-]);
-
-const MAX_LIST_ITEMS = 12;
-const MAX_SUMMARY_LENGTH = 900;
-const MAX_EDITABLE_LIST_ITEM_LENGTH = 280;
-const BLOCK_ORDER: AffaireIntakeBriefBlockKey[] = [
-  "summary",
-  "project_object",
-  "scope",
-  "lots",
-  "received_pieces",
-  "assumptions",
-  "vigilance_points",
-  "missing_elements",
-];
-
-const PROVENANCE_LABELS: Partial<Record<AffaireIntakeBriefBlockKey, { label: string; variant: BadgeVariant }>> = {
-  scope: { label: "Détecté", variant: "info" },
-  assumptions: { label: "Hypothèse", variant: "warning" },
-  vigilance_points: { label: "Vigilance", variant: "warning" },
-  missing_elements: { label: "Manquant", variant: "danger" },
 };
 
 function buildSourceLookup(sources: AffaireIntakeBriefSource[]) {
@@ -103,45 +77,6 @@ function buildSourceLookup(sources: AffaireIntakeBriefSource[]) {
   return map;
 }
 
-function areTextListsEqual(left: string[], right: string[]) {
-  return left.length === right.length && left.every((value, index) => value === right[index]);
-}
-
-function buildEditableBriefPayload(input: {
-  summary: string;
-  scope: string[];
-  vigilancePoints: string[];
-  assumptions: string[];
-}) {
-  return {
-    summary: input.summary.trim(),
-    scope: normalizeAffaireIntakeTextList(input.scope, {
-      maxItems: MAX_LIST_ITEMS,
-      maxLength: MAX_EDITABLE_LIST_ITEM_LENGTH,
-    }),
-    vigilancePoints: normalizeAffaireIntakeTextList(input.vigilancePoints, {
-      maxItems: MAX_LIST_ITEMS,
-      maxLength: MAX_EDITABLE_LIST_ITEM_LENGTH,
-    }),
-    assumptions: normalizeAffaireIntakeTextList(input.assumptions, {
-      maxItems: MAX_LIST_ITEMS,
-      maxLength: MAX_EDITABLE_LIST_ITEM_LENGTH,
-    }),
-  };
-}
-
-function hasEditableBriefChanges(
-  briefDraft: AffaireIntakeBriefDraft,
-  nextPayload: ReturnType<typeof buildEditableBriefPayload>
-) {
-  return (
-    briefDraft.summary !== nextPayload.summary ||
-    !areTextListsEqual(briefDraft.scope, nextPayload.scope) ||
-    !areTextListsEqual(briefDraft.vigilancePoints, nextPayload.vigilancePoints) ||
-    !areTextListsEqual(briefDraft.assumptions, nextPayload.assumptions)
-  );
-}
-
 function BriefStatusBadge({ status }: { status: "a_confirmer" | "confirme" }) {
   if (status === "confirme") {
     return <Badge variant="success">Confirmé</Badge>;
@@ -149,183 +84,8 @@ function BriefStatusBadge({ status }: { status: "a_confirmer" | "confirme" }) {
   return <Badge variant="warning">À confirmer</Badge>;
 }
 
-function BriefEditableList({
-  items,
-  onChange,
-  maxItems,
-  label,
-}: {
-  items: string[];
-  onChange: (next: string[]) => void;
-  maxItems: number;
-  label: string;
-}) {
-  const handleChange = useCallback(
-    (index: number, value: string) => {
-      const next = [...items];
-      next[index] = value;
-      onChange(next);
-    },
-    [items, onChange]
-  );
-
-  const handleRemove = useCallback(
-    (index: number) => {
-      onChange(items.filter((_, i) => i !== index));
-    },
-    [items, onChange]
-  );
-
-  const handleAdd = useCallback(() => {
-    if (items.length < maxItems) {
-      onChange([...items, ""]);
-    }
-  }, [items, maxItems, onChange]);
-
-  return (
-    <div className="space-y-1.5">
-      {items.map((item, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <textarea
-            aria-label={`${label} ${i + 1}`}
-            rows={2}
-            maxLength={MAX_EDITABLE_LIST_ITEM_LENGTH}
-            value={item}
-            onChange={(e) => handleChange(i, e.target.value)}
-            className="brief-edit-field flex-1"
-          />
-          <button
-            type="button"
-            onClick={() => handleRemove(i)}
-            aria-label={`Supprimer: ${item}`}
-            className="brief-remove-entry shrink-0 rounded-md text-subtle-foreground hover:bg-warning/10 hover:text-danger"
-          >
-            <XIcon className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      ))}
-      {items.length < maxItems && (
-        <button
-          type="button"
-          onClick={handleAdd}
-          aria-label={`Ajouter : ${label}`}
-          className="text-xs font-medium text-primary hover:underline"
-        >
-          + Ajouter
-        </button>
-      )}
-    </div>
-  );
-}
-
-function BriefBlockSection({
-  projectId,
-  blockKey,
-  items,
-  paragraph,
-  sourceLookup,
-  isEditing,
-  editItems,
-  onEditItemsChange,
-  editParagraph,
-  onEditParagraphChange,
-  hasPlans,
-  resolvedPlanGapIndexes,
-  onResolvePlanGap,
-}: {
-  projectId: string;
-  blockKey: AffaireIntakeBriefBlockKey;
-  items?: string[];
-  paragraph?: string;
-  sourceLookup: Map<string, AffaireIntakeBriefSource[]>;
-  isEditing: boolean;
-  editItems?: string[];
-  onEditItemsChange?: (next: string[]) => void;
-  editParagraph?: string;
-  onEditParagraphChange?: (next: string) => void;
-  hasPlans?: boolean;
-  resolvedPlanGapIndexes?: number[];
-  onResolvePlanGap?: (index: number) => void;
-}) {
-  const label = BRIEF_REVIEW_LABELS[blockKey];
-  const isEditable = EDITABLE_BLOCKS.has(blockKey);
-  const provenance = PROVENANCE_LABELS[blockKey];
-  const paragraphSources = sourceLookup.get(`${blockKey}:0`) ?? [];
-
-  return (
-    <div className={`space-y-1.5${blockKey === "missing_elements" && items && items.length > 0 ? " rounded-lg border border-warning/30 bg-warning/5 px-3 py-2.5" : ""}`}>
-      <div className="flex items-center gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {label}
-        </h3>
-        {isEditable && isEditing && (
-          <SquarePenIcon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-        )}
-        {provenance && (
-          <Badge variant={provenance.variant}>{provenance.label}</Badge>
-        )}
-      </div>
-
-      {isEditing && isEditable && editParagraph !== undefined && onEditParagraphChange ? (
-        <div>
-          <textarea
-            aria-label={label}
-            value={editParagraph}
-            onChange={(e) => onEditParagraphChange(e.target.value.slice(0, MAX_SUMMARY_LENGTH))}
-            rows={4}
-            className="brief-edit-field"
-          />
-          <p className="mt-0.5 text-right text-xs text-subtle-foreground">
-            {editParagraph.length}/{MAX_SUMMARY_LENGTH}
-          </p>
-        </div>
-      ) : isEditing && isEditable && editItems !== undefined && onEditItemsChange ? (
-        <BriefEditableList items={editItems} onChange={onEditItemsChange} maxItems={MAX_LIST_ITEMS} label={label} />
-      ) : paragraph !== undefined ? (
-        <>
-          <p className="text-sm text-foreground-secondary">{paragraph}</p>
-          <BriefSourceAnnotation
-            projectId={projectId}
-            sources={paragraphSources}
-          />
-        </>
-      ) : items && items.length > 0 ? (
-        <ul className="space-y-1">
-          {items.map((item, i) => {
-            const entrySources = sourceLookup.get(`${blockKey}:${i}`) ?? [];
-            const planGap = blockKey === "missing_elements" && item === "Plans manquants";
-            const resolvedPlanGap = planGap && hasPlans && resolvedPlanGapIndexes?.includes(i);
-            return (
-              <li key={i} className="flex flex-col gap-0.5">
-                <span className="text-sm text-foreground-secondary">
-                  {blockKey === "missing_elements" && (
-                    <Badge variant={resolvedPlanGap ? "success" : "danger"} className="mr-1.5">{resolvedPlanGap ? "Traité" : "!"}</Badge>
-                  )}
-                  {item}{resolvedPlanGap ? " · mention historique, plans reçus" : ""}
-                </span>
-                {planGap && hasPlans && !resolvedPlanGap && onResolvePlanGap && (
-                  <button type="button" onClick={() => onResolvePlanGap(i)} className="self-start text-xs font-medium text-primary hover:underline">
-                    Marquer les plans comme reçus
-                  </button>
-                )}
-                {blockKey !== "received_pieces" && (
-                  <BriefSourceAnnotation
-                    projectId={projectId}
-                    sources={entrySources}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      ) : items && items.length === 0 ? (
-        <p className="text-sm italic text-subtle-foreground">Aucun élément détecté</p>
-      ) : null}
-    </div>
-  );
-}
-
 export function BriefDraftCard({
+  viewerProfileId,
   projectId,
   briefDraft,
   isReadOnly,
@@ -336,11 +96,22 @@ export function BriefDraftCard({
 }: Readonly<BriefDraftCardProps>) {
   const router = useRouter();
   const toast = useToast();
-  const [isEditing, setIsEditing] = useState(false);
+  type EditableSection = BriefReviewSection | "summary";
+  const [editor, setEditor] = useState<{
+    section: EditableSection; projectId: string; initial: string[]; revision?: string;
+  } | null>(null);
+  const activeEditor = editor?.projectId === projectId && !isReadOnly ? editor : null;
+  const isEditing = Boolean(activeEditor);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const revision = briefDraft?.updatedAt;
+  const reviewCountId = useId();
+  const reviewKey = JSON.stringify([viewerProfileId, projectId, revision]);
+  const { reviewedSections, toggleReview } = useBriefSectionReview(viewerProfileId, projectId, briefDraft);
+  const allReviewed = reviewedSections.length === BRIEF_REVIEW_SECTIONS.length;
+  const [dialogRevision, setDialogRevision] = useState<string | null>(null);
+  const showConfirmDialog = dialogRevision === reviewKey && allReviewed && briefDraft?.status === "a_confirmer";
   const [checked, setChecked] = useState<string[]>([]);
   const [choices, setChoices] = useState<BriefChoicesRead>({ state: "pending" });
   const [paymentStale, setPaymentStale] = useState(false);
@@ -379,28 +150,18 @@ export function BriefDraftCard({
     );
   }, [projectId]);
   const openConfirmDialog = useCallback(() => {
+    if (!allReviewed || isReadOnly || briefDraft?.status !== "a_confirmer") return;
     setError(null);
     setPaymentStale(false);
     reloadPayment();
-    setShowConfirmDialog(true);
+    setDialogRevision(reviewKey);
     loadChoices();
-  }, [loadChoices, reloadPayment]);
+  }, [allReviewed, isReadOnly, briefDraft?.status, loadChoices, reloadPayment, reviewKey]);
   const closeConfirmDialog = useCallback(() => {
     choicesRead.current += 1;
-    setShowConfirmDialog(false);
+    setDialogRevision(null);
   }, []);
   const sectionRef = useRef<HTMLElement>(null);
-  const editButtonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (isEditing) sectionRef.current?.querySelector("textarea")?.focus();
-  }, [isEditing]);
-
-  const [editSummary, setEditSummary] = useState("");
-  const [editScope, setEditScope] = useState<string[]>([]);
-  const [editVigilancePoints, setEditVigilancePoints] = useState<string[]>([]);
-  const [editAssumptions, setEditAssumptions] = useState<string[]>([]);
-
   const sourceLookup = briefDraft ? buildSourceLookup(briefDraft.sources) : new Map<string, AffaireIntakeBriefSource[]>();
 
   useEffect(() => {
@@ -426,74 +187,45 @@ export function BriefDraftCard({
       document.removeEventListener(COCKPIT_OPEN_SURFACE_EVENT, handleOpenSurface);
   }, [briefDraft, isReadOnly, isEditing, openConfirmDialog, projectId]);
 
-  const handleStartEdit = useCallback(() => {
-    if (!briefDraft) return;
-    setEditSummary(briefDraft.summary);
-    setEditScope([...briefDraft.scope]);
-    setEditVigilancePoints([...briefDraft.vigilancePoints]);
-    setEditAssumptions([...briefDraft.assumptions]);
-    setError(null);
+  function startEdit(section: EditableSection) {
+    if (!briefDraft || isReadOnly || isPending || activeEditor) return;
     closeConfirmDialog();
-    setIsEditing(true);
-  }, [briefDraft, closeConfirmDialog]);
-
-  const handleCancelEdit = useCallback(() => {
-    setIsEditing(false);
     setError(null);
-    requestAnimationFrame(() => editButtonRef.current?.focus());
-  }, []);
+    const initial = section === "summary" ? [briefDraft.summary] : briefDraft[BRIEF_REVIEW_FIELDS[section]];
+    setEditor({ section, initial, projectId, revision: briefDraft.updatedAt });
+  }
 
-  const handleSave = useCallback(() => {
-    if (!briefDraft) return;
-    setError(null);
-    const nextPayload = buildEditableBriefPayload({
-      summary: editSummary,
-      scope: editScope,
-      vigilancePoints: editVigilancePoints,
-      assumptions: editAssumptions,
-    });
+  function closeEditor(section: EditableSection) {
+    setEditor(null);
+    requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLButtonElement>(`[data-edit-section="${section}"]`)?.focus());
+  }
 
-    if (!hasEditableBriefChanges(briefDraft, nextPayload)) {
-      setIsEditing(false);
-      setAnnouncement("Aucune modification du brief.");
+  function saveSection(items: string[]) {
+    if (!activeEditor || isPending) return;
+    const { section, initial, revision: expectedUpdatedAt } = activeEditor;
+    const values = section === "summary" ? [items[0].trim()]
+      : normalizeAffaireIntakeTextList(items, { maxItems: 12, maxLength: 280 });
+    if (JSON.stringify(values) === JSON.stringify(initial)) {
+      closeEditor(section);
       return;
     }
-
     startTransition(async () => {
       try {
-        const result = await updateAffaireBrief({
-          projectId,
-          ...nextPayload,
-        });
-        setIsEditing(false);
-        if (briefDraft.status === "confirme" && result?.status === "a_confirmer") {
-          setAnnouncement("Brief mis à jour. Une nouvelle confirmation est requise.");
-          toast.info({
-            title: "Brief mis à jour.",
-            description: "Le brief doit être confirmé à nouveau avant la suite du chiffrage.",
-          });
-        } else {
-          setAnnouncement("Brief mis à jour.");
-          toast.success({ title: "Brief mis à jour." });
-        }
+        const changes = section === "summary" ? { summary: values[0] } : { [BRIEF_REVIEW_FIELDS[section]]: values };
+        await updateAffaireBrief({ projectId, expectedUpdatedAt, ...changes });
+        closeEditor(section);
+        setError(null);
+        setAnnouncement("Modification enregistrée.");
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur lors de la sauvegarde.");
+        setError(err instanceof Error ? err.message : "Impossible d’enregistrer la modification.");
       }
     });
-  }, [
-    briefDraft,
-    projectId,
-    editSummary,
-    editScope,
-    editVigilancePoints,
-    editAssumptions,
-    router,
-    toast,
-  ]);
+  }
 
   // `payerNoticeDigest`: the notice this dialog showed, read at its opening; none engages nobody.
   const handleConfirm = useCallback((withAnalysis: boolean) => {
+    if (!showConfirmDialog || isReadOnly) return;
     const plans = withAnalysis && choices.state === "ready" ? choices.plans.filter(({ id }) => checked.includes(id)).map(({ id, version }) => ({ id, version })) : [];
     if (withAnalysis && (!plans.length || !paymentCurrent || (showPayment && (!payment.ready || paymentStale)))) return;
     const payerNoticeDigest = plans.length ? paymentNotice?.digest ?? null : null;
@@ -504,7 +236,7 @@ export function BriefDraftCard({
     }
     startTransition(async () => {
       try {
-        const result = await confirmAffaireBrief({ projectId, expectedUpdatedAt: briefDraft.updatedAt!, plans, payerNotice: payerNoticeDigest,
+        const result = await confirmAffaireBrief({ projectId, reviewedSections, expectedUpdatedAt: briefDraft.updatedAt!, plans, payerNotice: payerNoticeDigest,
           ...(payerNoticeDigest && paymentChoice && { paymentChoice }) });
         // What the confirmation did with the affaire's takeoff: why it waits, and the gesture it now offers this member.
         if (result?.ok === false) {
@@ -532,7 +264,7 @@ export function BriefDraftCard({
       }
     });
   }, [briefDraft, projectId, router, toast, choices, checked, closeConfirmDialog, loadChoices,
-    paymentChoice, paymentCurrent, paymentNotice, payment.ready, paymentStale, showPayment]);
+    paymentChoice, paymentCurrent, paymentNotice, payment.ready, paymentStale, showPayment, showConfirmDialog, isReadOnly, reviewedSections]);
 
   const handleResolvePlanGap = useCallback((entryIndex: number) => {
     if (!briefDraft?.updatedAt) return;
@@ -550,45 +282,6 @@ export function BriefDraftCard({
   const unresolvedMissingCount = briefDraft?.missingElements.filter((item, index) =>
     !(hasPlans && item === "Plans manquants" && briefDraft.resolvedPlanGapIndexes?.includes(index))
   ).length ?? 0;
-
-  function getBlockData(blockKey: AffaireIntakeBriefBlockKey) {
-    if (!briefDraft) return {};
-    switch (blockKey) {
-      case "project_object":
-        return { paragraph: briefDraft.projectObject };
-      case "summary":
-        return { paragraph: briefDraft.summary };
-      case "scope":
-        return { items: briefDraft.scope };
-      case "lots":
-        return { items: briefDraft.lots };
-      case "received_pieces":
-        return { items: briefDraft.receivedPieces };
-      case "assumptions":
-        return { items: briefDraft.assumptions };
-      case "vigilance_points":
-        return { items: briefDraft.vigilancePoints };
-      case "missing_elements":
-        return { items: briefDraft.missingElements };
-      default:
-        return {};
-    }
-  }
-
-  function getEditProps(blockKey: AffaireIntakeBriefBlockKey) {
-    switch (blockKey) {
-      case "summary":
-        return { editParagraph: editSummary, onEditParagraphChange: setEditSummary };
-      case "scope":
-        return { editItems: editScope, onEditItemsChange: setEditScope };
-      case "vigilance_points":
-        return { editItems: editVigilancePoints, onEditItemsChange: setEditVigilancePoints };
-      case "assumptions":
-        return { editItems: editAssumptions, onEditItemsChange: setEditAssumptions };
-      default:
-        return {};
-    }
-  }
 
   const generationDate = briefDraft?.lastGeneratedAt
     ? new Date(briefDraft.lastGeneratedAt).toLocaleDateString("fr-FR", {
@@ -612,17 +305,12 @@ export function BriefDraftCard({
     <section ref={sectionRef} className="brief-review" aria-label="Brief affaire">
       <header className="brief-review-header">
         <div className="brief-review-heading">
-          <h2>{isEditing ? "Modifier le brief" : "Revoir le brief"}</h2>
+          <h2>Revoir le brief</h2>
           {briefDraft && <BriefStatusBadge status={briefDraft.status} />}
           {generationDate && (
             <p className="brief-generation-date">Généré le {generationDate}</p>
           )}
         </div>
-        {briefDraft && !isReadOnly && !isEditing && (
-          <Button ref={editButtonRef} variant="outline" onClick={handleStartEdit} disabled={isPending}>
-            <SquarePenIcon size={17} aria-hidden="true" />Modifier le brief
-          </Button>
-        )}
       </header>
 
       {briefDraft && isConfirmedBrief && !isEditing && !showConfirmDialog && (
@@ -638,64 +326,29 @@ export function BriefDraftCard({
             variant="plain"
             icon={<FileIcon aria-hidden="true" />}
             title="Aucun brief généré"
-            description="Le brief sera généré automatiquement après le traitement des documents."
+            description="Validez les pièces du dossier, puis préparez le brief."
           />
         </div>
       )}
 
-      {briefDraft && !isEditing ? (
+      {briefDraft && (
         <BriefReviewPanel projectId={projectId} briefDraft={briefDraft} sourceLookup={sourceLookup}
-          hasPlans={hasPlans} onOpenDocuments={onOpenDocuments}
-          onResolvePlanGap={!isReadOnly && !isPending && briefDraft.updatedAt ? handleResolvePlanGap : undefined} />
-      ) : null}
-      {briefDraft && isEditing && (
-        <div className="brief-edit-body">
-          {BLOCK_ORDER.map((blockKey) => {
-            const blockData = getBlockData(blockKey);
-            const editProps = isEditing ? getEditProps(blockKey) : {};
-            return (
-              <BriefBlockSection
-                key={blockKey}
-                projectId={projectId}
-                blockKey={blockKey}
-                sourceLookup={sourceLookup}
-                isEditing={isEditing}
-                hasPlans={hasPlans}
-                resolvedPlanGapIndexes={briefDraft.resolvedPlanGapIndexes}
-                onResolvePlanGap={!isReadOnly && !isEditing && !isPending && briefDraft.updatedAt ? handleResolvePlanGap : undefined}
-                {...blockData}
-                {...editProps}
-              />
-            );
-          })}
-        </div>
+          reviewedSections={reviewedSections} onToggleReview={!isReadOnly && requiresConfirmation ? toggleReview : undefined}
+          reviewPending={isPending || isEditing} hasPlans={hasPlans} onOpenDocuments={onOpenDocuments}
+          onEdit={!isReadOnly ? startEdit : undefined} editingSection={activeEditor?.section}
+          editor={activeEditor && <BriefSectionEditor key={activeEditor.section} section={activeEditor.section}
+            initial={activeEditor.initial} pending={isPending} onSave={saveSection}
+            onCancel={() => { setError(null); closeEditor(activeEditor.section); }} error={error} />}
+          onResolvePlanGap={!isReadOnly && !isPending && !isEditing && briefDraft.updatedAt ? handleResolvePlanGap : undefined} />
       )}
 
-      {isEditing && (
-        <div className="brief-review-footer brief-edit-footer">
-          {isConfirmedBrief && (
-            <p className="text-xs text-muted-foreground">
-              En enregistrant, ce brief repassera à valider pour sécuriser le cadrage mis à jour.
-            </p>
-          )}
-          <div className="flex items-center gap-2">
-            <Button onClick={handleSave} loading={isPending}>
-              Enregistrer
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleCancelEdit} disabled={isPending}>
-              Annuler
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {briefDraft && !isEditing ? <footer className="brief-review-footer">
-        <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>La confirmation fixe le cadrage ; elle ne vérifie pas les preuves et ne résout pas les manques.</span></p>
+      {briefDraft ? <footer className="brief-review-footer">
+        <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>Le brief confirmé sert de référence au chiffrage. Les réserves restent à traiter.</span></p>
         <div className="brief-review-actions">
           {onBackToDossier ? <button type="button" className="brief-text-action" onClick={onBackToDossier}>Retour au dossier</button> : null}
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
-            <Button onClick={openConfirmDialog} loading={isPending}>Confirmer le brief<ArrowRightIcon size={17} aria-hidden="true" /></Button>
-            <small>Une confirmation sera demandée.</small>
+            <span id={reviewCountId} role="status" className="brief-review-count"><span>Rubriques validées</span> <strong>{reviewedSections.length} sur {BRIEF_REVIEW_SECTIONS.length}</strong></span>
+            <Button onClick={openConfirmDialog} disabled={!allReviewed || isEditing} aria-describedby={reviewCountId} loading={isPending}>Confirmer le brief<ArrowRightIcon size={17} aria-hidden="true" /></Button>
           </div> : null}
         </div>
       </footer> : null}
@@ -754,7 +407,7 @@ export function BriefDraftCard({
         </AlertDescription></Alert>}
       </AffaireConfirmDialog>
 
-      {error && (
+      {error && !isEditing && (
         <p className="mt-2 text-xs font-medium text-danger" role="alert">{error}</p>
       )}
 

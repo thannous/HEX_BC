@@ -1,6 +1,6 @@
 import type { IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
 import type { IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
-import { intakeCurrentBriefActive, readIntakeBriefState } from "@/lib/affaires/intake-current-brief-server";
+import { readIntakeBriefState } from "@/lib/affaires/intake-current-brief-server";
 import { z } from "zod";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { IntakePayerAccessLost, requireIntakePayerRight } from "@/lib/affaires/intake-payer-server";
@@ -105,7 +105,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
   if (input.reconcileOnly) return syncGaps();
 
   // On an enrolled affaire only an explicit launch publishes.
-  const guardedEdit = !input.claim?.launch && await intakeCurrentBriefActive(service);
+  const guardedEdit = !input.claim?.launch;
   const needsLaunch = async () => guardedEdit && await readIntakeBriefState(project.id, service) !== "legacy";
   if (await needsLaunch()) return syncGaps();
 

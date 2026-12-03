@@ -14,6 +14,7 @@ import { useToast } from "@/components/feedback/toast-provider";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { AFFAIRE_TAKEOFF_ZONE_ID } from "@/lib/affaires/hub-panels";
 import type { AffaireDossierState } from "@/lib/affaires/intake";
 import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
@@ -26,9 +27,6 @@ import {
   type AffaireTakeoffZoneTone,
 } from "@/lib/takeoff/affaire-takeoff-zone";
 import { cn } from "@/lib/utils";
-
-/** The anchor of the zone: the affaire's shortcuts, bookmarks and notices lead here. */
-export const AFFAIRE_TAKEOFF_ZONE_ID = "metre";
 
 const TONE_BADGE: Record<AffaireTakeoffZoneTone, NonNullable<BadgeProps["variant"]>> = {
   neutral: "neutral", info: "info", progress: "brand", success: "success", warning: "warning", danger: "danger",
@@ -56,6 +54,7 @@ type AffaireTakeoffZoneProps = {
   /** A deep link opened the options (`metreOptions=1`): opening them launches nothing. */
   initialOptionsOpen?: boolean;
   initialPlanSetId?: string | null;
+  onOptionsClose?: () => void;
   /**
    * The zone is on view (the hub keeps it mounted in sections that hide it): while it is not, it reads nothing and reads
    * once when shown again if the affaire's takeoff moved meanwhile.
@@ -229,7 +228,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       {dialogMode ? (
         <LaunchMetreDialog
           open={optionsOpen}
-          onOpenChange={(open) => { setOptionsOpen(open); if (!open) void mutate(); }}
+          onOpenChange={(open) => {
+            setOptionsOpen(open);
+            if (!open) {
+              props.onOptionsClose?.();
+              void mutate();
+            }
+          }}
           projectId={projectId}
           launchMode={dialogMode}
           currentVersion={props.currentVersion}

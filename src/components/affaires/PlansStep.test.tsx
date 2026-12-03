@@ -186,7 +186,7 @@ describe("PlansStep", () => {
       "leads to the affaire's takeoff zone and launches nothing %s", async (_case, active) => {
         await sendPlans(active);
         expect(screen.getByRole("link", { name: "Voir l’état du métré" })).toHaveAttribute("href",
-          `/dashboard/affaires/${PROJECT_ID}?view=overview#metre`);
+          `/dashboard/affaires/${PROJECT_ID}?view=takeoff#metre`);
         expect(screen.queryByRole("button", { name: "Préparer le métré" })).not.toBeInTheDocument();
       });
   });

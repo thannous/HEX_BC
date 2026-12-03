@@ -124,6 +124,8 @@ insert into public.affaire_briefs(project_id,upload_id,status,summary,project_ob
   select pg_temp.f(n),pg_temp.f(n+3),'a_confirmer','Ancien brief','Fixture','["Plans manquants"]' from generate_series(80,82) n;
 insert into public.affaire_intake_documents(id,upload_id,file_name,upload_status,classification_status)
   select pg_temp.f(n+6),pg_temp.f(n+3),'Depot.pdf','uploaded','awaiting_launch' from generate_series(80,81) n;
+-- Recovery of completed readings from the historical combined workflow.
+update private.affaire_intake_contracts set requires_validated_documents=false where project_id in (pg_temp.f(80),pg_temp.f(81));
 update public.tenant_memberships set role='admin' where user_id=pg_temp.f(2) and tenant_id=pg_temp.f(10);
 select set_config('request.jwt.claim.sub',pg_temp.f(2)::text,true);
 set local role authenticated;

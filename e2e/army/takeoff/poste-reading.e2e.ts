@@ -255,7 +255,9 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
     await ui.app.open(`${href}?postePlan=${planA}`);
     await waitForHydration(ui.browser);
     await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
-    await expect(row(ROBINET)).toContainText("Diamètre illisible sous la légende R2.");
+    await expect(row(ROBINET)).not.toContainText("Diamètre illisible sous la légende R2.");
+    await row(ROBINET).getByRole("button", `Détail du poste « ${ROBINET} »`, { exact: true }).click();
+    await expect(ui.screen.getByTestId(`poste-detail-${ids[ROBINET]}`)).toContainText("Diamètre illisible sous la légende R2.");
     await row(ROBINET).getByRole("link", "Vérifier le plan · page 2", { exact: true }).click();
     await expect(ui.screen.getByRole("img", "plan-a.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
     await recordEvidence(ui.army, "poste-uncertain-v3", { calls: 2, viewportWidths: [1440, 390], totals, verifiedPage: 2 });

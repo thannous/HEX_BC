@@ -34,6 +34,7 @@ import { readLinkedDriveDocument } from "@/lib/affaires/google-drive/content";
 import { DriveError } from "@/lib/affaires/google-drive/errors";
 import {
   type AffaireIntakeDocumentRow,
+  areAffaireIntakeDocumentsValidated,
   DOCUMENT_SELECT,
   resolveSupabaseQuery,
   normalizeDocumentRow,
@@ -44,6 +45,7 @@ import {
 import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
 import { classifyAffaireIntakeDocument } from "@/lib/affaires/intake-classification";
 import { refreshAffaireBriefFromDocuments } from "@/lib/affaires/intake-derived-state-server";
+import { IntakeBriefValidationRequired } from "@/lib/affaires/intake-brief-store";
 
 class IntakeConnectionUnavailable extends Error {}
 class HistoricalIntakeNeedsLaunch extends Error {}
@@ -415,7 +417,7 @@ async function processClaimedAffaireIntakeUpload(input: {
     await Promise.all([
       readAllRows(() => supabase.from("affaire_intake_documents")
         .select(DOCUMENT_SELECT as never, { count: "exact" })
-        .eq("project_id", upload.project_id).is("deleted_at", null).is("deletion_token", null)
+        .eq("project_id", upload.project_id).is("deleted_at", null)
         .order("created_at", { ascending: true }).order("id", { ascending: true })),
       resolveSupabaseQuery<{
         data: unknown;
@@ -429,9 +431,10 @@ async function processClaimedAffaireIntakeUpload(input: {
       ),
     ]);
 
-  const refreshedDocuments = (refreshedDocsData ?? [])
+  const documentsForValidation = (refreshedDocsData ?? [])
     .map(normalizeDocumentRow)
     .filter((row): row is AffaireIntakeDocumentRow => row !== null);
+  const refreshedDocuments = documentsForValidation.filter((row) => row.deletion_token === null);
   if (refreshedDocsError || projectError) {
     throw internalError("Impossible de préparer le brief du lancement.", refreshedDocsError ?? projectError);
   }
@@ -444,9 +447,23 @@ async function processClaimedAffaireIntakeUpload(input: {
 
   const project = projectData as AffaireAccessProject | null;
   if (!project || project.is_archived) throw new Error("Cette affaire n’est plus disponible.");
+  const phase = aiBatch?.selection.phase;
+  let legacyClassification = false;
+  if (!phase && claim.launch) {
+    const { data: requiresValidation, error } = await supabase.rpc("intake_requires_validated_documents", {
+      p_project_id: project.id,
+    });
+    if (error) throw internalError("Impossible de vérifier la validation des pièces.", error);
+    legacyClassification = requiresValidation === true && launchDocuments.length > 0;
+    if (requiresValidation && !legacyClassification && !areAffaireIntakeDocumentsValidated(documentsForValidation)) {
+      throw new IntakeBriefValidationRequired();
+    }
+  }
+  if (phase === "brief" && !areAffaireIntakeDocumentsValidated(documentsForValidation)) throw new IntakeBriefValidationRequired();
   await refreshAffaireBriefFromDocuments({
     supabase, project, uploadId: upload.id, documents: refreshedDocuments,
-    claim, renewLease: checkPayer, aiOwner, ai, briefOnly: Boolean(claim.launch) && !documents.length,
+    claim, renewLease: checkPayer, aiOwner, ai,
+    reconcileOnly: phase === "classify" || legacyClassification, briefOnly: !phase && Boolean(claim.launch) && !documents.length,
   });
   await checkPayer();
   await durableIntake.finishAffaireIntakeUploadAttempt({
@@ -523,9 +540,9 @@ async function runClaim(supabase: ReturnType<typeof createServiceRoleClient>,
     // Leave the lease to expire. A capable host can resume; otherwise the
     // due-time sweep stops it without consuming another reading attempt.
     if (error instanceof IntakeConnectionUnavailable || ((aiBatch || connection) && error instanceof LocalChatGptConnectionWithdrawnError)) return null;
-    if (claim.launch && error instanceof IntakeAiBudgetStopped) {
+    if (claim.launch && (error instanceof IntakeAiBudgetStopped || error instanceof IntakeBriefValidationRequired)) {
       await durableIntake.finishAffaireIntakeUploadAttempt({ client: lifecycleClient, claim, status: "failed",
-        lastError: error.message, now: new Date() });
+        lastError: error instanceof IntakeBriefValidationRequired ? "Des pièces restent à valider." : error.message, now: new Date() });
       return "failed" as const;
     }
     if (error instanceof HistoricalIntakeNeedsLaunch) {

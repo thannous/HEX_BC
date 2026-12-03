@@ -13,7 +13,7 @@ import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
 import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import type { StructuredCallOptions } from "@/lib/ai/structured-call";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
-import { INTAKE_AI_BUDGET_STOP, type IntakeAiChoice, type IntakeAiOptions, type IntakePersonalAiReceipt } from "@/lib/affaires/intake-ai-settings";
+import { INTAKE_AI_BUDGET_STOP, intakeLaunchPhaseSchema, type IntakeAiChoice, type IntakeAiOptions, type IntakePersonalAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { isIntakeDecisionsSelected } from "@/lib/affaires/intake-decisions";
 import { IntakePayerAccessLost, readSelectedIntakePlanConnection } from "@/lib/affaires/intake-payer-server";
 import { INTAKE_TRANSCRIPTION_MODEL, INTAKE_TRANSCRIPTION_REASONING_EFFORT } from "@/lib/affaires/intake-transcription";
@@ -31,7 +31,8 @@ const selectionSchema = z.discriminatedUnion("source", [
 ]);
 const batchSchema = z.object({
   id: z.uuid(), launch_id: z.uuid().nullable(), project_id: z.uuid(), tenant_id: z.uuid(), payer_id: z.uuid(),
-  selection: selectionSchema, budget_stop_message: z.string().nullable(), finished_at: z.string().nullable(),
+  selection: selectionSchema.and(z.object({ phase: intakeLaunchPhaseSchema.optional() })),
+  budget_stop_message: z.string().nullable(), finished_at: z.string().nullable(),
   ceiling_nano_usd: z.union([z.literal(0), z.literal(AI_REQUEST_CEILINGS_NANO_USD.documentBatch)]),
   remaining_nano_usd: z.number().int().nonnegative(),
 });

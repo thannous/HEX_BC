@@ -25,6 +25,9 @@ insert into public.affaire_intake_uploads(id,project_id,created_by,status)
   select pg_temp.f(n+10),pg_temp.f(n),pg_temp.f(1),'deposited' from generate_series(20,24) n;
 insert into public.affaire_intake_documents(id,upload_id,file_name,upload_status,classification_status)
   select pg_temp.f(n+20),pg_temp.f(n+10),'Notice.pdf','uploaded','awaiting_launch' from generate_series(20,24) n;
+-- These launches were already created by the historical combined workflow.
+update private.affaire_intake_contracts set requires_validated_documents=false
+  where project_id in (select pg_temp.f(n) from generate_series(20,24) n);
 select set_config('request.jwt.claim.sub',pg_temp.f(2)::text,true);
 set local role authenticated;
 create temp table launches as select n,r.launch_id from generate_series(20,24) n

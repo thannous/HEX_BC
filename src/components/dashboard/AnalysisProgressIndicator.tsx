@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useToast } from "@/components/feedback/toast-provider";
+import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
+
 import {
   createProgressReader,
   type FeedState,
@@ -30,10 +33,33 @@ function storedCompletions(key: string): Map<string, number> {
   }
 }
 
+function newCompletions(previous: AnalysisProgress, current: AnalysisProgress) {
+  const previousLinesByAffaire = new Map(previous.affaires.map(({ id, lines }) => [id, lines]));
+  const previousReadAt = Date.parse(previous.observedAt);
+
+  return current.affaires.flatMap(({ id, name, lines }) => {
+    const previousLines = previousLinesByAffaire.get(id) ?? [];
+    const previousKeys = new Set(previousLines.flatMap((line) => line.completionKeys));
+    const dossierInProgress = lines.some((line) => line.kind === "dossier" && line.state !== "finished");
+
+    return lines.flatMap((line) => {
+      if (line.state !== "finished" || (line.kind === "dossier" && dossierInProgress) ||
+          !line.completionKeys.some((key) => !previousKeys.has(key))) return [];
+
+      // A late commit can carry a timestamp older than the poll which still saw it in progress.
+      const wasActive = previousLines.some((old) => old.state !== "finished" && old.kind === line.kind &&
+        (line.kind === "dossier" || old.id === line.id));
+      const recentTakeoff = line.kind === "takeoff" && Date.parse(line.updatedAt) >= previousReadAt;
+      return wasActive || recentTakeoff ? [{ name, line }] : [];
+    });
+  });
+}
+
 export function AnalysisProgressIndicator({ tenantId, userId, active = false, pollingEnabled = true }: {
   tenantId: string; userId: string; active?: boolean; pollingEnabled?: boolean;
 }) {
   const storageKey = `mergeone:analysis-progress:completions:${tenantId}:${userId}`;
+  const toast = useToast();
   const read = useMemo(() => createProgressReader({ tenantId, userId }), [tenantId, userId]);
   const [feed, setFeed] = useState<FeedState>({ head: null, shown: null });
   const [open, setOpen] = useState(false);
@@ -46,8 +72,29 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
 
   useEffect(() => {
     if (!pollingEnabled) return;
+    let previous: AnalysisProgress | undefined;
     const started = startAnalysisProgressFeed({
-      tenantId, userId, read, onState: setFeed,
+      tenantId, userId, read,
+      onState: (next) => {
+        setFeed(next);
+        const current = next.head?.data;
+        if (!current || current === previous) return;
+        const before = previous;
+        previous = current;
+        if (!before || document.visibilityState !== "visible") return;
+
+        const completions = newCompletions(before, current);
+        const [completion] = completions;
+        if (completions.length > 1) {
+          toast.info({ title: "Nouveaux résultats d’analyse" });
+        } else if (completion) {
+          toast.info({
+            title: completion.line.status,
+            description: completion.name,
+            action: { label: "Voir le suivi", href: completion.line.href },
+          });
+        }
+      },
       // Whichever tab polls looks behind the first page with every acknowledgement of the member's tabs.
       seen: () => {
         const all = storedCompletions(storageKey);
@@ -60,7 +107,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
       started.dispose();
       feedRef.current = null;
     };
-  }, [pollingEnabled, read, storageKey, tenantId, userId]);
+  }, [pollingEnabled, read, storageKey, tenantId, toast, userId]);
 
   // An older page kept in view is read by its own tab, at the waiting cadence, while the panel is open.
   const pinnedCursor = open ? pinned?.cursor ?? null : null;
@@ -130,11 +177,13 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
 
   const affaires = unreadAffaires(progress?.data, seen);
   const hasUnread = affaires.some(({ lines }) => lines.some(({ completionKeys }) => completionKeys.some(key => !seen.has(key))));
+  const isReading = feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false;
 
   return <AnalysisProgressPopover
     affaires={affaires}
     hasUnread={hasUnread}
     active={active}
+    isReading={isReading}
     open={open}
     unavailable={!progress}
     pageCursor={progress?.cursor ?? null}

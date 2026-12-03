@@ -22,8 +22,7 @@ type AffairePersistedProjectDetailsProps = {
   /** External control of edit mode */
   editing?: boolean;
   onEditingChange?: (editing: boolean) => void;
-  /** DOM element to portal edit action buttons into (e.g. breadcrumb bar) */
-  actionsPortalTarget?: HTMLElement | null;
+  editPortalTarget?: HTMLElement | null;
   /** Toolbar slot rendered below the project details (e.g. ActionBar) */
   toolbar?: React.ReactNode;
   compact?: boolean;
@@ -60,7 +59,7 @@ export function AffairePersistedProjectDetails({
   initialValues,
   editing,
   onEditingChange,
-  actionsPortalTarget,
+  editPortalTarget,
   toolbar,
   compact = false,
   headingContext,
@@ -153,34 +152,19 @@ export function AffairePersistedProjectDetails({
     </div>
   ) : null;
 
-  return (
-    <>
-      {editButtons && actionsPortalTarget
-        ? createPortal(editButtons, actionsPortalTarget)
-        : editButtons}
-      {compact && mode === "view" ? (
-        <header className="affaire-compact-heading">
-          <span className="affaire-heading-icon"><Building2 size={30} aria-hidden="true" /></span>
-          <h1>{savedValues.projectName}</h1>
-          {headingContext ? <div className="affaire-heading-context">{headingContext}</div> : null}
-          <Button variant="ghost" onClick={() => setMode("edit")}><Pencil size={16} aria-hidden="true" />Modifier la fiche</Button>
-        </header>
-      ) : <AffaireProjectDetailsCard
-        mode={mode}
-        description="Renseignez ou corrigez le contexte projet sans quitter l'affaire."
-        values={mode === "view" ? savedValues : draftValues}
-        iconKey={projectIcon}
-        iconSlot={
-          mode === "edit"
-            ? <ProjectIconPicker value={projectIcon} onChange={setProjectIcon} />
-            : undefined
-        }
-        projectNameError={projectNameError}
-        errorMessage={errorMessage}
-        footer={mode === "view" ? toolbar : undefined}
-        editHeading={savedValues.projectName}
-        onEdit={mode === "view" ? () => setMode("edit") : undefined}
-        onProjectNameChange={(value) => {
+  const card = (
+    <AffaireProjectDetailsCard
+      mode={mode}
+      description="Renseignez ou corrigez le contexte projet sans quitter l'affaire."
+      values={mode === "view" ? savedValues : draftValues}
+      iconKey={projectIcon}
+      iconSlot={mode === "edit" ? <ProjectIconPicker value={projectIcon} onChange={setProjectIcon} /> : undefined}
+      projectNameError={projectNameError}
+      errorMessage={errorMessage}
+      footer={mode === "view" ? toolbar : undefined}
+      editHeading={compact ? undefined : savedValues.projectName}
+      onEdit={mode === "view" ? () => setMode("edit") : undefined}
+      onProjectNameChange={(value) => {
         setDraftValues((current) => ({ ...current, projectName: value }));
         if (projectNameError) {
           setProjectNameError(null);
@@ -207,7 +191,31 @@ export function AffairePersistedProjectDetails({
           setErrorMessage(null);
         }
       }}
-    />}
+    />
+  );
+
+  if (!compact) return <>{editButtons}{card}</>;
+
+  const editor = (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2 sm:gap-4">
+        {editButtons}
+      </div>
+      {card}
+    </>
+  );
+
+  return (
+    <>
+      <header className="affaire-compact-heading">
+        <span className="affaire-heading-icon"><Building2 size={30} aria-hidden="true" /></span>
+        <h1>{savedValues.projectName}</h1>
+        {headingContext ? <div className="affaire-heading-context">{headingContext}</div> : null}
+        <Button className={mode === "edit" ? "invisible" : undefined} variant="ghost" onClick={() => setMode("edit")}>
+          <Pencil size={16} aria-hidden="true" />Modifier la fiche
+        </Button>
+      </header>
+      {mode === "edit" && (editPortalTarget ? createPortal(editor, editPortalTarget) : editor)}
     </>
   );
 }

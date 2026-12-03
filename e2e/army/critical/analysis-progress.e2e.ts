@@ -90,6 +90,7 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
   // Another member's change shows at the next idle read, within two minutes, and at once when the tab regains focus.
   await regainFocus(browser);
   await expect(button).toBeVisible({ timeout: 40_000 });
+  await expect(button).toHaveAttribute("aria-description", "Analyse en cours");
   const engineer = await apiRequest<{ data: { affaires: { id: string }[] } }>(browser, "GET", path);
   expect(engineer.status).toBe(200);
   expect(engineer.body.data.affaires.map(({ id }) => id)).toEqual([own]);
@@ -118,6 +119,7 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
     COMMIT;`);
   await expect(panel.getByText("1 pièce classée", { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(panel.getByText("Analyse annulée", { exact: true })).toBeVisible();
+  await expect(button).not.toHaveAttribute("aria-description", "Analyse en cours");
   await expect.poll(() => browser.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "[]").length,
     `mergeone:analysis-progress:completions:${member.tenantId}:${member.userId}`)).toBe(2);
   await panel.getByRole("link").filter({ hasText: "Dossier" }).tap();

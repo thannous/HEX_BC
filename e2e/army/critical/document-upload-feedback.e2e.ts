@@ -168,6 +168,7 @@ test("Document upload preserves partial rejection and concurrent network failure
   releaseRead();
   await page.browser.unroute(anyDossierRead);
   await drawer.getByRole("button", { name: "Ajouter des fichiers", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fichiers locaux", exact: true }).click();
   await addDialog.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/word/intake-word.docx"));
   const secondRow = drawer.getByRole("row", { name: "Ajout de intake-word.docx", exact: true });
   await expect(secondRow.getByText("Chargement en cours…", { exact: true })).toBeVisible();

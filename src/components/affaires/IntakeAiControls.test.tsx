@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions } from "@/app/dashboard/affaires/_actions/intake";
@@ -32,30 +32,38 @@ beforeEach(() => {
   vi.mocked(launchAffaireIntakeAnalysis).mockResolvedValue({ message: "Analyse lancée." });
 });
 
-it("shows the default key, its batch ceiling and the adjustable effort before launching", async () => {
+it("launches with the profile defaults", async () => {
   const user = userEvent.setup();
   render(<IntakeAnalysisLaunch canManage onReload={vi.fn()} workspace={{
     projectId: "affaire-fictive", uploadId: "lot-fictif", documents: [], briefPreparationDue: true, missingPieces: [], briefDraft: null,
   }} />);
-  const source = await screen.findByLabelText("Source de l’IA");
-  expect(source).toHaveValue("personal_api_key");
-  expect(source).toHaveAccessibleDescription(/2,00 \$ US pour tout le lot/);
-  expect(screen.getByLabelText("Modèle")).toHaveValue("gpt-6.1-terra");
-  expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue("low");
-  expect(screen.getByText(/GPT‑6.1 Terra avec un effort élevé/)).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Préparer le brief" })).toBeEnabled());
+  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  expect(screen.queryByText(/facturés sur votre compte OpenAI/)).not.toBeInTheDocument();
   expect(launchAffaireIntakeAnalysis).not.toHaveBeenCalled();
-  await user.selectOptions(screen.getByLabelText("Effort de raisonnement"), "high");
-  await user.click(screen.getByRole("button", { name: "Lancer l’analyse" }));
+  await user.click(screen.getByRole("button", { name: "Préparer le brief" }));
   expect(launchAffaireIntakeAnalysis).toHaveBeenCalledExactlyOnceWith("affaire-fictive", {
-    source: "personal_api_key", model: "gpt-6.1-terra", effort: "high", expectedConnectionId: "connexion-fictive",
-  });
+    source: "personal_api_key", model: "gpt-6.1-terra", effort: "low", expectedConnectionId: "connexion-fictive",
+  }, "brief");
+});
+
+it("keeps launch disabled if the default source is unavailable and another personal source is ready", async () => {
+  vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...options, keyConnectionId: null,
+    sources: { ...options.sources, personal_api_key: { available: false, message: "Clé indisponible" } } });
+  render(<IntakeAnalysisLaunch canManage onReload={vi.fn()} workspace={{
+    projectId: "affaire-fictive", uploadId: "lot-fictif", documents: [], briefPreparationDue: true, missingPieces: [], briefDraft: null,
+  }} />);
+
+  await screen.findByText(/Source IA par défaut indisponible/);
+  expect(screen.getByRole("button", { name: "Préparer le brief" })).toBeDisabled();
+  expect(launchAffaireIntakeAnalysis).not.toHaveBeenCalled();
 });
 
 it("shows one selection for the entire retry and explains the independent Decisions classification", async () => {
   const user = userEvent.setup();
   const submit = vi.fn();
   vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...options, defaultSource: "chatgpt_plan", decisionsSelected: true });
-  render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={3} onClose={vi.fn()} onSubmit={submit} />);
+  render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={3} isRelaunch onClose={vi.fn()} onSubmit={submit} />);
   const dialog = within(await screen.findByRole("dialog", { name: "Relancer l’analyse" }));
   expect(dialog.getByText(/3 pièces à réanalyser/)).toBeVisible();
   const source = await dialog.findByLabelText("Source de l’IA");
@@ -74,7 +82,7 @@ it("submits the displayed plan grant with the confirmed retry settings", async (
   const user = userEvent.setup();
   const submit = vi.fn();
   vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...options, defaultSource: "chatgpt_plan" });
-  render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={1} onClose={vi.fn()} onSubmit={submit} />);
+  render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={1} isRelaunch onClose={vi.fn()} onSubmit={submit} />);
   const dialog = within(await screen.findByRole("dialog", { name: "Relancer l’analyse" }));
   await dialog.findByLabelText("Source de l’IA");
   await user.selectOptions(dialog.getByLabelText("Effort de raisonnement"), "high");

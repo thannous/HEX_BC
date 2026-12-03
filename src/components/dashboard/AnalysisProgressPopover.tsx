@@ -1,6 +1,6 @@
 "use client";
 
-import { BellIcon, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, BellIcon, LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
@@ -12,10 +12,11 @@ import styles from "../DashboardShell.module.css";
 
 const LABEL = "Suivi des analyses";
 
-export default function AnalysisProgressPopover({ affaires, hasUnread, active, open, unavailable, pageCursor, nextCursor, onPageChange, onOpenChange, onSeen }: {
+export default function AnalysisProgressPopover({ affaires, hasUnread, active, isReading, open, unavailable, pageCursor, nextCursor, onPageChange, onOpenChange, onSeen }: {
   affaires: AnalysisProgress["affaires"];
   hasUnread: boolean;
   active: boolean;
+  isReading: boolean;
   open: boolean;
   unavailable: boolean;
   pageCursor: string | null;
@@ -71,9 +72,11 @@ export default function AnalysisProgressPopover({ affaires, hasUnread, active, o
         className={styles.action}
         aria-label={LABEL}
         data-active={active || undefined}
+        aria-description={isReading ? "Analyse en cours" : undefined}
         aria-describedby={hasUnread ? unreadDescription : undefined}
       >
-        <BellIcon aria-hidden="true" />
+        {isReading ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+          : <BellIcon aria-hidden="true" />}
         {hasUnread && <span id={unreadDescription} className={styles.unread}>
           <span className="sr-only">Résultats d’analyse non consultés</span>
         </span>}

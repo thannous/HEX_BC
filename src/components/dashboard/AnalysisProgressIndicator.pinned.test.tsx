@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { ToastProvider } from "@/components/feedback/toast-provider";
 import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
 
 import { AnalysisProgressIndicator } from "./AnalysisProgressIndicator";
@@ -57,7 +58,7 @@ afterEach(() => {
 });
 
 it("reads the older page in view one read at a time, so an earlier answer never replaces a later one", async () => {
-  const view = render(<AnalysisProgressIndicator tenantId={TENANT} userId={USER} />);
+  const view = render(<ToastProvider><AnalysisProgressIndicator tenantId={TENANT} userId={USER} /></ToastProvider>);
   await act(() => vi.advanceTimersByTimeAsync(0));
   fireEvent.click(screen.getByRole("button", { name: "Ouvrir" }));
   fireEvent.click(screen.getByRole("button", { name: "Page suivante" }));

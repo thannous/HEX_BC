@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BRIEF_REVIEW_SECTIONS } from "@/lib/affaires/intake";
 import { confirmAffaireBrief, readAffaireBriefChoices } from "@/app/dashboard/affaires/_actions/intake";
 import {
   assumeTakeoffLaunchRequestAction, launchPreparedTakeoffFromPlanSetAction, launchPreparedTakeoffFromSourceVersionPlanSetAction,
@@ -106,7 +107,7 @@ const digest = "a".repeat(64);
 const choice = { source: "personal_api_key", model: "gpt-6.1-sol", effort: "medium",
   expectedConnectionId: fixture.id(8), expectedMaxCostCents: 2500 } as const;
 const launch = { projectId, planSetId, preparationRevision: 3, level: "C", provider: "chatgpt", paymentChoice: choice } as const;
-const brief = { projectId, expectedUpdatedAt: "2026-11-26T10:00:00Z", plans: [{ id: planId, version: digest }],
+const brief = { projectId, reviewedSections: [...BRIEF_REVIEW_SECTIONS], expectedUpdatedAt: "2026-11-26T10:00:00Z", plans: [{ id: planId, version: digest }],
   payerNotice: digest, paymentChoice: choice };
 const refusal = { code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, message: expect.stringMatching(/Le plafond du métré a changé.*Rechargez/u), reloadSettings: true };
 
