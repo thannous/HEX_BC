@@ -51,7 +51,7 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   measurements for review. Counts do not depend on the scale.
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
-export const SCALE_RULE_VERSION = 6;
+export const SCALE_RULE_VERSION = 7;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -263,7 +263,7 @@ function besideLine(text: VectorText, line: Segment, from: number, to: number, c
   return distance < 0.1 * h || distance > 1.5 * h ? null : { t, distance };
 }
 
-type Graduation = { text: VectorText; number: PrintedNumber; t: number };
+type Graduation = { text: VectorText; number: PrintedNumber; t: number; offset: number };
 
 /**
  * The graduations of the page's scale bars, by bar line: a number (zero
@@ -279,7 +279,7 @@ function barsAtAnchor(texts: readonly VectorText[], index: SegmentIndex, atStart
     const number = readNumber(text.str);
     if (!number || text.height <= 0) continue;
     const h = text.height;
-    let best: { line: Segment; t: number; distance: number } | null = null;
+    let best: { line: Segment; t: number; distance: number; offset: number } | null = null;
     const anchor = textCentre(text);
     if (atStart) {
       anchor.x -= Math.cos(text.angle) * text.width / 2;
@@ -296,9 +296,9 @@ function barsAtAnchor(texts: readonly VectorText[], index: SegmentIndex, atStart
         const t = crossingAt(line, segments[other]);
         return t === null || Math.abs(t - beside.t) * length > h / 2 ? [] : [t];
       }).sort((left, right) => Math.abs(left - beside.t) - Math.abs(right - beside.t));
-      if (ticks.length > 0) best = { line, t: ticks[0], distance: beside.distance };
+      if (ticks.length > 0) best = { line, t: ticks[0], distance: beside.distance, offset: Math.abs(ticks[0] - beside.t) * length };
     }
-    if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t }]);
+    if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t, offset: best.offset }]);
   }
   return new Map([...bars].filter(([, graduations]) => graduations.length >= 2 && graduations.some((graduation) => graduation.number.value === 0)));
 }
@@ -309,15 +309,30 @@ function scaleBars(texts: readonly VectorText[], index: SegmentIndex): [Segment,
   const alternatives: [Segment, Graduation[]][] = [];
   for (const [line, start] of barsAtAnchor(texts, index, true)) {
     const middle = centred.get(line);
-    // Choose a convention for the whole bar from its printed ticks, before the
-    // denominator is known. A partial series must not hide a contradictory tick.
-    if (!middle || middle.every(m => start.some(s => s.text === m.text && Math.abs(s.t - m.t) < 1e-6))) {
+    if (!middle) {
       centred.set(line, start);
-    } else if (!start.every(s => middle.some(m => s.text === m.text && Math.abs(s.t - m.t) < 1e-6))) {
-      // Both complete readings have their own zero. Test both against their
-      // physical ticks so contradictory evidence survives the format fallback.
-      alternatives.push([line, start]);
+      continue;
     }
+    // Infer the alignment from the distance of each shared label to its tick,
+    // independently of the printed denominator. Preserve separate inscriptions.
+    const starts = new Map(start.map(mark => [mark.text, mark]));
+    let difference = 0, shared = 0, differentTick = false;
+    for (const mark of middle) {
+      const other = starts.get(mark.text);
+      if (!other) continue;
+      shared++;
+      difference += mark.offset - other.offset;
+      if (Math.abs(mark.t - other.t) > 1e-6) differentTick = true;
+    }
+    if (!shared || (differentTick && Math.abs(difference) <= 0.01 * shared)) {
+      // Equally plausible geometry: keep both readings for verification.
+      alternatives.push([line, start]);
+      continue;
+    }
+    const marks = new Map<VectorText, Graduation>();
+    const [preferred, other] = difference > 0 ? [start, middle] : [middle, start];
+    for (const mark of [...preferred, ...other]) if (!marks.has(mark.text)) marks.set(mark.text, mark);
+    centred.set(line, [...marks.values()]);
   }
   return [...centred, ...alternatives];
 }

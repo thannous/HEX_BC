@@ -590,6 +590,22 @@ describe("graduated scale bar (TI-750)", () => {
 
   const BAR = [["0 m", 0], ["2 m", 2], ["4 m", 4], ["6 m", 6]] as const;
 
+  it.each(["centre", "start"] as const)("reads a densely ticked bar using its printed %s alignment", (alignment) => {
+    const page = sheet();
+    cartouche(page, { scale: "1/250" });
+    const x = (metres: number) => 400 + sheetPoints(metres, 250);
+    const y = 600;
+    page.segments.push({ x0: x(0), y0: y, x1: x(20), y1: y });
+    for (let metre = 0; metre <= 20; metre++) page.segments.push(tick({ x: x(metre), y }));
+    for (const metre of [0, 5, 10, 20]) {
+      const label = text(page, metre === 0 ? "0" : `${metre} m`, x(metre), y - 2, 10);
+      if (alignment === "centre") label.x -= label.width / 2;
+    }
+    const scale = read(page);
+    expect(scale).toMatchObject({ status: "verified", denominator: 250 });
+    expect(scale.cotes.map(cote => [cote.value_m, cote.measured_m])).toEqual([[5, 5], [10, 10], [20, 20]]);
+  });
+
   it("rejects contradictory values printed beside the same end tick in different alignments", () => {
     const page = sheet();
     cartouche(page, { scale: "1/100", format: "A0" });

@@ -37,7 +37,7 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 23 (TI-770): match each insulated axis with its own rails when parallel jackets overlap.
 // 24 (TI-766): hold a diameter for review when its leader points to an unjoined crossing.
 // 25 (TI-662): read uniformly start-aligned scale bars and specifications printed beside a legend sample.
-export const VECTOR_READING_VERSION = 25;
+export const VECTOR_READING_VERSION = 26;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
