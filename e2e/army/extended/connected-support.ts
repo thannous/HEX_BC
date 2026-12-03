@@ -32,12 +32,20 @@ export async function retainFixture(army: ArmyState, kind: string, id: string, n
 export async function connectedEstimate(ui: ConnectedUi, label: string, settings: Record<string, unknown> = {}) {
   await ui.app.open("/dashboard/affaires");
   const name = `${ui.army.runPrefix} ${label}`;
-  // These journeys preserve historical tier, discount and supplier-price settings.
+  // A journey that names engine 3 keeps its estimate; the others need historical tier, discount and supplier-price settings.
+  const engine3 = settings.expected_calc_engine_version === 3;
   const anchor = await connectedApi<ArmyEstimate>(ui, "POST", "/api/estimates", {
-    creation_mode: "blank", project: { name }, version: { title: name, expected_calc_engine_version: 3 },
+    creation_mode: "blank", project: { name }, version: engine3 ? {
+      title: name, margin_mode: "fixed", margin_multiplier: 1.5, global_coefficient: 1,
+      discount_bp: 0, tax_rate_bp: 0, currency: "EUR", rounding_mode: "none", ...settings,
+    } : { title: name, expected_calc_engine_version: 3 },
   });
   const projectId = anchor.project.id;
   ownEstimate(ui.army, { projectId, versionId: anchor.version.id });
+  if (engine3) {
+    await recordEvidence(ui.army, "connected-created", { projectId, versionId: anchor.version.id, settings });
+    return anchor;
+  }
   const snapshot = await readEstimate(ui.browser, anchor.version.id);
   const project = snapshot.version.estimate_projects;
   if (!project || !("user_id" in project) || typeof project.user_id !== "string") {
