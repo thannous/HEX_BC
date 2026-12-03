@@ -209,6 +209,8 @@ function networkOfName(text: string): NetworkCode | "two" | null {
  * chaude sanitaire », « Eau chaude sanitaire (EF) »): its colour stays « à revoir ».
  */
 export function networkOfLegendText(text: string): NetworkCode | null {
+  const specification = legendPipeSpecification(text);
+  if (specification) return specification.network;
   const code = networkOfLegendCode(text);
   if (code) return code;
   const bracketed = /^(.*?)\(([^()]*)\)\s*$/.exec(text.trim());
@@ -240,6 +242,18 @@ const MATERIAL_PATTERNS: Array<{ code: MaterialCode; label: string; pattern: Reg
   { code: "acier-noir", label: "acier noir", pattern: /\bacier\s+noir\b|\btube\s+noir\b/i },
   { code: "acier", label: "acier", pattern: /\bacier\b/i },
 ];
+
+/** Some legends print three separate fields beside a sample. Each field must be
+ * fully accounted for: an extra network, material or scope note is ambiguous. */
+export function legendPipeSpecification(text: string) {
+  const fields = text.split("·").map(field => field.trim());
+  if (fields.length !== 3 || !/^(?:DN\s*|[Øø⌀∅]\s*)\d{1,4}(?:[.,]\d)?$/i.test(fields[2])) return null;
+  const network = networkOfLegendCode(fields[0]);
+  const material = MATERIAL_PATTERNS.find(({ pattern }) => pattern.exec(fields[1])?.[0].length === fields[1].length);
+  if (!network || !material) return null;
+  const { dn, notation } = parsePipeLabel(fields[2]);
+  return dn && notation ? { network, material: material.code, dn, notation } : null;
+}
 
 /** How a plan prints a size: a nominal DN (« DN 100 ») or an outer diameter (« Ø 110 »). */
 export type SizeNotation = "DN" | "Ø";

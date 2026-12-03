@@ -21,7 +21,7 @@ import {
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
-import { commonNetwork, isTintOrShade, networksJoin, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
+import { commonNetwork, completeLegendMaterials, isTintOrShade, networksJoin, PARENT_NETWORK, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { hasPipeSpecification, railCallouts, runLabelTargets, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { INK_TOLERANCE, locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type IndependentRails, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
@@ -120,7 +120,8 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // 16: a printed centre and both concentric rail pairs give one insulated pipe axis.
 // 17: select symmetric rail pairs when parallel jackets overlap or share an edge.
 // 18: a size leader exactly at an unjoined crossing leaves its diameter for review.
-export const MEASURE_RULE_VERSION = 18;
+// 19 (TI-662): complete a missing material from the matching legend sample and keep its source.
+export const MEASURE_RULE_VERSION = 19;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
@@ -133,6 +134,7 @@ const ANGLE_STEP = (0.5 * Math.PI) / 180;
 const ANGLE_SPAN = (3 * Math.PI) / 180;
 
 export type NetworkRun = {
+  materialLegend?: string;
   scale_zone?: number;
   reviewExtent?: true;
   reviewDiameterCrossing?: true;
@@ -153,6 +155,7 @@ export type NetworkRun = {
 };
 
 export type MeasuredNetwork = {
+  materialLegend?: string;
   scale_zone?: number;
   reviewExtent?: true;
   network: NetworkCode;
@@ -954,14 +957,14 @@ function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<readonl
 export function measureNetworks(input: {
   model: PageModel;
   classes: readonly GroupClass[];
-  legendBoxes: readonly Box[];
+  legend: PageLegend;
   labels: readonly LabelBlock[];
   denominator: number | null;
   viewFrame?: Box | null;
 }): NetworkMeasure {
   const { model, classes } = input;
   const frames = findDiagramFrames(model, classes, input.viewFrame);
-  const excludedBoxes = [...input.legendBoxes, ...frames];
+  const excludedBoxes = [...input.legend.boxes, ...frames];
   const read: number[] = [];
   let excluded = 0;
   model.segments.forEach((segment, id) => {
@@ -1178,6 +1181,7 @@ export function measureNetworks(input: {
       if (carried.mappedBand) mappedBands.set(next, carried.mappedBand);
     }
   }
+  completeLegendMaterials(input.legend, model.extraction.groups, runs, result);
   // A mapped tint can be measured before its shared outlines have a network. Now that the component is resolved,
   // keep its centreline where the tint took that same callout, and measure only the tint's uncovered lengths.
   const trimmed = new Map<number, NetworkRun[]>();
@@ -1211,6 +1215,7 @@ export function measureNetworks(input: {
     const total = totals.get(key) ?? { ...(run.reviewExtent && { reviewExtent: true as const }), network: run.network, material: run.material, dn: run.dn, notation: run.notation ?? null, runs: 0,
       length_pt: 0, length_m: null, insulated_pt: 0, insulated_m: null };
     total.runs += 1;
+    if (run.materialLegend && !total.materialLegend) total.materialLegend = run.materialLegend;
     total.length_pt += run.length_pt;
     if (run.insulated) total.insulated_pt += run.length_pt;
     totals.set(key, total);
@@ -1223,7 +1228,7 @@ export function measureNetworks(input: {
   return {
     ...(scopeReview.size && { scopeReviewNetworks: [...scopeReview].sort() }),
     rule_version: MEASURE_RULE_VERSION, runs: measuredRuns, totals: measured,
-    excluded: { legend_boxes: [...input.legendBoxes], diagram_frames: frames, segments: excluded },
+    excluded: { legend_boxes: [...input.legend.boxes], diagram_frames: frames, segments: excluded },
     labels: { blocks: input.labels.length, attached: attachedLabels, unattached: input.labels.length - attachedLabels,
       superposed: input.labels.filter((block) => block.superposed).length, incomplete },
   };

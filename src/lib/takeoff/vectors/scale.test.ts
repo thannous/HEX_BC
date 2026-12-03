@@ -590,6 +590,59 @@ describe("graduated scale bar (TI-750)", () => {
 
   const BAR = [["0 m", 0], ["2 m", 2], ["4 m", 4], ["6 m", 6]] as const;
 
+  it.each(["centre", "start"] as const)("reads a densely ticked bar using its printed %s alignment", (alignment) => {
+    const page = sheet();
+    cartouche(page, { scale: "1/250" });
+    const x = (metres: number) => 400 + sheetPoints(metres, 250);
+    const y = 600;
+    page.segments.push({ x0: x(0), y0: y, x1: x(20), y1: y });
+    for (let metre = 0; metre <= 20; metre++) page.segments.push(tick({ x: x(metre), y }));
+    for (const metre of [0, 5, 10, 20]) {
+      const label = text(page, metre === 0 ? "0" : `${metre} m`, x(metre), y - 2, 10);
+      if (alignment === "centre") label.x -= label.width / 2;
+    }
+    const scale = read(page);
+    expect(scale).toMatchObject({ status: "verified", denominator: 250 });
+    expect(scale.cotes.map(cote => [cote.value_m, cote.measured_m])).toEqual([[5, 5], [10, 10], [20, 20]]);
+  });
+
+  it("rejects contradictory values printed beside the same end tick in different alignments", () => {
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A0" });
+    const start = 400, end = start + sheetPoints(6, 100), y = 600;
+    page.segments.push({ x0: start, y0: y, x1: end, y1: y }, tick({ x: start, y }), tick({ x: end, y }));
+    const zero = text(page, "0", start, y - 2);
+    zero.x -= zero.width / 2;
+    const centred = text(page, "6 m", end, y - 2);
+    centred.x -= centred.width / 2;
+    text(page, "7 m", end, y + 9);
+    expect(read(page)).toMatchObject({ status: "unverified", denominator: null });
+  });
+
+  it("holds the scale for review when equally aligned marks imply different intervals", () => {
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A0" });
+    const y = 600, first = 400, second = 405.3, fullMetre = 406 + sheetPoints(1, 100);
+    page.segments.push({ x0: first, y0: y, x1: 500, y1: y });
+    for (const x of [first, second, 406, fullMetre]) page.segments.push(tick({ x, y }));
+    text(page, "0", first, y - 2, 10).width = 12;
+    text(page, "1000 mm", second, y - 2, 10).width = 2 * (fullMetre - second);
+    const scale = read(page);
+    expect(scale).toMatchObject({ status: "unverified", reason: "dimension_mismatch", denominator: null });
+    expect(scale.cotes.map(cote => cote.measured_m).sort()).toEqual([0.187, 1]);
+  });
+
+  it.each([
+    ["4 m", "verified", [true, true, true]],
+    ["5 m", "unverified", [true, false, true]],
+  ] as const)("checks all intervals of a start-aligned scale bar labelled %s on its third tick", (third, status, consistent) => {
+    const page = barPage([["0 m", 0], ["2 m", 2], [third, 4], ["6 m", 6]]);
+    for (const label of page.texts.filter(value => /^\d m$/.test(value.str))) label.x += label.width / 2;
+    const scale = read(page);
+    expect(scale.status).toBe(status);
+    expect(scale.cotes.map(cote => cote.consistent)).toEqual(consistent);
+  });
+
   function barPage(graduations: ReadonlyArray<readonly [string, number]> = BAR, options: { denominator?: number; reversed?: boolean } = {}) {
     const page = sheet();
     cartouche(page, { scale: "1/100", format: "A0" });

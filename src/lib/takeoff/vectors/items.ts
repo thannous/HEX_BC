@@ -49,6 +49,9 @@ const MATERIAL_LABELS: Record<string, string> = {
  * vision pass (TI-664), which rewrites a line it corrected.
  */
 export const UNRESOLVED_EXTENT = "Tracé hors des faces mesurées, à vérifier";
+export function materialLegendEvidence(source?: string) {
+  return source ? ` Matière indiquée en légende « ${source} ».` : "";
+}
 export function vectorNetworkDesignation(network: keyof typeof NETWORKS, material: string | null, size: string | null) {
   const label = material ? MATERIAL_LABELS[material] ?? material : null;
   return [NETWORKS[network].aliases[0], label, size].filter(Boolean).join(" ");
@@ -84,7 +87,7 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     items.push({
       designation, quantity: round(total.length_m, 2), unit: "ml", category: "réseau (lecture vectorielle)", source_page: reading.page,
       source_file: sourceFile, confidence,
-      evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.`,
+      evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.${materialLegendEvidence(total.materialLegend)}`,
     });
     if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null) {
       doubts.push([...totalDoubts]);

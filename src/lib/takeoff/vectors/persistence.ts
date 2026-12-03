@@ -9,7 +9,7 @@ import { pointsToGeometryMetres, pointsToMetres } from "@/lib/takeoff/vectors/ge
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
-import { pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, vectorLineConfidence } from "@/lib/takeoff/vectors/items";
+import { materialLegendEvidence, pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, vectorLineConfidence } from "@/lib/takeoff/vectors/items";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES, printedSize, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
@@ -340,7 +340,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         item: {
           designation: total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT : [code, material, size].filter(Boolean).join(" "),
           quantity: part.quantity, unit: "ml", category: "réseau (lecture vectorielle)", confidence,
-          evidence: `Lecture vectorielle : ${count} tronçon${count > 1 ? "s" : ""} d’axe${partOf(index, pipes.length)}, échelle ${scale}.`,
+          evidence: `Lecture vectorielle : ${count} tronçon${count > 1 ? "s" : ""} d’axe${partOf(index, pipes.length)}, échelle ${scale}.${materialLegendEvidence(part.runs.find(run => run.materialLegend)?.materialLegend)}`,
         },
         doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "network", ...base, segments_m: part.runs.map(segmentOf), length_m: part.length_m }),
