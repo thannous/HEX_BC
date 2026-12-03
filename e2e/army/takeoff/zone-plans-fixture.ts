@@ -43,7 +43,7 @@ const POINTS_PER_M = (1000 / ZONE_PLANS.denominator) * POINTS_PER_MM;
 const MARGIN_PT = 60;
 
 export async function buildZonePlanPdf(zone: keyof typeof ZONE_PLANS.zones, revision?: "A" | "B" | "C",
-  options: { network?: "EF" | "GAZ" } = {}) {
+  options: { network?: "EF" | "GAZ"; diameterReview?: true } = {}) {
   const gas = options.network === "GAZ";
   const doc = await PDFDocument.create();
   doc.setTitle(`ARMY fictional zone plan ${zone}`);
@@ -58,8 +58,36 @@ export async function buildZonePlanPdf(zone: keyof typeof ZONE_PLANS.zones, revi
   const text = (str: string, px: string | number, py: string | number, size: number) => `BT /F1 ${size} Tf ${px} ${py} Td (${str}) Tj ET`;
   const content = ["0 g"];
   const run = zone === "Z2" && revision === "A" ? [11, 13] : ZONE_PLANS.zones[zone].run;
-  content.push("/OC /oc0 BDC", "0 0 1 RG 1 w", `${x(run[0])} ${y(9)} m ${x(run[1])} ${y(9)} l S`,
-    text(gas ? ZONE_PLANS.gas.label : ZONE_PLANS.label, (Number(x(run[0])) + 20).toFixed(3), (Number(y(9)) + 3).toFixed(3), 6), "EMC");
+  if (options.diameterReview) {
+    const main = Number(y(9));
+    const stroke = (from: number, to: number, height: number) => `${x(from)} ${height} m ${x(to)} ${height} l S`;
+    const label = (dn: number, at: number, height: number) => text(`EF - cuivre DN ${dn}`, Number(x(at)) + 20, height + 3, 6);
+    const leader = (dn: number, a: number, b: number, endX: number, endY: number) => {
+      const start = Number(x(a)), base = Number(y(b)), annotation = `EF - cuivre DN ${dn}`;
+      return [
+        `${start - 2} ${base - 1} m ${x(endX)} ${y(endY)} l S`,
+        `${start - 2} ${base - 1} m ${start + font.widthOfTextAtSize(annotation, 6) + 2} ${base - 1} l S`,
+        text(annotation, start, base, 6),
+      ];
+    };
+    content.push("/OC /oc0 BDC", "0 0 1 RG 0.5 w", stroke(run[0], run[1], main));
+    if (zone === "Z1") {
+      // DN 35 → DN 22 at building station 8 m. A distinct DN 42 is 14 cm alongside it.
+      content.push(stroke(6, 8, main - 2), stroke(6, 8, main + 2), stroke(8, 11, main - 1), stroke(8, 11, main + 1),
+        stroke(8.5, 10.5, Number(y(9.14))));
+      // Lower branch: 1.5 m of plan view toward a riser, crossing a one-metre continuous branch.
+      content.push(stroke(6, 7.5, Number(y(11.5))), `${x(6.75)} ${y(11)} m ${x(6.75)} ${y(12)} l S`,
+        text("Projection en plan de la colonne", x(7.65), y(11.5), 6), stroke(6, 6.75, Number(y(10.3))));
+    } else content.push(label(22, run[0], main));
+    content.push("EMC");
+    if (zone === "Z1") {
+      content.push("0 G 0.25 w", ...leader(35, 6.6, 8.3, 6.7, 9), ...leader(22, 10.7, 8.3, 10.7, 9),
+        ...leader(42, 8.7, 9.8, 9.5, 9.14), ...leader(54, 7.6, 12.8, 6.75, 11.5));
+    }
+  } else {
+    content.push("/OC /oc0 BDC", "0 0 1 RG 1 w", `${x(run[0])} ${y(9)} m ${x(run[1])} ${y(9)} l S`,
+      text(gas ? ZONE_PLANS.gas.label : ZONE_PLANS.label, (Number(x(run[0])) + 20).toFixed(3), (Number(y(9)) + 3).toFixed(3), 6), "EMC");
+  }
   // The building, inside what both sheets show (4 m to 12 m): walls of 1 to 6 m, every 25 cm from 1 m to 6.75 m high.
   const walls: string[] = [];
   for (let index = 0; index < 24; index += 1) {

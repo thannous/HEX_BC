@@ -118,7 +118,10 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // 14: bound a pair of waste branches by their terminal marks and the faces of a mixed-bore fitting.
 // 15: remove only the explicitly retained original pipe from the measured scope.
 // 16: a printed centre and both concentric rail pairs give one insulated pipe axis.
-export const MEASURE_RULE_VERSION = 17;
+// 17: select symmetric rail pairs when parallel jackets overlap or share an edge.
+// 18: a size leader exactly at an unjoined crossing leaves its diameter for review.
+// 19 (TI-662): complete a missing material from the matching legend sample and keep its source.
+export const MEASURE_RULE_VERSION = 19;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
@@ -134,6 +137,7 @@ export type NetworkRun = {
   materialLegend?: string;
   scale_zone?: number;
   reviewExtent?: true;
+  reviewDiameterCrossing?: true;
   network: NetworkCode | null;
   candidates: NetworkCode[];
   /** Centreline in page space. */
@@ -843,6 +847,7 @@ function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels: readon
     return textIndex.near(tip, 0).some(id => labels[id] !== block && labels[id].lines.some(box => boxContains(box, tip)));
   };
   const attached = runs.map(() => [] as Attachment[]);
+  const crossings = runs.map(() => [] as number[]);
   let count = 0;
   for (const block of labels) {
     const target = block.unlistedTarget;
@@ -856,9 +861,16 @@ function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels: readon
       if (!subpathJoins?.length || !atOtherLabel(tip, block)) return [tip];
       return subpathJoins.filter(join => targets.leader([join], INK_TOLERANCE, accepts) !== null);
     });
-    const hits = targets.leader(tips, LEADER_REACH_PT, accepts)
+    const hits = targets.leader(tips, LEADER_REACH_PT, accepts, block.label.dn !== null)
       ?? (!leadersOnly && !target ? targets.inline(block, accepts) : null);
     if (!hits || hits === "shared") continue;
+    if ("crossings" in hits) {
+      for (const { id, at } of hits.crossings) {
+        const { u } = runs[id];
+        crossings[id].push(at.x * u.x + at.y * u.y);
+      }
+      continue;
+    }
     count += 1;
     for (const { id, at } of hits) {
       const run = runs[id];
@@ -866,7 +878,7 @@ function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels: readon
       attached[id].push({ block, t: at.x * run.u.x + at.y * run.u.y, ambiguousLeader });
     }
   }
-  return { labels: attached, count };
+  return { labels: attached, crossings, count };
 }
 
 /** Stroke ends within RUN_GAP_PT of each other are one place. */
@@ -899,15 +911,15 @@ const valuesOf = (cluster: readonly Attachment[]) => [...new Set(cluster.map((en
  * their facing labels, or at that middle when no stroke ends between them (no cut when it falls off the run). A
  * piece whose labels disagree (a group of two values) stays « conflict ».
  */
-function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<readonly Attachment[]>) {
-  const pieces: Array<{ run: Run; labels: Attachment[]; conflict: boolean }> = [];
+function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<readonly Attachment[]>, crossings: readonly number[][]) {
+  const pieces: Array<{ run: Run; labels: Attachment[]; conflict: boolean; reviewDiameterCrossing?: true }> = [];
   runs.forEach((run, id) => {
     const own = [...labels[id]].sort((left, right) => left.t - right.t);
     // Distinct printed bores were observed on this axis. Competing size callouts on one stable bore
     // with an ambiguous leader do not establish another reducer or a size on either side of it.
     if (typeof run.profileWidth === "number" && own.some(entry => entry.ambiguousLeader && entry.block.label.dn !== null)
       && new Set(own.flatMap(({ block }) => block.label.dn === null ? [] : [block.label.dn])).size > 1) {
-      pieces.push({ run, labels: own, conflict: true });
+      pieces.push({ run, labels: own, conflict: true, ...(crossings[id].length && { reviewDiameterCrossing: true }) });
       return;
     }
     const groups: Attachment[][] = [];
@@ -932,7 +944,11 @@ function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<readonl
       const a = bounds[index - 1], b = bounds[index];
       const first = index === 1, last = index === bounds.length - 1;
       const held = own.filter((entry) => (first || entry.t >= a) && (last || entry.t < b));
-      pieces.push({ run: { ...run, a, b, breaks: run.breaks.filter((value) => value > a && value < b) }, labels: held, conflict: disagree(held) });
+      const conflict = disagree(held);
+      const reviewDiameterCrossing = crossings[id].some(t => t >= a && t <= b)
+        && (conflict || !held.some(entry => valueOf(entry.block) !== null));
+      pieces.push({ run: { ...run, a, b, breaks: run.breaks.filter((value) => value > a && value < b) },
+        labels: held, conflict, ...(reviewDiameterCrossing && { reviewDiameterCrossing: true }) });
     }
   });
   return pieces;
@@ -1014,12 +1030,13 @@ export function measureNetworks(input: {
   const distinct = joinDashSeries(repeated, width, { ...tolerance, edge: BAND_GAP_PT });
   const bundled = dropParentDoubles(distinct, width);
   const attached = attachLabels(bundled, leaders, input.labels, width, model.groupOf);
-  const pieces = splitAtLabelChanges(bundled, attached.labels);
+  const pieces = splitAtLabelChanges(bundled, attached.labels, attached.crossings);
   const runs = pieces.map((piece) => piece.run);
   const segments = runs.map(runSegment);
   const runIndex = new SegmentIndex(segments, width);
   const result: NetworkRun[] = runs.map((run, id) => ({
     network: run.network, candidates: [...run.candidates].sort(), segment: segments[id], length_pt: run.b - run.a, width_pt: run.width,
+    ...(pieces[id].reviewDiameterCrossing && { reviewDiameterCrossing: true }),
     dn: null, notation: null, material: null, insulated: false, label: null, attached: pieces[id].conflict ? "conflict" : null,
   }));
   const attachedLabels = attached.count;
@@ -1153,7 +1170,7 @@ export function measureNetworks(input: {
         passed.add(pass(next, network));
         frontier.push({ id: next, carried });
       }
-      if (run.attached !== null || !carriedBy.size) continue;
+      if (run.attached !== null || run.reviewDiameterCrossing || !carriedBy.size) continue;
       const carried = carriedBy.get(run.network) ?? (carriedBy.values().next().value as Carried);
       run.dn = carried.dn;
       run.notation = carried.notation;

@@ -1,4 +1,4 @@
-import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, orientation, orientationGap, PDF_PATH_GRID_STEPS_PER_POINT, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
@@ -7,6 +7,7 @@ import { passesProfile } from "@/lib/takeoff/vectors/pipe-profile";
 import type { RawSegment, Run } from "@/lib/takeoff/vectors/measure";
 
 type Spec = LabelBlock["label"];
+const TARGET_TIE_PT = 1e-7;
 
 export function hasPipeSpecification({ label }: LabelBlock) {
   return label.network !== null || label.dn !== null || label.material !== null || label.insulated;
@@ -92,6 +93,14 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
       Math.hypot(at.x - rail.segment.x1, at.y - rail.segment.y1)) <= distance + INK_TOLERANCE);
     return onEnd && neighbours(left).includes(right);
   };
+  const crossesAtTip = (left: number, right: number, at: Point) => {
+    const a = runs[left], b = runs[right];
+    if (Math.abs(a.u.x * b.u.y - a.u.y * b.u.x) < 0.05) return false;
+    return [a, b].every(run => {
+      const station = at.x * run.u.x + at.y * run.u.y;
+      return station > run.a + INK_TOLERANCE && station < run.b - INK_TOLERANCE;
+    });
+  };
   const connectedTo = (start: number, accepts: Accepts) => {
     const connected = new Set([start]);
     for (const id of connected) {
@@ -104,33 +113,45 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
     }
     return connected;
   };
-  const closest = (points: readonly Point[], near: (point: Point) => Candidate[], accepts: Accepts) => {
+  const closest = (points: readonly Point[], near: (point: Point) => Candidate[], accepts: Accepts, sizeLeader = false) => {
     type Hit = Candidate & { at: Point };
     const hits: Hit[] = [];
+    const crossings: Hit[] = [];
     let sharedTip = false;
     for (const at of points) {
+      // The tip and axis endpoints are each rounded to a hundredth of a point, then stored as Float32.
+      const coincidencePt = Math.SQRT2 / PDF_PATH_GRID_STEPS_PER_POINT
+        + Math.max(1, Math.abs(at.x), Math.abs(at.y)) * 2 ** -22;
       let best: Hit | null = null;
       let bestRail: (typeof rails)[number] | undefined;
       let shared = false;
+      const exactAxes: Hit[] = [];
       for (const { id: member, distance } of near(at)) {
         const rail = member < runs.length ? undefined : rails[member - runs.length];
         const id = rail?.id ?? member;
         if (!accepts(id, rail?.style)) continue;
-        if (!best || distance < best.distance - 1e-7) {
+        if (sizeLeader && !rail && distance <= coincidencePt) exactAxes.push({ id, distance, at });
+        if (!best || distance < best.distance - TARGET_TIE_PT) {
           best = { id, distance, at };
           bestRail = rail;
           shared = false;
-        } else if (id !== best.id && (rail || bestRail) && Math.abs(distance - best.distance) <= 1e-7
+        } else if (id !== best.id && (rail || bestRail) && Math.abs(distance - best.distance) <= TARGET_TIE_PT
           && !sameCorner(bestRail, rail, at, distance) && !sameTeeTip(best.id, id, at, distance, bestRail, rail)) {
           shared = true;
         }
+      }
+      // An X offers no endpoint at the arrow tip. A real tee still offers its branch end.
+      const crossed = exactAxes.filter(({ id }) => exactAxes.some(other => other.id !== id && crossesAtTip(id, other.id, at)));
+      if (crossed.length) {
+        crossings.push(...crossed);
+        continue;
       }
       // Two leaders may point at different arms of the same labelled pipe.
       // Only ties at a single tip can identify a genuinely shared printed edge.
       if (shared) sharedTip = true;
       else if (best) hits.push(best);
     }
-    if (!hits.length) return sharedTip ? "shared" as const : null;
+    if (!hits.length) return crossings.length ? { crossings } : sharedTip ? "shared" as const : null;
     const nearest = hits.reduce((a, b) => a.distance <= b.distance ? a : b);
     // Two comparably precise tips on disconnected jackets do not identify a unique pipe.
     const others = hits.filter(hit => hit.id !== nearest.id && hit.distance <= nearest.distance + INK_TOLERANCE
@@ -147,11 +168,11 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
     return [...distinct.values()];
   };
   return {
-    leader: (tips: readonly Point[], reach: number, accepts: Accepts) => closest(tips, at =>
+    leader: (tips: readonly Point[], reach: number, accepts: Accepts, sizeLeader = false) => closest(tips, at =>
       index.near(at, reach).flatMap(id => {
         const distance = distanceToSegment(at, index.segments[id]);
         return distance <= reach ? [{ id, distance }] : [];
-      }), accepts),
+      }), accepts, sizeLeader),
     inline: (block: LabelBlock, accepts: Accepts) =>
       closest([block.centre], () => inlineLabelStrokes(block, index), accepts),
   };

@@ -180,7 +180,7 @@ describe("the doubts count of the bench", () => {
 
   it("publishes counts of keys and plans in report.md, never a length", () => {
     const markdown = renderBenchReportMarkdown(report);
-    const section = markdown.slice(markdown.indexOf("### Doutes et confiance élevée (règle v1)"));
+    const section = markdown.slice(markdown.indexOf("### Doutes et confiance élevée (règle v2)"));
     expect(section).toContain("ne sont pas des preuves indépendantes");
     expect(section).toContain("| hors réserve | devis | 1 | 6 | 1 | 2 | 1 | 2 | 4 (3) | 3 (2) sur 1 plan | 9,4 à 99,2 % | 1 (1) |");
     expect(section).toContain("| hors réserve | devis | PARALLEL_TWIN_RUNS | oui | 1 | 1 |");

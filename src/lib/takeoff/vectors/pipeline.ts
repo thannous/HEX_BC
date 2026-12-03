@@ -34,8 +34,10 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 20: an explicitly retained original pipe is excluded before aggregation (measure rule 15).
 // 21 (TI-754, TI-756): legend rule 5 with PDF dash patterns and restrained tint inheritance.
 // 22 (TI-762): measure the centre of an insulated pipe and preserve independently specified parallel pipes.
-// 23: read uniformly start-aligned scale bars and specifications printed beside a legend sample.
-export const VECTOR_READING_VERSION = 23;
+// 23 (TI-770): match each insulated axis with its own rails when parallel jackets overlap.
+// 24 (TI-766): hold a diameter for review when its leader points to an unjoined crossing.
+// 25 (TI-662): read uniformly start-aligned scale bars and specifications printed beside a legend sample.
+export const VECTOR_READING_VERSION = 25;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
