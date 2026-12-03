@@ -6,6 +6,8 @@ import path from "node:path";
 import { appendFile } from "node:fs/promises";
 import { z } from "zod";
 
+const processRole = () => ["next", "next-dev.js", "start-server.js", "processChild.js", "_tsc.js", "detached-flush.js", "dev-chatgpt-local.mjs"]
+  .find(value => value === path.basename(process.argv[1] ?? "")) ?? "other";
 // Preserve crash locations without raw errors, provider payloads, URLs or tokens.
 const processDiagnostic = (kind, code, error, origin) => {
   const frames = (error?.stack ?? new Error().stack ?? "").split("\n").slice(1)
@@ -20,7 +22,7 @@ const processDiagnostic = (kind, code, error, origin) => {
     ? error.message : null;
   try { appendFileSync(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "process-diagnostic", kind,
     timestamp: Date.now(), pid: process.pid, ppid: process.ppid,
-    role: ["next", "next-dev.js", "start-server.js", "processChild.js", "_tsc.js", "detached-flush.js", "dev-chatgpt-local.mjs"].find(value => value === path.basename(process.argv[1] ?? "")) ?? "other",
+    role: processRole(),
     code: typeof code === "number" ? code : null, name, nodeCode, controlFlow, messageKind,
     origin: ["uncaughtException", "unhandledRejection", "application-hook"].includes(origin) ? origin : null,
     errorType: typeof error, frames }) + "\n"); } catch { /* Preserve the original exit. */ }
@@ -34,7 +36,14 @@ console.error = (...args) => {
   return originalConsoleError(...args);
 };
 const originalExit = process.exit.bind(process);
-process.exit = code => { processDiagnostic("exit", typeof code === "number" ? code : process.exitCode); return originalExit(code); };
+// A child process that ends cleanly is neither a crash nor a provider request. Since Next 16.5 its worker pool
+// children end with process.exit(0) (next/dist/lib/worker/worker-process-child.js), hundreds of times per development
+// server, and npm children end through process.exit(): journeys read this log by position and must not see them.
+process.exit = code => {
+  const exitCode = typeof code === "number" ? code : process.exitCode;
+  if (!((exitCode == null || exitCode === 0) && processRole() === "other")) processDiagnostic("exit", exitCode);
+  return originalExit(code);
+};
 
 const preparationText = z.string().trim().min(1).max(1000);
 const preparationSourceIds = z.array(z.string().min(1).max(4000)).max(20);

@@ -40,6 +40,24 @@ function writeManifest(
   );
 }
 
+// Next.js 16.5 Turbopack shape: shared path prefixes, a slicing helper and a
+// `??=` registration inside an IIFE (vercel/next.js#101312, #101846).
+function writeTurbopackManifest(directory: string) {
+  fs.writeFileSync(
+    path.join(directory, manifestFile),
+    `(() => {
+const p0 = "/_next/static/chunks/", p1 = "server/chunks/ssr/";
+const s = [p0+"a.js",p1+"editor_ssr._.js",p0+"b.js","static/css/editor.css"];
+const r = (...a) => { const parts = []; for (let i = 0; i < a.length; i += 2) parts.push(s.slice(a[i], a[i] + a[i + 1])); return parts.length === 1 ? parts[0] : [].concat(...parts); };
+const l = [r(0,1),r(0,1,2,2)];
+const e = (id, chunks, async = false) => ({ id, name: "*", chunks, async });
+const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/src/app/editor/first.tsx":e(101,l[0]),"[project]/src/app/editor/second.tsx":e(202,l[1])},"ssrModuleMapping":{"101":{"*":e(303,r(1,1))}}};
+(globalThis.__RSC_MANIFEST ??= {})["/editor/page"] = m;
+})();
+`
+  );
+}
+
 function createBuildFixture() {
   const directory = fs.mkdtempSync(
     path.join(temporaryRoot, "performance-budgets-")
@@ -94,14 +112,6 @@ describe("performance budgets", () => {
     expect(() => assertPerformanceBudget(measurement)).not.toThrow();
   });
 
-  it("keeps assignment-like JSON data out of the parser's split point", () => {
-    const buildDirectory = createBuildFixture();
-    writeManifest(buildDirectory, { clientModules: {
-      "module] = data": { chunks: ["static/chunks/a.js"] },
-    } });
-    expect(measure(buildDirectory)).toMatchObject({ chunkCount: 1, ...expectedSizes([chunkA]) });
-  });
-
   it("decodes dynamic paths once and deduplicates their encoded/literal spellings", () => {
     const buildDirectory = createBuildFixture();
     const routeContent = "export const route = 3;";
@@ -130,15 +140,47 @@ describe("performance budgets", () => {
     expect(() => measure(buildDirectory)).toThrow(/ENOENT/);
   });
 
+  it("measures exact deduplicated bytes for a Next.js 16.5 Turbopack manifest script", () => {
+    const buildDirectory = createBuildFixture();
+    writeTurbopackManifest(buildDirectory);
+    expect(measure(buildDirectory)).toEqual({
+      name: "editor", chunkCount: 2, ...expectedSizes([chunkA, chunkB]),
+      maxRawBytes: 1_000, maxGzipBytes: 1_000,
+    });
+  });
+
+  it("rejects a manifest script that throws", () => {
+    const buildDirectory = createBuildFixture();
+    fs.writeFileSync(path.join(buildDirectory, manifestFile),
+      '(globalThis.__RSC_MANIFEST ??= {})["/editor/page"] = {"clientModules":{}}; throw new Error("fixture failure");');
+    expect(() => measure(buildDirectory)).toThrow(expect.objectContaining({
+      message: "Invalid Next.js client reference manifest script.",
+      cause: expect.objectContaining({ message: "fixture failure" }),
+    }));
+  });
+
   it.each([
-    ["missing assignment", "globalThis.__RSC_MANIFEST={};"],
-    ["unrelated assignment", 'globalThis.other["/editor/page"] = {"clientModules":{"first":{"chunks":["static/chunks/a.js"]}}};'],
-    ["malformed JSON", 'globalThis.__RSC_MANIFEST["/editor/page"] = {broken};'],
-    ["trailing JavaScript", 'globalThis.__RSC_MANIFEST["/editor/page"] = {}; throw new Error("executed");'],
-  ])("rejects %s without evaluating the manifest", (_label, source) => {
+    ["no route assignment", "globalThis.__RSC_MANIFEST ??= {};", 0],
+    ["two route entries", '(globalThis.__RSC_MANIFEST ??= {})["/editor/page"] = {"clientModules":{"first":{"chunks":["static/chunks/a.js"]}}};' +
+      'globalThis.__RSC_MANIFEST["/other/page"] = {"clientModules":{"first":{"chunks":["static/chunks/b.js"]}}};', 2],
+  ])("rejects a manifest script with %s", (_label, source, count) => {
     const buildDirectory = createBuildFixture();
     fs.writeFileSync(path.join(buildDirectory, manifestFile), source);
-    expect(() => measure(buildDirectory)).toThrow();
+    expect(() => measure(buildDirectory)).toThrow(
+      `Invalid Next.js client reference manifest assignment: expected one route entry, found ${count}.`
+    );
+  });
+
+  it.each([
+    ["a synchronous loop", "for (;;) {}"],
+    ["an endless promise chain", "(async () => { for (;;) await 0; })();"],
+  ])("rejects a manifest script stuck in %s instead of hanging", (_label, source) => {
+    const buildDirectory = createBuildFixture();
+    fs.writeFileSync(path.join(buildDirectory, manifestFile), source);
+    expect(() => measure(buildDirectory)).toThrow(expect.objectContaining({
+      message: "Invalid Next.js client reference manifest script.",
+      cause: expect.objectContaining({ code: "ERR_SCRIPT_EXECUTION_TIMEOUT" }),
+    }));
   });
 
   const invalidManifests: [string, unknown][] = [

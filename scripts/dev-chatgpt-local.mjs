@@ -92,7 +92,7 @@ async function prepareTurbopackCache(target) {
     throw new Error("Next's development lock is unavailable.", { cause: error });
   }
   mkdirSync(devDir, { recursive: true });
-  const lock = Lockfile.tryAcquire(join(devDir, "lock"), false);
+  const lock = Lockfile.tryAcquire(join(devDir, "lock"), { unlockOnExit: false });
   if (lock === undefined) return false;
   if (typeof lock?.unlockSync !== "function") throw new Error("Next's development lock is unavailable.");
   try {
