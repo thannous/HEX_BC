@@ -42,12 +42,18 @@ async function listDrive(endpoint: string, account: string, location: DriveLocat
   return (await responseData<{ listing: DriveListing }>(await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
     signal, body: JSON.stringify({ action: "list", connectionId: account, location, ...(pageToken ? { pageToken } : {}) }) }))).listing;
 }
-/** Opens the affaire's mounted Drive dialog from another surface, which may unmount once links arrive. */
-export function openGoogleDriveImport(projectId: string) {
-  document.dispatchEvent(new CustomEvent<{ projectId: string }>(OPEN_EVENT, { detail: { projectId } }));
+type OpenRequest = { projectId: string; host?: string };
+/**
+ * Opens the affaire's mounted Drive dialog from another surface, which may unmount once links arrive. An affaire can
+ * mount two (its dossier and its documents drawer): `host` names the one to open; without it, the first one opens.
+ */
+export function openGoogleDriveImport(projectId: string, host?: string) {
+  document.dispatchEvent(new CustomEvent<OpenRequest>(OPEN_EVENT, { detail: { projectId, host }, cancelable: true }));
 }
-export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, showTrigger = true, fallbackFocus }: {
+export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, showTrigger = true, fallbackFocus, host }: {
   projectId: string; onUploadComplete: (uploadId: string) => void; onRefresh?: () => void; showTrigger?: boolean;
+  /** The name `openGoogleDriveImport` opens this dialog by, when the affaire mounts another one. */
+  host?: string;
   /** Receives focus on close when the control that opened the dialog left the page meanwhile. */
   fallbackFocus?: React.RefObject<HTMLElement | null>;
 }) {
@@ -58,10 +64,16 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
   const opener = useRef<HTMLElement | null>(null);
   function openDialog() { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setOpen(true); }
   useEffect(() => {
-    const openFor = (event: Event) => { if ((event as CustomEvent<{ projectId: string }>).detail?.projectId === projectId) openDialog(); };
+    const openFor = (event: Event) => {
+      const request = (event as CustomEvent<OpenRequest>).detail;
+      // One dialog per request: the one it names, else the first to hear it.
+      if (event.defaultPrevented || request?.projectId !== projectId || (request.host !== undefined && request.host !== host)) return;
+      event.preventDefault();
+      openDialog();
+    };
     document.addEventListener(OPEN_EVENT, openFor);
     return () => document.removeEventListener(OPEN_EVENT, openFor);
-  }, [projectId]);
+  }, [projectId, host]);
   const [state, setState] = useState<DriveState>();
   const [connectionId, setConnectionId] = useState<string>();
   const [listing, setListing] = useState<DriveListing>();
@@ -216,7 +228,8 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     if (!connectionId) return;
     const signal = controller.current?.signal;
     const setup = await post<{ accessToken: string; apiKey: string; projectNumber: string }>({ action: "picker_read", connectionId });
-    // Google inserts its own dialog outside the React portal and needs to receive focus.
+    // Google inserts its own dialog in the page and needs to receive focus. Ours is in the top layer, above anything
+    // the page holds: it leaves the page usable and steps out of sight until Google's closes.
     setPickerOpen(true);
     const files = await openGooglePicker({ ...setup, signal }).finally(() => {
       if (mounted.current) setPickerOpen(false);
@@ -332,7 +345,8 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
   return <>
     {showTrigger && <Button type="button" size="lg" className="mt-3 gap-2" onClick={openDialog}><HardDriveIcon size={16} aria-hidden="true" />Ajouter depuis Google Drive</Button>}
     <Dialog open={open} modal={!pickerOpen} onOpenChange={(value) => { if (!value) close(); }}>
-      <DialogContent size="xl" showCloseButton={!busy} className="gap-0 overflow-hidden p-0 sm:p-0" finalFocus={() => opener.current?.isConnected ? opener.current : fallbackFocus?.current ?? true}>
+      <DialogContent size="xl" showCloseButton={!busy} className="gap-0 overflow-hidden p-0 sm:p-0"
+        style={pickerOpen ? { visibility: "hidden" } : undefined} overlayProps={{ style: pickerOpen ? { visibility: "hidden" } : undefined }} finalFocus={() => opener.current?.isConnected ? opener.current : fallbackFocus?.current ?? true}>
         <DialogHeader className="p-5 sm:p-6"><DialogTitle className="flex items-center gap-3"><HardDriveIcon className="text-primary" aria-hidden="true" />Ajouter depuis Google Drive</DialogTitle><DialogDescription>Consultez vos fichiers ou liez-les à l’affaire.</DialogDescription></DialogHeader>
         <div className="min-h-0 overflow-y-auto">
           {state && <p className="border-b border-border bg-surface-subtle px-5 py-3 text-xs text-muted-foreground">Destination : <strong className="text-foreground">{state.projectName}</strong></p>}

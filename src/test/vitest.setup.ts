@@ -27,8 +27,27 @@ afterEach(() => {
   cleanup();
 });
 
-// Base UI waits for CSS animations before unmounting popups; jsdom never runs them.
-(globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED = true;
+// UI SDK opens its popups in the top layer through the Popover API and waits for their
+// animations; jsdom has neither. These are the gap-filling stubs its testing guide gives
+// (node_modules/@ui-sdk/react/docs/core.md, « Testing in a Framework »), plus the paint
+// timeline it reads before its first render, and the visibility test it uses to find where
+// focus starts: without layout, jsdom has no box to offer and a dialog would focus itself.
+// They leave native popup behaviour untested: that belongs to the browser journeys.
+if (typeof window !== "undefined") {
+  const htmlProto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  htmlProto.showPopover ??= function () {};
+  htmlProto.hidePopover ??= function () {};
+  (Element.prototype as unknown as Record<string, unknown>).getAnimations ??= () => [];
+  const displayed = (element: Element | null): boolean =>
+    !element || (getComputedStyle(element).display !== "none" && displayed(element.parentElement));
+  (Element.prototype as unknown as Record<string, unknown>).checkVisibility ??= function (this: Element) {
+    return displayed(this) && getComputedStyle(this).visibility !== "hidden";
+  };
+  (performance as unknown as Record<string, unknown>).getEntriesByType ??= () => [];
+  document.head.append(
+    Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }),
+  );
+}
 
 // `configurable` must be explicit. In the forks pool, Vitest predefines every
 // window key, `matchMedia` included, on the Node global as a configurable

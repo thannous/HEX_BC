@@ -58,7 +58,7 @@ export function RegisterTransitionDialog({
 
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={pendingTransition !== null}
       onOpenChange={(open) => {
         if (!open && !isMutationPending) {

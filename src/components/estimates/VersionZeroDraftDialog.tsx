@@ -330,7 +330,7 @@ export function VersionZeroDraftDialog({
   return (
     <Dialog
       open
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       onOpenChange={(open) => {
         if (!open) handleClose();
       }}

@@ -1,22 +1,23 @@
 "use client"
 
 import * as React from "react"
-import { Toast as ToastPrimitive } from "@base-ui/react/toast"
+import * as ToastPrimitive from "@ui-sdk/react/toast"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
-function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
-  return <ToastPrimitive.Portal data-slot="toast-portal" {...props} />
-}
+const createToaster = ToastPrimitive.createToaster
 
-function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
+/**
+ * Where the notices show. UI SDK opens it in the top layer as a popover, so it takes no portal and no z-index;
+ * its list holds the toasts newest first, and the reversed column keeps the newest nearest the edge.
+ */
+function ToastRegion({ className, ...props }: React.ComponentProps<typeof ToastPrimitive.ToastRegion>) {
   return (
-    <ToastPrimitive.Viewport
-      data-slot="toast-viewport"
+    <ToastPrimitive.ToastRegion
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+        "pointer-events-none fixed inset-x-4 top-auto bottom-4 m-0 mx-auto w-auto max-w-sm overflow-visible border-0 bg-transparent p-0 outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full [&:popover-open]:flex *:data-[slot=toast-list]:flex *:data-[slot=toast-list]:flex-col-reverse *:data-[slot=toast-list]:gap-2",
         className
       )}
       {...props}
@@ -24,27 +25,24 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   )
 }
 
-function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
+function Toast({ className, ...props }: React.ComponentProps<typeof ToastPrimitive.Toast>) {
   return (
-    <ToastPrimitive.Title
-      data-slot="toast-title"
-      className={cn("text-sm font-medium", className)}
+    <ToastPrimitive.Toast
+      className={cn(
+        "pointer-events-auto relative flex items-start gap-3 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-lg transition-[opacity,transform] duration-200 data-starting-style:translate-x-8 data-starting-style:opacity-0 data-ending-style:translate-x-8 data-ending-style:opacity-0 motion-reduce:transition-none",
+        className
+      )}
       {...props}
     />
   )
 }
 
-function ToastDescription({
-  className,
-  ...props
-}: ToastPrimitive.Description.Props) {
-  return (
-    <ToastPrimitive.Description
-      data-slot="toast-description"
-      className={cn("text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  )
+function ToastTitle({ className, ...props }: React.ComponentProps<typeof ToastPrimitive.ToastTitle>) {
+  return <ToastPrimitive.ToastTitle className={cn("text-sm font-medium", className)} {...props} />
+}
+
+function ToastDescription({ className, ...props }: React.ComponentProps<typeof ToastPrimitive.ToastDescription>) {
+  return <ToastPrimitive.ToastDescription className={cn("text-sm text-muted-foreground", className)} {...props} />
 }
 
 function ToastClose({
@@ -52,10 +50,9 @@ function ToastClose({
   children,
   render = <Button variant="ghost" size="icon-sm" />,
   ...props
-}: ToastPrimitive.Close.Props) {
+}: Omit<React.ComponentProps<typeof ToastPrimitive.ToastClose>, "children"> & { children?: React.ReactNode }) {
   return (
-    <ToastPrimitive.Close
-      data-slot="toast-close"
+    <ToastPrimitive.ToastClose
       aria-label="Fermer la notification"
       render={render}
       className={cn(
@@ -67,14 +64,15 @@ function ToastClose({
       {children ?? (
         <XIcon aria-hidden="true" />
       )}
-    </ToastPrimitive.Close>
+    </ToastPrimitive.ToastClose>
   )
 }
 
 export {
+  Toast,
   ToastClose,
   ToastDescription,
-  ToastPortal,
+  ToastRegion,
   ToastTitle,
-  ToastViewport,
+  createToaster,
 }

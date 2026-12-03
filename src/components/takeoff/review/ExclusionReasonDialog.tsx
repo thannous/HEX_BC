@@ -46,7 +46,7 @@ export function ExclusionReasonDialog({
   );
 
   return (
-    <Dialog disablePointerDismissal open={open} onOpenChange={handleOpenChange}>
+    <Dialog closeOnOutsidePress={false} open={open} onOpenChange={handleOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>

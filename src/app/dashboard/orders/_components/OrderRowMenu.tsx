@@ -47,18 +47,18 @@ export function OrderRowMenu({
         <EllipsisVerticalIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto! min-w-56 p-1.5">
-        <DropdownMenuItem className="px-2.5 py-2" disabled={isDownloading} onClick={onDownloadZip}>
+        <DropdownMenuItem className="px-2.5 py-2" disabled={isDownloading} onSelect={onDownloadZip}>
           <DownloadIcon aria-hidden="true" />
           {isDownloading ? "Téléchargement…" : "Télécharger le ZIP"}
         </DropdownMenuItem>
-        <DropdownMenuItem className="px-2.5 py-2" onClick={onChangeStatus}>
+        <DropdownMenuItem className="px-2.5 py-2" onSelect={onChangeStatus}>
           <ArrowRightLeftIcon aria-hidden="true" />
           Changer le statut…
         </DropdownMenuItem>
         {order.status === "draft" ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="px-2.5 py-2" variant="destructive" onClick={onDelete}>
+            <DropdownMenuItem className="px-2.5 py-2" variant="destructive" onSelect={onDelete}>
               <TrashIcon aria-hidden="true" />
               Supprimer
             </DropdownMenuItem>

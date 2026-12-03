@@ -213,7 +213,7 @@ export function ImportFromEstimateDialog({
   return (
     <Dialog
       open={isOpen}
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       onOpenChange={(open) => {
         if (!open && !isSubmitting) onClose();
       }}

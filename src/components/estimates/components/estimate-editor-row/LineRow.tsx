@@ -1155,19 +1155,19 @@ export function LineRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-[230px] p-1.5">
               {projectId && item.source_provider === "dpgf" && <OpenEstimateTakeoffMenuItem versionId={versionId} lineId={item.id} />}
-              <DropdownMenuItem className="px-2.5 py-2" disabled={!item.product_id} onClick={() => onOpenArticle(item.id)}>
+              <DropdownMenuItem className="px-2.5 py-2" disabled={!item.product_id} onSelect={() => onOpenArticle(item.id)}>
                 Fiche article
               </DropdownMenuItem>
               {!hideEditingActions ? (
                 <DropdownMenuItem
                   className="px-2.5 py-2"
                   disabled={isReadOnly || isPendingCreate}
-                  onClick={() => onAssociateArticle(item.id)}
+                  onSelect={() => onAssociateArticle(item.id)}
                 >
                   Associer ou remplacer l’article
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem className="px-2.5 py-2" onClick={() => onOpenSupplierComparisonPanel(item.id)}>
+              <DropdownMenuItem className="px-2.5 py-2" onSelect={() => onOpenSupplierComparisonPanel(item.id)}>
                 Comparer les fournisseurs
               </DropdownMenuItem>
               {!hideEditingActions ? (
@@ -1176,7 +1176,7 @@ export function LineRow({
                   <DropdownMenuItem
                     className="px-2.5 py-2"
                     disabled={isReadOnly || isPendingCreate}
-                    onClick={() => onConvertLineToSection(item.id)}
+                    onSelect={() => onConvertLineToSection(item.id)}
                   >
                     Convertir en section
                   </DropdownMenuItem>
@@ -1184,7 +1184,7 @@ export function LineRow({
                     className="px-2.5 py-2"
                     variant="destructive"
                     disabled={isReadOnly}
-                    onClick={() => onDeleteItem(item.id)}
+                    onSelect={() => onDeleteItem(item.id)}
                   >
                     Supprimer
                   </DropdownMenuItem>

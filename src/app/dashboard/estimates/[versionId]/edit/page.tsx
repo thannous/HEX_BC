@@ -1,3 +1,4 @@
+import { EstimateEditorAgentBridge } from "@/components/estimates/editor/EstimateEditorAgentBridge";
 import { EstimateEditorPage } from "@/components/estimates/editor/EstimateEditorPage";
 import { EstimateEngineUnavailableNotice } from "@/components/estimates/EstimateEngineUnavailableNotice";
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
@@ -82,12 +83,16 @@ export default async function EditEstimateRoutePage({
   }
 
   return (
-    <EstimateEditorPage
-      versionId={versionId}
-      focusItemId={focusItemId}
-      autoOpenVersionZero={autoOpenVersionZero}
-      autoOpenStructureDraft={autoOpenStructureDraft}
-      autoOpenSettingsSection={autoOpenSettingsSection}
-    />
+    <>
+      {/* Off by default: the browser's agent gets the UI SDK tools of this page only under this flag. */}
+      {process.env.MERGEONE_UI_AGENT === "1" ? <EstimateEditorAgentBridge /> : null}
+      <EstimateEditorPage
+        versionId={versionId}
+        focusItemId={focusItemId}
+        autoOpenVersionZero={autoOpenVersionZero}
+        autoOpenStructureDraft={autoOpenStructureDraft}
+        autoOpenSettingsSection={autoOpenSettingsSection}
+      />
+    </>
   );
 }

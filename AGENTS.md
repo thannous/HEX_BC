@@ -39,11 +39,18 @@ Get scope-specific approval for new providers, spending, or access changes.
 
 ## UI components and web standards
 
-Prefer `src/components/ui` (shadcn on Base UI) over raw HTML primitives or
+Prefer `src/components/ui` (shadcn on UI SDK) over raw HTML primitives or
 `src/components/ui-legacy` whenever a matching component exists (dialogs,
 sheets, popovers, tooltips, menus, comboboxes, tabs, buttons, form controls,
 `NativeSelect`). Do not add new `src/components/ui-legacy` imports or legacy
-`.btn-*`/`.form-*` classes. For patterns outside `src/components/ui` (such as
+`.btn-*`/`.form-*` classes. Before using a UI SDK part or prop, read
+`node_modules/@ui-sdk/react/docs/components/<name>.md`; its popups open in the
+top layer, so they take no `z-index` and whatever is appended to `<body>`
+shows under them. Our wrappers render a popup into `<body>`, and one declared
+in another popup's content into that content
+(`src/components/ui/popup-container.tsx`); a tooltip is in the page from the
+start, hidden, where it is declared or in the container of the popup around it.
+For patterns outside `src/components/ui` (such as
 `<details>` disclosures, layout, CSS animations, scrollbars, performance and
 platform APIs), follow Modern Web Guidance. Keep `src/styles/tokens.css` as
 the color token source (`shadcn-bridge.css` is alias-only) and keep

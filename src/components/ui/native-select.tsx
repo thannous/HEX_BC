@@ -11,7 +11,7 @@ type NativeSelectProps = Omit<React.ComponentProps<"select">, "size"> & {
 
 /**
  * Styled native <select>: keyboard, mobile pickers and Playwright `selectOption` keep working.
- * Prefer it to the Base UI Select unless options need custom rendering.
+ * Prefer it to the UI SDK Select unless options need custom rendering.
  */
 function NativeSelect({ className, wrapperClassName, size = "md", ...props }: NativeSelectProps) {
   return (

@@ -392,7 +392,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
   const disabled = redistributing || submitting;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} disablePointerDismissal={submitting}>
+    <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!submitting}>
       <DialogContent size="xl" showCloseButton={!submitting}>
         <DialogHeader>
           <DialogTitle>{`Envoyer le plan « ${shownPlan} » au devis`}</DialogTitle>

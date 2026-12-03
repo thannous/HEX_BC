@@ -73,10 +73,8 @@ export function ColumnHeaderHelp({
       }`}
     >
       {label}
-      <Popover>
+      <Popover openOnHover delay={200}>
         <PopoverTrigger
-          openOnHover
-          delay={200}
           className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-info-border bg-info-subtle p-0 text-micro font-bold leading-none text-info outline-none hover:bg-info-light focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
           aria-label={`Aide : ${label}`}
         >

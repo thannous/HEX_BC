@@ -18,7 +18,7 @@ import type { PastePreviewCellValue, PastePreviewRow } from "@/components/estima
 /**
  * From this many rows the preview mounts only the rows around the visible part
  * of its scroll region. Opening a 2,161-row preview with every row mounted was
- * one task of about 300 ms: the commit of ~57k elements, then Base UI's focus
+ * one task of about 300 ms: the commit of ~57k elements, then the dialog's focus
  * manager forcing their style and layout and walking them for tabbables. Below
  * the threshold the table keeps its plain DOM, one `<tr>` per row.
  */

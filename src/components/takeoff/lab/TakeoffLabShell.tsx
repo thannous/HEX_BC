@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import { FlaskConical } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage, formatInteger, labApi } from "@/components/takeoff/lab/lab-api";
 import type { LabState } from "@/lib/takeoff/lab/contracts";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,7 @@ export function TakeoffLabShell({ initialState, children }: Readonly<{ initialSt
   const budget = state.decisions.budget;
   return (
     <LabContext.Provider value={value}>
-      <TooltipProvider>
+      <>
         <div className="flex h-full min-h-0 flex-col bg-surface-subtle">
           <header className="flex h-11 shrink-0 items-center gap-4 border-b border-border bg-surface px-4">
             <h1 className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -104,7 +104,7 @@ export function TakeoffLabShell({ initialState, children }: Readonly<{ initialSt
           ) : null}
           <div className="min-h-0 flex-1">{children}</div>
         </div>
-      </TooltipProvider>
+      </>
     </LabContext.Provider>
   );
 }

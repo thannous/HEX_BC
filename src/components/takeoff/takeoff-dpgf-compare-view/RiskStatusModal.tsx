@@ -41,7 +41,7 @@ export function RiskStatusModal({
 }: Readonly<RiskStatusModalProps>) {
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={riskActionTarget !== null}
       onOpenChange={(open) => onOpenChange(open)}
     >

@@ -23,7 +23,7 @@ type Props = {
 export function TargetedReviewBulkInclude({ displayed, estimated, disabled, fallbackFocus, onInclude }: Readonly<Props>) {
   const [plan, setPlan] = useState<{ selection: TakeoffItemBulkSelection; items: readonly TakeoffJobItem[] } | null>(null);
   const [result, setResult] = useState<IncludeReviewResult | null>(null);
-  const opener = useRef<HTMLButtonElement | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const close = () => { setPlan(null); setResult(null); };
 
   const confirm = async () => {

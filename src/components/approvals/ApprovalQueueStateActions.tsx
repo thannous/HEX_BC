@@ -9,8 +9,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuChoiceItem,
+  DropdownMenuGroup,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -71,20 +71,19 @@ export function ApprovalQueueStateActions({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto! min-w-44 p-1.5">
-        <DropdownMenuRadioGroup value={currentState ?? ""}>
+        <DropdownMenuGroup>
           <DropdownMenuLabel>États de triage</DropdownMenuLabel>
           {STATE_OPTIONS.map((option) => (
-            <DropdownMenuRadioItem
+            <DropdownMenuChoiceItem
               key={option.value}
-              value={option.value}
-              closeOnClick
+              checked={option.value === currentState}
               className="min-h-10 px-2.5 sm:min-h-8"
-              onClick={() => handleSelect(option.value)}
+              onSelect={() => handleSelect(option.value)}
             >
               {option.label}
-            </DropdownMenuRadioItem>
+            </DropdownMenuChoiceItem>
           ))}
-        </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

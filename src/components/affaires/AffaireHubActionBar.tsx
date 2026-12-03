@@ -185,7 +185,7 @@ export function AffaireHubActionBar({
           <DropdownMenuItem
             className="min-h-10 px-2"
             disabled={pendingAction !== null}
-            onClick={onDuplicate}
+            onSelect={onDuplicate}
           >
             <CopyIcon aria-hidden="true" />
             {pendingAction === "duplicate" ? "Duplication…" : "Nouvelle version"}
@@ -193,7 +193,7 @@ export function AffaireHubActionBar({
           <DropdownMenuItem
             className="min-h-10 px-2"
             disabled={pendingAction !== null}
-            onClick={onCreateVariant}
+            onSelect={onCreateVariant}
           >
             <SplitIcon aria-hidden="true" />
             {pendingAction === "variant" ? "Création de la variante…" : "Dupliquer en variante"}
@@ -208,7 +208,7 @@ export function AffaireHubActionBar({
             </DropdownMenuItem>
           ) : null}
           {showTakeoffZone ? (
-            <DropdownMenuItem className="min-h-10 px-2" onClick={() => { takeoffZoneChosen.current = true; onOpenTakeoffZone(); }}>
+            <DropdownMenuItem className="min-h-10 px-2" onSelect={() => { takeoffZoneChosen.current = true; onOpenTakeoffZone(); }}>
               <PanelsTopLeftIcon aria-hidden="true" />
               État du métré
             </DropdownMenuItem>

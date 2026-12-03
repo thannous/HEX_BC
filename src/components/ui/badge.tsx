@@ -1,7 +1,7 @@
 "use client"
 
-import { mergeProps } from "@base-ui/react/merge-props"
-import { useRender } from "@base-ui/react/use-render"
+import type * as React from "react"
+import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
@@ -46,17 +46,19 @@ const DOT_TONE: Record<NonNullable<VariantProps<typeof badgeVariants>["variant"]
   solid: "bg-primary-foreground",
 }
 
-type BadgeProps = useRender.ComponentProps<"span"> &
+type BadgeProps = React.ComponentProps<"span"> & { render?: RenderProp } &
   VariantProps<typeof badgeVariants> & {
     /** Leading status dot (decorative). */
     dot?: boolean
   }
 
 function Badge({ className, variant = "neutral", size = "md", dot = false, render, children, ...props }: BadgeProps) {
-  return useRender({
-    defaultTagName: "span",
-    props: mergeProps<"span">(
+  return renderElement(
+    "span",
+    mergeProps(
       {
+        "data-slot": "badge",
+        "data-variant": variant,
         className: cn(badgeVariants({ variant, size }), className),
         children: (
           <>
@@ -69,12 +71,8 @@ function Badge({ className, variant = "neutral", size = "md", dot = false, rende
       },
       props
     ),
-    render,
-    state: {
-      slot: "badge",
-      variant,
-    },
-  })
+    render
+  )
 }
 
 export { Badge, badgeVariants, type BadgeProps }

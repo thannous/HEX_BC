@@ -215,7 +215,7 @@ export function ProductPriceTemplateImport({
 
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !isBusy) onClose();

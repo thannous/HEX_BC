@@ -128,7 +128,7 @@ export function AffaireRowActions({
               <DropdownMenuItem
                 variant="destructive"
                 className="min-h-10 px-2"
-                onClick={onRequestDelete}
+                onSelect={onRequestDelete}
               >
                 <TrashIcon aria-hidden="true" />
                 Supprimer l’affaire

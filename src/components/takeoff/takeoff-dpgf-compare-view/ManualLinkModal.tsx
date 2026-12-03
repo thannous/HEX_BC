@@ -71,7 +71,7 @@ export function ManualLinkModal({
 
   return (
     <Dialog
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       open={open}
       onOpenChange={(next) => onOpenChange(next)}
     >

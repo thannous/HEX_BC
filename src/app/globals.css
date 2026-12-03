@@ -1,4 +1,5 @@
-@layer theme, base, legacy, components, utilities;
+/* UI SDK adds its few behaviour rules in `ui-sdk`: declared first, every other layer wins over it. */
+@layer ui-sdk, theme, base, legacy, components, utilities;
 
 /* Runtime logs and generated artifacts must not trigger stylesheet rebuilds. */
 @import "tailwindcss" source("../");

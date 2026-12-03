@@ -5,8 +5,8 @@ import { ArrowDownUpIcon, ArrowDownIcon, ArrowUpIcon, ChevronUpIcon } from "luci
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuChoiceItem,
+  DropdownMenuGroup,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -51,16 +51,15 @@ export function SortControl({ options, value, onSortChange, onDirectionToggle, m
           <ChevronUpIcon aria-hidden="true" className="sort-button__arrow" size={14} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className={cn("w-auto min-w-48", menuClassName)}>
-          <DropdownMenuRadioGroup value={value?.key ?? ""} aria-label="Options de tri">
+          <DropdownMenuGroup aria-label="Options de tri">
             {options.map((option) => {
               const isSelected = value?.key === option.key;
               return (
-                <DropdownMenuRadioItem
+                <DropdownMenuChoiceItem
                   key={option.key}
-                  value={option.key}
-                  closeOnClick
+                  checked={isSelected}
                   className="min-h-10 px-2"
-                  onClick={() => handleOptionClick(option)}
+                  onSelect={() => handleOptionClick(option)}
                 >
                   <span className="flex-1">{option.label}</span>
                   {isSelected ? (
@@ -73,10 +72,10 @@ export function SortControl({ options, value, onSortChange, onDirectionToggle, m
                       <span className="sr-only">ordre {directionLabel}</span>
                     </span>
                   ) : null}
-                </DropdownMenuRadioItem>
+                </DropdownMenuChoiceItem>
               );
             })}
-          </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

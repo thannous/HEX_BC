@@ -78,6 +78,8 @@ const stateLabels = {
   unavailable: "Indisponible",
 };
 const PAGE_SIZE = 30;
+/** This desk's Drive dialog, told from the dossier's on the same affaire. */
+const DRIVE_HOST = "documents";
 
 export function AffaireDocumentDesk({
   projectId,
@@ -401,7 +403,7 @@ export function AffaireDocumentDesk({
               const source = chosenUploadSource.current;
               chosenUploadSource.current = null;
               if (source === "local") setAddFiles(true);
-              else openGoogleDriveImport(projectId);
+              else openGoogleDriveImport(projectId, DRIVE_HOST);
             }}>
               <DropdownMenuTrigger disabled={busy} render={<Button ref={addFilesTrigger} type="button" className="text-xs" />}>
                 <Plus aria-hidden="true" />
@@ -409,11 +411,11 @@ export function AffaireDocumentDesk({
                 <ChevronDown className="size-3.5" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => { chosenUploadSource.current = "local"; }}>
+                <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => { chosenUploadSource.current = "local"; }}>
                   <Monitor aria-hidden="true" />
                   Fichiers locaux
                 </DropdownMenuItem>
-                <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => { chosenUploadSource.current = "drive"; }}>
+                <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => { chosenUploadSource.current = "drive"; }}>
                   <HardDrive aria-hidden="true" />
                   Google Drive
                 </DropdownMenuItem>
@@ -844,6 +846,7 @@ export function AffaireDocumentDesk({
       {canManage && (
         <GoogleDriveImport
           projectId={projectId}
+          host={DRIVE_HOST}
           showTrigger={false}
           fallbackFocus={addFilesTrigger}
           onUploadComplete={uploaded}

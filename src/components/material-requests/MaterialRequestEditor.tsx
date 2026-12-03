@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Tabs } from "@base-ui/react/tabs";
+import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { MessageSquareText } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
@@ -177,8 +177,9 @@ function ReadyEditor({
   );
 
   return (
-    <Tabs.Root
+    <Tabs
       value={step}
+      activation="manual"
       onValueChange={(value) => openStep(value as RequestStepKey)}
       className="material-request-editor space-y-0"
     >
@@ -203,7 +204,7 @@ function ReadyEditor({
               <option key={material} value={material} />
             ))}
           </datalist>
-          <Tabs.Panel {...panel("lignes")}>
+          <TabsPanel {...panel("lignes")}>
             <MaterialRequestHeader
               editor={editor}
               technicians={known}
@@ -231,8 +232,8 @@ function ReadyEditor({
                 </>
               }
             />
-          </Tabs.Panel>
-          <Tabs.Panel {...panel("devis")}>
+          </TabsPanel>
+          <TabsPanel {...panel("devis")}>
             <MaterialRequestConsultation
               editor={editor}
               quotes={quotes}
@@ -242,15 +243,15 @@ function ReadyEditor({
               visible={step === "devis"}
               onGoToLines={() => goToStep("lignes")}
             />
-          </Tabs.Panel>
-          <Tabs.Panel {...panel("commande")}>
+          </TabsPanel>
+          <TabsPanel {...panel("commande")}>
             <MaterialRequestOrders
               editor={editor}
               orders={orders}
               headingId={`${ids}-orders`}
               onGoToStep={goToStep}
             />
-          </Tabs.Panel>
+          </TabsPanel>
         </div>
       </div>
       <ClarificationMessageDialog
@@ -269,7 +270,7 @@ function ReadyEditor({
           onCopy={(line) => editor.addLines([line])}
         />
       ) : null}
-    </Tabs.Root>
+    </Tabs>
   );
 }
 

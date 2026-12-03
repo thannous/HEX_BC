@@ -168,7 +168,8 @@ export function LabVerdictsScreen() {
     const main = document.getElementById("dashboard-main-content");
     if (main?.hasAttribute("inert") || document.querySelector("[role=dialog], [role=alertdialog]")) return;
     if (target && target !== document.body && target !== main && !root.current?.contains(target)) return;
-    if (event.key === "Escape" && document.querySelector("[data-slot=tooltip-content]")) return;
+    // A tooltip's content is in the page from the start, hidden: only an open one takes the key.
+    if (event.key === "Escape" && document.querySelector("[data-slot=tooltip-content][data-open]")) return;
     const key = event.key.toLowerCase();
     if (key === "g") { event.preventDefault(); void judge("good"); }
     else if (key === "b") { event.preventDefault(); void judge("bad"); }

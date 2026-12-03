@@ -557,7 +557,7 @@ export function EstimateSendGatingDialog({
   return (
     <Dialog
       open={isOpen}
-      disablePointerDismissal={isSubmitting}
+      closeOnOutsidePress={!isSubmitting}
       onOpenChange={(open) => {
         if (!open && !isSubmitting) onClose();
       }}

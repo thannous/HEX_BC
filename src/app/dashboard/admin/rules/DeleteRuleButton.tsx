@@ -19,9 +19,9 @@ export function DeleteRuleButton({ ruleLabel }: Readonly<DeleteRuleButtonProps>)
   const confirm = useConfirm();
   const { pending } = useFormStatus();
 
-  async function handleClick(event: MouseEvent<HTMLButtonElement>) {
+  async function handleClick(event: MouseEvent<HTMLElement>) {
     event.preventDefault();
-    const form = event.currentTarget.form;
+    const form = event.currentTarget.closest("form");
     if (!form) return;
 
     const confirmed = await confirm({

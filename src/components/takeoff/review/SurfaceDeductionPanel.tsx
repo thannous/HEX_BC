@@ -135,16 +135,21 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
   </section>;
 }
 
-export function SurfaceDeductionsReport({ surfaces, zoneHref, locate, portalContainer }: {
-  portalContainer?: RefObject<HTMLElement | null>;
+export function SurfaceDeductionsReport({ surfaces, zoneHref, locate, container }: {
+  /** Renders the report in this element instead of `<body>`: the workshop it is opened from. */
+  container?: RefObject<HTMLElement | null>;
   surfaces: MeasuredSurface[];
   zoneHref: (itemId: string, zoneId: string) => string;
   locate: (surface: MeasuredSurface, zone: SurfaceDeductionReport["zones"][number]) => void;
 }) {
   const [open, setOpen] = useState(false);
-  return <Dialog open={open} onOpenChange={setOpen}>
+  const [element, setElement] = useState<HTMLElement>();
+  return <Dialog open={open} container={element} onOpenChange={(next) => {
+    if (next) setElement(container?.current ?? undefined);
+    setOpen(next);
+  }}>
     <DialogTrigger render={<Button type="button" size="sm" variant="outline" />}>Rapport des surfaces</DialogTrigger>
-    <DialogContent portalContainer={portalContainer} className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>Rapport des surfaces</DialogTitle>
         <DialogDescription>Surfaces mesurées hors pertes d’achat. Les recouvrements sont comptés une seule fois.</DialogDescription>

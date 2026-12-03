@@ -188,10 +188,8 @@ function V3SummaryItems({
     {marginNode}
     <div className="estimate-summary-bar__items">
       <SummaryChip emphasizeTotal label={totalHt.label} value={totalHt.value} variant="primary" onClick={openSection("general")} />
-      <Popover open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
+      <Popover open={isDetailsOpen} onOpenChange={setIsDetailsOpen} openOnHover delay={200}>
         <PopoverTrigger
-          openOnHover
-          delay={200}
           className="estimate-summary-bar__chip"
           aria-label="Voir les détails de TVA, remise et TTC"
         >
@@ -332,10 +330,8 @@ export function EstimateSettingsSummaryBar({
                 variant="primary"
                 onClick={openSection("general")}
               />
-              <Popover open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
+              <Popover open={isDetailsOpen} onOpenChange={setIsDetailsOpen} openOnHover delay={200}>
                 <PopoverTrigger
-                  openOnHover
-                  delay={200}
                   className="estimate-summary-bar__chip"
                   aria-label="Voir les détails de TVA, remise et TTC"
                 >

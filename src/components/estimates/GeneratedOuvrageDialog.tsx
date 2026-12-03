@@ -850,7 +850,7 @@ function GeneratedOuvrageDialogSession({
   return (
     <Dialog
       open
-      disablePointerDismissal
+      closeOnOutsidePress={false}
       onOpenChange={(open) => {
         if (!open) handleClose();
       }}

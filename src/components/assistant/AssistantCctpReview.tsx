@@ -69,7 +69,7 @@ export default function AssistantCctpReview({ owner, workflow, onClose }: {
   }
 
   return (
-    <Sheet open modal={false} disablePointerDismissal onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Sheet open modal={false} closeOnOutsidePress={false} onOpenChange={(open) => { if (!open) onClose(); }}>
       <SheetContent overlayProps={{ className: "pointer-events-none bg-transparent supports-backdrop-filter:backdrop-blur-none" }}
         className="w-full gap-0 sm:w-[min(48rem,55vw)] sm:max-w-none">
         <SheetHeader>

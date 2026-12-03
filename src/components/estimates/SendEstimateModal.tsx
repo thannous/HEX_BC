@@ -376,7 +376,7 @@ export function SendEstimateModal({
     <Dialog
       open={open}
       onOpenChange={handleOpenChange}
-      disablePointerDismissal
+      closeOnOutsidePress={false}
     >
       <DialogContent size="lg">
         <DialogHeader>

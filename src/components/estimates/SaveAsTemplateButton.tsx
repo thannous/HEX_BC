@@ -107,7 +107,7 @@ export function SaveAsTemplateButton({ versionId, className }: SaveAsTemplateBut
 
       <Dialog
         open={isOpen}
-        disablePointerDismissal
+        closeOnOutsidePress={false}
         onOpenChange={(open) => {
           if (!open) closeModal();
         }}

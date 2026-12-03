@@ -8,7 +8,6 @@ import {
   type PastePreviewMappingEntry,
   type PastePreviewRow,
 } from "@/components/estimates/PastePreviewDialog";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { UseVirtualListOptions } from "@/hooks/useVirtualList";
 
 // The dialog's counts, error summary and Confirm gating cover every pasted row,
@@ -55,7 +54,7 @@ function dialog(props: Partial<PastePreviewDialogProps>) {
     onClose: vi.fn(),
     ...props,
   };
-  return <TooltipProvider><PastePreviewDialog {...all} /></TooltipProvider>;
+  return <PastePreviewDialog {...all} />;
 }
 
 function confirmButton() {

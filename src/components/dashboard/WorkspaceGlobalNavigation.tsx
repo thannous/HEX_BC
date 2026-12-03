@@ -55,7 +55,6 @@ export function WorkspaceGlobalNavigation({ groups, pathname }: {
                       key={item.navId ?? item.href}
                       className="min-h-11 whitespace-normal wrap-anywhere"
                       render={<Link href={item.href} prefetch={false} aria-current={isCurrent(item) ? "page" : undefined} />}
-                      nativeButton={false}
                     >
                       {item.icon}
                       {item.label}

@@ -758,9 +758,8 @@ function ResultCard({
                     <div className="mt-1 flex w-full justify-center">
                       <div className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-white/12 px-4 py-2 text-center text-sm font-medium text-white/92 backdrop-blur-sm">
                         <span>TIMAX hésite entre</span>
-                        <Popover>
+                        <Popover openOnHover>
                           <PopoverTrigger
-                            openOnHover
                             aria-label="Pourquoi TIMAX hésite"
                             className={WHY_TRIGGER_CLASS}
                           >
@@ -968,9 +967,8 @@ function ResultCard({
                       <div className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-white/12 px-4 py-2 text-center text-sm font-medium text-white/92 backdrop-blur-sm">
                         <span>{getStateHeroBadgeLabel(card)}</span>
                         {stateWhyContent ? (
-                          <Popover>
+                          <Popover openOnHover>
                             <PopoverTrigger
-                              openOnHover
                               aria-label={`Pourquoi ${getStateHeroBadgeLabel(card)}`}
                               className={WHY_TRIGGER_CLASS}
                             >
