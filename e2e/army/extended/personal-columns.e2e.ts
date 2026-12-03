@@ -93,8 +93,8 @@ armyTest("COL01 personal column order and width survive reload and another estim
   expect(headers.indexOf("K FO")).toBeGreaterThanOrEqual(0);
   expect(headers.indexOf("K FO")).toBeLessThan(headers.indexOf("PR FO"));
   const readColumnOrder = () => ui.browser.evaluate(() =>
-    Array.from(document.querySelectorAll('[data-testid="estimate-editor-table-head"] [data-estimate-column]'),
-      (node) => node.getAttribute("data-estimate-column")));
+    Array.from(document.querySelectorAll('[data-testid="estimate-editor-table-head"] [data-testid^="estimate-column-resize-"]'),
+      (node) => node.getAttribute("data-testid")?.slice("estimate-column-resize-".length)));
   const expectedOrder = await readColumnOrder();
   expect(expectedOrder).toContain("k_fo");
   const layout = await ui.browser.evaluate(() => {

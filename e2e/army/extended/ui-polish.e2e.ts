@@ -65,8 +65,8 @@ armyTest("UI01 notifications keep FIFO and a queued toast receives its full visi
   await ui.screen.getByRole("button", "Retirer première").click();
   await expect(notifications).toContainText(["Notification 4", "Notification 3", "Notification 2"]);
   await expect(ui.screen.getByText("Notification 5", { exact: true })).toHaveCount(0);
-  await expect(ui.screen.getByText("Notification 4", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByText("Notification 4", { exact: true })).toHaveCount(0, { timeout: 5000 });
+  await expect(ui.screen.getByRole("listitem", "Notification 4", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("listitem", "Notification 4", { exact: true })).toHaveCount(0, { timeout: 5000 });
   await recordEvidence(ui.army, "toast-fifo", { queuedWaitMs: 1700, promoted: "Notification 4", dismissedQueued: "Notification 5", remaining: await notifications.allTextContents() });
 });
 
@@ -88,8 +88,8 @@ armyTest("UI02 hover pauses toast lifetime and F6 plus keyboard dismissal remain
   await ui.browser.keyboard.press("Enter");
   await expect(notification).toHaveCount(0);
   await ui.screen.getByRole("button", "Succès bref").click();
-  await expect(ui.screen.getByText("Devis enregistré", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByText("Devis enregistré", { exact: true })).toHaveCount(0, { timeout: 5000 });
+  await expect(ui.screen.getByRole("listitem", "Devis enregistré", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("listitem", "Devis enregistré", { exact: true })).toHaveCount(0, { timeout: 5000 });
   await recordEvidence(ui.army, "toast-keyboard", { hoveredMs: 2200, violations, keyboardDismissed: true, briefExpired: true });
 });
 
