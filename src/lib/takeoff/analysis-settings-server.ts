@@ -32,18 +32,20 @@ async function readSealedList(client: Client, { tenantId, projectId }: Scope, id
     return { ...list, source: { kind: "unknown" } };
   }
 
-  if (stored.templateScope === "personal") {
+  if (stored.templateScope === "personal" || stored.templateScope === "company") {
     const items = await readSealedItemListItems(client, { tenantId, projectId, revisionId: id, itemCount: row.item_count });
     const families = new Map<string, { title: string; lines: Array<{ label: string; unit: string | null }> }>();
     for (const { origin, sections, label, expectedUnit } of items) {
-      if (origin.kind !== "template") continue;
-      const section = sections.at(-1);
-      if (!section) continue;
-      const family = families.get(origin.familyId) ?? { title: section.title, lines: [] };
+      const path = sections.map(section => section.title).join(" / ");
+      const sourceLabel = origin.kind === "template" ? `version ${origin.version}`
+        : { manual: "Ajout manuel", dpgf: "DPGF", dossier: "Plans du dossier" }[origin.kind];
+      const key = JSON.stringify([origin.kind, origin.kind === "template" && [origin.templateId, origin.version],
+        sections.map(section => section.id)]);
+      const family = families.get(key) ?? { title: [path, sourceLabel].filter(Boolean).join(" · "), lines: [] };
       family.lines.push({ label, unit: expectedUnit });
-      families.set(origin.familyId, family);
+      families.set(key, family);
     }
-    return { ...list, source: { kind: "template", scope: "personal", title, version, families: [...families.values()] } };
+    return { ...list, source: { kind: "template", scope: stored.templateScope, title, version, families: [...families.values()] } };
   }
   const key = toNonEmptyString(stored.templateKey);
   if (!key) return { ...list, source: { kind: "unknown" } };

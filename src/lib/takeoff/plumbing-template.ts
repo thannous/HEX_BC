@@ -84,9 +84,9 @@ export const PLUMBING_TEMPLATE: PosteTemplate = {
   ],
 };
 
-export function templatePosteDrafts(template: PosteTemplate): PosteDraft[] {
+export function templatePosteDrafts(template: PosteTemplate) {
   const root: PosteSection = { id: template.id, title: template.title, order: 0 };
-  return template.families.flatMap((family, order) => family.lines.map((line): PosteDraft => ({
+  return template.families.flatMap((family, order) => family.lines.map((line) => ({
     ...line.definition,
     sections: [root, { id: family.id, title: family.title, order }],
     referenceQuantity: null,
@@ -94,5 +94,5 @@ export function templatePosteDrafts(template: PosteTemplate): PosteDraft[] {
       kind: "template", templateId: template.id, version: template.version,
       ...(template.publicationId ? { publicationId: template.publicationId } : {}), familyId: family.id, lineId: line.id,
     },
-  })));
+  } satisfies PosteDraft)));
 }

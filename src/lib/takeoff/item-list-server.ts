@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { ApiError, conflict, forbidden, internalError, mapSupabaseError, notFound, unprocessableEntity } from "@/lib/http/api-response";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -21,12 +22,13 @@ import {
 } from "./item-list";
 import { hasUsableDpgf, readItemListDpgfGeneration, resolveDpgfItemListSource, resolveItemListSources,
   type ItemListSourceState } from "./item-list-sources-server";
-import { itemTemplateFromDefinition } from "./item-template";
-import { listPersonalItemTemplates, readPersonalItemTemplate } from "./personal-item-template-server";
-import { templatePosteDrafts } from "./plumbing-template";
+import type { ItemListTemplateChoice } from "./item-list-template-contracts";
+import type { ItemTemplateKey } from "./item-template";
+import { readPublishedItemTemplate } from "./item-template-server";
+import { listPersonalItemTemplates } from "./personal-item-template-server";
 import type { TakeoffPreparationSource } from "./preparation";
 import type { DpgfPosteProjection } from "./poste-list-dpgf";
-import { digestPosteFacts, type DpgfPosteOrigin, type Poste, type PosteListScope, type PosteOrigin, type PosteQualifiers, type PosteRevision } from "./poste-list";
+import type { DpgfPosteOrigin, Poste, PosteListScope, PosteOrigin, PosteQualifiers, PosteRevision } from "./poste-list";
 import { asRecord } from "@/lib/value-guards";
 
 type Client = SupabaseClient<Database>;
@@ -210,19 +212,19 @@ function revisionOmissions(sources: Json): ItemListRevisionOmissions | null {
 }
 
 /** The proof copied to the affaire, without a reference to the member's private template. */
-type AppliedPersonalTemplate = { title: string; version: number };
+type AppliedTemplate = { kind: "personal" | "company"; title: string; version: number };
 
-function appliedPersonalTemplate(sources: Json | undefined): AppliedPersonalTemplate | null {
+function appliedTemplate(sources: Json | undefined): AppliedTemplate | null {
   const source = asRecord(sources);
-  if (source?.kind !== "template" || source.templateScope !== "personal") return null;
+  if (source?.kind !== "template" || (source.templateScope !== "personal" && source.templateScope !== "company")) return null;
   const version = positiveInteger(source.version);
-  return typeof source.title === "string" && version !== null ? { title: source.title, version } : null;
+  return typeof source.title === "string" && version !== null ? { kind: source.templateScope, title: source.title, version } : null;
 }
 
 function proposalDrafts(sources: ItemListSourceState, stored: StoredItemList | null) {
   const recorded = stored?.row.sources;
-  // A validated list from plans or a personal template stays put unless a usable DPGF offers a revision.
-  if (!hasUsableDpgf(sources) && (asRecord(recorded)?.kind === "dossier" || appliedPersonalTemplate(recorded))) return null;
+  // A validated plan list or explicit template application stays put unless a usable DPGF offers a revision.
+  if (!hasUsableDpgf(sources) && (asRecord(recorded)?.kind === "dossier" || appliedTemplate(recorded))) return null;
   return sourceDrafts(sources);
 }
 
@@ -248,12 +250,15 @@ export type AffaireItemListView = {
   canProposeFromPlans: boolean;
   fallbackConfirmed: boolean;
   canWrite: boolean;
-  /** Only loaded for the affaire's chooser and read under its operator's own session. */
-  personalTemplates?: Array<{ id: string; revision: number; title: string }> | null;
+  /** Only loaded for the affaire's chooser. Personal choices are read under the operator's own session. */
+  templateOptions?: Array<{ source: ItemListTemplateChoice; title: string }> | null;
+  templateOptionsUnavailable?: ItemListTemplateChoice["kind"][];
   current: (Omit<StoredItemListRevisionRow, "sources" | "intent_key"> & { items: ItemListViewPoste[];
-    omissions: ItemListRevisionOmissions | null; personalTemplate: AppliedPersonalTemplate | null }) | null;
+    omissions: ItemListRevisionOmissions | null; templateApplication: AppliedTemplate | null;
+    personalTemplate: Omit<AppliedTemplate, "kind"> | null }) | null;
   history: Array<Omit<StoredItemListRevisionRow, "sources" | "content_sha256" | "intent_key">
-    & { omissions: ItemListRevisionOmissions | null; personalTemplate: AppliedPersonalTemplate | null }>;
+    & { omissions: ItemListRevisionOmissions | null; templateApplication: AppliedTemplate | null;
+      personalTemplate: Omit<AppliedTemplate, "kind"> | null }>;
   continuities: StoredItemList["continuities"];
   // The projection's counts and row reasons only: its items are the proposal's, sent without the server's digests.
   sources: Extract<ItemListSourceState, { kind: "choose" }>
@@ -278,8 +283,11 @@ async function itemListOriginLine(service: Client, scope: PosteListScope, source
   }
   if (source?.kind === "dossier") return "Liste issue des plans de l’affaire, validée avant mesure.";
   if (source?.kind !== "template") return null;
-  const personal = appliedPersonalTemplate(sources);
-  if (personal) return `Gabarit personnel appliqué · ${personal.title} · version ${personal.version}.`;
+  const applied = appliedTemplate(sources);
+  if (applied) {
+    const name = applied.kind === "personal" ? "Gabarit personnel" : "Gabarit d’entreprise";
+    return `${name} appliqué · ${applied.title} · version ${applied.version}.`;
+  }
   if (source.fallback === true) return `Gabarit de repli validé · ${source.title ?? template.title} · version ${source.version}.`;
   if (noDpgf === undefined) {
     const [imports, docs] = await Promise.all([
@@ -297,8 +305,10 @@ async function itemListOriginLine(service: Client, scope: PosteListScope, source
 
 /** A revision as its readers see it: never its sources' identifiers, but the rows it left out and why. */
 function revisionView(row: StoredItemListRevisionRow) {
+  const templateApplication = appliedTemplate(row.sources);
   return { id: row.id, revision: row.revision, cause: row.cause, item_count: row.item_count, created_by: row.created_by,
-    created_at: row.created_at, omissions: revisionOmissions(row.sources), personalTemplate: appliedPersonalTemplate(row.sources) };
+    created_at: row.created_at, omissions: revisionOmissions(row.sources), templateApplication,
+    personalTemplate: templateApplication?.kind === "personal" ? { title: templateApplication.title, version: templateApplication.version } : null };
 }
 
 function proposalView(proposal: ReturnType<typeof proposeItemListRevision>, basedOnRevision: number): ItemListProposalView {
@@ -311,6 +321,32 @@ function proposalView(proposal: ReturnType<typeof proposeItemListRevision>, base
         targetChanged, notesChanged: previous.origin.kind === "dpgf" && current.origin.kind === "dpgf"
           && previous.origin.measurementNotesDigest !== current.origin.measurementNotesDigest })),
     continuities: proposal.comparison.continuities,
+  };
+}
+
+async function loadItemListTemplateOptions(context: AuthenticatedTenantContext, service: Client, sources: ItemListSourceState) {
+  const [company, personal] = await Promise.allSettled([
+    sources.kind === "template" ? sources.template : readPublishedItemTemplate(service, context.tenantId, "plomberie"),
+    listPersonalItemTemplates(context),
+  ]);
+  const options: NonNullable<AffaireItemListView["templateOptions"]> = [];
+  const unavailable: ItemListTemplateChoice["kind"][] = [];
+  if (company.status === "fulfilled") {
+    const { key, version, definition } = company.value;
+    options.push({ source: { kind: "company", template_key: key, template_revision: version }, title: definition.title });
+  } else {
+    unavailable.push("company");
+  }
+  if (personal.status === "fulfilled") {
+    for (const { id, revision, title } of personal.value) {
+      options.push({ source: { kind: "personal", template_id: id, template_revision: revision }, title });
+    }
+  } else {
+    unavailable.push("personal");
+  }
+  return {
+    templateOptions: options.length > 0 ? options : null,
+    ...(unavailable.length > 0 && { templateOptionsUnavailable: unavailable }),
   };
 }
 
@@ -354,19 +390,19 @@ export async function loadAffaireItemList(projectId: string, { includePersonalTe
   const template = stored?.revision.items.filter(item => item.origin.kind === "template");
   const canWrite = mayWrite.data === true;
   const canProposeFromPlans = !hasUsableDpgf(sources);
-  const [originLine, names, personalTemplates] = await Promise.all([
+  const [originLine, names, templateOptions] = await Promise.all([
     stored ? itemListOriginLine(service, scope, stored.row.sources,
       { title: template?.[0]?.sections[0]?.title, count: template?.length ?? 0 }, sources.kind === "template") : null,
     memberNames(context.supabase as unknown as Client, authors),
-    includePersonalTemplates && canWrite && canProposeFromPlans ? listPersonalItemTemplates(context).catch(() => null) : undefined,
+    includePersonalTemplates && canWrite && canProposeFromPlans ? loadItemListTemplateOptions(context, service, sources) : undefined,
   ]);
   return {
     projectId: project.id,
     canProposeFromPlans,
-    fallbackConfirmed: asRecord(stored?.row.sources)?.fallback === true && !appliedPersonalTemplate(stored?.row.sources),
+    fallbackConfirmed: asRecord(stored?.row.sources)?.fallback === true,
     originLine,
     canWrite,
-    ...(personalTemplates !== undefined && { personalTemplates }),
+    ...templateOptions,
     current: stored ? { ...revisionView(stored.row), content_sha256: stored.row.content_sha256,
       items: stored.revision.items.map(forReaders) } : null,
     history: stored?.history.map(revisionView) ?? [],
@@ -416,8 +452,12 @@ export async function readItemListOverview(member: Client, service: Client, scop
 export function listWriteFailure(error: { message?: string }): never {
   const message = error.message ?? "";
   if (message.includes("TAKEOFF_ITEM_LIST_INTENT_CONFLICT")) intentConflict();
-  if (message.includes("TAKEOFF_PERSONAL_ITEM_TEMPLATE_NOT_FOUND")) throw personalTemplateNotFound();
-  if (message.includes("TAKEOFF_PERSONAL_ITEM_TEMPLATE_STALE")) throw stalePersonalTemplate();
+  if (message.includes("TAKEOFF_PERSONAL_ITEM_TEMPLATE_NOT_FOUND")) {
+    throw notFound("Gabarit personnel introuvable.", undefined, "TAKEOFF_PERSONAL_ITEM_TEMPLATE_NOT_FOUND");
+  }
+  if (message.includes("TAKEOFF_PERSONAL_ITEM_TEMPLATE_STALE") || message.includes("TAKEOFF_ITEM_TEMPLATE_STALE")) {
+    throw conflict("Le gabarit a changé. Générez un nouvel aperçu.", undefined, "TAKEOFF_ITEM_LIST_TEMPLATE_REVIEW_STALE");
+  }
   if (message.includes("TAKEOFF_ITEM_LIST_DPGF_CHANGED")) {
     throw conflict("La DPGF de l’affaire a changé. Rechargez la liste avant d’appliquer un gabarit.", undefined,
       "TAKEOFF_ITEM_LIST_DPGF_CHANGED");
@@ -435,13 +475,17 @@ export function listWriteFailure(error: { message?: string }): never {
   throw internalError("Impossible d’enregistrer la liste des postes.");
 }
 
+type TemplateApplication =
+  | { kind: "personal"; id: string; version: number }
+  | { kind: "company"; key: ItemTemplateKey; version: number; publicationId: string | null };
+
 type RecordInput = {
   scope: PosteListScope; actor: string; expectedRevision: number; intentKey: string;
   /** The server's digest of the gesture as the member asked it: the same key with another gesture is refused. */
   gestureSha256: string;
   cause: "initial" | "proposal" | "item_added"; sources: Json; revision: Pick<PosteRevision, "items">;
   continuities?: Array<{ sourceKey: string; itemId: string }>;
-  personalTemplate?: { id: string; revision: number; dpgfGeneration: string };
+  templateApplication?: TemplateApplication & { dpgfGeneration: string };
 };
 
 function canonicalJson(value: unknown): string {
@@ -490,12 +534,17 @@ export async function recordItemListRevision(service: Client, input: RecordInput
     p_entries: itemListEntries(input.revision) as unknown as Json,
     p_continuities: (input.continuities ?? []).map(({ sourceKey, itemId }) => ({ source_key: sourceKey, item_id: itemId })),
   };
-  const { data, error } = input.personalTemplate
+  const template = input.templateApplication;
+  const { data, error } = template?.kind === "personal"
     ? await service.rpc("record_takeoff_personal_template_list_revision", {
-      ...args, p_template_id: input.personalTemplate.id, p_template_revision: input.personalTemplate.revision,
-      p_dpgf_generation: input.personalTemplate.dpgfGeneration,
+      ...args, p_template_id: template.id, p_template_revision: template.version, p_dpgf_generation: template.dpgfGeneration,
     })
-    : await service.rpc("record_takeoff_list_revision", args);
+    : template?.kind === "company"
+      ? await service.rpc("record_takeoff_company_template_list_revision", {
+        ...args, p_template_key: template.key, p_template_version: template.version, p_dpgf_generation: template.dpgfGeneration,
+        ...(template.publicationId && { p_template_publication_id: template.publicationId }),
+      })
+      : await service.rpc("record_takeoff_list_revision", args);
   if (error) listWriteFailure(error);
   const [recorded] = (data ?? []) as Array<{ revision_id: string; revision: number; content_sha256: string; replayed: boolean }>;
   if (!recorded) throw internalError("Impossible d’enregistrer la liste des postes.");
@@ -523,7 +572,7 @@ const replay = (row: { id: string; revision: number; content_sha256: string }): 
  * call wrote the list, among others): this very gesture, recorded meanwhile by a concurrent call (a double click), is the
  * answer; any other failure stands as it was.
  */
-async function readOrReceipt<T>(read: () => Promise<T>, receipt: () => Promise<Recorded | null>):
+export async function readOrReceipt<T>(read: () => Promise<T>, receipt: () => Promise<Recorded | null>):
   Promise<{ value: T; receipt?: never } | { receipt: Recorded; value?: never }> {
   try {
     return { value: await read() };
@@ -569,60 +618,6 @@ async function recordFirstList(service: Client, scope: PosteListScope, input: {
   const stored = await readStoredItemList(service, scope);
   if (!stored) throw internalError("Impossible d’enregistrer la liste des postes.");
   return stored;
-}
-
-function personalTemplateNotFound() {
-  return notFound("Gabarit personnel introuvable. Rechargez la liste pour choisir un autre gabarit.", undefined,
-    "TAKEOFF_PERSONAL_ITEM_TEMPLATE_NOT_FOUND");
-}
-
-function stalePersonalTemplate() {
-  return conflict("Le gabarit personnel a changé. Rechargez la liste avant de l’appliquer.", undefined,
-    "TAKEOFF_PERSONAL_ITEM_TEMPLATE_STALE");
-}
-
-/** Copy one version of the signed-in member's template to the affaire, using the normal revision writer. */
-export async function applyPersonalTemplateToAffaire(projectId: string, input: {
-  expectedRevision: number; templateId: string; templateRevision: number; intentKey: string;
-}) {
-  const { context, project } = await requireAffaireAccess(projectId, "read");
-  const scope = { tenantId: context.tenantId, projectId: project.id };
-  const service = createServiceRoleClient();
-  await requireListWriter(service, scope, context.userId);
-
-  const gestureSha256 = itemListGestureDigest({ kind: "personal_template", actor: context.userId,
-    expectedRevision: input.expectedRevision, templateId: input.templateId, templateRevision: input.templateRevision });
-  const replay = () => recordedByIntent(service, scope, input.intentKey, gestureSha256);
-  const earlier = await replay();
-  if (earlier) return earlier;
-
-  const read = await readOrReceipt(async () => {
-    const template = await readPersonalItemTemplate(context, input.templateId);
-    if (!template) throw personalTemplateNotFound();
-    if (template.revision !== input.templateRevision) throw stalePersonalTemplate();
-    const [stored, dpgfGeneration] = await Promise.all([readStoredItemList(service, scope), readItemListDpgfGeneration(scope, service)]);
-    if ((stored?.row.revision ?? 0) !== input.expectedRevision) {
-      throw conflict("La liste des postes a changé depuis votre lecture : rechargez-la.", undefined, "TAKEOFF_ITEM_LIST_STALE");
-    }
-    if (hasUsableDpgf(await resolveDpgfItemListSource(scope, service))) {
-      throw conflict("Une DPGF exploitable fournit la liste des postes. Rechargez la liste des postes de l’affaire.",
-        undefined, "TAKEOFF_ITEM_LIST_DPGF_AVAILABLE");
-    }
-    // A project-scoped key keeps poste identities on reapplication without storing the private template ID.
-    const key = `perso-${digestPosteFacts(["takeoff-affaire-personal-template-v1", scope.tenantId, scope.projectId, template.id]).slice(0, 40)}`;
-    const drafts = templatePosteDrafts(itemTemplateFromDefinition({ key, version: template.revision, publicationId: null,
-      definition: template.definition }));
-    const proposal = proposeItemListRevision({ scope, current: stored?.revision ?? null, sourceDrafts: drafts,
-      registeredKeys: stored?.registeredKeys });
-    return recordItemListRevision(service, {
-      scope, actor: context.userId, expectedRevision: input.expectedRevision, intentKey: input.intentKey, gestureSha256,
-      cause: proposal.cause, revision: proposal.candidate,
-      personalTemplate: { id: template.id, revision: template.revision, dpgfGeneration },
-      sources: { kind: "template", templateScope: "personal", title: template.definition.title, version: template.revision,
-        fallback: true },
-    });
-  }, replay);
-  return read.receipt ?? read.value;
 }
 
 /**
@@ -777,10 +772,12 @@ export async function resolveSealableItemList(service: Client, input: {
     recordedSource = asRecord(stored.row.sources);
   }
   let approvedPlanIds: string[] | null = null;
+  let dpgfGeneration: string | null = null;
   if (recordedSource?.kind === "dossier") {
     approvedPlanIds = approvedDossierPlans(recordedSource, input.plans, input.limitToApprovedPlans === true);
     if (!approvedPlanIds) return blocked;
-  } else if (appliedPersonalTemplate(stored.row.sources)) {
+  } else if (appliedTemplate(stored.row.sources)) {
+    dpgfGeneration = await readItemListDpgfGeneration(scope, service);
     if (hasUsableDpgf(await resolveDpgfItemListSource(scope, service))) return blocked;
   } else if (recordedSource?.fallback === false) {
     return blocked;
@@ -791,6 +788,7 @@ export async function resolveSealableItemList(service: Client, input: {
   return {
     order: {
       kind: "item_list" as const, version: 2 as const,
+      ...(dpgfGeneration && { dpgf_generation: dpgfGeneration }),
       list: { revision_id: stored.row.id, revision: stored.row.revision, content_sha256: stored.row.content_sha256,
         item_count: stored.row.item_count },
     },

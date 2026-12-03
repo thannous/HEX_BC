@@ -145,7 +145,7 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
   return (
     <>
       <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4">
-        <Setting label="Source">
+        <Setting label={source.kind === "template" && source.scope ? "Dernier gabarit appliqué" : "Source"}>
           {source.kind === "template" ? source.title : source.kind === "dpgf" ? source.filename ?? "DPGF du dossier" : "Non renseignée"}
         </Setting>
         {source.kind === "template" ? <Setting label="Version utilisée">Version {source.version}</Setting> : null}
@@ -153,7 +153,7 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
         <Setting label="Postes dans la liste">{list.itemCount}</Setting>
       </dl>
       {source.kind === "template" && source.families ? (
-        <ul className="divide-y border-y" aria-label="Familles du gabarit utilisé">
+        <ul className="divide-y border-y" aria-label={source.scope ? "Postes de la liste par origine" : "Familles du gabarit utilisé"}>
           {source.families.map((family, index) => (
             <li key={index} className="py-2">
               <details>

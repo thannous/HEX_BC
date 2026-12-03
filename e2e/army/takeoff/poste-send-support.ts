@@ -5,6 +5,8 @@ import { createClient } from "@supabase/supabase-js";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import type { VectorItemRecord, VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
+import { PLUMBING_TEMPLATE, templatePosteDrafts } from "@/lib/takeoff/plumbing-template";
+import { posteOriginKey, posteSourceId, type PosteOrigin } from "@/lib/takeoff/poste-list";
 import { createEmptyTakeoffPreparation } from "@/lib/takeoff/preparation";
 
 import { querySql } from "../local/calculation-gate-support";
@@ -56,25 +58,33 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
   sectionPaths?: Record<string, string[]>; unit?: "u" | "m" | "m2"; itemUnits?: Record<string, "u" | "m" | "m2">; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
+  shippedTemplateEntries?: boolean;
   pages?: number[];
   calibration?: { planName: string; page: number; referenceMetres: number; paperMillimetres: number };
 }): Promise<SeededSend> {
   const ids = { project: randomUUID(), upload: randomUUID(), brief: randomUUID(), planSet: randomUUID(), revision: randomUUID(),
     intent: randomUUID(), listIntent: randomUUID() };
   const host = `urn:uuid:${randomUUID()}`;
-  const items = Object.fromEntries(input.labels.map((label) => [label, randomUUID()]));
+  const templateEntries = new Map((input.shippedTemplateEntries ? templatePosteDrafts(PLUMBING_TEMPLATE) : [])
+    .map(entry => [entry.label, entry]));
+  const scope = { tenantId: owner.tenantId, projectId: ids.project };
+  const items = Object.fromEntries(input.labels.map(label => {
+    const template = templateEntries.get(label);
+    return [label, template ? posteSourceId(scope, template.origin) : randomUUID()];
+  }));
   const dpgfImport = randomUUID();
   const unit = input.unit ?? "u";
   const pages = input.pages ?? PAGES;
-  const listSource = input.shippedTemplateSource
+  const listSource = input.shippedTemplateSource || input.shippedTemplateEntries
     ? { kind: "template", templateKey: "plomberie", title: "Plomberie", version: 1, publicationId: null } : {};
-  const originOf = (label: string, intent: string) => (input.dpgfLabels ?? []).includes(label)
+  const originOf = (label: string, intent: string): PosteOrigin => (input.dpgfLabels ?? []).includes(label)
     ? { kind: "dpgf", importId: dpgfImport, mappingId: randomUUID(), rawRowId: randomUUID(), mappedRowId: randomUUID(), rowIndex: 1,
       sheetName: null, sourceRowNumber: 2, sourcePage: null, tableIndex: null, documentId: null,
       reference: input.dpgfReferences?.[label] ?? "1.1", sourceUnit: input.itemUnits?.[label] ?? unit,
       measurementNotesDigest: null, factsDigest: "f".repeat(64) }
     // Each item added by hand, as the list's write function records it (its intent, its author, in which revision).
-    : { kind: "manual", intentId: intent, addedBy: owner.userId, addedAt: new Date().toISOString(), addedInRevision: 1 };
+    : templateEntries.get(label)?.origin ??
+      { kind: "manual", intentId: intent, addedBy: owner.userId, addedAt: new Date().toISOString(), addedInRevision: 1 } as const;
   const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
   const storage = createClient(backend.origin, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
     .storage.from("plan-files");
@@ -217,11 +227,18 @@ values ('${ids.revision}', '${owner.tenantId}', '${ids.project}', 1, 'item_added
   '${ids.listIntent}', '${owner.userId}');
 insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label, expected_unit,
   sections, origin_kind, origin, reference_quantity)
-select '${ids.revision}', '${owner.tenantId}', '${ids.project}', (entry ->> 'id')::uuid, (position - 1)::integer, 'manual:' || (entry ->> 'id'),
+select '${ids.revision}', '${owner.tenantId}', '${ids.project}', (entry ->> 'id')::uuid, (position - 1)::integer, entry ->> 'sourceKey',
   entry ->> 'label', entry ->> 'unit', entry -> 'sections', entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric
-from jsonb_array_elements(${literal(input.labels.map((label) => ({ id: items[label], label, unit: input.itemUnits?.[label] ?? unit, reference: input.referenceQuantities?.[label],
-    origin: originOf(label, randomUUID()), sections: input.sectionPaths?.[label]?.map((title, index) => ({ id: title, title, order: index + 1 }))
-      ?? [{ id: "appareils", title: "Appareils sanitaires", order: 1 }] })))})
+from jsonb_array_elements(${literal(input.labels.map(label => {
+    const template = templateEntries.get(label);
+    const origin = originOf(label, randomUUID());
+    return {
+      id: items[label], label, unit: input.itemUnits?.[label] ?? template?.expectedUnit ?? unit, reference: input.referenceQuantities?.[label],
+      sourceKey: template ? posteOriginKey(origin) : `manual:${items[label]}`, origin,
+      sections: template?.sections ?? input.sectionPaths?.[label]?.map((title, index) => ({ id: title, title, order: index + 1 }))
+        ?? [{ id: "appareils", title: "Appareils sanitaires", order: 1 }],
+    };
+  }))})
   with ordinality as e(entry, position);
 insert into public.takeoff_preparations (tenant_id, project_id, revision, draft, confirmed_snapshot, confirmed_at, confirmed_by, updated_by)
 select '${owner.tenantId}', '${ids.project}', 1, snapshot -> 'preparation', snapshot, now(), '${owner.userId}', '${owner.userId}'

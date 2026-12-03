@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ITEM_LIST_LIMITS } from "./item-list";
-import { itemTemplateDefinitionSchema, ITEM_TEMPLATE_KEYS } from "./item-template";
+import { itemTemplateDefinitionSchema } from "./item-template";
 
 /**
  * Contracts of the affaire's item list and of the item templates (lot 4, migration A). A write names what it read:
@@ -33,21 +33,11 @@ export const itemListAddRequestSchema = z.object({
   section_of_item_id: uuid.nullable().optional(),
 }).strict();
 
-export const itemListApplyPersonalTemplateRequestSchema = z.object({
-  expected_revision: z.number().int().min(0),
-  template_id: uuid,
-  template_revision: z.number().int().positive(),
-  intent_key: uuid,
-}).strict();
-
-export type ItemListApplyPersonalTemplateRequest = z.infer<typeof itemListApplyPersonalTemplateRequestSchema>;
-
-export const itemListRecordedSchema = z.object({
-  revisionId: uuid, revision: z.number().int().positive(), contentSha256: z.string().regex(/^[0-9a-f]{64}$/),
-  replayed: z.boolean(),
-}).strict();
-
-export const itemTemplateKeySchema = z.enum(ITEM_TEMPLATE_KEYS);
+export {
+  itemListRecordedSchema, itemListTemplateChoiceSchema, itemListTemplatePreviewSchema, itemListTemplateRequestSchema,
+  itemListTemplateResultSchema, itemTemplateKeySchema,
+  type ItemListTemplateChoice, type ItemListTemplatePreview,
+} from "./item-list-template-contracts";
 
 export const itemTemplateSaveRequestSchema = z.object({
   /** The draft's token as read (null when there was none). */

@@ -1022,6 +1022,8 @@
         "src/app/dashboard/affaires/[projectId]/takeoff/page.tsx",
         "src/app/dashboard/affaires/_actions/import-flow.ts",
         "src/components/takeoff/TakeoffItemList*.tsx",
+        "src/components/takeoff/ApplyItemTemplateDialog.tsx",
+        "src/components/takeoff/DossierItemProposalForm.tsx",
         "src/components/takeoff/ItemTemplateEditor.tsx",
         "src/components/takeoff/ItemTemplateFamilies.tsx",
         "src/components/takeoff/PersonalItemTemplateEditor.tsx",
@@ -1046,6 +1048,7 @@
         "src/lib/takeoff/item-template*.ts",
         "src/lib/takeoff/personal-item-template*.ts",
         "supabase/migrations/*_takeoff_personal_item_templates.sql",
+        "supabase/migrations/*_takeoff_company_template_list_application.sql",
         "src/lib/takeoff/plumbing-template.ts",
         "src/lib/estimates/canonical-creation.ts"
       ],

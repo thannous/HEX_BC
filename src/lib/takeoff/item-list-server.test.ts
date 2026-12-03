@@ -1,17 +1,23 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("./personal-item-template-server", () => ({ listPersonalItemTemplates: vi.fn(), readPersonalItemTemplate: vi.fn() }));
+vi.mock("./launch-request-server", () => ({ wakeTakeoffLaunchConsumer: vi.fn() }));
 
 import { createHash } from "node:crypto";
 
+import { POST as postTemplateApplication } from "@/app/api/affaires/[projectId]/takeoff/item-list/templates/route";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { acceptItemListProposal, addItemListPoste, applyPersonalTemplateToAffaire, loadAffaireItemList,
+import { acceptItemListProposal, addItemListPoste, loadAffaireItemList,
   readSealedItemListItems, resolveSealableItemList } from "./item-list-server";
 import { sealedMeasuringOrder } from "./item-list-seal-server";
+import { confirmItemListTemplate, previewItemListTemplate } from "./item-list-template-application-server";
+import { itemListTemplatePreviewSchema, itemListTemplateResultSchema } from "./item-list-template-contracts";
+import { wakeTakeoffLaunchConsumer } from "./launch-request-server";
+import { PLUMBING_TEMPLATE } from "./plumbing-template";
 import { listPersonalItemTemplates, readPersonalItemTemplate } from "./personal-item-template-server";
 import { posteOriginKey } from "./poste-list";
 
@@ -56,7 +62,7 @@ const OWNER = "aaaaaaaa-0000-4000-8000-000000000001";
  * until `release`; `held` resolves when it arrives.
  */
 function listDatabase(hold: "record" | "history" | "registry-page", options: {
-  armed?: boolean; mayWrite?: boolean; changeDpgfDuringRead?: boolean;
+  armed?: boolean; mayWrite?: boolean; projectId?: string;
 } = {}) {
   type Revision = { id: string; revision: number; cause: string; sources: unknown; item_count: number; content_sha256: string;
     created_by: string; created_at: string; intent_key: string; gesture_sha256: string };
@@ -70,7 +76,11 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
   const released = new Promise<void>((resolve) => { release = resolve; });
   // Unarmed, nothing waits until `arm` (the list's earlier revisions are recorded first).
   let waited = options.armed === false;
+  const projectId = options.projectId ?? "project";
   let dpgfGeneration = DPGF_GENERATION;
+  let changeDpgfDuringRead = false;
+  const advanceDpgf = () => { dpgfGeneration = "aaaaaaaa-0000-4000-8000-000000000095"; };
+  let publication: { id: string; version: number; definition: typeof PERSONAL_TEMPLATE.definition } | null = null;
   const wait = async (point: typeof hold) => {
     if (point !== hold || waited) return;
     waited = true;
@@ -79,7 +89,7 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
   };
   const rows = (table: string, filters: Record<string, unknown>): unknown[] => {
     if (["takeoff_list_revisions", "takeoff_list_item_sources", "dpgf_imports", "affaire_intake_documents"].includes(table)) {
-      expect(filters).toMatchObject({ tenant_id: "tenant", project_id: "project" });
+      expect(filters).toMatchObject({ tenant_id: "tenant", project_id: projectId });
     }
     if (table === "takeoff_item_template_versions") {
       expect(filters).toMatchObject({ tenant_id: "tenant", template_key: "plomberie" });
@@ -93,11 +103,11 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
       }
       case "takeoff_list_item_sources": return registry;
       case "profiles": return [];
-      // No DPGF and no published template: the list comes from the template shipped with the application.
-      case "dpgf_imports": case "takeoff_item_template_versions": return [];
+      case "dpgf_imports": return [];
+      case "takeoff_item_template_versions": return publication ? [publication] : [];
       case "affaire_intake_documents": {
         // A DPGF write becomes visible after the source query has taken its snapshot.
-        if (options.changeDpgfDuringRead) dpgfGeneration = "aaaaaaaa-0000-4000-8000-000000000095";
+        if (changeDpgfDuringRead) advanceDpgf();
         return [];
       }
       default: throw new Error(`Unexpected read of ${table}.`);
@@ -124,18 +134,21 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
   };
   const rpc = async (name: string, args: Record<string, unknown>) => {
     if (name === "read_takeoff_item_list_dpgf_generation") {
-      expect(args).toEqual({ p_tenant_id: "tenant", p_project_id: "project" });
+      expect(args).toEqual({ p_tenant_id: "tenant", p_project_id: projectId });
       return { data: dpgfGeneration, error: null };
     }
-    expect(args).toMatchObject({ p_tenant_id: "tenant", p_project_id: "project", p_actor: OWNER });
+    expect(args).toMatchObject({ p_tenant_id: "tenant", p_project_id: projectId, p_actor: OWNER });
     if (name === "takeoff_item_list_may_write") return { data: options.mayWrite ?? true, error: null };
     if (name === "record_takeoff_personal_template_list_revision") {
       expect(args).toMatchObject({ p_template_id: PERSONAL_ID, p_template_revision: 2 });
-      if (Object.hasOwn(args, "p_dpgf_generation") && args.p_dpgf_generation !== dpgfGeneration) {
-        return { data: null, error: { code: "40001", message: "TAKEOFF_ITEM_LIST_DPGF_CHANGED" } };
-      }
-    } else if (name !== "record_takeoff_list_revision" || (args.p_sources as { templateScope?: string }).templateScope === "personal") {
+    } else if (name === "record_takeoff_company_template_list_revision") {
+      expect(args).toMatchObject({ p_template_key: "plomberie", p_template_version: publication?.version ?? PLUMBING_TEMPLATE.version });
+      expect(args.p_template_publication_id).toBe(publication?.id);
+    } else if (name !== "record_takeoff_list_revision" || (args.p_sources as { templateScope?: string }).templateScope) {
       throw new Error(`Unexpected call of ${name}.`);
+    }
+    if (name !== "record_takeoff_list_revision" && args.p_dpgf_generation !== dpgfGeneration) {
+      return { data: null, error: { code: "40001", message: "TAKEOFF_ITEM_LIST_DPGF_CHANGED" } };
     }
     await wait("record");
     const existing = revisions.find((row) => row.intent_key === args.p_intent_key);
@@ -162,7 +175,11 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
     }
     return { data: [{ revision_id: row.id, revision: row.revision, content_sha256: row.content_sha256, replayed: false }], error: null };
   };
-  return { client: { from, rpc } as never, revisions, entries, registry, held, release, arm: () => { waited = false; } };
+  return { client: { from, rpc } as never, revisions, entries, registry, held, release, arm: () => { waited = false; },
+    advanceDpgf, changeDpgfOnNextRead: () => { changeDpgfDuringRead = true; },
+    publish: (id: string, version: number) => {
+      publication = { id, version, definition: PERSONAL_TEMPLATE.definition };
+    } };
 }
 
 const DPGF_GENERATION = "aaaaaaaa-0000-4000-8000-000000000090";
@@ -177,31 +194,57 @@ const PERSONAL_TEMPLATE = {
     }],
   }] },
 };
-const PERSONAL_REQUEST = {
-  expectedRevision: 0, templateId: PERSONAL_ID, templateRevision: 2, intentKey: "aaaaaaaa-0000-4000-8000-000000000092",
-};
+const PROJECT_ID = "aaaaaaaa-0000-4000-8000-000000000096";
+const INTENT_KEY = "aaaaaaaa-0000-4000-8000-000000000092";
+const PERSONAL_CHOICE = { kind: "personal", template_id: PERSONAL_ID, template_revision: 2 } as const;
+const companyChoice = (version: number) => ({ kind: "company", template_key: "plomberie", template_revision: version } as const);
 
-function personalAffaire(mayWrite = true, changeDpgfDuringRead = false) {
-  const database = listDatabase("record", { armed: false, mayWrite, changeDpgfDuringRead });
+function applicationAffaire(mayWrite = true) {
+  const database = listDatabase("record", { armed: false, mayWrite, projectId: PROJECT_ID });
   const context = { userId: OWNER, tenantId: "tenant", tenantRole: "engineer", supabase: database.client };
-  vi.mocked(requireAffaireAccess).mockResolvedValue({ context, project: { id: "project", user_id: OWNER } } as never);
+  vi.mocked(requireAffaireAccess).mockResolvedValue({ context, project: { id: PROJECT_ID, user_id: OWNER } } as never);
   vi.mocked(createServiceRoleClient).mockReturnValue(database.client);
   return { context, database };
 }
 
-beforeEach(() => vi.clearAllMocks());
+async function requestApplication(data: unknown) {
+  const response = await postTemplateApplication(new Request(`http://localhost/api/affaires/${PROJECT_ID}/takeoff/item-list/templates`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data),
+  }), { params: Promise.resolve({ projectId: PROJECT_ID }) });
+  return { status: response.status, payload: await response.json() };
+}
 
-describe("a personal template applied to an affaire", () => {
-  it("keeps the saved title, version and postes when the owner edits and deletes the private source", async () => {
-    const { context, database } = personalAffaire();
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture-application-signing-key");
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("template application to an affaire", () => {
+  it("previews without a write and keeps its copied facts and replay after deleting the personal source", async () => {
+    const { context, database } = applicationAffaire();
     vi.mocked(listPersonalItemTemplates).mockResolvedValue([{ id: PERSONAL_ID, title: "Essais des réseaux", revision: 2 }]);
     vi.mocked(readPersonalItemTemplate).mockResolvedValue(PERSONAL_TEMPLATE);
 
-    const chooser = await loadAffaireItemList("project", { includePersonalTemplates: true });
-    expect(chooser.personalTemplates).toEqual([{ id: PERSONAL_ID, title: "Essais des réseaux", revision: 2 }]);
+    const chooser = await loadAffaireItemList(PROJECT_ID, { includePersonalTemplates: true });
+    expect(chooser.templateOptions).toMatchObject([
+      { source: companyChoice(PLUMBING_TEMPLATE.version) },
+      { source: PERSONAL_CHOICE, title: "Essais des réseaux" },
+    ]);
     expect(listPersonalItemTemplates).toHaveBeenCalledWith(context);
-    const receipt = await applyPersonalTemplateToAffaire("project", PERSONAL_REQUEST);
-    expect(receipt).toMatchObject({ revision: 1, replayed: false });
+    const response = await requestApplication({ kind: "preview", source: PERSONAL_CHOICE });
+    expect(response.status).toBe(200);
+    const preview = itemListTemplatePreviewSchema.parse(response.payload.data);
+    expect(preview).toMatchObject({ retained_count: 0, expected_revision: 0,
+      sections: [{ title: "Pompes", lines: [{ label: "Pompe d’essai", unit: "u", change: "added" }] }] });
+    expect(database.revisions).toHaveLength(0);
+    expect(wakeTakeoffLaunchConsumer).not.toHaveBeenCalled();
+
+    const command = { kind: "confirm", review_token: preview.review_token, intent_key: INTENT_KEY };
+    const accepted = await requestApplication(command);
+    expect(accepted.status).toBe(200);
+    const receipt = itemListTemplateResultSchema.parse(accepted.payload.data);
+    expect(receipt).toMatchObject({ kind: "recorded", revision: 1, replayed: false });
     expect(readPersonalItemTemplate).toHaveBeenCalledWith(context, PERSONAL_ID);
     expect(database.revisions[0]?.sources).toEqual({
       kind: "template", templateScope: "personal", title: "Essais des réseaux", version: 2, fallback: true,
@@ -210,40 +253,83 @@ describe("a personal template applied to an affaire", () => {
 
     vi.mocked(readPersonalItemTemplate).mockResolvedValue({ ...PERSONAL_TEMPLATE, revision: 3,
       definition: { ...PERSONAL_TEMPLATE.definition, title: "Correction privée" } });
-    const copied = await loadAffaireItemList("project");
+    const copied = await loadAffaireItemList(PROJECT_ID);
     expect(copied).toMatchObject({ proposal: null, originLine: "Gabarit personnel appliqué · Essais des réseaux · version 2.",
       current: { items: [{ label: "Pompe d’essai", expectedUnit: "u", referenceQuantity: null }],
         personalTemplate: { title: "Essais des réseaux", version: 2 } } });
-    expect(copied.personalTemplates).toBeUndefined();
+    expect(copied.templateOptions).toBeUndefined();
     expect(JSON.stringify(copied)).not.toContain(PERSONAL_ID);
 
     vi.mocked(readPersonalItemTemplate).mockResolvedValue(null);
-    const sealed = await resolveSealableItemList(database.client, { tenantId: "tenant", projectId: "project", payerId: OWNER, plans: [] });
-    expect(sealed).toMatchObject({ order: { list: { revision_id: receipt.revisionId, revision: 1, item_count: 1 } },
-      items: [{ label: "Pompe d’essai" }] });
-    await expect(applyPersonalTemplateToAffaire("project", PERSONAL_REQUEST)).resolves.toEqual({ ...receipt, replayed: true });
-    expect(readPersonalItemTemplate).toHaveBeenCalledTimes(1);
+    const sealed = await resolveSealableItemList(database.client, { tenantId: "tenant", projectId: PROJECT_ID, payerId: OWNER, plans: [] });
+    expect(sealed).toMatchObject({ order: { dpgf_generation: DPGF_GENERATION,
+      list: { revision_id: database.revisions[0].id, revision: 1, item_count: 1 } }, items: [{ label: "Pompe d’essai" }] });
+    const replay = await requestApplication(command);
+    expect(replay).toMatchObject({ status: 200, payload: { data: { ...receipt, replayed: true } } });
+    expect(readPersonalItemTemplate).toHaveBeenCalledTimes(2);
     expect(database.revisions).toHaveLength(1);
   });
 
-  it("refuses to record a personal fallback if the DPGF changes after its projection was read", async () => {
-    const { database } = personalAffaire(true, true);
-    vi.mocked(readPersonalItemTemplate).mockResolvedValue(PERSONAL_TEMPLATE);
-    await expect(applyPersonalTemplateToAffaire("project", PERSONAL_REQUEST)).rejects.toMatchObject({
-      status: 409, code: "TAKEOFF_ITEM_LIST_DPGF_CHANGED",
+  it.each(["between preview and confirmation", "during confirmation"] as const)(
+    "refuses to record a fallback if the DPGF changes %s", async (when) => {
+      const { database } = applicationAffaire();
+      vi.mocked(readPersonalItemTemplate).mockResolvedValue(PERSONAL_TEMPLATE);
+      const review = await previewItemListTemplate(PROJECT_ID, PERSONAL_CHOICE);
+      if (when === "during confirmation") database.changeDpgfOnNextRead();
+      else database.advanceDpgf();
+      await expect(confirmItemListTemplate(PROJECT_ID, { reviewToken: review.review_token, intentKey: INTENT_KEY })).rejects.toMatchObject({
+        status: 409, code: "TAKEOFF_ITEM_LIST_DPGF_CHANGED",
+      });
+      expect(database.revisions).toHaveLength(0);
     });
-    expect(database.revisions).toHaveLength(0);
+
+  it("copies the company template and keeps its offer when private choices fail", async () => {
+    const { database } = applicationAffaire();
+    vi.mocked(listPersonalItemTemplates).mockRejectedValue(new Error("Service privé indisponible"));
+    const chooser = await loadAffaireItemList(PROJECT_ID, { includePersonalTemplates: true });
+    const source = companyChoice(PLUMBING_TEMPLATE.version);
+    expect(chooser.templateOptions).toMatchObject([{ source, title: "Plomberie" }]);
+    expect(chooser.templateOptionsUnavailable).toEqual(["personal"]);
+    const preview = await previewItemListTemplate(PROJECT_ID, source);
+    await confirmItemListTemplate(PROJECT_ID, { reviewToken: preview.review_token, intentKey: INTENT_KEY });
+    expect(database.revisions[0].sources).toEqual({ kind: "template", templateScope: "company", templateKey: "plomberie",
+      publicationId: null, title: "Plomberie", version: PLUMBING_TEMPLATE.version, fallback: true });
   });
 
-  it("keeps hand-added postes when a personal template replaces the source of an existing list", async () => {
-    const { database } = personalAffaire();
+  it("refuses a confirmed review of a different company publication even with the same retained postes", async () => {
+    const { database } = applicationAffaire();
+    const first = "aaaaaaaa-0000-4000-8000-000000000097";
+    const second = "aaaaaaaa-0000-4000-8000-000000000098";
+    const source = companyChoice(2);
+    database.publish(first, 2);
+    const original = await previewItemListTemplate(PROJECT_ID, source);
+    await confirmItemListTemplate(PROJECT_ID, { reviewToken: original.review_token, intentKey: INTENT_KEY });
+    expect(database.revisions[0].sources).toMatchObject({ publicationId: first });
+    const unchanged = await previewItemListTemplate(PROJECT_ID, source);
+    expect(unchanged.sections[0].lines[0].change).toBe("retained");
+    database.publish(second, 2);
+    await expect(confirmItemListTemplate(PROJECT_ID, { reviewToken: unchanged.review_token,
+      intentKey: "aaaaaaaa-0000-4000-8000-000000000099" })).rejects.toMatchObject({ status: 409, code: "TAKEOFF_ITEM_LIST_TEMPLATE_REVIEW_STALE" });
+    expect(database.revisions).toHaveLength(1);
+  });
+
+  it("refuses a changed or invalid review and keeps all earlier items for a fresh confirmation", async () => {
+    const { database } = applicationAffaire();
     vi.mocked(readPersonalItemTemplate).mockResolvedValue(PERSONAL_TEMPLATE);
-    const added = await addItemListPoste("project", { expectedRevision: 0, intentKey: "aaaaaaaa-0000-4000-8000-000000000093",
+    const preview = await previewItemListTemplate(PROJECT_ID, PERSONAL_CHOICE);
+    const mac = preview.review_token.slice(-1) === "a" ? "b" : "a";
+    const confirm = (reviewToken: string) => confirmItemListTemplate(PROJECT_ID, { reviewToken, intentKey: INTENT_KEY });
+    await expect(confirm(preview.review_token.slice(0, -1) + mac)).rejects.toMatchObject({ status: 409 });
+    const added = await addItemListPoste(PROJECT_ID, { expectedRevision: 0, intentKey: "aaaaaaaa-0000-4000-8000-000000000093",
       label: "Purge manuelle", expectedUnit: "u", measurementBasis: null, qualifiers: {}, sectionOfItemId: null });
-    await applyPersonalTemplateToAffaire("project", { ...PERSONAL_REQUEST, expectedRevision: added.revision });
-    const list = await loadAffaireItemList("project");
-    expect(list.current?.items.map(({ label, origin }) => [label, origin.kind]))
-      .toEqual([["Pompe d’essai", "template"], ["Purge manuelle", "manual"]]);
+    await expect(confirm(preview.review_token)).rejects.toMatchObject({ status: 409, code: "TAKEOFF_ITEM_LIST_TEMPLATE_REVIEW_STALE" });
+    const before = (await loadAffaireItemList(PROJECT_ID)).current!.items;
+    const updatedPreview = await previewItemListTemplate(PROJECT_ID, PERSONAL_CHOICE);
+    expect(updatedPreview).toMatchObject({ expected_revision: added.revision, retained_count: before.length });
+    await confirm(updatedPreview.review_token);
+    const after = (await loadAffaireItemList(PROJECT_ID)).current!.items;
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after.slice(before.length).map(({ label }) => label)).toEqual(["Pompe d’essai"]);
     expect(database.revisions.map(({ cause }) => cause)).toEqual(["initial", "item_added", "proposal"]);
   });
 
@@ -251,25 +337,24 @@ describe("a personal template applied to an affaire", () => {
     { mayWrite: false, template: PERSONAL_TEMPLATE, status: 403, lookup: 0 },
     { mayWrite: true, template: null, status: 404, lookup: 1 },
     { mayWrite: true, template: { ...PERSONAL_TEMPLATE, revision: 3 }, status: 409, lookup: 1 },
-  ])("returns $status without recording a revision if the selected private template cannot be applied",
-    async ({ mayWrite, template, status, lookup }) => {
-      const { database } = personalAffaire(mayWrite);
-      vi.mocked(readPersonalItemTemplate).mockResolvedValue(template);
-      await expect(applyPersonalTemplateToAffaire("project", PERSONAL_REQUEST)).rejects.toMatchObject({ status });
-      expect(readPersonalItemTemplate).toHaveBeenCalledTimes(lookup);
-      expect(database.revisions).toHaveLength(0);
-    });
+  ])("returns $status without recording a revision for an unavailable personal choice", async ({ mayWrite, template, status, lookup }) => {
+    const { database } = applicationAffaire(mayWrite);
+    vi.mocked(readPersonalItemTemplate).mockResolvedValue(template);
+    await expect(previewItemListTemplate(PROJECT_ID, PERSONAL_CHOICE)).rejects.toMatchObject({ status });
+    expect(readPersonalItemTemplate).toHaveBeenCalledTimes(lookup);
+    expect(database.revisions).toHaveLength(0);
+  });
 });
 
 const importRow = { id: "import-a", filename: "plomberie.csv", source_format: "csv", status: "completed", row_count: 1 };
 
 describe("launch admission after a template copy", () => {
-  it.each(["personal", "company"] as const)("keeps a sealed %s revision when a DPGF becomes usable", async (templateScope) => {
+  it.each(["personal", "company", "legacy"] as const)("keeps a sealed %s revision when a DPGF becomes usable", async (templateScope) => {
     const scope = { tenantId: "tenant", projectId: "project" };
     const revision = { id: "rev-1", revision: 1, cause: "initial", item_count: 1,
-      content_sha256: "c".repeat(64), created_by: OWNER, created_at: stamped, intent_key: PERSONAL_REQUEST.intentKey,
+      content_sha256: "c".repeat(64), created_by: OWNER, created_at: stamped, intent_key: INTENT_KEY,
       sources: { kind: "template", title: "Essais des réseaux", version: 2, fallback: true,
-        ...(templateScope === "personal" && { templateScope }) } };
+        ...(templateScope !== "legacy" && { templateScope }) } };
     const origin = { kind: "template" as const, templateId: "depuis-gabarit", version: 2, familyId: "pompes", lineId: "pompe-essai" };
     const entry = { item_id: "aaaaaaaa-0000-4000-8000-000000000094", position: 0, source_key: posteOriginKey(origin),
       label: "Pompe d’essai", expected_unit: "u", measurement_basis: null, qualifiers: {}, sections: [], synonyms: [],
@@ -298,7 +383,7 @@ describe("launch admission after a template copy", () => {
     expect(first).toMatchObject({ order: { kind: "item_list", version: 2, list: { revision_id: revision.id, revision: 1 } },
       items: [{ label: entry.label }] });
     imports.push(importRow);
-    await expect(admit()).resolves.toEqual(templateScope === "personal" ? { blocked: "ITEM_LIST_TO_PREPARE" } : first);
+    await expect(admit()).resolves.toEqual(templateScope === "legacy" ? first : { blocked: "ITEM_LIST_TO_PREPARE" });
     await expect(readSealedItemListItems(fixture.client, { ...scope, revisionId: revision.id, itemCount: 1 }))
       .resolves.toMatchObject([{ label: entry.label, origin }]);
   });
@@ -352,8 +437,8 @@ describe("the item list of an affaire", () => {
     vi.mocked(readPersonalItemTemplate).mockResolvedValue(PERSONAL_TEMPLATE);
     const view = await loadAffaireItemList("project", { includePersonalTemplates: true });
     expect(view.proposal?.items.map(({ label }) => label)).toEqual(["Lavabo"]);
-    expect(view.personalTemplates).toBeUndefined();
-    await expect(applyPersonalTemplateToAffaire("project", PERSONAL_REQUEST)).rejects.toMatchObject({
+    expect(view.templateOptions).toBeUndefined();
+    await expect(previewItemListTemplate("project", PERSONAL_CHOICE)).rejects.toMatchObject({
       status: 409, code: "TAKEOFF_ITEM_LIST_DPGF_AVAILABLE",
     });
   });

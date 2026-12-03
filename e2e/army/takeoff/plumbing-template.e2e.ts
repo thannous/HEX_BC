@@ -4,7 +4,10 @@ import { recordEvidence } from "../critical/fixtures";
 import { signIn, waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { readOwnedEntries } from "./item-table-support";
+import { openTemplateSelection, selectNamedTemplate, showTemplatePreview } from "./item-template-application-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
+import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
 
 // A publication changes the template of its tenant for every later list: this journey owns its account and tenant,
 // never the campaign's (the POSTE journeys read the shipped version there).
@@ -306,6 +309,24 @@ async function savePersonalTemplate(ui: NativeUi, title: string) {
   await expect(personalTemplateLink(ui, title)).toBeVisible();
 }
 
+async function createSinglePostTemplate(ui: NativeUi, title: string, designation: string, unit: string) {
+  const { screen } = ui;
+  await openPersonalTemplates(ui);
+  await screen.getByRole("link", "Créer un gabarit", exact).click();
+  await screen.getByRole("textbox", "Nouveau poste de Postes", exact).fill(designation);
+  await screen.getByRole("button", "Ajouter à Postes", exact).click();
+  await screen.getByRole("textbox", /^Unité du poste /).fill(unit);
+  await savePersonalTemplate(ui, title);
+}
+
+async function switchFixtureTenant(userId: string, tenantId: string) {
+  // The fixture changes the default membership of the same authenticated user.
+  await querySql(`begin;
+    update public.tenant_memberships set is_default = false where user_id = '${userId}';
+    update public.tenant_memberships set is_default = true where user_id = '${userId}' and tenant_id = '${tenantId}';
+    commit;`);
+}
+
 async function openTemplateDossier(ui: NativeUi, projectId: string) {
   await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff&metreDetails=1&postes=liste`);
   await waitForHydration(ui.browser);
@@ -398,9 +419,23 @@ describe("Gabarits personnels de postes", () => {
     await savePersonalTemplate(ui, title);
 
     let table = await openTemplateDossier(ui, projectId);
-    const choice = screen.getByRole("combobox", "Gabarit personnel", exact);
-    await choice.selectOption({ label: `${title} · version 1` });
-    await screen.getByRole("button", "Appliquer le gabarit personnel", exact).click();
+    const picker = await openTemplateSelection(screen);
+    const company = await selectNamedTemplate(picker, "Entreprise", "Plomberie");
+    await expect(company).toContainText("Version 2");
+    await selectNamedTemplate(picker, "Mes gabarits", title);
+    const preview = await showTemplatePreview(screen);
+    await expect(preview).toContainText("23 postes à ajouter · 0 poste de l’affaire à conserver");
+    const sanitary = preview.getByRole("region", "Appareils sanitaires", exact);
+    const bathroom = sanitary.getByRole("listitem").filter({ hasText: designation });
+    await expect(bathroom.getByText("m", exact)).toBeVisible();
+    await expect(bathroom.getByText("À ajouter", exact)).toBeVisible();
+    await preview.getByRole("button", "Annuler", exact).click();
+    await expect(preview).toHaveCount(0);
+    expect(await rows(`select revision from public.takeoff_list_revisions where project_id = '${projectId}'`)).toEqual([]);
+
+    await selectNamedTemplate(await openTemplateSelection(screen), "Mes gabarits", title);
+    await showTemplatePreview(screen);
+    await preview.getByRole("button", "Confirmer l’application", exact).click();
     const origin = screen.getByText(`Gabarit personnel appliqué · ${title} · version 1.`, exact);
     const applied = async () => {
       await expect(origin).toBeVisible();
@@ -413,7 +448,9 @@ describe("Gabarits personnels de postes", () => {
 
     const savedTitle = "Sanitaires révisés de l’atelier";
     const revisedDesignation = "Lavabo double suspendu";
-    await screen.getByRole("link", "Mes gabarits de postes", exact).click();
+    await openTemplateSelection(screen);
+    await picker.getByRole("tab", "Mes gabarits", exact).click();
+    await picker.getByRole("link", "Mes gabarits de postes", exact).click();
     await personalTemplateLink(ui, title).click();
     await expect(lavabo).toHaveValue(designation);
     await lavabo.fill(revisedDesignation);
@@ -432,10 +469,18 @@ describe("Gabarits personnels de postes", () => {
     const colleagueProject = await affaire(admin.tenantId, colleague.userId, `${army.runPrefix} affaire d’un collègue`);
     await openPersonalTemplates(ui);
     await expect(personalTemplateLink(ui, savedTitle)).toHaveCount(0);
-    await openTemplateDossier(ui, colleagueProject);
-    await expect(screen.getByText("Gabarit Plomberie · version 2 publiée le", { exact: false })).toBeVisible();
-    await expect(screen.getByText("Créez un gabarit personnel pour le choisir ici.", exact)).toBeVisible();
-    await expect(screen.getByRole("option", savedTitle, { exact: false })).toHaveCount(0);
+    const withoutMyChoice = async (project: string) => {
+      await openTemplateDossier(ui, project);
+      const otherPicker = await openTemplateSelection(screen);
+      await otherPicker.getByRole("tab", "Mes gabarits", exact).click();
+      await expect(otherPicker.getByText("Vous n’avez pas encore de gabarit personnel.", exact)).toBeVisible();
+      await expect(otherPicker.getByRole("button", savedTitle, exact)).toHaveCount(0);
+      await expect(otherPicker.getByRole("button", otherTitle, exact)).toHaveCount(0);
+      return otherPicker;
+    };
+    const colleaguePicker = await withoutMyChoice(colleagueProject);
+    await expect(await selectNamedTemplate(colleaguePicker, "Entreprise", "Plomberie")).toContainText("Version 2");
+    await colleaguePicker.getByRole("button", "Annuler", exact).click();
 
     await switchTemplateMember(ui, admin.email);
     await openPersonalTemplates(ui);
@@ -443,8 +488,22 @@ describe("Gabarits personnels de postes", () => {
     await screen.getByRole("link", "Gérer la publication", exact).click();
     await expect(screen.getByText("Version publiée : 2.", { exact: false })).toBeVisible();
     await expect(lavabo).toHaveValue(companyDesignation);
+    const adminPicker = await withoutMyChoice(projectId);
+    await adminPicker.getByRole("button", "Annuler", exact).click();
 
     await switchTemplateMember(ui, author.email);
+    const otherCompanyProject = await affaire(author.tenantId, author.userId, `${army.runPrefix} affaire de la seconde entreprise`);
+    await switchFixtureTenant(author.userId, author.tenantId);
+    await openPersonalTemplates(ui);
+    await expect(personalTemplateLink(ui, savedTitle)).toHaveCount(0);
+    const otherCompanyPicker = await withoutMyChoice(otherCompanyProject);
+    await expect(await selectNamedTemplate(otherCompanyPicker, "Entreprise", "Plomberie")).toContainText("Version 1");
+    await showTemplatePreview(screen);
+    await expect(preview.getByText("Lavabo", exact)).toBeVisible();
+    await expect(preview.getByText(companyDesignation, exact)).toHaveCount(0);
+    await preview.getByRole("button", "Annuler", exact).click();
+
+    await switchFixtureTenant(author.userId, admin.tenantId);
     await openPersonalTemplates(ui);
     await personalTemplateLink(ui, savedTitle).click();
     await expect(lavabo).toHaveValue(revisedDesignation);
@@ -465,6 +524,164 @@ describe("Gabarits personnels de postes", () => {
       kind: "template", templateScope: "personal", title, version: 1, fallback: true,
     } }]);
     expect(await rows(`select id from public.estimate_versions where project_id = '${projectId}'`)).toEqual([]);
-    await recordEvidence(army, "TI741-02", { projectId, colleagueProject, stored, screenshot });
+    await recordEvidence(army, "TI741-02", { projectId, colleagueProject, otherCompanyProject, stored, screenshot });
+  });
+
+
+  test("TI741-03 applique un gabarit après un métré et conserve la lecture, la correction et sa preuve", options, async ({ ui }) => {
+    const { app, army, browser, screen } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "T741MES" });
+    const label = "Lavabo";
+    const planName = "TI741-niveau-a.pdf";
+    const { projectId, items, plans } = await seedItemSendAffaire(owner, {
+      name: `${army.runPrefix} affaire déjà mesurée`, labels: [label], shippedTemplateEntries: true,
+      plans: [{ name: planName, pdf: await fictionalSendPlanPdf(planName), measures: { [label]: { quantity: 3, page: 2 } } }],
+    });
+    const itemId = items[label];
+    const plan = plans[0];
+    const entries = () => rows(`select e.item_id, e.label, e.expected_unit, e.reference_quantity, e.origin
+      from public.takeoff_list_revision_entries e join public.takeoff_list_revisions r on r.id = e.revision_id
+      where r.project_id = '${projectId}' and r.revision = (select max(revision) from public.takeoff_list_revisions
+        where project_id = '${projectId}') order by e.label`);
+    const observations = () => rows(`select a.item_id, a.job_id, a.quantity as observed, o.id as proof_id, o.page, o.evidence
+      from public.takeoff_item_answers a join public.takeoff_item_answer_observations o on o.answer_id = a.id
+      where a.project_id = '${projectId}' order by o.id`);
+    const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", exact);
+    const openProof = async () => {
+      await app.open(`/dashboard/affaires/${projectId}/takeoff?postes=liste`);
+      await waitForHydration(browser);
+      await screen.getByRole("link", `Détail de « ${label} » sur le plan`, exact).click();
+      await expect(evidence.getByRole("heading", label, exact)).toBeVisible();
+      await expect(screen.getByRole("img", `${planName}, page 2`, exact)).toBeVisible({ timeout: 30_000 });
+    };
+    await openProof();
+    await expect(evidence).toContainText("Mesuré · 3 u");
+
+    const correction = "Recomptage sur la feuille fictive.";
+    await evidence.getByRole("button", "Saisir une quantité", exact).click();
+    const entryDialog = screen.getByRole("dialog");
+    await entryDialog.getByLabel("Quantité", exact).fill("5");
+    await entryDialog.getByRole("button", "Continuer", exact).click();
+    await entryDialog.getByLabel("Portée de la saisie").selectOption({ label: planName });
+    await entryDialog.getByLabel("Ce qui fonde ces quantités").selectOption({ value: "site_survey" });
+    await entryDialog.getByLabel("Note (facultative)", exact).fill(correction);
+    await entryDialog.getByRole("button", "Enregistrer", exact).click();
+    await expect(screen.getByTestId("poste-detail-decision")).toContainText("Poste saisi.");
+    const before = {
+      entries: await entries(), measurements: await observations(), corrections: await readOwnedEntries(projectId),
+    };
+    expect(before.entries).toEqual([expect.objectContaining({ item_id: itemId, label, expected_unit: "u",
+      reference_quantity: null, origin: expect.objectContaining({ kind: "template", templateId: "plomberie", lineId: "lavabo" }) })]);
+    expect(before.measurements).toEqual([expect.objectContaining({ item_id: itemId, job_id: plan.jobId, observed: 3, page: 2,
+      evidence: "Symboles relevés (fictif)", proof_id: expect.any(String) })]);
+    expect(before.corrections).toEqual([expect.objectContaining({ item_id: itemId, quantity: 5, unit: "u", category: "site_survey",
+      note: correction, included: true })]);
+
+    const title = "Compléments du sanitaire";
+    const added = "Tronçon EF témoin";
+    await createSinglePostTemplate(ui, title, added, "m");
+    await app.open(companyTemplatePath);
+    await waitForHydration(browser);
+    await screen.getByRole("textbox", "Unité du poste lavabo", exact).fill("m");
+    await screen.getByRole("button", "Enregistrer le brouillon", exact).click();
+    await screen.getByRole("button", "Publier la version 2", exact).click();
+    await expect(screen.getByText("Version publiée : 2.", { exact: false })).toBeVisible();
+
+    await browser.setViewport({ width: 1440, height: 900 });
+    await openTemplateDossier(ui, projectId);
+    const picker = await openTemplateSelection(screen);
+    const company = await selectNamedTemplate(picker, "Entreprise", "Plomberie");
+    await expect(company).toContainText("Version 2");
+    const desktopPicker = await app.screenshot("ti741-selecteur-bureau-1440");
+    const preview = await showTemplatePreview(screen);
+    await expect(preview).toContainText("22 postes à ajouter · 1 poste de l’affaire à conserver");
+    const conflict = preview.getByRole("region", "Appareils sanitaires", exact).getByRole("listitem")
+      .filter({ has: preview.getByText(label, exact) });
+    await expect(conflict.getByText("m", exact)).toBeVisible();
+    await expect(conflict.getByText("Unité conservée dans l’affaire · u", exact)).toBeVisible();
+    await conflict.scrollIntoView();
+    const desktopPreview = await app.screenshot("ti741-apercu-bureau-1440");
+    await preview.getByRole("button", "Retour aux gabarits", exact).click();
+    await expect(company).toHaveAttribute("aria-pressed", "true");
+    await browser.setViewport({ width: 820, height: 1180 });
+    const tabletPicker = await app.screenshot("ti741-selecteur-tablette-820");
+    await showTemplatePreview(screen);
+    await expect(conflict.getByText("Unité conservée dans l’affaire · u", exact)).toBeVisible();
+    await conflict.scrollIntoView();
+    const tabletPreview = await app.screenshot("ti741-apercu-tablette-820");
+    await preview.getByRole("button", "Confirmer l’application", exact).click();
+    await expect(screen.getByText("Liste enregistrée · révision 2 · 23 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Gabarit d’entreprise appliqué · Plomberie · version 2.", exact)).toBeVisible();
+    const withCompany = await entries();
+    expect(withCompany).toHaveLength(23);
+    expect(withCompany.every(entry => entry.reference_quantity === null)).toBe(true);
+    expect(withCompany.find(entry => entry.item_id === itemId)).toEqual(before.entries[0]);
+    expect(await observations()).toEqual(before.measurements);
+    expect(await readOwnedEntries(projectId)).toEqual(before.corrections);
+    await openProof();
+    await expect(evidence).toContainText("5 u");
+
+    let table = await openTemplateDossier(ui, projectId);
+    await selectNamedTemplate(await openTemplateSelection(screen), "Mes gabarits", title);
+    await showTemplatePreview(screen);
+    await expect(preview).toContainText("1 poste à ajouter · 23 postes de l’affaire à conserver");
+    const line = preview.getByRole("region", "Postes", exact).getByRole("listitem").filter({ hasText: added });
+    await expect(line.getByText("m", exact)).toBeVisible();
+    await expect(line.getByText("À ajouter", exact)).toBeVisible();
+    await preview.getByRole("button", "Confirmer l’application", exact).click();
+    await expect(screen.getByText("Liste enregistrée · révision 3 · 24 postes", { exact: false })).toBeVisible();
+    await expect(table.getByRole("rowheader", added, exact)).toBeVisible();
+
+    await openPersonalTemplates(ui);
+    await personalTemplateLink(ui, title).click();
+    const edited = "Tronçon EF révisé dans le gabarit";
+    await screen.getByRole("textbox", /^Désignation du poste /).fill(edited);
+    await savePersonalTemplate(ui, title);
+    table = await openTemplateDossier(ui, projectId);
+    await expect(screen.getByText(`Gabarit personnel appliqué · ${title} · version 1.`, exact)).toBeVisible();
+    await expect(table.getByRole("rowheader", added, exact)).toBeVisible();
+    await expect(table.getByRole("rowheader", edited, exact)).toHaveCount(0);
+    const after = {
+      entries: await entries(), measurements: await observations(), corrections: await readOwnedEntries(projectId),
+    };
+    expect(after.entries).toHaveLength(24);
+    expect(after.entries.find(entry => entry.item_id === itemId)).toEqual(before.entries[0]);
+    expect(after.entries.find(entry => entry.label === added)).toMatchObject({ expected_unit: "m", reference_quantity: null });
+    expect(after.measurements).toEqual(before.measurements);
+    expect(after.corrections).toEqual(before.corrections);
+    expect(await rows(`select id from public.estimate_versions where project_id = '${projectId}'`)).toEqual([]);
+    await openProof();
+    await expect(evidence).toContainText("5 u");
+    await recordEvidence(army, "TI741-03", { projectId, plan, before, after,
+      screenshots: { desktopPicker, desktopPreview, tabletPicker, tabletPreview } });
+  });
+
+  test("TI741-04 laisse une DPGF exploitable fournir les postes de l’affaire", options, async ({ ui }) => {
+    const { app, army, browser, screen } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "T741DPG" });
+    const projectId = await affaire(owner.tenantId, owner.userId, `${army.runPrefix} affaire avec une DPGF`);
+    await createSinglePostTemplate(ui, "Gabarit personnel disponible", "Raccord de repli", "u");
+    const designation = "Conduite réservée au DPGF";
+    const filename = "ti741-dpgf-fictive.csv";
+    const imported = await ui.request.post("/api/imports", { data: {
+      filename, sourceFormat: "csv", projectId,
+      rows: [{ Designation: designation, Unite: "m", Qte: "17" }],
+    } });
+    expect(imported.status()).toBe(201);
+    const importId = (await imported.json() as { data: { id: string } }).data.id;
+    const mapped = await ui.request.post("/api/mappings", { data: { action: "create", import_id: importId,
+      mapping: { Designation: "designation", Unite: "unit", Qte: "quantity" } } });
+    expect(mapped.status()).toBe(201);
+    const table = await openTemplateDossier(ui, projectId);
+    await expect(screen.getByText(`DPGF · ${filename}`, exact)).toBeVisible();
+    await expect(table.getByRole("rowheader", designation, exact)).toBeVisible();
+    await expect(screen.getByRole("button", "Appliquer un gabarit", exact)).toHaveCount(0);
+    await screen.getByRole("button", "Enregistrer la liste proposée", exact).click();
+    await expect(screen.getByText("Liste enregistrée · révision 1 · 1 poste", { exact: false })).toBeVisible();
+    const stored = await rows(`select e.label, e.expected_unit, e.reference_quantity, e.origin_kind
+      from public.takeoff_list_revision_entries e join public.takeoff_list_revisions r on r.id = e.revision_id
+      where r.project_id = '${projectId}'`);
+    expect(stored).toEqual([{ label: designation, expected_unit: "m", reference_quantity: 17, origin_kind: "dpgf" }]);
+    await recordEvidence(army, "TI741-04", { projectId, importId, stored });
   });
 });

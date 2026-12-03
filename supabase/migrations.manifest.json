@@ -461,6 +461,7 @@
     "20261203081557_intake_validate_classification_before_brief.sql": "0769c5ec92650093418fd157d082066e13d4e57a09c3ba86f34bd375588bab69",
     "20261203110609_takeoff_brief_framing.sql": "27ddeace427244eb7d196a2660a3675b1756055984a15cad0f010c70db9183d5",
     "20261203165514_takeoff_page_surface_basis.sql": "ab3e0e5296f5b9eddec29c327e914d1a42572cc4acb5104d72a6221e529b668c",
-    "20261203205157_takeoff_personal_item_templates.sql": "97a789612faf82b561d013d731d87065122367a4134a3f50a122cb61d5fb2cf4"
+    "20261203205157_takeoff_personal_item_templates.sql": "97a789612faf82b561d013d731d87065122367a4134a3f50a122cb61d5fb2cf4",
+    "20261203233511_takeoff_company_template_list_application.sql": "3def9e409c911de071fb702148c52fb649528ffe65fab4adc27f1ee578943792"
   }
 }
