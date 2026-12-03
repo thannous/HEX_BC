@@ -163,7 +163,9 @@ test("Document upload preserves partial rejection and concurrent network failure
     path.resolve("e2e/fixtures/sample-plan.pdf"), path.resolve("e2e/fixtures/dpgf-minimal.csv"),
   ]);
   const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
-  await expect(drawer.getByText("Fichier refusé (fixture).", { exact: true })).toBeVisible();
+  // The picker closes inside the drawer and shows the same refusal meanwhile: read the drawer's own row.
+  const refused = drawer.getByRole("row", { name: "Ajout de dpgf-minimal.csv", exact: true }).getByText("Fichier refusé (fixture).", { exact: true });
+  await expect(refused).toBeVisible();
   holdingRead = false;
   releaseRead();
   await page.browser.unroute(anyDossierRead);
@@ -180,7 +182,7 @@ test("Document upload preserves partial rejection and concurrent network failure
   await expect(drawer.getByRole("button", { name: "Ajouter des fichiers", exact: true })).toBeEnabled();
   await secondRow.getByRole("button", { name: "Masquer", exact: true }).click();
   await expect(secondRow).toHaveCount(0);
-  await expect(drawer.getByText("Fichier refusé (fixture).", { exact: true })).toBeVisible();
+  await expect(refused).toBeVisible();
   await recordEvidence(page.army, "document-upload-failures", { projectId, requests, partialRejectionRetained: true, concurrentIntegrationRetained: true, serverErrorVisible: true,
     uploadAnsweredDuringDossierRead: true });
 });
@@ -215,7 +217,7 @@ test("Document upload accepts mixed selections above 100 MiB with 50 MiB files a
       .getByLabel("Ajouter des pièces à l'affaire", { exact: true });
     await picker.setInputFiles([...largeNames, oversized, ...notes].map(name => path.join(directory, name)).concat([pdf, workbook]));
     const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
-    await expect(drawer.getByText(`"${oversized}" depasse 50 Mo.`, { exact: true })).toBeVisible();
+    await expect(drawer.getByRole("row", { name: `Ajout de ${oversized}`, exact: true }).getByText(`"${oversized}" depasse 50 Mo.`, { exact: true })).toBeVisible();
     const documents = async () => {
       const result = await client.from("affaire_intake_documents").select("id,file_name,size_bytes,upload_status,classification_status,upload_id,storage_path")
         .eq("project_id", projectId).neq("file_name", fileName);

@@ -354,7 +354,7 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
     await expect.poll(() => browser.evaluate(() => {
       const actions = document.querySelector(".affaire-documents-drawer .document-desk-header-actions");
       const launch = actions?.querySelector('[aria-label="Analyse du dossier"] button')?.getBoundingClientRect();
-      const addFiles = actions?.querySelector('[data-slot="menu-trigger"]')?.getBoundingClientRect();
+      const addFiles = actions?.querySelector('[aria-haspopup="menu"]')?.getBoundingClientRect();
       return !!launch && !!addFiles && Math.abs(launch.top + launch.height / 2 - addFiles.top - addFiles.height / 2) <= 1;
     })).toBe(true);
     await expect(drawer.getByRole("button", "Analyser les pièces (1)", { exact: true })).toHaveCount(0);
