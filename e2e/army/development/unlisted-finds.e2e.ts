@@ -157,6 +157,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       const [piecePlan] = pieceDossier.plans;
       const piece = piecePlan.piece!;
       const pieceProject = pieceDossier.projectId;
+      await acceptOwnedTemplate(ui.browser, pieceProject);
       const pieceLaunch = await runOwnedTakeoffCommand(owner, ["launch", pieceProject, pieceDossier.planSetId, randomUUID(), "1", piecePlan.id]);
       expect(pieceLaunch.result?.outcome).toBe("admitted");
       const [pieceJob] = await readOwnedPlanJobs(pieceProject);

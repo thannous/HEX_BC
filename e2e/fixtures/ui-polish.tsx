@@ -21,7 +21,7 @@ function Fixture() {
   const toast = useToast();
   const ids = useRef<string[]>([]);
   useEffect(() => {
-    const notify = () => toast.error({ title: "Notification pendant la comparaison", durationMs: 0 });
+    const notify = () => toast.error({ title: "Notification pendant la comparaison", durationMs: Infinity });
     window.addEventListener("fixture-notification", notify);
     return () => window.removeEventListener("fixture-notification", notify);
   }, [toast]);
