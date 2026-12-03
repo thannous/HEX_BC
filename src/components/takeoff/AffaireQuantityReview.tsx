@@ -25,7 +25,7 @@ import styles from "./AtelierTypography.module.css";
 import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
   readAtelierItemTableAddress, returnToAtelierReview } from "./atelier-review-navigation";
-import { TakeoffToolViewContext, useTakeoffToolView } from "./takeoff-tool-view";
+import { TakeoffToolViewContext } from "./takeoff-tool-view";
 import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
 
 const EMPTY_VECTOR_VIEWS: TakeoffVectorViews = new Map();
@@ -177,10 +177,11 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const visitId = visit?.query === query ? visit.id : undefined;
   const unavailable = resolution.state === "error" ? resolution.message : null;
   const answerRevision = selectedAnswer?.revision;
-  const failedPlan = useMemo(() => unavailable && visitId !== undefined && answerRevision !== undefined
-    ? { query, answerRevision, visitId, name: null, painted: false, unavailable } : null,
-    [query, answerRevision, visitId, unavailable]);
-  useTakeoffToolView("atelierPlan", failedPlan);
+  useEffect(() => {
+    if (unavailable && visitId !== undefined && answerRevision !== undefined) {
+      return toolViews?.publish("atelierPlan", { query, answerRevision, visitId, name: null, painted: false, unavailable });
+    }
+  }, [toolViews, query, answerRevision, visitId, unavailable]);
   useEffect(() => {
     if (workshop) heading.current?.focus({ preventScroll: true });
     else if (selectedId) opener.current?.focus();
