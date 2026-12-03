@@ -104,6 +104,7 @@ type EstimateVariantComparisonRow = Pick<
   | "version_number"
   | "status"
   | "title"
+  | "currency"
   | "total_ht_cents"
   | "total_tax_cents"
   | "total_ttc_cents"
@@ -119,6 +120,7 @@ export type EstimateVariantComparisonItem = {
   version_number: number;
   status: EstimateStatus;
   title: string | null;
+  currency: string | null;
   total_ht_cents: number;
   total_tax_cents: number;
   total_ttc_cents: number;
@@ -473,7 +475,7 @@ export async function listEstimateVersionVariants(
   const { data: versionsData, error: versionsError } = await supabase
     .from("estimate_versions")
     .select(
-      "id, project_id, version_number, status, title, total_ht_cents, total_tax_cents, total_ttc_cents, updated_at, parent_version_id, variant_label"
+      "id, project_id, version_number, status, title, currency, total_ht_cents, total_tax_cents, total_ttc_cents, updated_at, parent_version_id, variant_label"
     )
     .eq("tenant_id", tenantId)
     .eq("project_id", version.project_id);
@@ -564,6 +566,7 @@ export async function listEstimateVersionVariants(
       version_number: row.version_number,
       status: row.status,
       title: row.title,
+      currency: row.currency ?? null,
       total_ht_cents: row.total_ht_cents ?? 0,
       total_tax_cents: row.total_tax_cents ?? 0,
       total_ttc_cents: row.total_ttc_cents ?? 0,
