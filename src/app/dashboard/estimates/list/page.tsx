@@ -441,6 +441,7 @@ export default function EstimatesPage() {
             <div className={styles.caption}>
               <ColumnHeaderHelp
                 label="Total HT (hors archivés)"
+                allowWrap
                 tooltip="Somme HT de tous les chiffrages non archivés, y compris les brouillons."
               />
             </div>
@@ -465,6 +466,7 @@ export default function EstimatesPage() {
             <div className={styles.caption}>
               <ColumnHeaderHelp
                 label="Taux d'acceptation"
+                allowWrap
                 tooltip="Devis acceptés / (envoyés + acceptés). Brouillons et archivés exclus du calcul."
               />
             </div>
@@ -476,6 +478,7 @@ export default function EstimatesPage() {
             <div className={styles.caption}>
               <ColumnHeaderHelp
                 label="Expirant bientôt"
+                allowWrap
                 tooltip="Nombre de devis envoyés dont la date de validité expire dans les 7 prochains jours ou est déjà dépassée. Action : relancer le client ou prolonger la validité."
               />
             </div>
