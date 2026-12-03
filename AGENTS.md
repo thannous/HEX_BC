@@ -45,7 +45,9 @@ sheets, popovers, tooltips, menus, comboboxes, tabs, buttons, form controls,
 `NativeSelect`). Do not add new `src/components/ui-legacy` imports or legacy
 `.btn-*`/`.form-*` classes. Before using a UI SDK part or prop, read
 `node_modules/@ui-sdk/react/docs/components/<name>.md`; its popups open in the
-top layer where they are rendered, so they take no portal and no `z-index`.
+top layer where they are rendered, so they take no portal and no `z-index`:
+a hidden or inert ancestor hides them with it, and whatever is appended to
+`<body>` shows under them.
 For patterns outside `src/components/ui` (such as
 `<details>` disclosures, layout, CSS animations, scrollbars, performance and
 platform APIs), follow Modern Web Guidance. Keep `src/styles/tokens.css` as

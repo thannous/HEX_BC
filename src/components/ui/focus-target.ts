@@ -14,14 +14,17 @@ type FocusTarget =
   | React.RefObject<HTMLElement | null>
   | (() => HTMLElement | boolean | null | undefined)
 
+// Called while rendering, on the server too: it tells its cases apart without naming `HTMLElement`, which only a
+// browser defines.
 function focusTarget(target: FocusTarget | undefined): FocusSetting | undefined {
-  if (target === undefined || typeof target === "string" || target instanceof HTMLElement) return target
+  if (target === undefined || typeof target === "string") return target
   if (typeof target === "function") {
     return () => {
       const element = target()
-      return element instanceof HTMLElement ? element : undefined
+      return element && typeof element === "object" ? element : undefined
     }
   }
+  if ("nodeType" in target) return target
   return () => target.current
 }
 
