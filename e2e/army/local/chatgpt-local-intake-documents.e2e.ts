@@ -486,6 +486,8 @@ test("INTEMPTY01 retires an empty dossier brief and preserves it when other piec
 
     const second = await deposit("Autre plan.pdf");
     await validateIntakeDocument(screen, "Autre plan.pdf", "plans");
+    const remainingPlan = screen.getByRole("table", "Documents reçus", { exact: true }).getByRole("row", /Autre plan\.pdf/);
+    await expect(remainingPlan.getByText("Validé", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await remove(replacement, "Plan de remplacement.pdf");
     expect(await readBrief()).toEqual(replaced);
     await prepareIntakeBrief(screen);
