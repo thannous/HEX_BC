@@ -43,6 +43,19 @@ export const TAKEOFF_OBJECTIVE_DETAILS = {
   estimate: "Produit des quantités indicatives et rend explicites les hypothèses à valider.",
 } as const satisfies Record<keyof typeof TAKEOFF_PREPARATION_OBJECTIVES, string>;
 
+export const TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES = ["count", "measure_length", "measure_area"] as const;
+type PlanMeasurementObjective = typeof TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES[number];
+type ObjectiveQualification = "Qualifié" | "Derrière relecture" | "À vérifier un par un";
+
+export const TAKEOFF_OBJECTIVE_QUALIFICATIONS: Readonly<Partial<Record<keyof typeof TAKEOFF_PREPARATION_OBJECTIVES, ObjectiveQualification>>> = {
+  // TI-678: the reserve did not validate the counts; the synthetic sheet used explicit legend examples.
+  count: "À vérifier un par un",
+  // TI-662 and TI-747: gradations are supported; the published reserve verdict still requires review.
+  measure_length: "Derrière relecture",
+  // TI-678: the surfaces read in the reserve did not all meet the tolerance.
+  measure_area: "Derrière relecture",
+} satisfies Record<PlanMeasurementObjective, ObjectiveQualification>;
+
 export function getTakeoffObjectives(objective: TakeoffObjective) {
   return Array.isArray(objective) ? objective : objective ? [objective] : [];
 }

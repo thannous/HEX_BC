@@ -14,8 +14,9 @@ import { reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
 import { findPlanRevisionConflicts, getDeclaredPlanReference, hasCyclicPlanRevisionDecisions, type PlanRevisionDecision } from "@/lib/takeoff/plan-revision-identity";
 import { getDeducedPlanCandidates } from "@/lib/takeoff/preparation-from-dossier";
 import { orderTakeoffPreparationQuestions } from "@/lib/takeoff/preparation-assistance";
-import { changeTakeoffObjective, formatTakeoffObjectives, getTakeoffObjectives, getUnresolvedRevisionReading,
-  TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { changeTakeoffObjective, getTakeoffObjectives, getUnresolvedRevisionReading,
+  TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS, TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES,
+  TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
 
 type PreparationSourceOption = TakeoffPreparation["sources"][number] & {
@@ -206,6 +207,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
         {TAKEOFF_SPECIFIC_OBJECTIVES.map((value) => {
           const checked = objectives.includes(value);
           const choiceId = `${id}-objective-${value}`;
+          const qualification = TAKEOFF_OBJECTIVE_QUALIFICATIONS[value];
           return <label key={value} htmlFor={choiceId} className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm has-checked:border-primary has-checked:bg-surface-subtle">
             <input id={choiceId} type="checkbox" className="mt-0.5 size-4 shrink-0" checked={checked}
               aria-labelledby={`${choiceId}-label`} aria-describedby={`${choiceId}-help`}
@@ -216,7 +218,10 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
               }} />
             <span className="space-y-1">
               <span id={`${choiceId}-label`} className="block font-medium">{TAKEOFF_PREPARATION_OBJECTIVES[value]}</span>
-              <span id={`${choiceId}-help`} className="block text-xs text-muted-foreground">{TAKEOFF_OBJECTIVE_DETAILS[value]}</span>
+              <span id={`${choiceId}-help`} className="block space-y-1 text-xs text-muted-foreground">
+                <span className="block">{TAKEOFF_OBJECTIVE_DETAILS[value]}</span>
+                {qualification && <span className="block font-medium">{qualification}</span>}
+              </span>
             </span>
           </label>;
         })}
@@ -284,12 +289,32 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
     </fieldset>)}
   </div>;
 
+  const measureAll = draft.objective === "measure_all";
+  const summarizedObjectives = measureAll ? TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES : objectives;
+
   return <div className="space-y-4">
     {showOptions && <label htmlFor={`${id}-destination`} className="block space-y-1 text-sm font-medium"><span>Destination des résultats</span><NativeSelect id={`${id}-destination`} value={draft.destination.kind} onChange={(event) => onChange({ ...draft, destination: { ...draft.destination, kind: event.target.value as TakeoffPreparation["destination"]["kind"], estimate_version_id: event.target.value === "estimate_review" ? estimateVersionId : null, confirmed: false } })}><option value="analysis_only">Analyse et revue uniquement</option>{(!analysisOnly || draft.destination.kind === "estimate_review") && <option value="estimate_review" disabled={analysisOnly}>Propositions pour le devis après revue</option>}</NativeSelect></label>}
     {analysisOnly && draft.destination.kind === "estimate_review" && <div className="space-y-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm"><p>Cette préparation visait une version de devis. L’analyse se fait désormais sans devis : la version qui reçoit les quantités se choisit à leur envoi.</p><button type="button" className="font-medium underline" onClick={() => onChange({ ...draft, destination: { ...draft.destination, kind: "analysis_only", estimate_version_id: null, confirmed: false } })}>Analyser sans devis</button></div>}
     {draft.provenance && <p className="text-sm text-muted-foreground">Préparation déduite du dossier.</p>}
     <dl className="grid gap-3 rounded-lg border border-border bg-surface-subtle p-3 text-sm sm:grid-cols-2">
-      <div><dt className="text-muted-foreground">Résultat attendu</dt><dd className="mt-1 font-medium">{formatTakeoffObjectives(draft.objective) || "À préciser"}</dd></div>
+      <div>
+        <dt className="text-muted-foreground">Résultat attendu</dt>
+        <dd className="mt-1">
+          {measureAll && <p className="font-medium">{TAKEOFF_PREPARATION_OBJECTIVES.measure_all}</p>}
+          {summarizedObjectives.length ? (
+            <ul aria-label="Objectifs retenus" className={`space-y-1 ${measureAll ? "mt-1" : ""}`}>
+              {summarizedObjectives.map((value) => (
+                <li key={value}>
+                  <span className="font-medium">{TAKEOFF_PREPARATION_OBJECTIVES[value]}</span>
+                  {TAKEOFF_OBJECTIVE_QUALIFICATIONS[value] && (
+                    <span className="block text-xs text-muted-foreground">{TAKEOFF_OBJECTIVE_QUALIFICATIONS[value]}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="font-medium">À préciser</p>}
+        </dd>
+      </div>
       <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${source.pages.join(", ")}` : " · toutes les pages"}`).join(" ; ") || "Aucune"}</dd></div>
       <div><dt className="text-muted-foreground">Périmètre</dt><dd className="mt-1">{[...(draft.scope.buildings ?? []), ...draft.scope.lots, ...draft.scope.networks, ...draft.scope.levels, ...draft.scope.zones, ...draft.scope.inclusions].join(" · ") || "À préciser"}</dd></div>
       <div><dt className="text-muted-foreground">Exclusions</dt><dd className="mt-1">{draft.scope.exclusions.join(" · ") || "Aucune exclusion déclarée"}</dd></div>
