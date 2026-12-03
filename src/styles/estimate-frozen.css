@@ -3239,7 +3239,10 @@
 
 .estimate-editor-workspace .production-ribbon__title {
   flex-shrink: 1;
-  font: var(--font-weight-semibold) var(--type-screen-title)/1.75rem var(--font-body-family);
+  font-family: var(--font-body-family);
+  font-size: var(--type-screen-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.75rem;
 }
 
 .estimate-editor-workspace .production-ribbon__breadcrumb,
@@ -3314,8 +3317,26 @@
     padding-inline: var(--space-3);
   }
 
+  .estimate-editor-workspace .production-ribbon__primary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .estimate-editor-workspace .production-ribbon__actions {
+    justify-content: flex-start;
+  }
+
   .estimate-editor-workspace .production-ribbon__actions > * {
-    min-height: var(--density-input-h);
+    flex-wrap: wrap;
+  }
+
+  .estimate-editor-workspace [data-testid="estimate-page-toolbar-actions"] > button {
+    min-height: 2.75rem;
+  }
+
+  .estimate-editor-workspace .estimate-mobile-line__total {
+    display: grid;
+    justify-items: end;
+    gap: var(--space-1);
   }
 
   .estimate-editor-workspace .estimate-totals-footer {

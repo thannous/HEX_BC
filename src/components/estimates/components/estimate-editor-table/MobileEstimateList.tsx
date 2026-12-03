@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import { Button } from "@/components/ui/button";
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { Modal } from "@/components/ui-legacy/Modal";
@@ -120,6 +121,7 @@ export function MobileEstimateList({
   scrollToItemId,
   onScrollToItemHandled,
 }: Readonly<MobileEstimateListProps>) {
+  const isV3 = useEstimateV3IsActive();
   const [quickAddTarget, setQuickAddTarget] = useState<QuickAddTarget | null>(
     null,
   );
@@ -263,6 +265,7 @@ export function MobileEstimateList({
           </span>
         </span>
         <span className="estimate-mobile-line__total">
+          {isV3 && <span className="text-xs font-medium text-muted-foreground">Net HT</span>}
           {formatCurrency(item.line_total_ht_cents ?? 0, currency)}
         </span>
 
