@@ -118,7 +118,8 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // 14: bound a pair of waste branches by their terminal marks and the faces of a mixed-bore fitting.
 // 15: remove only the explicitly retained original pipe from the measured scope.
 // 16: a printed centre and both concentric rail pairs give one insulated pipe axis.
-export const MEASURE_RULE_VERSION = 16;
+// 17: select symmetric rail pairs when parallel jackets overlap or share an edge.
+export const MEASURE_RULE_VERSION = 17;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;

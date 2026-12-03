@@ -629,6 +629,49 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
       .map(([offset, width]) => line(BLUE, from, y + offset, to, y + offset, { width }));
   }
 
+  it.each([
+    { arrangement: "overlap", firstY: 300, secondY: 315 },
+    { arrangement: "mirrored overlap", firstY: 315, secondY: 300 },
+    { arrangement: "disjoint jackets", firstY: 300, secondY: 325 },
+    { arrangement: "tangent jackets", firstY: 300, secondY: 323 },
+  ])("measures each independently labelled axis with $arrangement", ({ firstY, secondY }) => {
+    const reading = read(page([...LEGEND, { strokes: [
+      ...insulatedSection(100, 400, firstY, 2, 11.5),
+      ...insulatedSection(100, 300, secondY, 2, 11.5),
+    ] }, leaderLabel("EF - cuivre DN 108", 310, 220, { x: 350, y: firstY }),
+    leaderLabel("EF - cuivre DN 22", 145, 385, { x: 185, y: secondY })]));
+    const axes = reading.networks!.runs.map(({ segment, network, dn, length_pt }) => [network, dn, segment.y0, segment.y1, length_pt]);
+    expect(axes.toSorted((a, b) => Number(a[1]) - Number(b[1]))).toEqual([
+      ["EF", 22, secondY, secondY, 200],
+      ["EF", 108, firstY, firstY, 300],
+    ]);
+  });
+
+  it("keeps a labelled neighbouring pipe when it appears to form a symmetric inner jacket", () => {
+    const reading = read(page([...LEGEND, { strokes: [
+      ...insulatedSection(100, 400, 300, 2, 11.5),
+      line(BLUE, 100, 300 - 5.5, 300, 300 - 5.5, { width: 0.19 }),
+      line(BLUE, 100, 300 + 5.5, 300, 300 + 5.5, { width: 0.19 }),
+    ] }, leaderLabel("EF - cuivre DN 108", 310, 220, { x: 350, y: 300 }),
+    leaderLabel("EF - cuivre DN 22", 145, 385, { x: 185, y: 305.5 })]));
+    expect(reading.networks!.runs.filter(run => run.dn === 22).map(({ segment, length_pt }) => [segment.y0, segment.y1, length_pt]))
+      .toEqual([[305.5, 305.5, 200]]);
+  });
+
+  it("leaves two equally plausible jacket spans unresolved in either path order", () => {
+    const rest = insulatedSection(100, 400, 300, 2, 11.5).slice(1);
+    const alternatives = [
+      line(BLUE, 100, 288.5, 380, 288.5, { width: 0.22 }),
+      line(BLUE, 120, 288.5, 400, 288.5, { width: 0.22 }),
+    ];
+    const measured = (strokes: Stroke[]) => read(page([...LEGEND, { strokes: [...rest, ...strokes] }])).networks!.runs
+      .map(({ segment, length_pt }) => [segment.y0, segment.x0, segment.x1, length_pt]).sort();
+
+    const expected = [[288.5, 100, 400, 300], [300, 100, 400, 300], [311.5, 100, 400, 300]].sort();
+    expect(measured(alternatives)).toEqual(expected);
+    expect(measured(alternatives.toReversed())).toEqual(expected);
+  });
+
   it("keeps the bore label off a disconnected pipe alongside the jacket", () => {
     const reading = read(page([...LEGEND, { strokes: [
       ...insulatedSection(100, 300, 300, 4, 8), line(BLUE, 100, 310, 300, 310),
