@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { PasteProposalContext } from "../editor/proposal-context";
+import { useContext, useLayoutEffect, useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 
 import {
   CLIPBOARD_MAPPING_TARGETS,
@@ -254,8 +255,8 @@ export function useEstimateClipboard({
     return "generic";
   }, [detectedClipboardFormat]);
 
-  const openPastePreviewFromText = useCallback((rawText: string) => {
-    const matrix = parseTsvMatrix(rawText);
+  const proposal = useContext(PasteProposalContext);
+  const openMatrix = useCallback((matrix: ClipboardTsvMatrix, anchor: string | null) => {
     const errors: string[] = [];
 
     if (matrix.headers.length === 0 || matrix.rows.length === 0) {
@@ -272,7 +273,7 @@ export function useEstimateClipboard({
     setPasteMapping(suggestedMapping);
     setPastePreviewRows(preview.rows);
     setPasteErrors(errors);
-    setPasteAnchorRowId(insertionAnchorItemIdRef.current);
+    setPasteAnchorRowId(anchor);
     setPasteLaborRoleChoice(undefined);
     setPasteIncludedByLineNumber(() => {
       const initial: Record<number, boolean> = {};
@@ -282,7 +283,17 @@ export function useEstimateClipboard({
       return initial;
     });
     setIsPastePreviewOpen(true);
-  }, [insertionAnchorItemIdRef, isPasteableRow]);
+  }, [isPasteableRow]);
+
+  useLayoutEffect(() => {
+    if (!proposal || isReadOnly) return;
+    proposal.current = openMatrix;
+    return () => { proposal.current = null; };
+  }, [proposal, openMatrix, isReadOnly]);
+
+  const openPastePreviewFromText = useCallback((rawText: string) => {
+    openMatrix(parseTsvMatrix(rawText), insertionAnchorItemIdRef.current);
+  }, [openMatrix, insertionAnchorItemIdRef]);
 
   const handlePasteMappingChange = useCallback(
     (sourceColumn: string, targetField: string | null) => {
@@ -330,6 +341,10 @@ export function useEstimateClipboard({
 
   const closePastePreview = useCallback(() => {
     setIsPastePreviewOpen(false);
+    setPasteMatrix(null);
+    setPasteMapping({});
+    setPastePreviewRows([]);
+    setPasteIncludedByLineNumber({});
     setIsPastingRows(false);
     setPasteErrors([]);
     setPasteAnchorRowId(null);

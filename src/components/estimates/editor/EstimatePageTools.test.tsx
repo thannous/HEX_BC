@@ -29,8 +29,11 @@ let token: string;
 const gridColumns: Props["gridColumns"] = { current: new Set() };
 const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 
+const pasteProposal = { current: vi.fn() };
+const proposeExclusions = vi.fn();
+
 function editor() {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
     showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /></>;
 }
 
@@ -328,4 +331,52 @@ it("consulte le catalogue pour une ligne sans prix sans écrire dans le devis", 
   });
   expect(fetcher.mock.calls).toEqual([[expect.stringContaining("/suggest-prices?q=Sol"), expect.objectContaining({ method: "GET" })]]);
   expect(meta.editorTableProps.items).toEqual(before);
+});
+
+it("remet les lignes et les exclusions aux aperçus sans modifier le devis", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  meta.drawerProps.settings = { ...meta.drawerProps.settings, exclusions: "Réserve initiale" };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("preparer_exclusions")).toBe(true));
+  const before = structuredClone(meta.editorTableProps.items);
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const input = { section: autre, lignes: [{ designation: "Dalle fictive", quantite: 2, unite: "m²" }] };
+  await run("preparer_lignes_brouillon", input);
+  expect(pasteProposal.current).toHaveBeenCalledWith(expect.objectContaining({ rows: [["Dalle fictive", "2", "m²"]] }), autre);
+  await run("preparer_exclusions", { texte: "Échafaudage" });
+  expect(proposeExclusions).toHaveBeenCalledWith("Échafaudage");
+  expect(settings).toHaveBeenCalledWith("exclusions");
+  expect(meta.drawerProps.settings.exclusions).toBe("Réserve initiale");
+  expect(meta.editorTableProps.items).toEqual(before);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("interrompt la préparation lorsque la saisie, la sauvegarde ou la version changent", async () => {
+  meta.editorTableProps.isReadOnly = false;
+  mount.rerender(editor());
+  const name = "preparer_lignes_brouillon";
+  await waitFor(() => expect(tools.has(name)).toBe(true));
+  const input = { section: null, lignes: [{ designation: "Dalle", quantite: 1, unite: "u" }] };
+  const error = { erreur: expect.any(String) };
+  expect(await run(name, { ...input, prix: 2 })).toEqual(error);
+  expect(await run(name, { ...input, lignes: [{ ...input.lignes[0], designation: "A\tB" }] })).toEqual(error);
+  const field = mount.getByRole("textbox");
+  field.focus();
+  expect(await run(name, input)).toEqual(error);
+  field.blur();
+  meta.toolbarProps.hasPendingChanges = true;
+  expect(await run(name, input)).toEqual(error);
+  meta.toolbarProps.hasPendingChanges = false;
+  meta.toolbarProps.autoSaveStatus = "saving";
+  expect(await run(name, input)).toEqual(error);
+  meta.toolbarProps.autoSaveStatus = "idle";
+  const request = run(name, input);
+  token = "autre";
+  expect(await request).toEqual(error);
+  const controller = new AbortController();
+  const cancelled = tools.get(name)!.execute(input, { signal: controller.signal });
+  controller.abort();
+  expect(await cancelled).toEqual(error);
+  expect(pasteProposal.current).not.toHaveBeenCalled();
 });

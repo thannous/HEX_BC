@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, render, screen } from "@testing-library/react";
+import { ExclusionsProposalContext } from "./editor/proposal-context";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -188,4 +189,18 @@ describe("EstimateSettingsPanel", () => {
     expect(message).toHaveTextContent("raccourcissez « Établie sur » et « À confirmer selon »");
     expect(message).toHaveTextContent("retirez la déclaration des lignes dont la phrase manque");
   });
+});
+
+it("conserve les exclusions existantes jusqu’à la validation du texte corrigé", async () => {
+  const user = userEvent.setup();
+  const panel = <ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: "Initial" }} />;
+  const first = render(<ExclusionsProposalContext value="Option">{panel}</ExclusionsProposalContext>);
+  const proposed = screen.getByRole("textbox", { name: "Texte proposé à ajouter" });
+  await user.type(proposed, " A");
+  expect(screen.getByLabelText("Précisions et exclusions particulières")).toHaveValue("Initial");
+  await user.click(screen.getByRole("button", { name: "Ajouter aux précisions" }));
+  expect(screen.getByLabelText("Précisions et exclusions particulières")).toHaveValue("Initial\nOption A");
+  first.unmount();
+  render(panel);
+  expect(screen.queryByLabelText("Texte proposé à ajouter")).toBeNull();
 });
