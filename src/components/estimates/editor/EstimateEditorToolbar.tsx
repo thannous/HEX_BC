@@ -587,7 +587,7 @@ export function EstimateEditorToolbar({
         { label: "Affaires", href: "/dashboard/affaires" },
         {
           label: projectName || "Affaire",
-          href: `/dashboard/affaires/${projectId}`,
+          href: `/dashboard/affaires/${projectId}?view=estimate`,
         },
         { label: `V${versionNumber} · Chiffrage` },
       ]
@@ -600,19 +600,6 @@ export function EstimateEditorToolbar({
     <ProductionRibbonHeader
       breadcrumbs={breadcrumbs}
       title="Éditer le chiffrage"
-      description={
-        projectName && projectId ? (
-          <>
-            <Link
-              href={`/dashboard/affaires/${projectId}`}
-              className="font-medium text-foreground-secondary underline-offset-2 hover:text-primary hover:underline"
-            >
-              {projectName}
-            </Link>
-            {` · V${versionNumber}`}
-          </>
-        ) : projectName ? `${projectName} · V${versionNumber}` : `Version ${versionNumber}`
-      }
       titleMeta={
         <>
           <span

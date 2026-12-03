@@ -392,7 +392,7 @@ export function EstimateEditorPage({
   }
 
   return (
-    <div className="animate-fade-in" data-testid="estimate-editor-page">
+    <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
       <EstimateLineFocusContext value={lineFocus}>
         {tableRegion}
       </EstimateLineFocusContext>

@@ -535,7 +535,7 @@
       "id": "estimate-list",
       "note": "Monté par la fixture deslop-client-list.",
       "paths": [
-        "src/app/dashboard/estimates/page.tsx"
+        "src/app/dashboard/estimates/list/page.tsx"
       ],
       "journeys": [
         "e2e/army/critical/deslop-components.e2e.ts"

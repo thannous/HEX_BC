@@ -92,7 +92,7 @@ export function AffaireHubActionBar({
       <Link
         href={`/dashboard/estimates/${currentVersion.id}/edit`}
         className={cn(
-          buttonVariants({ variant: "outline", size: "md" }),
+          buttonVariants({ variant: "primary", size: "md" }),
           "min-h-11 sm:min-h-9",
           ACTION_CLASS
         )}

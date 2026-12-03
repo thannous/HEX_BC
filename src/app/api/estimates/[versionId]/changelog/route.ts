@@ -6,6 +6,7 @@ import { badRequest, notFound, ok, toErrorResponse } from "@/lib/http/api-respon
 import { uuidRouteParam } from "@/lib/http/request";
 import { renderEstimateChangelogPdfBuffer } from "@/lib/estimates/pdf-generator";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
+import { normalizeEstimateCurrency } from "@/lib/money";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -56,6 +57,12 @@ export async function GET(
       throw notFound("Version de comparaison introuvable.");
     }
 
+    const currency = normalizeEstimateCurrency(currentDetails.version.currency) ?? "EUR";
+    const previousCurrency = normalizeEstimateCurrency(previousDetails.version.currency) ?? "EUR";
+    if (currency !== previousCurrency) {
+      throw badRequest("Les versions à comparer doivent utiliser la même devise.");
+    }
+
     const supabase = await createSupabaseServerClient();
     const changelogResult = await getOrBuildEstimateChangelog({
       supabase,
@@ -75,6 +82,7 @@ export async function GET(
     if (query.format === "pdf") {
       const pdfBuffer = await renderEstimateChangelogPdfBuffer({
         changelog: changelogResult.changelog,
+        currency,
         previousVersionLabel,
         currentVersionLabel,
       });

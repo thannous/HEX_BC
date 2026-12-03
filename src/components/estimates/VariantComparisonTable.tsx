@@ -9,22 +9,8 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { promoteEstimateVariant } from "@/lib/estimates/version-variant-client";
-import { formatEUR } from "@/lib/money";
-
-type EstimateVariantComparisonItem = {
-  id: string;
-  project_id: string;
-  version_number: number;
-  status: "draft" | "sending" | "sent" | "accepted" | "archived";
-  title: string | null;
-  total_ht_cents: number;
-  total_tax_cents: number;
-  total_ttc_cents: number;
-  line_count: number;
-  updated_at: string;
-  parent_version_id: string | null;
-  variant_label: string | null;
-};
+import type { EstimateVariantComparisonItem } from "@/lib/estimates/version-list-server";
+import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 
 type VariantComparisonTableProps = {
   currentVersionId: string;
@@ -151,6 +137,7 @@ export function VariantComparisonTable({
                   const isBase = item.id === baseVersionId;
                   const canPromote = variant && item.status === "draft";
                   const isPromoting = promotingId === item.id;
+                  const currency = normalizeEstimateCurrency(item.currency) ?? "EUR";
 
                   return (
                     <tr key={item.id}>
@@ -180,9 +167,9 @@ export function VariantComparisonTable({
                         </Badge>
                       </td>
                       <td className="tabular-nums">{item.line_count}</td>
-                      <td className="tabular-nums">{formatEUR(item.total_ht_cents)}</td>
-                      <td className="tabular-nums">{formatEUR(item.total_tax_cents)}</td>
-                      <td className="tabular-nums">{formatEUR(item.total_ttc_cents)}</td>
+                      <td className="tabular-nums">{formatCurrency(item.total_ht_cents, currency)}</td>
+                      <td className="tabular-nums">{formatCurrency(item.total_tax_cents, currency)}</td>
+                      <td className="tabular-nums">{formatCurrency(item.total_ttc_cents, currency)}</td>
                       <td>
                         {canPromote ? (
                           <Button
