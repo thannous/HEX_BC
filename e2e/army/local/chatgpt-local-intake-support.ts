@@ -60,11 +60,15 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     }
     await expect.poll(async () => (await client.from("affaire_intake_documents").select("upload_status")
       .eq("project_id", projectId).eq("file_name", name).single()).data?.upload_status, DEV_SERVER_WORK).toBe("uploaded");
-    // Classification now starts in the dossier. Wait for the upload before leaving the import surface.
-    await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-    await ui.browser.reload();
-    await waitForHydration(ui.browser);
-    await ui.screen.getByRole("button", "Classer les pièces", { exact: true }).click();
+    // Continue through the workbench so the open page receives the new dossier state itself.
+    if (dossier === "empty") {
+      await ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
+        .getByRole("button", "Dossier", { exact: true }).click(DEV_SERVER_WORK);
+    } else {
+      await ui.screen.getByRole("dialog", "Documents du dossier", { exact: true })
+        .getByRole("button", "Fermer", { exact: true }).click(DEV_SERVER_WORK);
+    }
+    await ui.screen.getByRole("button", "Classer les pièces", { exact: true }).click(DEV_SERVER_WORK);
     await expect.poll(async () => {
       const { data } = await client.from("affaire_intake_documents").select("file_name,classification_status,document_kind").eq("project_id", projectId);
       return (data ?? []).some((doc) => doc.file_name === name && (until === "classifying"
