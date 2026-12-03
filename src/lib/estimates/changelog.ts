@@ -86,7 +86,12 @@ const LINE_SNAPSHOT_FIELDS: readonly SnapshotFieldDefinition[] = [
   },
   {
     key: "unit_price_ht_cents",
-    label: "Prix unitaire HT",
+    label: "Coût unitaire FO",
+    kind: "money",
+  },
+  {
+    key: "pu_ht_cents",
+    label: "PU de vente HT",
     kind: "money",
   },
   {

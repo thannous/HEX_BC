@@ -178,6 +178,12 @@ function VersionAmounts({
         ? 0 - version.discount_applied_cents
         : null,
     },
+    {
+      label: "Arrondi commercial",
+      cents: hasStoredBreakdown && (version.commercial_rounding_cents ?? 0) > 0
+        ? 0 - (version.commercial_rounding_cents ?? 0)
+        : null,
+    },
     { label: "HT net", cents: version.total_ht_cents },
     { label: "TTC à payer", cents: version.total_ttc_cents },
   ];
