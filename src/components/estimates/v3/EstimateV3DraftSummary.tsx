@@ -92,7 +92,7 @@ export function EstimateV3DraftSummary({
                 <th scope="row" role="rowheader">{line.title}</th>
                 <td role="cell" data-label="Quantité">
                   {line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity)}
-                  {line.unit_code ? <> {formatEstimateV3UnitLabel(line.unit_code)}</> : null}
+                  {line.unit_code ? <> <abbr title={formatEstimateV3UnitLabel(line.unit_code)}>{line.unit_code}</abbr></> : null}
                 </td>
                 <td role="cell" data-label="Statut">{STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status}</td>
                 <td role="cell" data-label="TVA">{line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`}</td>

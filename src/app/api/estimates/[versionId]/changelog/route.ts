@@ -59,7 +59,7 @@ export async function GET(
 
     const currency = normalizeEstimateCurrency(currentDetails.version.currency) ?? "EUR";
     const previousCurrency = normalizeEstimateCurrency(previousDetails.version.currency) ?? "EUR";
-    if (query.format === "pdf" && currency !== previousCurrency) {
+    if (currency !== previousCurrency) {
       throw badRequest("Les versions à comparer doivent utiliser la même devise.");
     }
 

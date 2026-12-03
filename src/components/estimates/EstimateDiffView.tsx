@@ -5,7 +5,6 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
-import { formatEstimateV3UnitLabel } from "@/lib/estimates/v3-editor";
 import reading from "./estimate-reading.module.css";
 import { cn } from "@/lib/utils";
 import type {
@@ -59,7 +58,7 @@ function formatFieldValue(
   if (change.kind === "number") {
     if (typeof value !== "number") return value;
     return change.field === "quantity" && unit
-      ? `${formatNumericValue(value)} ${formatEstimateV3UnitLabel(unit)}`
+      ? `${formatNumericValue(value)} ${unit}`
       : formatNumericValue(value);
   }
   return String(value);
@@ -126,11 +125,14 @@ function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimat
   if (!item || item.item_type !== "line") return null;
   const quantity = item.quantity === null ? "—" : formatNumericValue(item.quantity);
   const money = (cents: number | null) => cents === null ? "—" : formatCurrency(cents, currency);
+  const unitPrice = item.pricing_status && item.pricing_status !== "priced"
+    ? null
+    : item.pu_ht_cents ?? item.unit_price_ht_cents;
 
   return (
     <div className="mt-3 grid gap-1 text-[length:var(--type-table)] text-foreground-secondary sm:grid-cols-2 md:grid-cols-4">
-      <span>Quantité : {quantity} {formatEstimateV3UnitLabel(item.unit_code)}</span>
-      <span>PU HT : {money(item.pu_ht_cents ?? item.unit_price_ht_cents)}</span>
+      <span>Quantité : {quantity} {item.unit_code}</span>
+      <span>PU HT : {money(unitPrice)}</span>
       <span>Total HT : {money(item.line_total_ht_cents)}</span>
       <span>Total TTC : {money(item.line_total_ttc_cents)}</span>
     </div>

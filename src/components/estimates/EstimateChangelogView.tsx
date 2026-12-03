@@ -109,7 +109,9 @@ export function EstimateChangelogView({
   exportPdfHref,
   currency,
 }: Readonly<EstimateChangelogViewProps>) {
-  if (changelog.summary.totalChangeCount === 0) {
+  const { summary } = changelog;
+  const hasTotalDelta = summary.deltaHtCents !== 0 || summary.deltaTtcCents !== 0;
+  if (summary.totalChangeCount === 0 && !hasTotalDelta) {
     return (
       <EmptyState
         title="Aucun changement détecté"
@@ -187,6 +189,13 @@ export function EstimateChangelogView({
           </dl>
         </section>
       </Card>
+
+      {summary.totalChangeCount === 0 ? (
+        <Card className="p-4 text-sm text-foreground-secondary">
+          Aucune ligne modifiée. L&apos;écart de total provient des paramètres
+          globaux du devis (remise, coefficient global ou arrondi).
+        </Card>
+      ) : null}
 
       {changelog.sections.map((section, sectionIndex) => (
         <details
