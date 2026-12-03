@@ -7,6 +7,8 @@ export type Box = { x0: number; y0: number; x1: number; y1: number };
 export type Segment = { x0: number; y0: number; x1: number; y1: number };
 
 export const MM_PER_POINT = 25.4 / 72;
+/** The extraction keeps paper coordinates to the hundredth of a point. */
+export const PDF_PATH_GRID_STEPS_PER_POINT = 100;
 
 /** Metres on site for a sheet length in points at 1/denominator. */
 export function pointsToMetres(points: number, denominator: number) {
