@@ -412,9 +412,9 @@ export default function EstimatesPage() {
               Outils <ChevronDownIcon aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className={styles.menu}>
-              <DropdownMenuItem render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
+              <DropdownMenuItem nativeButton={false} render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
+              <DropdownMenuItem nativeButton={false} render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
+              <DropdownMenuItem nativeButton={false} render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Link className={buttonVariants({ variant: "primary", size: "lg" })} href="/dashboard/estimates/new">
@@ -749,7 +749,7 @@ export default function EstimatesPage() {
                                 >
                                   {isDuplicating ? "Duplication…" : "Dupliquer"}
                                 </DropdownMenuItem>
-                                <DropdownMenuItem render={<Link href={`/dashboard/estimates/${estimate.versionId}/print`} />}>
+                                <DropdownMenuItem nativeButton={false} render={<Link href={`/dashboard/estimates/${estimate.versionId}/print`} />}>
                                   Imprimer
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
