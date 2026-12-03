@@ -39,7 +39,10 @@ export async function connectedEstimate(ui: ConnectedUi, label: string, settings
   const projectId = anchor.project.id;
   ownEstimate(ui.army, { projectId, versionId: anchor.version.id });
   const snapshot = await readEstimate(ui.browser, anchor.version.id);
-  const project = snapshot.version.estimate_projects as { user_id: string };
+  const project = snapshot.version.estimate_projects;
+  if (!project || !("user_id" in project) || typeof project.user_id !== "string") {
+    throw new Error("Missing owner of the anchor estimate.");
+  }
   const owner = { tenantId: String(snapshot.version.tenant_id), userId: project.user_id };
   const versionId = await seedLegacyVersionInAffaire(ui.army, owner, projectId, name, {
     margin_mode: "fixed", margin_multiplier: 1.5, tax_rate_bp: 0, ...settings,
