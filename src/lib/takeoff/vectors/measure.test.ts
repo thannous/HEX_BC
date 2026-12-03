@@ -1,6 +1,8 @@
-import { degrees, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
+import { degrees, PDFDocument, PDFName, rgb, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
+import { confidenceMetadata } from "@/lib/takeoff/confidence-doubts";
+import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { applyCorrespondences, applyDecisions, classifyByKeywords } from "@/lib/takeoff/vectors/classify";
 import { isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
@@ -299,6 +301,23 @@ function leaderLabel(str: string, x: number, y: number, tip: { x: number; y: num
       line(BLACK, x - 2, y + 1, tip.x, tip.y, { width: 0.25 }),
     ],
   };
+}
+
+async function printedCrossingPdf(strokes: readonly Stroke[], tip: Point) {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([A3.width, A3.height]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (const part of [legendRow("EF", 0, [BLUE]), { strokes }, leaderLabel("EF - cuivre DN 22", 435, 220, tip)]) {
+    for (const label of part.texts ?? []) {
+      sheet.drawText(label.str, { x: label.x, y: A3.height - label.y, font, size: label.height });
+    }
+    for (const stroke of part.strokes ?? []) {
+      const [x0, y0, x1, y1] = stroke.points;
+      sheet.drawLine({ start: { x: x0, y: A3.height - y0 }, end: { x: x1, y: A3.height - y1 },
+        thickness: stroke.width ?? 0.5, color: stroke.color === BLUE ? rgb(0, 0, 1) : rgb(0, 0, 0) });
+    }
+  }
+  return pdf.save();
 }
 
 function read(extraction: VectorPageExtraction, correspondences?: ReadonlyMap<string, VectorClass>) {
@@ -1288,6 +1307,76 @@ describe("pipe labels (labels.ts) and their runs (measure.ts)", () => {
       { network: "EU", material: null, dn: null, runs: 1, length_m: expect.closeTo(5, 2) },
     ]));
     expect(reading.networks?.labels).toMatchObject({ attached: 1 });
+  });
+
+  it.each([
+    ["orthogonal", line(BLUE, 300, 240, 300, 440)],
+    ["oblique", line(BLUE, 240, 240, 440, 440)],
+    ["mirrored and printed first", line(BLUE, 440, 160, 240, 360)],
+  ] as const)("holds a single diameter leader for review at the %s crossing", async (kind, crossing) => {
+    const straight = line(BLUE, 100, 300, 460, 300);
+    const strokes = kind === "mirrored and printed first" ? [crossing, straight] : [straight, crossing];
+    const reading = read(await extractVectorPage(await printedCrossingPdf(strokes, { x: 300, y: 300 }), 1));
+    const records = vectorItemRecords(reading, { zone: "Z1", level: "R+4", source: "file_name" });
+
+    expect(records).toHaveLength(1);
+    const [{ geometry, item, doubts }] = records;
+    expect(geometry).toMatchObject({ kind: "network", network: "EF", dn: null, zone: "Z1", segments_m: [expect.any(Array), expect.any(Array)] });
+    expect(item.quantity).toBeCloseTo(pointsToMetres(360 + Math.hypot(
+      crossing.points[2] - crossing.points[0], crossing.points[3] - crossing.points[1]), 50), 2);
+    expect(lineConfidence({ ...item, metadata: { confidence: confidenceMetadata(doubts) } })).toMatchObject({
+      level: "medium", reasons: expect.arrayContaining(["Une flèche de diamètre aboutit au croisement de deux conduites. Vérifiez le tronçon qu’elle désigne."]),
+    });
+  });
+
+  it.each([
+    { tipName: "exactly at", away: 0, straightDn: null, review: true },
+    { tipName: "close to", away: 0.05, straightDn: 22, review: undefined },
+  ])("holds the diameter only when a decimal PDF tip lies $tipName the crossing", async ({ away, straightDn, review }) => {
+    const y = 300.12345;
+    const [x0, y0, x1, y1] = [240.0143, 240.1067, 440.2409, 440.3945];
+    const x = x0 + (x1 - x0) * (y - y0) / (y1 - y0);
+    const pdf = await printedCrossingPdf([line(BLUE, 100, y, 460, y), line(BLUE, x0, y0, x1, y1)], { x: x + away, y });
+    const reading = read(await extractVectorPage(pdf, 1));
+    const runs = reading.networks?.runs.toSorted((a, b) => a.length_pt - b.length_pt);
+    expect(runs?.map(run => [run.dn, run.reviewDiameterCrossing])).toEqual([[null, review], [straightDn, review]]);
+  });
+
+  it("uses a single diameter leader at the junction of a true tee", () => {
+    const reading = read(page([...LEGEND, { strokes: [
+      line(BLUE, 100, 300, 460, 300), line(BLUE, 300, 300, 300, 440),
+    ] }, leaderLabel("EF - cuivre DN 22", 435, 220, { x: 300, y: 300 })]));
+    expect(totals(reading)).toEqual([
+      { network: "EF", material: "cuivre", dn: 22, runs: 2, length_m: expect.closeTo(pointsToMetres(500, 50), 2) },
+    ]);
+  });
+
+  it("keeps a separately proven diameter on one axis of a crossing", () => {
+    const reading = read(page([...LEGEND, { strokes: [
+      line(BLUE, 100, 300, 460, 300), line(BLUE, 300, 240, 300, 440),
+    ] }, leaderLabel("EF - cuivre DN 22", 435, 220, { x: 300, y: 300 }),
+    leaderLabel("EF - cuivre DN 35", 110, 220, { x: 170, y: 300 })]));
+    const runs = reading.networks?.runs.toSorted((a, b) => a.length_pt - b.length_pt);
+    expect(runs?.map(({ dn, length_pt, reviewDiameterCrossing }) => [dn, length_pt, reviewDiameterCrossing]))
+      .toEqual([[null, expect.closeTo(200), true], [35, expect.closeTo(360), undefined]]);
+  });
+
+  it("holds the ambiguous axis when a connected neighbour offers a diameter", () => {
+    const reading = read(page([...LEGEND, { strokes: [
+      line(BLUE, 100, 300, 460, 300), line(BLUE, 300, 240, 300, 440), line(BLUE, 100, 300, 100, 480),
+    ] }, leaderLabel("EF - cuivre DN 22", 435, 220, { x: 300, y: 300 }),
+    leaderLabel("EF - cuivre DN 35", 110, 520, { x: 100, y: 440 })]));
+    const runs = reading.networks?.runs.toSorted((a, b) => a.length_pt - b.length_pt);
+    expect(runs?.map(run => [run.dn, run.reviewDiameterCrossing])).toEqual([[35, undefined], [null, true], [null, true]]);
+  });
+
+  it("still reads a network-only label at a crossing on a shared legend colour", () => {
+    const reading = read(page([legendRow("ECS", 0, [RED]), legendRow("CS", 1, [RED]), { strokes: [
+      line(RED, 100, 300, 460, 300), line(RED, 300, 240, 300, 440),
+    ] }, leaderLabel("ECS", 435, 220, { x: 300, y: 300 })]));
+    expect(totals(reading)).toEqual([
+      { network: "ECS", material: null, dn: null, runs: 1, length_m: expect.any(Number) },
+    ]);
   });
 
   it("attaches a label without network to no pipe", () => {
