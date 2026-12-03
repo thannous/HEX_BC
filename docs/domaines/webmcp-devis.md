@@ -12,6 +12,7 @@ Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils 
 | `expliquer_ecart_versions` | `version_precedente` | Écarts globaux HT et TTC, même pour un simple arrondi, puis changements depuis cette version, désignation, section et écart HT de la section. |
 | `lister_controles_avant_envoi` | Objet vide | Blocages et avertissements avec leur libellé et le nombre concerné. |
 | `lire_historique_devis` | Objet vide | Outil déclaré pour les administrateurs qui voient le journal. Événements de la version, date et auteur, du plus récent au plus ancien. |
+| `proposer_articles_catalogue` | `ligne` (UUID) | Sur un brouillon modifiable avec verrou, recherche les articles et offres pour une ligne sans prix. Huit candidats au plus et le nombre restant. Le chiffreur choisit dans la grille. Toute saisie, fenêtre modale, sauvegarde en attente ou modification de version interrompt la consultation. |
 | `ouvrir_ligne_devis` | `ligne` | Focalise la ligne et retourne son identifiant. |
 | `ouvrir_reglages_devis` | `rubrique` parmi `marge`, `remise`, `tva`, `arrondi` | Ouvre les réglages sur la rubrique demandée. La marge historique est indisponible en v3. |
 | `ouvrir_metre_ligne` | `ligne` | Ouvre le plan retenu de la ligne DPGF quand le rapprochement identifie un plan unique. |

@@ -311,3 +311,21 @@ it("respecte les colonnes Essentiel puis les valeurs par défaut d’une ligne h
   gridColumns.current = new Set(["k_fo", "k_mo"]);
   expect(await run("lire_ligne_devis", { ligne })).toEqual({ ...result, coefficient_fo: 1, coefficient_mo: 1 });
 });
+
+it("consulte le catalogue pour une ligne sans prix sans écrire dans le devis", async () => {
+  expect(tools.has("proposer_articles_catalogue")).toBe(false);
+  meta.editorTableProps.isReadOnly = false;
+  meta.editorTableProps.qualityFlagsByItemId = { [ligne]: ["missing_price"] };
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has("proposer_articles_catalogue")).toBe(true));
+  const before = structuredClone(meta.editorTableProps.items);
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ ok: true, data: { suggestions: [
+    { product_designation: "Sol fictif", supplier_name: "Atelier fictif" },
+  ] } }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await run("proposer_articles_catalogue", { ligne })).toMatchObject({
+    lignes: [{ article: "Sol fictif", fournisseur: "Atelier fictif" }],
+  });
+  expect(fetcher.mock.calls).toEqual([[expect.stringContaining("/suggest-prices?q=Sol"), expect.objectContaining({ method: "GET" })]]);
+  expect(meta.editorTableProps.items).toEqual(before);
+});

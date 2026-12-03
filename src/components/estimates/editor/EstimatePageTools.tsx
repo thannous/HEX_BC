@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchCatalogueSuggestions } from "../components/estimate-editor-row/shared";
 import type { ColumnKey } from "@/hooks/useColumnVisibility";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -59,7 +60,7 @@ function untilAbort<T>(request: Promise<T>, signal: AbortSignal) {
   });
 }
 
-function build(versionId: string, isAdmin: boolean, read: () => Props, navigate: (href: string) => void) {
+function build(versionId: string, isAdmin: boolean, editable: boolean, read: () => Props, navigate: (href: string) => void) {
   let busy = false;
   function tool<S extends z.ZodObject>(name: string, description: string, schema: S, readOnly: boolean,
     run: (input: z.output<S>, signal: AbortSignal, props: Props) => object | Promise<object>): WebMcpTool {
@@ -90,6 +91,22 @@ function build(versionId: string, isAdmin: boolean, read: () => Props, navigate:
   const missing = { erreur: "Ligne inconnue." };
   const money = (value: number | null | undefined) => value == null ? null : formatCurrency(value, read().meta.summaryBarProps.currency);
   return [
+    ...(editable ? [tool("proposer_articles_catalogue", "Consulter les articles et offres pour une ligne sans prix. Le chiffreur choisit dans la grille.", line, false, async ({ ligne }, signal) => {
+      const available = () => read().meta.editorTableProps.isReadOnly === false &&
+        read().meta.toolbarProps.status === "draft" && !pending(read().meta) && !editing();
+      const token = read().meta.getVersionToken();
+      if (!token || !available()) return awaitingSave;
+      const item = lines().find(row => row.id === ligne);
+      if (!item || !read().meta.editorTableProps.qualityFlagsByItemId[ligne]?.includes("missing_price")) {
+        return { erreur: "Choisissez une ligne sans prix." };
+      }
+      const suggestions = await untilAbort(fetchCatalogueSuggestions(versionId, item.title.slice(0, 120), signal), signal);
+      if (!available() || token !== read().meta.getVersionToken()) return { erreur: "Le devis a changé." };
+      return list(suggestions.map(article => ({
+        article: article.product_designation.slice(0, 100), reference: article.product_reference?.slice(0, 50),
+        fournisseur: article.supplier_name?.slice(0, 80), offre: article.supplier_price_id,
+      })), { ligne, indication: "Aucun choix enregistré. Le chiffreur choisit l’article ou l’offre dans la grille." });
+    })] : []),
     tool("lire_devis", "Consulter les montants du devis affiché sans changer l’écran.", empty, true, (_, _signal, { meta }) => {
       const { totals, v3Summary } = meta.summaryBarProps;
       const margin = v3Summary && readEstimateV3SummaryMargin(v3Summary);
@@ -202,7 +219,8 @@ export function EstimatePageTools({ meta, versionId, showLine, offerCache, gridC
   const latest = useRef({ meta, versionId, showLine, offerCache, gridColumns });
   useLayoutEffect(() => { latest.current = { meta, versionId, showLine, offerCache, gridColumns }; }, [meta, versionId, showLine, offerCache, gridColumns]);
   const isAdmin = meta.drawerProps.isAdmin;
-  const tools = useMemo(() => build(versionId, isAdmin, () => latest.current, href => router.push(href)), [versionId, isAdmin, router]);
+  const editable = meta.editorTableProps.isReadOnly === false && meta.toolbarProps.status === "draft";
+  const tools = useMemo(() => build(versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
   useWebMcpTools(true, tools);
   return null;
 }
