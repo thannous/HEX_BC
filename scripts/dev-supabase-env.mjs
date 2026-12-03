@@ -6,7 +6,8 @@ const defaultSettingsFile = {
   production: ".env.local",
   "production-full": ".env.supabase.production.local",
 };
-const developmentFiles = [".env.development.local", ".env.local", ".env.development", ".env"];
+/** The files Next loads in development, the first one that defines a variable winning. */
+export const developmentFiles = [".env.development.local", ".env.local", ".env.development", ".env"];
 const productionFiles = [defaultSettingsFile.production, ".env"];
 const modes = Object.keys(defaultSettingsFile);
 

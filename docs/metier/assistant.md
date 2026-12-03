@@ -890,12 +890,15 @@ la réservation expire 15 minutes après avoir été prise.
 
 ## Activation
 
-L'assistant est éteint par défaut. Il existe seulement là où `MERGEONE_ASSISTANT=1`
-est posé et où l'accès IA local est activé
-([connexion locale](../testing/chatgpt-local.md)) :
+L'assistant existe seulement là où `MERGEONE_ASSISTANT=1` est posé et où l'accès
+IA local est activé ([connexion locale](../testing/chatgpt-local.md)). Sur
+Supabase local, `npm run dev:chatgpt` pose cette variable sauf si `.env.local`
+ou le shell la règle déjà ; `MERGEONE_ASSISTANT=0` l'éteint. Avec Supabase de
+production, elle reste à poser :
 
 ```sh
-MERGEONE_ASSISTANT=1 npm run dev:chatgpt
+npm run dev:chatgpt
+MERGEONE_ASSISTANT=1 npm run dev:prod:full -- --port 4200
 ```
 
 Sans cela, le bouton n'apparaît pas et la route répond 404, comme pour toute

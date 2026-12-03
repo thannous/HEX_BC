@@ -28,7 +28,9 @@ the specific statement.
 
 When the owner asks to start the development server, run
 `npm run supabase:local -- start` and then
-`MERGEONE_ASSISTANT=1 npm run dev:chatgpt -- --supabase=local --port 3001`.
+`npm run dev:chatgpt -- --supabase=local --port 3001`. On local Supabase the
+launcher turns on the free features, the assistant included, and lists every
+feature with its variable when it starts.
 Use the requested port if specified. Report the localhost URL and the private
 login file path for the local test accounts.
 

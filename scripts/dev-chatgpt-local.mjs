@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
+import { devFeatureEnvironment, readDevelopmentFiles } from "./dev-features.mjs";
 import { parseDevArguments, supabaseDevEnvironment, warnIfDirectNextLoadsServiceKey } from "./dev-supabase-env.mjs";
 
 const fastWindowMs = 15_000;
@@ -176,11 +177,16 @@ export function createReloadLoopMonitor({ hosted = false } = {}) {
 }
 
 export async function startDevServer({ args = process.argv.slice(2), chatgpt = false } = {}) {
-  let forwarded, mode, hostnames, backend, informational;
+  let forwarded, mode, hostnames, backend, informational, features;
   try {
     ({ forwarded, mode, hostnames } = parseDevArguments(args));
     informational = forwarded.length === 1 && ["--help", "-h", "--version", "-v"].includes(forwarded[0]);
-    if (!informational) backend = supabaseDevEnvironment(mode, hostnames, process.env);
+    if (!informational) {
+      backend = supabaseDevEnvironment(mode, hostnames, process.env);
+      const files = readDevelopmentFiles();
+      const chatgptLocal = (backend.MERGEONE_CHATGPT_LOCAL ?? (chatgpt ? "1" : process.env.MERGEONE_CHATGPT_LOCAL ?? files.MERGEONE_CHATGPT_LOCAL)) === "1";
+      features = devFeatureEnvironment({ mode, chatgptLocal, environment: process.env, files });
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
@@ -209,6 +215,7 @@ export async function startDevServer({ args = process.argv.slice(2), chatgpt = f
     warnIfDirectNextLoadsServiceKey();
     console.log(`Supabase target: ${mode}`);
     if (mode === "production-full") console.log("This server holds production's service rights.");
+    if (features.lines.length) console.log(features.lines.join("\n"));
   }
   const child = spawn(process.execPath, [
     "node_modules/next/dist/bin/next", "dev",
@@ -216,7 +223,7 @@ export async function startDevServer({ args = process.argv.slice(2), chatgpt = f
     ...forwarded,
   ], {
     stdio: ["inherit", "pipe", "inherit"],
-    env: { ...process.env, ...(chatgpt ? { MERGEONE_CHATGPT_LOCAL: "1" } : {}), ...backend },
+    env: { ...process.env, ...features?.defaults, ...(chatgpt ? { MERGEONE_CHATGPT_LOCAL: "1" } : {}), ...backend },
   });
 
   let stopReason;
