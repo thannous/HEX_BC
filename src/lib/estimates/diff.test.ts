@@ -246,6 +246,26 @@ describe("estimate diff", () => {
     expect(diff.summary.deltaTtcCents).toBe(4_321);
   });
 
+  it("reports a changed unit even when quantities and amounts match", () => {
+    const previousVersion = createVersion({ id: "version-prev", version_number: 1 });
+    const currentVersion = createVersion({ id: "version-current", version_number: 2 });
+    const previousLine = {
+      ...createLine({ id: "line-prev", version_id: previousVersion.id, title: "Isolant", position: 1 }),
+      unit_code: "ml",
+    };
+    const currentLine = { ...previousLine, id: "line-current", version_id: currentVersion.id, unit_code: "m2" };
+
+    const { entries, summary } = buildEstimateDiff({
+      previous: createDetails({ version: previousVersion, items: [previousLine] }),
+      current: createDetails({ version: currentVersion, items: [currentLine] }),
+    });
+
+    expect(entries.map((entry) => entry.fieldChanges)).toEqual([
+      [{ field: "unit_code", label: "Unité", kind: "text", beforeValue: "ml", afterValue: "m2" }],
+    ]);
+    expect(summary).toMatchObject({ modifiedCount: 1, deltaHtCents: 0, deltaTtcCents: 0 });
+  });
+
   it("matches renamed lines as a modification instead of add/remove", () => {
     const previous = createDetails({
       version: createVersion({

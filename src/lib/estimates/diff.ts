@@ -92,6 +92,11 @@ const LINE_FIELD_DEFINITIONS: readonly DiffFieldDefinition[] = [
     kind: "number",
   },
   {
+    key: "unit_code",
+    label: "Unité",
+    kind: "text",
+  },
+  {
     key: "unit_price_ht_cents",
     label: "Prix unitaire HT",
     kind: "money",

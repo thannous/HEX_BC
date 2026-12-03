@@ -41,13 +41,14 @@ type EstimateVersionChangelogCacheInsert = {
   current_version_id: string;
   previous_version_updated_at: string;
   current_version_updated_at: string;
-  changelog_payload: EstimateVersionChangelog;
+  changelog_payload: { schemaVersion: number; changelog: EstimateVersionChangelog };
   delta_ht_cents: number;
   delta_ttc_cents: number;
   computed_at: string;
 };
 
 const ROOT_SECTION_KEY = "__root__";
+const CHANGELOG_PAYLOAD_VERSION = 2;
 
 const SECTION_SNAPSHOT_FIELDS: readonly SnapshotFieldDefinition[] = [
   {
@@ -77,6 +78,11 @@ const LINE_SNAPSHOT_FIELDS: readonly SnapshotFieldDefinition[] = [
     key: "quantity",
     label: "Quantité",
     kind: "number",
+  },
+  {
+    key: "unit_code",
+    label: "Unité",
+    kind: "text",
   },
   {
     key: "unit_price_ht_cents",
@@ -368,12 +374,14 @@ export function generateChangelog(input: {
   return buildEstimateChangelogFromDiff(diff);
 }
 
-function isEstimateVersionChangelog(value: unknown): value is EstimateVersionChangelog {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<EstimateVersionChangelog>;
-  if (!Array.isArray(candidate.sections)) return false;
-  if (!candidate.summary || typeof candidate.summary !== "object") return false;
-  return true;
+function readChangelogCachePayload(value: unknown): EstimateVersionChangelog | null {
+  if (!value || typeof value !== "object") return null;
+  const stored = value as { schemaVersion?: unknown; changelog?: Partial<EstimateVersionChangelog> };
+  // Older payloads omit changes of unit even when both version timestamps still match.
+  if (stored.schemaVersion !== CHANGELOG_PAYLOAD_VERSION) return null;
+  const changelog = stored.changelog;
+  if (!Array.isArray(changelog?.sections) || !changelog.summary || typeof changelog.summary !== "object") return null;
+  return { sections: changelog.sections, summary: changelog.summary };
 }
 
 function toCacheRow(value: unknown): EstimateVersionChangelogCacheRow | null {
@@ -443,10 +451,7 @@ export async function getOrBuildEstimateChangelog(input: {
   }
 
   const cachedRow = toCacheRow(data);
-  const cachedPayload =
-    cachedRow && isEstimateVersionChangelog(cachedRow.changelog_payload)
-      ? cachedRow.changelog_payload
-      : null;
+  const cachedPayload = readChangelogCachePayload(cachedRow?.changelog_payload);
 
   if (
     cachedRow &&
@@ -475,7 +480,7 @@ export async function getOrBuildEstimateChangelog(input: {
     current_version_id: input.current.version.id,
     previous_version_updated_at: input.previous.version.updated_at,
     current_version_updated_at: input.current.version.updated_at,
-    changelog_payload: changelog,
+    changelog_payload: { schemaVersion: CHANGELOG_PAYLOAD_VERSION, changelog },
     delta_ht_cents: changelog.summary.deltaHtCents,
     delta_ttc_cents: changelog.summary.deltaTtcCents,
     computed_at: computedAt,
