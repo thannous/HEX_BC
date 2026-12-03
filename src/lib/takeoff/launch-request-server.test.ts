@@ -746,7 +746,7 @@ describe("readDossierChangeSinceAnalysis", () => {
 // The gestures: the brief's confirmation records who pays, on this Mac, or why nobody does; a take-over and a relaunch.
 const NOTICE = "a".repeat(64);
 function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown>; outcome?: string; replayed?: Record<string, unknown>;
-  mayPay?: boolean; action?: string; perPlan?: boolean } = {}) {
+  mayPay?: boolean; action?: string; perPlan?: boolean; staleBrief?: { foundPlans: unknown[] } } = {}) {
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
   const record = (fn: string, data: unknown) => (args: unknown) => { calls.push({ fn, args: args as Record<string, unknown> }); return { data, error: null }; };
   const row = { request_id: REQUEST, state: "evaluating", reason_code: null, payer_id: PAYER, ...input.reply };
@@ -756,7 +756,10 @@ function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown
     // The one payer rule (the database's): the member of `member()` may pay unless a reader.
     takeoff_payer_may_launch: (args) => ({ data: (args as { p_user_id: string }).p_user_id === PAYER && input.mayPay !== false, error: null }),
     takeoff_launch_request_action: () => ({ data: input.action ?? "none", error: null }),
-    confirm_affaire_brief_plan_choice: record("confirm", [{ outcome: input.outcome ?? "confirmed", ...row }]),
+    confirm_affaire_brief_plan_choice: input.staleBrief ? () => ({ data: null, error: {
+      message: "INTAKE_ANALYSIS_REQUIRED", hint: "Lancez l’analyse pour actualiser le brief avant de confirmer.",
+    } }) : record("confirm", [{ outcome: input.outcome ?? "confirmed", ...row }]),
+    takeoff_brief_plan_options: record("plan_options", input.staleBrief?.foundPlans ?? []),
     take_on_takeoff_launch_request: record("take_on", [{ outcome: input.outcome ?? "mandated", mandate_revision: 2, ...row }]),
     takeoff_payer_notice: record("notice", NOTICE),
     replay_manual_takeoff_request: record("replay", input.replayed ? [input.replayed] : []),
@@ -845,6 +848,18 @@ describe("confirmAffaireBriefWithTakeoff", () => {
   it("answers a stale form as a conflict", async () => {
     gesture({ outcome: "conflict" });
     expect(await confirm("engineer")).toEqual({ outcome: "conflict", takeoff: null });
+  });
+
+  it("reports a changed checked copy after the stale dossier transaction was refused", async () => {
+    const { calls } = gesture({ staleBrief: { foundPlans: [] } });
+    expect(await confirm("engineer")).toMatchObject({ outcome: "choice_refused", code: "TAKEOFF_BRIEF_PLAN_CHANGED" });
+    expect(calls("plan_options")).toEqual([{ p_tenant_id: TENANT, p_project_id: PROJECT,
+      p_plans: { [PLAN_FILE]: { version: NOTICE, sha256: "b".repeat(64) } } }]);
+  });
+
+  it("keeps the dossier refusal when the checked copy is unchanged", async () => {
+    gesture({ staleBrief: { foundPlans: [{ plan_file_id: PLAN_FILE, plan_version: NOTICE }] } });
+    expect(await confirm("engineer")).toMatchObject({ outcome: "analysis_pending", takeoff: null });
   });
 });
 

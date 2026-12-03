@@ -73,7 +73,7 @@ type Props = {
   /** The page heading, above the next step. */
   header?: ReactNode;
   /** The entry page uses the selected execution and its saved settings above the operating details. */
-  analysisOverview?: { canManageTemplate: boolean; only?: boolean };
+  analysisOverview?: { canManageTemplate: boolean; only?: boolean; emptyAction?: ReactNode };
   itemList?: ReactNode;
   /** Folded explanations, at the foot of the « Repères ». */
   help?: ReactNode;
@@ -497,6 +497,7 @@ function TakeoffActivityCenterView({
       }}
       overview={analysisOverview ? {
         canManageTemplate: analysisOverview.canManageTemplate,
+        emptyAction: analysisOverview.emptyAction,
         standaloneJobs: (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
           .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId))),
       } : undefined}

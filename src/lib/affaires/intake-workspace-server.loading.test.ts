@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn(() => ({})) }));
+vi.mock("@/lib/affaires/intake-current-brief-server", async (actual) => ({
+  ...await actual<typeof import("@/lib/affaires/intake-current-brief-server")>(),
+  readIntakeBriefState: vi.fn(async () => "legacy"),
+}));
 vi.mock("@/lib/affaires/plan-presence", () => ({
   hasStoredIntakePlan: vi.fn(), hasStoredStandalonePlan: vi.fn(),
 }));

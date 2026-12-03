@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
 import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
+import { PDF_PATH_GRID_STEPS_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 
 // Server extraction of one PDF page's vectors (TI-662 step 1): the stroked
 // paths, their style and layer, and the text with positions. pdfjs-dist legacy
@@ -282,7 +283,8 @@ async function main() {
         const next = new Float32Array(Math.min(points.length * 2, input.maxPoints * 2));
         next.set(points); points = next;
       }
-      points[used++] = Math.round(x * 100) / 100; points[used++] = Math.round(y * 100) / 100;
+      points[used++] = Math.round(x * ${PDF_PATH_GRID_STEPS_PER_POINT}) / ${PDF_PATH_GRID_STEPS_PER_POINT};
+      points[used++] = Math.round(y * ${PDF_PATH_GRID_STEPS_PER_POINT}) / ${PDF_PATH_GRID_STEPS_PER_POINT};
     };
     const dashOf = (array, phase) => (array && array.length ? Array.from(array).map((v) => Math.round(v * 100) / 100).join(",") + "@" + Math.round((phase || 0) * 100) / 100 : null);
     for (let i = 0; i < ops.fnArray.length; i++) {

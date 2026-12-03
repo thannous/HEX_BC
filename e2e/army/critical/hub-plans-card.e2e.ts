@@ -28,12 +28,11 @@ armyTest("HUB04 the takeoff's zone opens its options on the retained plan set, w
   const estimate = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-HUB04`, title: "ARMY hub avec plans" }, ui.army);
   const set = await createPlanSet(ui, ui.army, estimate, "Lot CVC");
   const file = await uploadSamplePlan(ui, ui.army, set);
-  // The zone is in the overview as in « Chiffrage », also before any line of the estimate.
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=overview`);
   const zone = takeoffZone(ui);
-  await expect(zone).toBeVisible();
-  await expect(zone.getByText("Non démarré", { exact: true })).toBeVisible();
+  await expect(zone).toHaveCount(0);
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await expect(zone.getByText("Non démarré", { exact: true })).toBeVisible();
   const dialog = await openTakeoffOptionsDialog(ui);
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
   await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);

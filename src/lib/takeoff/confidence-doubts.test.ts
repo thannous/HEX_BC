@@ -15,7 +15,7 @@ import { quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 describe("the doubts a line records", () => {
   it("reads back what the worker writes, unknown codes left out", () => {
     const metadata = { vector: { kind: "network" }, confidence: confidenceMetadata(["DN_FROM_NEIGHBOUR_ONLY", "PARALLEL_TWIN_RUNS"]) };
-    expect(readConfidenceDoubts(metadata)).toEqual({ rule_version: 1, doubts: ["DN_FROM_NEIGHBOUR_ONLY", "PARALLEL_TWIN_RUNS"] });
+    expect(readConfidenceDoubts(metadata)).toEqual({ rule_version: 2, doubts: ["DN_FROM_NEIGHBOUR_ONLY", "PARALLEL_TWIN_RUNS"] });
     expect(readConfidenceDoubts({ confidence: { rule_version: 2, doubts: ["LENGTH_IN_FRAGMENTS", "A_LATER_DOUBT"] } }))
       .toEqual({ rule_version: 2, doubts: ["LENGTH_IN_FRAGMENTS"] });
   });

@@ -9,10 +9,20 @@ export const AFFAIRE_WORKBENCH_SECTION_IDS: readonly AffaireWorkbenchSection[] =
   "overview", "dossier", "takeoff", "estimate", "register", "submission",
 ];
 
+export const AFFAIRE_TAKEOFF_ZONE_ID = "metre";
+
+export function affaireTakeoffZoneHref(projectId: string, options?: { openOptions?: boolean; planSetId?: string }) {
+  const query = new URLSearchParams({ view: "takeoff" });
+  if (options?.openOptions) query.set("metreOptions", "1");
+  if (options?.planSetId) query.set("launchPlanSet", options.planSetId);
+  return `/dashboard/affaires/${projectId}?${query}#${AFFAIRE_TAKEOFF_ZONE_ID}`;
+}
+
 export function affaireSectionFromLocation(params: URLSearchParams, hash: string): AffaireWorkbenchSection {
   if (hash === "#brief" || hash === "#intake") return "dossier";
-  // The takeoff's zone (AffaireTakeoffZone) is shown in the overview and in « Chiffrage ».
-  if (hash === "#metre") return params.get("view") === "estimate" ? "estimate" : "overview";
+  if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}` || params.get("metreOptions") === "1") {
+    return params.get("view") === "estimate" ? "estimate" : "takeoff";
+  }
   if (hash === "#register") return "register";
   if (["#financial", "#timeline", "#plans", "#dpgf"].includes(hash)) return "estimate";
   if (["#approval", "#finish-line-orders", "#finish-line-output"].includes(hash)) return "submission";

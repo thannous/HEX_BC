@@ -2,29 +2,50 @@
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useState, useTransition } from "react";
+import { ChevronRight } from "lucide-react";
 import { launchAffaireIntakeAnalysis } from "@/app/dashboard/affaires/_actions/intake";
+import { Button } from "@/components/ui/button";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 import { IntakeAiControls } from "./IntakeAiControls";
 import { dossierDocumentState } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 
-export function IntakeAnalysisLaunch({ workspace, canManage, onReload }: {
+export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement = "panel", onOpenBrief, disabled = false }: {
   workspace: AffaireIntakeWorkspace;
   canManage: boolean;
   onReload: () => Promise<unknown>;
+  placement?: "panel" | "toolbar" | "classification";
+  onOpenBrief?: () => void;
+  disabled?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
   const waiting = workspace.documents.filter(doc => dossierDocumentState(doc) === "awaiting_launch").length;
-  const canLaunch = waiting > 0 || workspace.briefPreparationDue;
-  if (!canLaunch && !workspace.briefOutdated && !workspace.launchConnectionUnavailable && !workspace.launchRunning && !workspace.launchBudgetNotice && !message) return null;
+  const review = workspace.documents.filter(doc => dossierDocumentState(doc) === "review").length;
+  const phase = waiting > 0 ? "classify" : "brief";
+  const canLaunch = phase === "classify" ? placement !== "toolbar"
+    : placement !== "classification" && workspace.briefPreparationDue;
+  const showLaunch = canManage && !workspace.launchRunning && canLaunch;
+  const openBrief = workspace.briefDraft && !workspace.briefOutdated && !showLaunch && !workspace.launchRunning ? onOpenBrief : undefined;
+  const status = workspace.launchRunning ? "Analyse en cours…"
+    : waiting > 0 ? `${waiting} pièce${waiting > 1 ? "s" : ""} à classer`
+    : review > 0 ? `${review} pièce${review > 1 ? "s" : ""} à valider`
+    : workspace.briefOutdated || workspace.briefPreparationDue ? (workspace.briefDraft ? "Brief à actualiser" : "Brief à préparer")
+    : null;
+  const visibleStatus = placement === "panel" || (placement === "toolbar" && workspace.launchRunning) ? status : null;
+  const submitLabel = phase === "classify" ? "Classer les pièces"
+    : workspace.briefDraft ? "Actualiser le brief" : "Préparer le brief";
+  const showActions = Boolean(visibleStatus || showLaunch || openBrief);
+  const showLaunchNotices = placement !== "classification";
+  if (!showActions && !message && !(showLaunchNotices && (workspace.launchConnectionUnavailable || workspace.launchBudgetNotice))) return null;
 
   function launch(choice: IntakeAiChoice) {
+    setMessage("");
     startTransition(async () => {
       try {
-        const result = await launchAffaireIntakeAnalysis(workspace.projectId, choice);
+        const result = await launchAffaireIntakeAnalysis(workspace.projectId, choice, phase);
         wakeAnalysisProgress();
-        setMessage(result.message);
+        setMessage(result.message ?? "");
       } catch {
         setMessage("Impossible de lancer l’analyse. Actualisez le dossier et vérifiez votre accès.");
       }
@@ -32,16 +53,19 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload }: {
     });
   }
 
-  return <section aria-label="Analyse du dossier" className="my-4 space-y-2 rounded-xl border border-border p-4">
-    {workspace.launchConnectionUnavailable && <p>Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.</p>}
-    {workspace.launchBudgetNotice && <p role="status">{workspace.launchBudgetNotice}</p>}
-    {workspace.briefOutdated && <p>Le brief ne tient pas compte des dernières modifications du dossier.</p>}
-    {waiting > 0 && <p className="font-medium">{waiting} pièce{waiting > 1 ? "s" : ""} en attente de lancement</p>}
-    {workspace.launchRunning ? <p>Analyse en cours. Attendez sa fin avant de confirmer le dossier.</p> :
-      workspace.briefPreparationDue && !waiting ? <p>Lancez l’analyse pour actualiser le brief avant de confirmer.</p> :
-      waiting > 0 && <p>Lancez l’analyse ou retirez les pièces en attente avant de confirmer.</p>}
-    {canManage && canLaunch && <IntakeAiControls projectId={workspace.projectId}
-      disabled={pending || workspace.launchRunning} submitLabel="Lancer l’analyse" onSubmit={launch} />}
+  return <section aria-label={placement === "classification" ? "Classement des pièces" : "Analyse du dossier"}
+    className={placement === "panel" ? "my-4 space-y-2 rounded-xl border border-border px-4 py-3 text-sm"
+      : "min-w-0 max-w-md space-y-1 text-xs"}>
+    {showActions && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {visibleStatus && <p className="font-medium">{visibleStatus}</p>}
+      {showLaunch && <IntakeAiControls projectId={workspace.projectId}
+        disabled={disabled || pending} submitLabel={submitLabel} onSubmit={launch} />}
+      {openBrief && <Button type="button" variant="outline" className="text-xs" disabled={disabled || pending} onClick={openBrief}>
+        Voir le brief <ChevronRight aria-hidden="true" />
+      </Button>}
+    </div>}
+    {showLaunchNotices && workspace.launchConnectionUnavailable && <p>Analyse interrompue. La connexion IA choisie au lancement n’est plus disponible.</p>}
+    {showLaunchNotices && workspace.launchBudgetNotice && <p role="status">{workspace.launchBudgetNotice}</p>}
     {message && <p role="status">{message}</p>}
   </section>;
 }

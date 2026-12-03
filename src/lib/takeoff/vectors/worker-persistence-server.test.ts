@@ -126,7 +126,7 @@ describe("the doubts of a vector line written with it", () => {
       }],
     };
     const payload = buildTakeoffVectorPersistence([page], []);
-    expect(payload.items[0].metadata.confidence).toEqual({ rule_version: 1, doubts: ["NETWORK_PARTLY_UNSIZED", "DN_FROM_NEIGHBOUR_ONLY"] });
+    expect(payload.items[0].metadata.confidence).toEqual({ rule_version: 2, doubts: ["NETWORK_PARTLY_UNSIZED", "DN_FROM_NEIGHBOUR_ONLY"] });
     expect(storableVectorOutcomes([page])).toEqual({ outcomes: [page], leftOut: [] });
   });
 });

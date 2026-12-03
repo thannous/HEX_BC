@@ -33,7 +33,7 @@ import {
   type LevelCProcessingError,
 } from "@/lib/takeoff/level-c-chunk-metrics";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
-import { isPdfMimeType } from "@/lib/takeoff/pdf-reading-guards";
+import { canReviewUnmeasuredPlanQuantities, isPdfMimeType } from "@/lib/takeoff/pdf-reading-guards";
 import { inspectTakeoffPdfBytes } from "@/lib/takeoff/pdf-validation";
 import { persistDetectedPlanFilePageCounts } from "@/lib/takeoff/plan-file-page-counts";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
@@ -239,7 +239,7 @@ export async function processLevelCChunks(input: {
         exchange: remapChunkLocalPagesToAbsolute({
           chunk,
           exchange: parsedExchange,
-          source: input.sourceFile.preparationSnapshot?.preparation.objective === "measure_all" ? input.sourceFile : undefined,
+          source: canReviewUnmeasuredPlanQuantities(input.sourceFile) ? input.sourceFile : undefined,
         }),
       });
 

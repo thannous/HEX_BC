@@ -10,7 +10,8 @@ insert into auth.users(id,email,email_confirmed_at) values
 insert into public.estimate_projects(id,tenant_id,user_id,name)
   select scope.id,member.tenant_id,member.user_id,scope.name
   from public.tenant_memberships member
-  cross join (values (pg_temp.f(20),'Dossier fictif'), (pg_temp.f(21),'Autre dossier fictif')) scope(id,name)
+  cross join (values (pg_temp.f(20),'Dossier fictif'), (pg_temp.f(21),'Autre dossier fictif'),
+    (pg_temp.f(22),'Dossier fictif vidé')) scope(id,name)
   where member.user_id=pg_temp.f(1) and member.is_default;
 insert into public.affaire_intake_uploads(id,project_id,created_by,status) values(pg_temp.f(30),pg_temp.f(20),pg_temp.f(1),'deposited');
 insert into public.affaire_intake_documents(upload_id,file_name,upload_status,classification_status)
@@ -24,6 +25,8 @@ returns table(outcome text, batch_id uuid, piece_count integer) language sql as 
 $$;
 
 set local role service_role;
+select is((select outcome from pg_temp.start_batch('{"source":"rules_only","phase":"brief"}')),
+  'needs_validation','the brief cannot reserve a batch while a new piece awaits classification');
 select throws_ok($$select pg_temp.start_batch('{"source":"rules_only"}',true,pg_temp.f(2))$$,
   '42501','INTAKE_LAUNCH_FORBIDDEN','the payer must belong to the target affaire');
 create temp table paid as select result.* from pg_temp.start_batch(
@@ -144,11 +147,91 @@ select public.finish_affaire_intake_ai_retry((select batch_id from retried),pg_t
 select throws_ok($$select public.reserve_affaire_intake_ai_call(
   (select batch_id from retried),pg_temp.tenant(),pg_temp.f(20),pg_temp.f(1),null,'brief','gpt-6.1-terra','high',1)$$,
   '40001','INTAKE_AI_BATCH_CLOSED','a finished retry admits no further request');
+
+insert into public.affaire_intake_uploads(id,project_id,created_by,status) values(pg_temp.f(50),pg_temp.f(21),pg_temp.f(1),'deposited');
+insert into public.affaire_intake_documents(id,upload_id,file_name,upload_status,classification_status)
+  values(pg_temp.f(51),pg_temp.f(50),'Notice.pdf','uploaded','awaiting_launch');
+create temp table classification_batch as select * from public.start_affaire_intake_ai_batch(
+  pg_temp.f(21),pg_temp.tenant(),pg_temp.f(1),'{"source":"rules_only","phase":"classify"}',false);
+select is((select outcome from classification_batch),'launched','the classification can start before validation');
+select is((select count(*) from public.claim_affaire_intake_analysis_launch_v2(pg_temp.f(52),(select batch_id from classification_batch))),
+  1::bigint,'the worker claims the classification batch');
+update public.affaire_intake_documents set classification_status = 'classified', classification_source = 'heuristic',
+  document_kind = 'cctp', confidence = 1 where id = pg_temp.f(51);
+select ok(public.finish_affaire_intake_upload_attempt((select batch_id from classification_batch),pg_temp.f(52),'ready',clock_timestamp()),
+  'classification closes without a brief publication receipt');
+select is((select outcome from public.start_affaire_intake_ai_batch(
+  pg_temp.f(21),pg_temp.tenant(),pg_temp.f(1),'{"source":"rules_only","phase":"brief"}',false)),
+  'needs_validation','even a classified piece with full confidence still needs a manual validation');
+reset role;
+select set_config('request.jwt.claim.sub',pg_temp.f(1)::text,true);
+set local role authenticated;
+select is((select outcome from public.start_affaire_intake_analysis(pg_temp.f(21),false)),
+  'needs_validation','the historical brief-only press respects document validation');
+select is((select outcome from public.start_affaire_intake_analysis(pg_temp.f(21),true,'profile','authorization')),
+  'needs_validation','the historical press with scan settings also respects document validation');
+reset role;
+select set_config('request.jwt.claim.sub','',true);
+set local role service_role;
+update public.affaire_intake_documents set classification_source = 'manual', manually_overridden_at = clock_timestamp()
+  where id = pg_temp.f(51);
+select is((select outcome from public.start_affaire_intake_ai_batch(
+  pg_temp.f(21),pg_temp.tenant(),pg_temp.f(1),'{"source":"rules_only","phase":"brief"}',false)),
+  'brief_only','manual validation unlocks the separate preparation batch');
 reset role;
 select is((select count(*) from private.affaire_intake_ai_calls where batch_id=(select batch_id from paid)),2::bigint,
   'only admitted requests have spend receipts');
 select ok((select convalidated from pg_constraint
   where conrelid='public.affaire_intake_document_transcriptions'::regclass and conname='affaire_intake_transcriptions_ai_source_check'),
   'the named source constraint is validated after the migration');
+
+insert into public.affaire_briefs(id,project_id,tenant_id,summary,project_object,updated_at)
+  values(pg_temp.f(53),pg_temp.f(21),pg_temp.tenant(),'Synthèse initiale','Objet','2026-01-01T00:00:00Z');
+select set_config('request.jwt.claim.sub',pg_temp.f(1)::text,true);
+set local role authenticated;
+select throws_ok($$select public.save_affaire_brief_edit(pg_temp.f(21),pg_temp.f(53),'2026-01-01T00:00:00Z',
+  '{"summary":"Nouvelle synthèse","scope":[],"vigilance_points":[],"assumptions":[],"missing_elements":[],"generation_metadata":{}}',
+  jsonb_build_array(jsonb_build_object('sourceDocumentId',pg_temp.f(51),'entryIndex',0,'sourceFileName','Notice.pdf')))$$,
+  '23502',null,'an invalid source rolls back the brief edit');
+select is((select summary from public.affaire_briefs where id=pg_temp.f(53)), 'Synthèse initiale',
+  'the failed edit leaves the previous brief text in place');
+select ok(public.save_affaire_brief_edit(pg_temp.f(21),pg_temp.f(53),'2026-01-01T00:00:00Z',
+  '{"summary":"Nouvelle synthèse","scope":[],"vigilance_points":[],"assumptions":[],"missing_elements":[],"generation_metadata":{}}',
+  jsonb_build_array(jsonb_build_object('sourceDocumentId',pg_temp.f(51),'blockKey','summary','entryIndex',0,'sourceFileName','Notice.pdf'))),
+  'one write saves the updated brief with its sources');
+select ok(not public.save_affaire_brief_edit(pg_temp.f(21),pg_temp.f(53),'2026-01-01T00:00:00Z',
+  '{"summary":"Version périmée","scope":[],"vigilance_points":[],"assumptions":[],"missing_elements":[],"generation_metadata":{}}','[]'),
+  'a stale edit does not replace the new text or links');
+select is((select summary from public.affaire_briefs where id=pg_temp.f(53)), 'Nouvelle synthèse',
+  'the brief retains the current edit');
+select results_eq($$select source_document_id, block_key, entry_index from public.affaire_brief_source_links
+  where brief_id=pg_temp.f(53)$$,$$values (pg_temp.f(51),'summary'::text,0)$$,
+  'the saved revision keeps the exact source after a concurrent stale edit');
+reset role;
+
+-- The source was removed and the prior brief is still present. A launch may
+-- retire it, but a waiting piece is excluded from the digest, so publication
+-- must also validate the live dossier under its locks.
+insert into public.affaire_intake_uploads(id,project_id,created_by,status) values(pg_temp.f(60),pg_temp.f(22),pg_temp.f(1),'deposited');
+insert into public.affaire_briefs(id,project_id,tenant_id,upload_id,summary,project_object,updated_at)
+  values(pg_temp.f(61),pg_temp.f(22),pg_temp.tenant(),pg_temp.f(60),'Brief précédent','Objet','2026-01-01T00:00:00Z');
+set local role service_role;
+create temp table empty_batch as select * from public.start_affaire_intake_ai_batch(
+  pg_temp.f(22),pg_temp.tenant(),pg_temp.f(1),' {"source":"rules_only","phase":"brief"}',false);
+select is((select outcome from empty_batch),'brief_only','a brief with no remaining piece can be retired');
+select is((select count(*) from public.claim_affaire_intake_analysis_launch_v2(pg_temp.f(62),(select batch_id from empty_batch))),
+  1::bigint,'the retirement batch can be claimed');
+create temp table before_replacement as select public.read_affaire_intake_brief_inputs(pg_temp.f(22)) as snapshot;
+insert into public.affaire_intake_documents(id,upload_id,file_name,upload_status,classification_status)
+  values(pg_temp.f(63),pg_temp.f(60),'Nouvelle pièce.pdf','uploaded','awaiting_launch');
+select is(public.read_affaire_intake_brief_inputs(pg_temp.f(22))->>'revision',
+  (select snapshot->>'revision' from before_replacement),'the new waiting piece is outside the brief input digest');
+select throws_ok($$select public.publish_affaire_intake_brief((select batch_id from empty_batch),pg_temp.f(62),null,
+  (select snapshot->>'revision' from before_replacement),(select (snapshot->>'brief_updated_at')::timestamptz from before_replacement),null,'[]')$$,
+  '40001','INTAKE_BRIEF_VALIDATION_REQUIRED','publication cannot retire a brief after a waiting piece was deposited');
+select results_eq($$select id,summary,updated_at from public.affaire_briefs where project_id=pg_temp.f(22)$$,
+  $$values (pg_temp.f(61),'Brief précédent'::text,'2026-01-01T00:00:00Z'::timestamptz)$$,
+  'the refused retirement keeps the exact brief revision');
+reset role;
 select * from finish();
 rollback;

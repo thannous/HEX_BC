@@ -51,7 +51,7 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   measurements for review. Counts do not depend on the scale.
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
-export const SCALE_RULE_VERSION = 5;
+export const SCALE_RULE_VERSION = 7;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -253,8 +253,8 @@ function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
  * text heights from the line and facing it between parameters `from` and `to`, the line at least 4 text heights
  * and 1.5 text widths long.
  */
-function besideLine(text: VectorText, line: Segment, from: number, to: number) {
-  const c = textCentre(text), h = text.height;
+function besideLine(text: VectorText, line: Segment, from: number, to: number, c = textCentre(text)) {
+  const h = text.height;
   const length = segmentLength(line);
   if (length < Math.max(1.5 * text.width, 4 * h) || orientationGap(orientation(line), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) return null;
   const t = ((c.x - line.x0) * (line.x1 - line.x0) + (c.y - line.y0) * (line.y1 - line.y0)) / (length * length);
@@ -263,7 +263,7 @@ function besideLine(text: VectorText, line: Segment, from: number, to: number) {
   return distance < 0.1 * h || distance > 1.5 * h ? null : { t, distance };
 }
 
-type Graduation = { text: VectorText; number: PrintedNumber; t: number };
+type Graduation = { text: VectorText; number: PrintedNumber; t: number; offset: number };
 
 /**
  * The graduations of the page's scale bars, by bar line: a number (zero
@@ -272,17 +272,22 @@ type Graduation = { text: VectorText; number: PrintedNumber; t: number };
  * anywhere along the line). A line is a bar with two graduations or more, one
  * of them 0: two cotes printed on ticks of one line are no bar.
  */
-function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segment, Graduation[]> {
+function barsAtAnchor(texts: readonly VectorText[], index: SegmentIndex, atStart: boolean): Map<Segment, Graduation[]> {
   const bars = new Map<Segment, Graduation[]>();
   const segments = index.segments;
   for (const text of texts) {
     const number = readNumber(text.str);
     if (!number || text.height <= 0) continue;
     const h = text.height;
-    let best: { line: Segment; t: number; distance: number } | null = null;
-    for (const id of index.near(textCentre(text), Math.max(1.5 * h, text.width))) {
+    let best: { line: Segment; t: number; distance: number; offset: number } | null = null;
+    const anchor = textCentre(text);
+    if (atStart) {
+      anchor.x -= Math.cos(text.angle) * text.width / 2;
+      anchor.y -= Math.sin(text.angle) * text.width / 2;
+    }
+    for (const id of index.near(anchor, Math.max(1.5 * h, text.width))) {
       const line = segments[id];
-      const beside = besideLine(text, line, -0.02, 1.02);
+      const beside = besideLine(text, line, -0.02, 1.02, anchor);
       if (!beside || (best && beside.distance >= best.distance)) continue;
       const length = segmentLength(line);
       const facing = { x: line.x0 + beside.t * (line.x1 - line.x0), y: line.y0 + beside.t * (line.y1 - line.y0) };
@@ -291,11 +296,44 @@ function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segme
         const t = crossingAt(line, segments[other]);
         return t === null || Math.abs(t - beside.t) * length > h / 2 ? [] : [t];
       }).sort((left, right) => Math.abs(left - beside.t) - Math.abs(right - beside.t));
-      if (ticks.length > 0) best = { line, t: ticks[0], distance: beside.distance };
+      if (ticks.length > 0) best = { line, t: ticks[0], distance: beside.distance, offset: Math.abs(ticks[0] - beside.t) * length };
     }
-    if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t }]);
+    if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t, offset: best.offset }]);
   }
   return new Map([...bars].filter(([, graduations]) => graduations.length >= 2 && graduations.some((graduation) => graduation.number.value === 0)));
+}
+
+function scaleBars(texts: readonly VectorText[], index: SegmentIndex): [Segment, Graduation[][]][] {
+  if (!texts.some(text => readNumber(text.str)?.value === 0)) return [];
+  const bars = new Map([...barsAtAnchor(texts, index, false)].map(([line, marks]) => [line, [marks]]));
+  for (const [line, start] of barsAtAnchor(texts, index, true)) {
+    const middle = bars.get(line)?.[0];
+    if (!middle) {
+      bars.set(line, [start]);
+      continue;
+    }
+    // Infer the alignment from the distance of each shared label to its tick,
+    // independently of the printed denominator. Preserve separate inscriptions.
+    const starts = new Map(start.map(mark => [mark.text, mark]));
+    let difference = 0, shared = 0, differentTick = false;
+    for (const mark of middle) {
+      const other = starts.get(mark.text);
+      if (!other) continue;
+      shared++;
+      difference += mark.offset - other.offset;
+      if (Math.abs(mark.t - other.t) > 1e-6) differentTick = true;
+    }
+    if (!shared || (differentTick && Math.abs(difference) <= 0.01 * shared)) {
+      // Equally plausible geometry: keep both readings for verification.
+      bars.set(line, [middle, start]);
+      continue;
+    }
+    const marks = new Map<VectorText, Graduation>();
+    const [preferred, other] = difference > 0 ? [start, middle] : [middle, start];
+    for (const mark of [...preferred, ...other]) if (!marks.has(mark.text)) marks.set(mark.text, mark);
+    bars.set(line, [[...marks.values()]]);
+  }
+  return [...bars];
 }
 
 type DimensionFilter = (ends: [Point, Point], expectedMetres: number) => boolean;
@@ -318,7 +356,7 @@ function barCotes(line: Segment, graduations: readonly Graduation[], denominator
     .sort((left, right) => left.value_m - right.value_m);
   // A second zero (a text extracted twice, a « 0,00 » on each side of the line) checks nothing.
   const [zero, ...rest] = marks.filter((mark, rank) => rank === 0 || mark.value_m > marks[0].value_m);
-  const cotes = rest.map((mark) => {
+  return rest.map((mark) => {
     const value = mark.value_m - zero.value_m;
     const ends: [Point, Point] = [pointAlong(line, zero.t), pointAlong(line, mark.t)];
     const measured = pointsToMetres(dimensionSpan(ends), denominator);
@@ -326,7 +364,6 @@ function barCotes(line: Segment, graduations: readonly Graduation[], denominator
     return { plausible: measured <= COTE_PLAUSIBLE_RATIO * value && measured * COTE_PLAUSIBLE_RATIO >= value,
       included: include(ends, value), cote: { ...cote, value_m: Math.round(value * 1e6) / 1e6 } };
   });
-  return cotes.some(entry => entry.plausible) ? cotes : [];
 }
 
 /** Readable cotes of the page with the length the drawing gives them at 1/denominator: cotes, then scale bar graduations. */
@@ -335,8 +372,11 @@ export function findCotes(texts: readonly VectorText[], index: SegmentIndex, den
   const cotes: Cote[] = [];
   const segments = index.segments;
   // A bar that is not read gives its numbers back to the cotes.
-  const bars = [...scaleBars(texts, index)].map(([line, graduations]) => ({ graduations, cotes: barCotes(line, graduations, denominator, include, detailed) }))
-    .filter((bar) => bar.cotes.length > 0);
+  const bars = scaleBars(texts, index).flatMap(([line, readings]) => {
+    const cotes = readings.flatMap(marks => barCotes(line, marks, denominator, include, detailed));
+    // Plausibility identifies a bar. It cannot resolve equally good text anchors.
+    return cotes.some(entry => entry.plausible) ? [{ graduations: readings.flat(), cotes }] : [];
+  });
   const graduated = new Set(bars.flatMap((bar) => bar.graduations.map((graduation) => graduation.text)));
   for (const text of texts) {
     if (graduated.has(text)) continue;

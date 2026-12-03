@@ -25,7 +25,9 @@ insert into public.affaire_intake_uploads(id,project_id,created_by,status)
 select pg_temp.f(n),pg_temp.f(20),pg_temp.f(1),case when n=43 then 'queued' else 'deposited' end from generate_series(41,43) n;
 create function pg_temp.deposit(n integer, batch integer) returns void language sql as $$
   insert into public.affaire_intake_documents(id,upload_id,file_name,storage_path,upload_status,classification_status)
-  values(pg_temp.f(n),pg_temp.f(batch),'scan.pdf','fixture/'||n,'uploaded','awaiting_launch')
+  values(pg_temp.f(n),pg_temp.f(batch),'scan.pdf','fixture/'||n,'uploaded','awaiting_launch');
+  -- This fixture exercises the historical combined classification and publication.
+  update private.affaire_intake_contracts set requires_validated_documents=false where project_id=pg_temp.f(20);
 $$;
 -- A fixture policy denies confirmation inserts on the member's own, readable dossier.
 -- All three states must reach the same policy denial before any domain callback.

@@ -12,7 +12,7 @@ import useSWR from "swr";
 import { FindSource, UnlistedFinds } from "./UnlistedFinds";
 import { FindMeasureDialog, type FindMeasureSelection } from "./FindMeasureDialog";
 import { listMismatchesPlan } from "@/lib/takeoff/unlisted-finds";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, CircleHelp } from "lucide-react";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
@@ -68,6 +68,7 @@ import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from "@/components/ui/popover";
 
 import {
   AcceptMeasuredDialog,
@@ -85,6 +86,23 @@ const TakeoffItemSendDialog = dynamic(
   { ssr: false },
 );
 const readingDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
+function QuantityColumnHelp({ label, description }: { label: string; description: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      {label}
+      <Popover>
+        <PopoverTrigger openOnHover delay={200} aria-label={`Définition de « ${label} »`}
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <CircleHelp className="size-3.5" aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent aria-label={label} className="max-w-[calc(100vw-2rem)] border border-border p-3 whitespace-normal">
+          <PopoverDescription>{description}</PopoverDescription>
+        </PopoverContent>
+      </Popover>
+    </span>
+  );
+}
 
 /**
  * In a plan's scope, the analyses of that plan whose answers the page shows (usually one; a new measure of some items
@@ -759,17 +777,30 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                             }} />
                         </th>
                       ) : null}
-                      <th scope="col">Poste</th>
+                      <th scope="col" className="w-[23%] min-w-48">Poste</th>
                       <th scope="col">Famille</th>
                       <th scope="col">Unité</th>
-                      <th scope="col">État</th>
+                      <th scope="col" className="w-36">État</th>
                       <th scope="col">Plans</th>
-                      <th scope="col">Observé</th>
-                      <th scope="col">Retenu</th>
+                      <th scope="col">
+                        <QuantityColumnHelp label="Observé" description="Quantité relevée par l’analyse avant revue." />
+                      </th>
+                      <th scope="col">
+                        <QuantityColumnHelp label="Retenu"
+                          description="Quantité prise en compte après revue. Elle peut venir d’une mesure acceptée, d’un comptage vérifié ou d’une saisie manuelle." />
+                      </th>
                       {/* The value and its unit are typed apart, each a cell, under one heading. */}
-                      {canReview ? <th scope="colgroup" colSpan={2}>Saisie</th> : null}
-                      <th scope="col">DPGF</th>
-                      <th scope="col">Motifs</th>
+                      {canReview ? (
+                        <th scope="colgroup" colSpan={2} className="w-40">
+                          <QuantityColumnHelp label="Saisie"
+                            description="Quantité et unité à renseigner manuellement. Une fois la saisie prise en compte, la quantité apparaît dans « Retenu »." />
+                        </th>
+                      ) : null}
+                      <th scope="col">
+                        <QuantityColumnHelp label="DPGF"
+                          description="Quantité de référence indiquée dans le DPGF pour ce poste. L’écart s’affiche en pourcentage lorsqu’il peut être calculé." />
+                      </th>
+                      <th scope="col" className="w-[16%] min-w-40">Motifs</th>
                       <th scope="col">Décision</th>
                       <th scope="col"><span className="sr-only">Détail</span></th>
                     </tr>
@@ -792,7 +823,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                       return (
                         <Fragment key={line.itemId}>
                           <tr id={`poste-ligne-${line.itemId}`} data-testid={`poste-${line.itemId}`} aria-current={focused ? "true" : undefined}
-                            className={focused ? FOCUSED_ROW : undefined}>
+                            className={`[&>th]:py-1 [&>td]:py-1 ${focused ? FOCUSED_ROW : ""}`}>
                             {canReview ? (
                               <td className="w-9">
                                 <input type="checkbox" aria-label={`Sélectionner le poste « ${line.label} »`}
@@ -801,8 +832,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                               </td>
                             ) : null}
                             <th scope="row" className="text-left font-medium">
-                              <button type="button" title={line.label}
-                                className="block max-w-[13rem] truncate text-left underline-offset-2 hover:underline"
+                              <button type="button"
+                                className="block text-left whitespace-normal underline-offset-2 [overflow-wrap:anywhere] hover:underline"
                                 onClick={() => navigate({ focusItemId: line.itemId })}>
                                 {line.label}
                               </button>
@@ -851,7 +882,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                               {revisions.error && line.readings.some(r=>r.sent) && <span>Impossible de lire les apports du devis.</span>}
                             </td>
                             {canReview ? (
-                              <td>
+                              <td className="w-24">
                                 {entryOpen ? (
                                   <Input size="sm" inputMode="decimal" className="w-20" aria-label={`Quantité saisie pour « ${line.label} »`}
                                     aria-invalid={quantityUnreadable || undefined}
@@ -860,7 +891,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                               </td>
                             ) : null}
                             {canReview ? (
-                              <td className={unitMissing ? "bg-warning-light" : undefined}>
+                              <td className={`w-16 ${unitMissing ? "bg-warning-light" : ""}`}>
                                 {entryOpen ? (
                                   <Input size="sm" className="w-14" aria-label={`Unité saisie pour « ${line.label} »`}
                                     required={unitMissing || undefined} value={typedUnit} placeholder={line.expectedUnit ?? undefined} maxLength={16}
@@ -882,7 +913,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                               ) : null}
                             </td>
                             <td>
-                              <span className="block max-w-[9rem] truncate" title={reasons.map(([text]) => text).join(" · ") || undefined}>
+                              <span className="block whitespace-normal [overflow-wrap:anywhere]">
                                 {reasons.map(([text, blocks], index) => (
                                   <Fragment key={text}>
                                     {index > 0 ? <span className="text-muted-foreground"> · </span> : null}

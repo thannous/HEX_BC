@@ -65,6 +65,49 @@ function continuousStrokes(input: readonly ProjectedStroke[], direction: Point) 
   return { whole, originals };
 }
 
+function nearestRailPair(centre: ProjectedStroke, left: readonly ProjectedStroke[], right: readonly ProjectedStroke[],
+  inner?: Pair): Pair | undefined {
+  const minimum = (inner?.radius ?? 0) + INK_TOLERANCE;
+  const target = inner ?? { from: centre.lo, to: centre.hi };
+  let first = 0;
+  let nearestOffset: number | undefined;
+  let best: Pair | undefined;
+  let bestEnds = Infinity;
+  let ambiguous = false;
+  for (const low of left) {
+    const distance = centre.offset - low.offset;
+    if (distance <= minimum) continue;
+    if (nearestOffset !== undefined && low.offset < nearestOffset - INK_TOLERANCE) break;
+    const reflected = centre.offset + distance;
+    while (first < right.length && right[first].offset < reflected - 2 * INK_TOLERANCE) first++;
+    for (let i = first; i < right.length && right[i].offset <= reflected + 2 * INK_TOLERANCE; i++) {
+      const high = right[i];
+      if (high.offset - centre.offset <= minimum || low.member.style !== high.member.style) continue;
+      const radius = (high.offset - low.offset) / 2, axis = (high.offset + low.offset) / 2;
+      const from = (low.lo + high.lo) / 2, to = (low.hi + high.hi) / 2;
+      if (Math.abs(axis - centre.offset) > Math.min(INK_TOLERANCE, radius / 5)
+        || Math.abs(low.lo - high.lo) > 8 * radius + INK_TOLERANCE
+        || Math.abs(low.hi - high.hi) > 8 * radius + INK_TOLERANCE || to - from < 3 * radius) continue;
+      // At a shared edge, several copies can occupy the same offset. Keep the one whose
+      // endpoints best agree with the pipe walls.
+      const ends = Math.abs(from - target.from) + Math.abs(to - target.to);
+      if (best && Math.abs(ends - bestEnds) <= 1e-6) {
+        const sameInk = (a: ProjectedStroke, b: ProjectedStroke) => a.member.style === b.member.style
+          && Math.abs(a.offset - b.offset) <= INK_TOLERANCE
+          && Math.abs(a.lo - b.lo) <= INK_TOLERANCE && Math.abs(a.hi - b.hi) <= INK_TOLERANCE;
+        ambiguous ||= !sameInk(low, best.low) || !sameInk(high, best.high);
+        continue;
+      }
+      if (ends > bestEnds) continue;
+      ambiguous = false;
+      nearestOffset ??= low.offset;
+      best = { low, high, radius, axis, from, to };
+      bestEnds = ends;
+    }
+  }
+  return ambiguous ? undefined : best;
+}
+
 /** Match two pairs of rails around a separately printed axis. Each pair uses one pen and has matching
  * ends (including a mitred elbow). A single pair, a parallel neighbour, and a crossing give no match.
  * The station of a centre dash is enough to identify a longer, continuous pair of tube walls. */
@@ -120,20 +163,10 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
       && Math.abs(s.offset - centre.offset) < 0.05 && Math.abs(s.lo - centre.lo) < 0.05 && Math.abs(s.hi - centre.hi) < 0.05)) continue;
     const left = nearby.filter(s => s.offset < centre.offset - INK_TOLERANCE).sort((a, b) => b.offset - a.offset);
     const right = nearby.filter(s => s.offset > centre.offset + INK_TOLERANCE).sort((a, b) => a.offset - b.offset);
-    const pairs: Pair[] = [];
-    for (let i = 0; i < 2; i++) {
-      const low = left.find(stroke => centre.offset - stroke.offset > (pairs.at(-1)?.radius ?? 0) + INK_TOLERANCE);
-      const high = right.find(stroke => stroke.offset - centre.offset > (pairs.at(-1)?.radius ?? 0) + INK_TOLERANCE);
-      if (!low || !high || low.member.style !== high.member.style) break;
-      const radius = (high.offset - low.offset) / 2, axis = (high.offset + low.offset) / 2;
-      const from = (low.lo + high.lo) / 2, to = (low.hi + high.hi) / 2;
-      if (Math.abs(axis - centre.offset) > Math.min(INK_TOLERANCE, radius / 5)
-        || Math.abs(low.lo - high.lo) > 8 * radius + INK_TOLERANCE
-        || Math.abs(low.hi - high.hi) > 8 * radius + INK_TOLERANCE || to - from < 3 * radius) break;
-      pairs.push({ low, high, radius, axis, from, to });
-    }
-    if (pairs.length !== 2) continue;
-    const [walls, jacket] = pairs;
+    // Nearby parallel jackets may put an unmatched rail between the axis and its own rails.
+    const walls = nearestRailPair(centre, left, right);
+    const jacket = walls && nearestRailPair(centre, left, right, walls);
+    if (!walls || !jacket) continue;
     const sameStart = Math.abs(walls.from - jacket.from) <= INK_TOLERANCE;
     const sameEnd = Math.abs(walls.to - jacket.to) <= INK_TOLERANCE;
     // At an acute elbow both pairs terminate on the same bisector; their tip offsets scale with their radius.

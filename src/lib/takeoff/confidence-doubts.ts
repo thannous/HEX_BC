@@ -5,8 +5,9 @@
 //
 // Version 1: a doubt is retained once it was seen at least once with an error on a key judged on the drawing or on
 // the generator. The list below is that data, kept in this one place.
+// Version 2: retain a size leader at an unjoined crossing for targeted review (TI-766).
 
-export const CONFIDENCE_RULE_VERSION = 1;
+export const CONFIDENCE_RULE_VERSION = 2;
 
 /** Every doubt the reader computes, in the order a line records them. */
 export const CONFIDENCE_DOUBT_CODES = [
@@ -20,13 +21,15 @@ export const CONFIDENCE_DOUBT_CODES = [
   "DN_FROM_NEIGHBOUR_ONLY",
   "DASHED_STROKE",
   "LABEL_CONFLICT",
+  "LABEL_CROSSING_AMBIGUOUS",
   "CLASS_FROM_MODEL",
 ] as const;
 export type ConfidenceDoubtCode = (typeof CONFIDENCE_DOUBT_CODES)[number];
 
-/** The doubts of version 1 that take a line out of high confidence. */
+/** The doubts that take a line out of high confidence. */
 export const RETAINED_DOUBTS: readonly ConfidenceDoubtCode[] = [
   "DN_NOT_READ", "MATERIAL_NOT_READ", "NETWORK_PARTLY_UNSIZED", "LENGTH_IN_FRAGMENTS", "PARALLEL_TWIN_RUNS", "SHARED_COLOUR_UNRESOLVED",
+  "LABEL_CROSSING_AMBIGUOUS",
 ];
 
 /** A vector line written before the rule: the reader never writes it, it is read from a line without `metadata.confidence`. */
@@ -45,6 +48,7 @@ export const CONFIDENCE_DOUBT_LABELS: Record<ConfidenceReasonCode, string> = {
   DN_FROM_NEIGHBOUR_ONLY: "Diamètre repris d’un tronçon voisin, sans libellé sur cette conduite.",
   DASHED_STROKE: "Tracé en tirets.",
   LABEL_CONFLICT: "Des libellés se contredisent sur ce réseau.",
+  LABEL_CROSSING_AMBIGUOUS: "Une flèche de diamètre aboutit au croisement de deux conduites. Vérifiez le tronçon qu’elle désigne.",
   CLASS_FROM_MODEL: "Réseau classé par un modèle.",
   RULE_NOT_APPLIED: "Lecture antérieure à la règle de confiance : relisez le plan pour établir son niveau.",
 };
@@ -90,7 +94,7 @@ export function readConfidenceDoubts(metadata: unknown): ConfidenceMetadata | nu
 /**
  * Why a line is not at high confidence, as the user reads it: the labels of its retained doubts. A vector line
  * (`metadata.vector`) that records no doubts was read before the rule: its one reason says so, except for a room
- * surface (`metadata.vector.kind`), which has no doubt in version 1 and would read the same again. Any other line: none.
+ * surface (`metadata.vector.kind`), which has no doubt and would read the same again. Any other line: none.
  */
 export function confidenceReasons(metadata: unknown): string[] {
   const read = readConfidenceDoubts(metadata);

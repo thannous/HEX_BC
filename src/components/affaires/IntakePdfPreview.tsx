@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,19 +11,61 @@ import {
 import type {
   PDFDocumentLoadingTask,
   PDFDocumentProxy,
+  PDFPageProxy,
   RenderTask,
 } from "pdfjs-dist";
+import { pdfCanvasPixels, pdfCanvasScale, type PdfPageSize } from "@/lib/takeoff/pdf-page-geometry";
+
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 3;
+const FITTED_VIEW: {
+  zoom: number;
+  anchor: { x: number; y: number; clientX: number; clientY: number } | null;
+} = { zoom: 1, anchor: null };
 
 /** Canvas rendering also works in browsers that do not provide a native PDF plugin. */
 export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
+  const instructionsId = useId();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState(1);
+  const [view, setView] = useState(FITTED_VIEW);
+  const { zoom } = view;
   const [width, setWidth] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loadedPage, setLoadedPage] = useState<{
+    pdf: PDFDocumentProxy; number: number; source: PDFPageProxy; size: PdfPageSize;
+  } | null>(null);
+  const [paintedPage, setPaintedPage] = useState<PDFPageProxy | null>(null);
   const [error, setError] = useState("");
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const displayedPage = useRef<PDFPageProxy | null>(null);
+  const currentPage = loadedPage && loadedPage.pdf === pdf && loadedPage.number === page ? loadedPage : null;
+  const scale = currentPage && width > 0 ? Math.max(0.05, (width - 32) / currentPage.size.width) * zoom : 0;
+  const ready = currentPage !== null && paintedPage === currentPage.source && !error;
+
+  const changeZoom = useCallback((update: (zoom: number) => number, point?: { clientX: number; clientY: number }) => {
+    const rect = point ? canvas.current?.getBoundingClientRect() : undefined;
+    const anchor = point && rect && rect.width > 0 && rect.height > 0 ? {
+      x: (point.clientX - rect.left) / rect.width,
+      y: (point.clientY - rect.top) / rect.height,
+      clientX: point.clientX,
+      clientY: point.clientY,
+    } : null;
+    setView(prior => {
+      const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, update(prior.zoom)));
+      return zoom === prior.zoom ? prior : { zoom, anchor };
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    const viewport = container.current;
+    const rect = canvas.current?.getBoundingClientRect();
+    const { anchor } = view;
+    if (!viewport || !rect || !anchor) return;
+    viewport.scrollLeft += rect.left + rect.width * anchor.x - anchor.clientX;
+    viewport.scrollTop += rect.top + rect.height * anchor.y - anchor.clientY;
+  }, [view]);
+
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -38,8 +80,9 @@ export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
     let task: PDFDocumentLoadingTask | undefined;
     setPdf(null);
     setPage(1);
-    setZoom(1);
-    setLoading(true);
+    setView(FITTED_VIEW);
+    setLoadedPage(null);
+    setPaintedPage(null);
     setError("");
     void import("pdfjs-dist")
       .then(async (pdfjs) => {
@@ -67,7 +110,6 @@ export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
           setError(
             "Impossible d’afficher ce PDF. Vous pouvez le télécharger ou l’ouvrir dans Drive.",
           );
-          setLoading(false);
         }
       });
     return () => {
@@ -76,39 +118,140 @@ export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
     };
   }, [url]);
   useEffect(() => {
-    if (!pdf || !width || !canvas.current) return;
-    const element = canvas.current;
+    if (!pdf) return;
     let active = true;
-    let render: RenderTask | undefined;
-    setLoading(true);
     setError("");
     void pdf
       .getPage(page)
-      .then(async (source) => {
+      .then((source) => {
         if (!active) return;
-        const base = source.getViewport({ scale: 1 });
-        const ratio = Math.min(window.devicePixelRatio || 1, 2);
-        const scale = Math.max(0.05, (width - 32) / base.width) * zoom;
-        const viewport = source.getViewport({ scale: scale * ratio });
-        element.width = Math.ceil(viewport.width);
-        element.height = Math.ceil(viewport.height);
-        element.style.width = `${viewport.width / ratio}px`;
-        element.style.height = `${viewport.height / ratio}px`;
-        render = source.render({ canvas: element, viewport });
-        await render.promise;
-        if (active) setLoading(false);
+        const { width, height } = source.getViewport({ scale: 1 });
+        setLoadedPage({ pdf, number: page, source, size: { width, height } });
       })
       .catch(() => {
-        if (active) {
-          setError("Cette page du PDF n’a pas pu être affichée.");
-          setLoading(false);
-        }
+        if (active) setError("Cette page du PDF n’a pas pu être affichée.");
       });
+    return () => { active = false; };
+  }, [pdf, page]);
+
+  useEffect(() => {
+    const element = canvas.current;
+    if (!currentPage || !(scale > 0) || !element) return;
+    const { source, size } = currentPage;
+    const alreadyPainted = displayedPage.current === source;
+    let active = true;
+    let task: RenderTask | undefined;
+    const paint = async () => {
+      // Keep the last complete bitmap visible at the new CSS size while PDF.js redraws it.
+      const target = element.ownerDocument.createElement("canvas");
+      try {
+        const backing = pdfCanvasScale(size, scale, window.devicePixelRatio);
+        let viewport = source.getViewport({ scale: backing });
+        const pixels = pdfCanvasPixels(viewport.width, viewport.height);
+        if (pixels.ratio < 1) viewport = source.getViewport({ scale: backing * pixels.ratio });
+        target.width = pixels.width;
+        target.height = pixels.height;
+        task = source.render({ canvas: target, viewport });
+        await task.promise;
+        if (!active) return;
+        const context = element.getContext("2d");
+        if (!context) throw new Error("2D canvas unavailable");
+        element.width = target.width;
+        element.height = target.height;
+        context.drawImage(target, 0, 0);
+        displayedPage.current = source;
+        setPaintedPage(source);
+        setError("");
+      } catch {
+        if (active) setError("Cette page du PDF n’a pas pu être affichée.");
+      } finally {
+        target.width = 0;
+        target.height = 0;
+      }
+    };
+    const timer = alreadyPainted ? window.setTimeout(() => { void paint(); }, 150) : undefined;
+    if (!alreadyPainted) void paint();
     return () => {
       active = false;
-      render?.cancel();
+      window.clearTimeout(timer);
+      task?.cancel();
     };
-  }, [pdf, page, zoom, width]);
+  }, [currentPage, scale]);
+
+  useEffect(() => {
+    const viewport = container.current;
+    if (!viewport || !ready) return;
+    let drag: { pointerId: number; x: number; y: number; left: number; top: number } | null = null;
+    const stopDrag = () => {
+      const pointerId = drag?.pointerId;
+      drag = null;
+      delete viewport.dataset.dragging;
+      if (pointerId !== undefined && viewport.hasPointerCapture(pointerId)) viewport.releasePointerCapture(pointerId);
+    };
+    const releaseHand = () => {
+      delete viewport.dataset.hand;
+      stopDrag();
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (!event.deltaY || event.shiftKey) return;
+      event.preventDefault();
+      if (drag) return;
+      viewport.focus({ preventScroll: true });
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? viewport.clientHeight : 1;
+      const factor = Math.exp(-event.deltaY * unit * (event.ctrlKey ? 0.01 : 0.0015));
+      changeZoom(value => value * factor, event);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" && event.key !== " ") return;
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target !== viewport) {
+        if (!viewport.matches(":hover")) return;
+        if (event.target instanceof Element && event.target.closest(
+          "button, a[href], input, textarea, select, [role='button'], [contenteditable]:not([contenteditable='false'])",
+        )) return;
+      }
+      event.preventDefault();
+      viewport.dataset.hand = "true";
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "Space" || event.key === " ") releaseHand();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!viewport.dataset.hand || drag || event.pointerType !== "mouse" || event.button !== 0) return;
+      event.preventDefault();
+      viewport.focus({ preventScroll: true });
+      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+        left: viewport.scrollLeft, top: viewport.scrollTop };
+      viewport.setPointerCapture(event.pointerId);
+      viewport.dataset.dragging = "true";
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      viewport.scrollLeft = drag.left - (event.clientX - drag.x);
+      viewport.scrollTop = drag.top - (event.clientY - drag.y);
+    };
+    const onPointerEnd = (event: PointerEvent) => {
+      if (drag?.pointerId === event.pointerId) stopDrag();
+    };
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    viewport.addEventListener("wheel", onWheel, { passive: false, signal });
+    viewport.addEventListener("pointerdown", onPointerDown, { signal });
+    viewport.addEventListener("pointermove", onPointerMove, { signal });
+    viewport.addEventListener("pointerup", onPointerEnd, { signal });
+    viewport.addEventListener("pointercancel", onPointerEnd, { signal });
+    viewport.addEventListener("lostpointercapture", onPointerEnd, { signal });
+    window.addEventListener("keydown", onKeyDown, { signal });
+    window.addEventListener("keyup", onKeyUp, { signal });
+    window.addEventListener("blur", releaseHand, { signal });
+    return () => {
+      controller.abort();
+      releaseHand();
+    };
+  }, [ready, changeZoom]);
+
   return (
     <div className="document-pdf-viewer">
       <div className="document-pdf-toolbar">
@@ -136,31 +279,33 @@ export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
         <div>
           <button
             className="document-desk-icon"
-            disabled={!pdf || zoom <= 0.5}
+            disabled={!pdf || zoom <= MIN_ZOOM}
             aria-label="Réduire le PDF"
-            onClick={() => setZoom((prior) => Math.max(0.5, prior - 0.25))}
+            onClick={() => changeZoom(prior => prior - 0.25)}
           >
             <Minus size={14} />
           </button>
           <button
             className="document-desk-text"
-            onClick={() => setZoom(1)}
+            onClick={() => changeZoom(() => 1)}
             title="Ajuster à la largeur"
           >
             {Math.round(zoom * 100)} %
           </button>
           <button
             className="document-desk-icon"
-            disabled={!pdf || zoom >= 3}
+            disabled={!pdf || zoom >= MAX_ZOOM}
             aria-label="Agrandir le PDF"
-            onClick={() => setZoom((prior) => Math.min(3, prior + 0.25))}
+            onClick={() => changeZoom(prior => prior + 0.25)}
           >
             <Plus size={14} />
           </button>
         </div>
       </div>
-      <div className="document-pdf-pages" ref={container}>
-        {loading && (
+      <span className="sr-only" id={instructionsId}>Utilisez la molette pour zoomer. Maintenez Espace et faites glisser le plan à la souris pour le déplacer.</span>
+      <div className="document-pdf-pages" ref={container} tabIndex={ready ? 0 : -1} role="region" aria-label="Aperçu PDF"
+        aria-describedby={instructionsId}>
+        {!ready && !error && (
           <div className="document-pdf-loading" role="status">
             <LoaderCircle size={22} className="animate-spin" />
             <span>Affichage du PDF…</span>
@@ -175,7 +320,9 @@ export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
           ref={canvas}
           role="img"
           aria-label={`${name} — page ${page}`}
-          style={{ visibility: loading || error ? "hidden" : "visible" }}
+          style={{ visibility: ready ? "visible" : "hidden",
+            width: currentPage ? currentPage.size.width * scale : 0,
+            height: currentPage ? currentPage.size.height * scale : 0 }}
         />
       </div>
     </div>

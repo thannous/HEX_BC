@@ -145,7 +145,7 @@ describe("the builders of new links", () => {
   });
 
   it("builds the notification of a request's end to its affaire's zone, or to the table for a request read against the list", () => {
-    expect(takeoffRequestNoticeHref(PROJECT, REQUEST, false)).toBe(`${AFFAIRE}?view=overview#metre`);
+    expect(takeoffRequestNoticeHref(PROJECT, REQUEST, false)).toBe(`${AFFAIRE}?view=takeoff#metre`);
     expect(takeoffRequestNoticeHref(PROJECT, REQUEST, true)).toBe(`${TAKEOFF}?request=${REQUEST}#postes-du-metre`);
   });
 });

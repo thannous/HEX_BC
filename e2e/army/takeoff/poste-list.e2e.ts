@@ -153,6 +153,8 @@ describe("Aperçu des postes à mesurer", () => {
     await expect(takeoff).toHaveAttribute("aria-current", "page");
     await expect(navigation.getByRole("button", "Dossier", { exact: true })).toBeVisible();
     await expect(navigation.getByRole("button", "Chiffrage", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("link", "Ajouter des plans", { exact: true }))
+      .toHaveAttribute("href", `/dashboard/affaires/${projectId}/plans`);
     const details = screen.getByRole("link", "Détails du métré", { exact: true });
     await expect(details).toBeVisible();
     const table = screen.getByRole("table", "Postes à mesurer", { exact: true });

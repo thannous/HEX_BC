@@ -1,3 +1,4 @@
+import { reviewBriefSections } from "../critical/brief-review-support";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -40,6 +41,9 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   expect(await documents()).toEqual([]);
   await upload.setInputFiles(fixtures.slice(0, 2).map((file) => path.join(directory, file.name)));
   await expect.poll(async () => (await documents()).map(doc => doc.classification_status)).toEqual(["awaiting_launch", "awaiting_launch"]);
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+  await expect(screen.getByRole("region", "Pilotage de l'affaire", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("region", "Analyse du dossier", { exact: true })).toHaveCount(0);
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
   await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
   await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
@@ -48,11 +52,12 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const before = await client.from("affaire_briefs").select("id").eq("project_id", ids.projectId);
   expect(before.error).toBe(null);
   expect(before.data).toEqual([]);
-  await expect(screen.getByText("4 pièces en attente de lancement", { exact: true }).first()).toBeVisible();
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
+  const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+  await expect(drawer.getByRole("button", "Classer les pièces", { exact: true })).toHaveCount(0);
+  await drawer.getByRole("button", /^À classer\s*4$/).click();
   const waitingScreenshot = await app.screenshot("intake-awaiting-launch");
-  await expect(screen.getByRole("combobox", "Source de l’IA", { exact: true }).first()).toHaveValue("");
-  await screen.getByRole("button", "Lancer l’analyse", { exact: true }).first().click();
-  await expect(screen.getByText("Analyse du dossier lancée.", { exact: true })).toBeVisible();
+  await drawer.getByRole("button", "Classer les pièces", { exact: true }).click();
   await expect.poll(async () => {
     const found = await documents();
     return found.length === fixtures.length && found.every((doc) => !["awaiting_launch", "queued", "processing"].includes(doc.classification_status));
@@ -67,14 +72,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
     expect(createHash("sha256").update(Buffer.from(await stored.data!.arrayBuffer())).digest("hex"))
       .toBe(createHash("sha256").update(fixture.bytes).digest("hex"));
   }
-  // The heuristic brief can be published while its launch is still running.
-  // Let that launch close before editing the documents it used to prepare the brief.
-  await expect.poll(async () => {
-    const response = await apiRequest<{ data?: { workspace: Pick<AffaireIntakeWorkspace, "briefDraft" | "launchRunning"> } }>(
-      browser, "GET", `/api/affaires/${ids.projectId}/intake`);
-    const workspace = response.body?.data?.workspace;
-    return { status: response.status, brief: workspace?.briefDraft?.status, launchRunning: workspace?.launchRunning };
-  }, { timeout: 60_000 }).toEqual({ status: 200, brief: "a_confirmer", launchRunning: false });
+  expect((await client.from("affaire_briefs").select("id").eq("project_id", ids.projectId)).data).toEqual([]);
+  await expect(screen.getByRole("button", "Préparer le brief", { exact: true })).toHaveCount(0);
   const ambiguous = uploaded.find((doc) => doc.file_name.endsWith("-piece-a-classer.txt"))!;
   expect(ambiguous.document_kind).toBe("a_classer");
   // The deep link highlights the piece's row in the dossier table; its actions live in the row's details dialog.
@@ -105,9 +104,23 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   expect(plans).toHaveLength(1);
   expect(plans[0]).toMatchObject({ file_name: fixtures[1].name, file_size_bytes: fixtures[1].bytes.length });
 
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
+  const table = screen.getByRole("table", "Documents reçus", { exact: true });
+  for (const piece of uploaded.filter(piece => piece.id !== ambiguous.id)) {
+    await table.getByRole("button", `Valider la classification de ${piece.file_name}`, { exact: true }).click();
+  }
+  await screen.getByRole("button", "Préparer le brief", { exact: true }).click();
+  await expect.poll(async () => {
+    const response = await apiRequest<{ data?: { workspace: Pick<AffaireIntakeWorkspace, "briefDraft" | "launchRunning"> } }>(
+      browser, "GET", `/api/affaires/${ids.projectId}/intake`);
+    const workspace = response.body?.data?.workspace;
+    return { status: response.status, brief: workspace?.briefDraft?.status, launchRunning: workspace?.launchRunning };
+  }, { timeout: 60_000 }).toEqual({ status: 200, brief: "a_confirmer", launchRunning: false });
+
   await app.open(`/dashboard/affaires/${ids.projectId}#brief`);
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief).toBeVisible();
+  await reviewBriefSections(screen);
   const confirm = screen.getByRole("button", /^Confirmer le brief(?: affaire)?$/).first();
   if (await confirm.isVisible()) await confirm.click();
   else await screen.getByRole("link", "Confirmer le brief", { exact: true }).first().click();
@@ -144,7 +157,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await expect(planRow).toHaveCount(0);
   expect((await documents()).find((doc) => doc.id === plan.id)).toMatchObject({ upload_status: "rejected", storage_path: null });
   await expect.poll(plansGap).toEqual([{ severity: "warning", is_active: true }]);
-  await expect.poll(async () => (await readBrief()).status).toBe("a_confirmer");
+  await screen.getByRole("button", "Actualiser le brief", { exact: true }).click();
+  await expect.poll(async () => (await readBrief()).received_pieces).not.toContain(`Plans · ${plan.file_name}`);
   const reopened = await readBrief();
   expect(reopened.confirmed_at).toBeNull();
   expect(reopened.received_pieces.filter((entry: string) => entry.includes(plan.file_name))).toEqual([]);

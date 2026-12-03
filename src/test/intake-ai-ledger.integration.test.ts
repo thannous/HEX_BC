@@ -134,7 +134,7 @@ it.runIf(process.env.MERGEONE_TEST_INTAKE_AI_LEDGER === "1")(
       expect(await readAffaireIntakeAiOptions(projectId)).toMatchObject({ defaultSource: "personal_api_key", keyConnectionId: connectionId });
       await expect(launchAffaireIntakeAnalysis(projectId, {
         source: "personal_api_key", model, effort, expectedConnectionId: connectionId,
-      })).resolves.toEqual({ message: "Analyse du dossier lancée." });
+      }, "classify")).resolves.toEqual({ message: null });
       const queued = await service.from("affaire_intake_uploads").select("id").eq("project_id", projectId).eq("status", "launch_queued").single();
       expect(queued.error).toBeNull();
       launchId = queued.data!.id;

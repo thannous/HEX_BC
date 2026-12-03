@@ -19,19 +19,20 @@ export function ItemUncertainReadings({ line, projectId, planKey, query, canRevi
     const answer = reading.answer!;
     const canResolve = canReview && !reading.sent && reading.decision?.kind !== "set_aside";
     const next = describeItemUncertainty(answer, line.expectedUnit, canResolve);
-    if (next.action === "unavailable") return <p>{next.obstacle}</p>;
+    if (next.action === "unavailable") return planKey ? null : <p>{next.obstacle}</p>;
     const href = takeoffItemDetailHref({ projectId,
       itemId: line.itemId, planKey: reading.planKey, jobId: answer.jobId, page: next.page, from: query });
+    const description = next.candidate ?? (planKey ? null : next.obstacle);
     return (
       <div className="space-y-0.5">
-        <p className="break-words">{next.candidate ?? next.obstacle}</p>
+        {description && <p className="break-words">{description}</p>}
         <Link className="font-medium underline underline-offset-2" prefetch={false} href={href}>{next.label}</Link>
       </div>
     );
   };
 
   return (
-    <div className="mt-1 max-w-[18rem] min-w-[11rem] whitespace-normal text-xs text-muted-foreground">
+    <div className="mt-0.5 max-w-[18rem] min-w-28 whitespace-normal text-xs text-muted-foreground">
       {planKey ? summary(plans[0]) : (
         <details>
           <summary className="cursor-pointer underline-offset-2 hover:underline">

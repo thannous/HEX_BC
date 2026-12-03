@@ -9,6 +9,7 @@ import { TakeoffFlowHierarchyPanel } from "@/components/takeoff/TakeoffFlowHiera
 import { TakeoffItemListPanel } from "@/components/takeoff/TakeoffItemListPanel";
 import { TakeoffLinkNotice } from "@/components/takeoff/TakeoffLinkNotice";
 import { buttonVariants } from "@/components/ui/button";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import {
   fetchAffaireHubPlansSummary,
   fetchAffaireHubSummary,
@@ -32,10 +33,11 @@ type Props = {
   query: Record<string, string | string[] | undefined>;
   launchRequestsActive?: boolean;
   embedded?: boolean;
+  canPrepareTakeoff?: boolean;
 };
 
 export async function AffaireTakeoffContent({ projectId, tenantId, profileId, viewerRole, query,
-  launchRequestsActive: knownLaunchActivation, embedded = false }: Props) {
+  launchRequestsActive: knownLaunchActivation, embedded = false, canPrepareTakeoff = false }: Props) {
   const details = embedded && query.metreDetails === "1";
   const overviewOnly = embedded && !details;
   const launchRequestsActive = knownLaunchActivation ?? await isTakeoffLaunchActive().catch(() => true);
@@ -85,18 +87,19 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     plansSummary,
   });
 
-  const description = "Comparez les lectures et traitez les postes qui restent à vérifier.";
+  const description = "Préparez vos métrés et vérifiez les quantités relevées.";
   const affairePath = `/dashboard/affaires/${projectId}`;
   const pathname = embedded ? affairePath : undefined;
-  const takeoffZoneHref = `${affairePath}?view=overview`;
+  const takeoffOptionsHref = affaireTakeoffZoneHref(projectId, { openOptions: true });
   const overviewAddress = withoutTakeoffLinkNotice(search);
   for (const key of ["metreDetails", "request", "job", "offset"]) overviewAddress.delete(key);
   const detailsAddress = new URLSearchParams(search);
   detailsAddress.set("metreDetails", "1");
+  const canOpenOptions = embedded ? canPrepareTakeoff : viewerRole !== "director";
   const parameters = launchRequestsActive ? (
-    <Link href={`${takeoffZoneHref}${viewerRole === "director" ? "" : "&metreOptions=1"}#metre`}
+    <Link href={canOpenOptions ? takeoffOptionsHref : affaireTakeoffZoneHref(projectId)}
       className={buttonVariants({ variant: "outline", size: "sm" })}>
-      {viewerRole === "director" ? "État du métré" : <><SlidersHorizontal aria-hidden="true" /> Paramètres du métré</>}
+      {canOpenOptions ? <><SlidersHorizontal aria-hidden="true" /> Paramètres du métré</> : "État du métré"}
     </Link>
   ) : null;
 
@@ -110,6 +113,14 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       {parameters}
     </div>
   );
+
+  const hasPlans = (plansSummary?.planFileCount ?? 0) > 0;
+  const emptyAction = overviewOnly && canPrepareTakeoff && plansSummary ? (
+    <Link href={hasPlans ? takeoffOptionsHref : `${affairePath}/plans`}
+      className={buttonVariants({ variant: "primary" })}>
+      {hasPlans ? "Préparer le métré" : "Ajouter des plans"}
+    </Link>
+  ) : null;
 
   return (
     <TakeoffActivityCenter
@@ -148,7 +159,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
           )}
         </>
       }
-      analysisOverview={details ? undefined : { canManageTemplate: viewerRole === "admin", only: overviewOnly }}
+      analysisOverview={details ? undefined : { canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction }}
       itemList={!overviewOnly && versionsResult.status === "fulfilled" ? (
         <Suspense>
           <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} pathname={pathname}
