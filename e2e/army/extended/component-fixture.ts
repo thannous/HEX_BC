@@ -26,6 +26,8 @@ export async function mountComponentFixture(
     entryPoints: [path.resolve(`e2e/fixtures/${input.entry}.tsx`)],
     tsconfig: path.resolve("tsconfig.json"),
     bundle: true, write: false, format: "iife", platform: "browser", jsx: "automatic",
+    // esbuild needs an output name to emit CSS Modules beside the JS, even in memory.
+    ...(input.entry === "deslop-client-list" ? { outfile: "component-fixture.js" } : {}),
     define: { "process.env.NODE_ENV": '"development"',
       ...(input.entry.startsWith("deslop-") ? { "process.env": "{}" } : {}) },
     ...(input.entry === "ui-polish" ? {
@@ -43,14 +45,16 @@ export async function mountComponentFixture(
       } }],
     } : {}),
   });
-  const javascript = bundle.outputFiles[0].text;
+  const javascript = bundle.outputFiles.find((file) => !file.path.endsWith(".css"))!.text;
+  const bundledCss = bundle.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
   // Synthetic fixture classes live outside the app's intentionally narrow source scope.
   const fixtureStylesheet = `${await readFile("src/app/globals.css", "utf8")}\n@source "../../e2e/fixtures/${input.entry}.tsx";\n`;
-  const css = input.entry === "ui-polish" || input.entry === "catalogue-offer" || input.entry === "deslop-live-replacements"
+  const fixtureCss = input.entry === "ui-polish" || input.entry === "catalogue-offer" || input.entry === "deslop-live-replacements"
     ? (await postcss([tailwindcss()]).process(fixtureStylesheet, { from: path.resolve("src/app/globals.css") })).css
     : input.entry === "deslop-client-list"
       ? "body{font-family:Arial,sans-serif}table{width:100%;border-collapse:collapse}td,th{padding:8px;text-align:left}.md\\:hidden{display:none}"
       : "";
+  const css = [fixtureCss, bundledCss].filter(Boolean).join("\n");
   const fixturePath = `/__army-fixture/${input.entry}`;
   const scriptPath = `${fixturePath}.js`;
   const cssPath = `${fixturePath}.css`;
