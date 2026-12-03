@@ -13,7 +13,7 @@ import { settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { quoteLineDetail, type ReadyEstimateEditor } from "./quote-line-detail";
 import type { GridOfferCache } from "./selected-grid-offer";
 import { computeEstimateLineMargin } from "@/lib/estimates/line-margin";
-import { estimateLinesInOrder, presentClientSendBlockerFlags } from "@/lib/estimates/send-blockers";
+import { estimateLinesInOrder, presentClientSendBlockerFlags, sendControlLineIds } from "@/lib/estimates/send-blockers";
 import { fetchEstimateSendGating } from "@/lib/estimates/version-lifecycle-client";
 import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-presentation";
 import { z } from "zod";
@@ -51,7 +51,12 @@ function list(rows: object[], summary: object = {}) {
 }
 
 function editing() {
-  return modalDialogOpen() || Boolean(document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable=false])'));
+  if (modalDialogOpen()) return true;
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement) {
+    return !["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"].includes(field.type);
+  }
+  return Boolean(field?.closest('textarea, select, [contenteditable]:not([contenteditable=false])'));
 }
 
 function pending(meta: Props["meta"]) {
@@ -250,8 +255,18 @@ function build(lookup: { current: AbortController | null }, active: { current: P
         if (!read().canReadSendControl) return { erreur: "Accès au contrôle refusé." };
         if (pending(read().meta) || editing()) return awaitingSave;
         if (token !== read().meta.getVersionToken()) continue;
-        if (read().meta.toolbarProps.status !== "draft") return { brouillon: false, envoi_possible: false };
-        const scope = { versionId, projectId: read().meta.projectId, lines: estimateLinesInOrder(read().meta.editorTableProps.items) };
+        if (gating.draft === false) return { brouillon: false, envoi_possible: false };
+        const reload = { erreur: "Rechargez le devis pour consulter la version enregistrée." };
+        if (!gating.draft || gating.versionUpdatedAt !== token) return reload;
+        const scope = { versionId, projectId: read().meta.projectId, lines: inclure_lignes ? estimateLinesInOrder(read().meta.editorTableProps.items) : [] };
+        if (inclure_lignes) {
+          const known = new Set(scope.lines.map(line => line.id));
+          const flags = [...gating.blockingFlags, ...gating.warningFlags];
+          if (flags.some(flag => {
+            const ids = sendControlLineIds(flag, versionId);
+            return ids.length > 0 && (ids.length !== flag.count || ids.some(id => !known.has(id)));
+          })) return reload;
+        }
         const format = (flags: typeof gating.blockingFlags) => presentClientSendBlockerFlags(flags, scope).map(flag => ({
           libelle: flag.label.slice(0, 100), nombre: flag.count,
           ...(inclure_lignes && flag.target.kind === "lines" && {

@@ -1,3 +1,4 @@
+import { isAssistantEnabled } from "@/lib/assistant/model";
 import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
 import { EstimateEditorAgentBridge } from "@/components/estimates/editor/EstimateEditorAgentBridge";
 import { EstimateEditorPage } from "@/components/estimates/editor/EstimateEditorPage";
@@ -78,7 +79,11 @@ export default async function EditEstimateRoutePage({
       ? requestedSettingsSection
       : null;
 
-  const engineUnavailableVersion = await readEngineUnavailableVersion(versionId);
+  const webMcpEnabled = process.env.MERGEONE_WEBMCP === "1";
+  const [engineUnavailableVersion, canReadSendControl] = await Promise.all([
+    readEngineUnavailableVersion(versionId),
+    (webMcpEnabled || isAssistantEnabled()) && readEditorVersionAccess(versionId).then(() => true, () => false),
+  ]);
   if (engineUnavailableVersion) {
     return <EstimateEngineUnavailableNotice {...engineUnavailableVersion} />;
   }
@@ -88,8 +93,8 @@ export default async function EditEstimateRoutePage({
       {/* On for every member: MERGEONE_UI_AGENT=0 withdraws the UI SDK tools of this page from the browser's agent. */}
       {process.env.MERGEONE_UI_AGENT === "0" ? null : <EstimateEditorAgentBridge />}
       <EstimateEditorPage
-        canReadSendControl={await readEditorVersionAccess(versionId).then(() => true, () => false)}
-        webMcpEnabled={process.env.MERGEONE_WEBMCP === "1"}
+        canReadSendControl={canReadSendControl}
+        webMcpEnabled={webMcpEnabled}
         versionId={versionId}
         focusItemId={focusItemId}
         autoOpenVersionZero={autoOpenVersionZero}

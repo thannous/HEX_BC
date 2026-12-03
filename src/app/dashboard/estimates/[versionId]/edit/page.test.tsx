@@ -1,6 +1,8 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const access = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock("@/lib/estimates/request-version-access", () => ({ readEditorVersionAccess: access }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }),
@@ -30,6 +32,14 @@ describe("the quote editor's route", () => {
     vi.stubEnv("MERGEONE_UI_AGENT", "");
     vi.stubEnv("MERGEONE_WEBMCP", "1");
     expect(await enabled()).toBe(true);
+  });
+
+  it("évite la lecture des droits avec les deux fonctions désactivées", async () => {
+    access.mockClear();
+    vi.stubEnv("MERGEONE_WEBMCP", "0");
+    vi.stubEnv("MERGEONE_ASSISTANT", "0");
+    await pageChildren();
+    expect(access).not.toHaveBeenCalled();
   });
 
   it("declares the agent bridge unless MERGEONE_UI_AGENT=0 turns it off", async () => {

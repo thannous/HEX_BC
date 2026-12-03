@@ -1,10 +1,9 @@
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ComponentProps } from "react";
+import { useLayoutEffect, type ComponentProps } from "react";
 import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
 import { EstimateV3SettingsSection } from "@/components/estimates/v3/EstimateV3SettingsSection";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
-import { useAssistantWorkflowWebMcpTools } from "@/components/assistant/assistant-workflow-webmcp";
 import { EstimatePageTools } from "./EstimatePageTools";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -35,9 +34,14 @@ const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 const pasteProposal = { current: vi.fn() };
 const proposeExclusions = vi.fn();
 
-function editor(canReadSendControl = true, onlySendControl = false) {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools canReadSendControl={canReadSendControl} onlySendControl={onlySendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
-    showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /></>;
+function DuringLayout({ read }: { read?: () => void }) {
+  useLayoutEffect(() => { read?.(); }, [read]);
+  return null;
+}
+
+function editor(canReadSendControl = true, duringLayout?: () => void) {
+  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+    showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /><DuringLayout read={duringLayout} /></>;
 }
 
 beforeEach(async () => {
@@ -98,37 +102,21 @@ it("rapporte le changement de section entre les versions demandées", async () =
   expect(await run("expliquer_ecart_versions", { version_precedente: autre })).toMatchObject({ lignes: [{ libelle: "Dalle", changement: "added", ecart_ht_section: expect.stringContaining("2,50") }] });
   expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/changelog?compare=${autre}`, { signal: expect.anything() });
 });
-function AssistantDeclarations({ enabled }: { enabled: boolean }) {
-  useAssistantWorkflowWebMcpTools({ enabled, pathname: location.pathname, userId: autre, tenantId: autre, versionId: version,
-    hasSelectedLine: false, getSelectedLine: () => null, showWorkflow: () => false });
-  return null;
-}
-
-it.each([[true, false], [false, true], [true, true]])("déclare un seul contrôle (éditeur %s, assistant %s)", async (page, assistant) => {
-  mount.unmount();
-  const names: string[] = [];
-  const registry = (document as unknown as { modelContext: { registerTool(tool: WebMcpTool): void } }).modelContext;
-  vi.spyOn(registry, "registerTool").mockImplementation(tool => { names.push(tool.name); });
-  render(<>{editor(true, !page)}<AssistantDeclarations enabled={assistant} /></>);
-  await waitFor(() => expect(names).toContain("lire_blocages_envoi"));
-  await act(async () => {});
-  expect(names.filter(name => /envoi/.test(name))).toEqual(["lire_blocages_envoi"]);
-});
-
 it("retire la déclaration et refuse une ancienne référence après perte du droit", async () => {
   const prior = tools.get("lire_blocages_envoi")!;
-  mount.rerender(editor(false));
+  let reading: Promise<object> | undefined;
+  mount.rerender(editor(false, () => { reading = prior.execute({}, { signal: new AbortController().signal }); }));
   await waitFor(() => expect(tools.size).toBe(10));
   await act(async () => {});
   expect(tools.has(prior.name)).toBe(false);
-  expect(await prior.execute({}, { signal: new AbortController().signal })).toHaveProperty("erreur");
+  expect(await reading).toHaveProperty("erreur");
   expect(mocks.gating).not.toHaveBeenCalled();
 });
 
 it("rapporte les contrôles du devis demandé", async () => {
   const block = { itemIds: [ligne], key: "missing_price", category: "estimate_quality", severity: "blocking", label: "Prix absent", count: 1 };
   const warning = { itemIds: [], key: "missing_pdf", severity: "warning", label: "PDF absent", count: 1 };
-  mocks.gating.mockResolvedValue({ blockingFlags: [block], warningFlags: [warning] });
+  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token, blockingFlags: [block], warningFlags: [warning] });
   expect(await run("lire_blocages_envoi")).toEqual({ envoi_possible: false, brouillon: true, bloquants: [{ libelle: "Prix absent", nombre: 1 }],
     avertissements: [{ libelle: "PDF absent", nombre: 1 }], autres: 0 });
   expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toMatchObject({
@@ -136,6 +124,34 @@ it("rapporte les contrôles du devis demandé", async () => {
   });
   expect(mocks.gating).toHaveBeenCalledWith(version, expect.any(AbortSignal));
 });
+it("tient compte des modifications enregistrées dans un autre onglet", async () => {
+  const client = await vi.importActual<typeof import("@/lib/estimates/version-lifecycle-client")>("@/lib/estimates/version-lifecycle-client");
+  const remote = { canSend: false, draft: true, versionUpdatedAt: token, checkedAt: token, stalePriceDays: 30,
+    blockingFlags: [{ item_ids: ["00000000-0000-4000-8000-000000000004"], key: "missing_price", category: "estimate_quality", severity: "blocking",
+      label: "Prix absent", description: "Renseigner le prix.", count: 1 }], warningFlags: [] };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    expect([url, init.method]).toEqual([`/api/estimates/${version}/gating`, "GET"]);
+    return Response.json({ data: { gating: remote } });
+  });
+  mocks.gating.mockImplementation(client.fetchEstimateSendGating);
+  expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  remote.blockingFlags = [];
+  remote.versionUpdatedAt = "2026-10-01T10:01:00Z";
+  expect(await run("lire_blocages_envoi")).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  remote.draft = false;
+  expect(await run("lire_blocages_envoi")).toEqual({ brouillon: false, envoi_possible: false });
+});
+
+it("lit le contrôle quand la case cochée garde le focus", async () => {
+  const checkbox = mount.getByRole("checkbox");
+  checkbox.click();
+  checkbox.focus();
+  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token, blockingFlags: [], warningFlags: [] });
+  expect(await run("lire_blocages_envoi")).toMatchObject({ brouillon: true, envoi_possible: true });
+  expect(checkbox).toBeChecked();
+  expect(checkbox).toHaveFocus();
+});
+
 it("borne les événements du plus récent au plus ancien", async () => {
   mocks.events.mockResolvedValue(Array.from({ length: 10 }, (_, i) => ({ occurredAt: `2026-01-${String(i+1).padStart(2, "0")}`, eventType: "sent" })));
   const result = await run("lire_historique_devis") as { lignes: { date: string }[]; autres: number };
@@ -322,7 +338,7 @@ it("combine les critères de section, prix, quantité et marque", async () => {
 
 it("écarte les contrôles d’une révision dont la sauvegarde suivante a déjà abouti", async () => {
   let answer!: (result: object) => void;
-  mocks.gating.mockReturnValueOnce(new Promise(resolve => { answer = resolve; })).mockResolvedValue({ blockingFlags: [], warningFlags: [] });
+  mocks.gating.mockReturnValueOnce(new Promise(resolve => { answer = resolve; })).mockImplementation(async () => ({ draft: true, versionUpdatedAt: token, blockingFlags: [], warningFlags: [] }));
   const pending = run("lire_blocages_envoi");
   expect(mocks.gating).toHaveBeenCalledOnce();
   token = "2026-10-01T10:00:02Z";

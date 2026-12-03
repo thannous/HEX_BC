@@ -50,7 +50,7 @@ export async function getEstimateSendGating(versionId: string) {
   });
 
   return {
-    gating,
+    gating: { ...gating, versionUpdatedAt: version.updated_at, draft: version.status === "draft" },
   };
 }
 

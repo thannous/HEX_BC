@@ -78670,6 +78670,12 @@
               "gating": {
                 "type": "object",
                 "properties": {
+                  "draft": {
+                    "type": "boolean"
+                  },
+                  "versionUpdatedAt": {
+                    "type": "string"
+                  },
                   "canSend": {
                     "type": "boolean"
                   },
@@ -78789,6 +78795,8 @@
                   }
                 },
                 "required": [
+                  "draft",
+                  "versionUpdatedAt",
                   "canSend",
                   "blockingFlags",
                   "warningFlags",

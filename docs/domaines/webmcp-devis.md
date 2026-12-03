@@ -1,6 +1,6 @@
 # Outils de navigateur du devis
 
-Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils dans les navigateurs qui proposent `document.modelContext.registerTool`. Quitter l’éditeur retire les déclarations. Les trois outils de UI SDK décrits plus bas se déclarent indépendamment, sous leur propre paramètre `MERGEONE_UI_AGENT`.
+Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils dans les navigateurs qui proposent `document.modelContext.registerTool`. Le contrôle `lire_blocages_envoi` est également disponible avec l’assistant seul, pour le propriétaire de l’affaire ou un administrateur. Quitter l’éditeur retire les déclarations. Les trois outils de UI SDK décrits plus bas se déclarent indépendamment, sous leur propre paramètre `MERGEONE_UI_AGENT`.
 
 | Outil | Entrée | Résultat |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils 
 | `ouvrir_reglages_devis` | `rubrique` parmi `marge`, `remise`, `tva`, `arrondi` | Ouvre les réglages sur la rubrique demandée. La marge historique est indisponible en v3. |
 | `ouvrir_metre_ligne` | `ligne` | Ouvre le plan retenu de la ligne DPGF quand le rapprochement identifie un plan unique. |
 
-Le détail de ligne respecte les colonnes affichées dans la grille. Le filtre `marge_sous` exige la colonne « Marque % ». Un contrôle avant envoi doit être relancé si une sauvegarde change la version pendant sa lecture.
+Le détail de ligne respecte les colonnes affichées dans la grille. Le filtre `marge_sous` exige la colonne « Marque % ». Si une sauvegarde locale change la version pendant le contrôle, l’outil recommence automatiquement, jusqu’à trois lectures. Si l’éditeur est en retard sur le serveur, il demande de recharger le devis.
 
 Les identifiants sont des UUID. Chaque liste contient au plus huit entrées dans `lignes`, avec le nombre restant dans `autres`. Les valeurs indisponibles sont nulles. Un refus renvoie un objet `erreur`. Une saisie active ou un dialogue modal empêche les trois actions de navigation.
 

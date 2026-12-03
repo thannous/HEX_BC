@@ -847,7 +847,6 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   const gating = await apiRequest<{ data: { gating: { blockingFlags: { label: string }[]; warningFlags: { label: string }[] } } }>(
     browser, "GET", `/api/estimates/${versionId}/gating`);
   expect(gating.status).toBe(200);
-  await browser.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); return null; });
   const blockers = await call("lire_blocages_envoi") as { brouillon: boolean; bloquants: { libelle: string; nombre: number }[];
     avertissements: { libelle: string }[] };
   expect(blockers.brouillon).toBe(true);

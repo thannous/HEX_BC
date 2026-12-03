@@ -133,11 +133,12 @@ describe("the finish line's version access in one server request", () => {
   it("checks the version once for the send gating and the order readiness", async () => {
     const { accessReads } = finishLineApi();
 
-    await runInRequestScope(() => Promise.all([
+    const [reading] = await runInRequestScope(() => Promise.all([
       getEstimateSendGating(VERSION_ID),
       listEstimateItemRows(VERSION_ID),
     ]));
 
+    expect(reading.gating).toMatchObject({ draft: true, versionUpdatedAt: version(VERSION_ID).updated_at });
     expect(accessReads()).toEqual([{ id: `eq.${VERSION_ID}`, columns: "editor" }]);
     expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0]).toMatchObject({
       tenantId: TENANT_ID,

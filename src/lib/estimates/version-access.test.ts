@@ -1,7 +1,7 @@
 import { Children, isValidElement } from "react";
 import EditEstimateRoutePage from "@/app/dashboard/estimates/[versionId]/edit/page";
 import { EstimateEditorPage } from "@/components/estimates/editor/EstimateEditorPage";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
 
@@ -404,6 +404,8 @@ describe.each(RULES)("$rule", ({ entryPoints, active, archived }) => {
 it.each([
   ["owner", true], ["admin", true], ["director", false],
 ] as const)("déclaration du contrôle d’envoi pour %s", async (person, allowed) => {
+  vi.stubEnv("MERGEONE_WEBMCP", "1");
+  onTestFinished(() => { vi.unstubAllEnvs(); });
   signIn(person, false);
   const page = await EditEstimateRoutePage({ params: Promise.resolve({ versionId: VERSION_ID }) });
   const editor = Children.toArray(page.props.children).find(child => isValidElement(child) && child.type === EstimateEditorPage);
