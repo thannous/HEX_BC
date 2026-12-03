@@ -782,6 +782,7 @@ export async function fetchTakeoffDpgfComparison(
     cursor?: string;
     page_size?: number;
     view?: "all" | "exceptions_only";
+    mode?: "lecture";
   },
   options?: { signal?: AbortSignal }
 ): Promise<TakeoffDpgfComparisonResponse> {
@@ -791,9 +792,8 @@ export async function fetchTakeoffDpgfComparison(
   if (typeof query.page_size === "number") {
     searchParams.set("page_size", String(query.page_size));
   }
-  if (query.view) {
-    searchParams.set("view", query.view);
-  }
+  if (query.view) searchParams.set("view", query.view);
+  if (query.mode) searchParams.set("mode", query.mode);
 
   const response = await requestTakeoffJson<unknown>(
     `/api/takeoff/jobs/${encodeURIComponent(jobId)}/dpgf-compare?${searchParams.toString()}`,
@@ -887,6 +887,7 @@ export async function fetchAllTakeoffDpgfComparison(
     cursor?: string;
     page_size?: number;
     view?: "all" | "exceptions_only";
+    mode?: "lecture";
   },
   options?: { signal?: AbortSignal }
 ): Promise<TakeoffDpgfComparisonResponse> {

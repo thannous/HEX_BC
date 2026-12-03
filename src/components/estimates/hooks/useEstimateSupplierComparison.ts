@@ -2,7 +2,8 @@
 
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GridOfferCacheContext } from "../editor/selected-grid-offer";
+import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { SupplierComparisonAlternative } from "@/components/estimates/SupplierComparisonPanel";
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
@@ -67,6 +68,12 @@ export function useEstimateSupplierComparison({
   const [supplierComparisonByItemId, setSupplierComparisonByItemId] = useState<
     Record<string, SupplierComparisonResult>
   >({});
+  const toolCache = useContext(GridOfferCacheContext);
+  useLayoutEffect(() => {
+    if (!toolCache) return;
+    toolCache.current = supplierComparisonByItemId;
+    return () => { toolCache.current = {}; };
+  }, [toolCache, supplierComparisonByItemId]);
   const [bestSupplierPriceIdByItemId, setBestSupplierPriceIdByItemId] = useState<
     Record<string, string | null>
   >({});

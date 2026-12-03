@@ -31,20 +31,6 @@ async function addSupplierPriceEvidence(context: TakeoffDpgfComparisonContext): 
   };
 }
 
-async function buildAndHydrateTakeoffDpgfComparison(
-  context: HydrationContext,
-  input: TakeoffDpgfComparisonQuery
-): Promise<TakeoffDpgfComparisonResponse> {
-  const comparison = buildTakeoffDpgfComparison({
-    ...context.comparisonInput,
-    threshold: input.threshold,
-    cursor: input.cursor ?? null,
-    pageSize: input.page_size ?? TAKEOFF_DPGF_COMPARE_DEFAULT_PAGE_SIZE,
-    view: input.view,
-  });
-  return hydrateComparisonPage(context, comparison);
-}
-
 async function hydrateComparisonPage(
   context: HydrationContext,
   comparison: TakeoffDpgfComparisonResponse
@@ -67,7 +53,15 @@ export async function fetchDpgfTakeoffComparisonForContext(
   context: TakeoffDpgfComparisonContext,
   input: TakeoffDpgfComparisonQuery
 ): Promise<TakeoffDpgfComparisonResponse> {
-  return buildAndHydrateTakeoffDpgfComparison(await addSupplierPriceEvidence(context), input);
+  const comparison = buildTakeoffDpgfComparison({
+    ...context.comparisonInput,
+    threshold: input.threshold,
+    cursor: input.cursor ?? null,
+    pageSize: input.page_size ?? TAKEOFF_DPGF_COMPARE_DEFAULT_PAGE_SIZE,
+    view: input.view,
+  });
+  if (input.mode === "lecture") return comparison;
+  return hydrateComparisonPage(await addSupplierPriceEvidence(context), comparison);
 }
 
 export async function fetchDpgfTakeoffComparison(

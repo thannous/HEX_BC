@@ -137,12 +137,12 @@ export async function updateEstimateStatus(
 }
 
 export async function fetchEstimateSendGating(
-  versionId: string
+  versionId: string, signal?: AbortSignal
 ): Promise<EstimateSendGatingResponse> {
   const payload = await requestJson<unknown>(
     `/api/estimates/${versionId}/gating`,
     {
-      method: "GET",
+      method: "GET", signal,
     },
     "Impossible de vérifier les préconditions d'envoi."
   );
