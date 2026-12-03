@@ -964,6 +964,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
       { file: "quality-gate.yml", workflow: quality, stepName: "Save jsdom compile cache" },
       { file: "quality-gate.yml", workflow: quality, stepName: "Save Node compile cache" },
       { file: "quality-gate.yml", workflow: quality, stepName: "Save production build cache\n" },
+      { file: "quality-gate.yml", workflow: quality, stepName: "Save JS weight baseline" },
       { file: "e2e-rls-matrix.yml", workflow: rls, stepName: "Save Supabase native stack cache" },
       { file: "e2e-army-smoke.yml", workflow: smoke, stepName: "Save Playwright Chromium cache" },
     ];
