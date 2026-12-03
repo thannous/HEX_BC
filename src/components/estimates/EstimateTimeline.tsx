@@ -4,6 +4,7 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import reading from "./estimate-reading.module.css";
 import {
   formatCurrency,
   normalizeEstimateCurrency,
@@ -108,7 +109,7 @@ export function EstimateTimeline({
       <section aria-labelledby="estimate-timeline-title">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 id="estimate-timeline-title" className="text-sm font-semibold text-foreground">
+            <h2 id="estimate-timeline-title" className={reading.panelTitle}>
               Historique des versions
             </h2>
             <p className="text-xs text-muted-foreground">
