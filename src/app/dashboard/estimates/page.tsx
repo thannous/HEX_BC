@@ -24,6 +24,9 @@ import { ColumnHeaderHelp } from "@/components/estimates/components/ColumnHeader
 import type { SortOption } from "@/components/TableFilterBar/types";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ChevronDownIcon, EllipsisIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import styles from "./estimates-list.module.css";
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
 type PageSizeOption = (typeof PAGE_SIZE_OPTIONS)[number];
@@ -399,79 +402,35 @@ export default function EstimatesPage() {
     setCurrentPage(Math.max(1, Math.min(totalPages, page)));
   };
 
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      const target = e.target as HTMLElement;
-      document.querySelectorAll("details[open]").forEach((details) => {
-        if (!details.contains(target)) {
-          details.removeAttribute("open");
-        }
-      });
-    }
-    document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
-  }, []);
-
   return (
-    <div className="animate-fade-in">
-      <div className="page-header flex items-start justify-between gap-6">
-        <div>
-          <h1 className="page-title">Chiffrages</h1>
-          <p className="page-description">
-            Suivez et préparez vos chiffrages par projet.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <details className="relative">
-            <summary className={buttonVariants({ variant: "outline", size: "lg", className: "cursor-pointer list-none select-none gap-1.5" })}>
-              Outils
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div className="absolute right-0 top-full z-20 mt-2 flex flex-col gap-1 rounded-xl border border-[var(--slate-200)] bg-surface p-2 shadow-xl" style={{ minWidth: "240px" }}>
-              <Link className="flex w-full flex-col items-start rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[var(--slate-50)]" href="/dashboard/analytics">
-                <span className="font-medium text-[var(--slate-800)]">Dashboard</span>
-                <span className="text-[11px] text-[var(--slate-400)]">Vue analytique des chiffrages</span>
-              </Link>
-              <Link className="flex w-full flex-col items-start rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[var(--slate-50)]" href="/dashboard/estimates/templates">
-                <span className="font-medium text-[var(--slate-800)]">Templates</span>
-                <span className="text-[11px] text-[var(--slate-400)]">Modèles de chiffrage complets</span>
-              </Link>
-              <Link className="flex w-full flex-col items-start rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[var(--slate-50)]" href="/dashboard/estimates/assemblies">
-                <span className="font-medium text-[var(--slate-800)]">Ouvrages</span>
-                <span className="text-[11px] text-[var(--slate-400)]">Groupes de lignes prédéfinis</span>
-              </Link>
-            </div>
-          </details>
+    <div className={styles.page} data-testid="estimate-list-page">
+      <header className={styles.heading}>
+        <h1>Chiffrages</h1>
+        <div className={styles.actions}>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" size="lg" />}>
+              Outils <ChevronDownIcon aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className={styles.menu}>
+              <DropdownMenuItem render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Link className={buttonVariants({ variant: "primary", size: "lg" })} href="/dashboard/estimates/new">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M5 12h14" />
-              <path d="M12 5v14" />
-            </svg>
-            Nouveau chiffrage
+            <PlusIcon aria-hidden="true" /> Nouveau chiffrage
           </Link>
         </div>
-      </div>
+      </header>
 
       {!isLoading && rawEstimates.length > 0 ? (
-        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="dashboard-card px-4 py-3">
-            <p className="text-xs font-medium text-[var(--slate-500)]">Total devis</p>
-            <p className="mt-1 text-xl font-bold text-[var(--slate-800)]">{metrics.total}</p>
+        <section aria-label="Synthèse des chiffrages" className={styles.summary}>
+          <div className={styles.metric}>
+            <p className={styles.caption}>Devis</p>
+            <p className={styles.metricValue}>{metrics.total}</p>
           </div>
-          <div className="dashboard-card px-4 py-3">
-            <div className="text-xs font-medium text-[var(--slate-500)]">
+          <div className={styles.metric}>
+            <div className={styles.caption}>
               <ColumnHeaderHelp
                 label="Total HT (hors archivés)"
                 tooltip="Somme HT de tous les chiffrages non archivés, y compris les brouillons."
@@ -482,41 +441,41 @@ export default function EstimatesPage() {
                 {metrics.totalHtByCurrency.map((bucket) => (
                   <p
                     key={`kpi-total-ht-${bucket.currency}`}
-                    className="font-mono text-lg font-bold leading-tight text-[var(--slate-800)]"
+                    className={styles.metricValue}
                   >
                     {formatCurrency(bucket.totalHtCents, bucket.currency)}
                   </p>
                 ))}
               </div>
             ) : (
-              <p className="mt-1 text-xl font-bold text-[var(--slate-800)]">
+              <p className={styles.metricValue}>
                 {formatCurrency(0, DEFAULT_CURRENCY)}
               </p>
             )}
           </div>
-          <div className="dashboard-card px-4 py-3">
-            <div className="text-xs font-medium text-[var(--slate-500)]">
+          <div className={styles.metric}>
+            <div className={styles.caption}>
               <ColumnHeaderHelp
                 label="Taux d'acceptation"
                 tooltip="Devis acceptés / (envoyés + acceptés). Brouillons et archivés exclus du calcul."
               />
             </div>
-            <p className="mt-1 text-xl font-bold text-[var(--slate-800)]">
+            <p className={styles.metricValue}>
               {metrics.acceptanceRate !== null ? `${metrics.acceptanceRate}%` : "\u2014"}
             </p>
           </div>
-          <div className="dashboard-card px-4 py-3">
-            <div className="text-xs font-medium text-[var(--slate-500)]">
+          <div className={styles.metric}>
+            <div className={styles.caption}>
               <ColumnHeaderHelp
                 label="Expirant bientôt"
                 tooltip="Nombre de devis envoyés dont la date de validité expire dans les 7 prochains jours ou est déjà dépassée. Action : relancer le client ou prolonger la validité."
               />
             </div>
-            <p className="mt-1 text-xl font-bold" style={{ color: metrics.expiringSoon > 0 ? "var(--orange-600, #ea580c)" : "var(--slate-800)" }}>
+            <p className={styles.metricValue} data-warning={metrics.expiringSoon > 0 || undefined}>
               {metrics.expiringSoon}
             </p>
           </div>
-        </div>
+        </section>
       ) : null}
 
       {actionError ? (
@@ -538,14 +497,14 @@ export default function EstimatesPage() {
         </div>
       ) : null}
 
-      <div className="dashboard-card overflow-hidden">
-        <div className="flex flex-col gap-4 border-b border-[var(--slate-200)] px-6 py-4">
-          <div className="flex items-center justify-between">
+      <section className={styles.panel} aria-labelledby="estimates-list-title">
+        <div className={styles.toolbar}>
+          <div className={styles.panelHeading}>
             <div>
-              <h2 className="text-sm font-semibold text-[var(--slate-800)]">
+              <h2 id="estimates-list-title">
                 Liste des chiffrages
               </h2>
-              <div className="text-xs text-[var(--slate-500)]">
+              <div className={styles.caption}>
                 <ColumnHeaderHelp
                   label="Dernière version active par projet"
                   tooltip="Seule la version la plus récente de chaque projet est affichée. Les anciennes versions sont accessibles depuis la page détail du chiffrage."
@@ -559,21 +518,9 @@ export default function EstimatesPage() {
               disabled={isValidating}
               onClick={() => void mutate()}
               type="button"
-              title="Actualiser les données"
+              aria-label="Actualiser les données"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                className={isValidating ? "animate-spin" : ""}
-              >
-                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-                <path d="M21 3v5h-5" />
-              </svg>
+              <RefreshCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : ""} />
             </Button>
           </div>
 
@@ -583,13 +530,13 @@ export default function EstimatesPage() {
             onChange={setSelectedStatuses}
           />
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-1 items-center gap-3">
-              <div className="w-full max-w-sm">
+          <div className={styles.filters}>
+            <div className={styles.filterControls}>
+              <div className={styles.search}>
                 <FilterSearch
                   value={searchValue}
                   onChange={setSearchValue}
-                  placeholder="Rechercher par projet ou client..."
+                  placeholder="Rechercher par projet ou client…"
                   isPending={isSearchPending}
                 />
               </div>
@@ -642,18 +589,19 @@ export default function EstimatesPage() {
         ) : null}
 
         <div className="hidden md:block">
-          <div className="table-scroll">
-            <table className="data-table">
+          <div className={styles.tableViewport}>
+            <table className={styles.table}>
+              <caption className="sr-only">Dernière version par projet</caption>
               <thead>
                 <tr>
-                  <th>Projet / Titre</th>
-                  {showClientColumn ? <th>Client</th> : null}
-                  <th>Version</th>
-                  <th>Statut</th>
-                  {showDeviseColumn ? <th>Devise</th> : null}
-                  <th className="text-right">Total HT vente</th>
-                  <th>MAJ</th>
-                  <th>Actions</th>
+                  <th scope="col">Projet et titre du devis</th>
+                  {showClientColumn ? <th scope="col">Client</th> : null}
+                  <th scope="col">Version</th>
+                  <th scope="col">Statut</th>
+                  {showDeviseColumn ? <th scope="col">Devise</th> : null}
+                  <th scope="col" className={styles.amount}>Total net HT</th>
+                  <th scope="col">Mise à jour</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -702,7 +650,7 @@ export default function EstimatesPage() {
                     </td>
                   </tr>
                 ) : (
-                  paginatedEstimates.map((estimate, index) => {
+                  paginatedEstimates.map((estimate) => {
                     const isDuplicating = duplicatingId === estimate.versionId;
                     const title = estimate.title?.trim() || estimate.projectName?.trim() || "—";
                     const expState = getExpirationState(estimate, new Date());
@@ -711,16 +659,12 @@ export default function EstimatesPage() {
                     return (
                       <tr
                         key={estimate.versionId}
-                        className="animate-fade-in group cursor-pointer"
-                        style={{
-                          animationDelay: `${index * 0.03}s`,
-                          ...(expState === "expired" ? { backgroundColor: "rgba(239, 68, 68, 0.05)" } : {}),
-                          ...(expState === "expiring_soon" ? { backgroundColor: "rgba(249, 115, 22, 0.05)" } : {}),
-                        }}
-                        onClick={(e) => {
-                          // Don't navigate if clicking on a button, link, or details element
-                          const target = e.target as HTMLElement;
-                          if (target.closest("a, button, details, summary")) return;
+                        className={styles.row}
+                        data-expiration={expState ?? undefined}
+                        data-estimate-version={estimate.versionId}
+                        onClick={(event) => {
+                          const target = event.target as HTMLElement;
+                          if (!event.currentTarget.contains(target) || target.closest("a, button")) return;
                           router.push(`/dashboard/estimates/${estimate.versionId}`);
                         }}
                       >
@@ -728,7 +672,7 @@ export default function EstimatesPage() {
                           <div className="flex flex-col">
                             <Link
                               href={`/dashboard/estimates/${estimate.versionId}`}
-                              className="font-semibold text-[var(--slate-800)] group-hover:text-[var(--brand-blue)] group-hover:underline"
+                              className={styles.projectLink}
                               onClick={(e) => e.stopPropagation()}
                             >
                               {estimate.projectName}
@@ -748,13 +692,13 @@ export default function EstimatesPage() {
                         <td>
                           <Link
                             href={`/dashboard/estimates/${estimate.versionId}`}
-                            className="inline-flex items-center rounded-md bg-[var(--slate-100)] px-2 py-1 font-mono text-xs font-medium text-[var(--slate-600)] transition-colors hover:bg-[var(--slate-200)] hover:underline"
+                            className={styles.version}
                           >
                             V{estimate.versionNumber}
                           </Link>
                         </td>
                         <td>
-                          <div className="flex items-center gap-1.5">
+                          <div className={styles.status}>
                             <span className={statusClass(estimate.status)}>
                               {statusLabel(estimate.status)}
                             </span>
@@ -774,14 +718,14 @@ export default function EstimatesPage() {
                             {currency}
                           </td>
                         ) : null}
-                        <td className="text-right font-mono font-semibold text-[var(--slate-800)]">
+                        <td className={styles.amount}>
                           {formatCurrency(estimate.totalHtCents, currency)}
                         </td>
-                        <td className="text-sm text-[var(--slate-500)]">
+                        <td className={styles.date}>
                           {formatDate(estimate.updatedAt)}
                         </td>
                         <td>
-                          <div className="flex items-center gap-2">
+                          <div className={styles.rowActions}>
                             <Link
                               href={`/dashboard/estimates/${estimate.versionId}`}
                               className={buttonVariants({ variant: "outline", size: "md" })}
@@ -790,47 +734,26 @@ export default function EstimatesPage() {
                             </Link>
                             <Link
                               href={`/dashboard/estimates/${estimate.versionId}/edit`}
-                              className={buttonVariants({ variant: "primary", size: "md" })}
+                              className={buttonVariants({ variant: "outline", size: "md" })}
                             >
                               Éditer
                             </Link>
-                            <details className="relative">
-                              <summary
-                                className={buttonVariants({ variant: "ghost", size: "md", className: "cursor-pointer list-none select-none px-2" })}
-                                aria-label="Plus d'actions"
-                              >
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                  <circle cx="12" cy="5" r="1" />
-                                  <circle cx="12" cy="12" r="1" />
-                                  <circle cx="12" cy="19" r="1" />
-                                </svg>
-                              </summary>
-                              <div className="absolute right-0 bottom-full z-20 mb-1 flex flex-col gap-1 rounded-xl border border-[var(--slate-200)] bg-surface p-2 shadow-xl" style={{ minWidth: "140px" }}>
-                                <Button
-                                  variant="ghost"
-                                  size="md"
-                                  className="w-full justify-start"
-                                  type="button"
-                                  onClick={() => runWithFeedback(() => handleDuplicate(estimate.versionId))}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Plus d’actions" />}>
+                                <EllipsisIcon aria-hidden="true" />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className={styles.menu}>
+                                <DropdownMenuItem
                                   disabled={Boolean(duplicatingId)}
+                                  onClick={() => runWithFeedback(() => handleDuplicate(estimate.versionId))}
                                 >
-                                  {isDuplicating ? (
-                                    <>
-                                      <span className="h-3 w-3 animate-spin rounded-full border-2 border-[var(--slate-300)] border-t-[var(--slate-600)]"></span>
-                                      Duplication...
-                                    </>
-                                  ) : (
-                                    "Dupliquer"
-                                  )}
-                                </Button>
-                                <Link
-                                  href={`/dashboard/estimates/${estimate.versionId}/print`}
-                                  className={buttonVariants({ variant: "ghost", size: "md", className: "w-full justify-start" })}
-                                >
+                                  {isDuplicating ? "Duplication…" : "Dupliquer"}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem render={<Link href={`/dashboard/estimates/${estimate.versionId}/print`} />}>
                                   Imprimer
-                                </Link>
-                              </div>
-                            </details>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
                         </td>
                       </tr>
@@ -914,9 +837,9 @@ export default function EstimatesPage() {
                         ) : null}
                       </div>
                     </div>
-                    <div className="mt-3 flex items-center justify-between">
+                    <div className={styles.mobileFooter}>
                       <div className="flex items-center gap-3 text-sm">
-                        <span className="font-mono font-semibold text-[var(--slate-800)]">
+                        <span className={styles.amount}>
                           {formatCurrency(estimate.totalHtCents, currency)}
                         </span>
                         {showDeviseColumn ? (
@@ -958,7 +881,7 @@ export default function EstimatesPage() {
         </div>
 
         {filteredCount > PAGE_SIZE_OPTIONS[0] ? (
-          <div className="flex items-center justify-between border-t border-[var(--slate-200)] px-6 py-4">
+          <div className={styles.pagination}>
             <div className="flex items-center gap-1">
               <Button
                 variant="outline"
@@ -1029,7 +952,7 @@ export default function EstimatesPage() {
             </div>
           </div>
         ) : null}
-      </div>
+      </section>
     </div>
   );
 }
