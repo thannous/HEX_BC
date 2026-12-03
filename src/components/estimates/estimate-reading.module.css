@@ -469,7 +469,7 @@
   }
 
   .previewTableFrame .libraryTable th,
-  .previewTableFrame .libraryTable :is(td[data-label="Type"], td[data-label="Unité"]) {
+  .previewTableFrame .libraryTable td[data-label="Type"] {
     overflow-wrap: normal;
   }
 }
