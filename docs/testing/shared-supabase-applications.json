@@ -1570,6 +1570,21 @@
         "Les contraintes d’origine de takeoff_list_items et takeoff_list_revision_entries acceptent dossier. Les deux tables ont conservé leur configuration RLS. Le corps de record_takeoff_list_revision correspond au remplacement attendu (MD5 0fa0e3fcd41b0ca434bb548a6d0ce889) et son droit EXECUTE reste réservé à service_role parmi les rôles API anon, authenticated et service_role.",
         "Le projet a indiqué ACTIVE_HEALTHY avant et après l’application. Le conseiller de sécurité a retourné les mêmes quatre constats et aucun ne vise les objets modifiés. Le parcours fonctionnel a été testé sur une instance locale avec des plans fictifs."
       ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": "Validation des pièces avant le brief et objectifs du métré (TI-769)",
+      "migrations": [
+        "20261203081557_intake_validate_classification_before_brief",
+        "20261203110609_takeoff_brief_framing"
+      ],
+      "checks": [
+        "Les fichiers SQL proviennent des PR https://github.com/thannous/HEX_BC/pull/915 et https://github.com/thannous/HEX_BC/pull/920. Au prévol, aucun dossier existant ne remplissait les critères de mise à jour de la première migration.",
+        "Le registre partagé a enregistré la première migration sous la version 20261203162311 en un bloc de 14 816 octets (SHA-256 0769c5ec92650093418fd157d082066e13d4e57a09c3ba86f34bd375588bab69), puis la seconde sous la version 20261203162329 en un bloc de 3 787 octets (SHA-256 27ddeace427244eb7d196a2660a3675b1756055984a15cad0f010c70db9183d5). Chaque empreinte correspond au fichier fusionné. Le registre est passé de 511 à 512 puis 513 entrées. L’empreinte des paires version et nom des 511 entrées antérieures est restée identique.",
+        "Les deux déclencheurs sont actifs. La nouvelle colonne de validation est un booléen obligatoire. La colonne brief_framing accepte une valeur nulle ou un objet JSON. La table takeoff_launch_requests a sa RLS active et authenticated ne peut pas lire cette colonne directement.",
+        "Parmi les rôles API, authenticated peut appeler save_affaire_brief_edit avec les droits de l’appelant. Seul service_role peut appeler confirm_affaire_brief_framing et intake_requires_validated_documents. Une lecture sur un dossier inexistant a renvoyé false pour cette dernière fonction.",
+        "Supabase a indiqué ACTIVE_HEALTHY avant et après. Le conseiller de sécurité a retourné les quatre mêmes catégories de constat aux mêmes niveaux. Vercel a servi le commit cea11a8aa7cf6f14950f7155c19d4465da5039b4 sur le domaine de production et le point de santé de l’application a confirmé la connexion à la base."
+      ]
     }
   ]
 }
