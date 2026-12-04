@@ -29,7 +29,7 @@ import { materialReceiptKey, rememberedAttempt } from "./material-draft-receipt"
 import { runTakeoffWorkflow } from "./takeoff-review-state";
 import {
   AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
-  type RegisteredTakeoffReview, type WorkbookStatus,
+  type RegisteredItemTemplatePage, type RegisteredTakeoffReview, type WorkbookStatus,
 } from "./dock-context";
 
 type ConversationMode = AssistantConversationMode;
@@ -88,6 +88,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     return () => setTakeoffReview((current) => current === value ? null : current);
   }, []);
   const takeoffReview = takeoffRegistration?.pathname === pathname ? takeoffRegistration.controller : null;
+  const [itemTemplateRegistration, setItemTemplatePage] = useState<RegisteredItemTemplatePage | null>(null);
+  const registerItemTemplatePage = useCallback((value: RegisteredItemTemplatePage) => {
+    setItemTemplatePage(value);
+    return () => setItemTemplatePage((current) => current === value ? null : current);
+  }, []);
+  const itemTemplatePage = itemTemplateRegistration?.pathname === pathname ? itemTemplateRegistration : null;
+  const itemTemplateEditor = useCallback(() => itemTemplatePage?.editor?.(), [itemTemplatePage]);
   const [pageVoice, setPageVoice] = useState(false);
   const [projectVoice, setProjectVoice] = useState(false);
   const isMac = useSyncExternalStore(noSubscription, isMacPlatform, () => false);
@@ -190,6 +197,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     if (workflow.kind === "material_correction") return correctMaterialDraft(workflow);
     // The takeoff page acts itself, in its own views: nothing is presented over it.
     if (workflow.kind === "takeoff") return runTakeoffWorkflow(takeoffReview, workflow);
+    // The item templates' requests too: the page's own dialog or editor, which the member then confirms or saves.
+    if (workflow.kind === "item_template_preview" || workflow.kind === "item_template_lines") return itemTemplatePage?.run(workflow) ?? false;
     if (workflow.kind === "cctp" ? workflow.versionId !== workflowScope.versionId
       : workflow.projectId !== workflowScope.materialProjectId) return false;
     const shown = presented.current;
@@ -213,7 +222,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       setOpen(true);
     }
     return !pending;
-  }, [workflowScope, materialHere, takeoffReview, correctMaterialDraft]);
+  }, [workflowScope, materialHere, takeoffReview, itemTemplatePage, correctMaterialDraft]);
   const materialDraftBlocked = useCallback((): AssistantMaterialDraftBlocked | undefined => {
     const projectId = workflowScope.materialProjectId;
     if (!projectId) return undefined;
@@ -299,10 +308,10 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const cctp = useMemo(() => cctpReport && versionId ? { versionId, report: cctpReport } : null, [cctpReport, versionId]);
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
-    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp, takeoffReview,
+    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp, takeoffReview, itemTemplateEditor,
     materialCardSlot, materialCardOpen, materialDraftBlocked, materialDraftView, subscribeMaterialDraft,
-  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, takeoffReview, materialCardSlot, materialCardOpen, materialDraftBlocked,
-    materialDraftView, subscribeMaterialDraft]);
+  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, takeoffReview, itemTemplateEditor, materialCardSlot, materialCardOpen,
+    materialDraftBlocked, materialDraftView, subscribeMaterialDraft]);
   const materialCorrectable = useSyncExternalStore(subscribeMaterialDraft, () => Boolean(materialDraftView()), () => false);
   useAssistantWorkflowWebMcpTools({
     enabled: canShow, pathname, userId, tenantId, versionId,
@@ -423,9 +432,10 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   openWorkbookPanel.current = () => openPanel("workbook");
   const openWorkbook = useCallback(() => openWorkbookPanel.current(), []);
   const dock = useMemo(() => ({
-    register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, setHeaderTarget, setWorkbookStatus, workbookControls,
-    workbookActive, openWorkbook,
-  }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, workbookControls, workbookActive, openWorkbook]);
+    register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerItemTemplatePage, setHeaderTarget, setWorkbookStatus,
+    workbookControls, workbookActive, openWorkbook,
+  }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerItemTemplatePage, workbookControls, workbookActive,
+    openWorkbook]);
   const materialSlot = cardSlots[showProject ? "project" : "page"];
   const voiceActive = (pageVoice && !showProject && !showWorkbook) || (projectVoice && showProject);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;

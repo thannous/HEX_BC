@@ -40,6 +40,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
   const [saved, setSaved] = useState(JSON.stringify(draft?.definition ?? published.definition));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [formReset, setFormReset] = useState(0);
   const intent = useRef<string>(crypto.randomUUID());
   const dirty = JSON.stringify(definition) !== saved;
   const diff = useMemo(() => diffItemTemplateDefinitions(published.definition, definition), [definition, published.definition]);
@@ -73,6 +74,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     // The draft is gone: the editor starts again from the published version, as a reload would show it (the page keeps
     // the same key when the draft discarded was saved here: it was not there when the page was read).
     setDefinition(published.definition);
+    setFormReset((reset) => reset + 1);
     setSaved(JSON.stringify(published.definition));
     setRevision(0);
     setToken(null);
@@ -86,7 +88,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
         Version publiée : {published.version}{published.publishedAt ? "" : " (livrée avec l’application)"}.{" "}
         {revision > 0 ? `Brouillon enregistré (révision ${revision}).` : "Aucun brouillon enregistré."}
       </p>
-      <ItemTemplateFamilies definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
+      <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
       <section aria-label="Aperçu de la publication" className="space-y-2 rounded-md border p-3 text-sm">
         <p className="font-medium">
           Par rapport à la version {published.version} : {diff.added.length} ajouté{diff.added.length > 1 ? "s" : ""},{" "}

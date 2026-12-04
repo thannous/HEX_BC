@@ -1,9 +1,9 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AssistantMaterialCorrection, AssistantMaterialDraft } from "@/lib/assistant/workflow-contract";
+import type { AssistantMaterialCorrection, AssistantMaterialDraft, AssistantWorkflow } from "@/lib/assistant/workflow-contract";
 
 import { readAssistantCctpFromPage, saveAssistantMaterialFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 
@@ -571,4 +571,34 @@ it("lets an earlier save's card come back when a CCTP review was shown on an est
   const card = await screen.findByRole("form", DRAFT);
   expect(within(card).getByRole("button", { name: "Retrouver la demande" })).toBeVisible();
   expect(within(card).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Manchon cuivre4u"]);
+});
+
+// TI-741: an item template's request of the written assistant or of the voice runs on the page that declared it, and on
+// no other page; the editor a question carries is that page's own.
+it("hands an item template's request to the page that declared it, on that page only", async () => {
+  const run = vi.fn(() => true);
+  const templateId = "6d1f0000-0000-4000-8000-0000000000f1";
+  const editorId = "6d1f0000-0000-4000-8000-0000000000f2";
+  function TemplatesPage() {
+    const register = useDashboardAssistant()?.registerItemTemplatePage;
+    useEffect(() => register?.({ pathname: "/dashboard/takeoff/gabarits", editor: () => ({ templateId, editorId }), run }), [register]);
+    return null;
+  }
+  const lines: AssistantWorkflow = { kind: "item_template_lines", templateId, editorId, postes: [{ designation: "Tube PER 16" }] };
+  const workspace = () => <DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Page /><TemplatesPage /></DashboardAssistantWorkspace>;
+  visit("/dashboard/takeoff/gabarits");
+  const { rerender } = render(workspace());
+  await userEvent.setup().click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+  await waitFor(() => expect(harness.interaction?.itemTemplateEditor?.()).toEqual({ templateId, editorId }));
+  let shown: boolean | undefined;
+  act(() => { shown = harness.interaction!.showWorkflow(lines); });
+  expect(shown).toBe(true);
+  expect(run).toHaveBeenCalledExactlyOnceWith(lines);
+
+  visit(MATERIALS);
+  rerender(workspace());
+  await waitFor(() => expect(harness.interaction?.itemTemplateEditor?.()).toBeUndefined());
+  act(() => { shown = harness.interaction!.showWorkflow(lines); });
+  expect(shown).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
 });

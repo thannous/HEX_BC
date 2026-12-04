@@ -8,7 +8,7 @@ export const ASSISTANT_HISTORY_LIMIT = 8;
 export const ASSISTANT_HISTORY_MESSAGE_LIMIT = 2_000;
 
 export const assistantSessionContextSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.enum(["help", "home", "affaires", "estimates", "catalogue", "workbook", "prices", "suppliers", "approvals"]) }).strict(),
+  z.object({ kind: z.enum(["help", "home", "affaires", "estimates", "catalogue", "workbook", "prices", "suppliers", "approvals", "templates"]) }).strict(),
   z.object({ kind: z.literal("orders"), orderId: z.string().uuid().optional() }).strict(),
   z.object({ kind: z.literal("project"), projectId: z.string().uuid(), screen: assistantScreenSchema }).strict(),
   z.object({ kind: z.literal("estimate"), versionId: z.string().uuid() }).strict(),
@@ -22,7 +22,7 @@ export type WorkbookSnapshot = Readonly<{ rows: CostingWorkbookRows; originalRow
 export const ASSISTANT_CONTEXT_LABELS: Record<AssistantSessionContext["kind"], string> = {
   help: "Aide générale", home: "Accueil", affaires: "Affaires", estimates: "Devis", catalogue: "Catalogue",
   workbook: "Import du classeur", prices: "Tarifs", suppliers: "Fournisseurs", approvals: "Validation",
-  orders: "Commandes", project: "Affaire", estimate: "Devis", materials: "Demandes de matériel",
+  orders: "Commandes", project: "Affaire", estimate: "Devis", materials: "Demandes de matériel", templates: "Gabarits de postes",
 };
 
 export function assistantContextForPath(pathname: string): AssistantSessionContext {
@@ -44,6 +44,8 @@ export function assistantContextForPath(pathname: string): AssistantSessionConte
       case "suppliers": return { kind: "suppliers" };
       case "orders": return { kind: "orders", orderId: id === "new" ? undefined : id };
       case "approvals": return { kind: "approvals" };
+      // The member's item templates (TI-741), list and editor.
+      case "takeoff": return id === "gabarits" ? { kind: "templates" } : { kind: "help" };
       default: return { kind: "help" };
     }
   })();

@@ -27,11 +27,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemLine: vi.fn(), fetchItemTable: vi.fn() }));
 
 const base = `/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff`;
+const FIXTURE_TENANT = "00000000-0000-4000-8000-0000000000a1";
 const filterTool = "filtrer_ecarts_metre";
 const detailTool = "ouvrir_preuve_ecart";
 const nextTool = "poste_suivant";
 const prepareTool = "preparer_decision_poste";
-const ALL_TOOLS = [filterTool, detailTool, nextTool, prepareTool];
+const ALL_TOOLS = [filterTool, detailTool, nextTool, prepareTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
 const fixture = fixtureItemTable({
   items: [
     fixturePoste(1, "Lavabo", { origin: "dpgf", referenceQuantity: 1, dpgfReference: "3.1.2" }),
@@ -67,7 +68,7 @@ function Screen({ table, detail, plan, atelierScope, atelier, atelierSdk }: Part
 }
 
 const page = (children?: ReactNode, enabled = true) => (
-  <TakeoffPageTools enabled={enabled} projectId={FIXTURE_ITEM_PROJECT}>{children}</TakeoffPageTools>
+  <TakeoffPageTools enabled={enabled} projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT} userId="fixture-member">{children}</TakeoffPageTools>
 );
 const overview = () => ({ ...fixture, hasDpgfReference: true });
 const query = () => new URLSearchParams(window.location.search).toString();
@@ -103,7 +104,7 @@ describe("Outils WebMCP du métré", () => {
   it("refuse les anciens outils de l’Atelier dès la sortie, avant la désinscription React", async () => {
     window.history.replaceState(null, "", `${base}?revue=affaire`);
     const model = fakeModelContext();
-    render(<TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT}>
+    render(<TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT} userId="fixture-member">
       <Screen atelierScope={new AbortController().signal} />
     </TakeoffPageTools>);
     await waitFor(() => expect([...model.tools.keys()]).toEqual(ALL_TOOLS));
@@ -128,7 +129,7 @@ describe("Outils WebMCP du métré", () => {
       location: () => new URL(window.location.href), data: { ...overview(), canReview: true, filter: { gap: "review" } },
       visits: createAtelierPlanVisits(), navigate: vi.fn(), canLeavePlan: () => true });
     const filter = vi.fn(async () => view.filter(true));
-    const workshop = (ready: boolean) => <TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT}>
+    const workshop = (ready: boolean) => <TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT} userId="fixture-member">
       <Screen atelierScope={lifetime} atelier={view} atelierSdk={ready ? { navigation: view, filter, open: vi.fn() } : undefined} />
     </TakeoffPageTools>;
     const { rerender } = render(workshop(false));
@@ -151,7 +152,9 @@ describe("Outils WebMCP du métré", () => {
     rerender(page());
     await waitFor(() => expect(model.registerTool).toHaveBeenCalledTimes(ALL_TOOLS.length));
     for (const tool of model.tools.values()) {
-      expect(tool.annotations).toEqual({ untrustedContentHint: true });
+      // Only the item templates' list and reads leave the screen as it is (TI-741).
+      expect(tool.annotations).toEqual(["lister_gabarits", "lire_gabarit"].includes(tool.name)
+        ? { readOnlyHint: true, untrustedContentHint: true } : { untrustedContentHint: true });
       expect(tool.description.length).toBeLessThanOrEqual(500);
     }
     window.history.pushState(null, "", `${base}/job/review`);

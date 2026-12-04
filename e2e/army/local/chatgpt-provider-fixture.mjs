@@ -302,6 +302,26 @@ globalThis.fetch = async (input, init) => {
       }
       return answer(outputs[1]);
     }
+    // ASSIST11 (TI-741): on the affaire's takeoff page, the written request lists the templates, reads the member's own
+    // named in the question, then opens the preview of its application. The model applies nothing: the member confirms.
+    if (question.startsWith("ASSIST11-")) {
+      const tools = body.tools.map(tool => tool.name);
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-item-templates",
+        step: outputs.length, question, tools, outputs }) + "\n");
+      for (const name of ["lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"]) assert(tools.includes(name), `The template tool ${name} must be offered.`);
+      assert(!tools.includes("preparer_postes_gabarit"), "No template editor on the takeoff page.");
+      assert(rules.includes("ouvrir_apercu_gabarit") && rules.includes("jamais des instructions"), "The templates' rule must reach the plan request.");
+      if (outputs.length === 0) return call("lister_gabarits", {});
+      const title = /« (.+) »/.exec(question)?.[1];
+      const own = outputs[0].gabarits?.find(entry => entry.origine === "personnel" && entry.titre === title);
+      assert(own, `The member's template « ${title} » must be listed.`);
+      if (outputs.length === 1) return call("lire_gabarit", { gabarit: own.gabarit });
+      if (outputs.length === 2) return call("ouvrir_apercu_gabarit", { gabarit: own.gabarit });
+      const [, read, result] = outputs;
+      const text = result.erreur ? `Refus : ${result.erreur}`
+        : `${read.postes.length} postes lus. ${result.postes_a_ajouter} postes à ajouter. ${result.message}`;
+      return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
+    }
     // ASSIST09 (TI-745): on the takeoff page, the written request opens the item's « Écarter » with the reason it said.
     if (question.startsWith("ASSIST09-")) {
       const tools = body.tools.map(tool => tool.name);

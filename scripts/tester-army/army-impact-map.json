@@ -1040,6 +1040,8 @@
         "src/components/takeoff/ItemTemplateEditor.tsx",
         "src/components/takeoff/ItemTemplateFamilies.tsx",
         "src/components/takeoff/PersonalItemTemplateEditor.tsx",
+        "src/components/takeoff/ItemTemplateReadTools.tsx",
+        "src/components/takeoff/item-template-webmcp.ts",
         "src/app/dashboard/profile/layout.tsx",
         "src/app/dashboard/takeoff/gabarits/**",
         "src/app/api/affaires/[projectId]/takeoff/item-list/**",
@@ -1351,11 +1353,16 @@
     },
     {
       "id": "chatgpt-local-assistant",
-      "note": "Assistant conversationnel, voix et WebMCP : sélectionne les parcours ChatGPT local qui exercent l'assistant (ASSIST01-07, INTOCR02).",
+      "note": "Assistant conversationnel, voix et WebMCP : sélectionne les parcours ChatGPT local qui exercent l'assistant (ASSIST01-11, INTOCR02), dont les outils des gabarits de postes (ASSIST11).",
       "paths": [
         "src/lib/assistant/**",
         "src/components/assistant/**",
-        "src/app/api/assistant/**"
+        "src/app/api/assistant/**",
+        "src/lib/takeoff/item-template-agent-server.ts",
+        "src/components/takeoff/item-template-webmcp.ts",
+        "src/components/takeoff/ItemTemplateReadTools.tsx",
+        "src/components/takeoff/ApplyItemTemplateDialog.tsx",
+        "src/components/takeoff/PersonalItemTemplateEditor.tsx"
       ],
       "journeys": [
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",

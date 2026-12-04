@@ -10,7 +10,9 @@ import {
 import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop } from "@/lib/assistant/loop";
 import { assertAssistantRequest, createAssistantModel } from "@/lib/assistant/model";
-import { buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantTakeoff, toolForMember } from "@/lib/assistant/page-tools";
+import {
+  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantTakeoff, resolveAssistantTemplates, toolForMember,
+} from "@/lib/assistant/page-tools";
 import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSourceLink } from "@/lib/assistant/session-context";
 import {
   ASSISTANT_MESSAGE_BODY_LIMIT, assistantUploadedFilesSchema, prepareSessionFiles,
@@ -58,7 +60,8 @@ export async function POST(request: Request) {
       throw conflict("La session active a changé. Actualisez la page.");
     }
     if (input.webMcp && (input.context.kind !== "home" || input.history.length || input.files?.length || input.workbookLoaded
-      || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked || input.materialDraft || input.takeoffItemId)) {
+      || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked || input.materialDraft || input.takeoffItemId
+      || input.itemTemplateEditor)) {
       throw badRequest("L’outil Web MCP attend une question d’accueil seule.");
     }
     const owner = { userId: member.userId, tenantId: member.tenantId };
@@ -80,9 +83,10 @@ export async function POST(request: Request) {
     // The page tools of this question: what the page said is checked against the conversation's context.
     const pageScope = resolveAssistantPageScope(input.context, input, member);
     const takeoff = await resolveAssistantTakeoff(member, pageScope.takeoffProjectId, pageScope.takeoffItemId);
+    const templates = await resolveAssistantTemplates(member, pageScope.templates);
     const pageTools = buildAssistantPageTools({
       member, projectId: prepared.projectId, selection: pageScope.selection, materialProjectId: pageScope.materialProjectId,
-      materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft, takeoff,
+      materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft, takeoff, templates,
       readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question: input.content, today, output: "text",
       publish: (event) => emit(event),
     });

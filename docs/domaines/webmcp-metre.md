@@ -91,3 +91,42 @@ WebMCP, par sa pastille, l’écrit et la voix : voir
 Le motif ou la quantité d’une demande écrite ou vocale n’y part que si le
 membre l’a dit ; un agent WebMCP agit pour le membre dans son navigateur, et
 le dialogue attend toujours sa confirmation.
+
+## Gabarits de postes
+
+La page Métrés d’une affaire et la page **Gabarits de postes** (liste et
+éditeur) déclarent aussi, aux mêmes conditions, les outils des gabarits de
+postes. Ce sont les outils de l’assistant écrit, avec les mêmes réponses et les
+mêmes bornes : voir [Gabarits de postes](../metier/assistant.md#gabarits-de-postes).
+
+- `lister_gabarits` et `lire_gabarit` lisent avec le compte du membre et
+  l’entreprise de la page. Après un changement de compte ou d’entreprise,
+  actualisez la page. Pour lire la suite d’un gabarit, transmettez son
+  `prochain_offset` et la `version` de la première page.
+  Ils sont annotés en lecture seule.
+- `ouvrir_apercu_gabarit` (`gabarit`), sur la page Métrés : affiche « Postes à
+  mesurer » en entier si la page ne le montre pas (`?postes=liste`), attend la
+  liste jusqu’à 15 secondes puis ouvre le dialogue **Appliquer un gabarit** sur
+  l’aperçu, comme « Voir l’aperçu ». Il rend le résumé de l’aperçu, sans son
+  jeton. Hors de la page Métrés de l’affaire, ou sur une analyse antérieure, il
+  renvoie « Ouvrez le métré de cette affaire pour appliquer un gabarit. ». Quand
+  aucun gabarit ne s’applique (une DPGF exploitable fournit la liste, le membre
+  ne peut pas la modifier, la liste est indisponible), la page affiche la raison
+  et l’outil la renvoie. Les autres refus s’affichent aussi, « Demande de
+  l’assistant refusée : … », dans le dialogue ouvert ou en tête de la page.
+- `preparer_postes_gabarit` (`postes`, 1 à 20), dans l’éditeur d’un gabarit
+  personnel : ajoute les postes à vérifier, sans enregistrer. Une famille
+  inconnue est refusée en nommant celles de l’éditeur, et rien n’est ajouté.
+
+Les deux derniers outils ne sont pas annotés en lecture seule : ils changent
+l’écran. Aucun n’applique un gabarit ni n’enregistre un gabarit : « Confirmer
+l’application », « Enregistrer mon gabarit », « Supprimer mon gabarit » et
+« Confirmer la suppression » portent `data-agent-confirm` et restent au membre.
+Les titres, familles, désignations et synonymes sont signalés à l’agent comme
+contenu non fiable.
+
+Ces écrans déclarent aussi les outils `snapshot`, `query` et `act` de UI SDK
+(sauf avec `MERGEONE_UI_AGENT=0`) : la liste et l’éditeur des gabarits, et le
+dialogue **Appliquer un gabarit** tant qu’il est ouvert. Ils suivent la règle
+décrite dans [Outils de UI SDK](webmcp-devis.md#outils-de-ui-sdk) : un agent
+lit l’écran et change la vue, il ne presse aucun bouton et ne saisit rien.

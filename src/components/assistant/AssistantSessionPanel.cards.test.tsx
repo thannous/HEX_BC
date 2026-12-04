@@ -731,3 +731,27 @@ it("counts the takeoff's gaps once the page shows them, reading nothing, and dra
   rerender(<Panel interaction={interaction} pathname={takeoffPath} context={context} />);
   expect(screen.queryByRole("article")).not.toBeInTheDocument();
 });
+
+// TI-741: a written question from the templates page carries the editor it shows (the server lets the agent prepare
+// items in that editor only); from any other page, none.
+it("carries the templates editor the page shows in a written question, from the templates page only", async () => {
+  const user = userEvent.setup();
+  const templateId = "2d394786-f391-4cc7-9052-c48f8f104231";
+  const templatesPath = "/dashboard/takeoff/gabarits";
+  const editorId = "2d394786-f391-4cc7-9052-c48f8f104232";
+  const editor = vi.fn(() => ({ templateId, editorId }));
+  const message = () => screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  const { rerender } = render(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null, itemTemplateEditor: editor })}
+    pathname={templatesPath} context={{ kind: "templates" }} />);
+  await waitFor(() => expect(message()).toBeEnabled());
+  await user.type(message(), "Ajoute un tube PER en eau froide.{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ context: { kind: "templates" }, itemTemplateEditor: { templateId, editorId } });
+
+  rerender(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null, itemTemplateEditor: editor })}
+    pathname="/dashboard/affaires" context={{ kind: "affaires" }} />);
+  await waitFor(() => expect(message()).toBeEnabled());
+  await user.type(message(), "Une autre question.{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(String(ask.mock.calls[1]![1].body))).not.toHaveProperty("itemTemplateEditor");
+});
