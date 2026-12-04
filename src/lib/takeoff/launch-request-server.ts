@@ -172,13 +172,17 @@ export async function confirmAffaireBriefWithTakeoff(input: {
   let framingError = "La préparation a changé. Vérifiez à nouveau les objectifs du métré.";
   if (input.framing) {
     const checked = await readBriefTakeoffFraming(context, input.projectId, input.plans, input.framing.choice);
-    if (checked.ready && checked.framing.preparationRevision === input.framing.preparationRevision) {
+    const calibration = checked.ready ? checked.framing.preparation.conventions.calibration : null;
+    const calibrationChanged = calibration?.reference_line && calibration.document_id
+      && choice.plans[calibration.document_id]?.sha256 !== calibration.reference_line.source_sha256;
+    if (checked.ready && !calibrationChanged && checked.framing.preparationRevision === input.framing.preparationRevision) {
       framing = checked.framing;
     } else {
       // The exact receipt can still be replayed after the saved draft changes.
       framing = input.framing;
       replayOnly = true;
       if (!checked.ready) framingError = checked.messages[0] ?? framingError;
+      else if (calibrationChanged) framingError = "Le PDF a changé. Repointez la référence sur la copie actuelle.";
     }
   }
   if (!replayOnly) await sealTakeoffPayment(payer, await payment, service);
@@ -326,8 +330,14 @@ async function sealAutomaticSnapshot(service: Service, input: {
   const { selectedPlans, briefFraming } = input;
   const draft = briefFraming ? structuredClone(briefFraming.preparation)
     : selectedPlans ? scopeBriefTakeoffDraft(loaded.draft, Object.keys(selectedPlans)) : structuredClone(loaded.draft);
-  // The automatic analysis reads the affaire without a version and sends nothing: analysis only, no reviewer.
-  draft.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
+  const requireExplicitConfirmations = briefFraming?.choice.useSavedPreparation === true;
+  if (requireExplicitConfirmations) {
+    if (draft.destination.kind !== "analysis_only" || draft.destination.estimate_version_id !== null) {
+      return { state: "blocked", reason: "PREPARATION_NEEDS_REVIEW", pieces: [] };
+    }
+  } else {
+    draft.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
+  }
   if (briefFraming && selectedPlans) {
     // The confirmation may drop a plan another reader already started.
     draft.sources = draft.sources.filter((source) => source.kind !== "plan" || Object.hasOwn(selectedPlans, source.document_id));
@@ -368,7 +378,7 @@ async function sealAutomaticSnapshot(service: Service, input: {
     if (changed.length) return { state: "blocked", reason: "PREPARATION_NEEDS_REVIEW",
       pieces: changed.map((source) => ({ id: source.document_id, name: source.document_name })) };
   }
-  const readiness = evaluateTakeoffPreparation(resolved);
+  const readiness = evaluateTakeoffPreparation(resolved, { requireExplicitConfirmations });
   if (!readiness.can_launch) {
     const named = new Map(resolved.sources.map((source) => [source.document_id, source.document_name]));
     return { state: "blocked", reason: "PREPARATION_NEEDS_REVIEW", pieces: [...new Set(readiness.blockers

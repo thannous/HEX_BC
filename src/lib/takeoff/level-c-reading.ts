@@ -19,6 +19,7 @@ import {
   TakeoffErrorCode,
 } from "@/lib/takeoff/errors";
 import {
+  applyTakeoffUncertaintyPolicy,
   normalizeTakeoffExchange,
   takeoffSourceProvenance,
   type NormalizedTakeoffItemForInsert,
@@ -233,7 +234,7 @@ export async function processLevelCChunks(input: {
         },
       });
 
-      const parsedExchange = TakeoffExchangeSchema.parse(result.data);
+      const parsedExchange = applyTakeoffUncertaintyPolicy(TakeoffExchangeSchema.parse(result.data), input.sourceFile.preparationSnapshot);
       locatedUnmeasuredQuantities += countLocatedUnmeasuredQuantities({ chunk, exchange: parsedExchange });
       chunkExchanges.push({
         chunk,

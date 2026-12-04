@@ -16,6 +16,7 @@ import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTION
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
 
 const readRelaunchPlans = vi.hoisted(() => vi.fn());
+const readBriefNotice = vi.hoisted(() => vi.fn());
 const relaunch = vi.hoisted(() => vi.fn());
 const readPayment = vi.hoisted(() => vi.fn());
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
@@ -26,6 +27,7 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   relaunchTakeoffAction: relaunch,
 }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({}) }));
+vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ readAffaireBriefChoices: readBriefNotice }));
 
 // Each part of the panel's one read has its own mock, as each part fails on its own on the server.
 const actions = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), confirm: vi.fn(), assist: vi.fn(), profiles: vi.fn(), saveProfile: vi.fn(), preview: vi.fn(), triageAvailability: vi.fn(), chatGpt: vi.fn(), triage: vi.fn() }));
@@ -78,6 +80,7 @@ function state() {
 
 beforeEach(() => {
   readPayment.mockReset().mockResolvedValue(NO_PAYMENT_OPTIONS);
+  readBriefNotice.mockReset();
   relaunch.mockReset();
   // Reset rather than clear: a `*Once` queue left by a test that failed early must not answer this one.
   for (const mock of [...Object.values(actions), ...Object.values(pageContributions)]) mock.mockReset();
@@ -114,6 +117,99 @@ async function openOptions() {
 }
 
 describe("TakeoffPreparationPanel", () => {
+  it("saves all four sections from one page and hands the exact source selection to brief confirmation", async () => {
+    stored = completePreparation();
+    stored.sources = [{ ...SOURCE, confirmed: false }, SECOND_PLAN];
+    availableSources = stored.sources;
+    stored.objective_confirmed = false;
+    stored.scope.confirmed = false;
+    stored.conventions.confirmed = false;
+    stored.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: false };
+    const first = { id: SOURCE.document_id, version: "b".repeat(64), name: SOURCE.document_name, state: "not_analysed" as const };
+    const previous = { id: SECOND_PLAN.document_id, version: "c".repeat(64), name: SECOND_PLAN.document_name, state: "analysed" as const };
+    const onLaunch = vi.fn();
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} asPage estimateVersionId={null} analysisOnly
+      briefConfirmation={{ plans: [first, previous], notice: null, onReload: vi.fn(), onLaunch }} />);
+
+    const documents = within(await screen.findByRole("region", { name: "Documents" }));
+    const measures = within(screen.getByRole("region", { name: "Mesures et périmètre" }));
+    const conventions = within(screen.getByRole("region", { name: "Conventions et échelle" }));
+    const review = within(screen.getByRole("region", { name: "Revue et lancement" }));
+    const launch = screen.getByRole("button", { name: "Confirmer et lancer le métré" });
+    expect(documents.getByLabelText(`Utiliser ${previous.name}`)).toBeDisabled();
+    expect(launch).toBeDisabled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(documents.getByLabelText("Je confirme les documents et les pages à analyser"));
+    await user.click(measures.getByLabelText("Je confirme cet objectif"));
+    await user.click(measures.getByLabelText("Je confirme ce périmètre"));
+    await user.click(conventions.getByLabelText("Je confirme les conventions de mesure"));
+    expect(launch).toBeDisabled();
+    await user.click(review.getByLabelText("Je confirme la destination et la revue des résultats"));
+    await user.click(launch);
+
+    await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(storedRevision, "count", [{ id: first.id, version: first.version }], null, undefined));
+    expect(stored).toMatchObject({ objective_confirmed: true, scope: { confirmed: true },
+      sources: [{ document_id: first.id, confirmed: true }, { document_id: previous.id }],
+      conventions: { confirmed: true }, destination: { confirmed: true } });
+    expect(actions.confirm).not.toHaveBeenCalled();
+  });
+
+  it("keeps distinct page selections visible when two plan files have identical content", async () => {
+    const user = userEvent.setup();
+    const content_hash = "f".repeat(64);
+    stored.sources = [
+      { ...SOURCE, page_count: 2, content_hash },
+      { ...SECOND_PLAN, page_count: 2, pages: [2], content_hash, confirmed: false },
+    ];
+    availableSources = stored.sources;
+    stored.provenance = buildDeducedTakeoffPreparation({ sources: stored.sources, planSetId: PLAN_SET_ID }).provenance;
+    render(<TakeoffPreparationPanel {...props} asPage onLaunch={vi.fn()} />);
+    const confirmSources = await screen.findByLabelText("Je confirme les documents et les pages à analyser");
+    const launch = screen.getByRole("button", { name: "Confirmer et lancer le métré" });
+    expect(confirmSources).not.toBeChecked();
+    expect(launch).toBeDisabled();
+    expect(screen.getByLabelText(`Pages de ${SOURCE.document_name}`)).toHaveValue("1");
+    expect(screen.getByLabelText(`Pages de ${SECOND_PLAN.document_name}`)).toHaveValue("2");
+
+    await user.click(confirmSources);
+    expect(screen.getByText(/ont le même contenu/)).toBeVisible();
+    expect(launch).toBeDisabled();
+    await user.click(screen.getByLabelText(`Utiliser ${SECOND_PLAN.document_name}`));
+    expect(launch).toBeEnabled();
+    expect(screen.getByLabelText(`Pages de ${SOURCE.document_name}`)).toHaveValue("1");
+  });
+
+  it("requires a confirmed analysis destination when a saved preparation was for an estimate", async () => {
+    const user = userEvent.setup();
+    const onLaunch = vi.fn();
+    render(<TakeoffPreparationPanel {...props} asPage estimateVersionId={null} analysisOnly onLaunch={onLaunch} />);
+    const launch = await screen.findByRole("button", { name: "Confirmer et lancer le métré" });
+    expect(launch).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Analyser sans devis" }));
+    expect(launch).toBeDisabled();
+    await user.click(screen.getByLabelText("Je confirme la destination et la revue des résultats"));
+    expect(launch).toBeEnabled();
+  });
+
+  it("shows the notice for the selected API settings before handing the approval to the brief", async () => {
+    stored.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
+    const plan = { name: SOURCE.document_name, id: SOURCE.document_id, version: "b".repeat(64), state: "not_analysed" as const };
+    const notice = { digest: "a".repeat(64), message: "Vérifiez votre forfait ChatGPT." };
+    const keyNotice = { digest: "d".repeat(64), message: "Le métré utilisera votre clé personnelle OpenAI." };
+    readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
+    readBriefNotice.mockResolvedValue({ plans: [plan], notice: keyNotice });
+    const onLaunch = vi.fn();
+    render(<TakeoffPreparationPanel {...props} asPage estimateVersionId={null} analysisOnly
+      briefConfirmation={{ plans: [plan], notice, onReload: vi.fn(), onLaunch }} />);
+    expect(await screen.findByText(keyNotice.message)).toBeVisible();
+    const { paymentChoice } = readBriefNotice.mock.lastCall?.[0] ?? {};
+    expect(paymentChoice).toMatchObject({ source: "personal_api_key", expectedConnectionId: FIXTURE_KEY_CONNECTION });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Confirmer et lancer le métré" }));
+    await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(storedRevision, "count", [{ id: plan.id, version: plan.version }], keyNotice.digest, paymentChoice));
+  });
+
   it("shows the key profile defaults and seals the changed model and effort for one launch", async () => {
     const defaults = fixtureTakeoffPaymentOptions();
     readPayment.mockResolvedValue(defaults);

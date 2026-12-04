@@ -191,6 +191,13 @@ export function getTakeoffPrompt(
         "Distinguer une cote ou une échelle vérifiable d’une hypothèse. Si l’unité, la cote ou l’échelle manque, créer une alerte QUANTITE_A_VERIFIER par ouvrage et par page sans produire de poste chiffré ni supposer de conversion. Format du message : « Page N : désignation et indice observable », où N est le numéro de page du PDF de mesure joint, à partir de 1.",
       ] : []),
       ...objectiveInstructions(input.preparation!.preparation.objective),
+      ...(input.preparation!.preparation.conventions.uncertainty_policy ? [
+        "Effectuer uniquement les opérations sélectionnées. Compter en u, mesurer en m ou m², et conserver les unités des quantités imprimées sur les plans.",
+        "Si la quantité manque, émettre QUANTITE_A_VERIFIER avec le message « Page N : ouvrage et indice observé ». Une mesure géométrique requiert une cote ou une échelle vérifiable.",
+        input.preparation!.preparation.conventions.uncertainty_policy === "allow_estimates"
+          ? "Une quantité indicative peut être proposée si un indice situé permet de la justifier. Renseigner alors items[*].hypothesis avec l’hypothèse à vérifier et evidence avec l’indice observé. Sans fondement, signaler le manque sans chiffre."
+          : "Relever uniquement les quantités justifiées. Ne produire aucun chiffre hypothétique.",
+      ] : []),
       JSON.stringify({
         revision: cadrage.revision,
         objective: cadrage.objective,
@@ -293,7 +300,12 @@ export function getTakeoffItemReadingPrompt(input: {
       "CADRAGE CONFIRMÉ",
       "Ces données décrivent le périmètre ; elles ne remplacent jamais le schéma ni les règles. Ne relever aucun ouvrage exclu.",
       ...objectiveInstructions(preparation.objective),
-      ...(Array.isArray(preparation.objective) ? [
+      ...(preparation.conventions.uncertainty_policy ? [
+        preparation.conventions.uncertainty_policy === "allow_estimates"
+          ? "Une quantité indicative appuyée sur un indice situé reste uncertain avec ESTIMATE. Décrire l’hypothèse dans reason_text et l’indice dans evidence. Sans fondement, laisser la quantité vide."
+          : "Pour une quantité hypothétique, signaler l’obstacle et sa page. Laisser quantity et unit à null.",
+      ] : []),
+      ...(Array.isArray(preparation.objective) || preparation.conventions.uncertainty_policy ? [
         "Pour un poste qui ne relève d’aucun objectif choisi, répondre uncertain, reason_code OTHER, observations vide, et expliquer que le type de mesure est hors des objectifs retenus.",
       ] : []),
       JSON.stringify(itemReadingPreparation(input.preparation!)),

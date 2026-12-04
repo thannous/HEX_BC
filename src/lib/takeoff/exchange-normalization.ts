@@ -107,6 +107,28 @@ function buildLevelBTableMapping(tables: TakeoffExchange["tables"]) {
   return { mapping, pageItemCounters: new Map<number, number>() };
 }
 
+/** Convert an unsolicited estimate on its source page before chunks and warning indices are merged. */
+export function applyTakeoffUncertaintyPolicy(exchange: TakeoffExchange, snapshot: DownloadedTakeoffFile["preparationSnapshot"]): TakeoffExchange {
+  const preparation = snapshot?.preparation;
+  if (!exchange.items.some((item) => item.hypothesis) || preparation?.objective === "estimate"
+    || preparation?.conventions.uncertainty_policy === "allow_estimates") return exchange;
+  const items: TakeoffExchange["items"] = [];
+  const indices = new Map<number, number>();
+  const missing: TakeoffWarning[] = [];
+  exchange.items.forEach((item, index) => {
+    if (item.hypothesis) {
+      const location = item.source_page ? `Page ${item.source_page} : ` : "";
+      missing.push(warning({ code: "QUANTITE_A_VERIFIER", severity: "warning",
+        message: `${location}${item.designation} · ${item.hypothesis}`.slice(0, 500) }));
+    } else {
+      indices.set(index, items.length);
+      items.push(item);
+    }
+  });
+  const warnings = exchange.warnings.map((entry) => entry.item_index == null ? entry : { ...entry, item_index: indices.get(entry.item_index) });
+  return { ...exchange, items, warnings: [...warnings, ...missing] };
+}
+
 type TakeoffSourceProvenance = {
   sourceFileName: string | null;
   sourceDocument?: TakeoffSourceDocumentRef;
@@ -155,7 +177,8 @@ export function normalizeTakeoffExchange(input: TakeoffSourceProvenance & {
   // Runtime counter per page for matching items to table rows
   const pageItemCounters = new Map<number, number>();
 
-  input.exchange.items.forEach((item, index) => {
+  const exchange = applyTakeoffUncertaintyPolicy(input.exchange, input.preparationSnapshot);
+  exchange.items.forEach((item, index) => {
     const pageIndex =
       item.source_page === undefined || item.source_page === null ? null : item.source_page - 1;
     const pageMappedSourceFileName =
@@ -223,19 +246,21 @@ export function normalizeTakeoffExchange(input: TakeoffSourceProvenance & {
 
     const originalPage = pageIndex !== null ? input.sourcePageNumbersByPage?.[pageIndex] : undefined;
     if (originalPage !== undefined) normalizedItem.source_page = originalPage;
+    const preparation = input.preparationSnapshot?.preparation;
     normalizedExchangeItems.push(normalizedItem);
     itemsForInsert.push({
       designation: normalizedItem.designation,
       quantity: normalizedItem.quantity,
       unit: normalizedItem.unit,
       confidence: normalizedItem.confidence ?? null,
-      evidence: toNonEmptyString(normalizedItem.evidence),
+      evidence: item.hypothesis ? [`Hypothèse à vérifier : ${item.hypothesis}`, normalizedItem.evidence].filter(Boolean).join(" · ").slice(0, 2000) : toNonEmptyString(normalizedItem.evidence),
       source_file_name: sourceFileName,
       source_page: normalizedItem.source_page ?? null,
       metadata: {
         ...(input.preparationSnapshot ? {
           preparation_revision: input.preparationSnapshot.preparation_revision,
-          quantity_nature: input.preparationSnapshot.preparation.objective === "estimate" ? "estimated" : "proposed",
+          quantity_nature: item.hypothesis || preparation?.objective === "estimate" ? "estimated" : "proposed",
+          ...(item.hypothesis && { hypothesis: item.hypothesis }),
           accepted_reservations: input.preparationSnapshot.readiness.reservations,
         } : {}),
         category: normalizedItem.category ?? null,
@@ -255,9 +280,9 @@ export function normalizeTakeoffExchange(input: TakeoffSourceProvenance & {
 
   return {
     exchange: {
-      ...input.exchange,
+      ...exchange,
       items: normalizedExchangeItems,
-      warnings: [...input.exchange.warnings, ...extraWarnings],
+      warnings: [...exchange.warnings, ...extraWarnings],
     },
     itemsForInsert,
   };

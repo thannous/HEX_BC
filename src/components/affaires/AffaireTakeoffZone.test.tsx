@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { useEffect, useState, type ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,17 +14,25 @@ import { takeoffActivityPace } from "@/lib/takeoff/activity-pace";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import { fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
-const { assume, read, dialog, payment } = vi.hoisted(() => ({ assume: vi.fn(), read: vi.fn(), dialog: vi.fn(), payment: vi.fn() }));
+const { assume, read, dialog, payment, save } = vi.hoisted(() => ({
+  assume: vi.fn(), read: vi.fn(), dialog: vi.fn(), payment: vi.fn(), save: vi.fn(),
+}));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   assumeTakeoffLaunchRequestAction: assume, readAffaireTakeoffZoneAction: read,
   readTakeoffPaymentOptionsAction: payment,
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: (props: { open: boolean; launchMode: unknown }) => {
+  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: unknown; onRegisterSave?: (callback: typeof save | null) => void }) => {
     dialog(props);
-    return props.open ? <div role="dialog" aria-label="Préparer le métré" /> : null;
+    const { onRegisterSave } = props;
+    useEffect(() => {
+      onRegisterSave?.(save);
+      return () => onRegisterSave?.(null);
+    }, [onRegisterSave]);
+    return props.open && props.asPage ? <p>Choisissez les documents</p> : null;
   },
 }));
+vi.mock("@/components/affaires/BriefTakeoffPreparation", () => ({ BriefTakeoffPreparation: () => null }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) =>
@@ -47,9 +56,14 @@ function blocked(overrides: Partial<NonNullable<AffaireTakeoffZoneData["request"
   };
 }
 
+function ZoneWithNavigation(props: Omit<ComponentProps<typeof AffaireTakeoffZone>, "onOpenOptions">) {
+  const [open, setOpen] = useState(false);
+  return <AffaireTakeoffZone {...props} initialOptionsOpen={open} onOpenOptions={() => setOpen(true)} onOptionsClose={() => setOpen(false)} />;
+}
+
 function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn()) {
   render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
-    <AffaireTakeoffZone projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate={canOperate}
+    <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate={canOperate}
       currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
       onAddDocuments={vi.fn()} onChanged={onChanged} />
   </SWRConfig>);
@@ -63,7 +77,7 @@ function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeo
     ui_mode: "expert", tenant_id: viewer.tenantId, tenant_role: "engineer" } as unknown as UserProfile;
   const zone = (shown: boolean) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache as never }}>
     <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>
-      <AffaireTakeoffZone projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
+      <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
         currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
         onAddDocuments={vi.fn()} onChanged={vi.fn()} onView={shown} />
     </UserProvider>
@@ -77,6 +91,7 @@ describe("AffaireTakeoffZone", () => {
     vi.clearAllMocks();
     read.mockImplementation(async () => ({ ok: true, data: blocked() }));
     payment.mockResolvedValue(NO_PAYMENT_OPTIONS);
+    save.mockReset().mockResolvedValue(null);
   });
   afterEach(() => cleanup());
 
@@ -138,11 +153,25 @@ describe("AffaireTakeoffZone", () => {
     expect(document.body.textContent).not.toMatch(/plan retenu/);
   });
 
+  it("keeps preparation open after a failed save and leaves after a successful retry", async () => {
+    save.mockRejectedValueOnce(new Error("Revision conflict"));
+    const user = userEvent.setup();
+    show(blocked());
+    await user.click(screen.getByRole("button", { name: "Options du métré" }));
+    await user.click(screen.getByRole("button", { name: "Retour aux métrés" }));
+    expect(await screen.findByText("L’enregistrement a échoué. Vos réponses restent affichées.")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Retour aux métrés" }));
+    expect(await screen.findByRole("region", { name: "Métré de l’affaire" })).toBeVisible();
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it("opens the options in the mode the zone decided, and offers a reader neither gesture nor options", async () => {
     show(blocked());
     await userEvent.setup().click(screen.getByRole("button", { name: "Options du métré" }));
-    expect(screen.getByRole("dialog", { name: "Préparer le métré" })).toBeInTheDocument();
-    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, launchMode: expect.objectContaining({ kind: "save_only" }) }));
+    expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, asPage: true, launchMode: expect.objectContaining({ kind: "save_only" }) }));
     cleanup();
     show(blocked({ reason: "OPERATOR_REQUIRED", action: "none" }), false);
     expect(screen.getByText("Métré non démarré — prise en charge par un métreur requise")).toBeInTheDocument();
@@ -387,7 +416,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     showAs(OPERATOR, running(), new Map());
     await advance(1_000);
     act(() => screen.getByRole("button", { name: "Options du métré" }).click());
-    expect(screen.getByRole("dialog", { name: "Préparer le métré" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
     marker.value = "m2";
     read.mockImplementation(async () => ({ ok: true, data: ended() }));
     await advance(30_000);

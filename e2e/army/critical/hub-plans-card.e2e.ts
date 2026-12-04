@@ -5,7 +5,7 @@ import { expect } from "e2e";
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openTakeoffOptionsDialog, takeoffZone } from "./preparation-support";
+import { openTakeoffPreparation, takeoffZone } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
 
@@ -33,11 +33,13 @@ armyTest("HUB04 the takeoff's zone opens its options on the retained plan set, w
   await expect(zone).toHaveCount(0);
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
   await expect(zone.getByText("Non démarré", { exact: true })).toBeVisible();
-  const dialog = await openTakeoffOptionsDialog(ui);
+  const dialog = await openTakeoffPreparation(ui);
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
   await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);
-  await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeEnabled();
-  await recordEvidence(ui.army, "HUB04-hero", { estimate, planSetId: set.id, fileId: file.id, fileCount: 1, deducedPreparationReady: true });
+  await expect(dialog.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeChecked();
+  await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", "Compléter le cadrage", { exact: true })).toBeVisible();
+  await recordEvidence(ui.army, "HUB04-hero", { estimate, planSetId: set.id, fileId: file.id, fileCount: 1, deducedPreparationReady: false });
 });
 
 armyTest("HUB05 carried-over exceptions target the currently linked estimate version", options, async ({ app, screen, browser, army }) => {

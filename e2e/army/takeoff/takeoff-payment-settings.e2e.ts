@@ -8,14 +8,14 @@ import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
-import { takeoffZone } from "../critical/preparation-support";
+import { confirmTakeoffSections, takeoffZone } from "../critical/preparation-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
 import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
 import { type WorkerOwner } from "./worker-support";
 import { ownedPlanChoices, readOwnedAffaireJobs, readOwnedBrief, readOwnedLaunchRequests } from "../local/automatic-start-support";
 import { querySql } from "../local/calculation-gate-support";
 import { chatGptLocalServer, writeDecisionsControl, writePlanFixture, type ChatGptLocalServer } from "../local/chatgpt-local-journey-support";
-import { approveBriefTakeoffObjectives, createIntakePlanActions, DEFAULT_BRIEF_FRAMING, DEV_SERVER_WORK } from "../local/chatgpt-local-intake-support";
+import { createIntakePlanActions, DEFAULT_BRIEF_FRAMING, DEV_SERVER_WORK } from "../local/chatgpt-local-intake-support";
 import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "../local/chatgpt-server-support";
 import { callServerAction, serverActionId } from "../local/engine-v3-creators-support";
 
@@ -120,8 +120,9 @@ describe("Paid takeoff request settings", () => {
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
     await waitForHydration(ui.browser);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
-    const dialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
+    const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
     await showOverride(dialog);
+    await confirmTakeoffSections(dialog);
     expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
     await launch.scrollIntoView();
@@ -147,14 +148,14 @@ describe("Paid takeoff request settings", () => {
       await dossier.waitForDossierAnalysis(ui, ids.projectId);
       await saveProfileKey(ui);
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
-      const dialog = ui.screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+      const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await dialog.getByRole("checkbox", /Plan plomberie fictif/).check();
-      await approveBriefTakeoffObjectives(dialog);
+      await confirmTakeoffSections(dialog);
       await showOverride(dialog);
       await expect(dialog.getByText(/Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de 25/)).toBeVisible();
       const screenshot = await app.screenshot("paidmetre02-brief");
 
-      await dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+      await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
 
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.mandate_kind, request.outcome]),
         { timeout: 120_000 }).toEqual([["closed", owner.userId, "confirmation", "success"]]);
@@ -173,9 +174,12 @@ describe("Paid takeoff request settings", () => {
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
       await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true);
       const brief = (await readOwnedBrief(ids.projectId))!;
+      const { data: preparation } = await owner.client.from("takeoff_preparations").select("revision").eq("project_id", ids.projectId).single();
+      expect(preparation?.revision).toBeGreaterThan(0);
       const manifest = `.build/tester-army/next-${local.workspace.id}/dev/server/server-reference-manifest.json`;
       const reserved = await callServerAction(ui.browser, await serverActionId("confirmAffaireBrief", manifest),
-        { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId), framing: DEFAULT_BRIEF_FRAMING, payerNotice: null });
+        { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId),
+          framing: { ...DEFAULT_BRIEF_FRAMING, preparationRevision: preparation!.revision }, payerNotice: null });
       expect(reserved.ok).toBe(true);
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => request.reason_code),
         DEV_SERVER_WORK).toEqual(["MANDATE_REQUIRED"]);
@@ -204,11 +208,11 @@ describe("Paid takeoff request settings", () => {
       subscription = await writePlanFixture(owner.email, null, false);
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
-      const brief = ui.screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+      const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
-      await approveBriefTakeoffObjectives(brief);
-      await brief.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+      await confirmTakeoffSections(brief);
+      await brief.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
       await writeDecisionsControl(local.decisionsControl, {});
@@ -217,7 +221,7 @@ describe("Paid takeoff request settings", () => {
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
       const row = ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
-      const dialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
+      const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await expect(dialog.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
       await showOverride(dialog);
       const relaunch = dialog.getByRole("button", "Relancer 1 plan avec ma clé API", { exact: true });
@@ -258,11 +262,11 @@ describe("Paid takeoff request settings", () => {
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email, "empty", "classified", undefined,
         await fictionalPlanPdf("Plan plomberie fictif", 1));
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
-      const brief = ui.screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+      const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
-      await approveBriefTakeoffObjectives(brief);
-      await brief.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+      await confirmTakeoffSections(brief);
+      await brief.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
       await writeDecisionsControl(local.decisionsControl, {});
@@ -270,7 +274,7 @@ describe("Paid takeoff request settings", () => {
       await saveProfileKey(ui);
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
       await ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`).getByRole("button", "Relancer ce plan", { exact: true }).click();
-      const relaunch = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
+      const relaunch = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await expect(relaunch.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
       await showOverride(relaunch);
       await relaunch.getByRole("button", "Relancer 1 plan avec ma clé API", { exact: true }).click();
@@ -344,10 +348,10 @@ describe("Paid takeoff request settings", () => {
       const before = (await providerReads()).length;
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
-      const brief = ui.screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+      const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
-      await approveBriefTakeoffObjectives(brief);
-      await brief.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+      await confirmTakeoffSections(brief);
+      await brief.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
       const requests = async () => (await readOwnedLaunchRequests(ids.projectId))
         .map((request) => [request.state, request.reason_code, request.payer_id, request.outcome]);
       await expect.poll(requests, DEV_SERVER_WORK).toEqual([["blocked", "CHATGPT_NOT_CONNECTED", owner.userId, null]]);

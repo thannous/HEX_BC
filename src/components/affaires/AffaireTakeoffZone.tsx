@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { BellIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import {
   readAffaireTakeoffZoneAction,
 } from "@/app/dashboard/affaires/_actions/takeoff";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
+import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
 import { takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -15,10 +17,10 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AFFAIRE_TAKEOFF_ZONE_ID } from "@/lib/affaires/hub-panels";
-import type { AffaireDossierState } from "@/lib/affaires/intake";
+import type { AffaireDossierState, AffaireIntakeBriefDraft, BriefReviewSection } from "@/lib/affaires/intake";
 import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
-import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
+import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import {
   buildAffaireTakeoffZone,
   type AffaireTakeoffZoneData,
@@ -54,7 +56,12 @@ type AffaireTakeoffZoneProps = {
   /** A deep link opened the options (`metreOptions=1`): opening them launches nothing. */
   initialOptionsOpen?: boolean;
   initialPlanSetId?: string | null;
+  briefDraft?: AffaireIntakeBriefDraft | null;
+  viewerProfileId?: string | null;
+  reviewedBriefSections?: BriefReviewSection[];
+  onOpenOptions: () => void;
   onOptionsClose?: () => void;
+  onRegisterPreparationExit?: (exit: ((navigate: () => void) => Promise<void>) | null) => void;
   /**
    * The zone is on view (the hub keeps it mounted in sections that hide it): while it is not, it reads nothing and reads
    * once when shown again if the affaire's takeoff moved meanwhile.
@@ -96,7 +103,38 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     && zoneData.viewer.tenantId === viewerTenantId && zoneData.viewer.userId === viewerUserId ? zoneData : null),
   [viewerTenantId, viewerUserId]);
   const initialData = useMemo(() => ownData(props.initialData), [ownData, props.initialData]);
-  const [optionsOpen, setOptionsOpen] = useState(Boolean(props.initialOptionsOpen && canOperate));
+  const optionsOpen = Boolean(props.initialOptionsOpen && canOperate);
+  const preparationTitle = useRef<HTMLHeadingElement>(null);
+  const savePreparation = useRef<(() => Promise<number | null>) | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const registerSave = useCallback((save: (() => Promise<number | null>) | null) => { savePreparation.current = save; }, []);
+
+  const leavePreparation = useCallback(async (navigate?: () => void) => {
+    if (!navigate || preparing || leaving) return;
+    setLeaving(true);
+    setLeaveError(null);
+    try {
+      await savePreparation.current?.();
+      navigate();
+    } catch (cause) {
+      setLeaveError(cause instanceof TakeoffActionError ? cause.message : "L’enregistrement a échoué. Vos réponses restent affichées.");
+    } finally {
+      setLeaving(false);
+    }
+  }, [leaving, preparing]);
+  const { onRegisterPreparationExit } = props;
+  useEffect(() => {
+    if (!optionsOpen || !onRegisterPreparationExit) return;
+    onRegisterPreparationExit(leavePreparation);
+    return () => onRegisterPreparationExit(null);
+  }, [leavePreparation, onRegisterPreparationExit, optionsOpen]);
+  useEffect(() => {
+    if (!optionsOpen) return;
+    preparationTitle.current?.scrollIntoView?.({ block: "start" });
+    preparationTitle.current?.focus({ preventScroll: true });
+  }, [optionsOpen]);
   // The gesture reads « avec ma clé API »: the reason beside it then names no plan to resume with.
   const [gestureViaKey, setGestureViaKey] = useState(false);
   const zoneOf = useCallback((zoneData: AffaireTakeoffZoneData | null) => buildAffaireTakeoffZone({
@@ -132,11 +170,64 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     props.onChanged();
   }, [mutate, props]);
 
-  if (!model) return null;
-  const options = model.options;
+  const options = model?.options;
   const dialogMode: LaunchMetreDialogMode | null = !options ? null : options.mode === "version" ? { kind: "version" }
     : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
     : { kind: "save_only", reason: options.reason };
+  if (optionsOpen) return (
+    <section id={AFFAIRE_TAKEOFF_ZONE_ID} aria-labelledby="affaire-takeoff-preparation-title" className="space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="affaire-takeoff-preparation-title" ref={preparationTitle} tabIndex={-1}
+            className="scroll-mt-24 text-2xl font-semibold tracking-tight outline-none sm:text-3xl">Préparer le métré</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Choisissez les documents, les mesures et leur périmètre, puis vérifiez la demande.</p>
+        </div>
+        <Button type="button" variant="outline" disabled={preparing} loading={leaving} onClick={() => void leavePreparation(props.onOptionsClose)}>
+          Retour aux métrés
+        </Button>
+      </header>
+      {leaveError && <Alert variant="danger"><AlertDescription>{leaveError}</AlertDescription></Alert>}
+      {props.briefDraft?.status === "a_confirmer" ? <BriefTakeoffPreparation
+        projectId={projectId}
+        profileId={props.viewerProfileId}
+        brief={props.briefDraft}
+        reviewedSections={props.reviewedBriefSections ?? []}
+        planSetId={props.plansContext?.defaultPlanSetId ?? null}
+        analysisAvailable={Boolean(shown?.active && options && !shown.unrequestedRunning && shown.request?.state !== "admitted")}
+        pageNavigating={leaving}
+        onRegisterSave={registerSave}
+        onBusyChange={setPreparing}
+        onReviewBrief={() => void leavePreparation(props.onReviewBrief)}
+        onConfirmed={(withAnalysis) => {
+          refresh();
+          if (withAnalysis) props.onOptionsClose?.();
+          else props.onReviewBrief();
+        }}
+      /> : dialogMode ? <LaunchMetreDialog
+        asPage
+        pageNavigating={leaving}
+        onRegisterSave={registerSave}
+        onBusyChange={setPreparing}
+        open
+        onOpenChange={(open) => {
+          if (!open) {
+            props.onOptionsClose?.();
+            void mutate();
+          }
+        }}
+        projectId={projectId}
+        launchMode={dialogMode}
+        currentVersion={props.currentVersion}
+        plansContext={props.plansContext}
+        availableVersions={props.availableVersions}
+        initialPlanSetId={props.initialPlanSetId ?? null}
+        onLaunched={refresh}
+      /> : <p role="status" className="text-sm text-muted-foreground">
+        {error ? "Impossible de charger l’état du métré." : shown ? "Ajoutez des plans au dossier pour préparer le métré." : "Chargement de la préparation…"}
+      </p>}
+    </section>
+  );
+  if (!model) return null;
   const coverage = shown?.request?.coverage ?? null;
   const omitted = coverage ? [
     ...coverage.plansOmitted.map((piece) => `${piece.name} (${OMITTED_PLAN[piece.reason]})`),
@@ -214,7 +305,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             </Link>
           ))}
           {dialogMode ? (
-            <Button variant="outline" size="md" className={ACTION_CLASS} onClick={() => setOptionsOpen(true)}>
+            <Button variant="outline" size="md" className={ACTION_CLASS} onClick={props.onOpenOptions}>
               <SlidersHorizontalIcon aria-hidden="true" />
               Options du métré
             </Button>
@@ -224,25 +315,6 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
               onAddDocuments={props.onAddDocuments} />
           ))}
         </div>
-      ) : null}
-      {dialogMode ? (
-        <LaunchMetreDialog
-          open={optionsOpen}
-          onOpenChange={(open) => {
-            setOptionsOpen(open);
-            if (!open) {
-              props.onOptionsClose?.();
-              void mutate();
-            }
-          }}
-          projectId={projectId}
-          launchMode={dialogMode}
-          currentVersion={props.currentVersion}
-          plansContext={props.plansContext}
-          availableVersions={props.availableVersions}
-          initialPlanSetId={props.initialPlanSetId ?? null}
-          onLaunched={refresh}
-        />
       ) : null}
     </section>
   );

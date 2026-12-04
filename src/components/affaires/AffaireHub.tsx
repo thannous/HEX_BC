@@ -47,6 +47,7 @@ import { AffaireRegisterCard } from "./AffaireRegisterCard";
 import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
 import { BriefDraftCard } from "./BriefDraftCard";
+import { useBriefSectionReview } from "./useBriefSectionReview";
 import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
@@ -64,7 +65,7 @@ import {
   VersionTimelineCard,
 } from "./AffaireHubSections";
 import { getAffaireDossierState } from "@/lib/affaires/intake";
-import { AFFAIRE_TAKEOFF_ZONE_ID } from "@/lib/affaires/hub-panels";
+import { AFFAIRE_TAKEOFF_ZONE_ID, affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { CockpitCommandPreference, CockpitIntent, CockpitSuggestion } from "@/lib/cockpit/suggestions";
 import { sortCockpitSuggestions } from "@/lib/cockpit/suggestions";
@@ -506,6 +507,8 @@ export function AffaireHub({
   // navigation.
   const dossier = useAffaireDossier(summary.project.id, { workspace: serverIntakeWorkspace, plansSummary: serverPlansSummary }, { plans: takeoffEnabled, live: liveDossier });
   const intakeWorkspace = dossier.workspace;
+  const briefDraft = intakeWorkspace?.briefDraft ?? null;
+  const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft);
   const plansSummary = dossier.plansSummary;
   const plansError = dossier.plansFromRead ? undefined : sectionErrors?.plansSummary;
   // Over a read, the suggestions follow the dossier on screen, computed as the server does.
@@ -561,16 +564,23 @@ export function AffaireHub({
     window.history.pushState(null, "", url);
   }, []);
   const takeoffTabRequested = documentSearchParams.get("view") === "takeoff";
+  const preparationExit = useRef<((navigate: () => void) => Promise<void>) | null>(null);
+  const registerPreparationExit = useCallback((exit: typeof preparationExit.current) => {
+    preparationExit.current = exit;
+  }, []);
   const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
-  const takeoffOptionsRequested = documentSearchParams.get("metreOptions") === "1";
+  const takeoffOptionsRequested = takeoffEnabled && liveDossier && !isReadOnlyReview && documentSearchParams.get("metreOptions") === "1";
   const requestedPlanSet = documentSearchParams.get("launchPlanSet");
   const takeoffOptionsPlanSetId = requestedPlanSet && /^[0-9a-f-]{36}$/i.test(requestedPlanSet) ? requestedPlanSet.toLowerCase() : null;
   const showTakeoffZone = activeSection === "estimate" || (activeSection === "takeoff" && (takeoffZoneFocusRequest > 0 || takeoffOptionsRequested));
   const needsTakeoffContent = !takeoffContent || takeoffDetailsRequested !== takeoffDetails;
   // A refresh streams the requested Métrés content into the workbench after its local tab change.
   useEffect(() => {
-    if (takeoffTabRequested && takeoffEnabled && needsTakeoffContent) router.refresh();
-  }, [router, takeoffTabRequested, takeoffEnabled, needsTakeoffContent]);
+    if (takeoffTabRequested && takeoffEnabled && !takeoffOptionsRequested && needsTakeoffContent) router.refresh();
+  }, [router, takeoffTabRequested, takeoffEnabled, takeoffOptionsRequested, needsTakeoffContent]);
+  const openTakeoffPreparation = useCallback(() => {
+    router.push(affaireTakeoffZoneHref(summary.project.id, { openOptions: true }));
+  }, [router, summary.project.id]);
   const openDocuments = useCallback(() => {
     if (document.activeElement instanceof HTMLElement && !document.activeElement.closest(".affaire-documents-drawer")) {
       documentsReturnFocus.current = document.activeElement;
@@ -1077,7 +1087,6 @@ export function AffaireHub({
     openDocuments();
   };
 
-
   return (
     <div className={`affaire-workbench${activeSection === "dossier" && detailsOpen ? " is-reviewing-brief" : ""}`} onClickCapture={(event) => {
       const link = (event.target as HTMLElement).closest("a[href]");
@@ -1202,13 +1211,21 @@ export function AffaireHub({
       <IntakeUploadFeedback feedback={uploadFeedback} />
       <AffaireWorkbench
         active={activeSection}
-        onSelect={selectSection}
+        onSelect={(section) => {
+          if (preparationExit.current) void preparationExit.current(() => selectSection(section));
+          else selectSection(section);
+        }}
         criticalCount={registerSummary?.criticalOpenCount ?? 0}
         showTakeoff={takeoffEnabled && (!isReadOnlyReview || activeSection === "takeoff")}
         purchasingHref={materialRequestsHref(summary.project.id)}
+        onNavigateToPurchasing={(event) => {
+          if (!preparationExit.current) return;
+          event.preventDefault();
+          void preparationExit.current(() => router.push(materialRequestsHref(summary.project.id)));
+        }}
       >
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
-        {activeSection === "takeoff" ? (
+        {activeSection === "takeoff" && !takeoffOptionsRequested ? (
           !needsTakeoffContent ? takeoffContent : <p className="text-sm text-muted-foreground" role="status">
             {takeoffEnabled ? "Chargement des métrés…" : "Les métrés sont indisponibles pour cette affaire."}
           </p>
@@ -1262,13 +1279,12 @@ export function AffaireHub({
                 plansContext={plansSummary ?? null}
                 initialOptionsOpen={takeoffOptionsRequested}
                 initialPlanSetId={takeoffOptionsPlanSetId}
-                onOptionsClose={() => {
-                  if (!takeoffOptionsRequested) return;
-                  const url = new URL(window.location.href);
-                  url.searchParams.delete("metreOptions");
-                  url.searchParams.delete("launchPlanSet");
-                  window.history.replaceState(null, "", url);
-                }}
+                briefDraft={briefDraft}
+                viewerProfileId={viewerProfileId}
+                reviewedBriefSections={briefReview.reviewedSections}
+                onOpenOptions={openTakeoffPreparation}
+                onOptionsClose={() => selectSection("takeoff")}
+                onRegisterPreparationExit={registerPreparationExit}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}
                 onAddDocuments={() => { openDocuments(); setAddingDocuments(true); setDocumentUploadRequest((request) => request + 1); }}
@@ -1367,12 +1383,13 @@ export function AffaireHub({
               {!isFreshStartState && intakeWorkspace !== undefined && (
                 <div id="brief" hidden={activeSection !== "dossier" || !detailsOpen} className="scroll-mt-24">
                   <BriefDraftCard
-                    viewerProfileId={viewerProfileId}
+                    review={briefReview}
                     key={summary.project.id}
                     projectId={summary.project.id}
-                    briefDraft={intakeWorkspace?.briefDraft ?? null}
+                    briefDraft={briefDraft}
                     hasPlans={Boolean(intakeWorkspace && !intakeWorkspace.missingPieces.some((piece) => piece.code === "missing_plans"))}
                     isReadOnly={isReadOnlyReview}
+                    onPrepareTakeoff={takeoffEnabled && liveDossier ? openTakeoffPreparation : undefined}
                     onOpenDocuments={openDocuments}
                     onBackToDossier={() => {
                       selectSection("dossier");

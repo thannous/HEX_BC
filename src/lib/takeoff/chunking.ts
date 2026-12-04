@@ -284,6 +284,11 @@ export function mergeTakeoffChunkExchanges(
       }
 
       duplicateItems += 1;
+      if (Boolean(existing.hypothesis) !== Boolean(item.hypothesis)) {
+        // An observed quantity supersedes a hypothesis about the same item on this page.
+        if (!item.hypothesis) itemsByKey.set(key, { ...item });
+        return;
+      }
       const existingConfidence = normalizeConfidence(existing.confidence);
       const incomingConfidence = normalizeConfidence(item.confidence);
 

@@ -135,6 +135,66 @@ beforeEach(() => {
 });
 
 describe("persisted preparation server boundary", () => {
+  it("refuses to seal an explicitly framed launch while a dossier review is incomplete", async () => {
+    const f = fixture();
+    const download = vi.fn();
+    f.onDownload(download);
+    const { draft, revision } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: {
+      ...draft, objective_confirmed: true, scope: { ...draft.scope, confirmed: true },
+      sources: draft.sources.map((source) => ({ ...source, confirmed: true })),
+      conventions: { ...draft.conventions, confirmed: true },
+    }, expectedRevision: revision });
+
+    await expect(confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision!, requireExplicitConfirmations: true }))
+      .rejects.toThrow("Confirmez la destination du métré et la revue avant toute application.");
+    expect(download).not.toHaveBeenCalled();
+    expect(f.getRecord()?.confirmed_snapshot).toBeNull();
+  });
+
+  it("keeps the confirmed page choices separate when the bytes reveal identical plans at sealing", async () => {
+    const f = fixture();
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    pdf.addPage();
+    const bytes = Buffer.from(await pdf.save());
+    f.file.page_count = 2;
+    f.file.file_size_bytes = bytes.length;
+    f.contents.set(f.file.file_path!, bytes);
+    const copy = { ...f.file, id: "88888888-8888-4888-8888-888888888888",
+      file_name: "Copie du plan.pdf", file_path: `${M3_TENANT_ID}/copie.pdf` };
+    f.files.push(copy);
+    f.contents.set(copy.file_path, bytes);
+    const { draft, revision } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: {
+      ...draft, objective_confirmed: true, scope: { ...draft.scope, confirmed: true },
+      sources: draft.sources.map((source) => ({ ...source, pages: [source.document_id === copy.id ? 2 : 1], confirmed: true })),
+      conventions: { ...draft.conventions, confirmed: true }, destination: { ...draft.destination, confirmed: true },
+    }, expectedRevision: revision });
+    const selection = { ...confirmation, expectedRevision: saved.revision!, requireExplicitConfirmations: true as const };
+
+    const discovered = await confirmTakeoffPreparation(selection);
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    expect(discovered.confirmedAt).toBeNull();
+    expect(discovered.retainedPlanFileIds).toEqual([]);
+    expect(discovered.draft.sources).toEqual(expect.arrayContaining([
+      expect.objectContaining({ document_id: f.file.id, active: true, pages: [1], content_hash: hash }),
+      expect.objectContaining({ document_id: copy.id, active: true, pages: [2], content_hash: hash }),
+    ]));
+    expect(f.getRecord()?.confirmed_snapshot).toBeNull();
+
+    const corrected = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, expectedRevision: discovered.revision, draft: {
+      ...discovered.draft, sources: discovered.draft.sources.map((source) =>
+        source.document_id === copy.id ? { ...source, active: false, confirmed: false } : source),
+    } });
+    const launched = await confirmTakeoffPreparation({ ...selection, expectedRevision: corrected.revision! });
+    expect(launched.retainedPlanFileIds).toEqual([f.file.id]);
+    expect(f.getRecord()?.confirmed_snapshot).toMatchObject({ preparation: { sources: expect.arrayContaining([
+      expect.objectContaining({ document_id: f.file.id, active: true, pages: [1] }),
+      expect.objectContaining({ document_id: copy.id, active: false, pages: [2] }),
+    ]) } });
+  });
+
   it("persists an accepted suggestion's provenance without keeping credentials or reference text", async () => {
     const f = fixture();
     const { ready } = f;

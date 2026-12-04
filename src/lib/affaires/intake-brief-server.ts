@@ -234,18 +234,14 @@ export async function previewAffaireBriefTakeoff(input: { projectId: string; pla
 
 export async function readAffaireBriefChoices(input: { projectId: string; paymentChoice?: TakeoffPaymentChoice }) {
   const { context, project } = await requireAffaireAccess(input.projectId, "read");
-  const [{ readBriefConfirmationPayerNotice }, { readSavedBriefTakeoffObjectives }, { headers }] = await Promise.all([
-    import("@/lib/takeoff/launch-payer-server"), import("@/lib/takeoff/launch-dossier-server"), import("next/headers"),
+  const [{ readBriefConfirmationPayerNotice }, { readBriefPlanOptions }, { headers }] = await Promise.all([
+    import("@/lib/takeoff/launch-payer-server"), import("@/lib/takeoff/brief-plan-choice-server"), import("next/headers"),
   ]);
-  const { readBriefPlanOptions } = await import("@/lib/takeoff/brief-plan-choice-server");
   const plans = await readBriefPlanOptions(context, project.id);
-  if (!plans.length) return { plans, notice: null, savedObjectives: null };
+  if (!plans.length) return { plans, notice: null };
   const host = (await headers()).get("host");
-  const [notice, savedObjectives] = await Promise.all([
-    readBriefConfirmationPayerNotice(context, project, host, input.paymentChoice),
-    input.paymentChoice ? null : readSavedBriefTakeoffObjectives(context, project.id),
-  ]);
-  return { plans, notice, savedObjectives };
+  const notice = await readBriefConfirmationPayerNotice(context, project, host, input.paymentChoice);
+  return { plans, notice };
 }
 
 export async function confirmAffaireBrief(input: { projectId: string; expectedUpdatedAt: string; plans: BriefPlanSelection; payerNotice?: string | null; paymentChoice?: TakeoffPaymentChoice;
