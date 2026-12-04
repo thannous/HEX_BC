@@ -1,28 +1,17 @@
 import "server-only";
 
 import type { AffaireAccess } from "@/lib/affaires/access-server";
-import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
+import type { IntakePlanRevisionImpact, intakePlanRevisionHistory } from "@/lib/affaires/intake-plan-revisions";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { readTakeoffVisibleSources } from "@/lib/takeoff/source-visibility-server";
 
-function earlierCopies(id: string, notices: ReadonlyMap<string, IntakePlanRevisionNotice>) {
-  const sources = new Map<string, string>();
-  let cursor = notices.get(id);
-  while (cursor && !sources.has(cursor.previousDocumentId)) {
-    sources.set(cursor.previousDocumentId, cursor.previousRevision);
-    cursor = notices.get(cursor.previousDocumentId);
-  }
-  return sources;
-}
+type RevisionHistory = ReturnType<typeof intakePlanRevisionHistory>;
 
-export async function readIntakePlanRevisionImpacts({ context, project }: AffaireAccess, notices: ReadonlyMap<string, IntakePlanRevisionNotice>) {
+export async function readIntakePlanRevisionImpacts({ context, project }: AffaireAccess, sources: RevisionHistory["earlierCopies"]) {
   const impacts = new Map<string, IntakePlanRevisionImpact[]>();
-  const revisions = [...notices].filter(([, notice]) => notice.kind === "new_revision");
-  if (!revisions.length || !await isTakeoffEnabled(context.tenantId, { supabase: context.supabase })) return impacts;
-
-  const sources = new Map(revisions.map(([id]) => [id, earlierCopies(id, notices)]));
+  if (!sources.size || !await isTakeoffEnabled(context.tenantId, { supabase: context.supabase })) return impacts;
   const previous = [...new Set([...sources.values()].flatMap((copy) => [...copy.keys()]))];
   const { supabase, tenantId } = context;
   const projectId = project.id;

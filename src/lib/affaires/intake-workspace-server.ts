@@ -41,7 +41,7 @@ import {
   fetchAffaireBriefForProject,
 } from "@/lib/affaires/intake-brief-store";
 import { getMissingPiecesForProject } from "@/lib/affaires/intake-missing-pieces";
-import { intakePlanRevisionNotices, type IntakePlanRevisionImpact, type IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
+import { intakePlanRevisionHistory, type IntakePlanRevisionImpact, type IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { withLegacyIntakePlanIdentities } from "@/lib/affaires/intake-plan-revisions-server";
 import { readIntakePlanRevisionImpacts } from "@/lib/affaires/intake-plan-impact-server";
 
@@ -190,8 +190,8 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   if (closedLots.error) throw internalError("Impossible de vérifier les relances du dossier.", closedLots.error);
   const closedIds = new Set(closedLots.data?.map(lot => lot.id));
   const retryableIds = new Set(retryCandidates.filter(doc => closedIds.has(doc.upload_id)).map(doc => doc.id));
-  const revisions = intakePlanRevisionNotices(await withLegacyIntakePlanIdentities(context.supabase, documents));
-  const impacts = await readIntakePlanRevisionImpacts({ context, project }, revisions).catch((error: unknown) => {
+  const revisionHistory = intakePlanRevisionHistory(await withLegacyIntakePlanIdentities(context.supabase, documents));
+  const impacts = await readIntakePlanRevisionImpacts({ context, project }, revisionHistory.earlierCopies).catch((error: unknown) => {
     console.warn("Could not read the takeoff impact of an intake revision", { projectId: project.id, error });
     return null;
   });
@@ -213,7 +213,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     documentPriority: document.document_priority,
     confidence: document.confidence ?? 0,
     extractedMetadata: document.extracted_metadata,
-    planRevisionNotice: revisions.get(document.id),
+    planRevisionNotice: revisionHistory.notices.get(document.id),
     planRevisionImpacts: impacts?.get(document.id),
     issues: [
       ...document.issues,

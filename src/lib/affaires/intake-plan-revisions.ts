@@ -54,6 +54,10 @@ function readsIndexFromTitleBlock(document: PlanDocument) {
   return proof?.source === "title_block" && proof.indexSource !== "filename";
 }
 
+function contradictsScope(left: PlanIdentity, right: PlanIdentity) {
+  return scopeFields.some((key) => left[key] && right[key] && left[key] !== right[key]);
+}
+
 function conflictsOnKnownScope(identities: PlanIdentity[]) {
   return scopeFields.some((key) => new Set(identities.map((identity) => identity[key]).filter(Boolean)).size > 1);
 }
@@ -65,9 +69,10 @@ function disjointPlanScopes(identities: PlanIdentity[]) {
 }
 
 /** Compare only earlier, locally deposited PDF versions that are active in the same dossier. */
-export function intakePlanRevisionNotices(documents: readonly PlanDocument[]) {
+export function intakePlanRevisionHistory(documents: readonly PlanDocument[]) {
   const notices = new Map<string, IntakePlanRevisionNotice>();
-  const byNumber = new Map<string, Array<{ document: PlanDocument; identity: PlanIdentity; confirmed: boolean }>>();
+  type IndexedPlan = PlanIdentity & { number: string; revision: string };
+  const byNumber = new Map<string, Array<{ document: PlanDocument; identity: IndexedPlan; confirmed: boolean }>>();
   const ordered = [...documents].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
   for (const document of ordered) {
     if (!isIntakePlanCandidate(document)) continue;
@@ -76,7 +81,7 @@ export function intakePlanRevisionNotices(documents: readonly PlanDocument[]) {
     const plan = proof === undefined ? readIndexedPlanFilename(document.file_name) : proof?.identity;
     if (!plan?.number || !plan.revision) continue;
     const number = intakeDrawingNumber(plan.number);
-    const identity = { ...plan, number };
+    const identity = { ...plan, number, revision: plan.revision };
     const earlier = byNumber.get(number) ?? [];
     const source = (piece: PlanDocument, plan_identity: PlanIdentity) => ({ document_id: piece.id, document_name: piece.file_name,
       logical_document_id: null, content_hash: piece.content_sha256 ?? null, plan_identity });
@@ -109,5 +114,37 @@ export function intakePlanRevisionNotices(documents: readonly PlanDocument[]) {
       }
     }
   }
-  return notices;
+  // Start with the deposited sheet's scope. An unambiguous older copy can confirm a missing scope field. Ambiguous
+  // copies add neither evidence nor scope, but do not prevent an older sheet from matching what we already know.
+  const earlierCopies = new Map<string, Map<string, string>>();
+  for (const sheets of byNumber.values()) {
+    if (!sheets.some(({ document }) => notices.get(document.id)?.kind === "new_revision")) continue;
+    const knownScopes = sheets.map(({ identity }) => identity);
+    const unambiguousScopes = new Map<string, boolean>();
+    const isUnambiguous = (identity: IndexedPlan) => {
+      const key = JSON.stringify(scopeFields.map((field) => identity[field]));
+      const cached = unambiguousScopes.get(key);
+      if (cached !== undefined) return cached;
+      const plausible = knownScopes.filter((other) => comparableScope(identity, other) && !contradictsScope(identity, other));
+      const hasKnownScope = scopeFields.some((field) => identity[field]);
+      const unambiguous = !conflictsOnKnownScope(plausible) && (hasKnownScope || !disjointPlanScopes(plausible));
+      unambiguousScopes.set(key, unambiguous);
+      return unambiguous;
+    };
+    for (const [index, current] of sheets.entries()) {
+      if (notices.get(current.document.id)?.kind !== "new_revision" || !isUnambiguous(current.identity)) continue;
+      const copies = new Map<string, string>();
+      const verifiedScope = { ...current.identity };
+      for (let olderIndex = index - 1; olderIndex >= 0; olderIndex--) {
+        const older = sheets[olderIndex];
+        if (older.identity.revision === current.identity.revision || (!older.confirmed && !current.confirmed)
+          || !comparableScope(verifiedScope, older.identity) || contradictsScope(verifiedScope, older.identity)
+          || !isUnambiguous(older.identity)) continue;
+        if (older.confirmed) for (const field of scopeFields) verifiedScope[field] ??= older.identity[field];
+        copies.set(older.document.id, older.identity.revision);
+      }
+      if (copies.size > 0) earlierCopies.set(current.document.id, copies);
+    }
+  }
+  return { notices, earlierCopies };
 }

@@ -34,6 +34,7 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   const [oldPlan] = fixture.plans;
   if (!oldPlan.documentId) throw new Error("La copie de métré doit désigner une pièce du dossier.");
   expect(oldPlan.fileId).not.toBe(oldPlan.documentId);
+  await querySql(`update public.affaire_intake_documents set content_sha256=null where id='${oldPlan.documentId}';`);
   const [answer] = await querySql(`select id from public.takeoff_item_answers where job_id='${oldPlan.jobId}' and plan_logical_id='${oldPlan.documentId}';`);
   expect(answer).toMatch(/^[a-f0-9-]{36}$/);
   const url = `/dashboard/affaires/${fixture.projectId}?view=dossier`;
@@ -48,6 +49,9 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   }
   await app.open(url);
   const table = page.getByRole("table", { name: "Documents reçus", exact: true });
+  const sameIndex = table.getByRole("row").filter({ hasText: reexport, hasNotText: revised });
+  await expect(sameIndex).toBeVisible();
+  await expect(sameIndex).not.toContainText("réexport probable");
   const updated = table.getByRole("row").filter({ hasText: revised });
   await expect(updated).toContainText(`Indice B au dépôt · « ${reexport} » est à l’indice A`);
   await updated.getByText("1 poste à revérifier", { exact: true }).click();
@@ -58,6 +62,6 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   const [quantity] = await querySql(`select quantity::text from public.takeoff_item_answers where id='${answer}';`);
   expect(Number(quantity)).toBe(2);
   await recordEvidence(army, "PLAN-INDICE-POSTES", {
-    projectId: fixture.projectId, oldIndex: "A", depositedIndex: "B", originalEvidenceOpened: true, quantityOnOriginalSheet: 2,
+    projectId: fixture.projectId, oldIndex: "A", originalHadNoFingerprint: true, depositedIndex: "B", originalEvidenceOpened: true, quantityOnOriginalSheet: 2,
   });
 });
