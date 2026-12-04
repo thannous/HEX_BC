@@ -45,12 +45,12 @@ y compris les soldes à zéro. L'activation relève du propriétaire du produit.
 
 ## Tournée de chiffrage
 
-Une proposition fait un seul changement sur une ligne : offre lue retenue, K FO
-ou statut avec motif ; un prix dicté est refusé. Avant et après viennent de la
-simulation du moteur (avant enregistré : prix de revient non recalculé ; moteur
-3 : total de ligne net de remise). Rien n'est écrit avant « Appliquer », refusé
-si la version, la ligne ou l'offre a changé ; Ctrl+Z dans la grille défait
-l'écriture jusqu'à son enregistrement.
+Une proposition fait un seul changement : offre lue retenue ou, au moteur 3, K FO
+ou statut avec motif (moteurs 1 et 2 : toute ligne est chiffrée ; K FO dans la
+grille). Prix dicté refusé. Avant et après viennent de la simulation (avant
+enregistré : revient non recalculé ; moteur 3 : total de ligne net de remise).
+Seul « Appliquer » écrit, sauf si le devis, la ligne ou l'offre a changé ;
+Ctrl+Z dans la grille défait l'écriture non enregistrée.
 
 ## Gabarits de postes
 
