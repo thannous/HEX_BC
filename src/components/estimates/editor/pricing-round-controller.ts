@@ -264,6 +264,8 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
    * `PRICING_ROUND_SUPERSEDED` when another request replaced it, or with null once the proposal is shown.
    */
   async function prepare(lineId: string, change: PricingRoundChange): Promise<string | null> {
+    // A round finished after the question: its last line was left, and a late answer reopens nothing.
+    if (view()?.step === "done" && left.delete(lineId)) return refuse(PRICING_ROUND_REFUSALS.lineLeft);
     if (!view() || view()!.step === "done") start(lineId, false);
     const current = view()!;
     if (current.busy === "applying") return refuse(PRICING_ROUND_REFUSALS.applying);

@@ -201,6 +201,23 @@ describe("the pricing round", () => {
     expect(view()).toMatchObject({ step: "preselection", proposal: null, busy: null });
   });
 
+  // PR 973, Codex review 2: « Ligne suivante » past the last line, then the answer of a question asked before it.
+  it("refuses a late answer on the last line once the round finished, and restarts on a new question", async () => {
+    const { controller, view, editor } = setup();
+    controller.start();
+    controller.next();
+    controller.next();
+    expect(view().lineId).toBe(NOT_PRICED);
+    controller.next();
+    expect(view().step).toBe("done");
+    expect(await controller.prepare(NOT_PRICED, { type: "k_fo", kFo: 1.15 })).toBe(PRICING_ROUND_REFUSALS.lineLeft);
+    expect(view()).toMatchObject({ step: "done", proposal: null });
+    expect(editor.simulate).not.toHaveBeenCalled();
+    controller.asked();
+    expect(await controller.prepare(NOT_PRICED, { type: "k_fo", kFo: 1.15 })).toBeNull();
+    expect(view()).toMatchObject({ step: "line", lineId: NOT_PRICED, proposal: { lineId: NOT_PRICED } });
+  });
+
   it("shows only the latest simulation, and none the engine refused", async () => {
     const { controller, view, editor } = setup();
     let first!: (value: EstimateBatchPreview) => void;
