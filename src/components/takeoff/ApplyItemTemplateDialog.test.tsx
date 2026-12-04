@@ -47,6 +47,15 @@ it("retries a lost confirmation using the same reviewed token and the same inten
   expect(calls[2]).toEqual(calls[1]);
 });
 
+it("explains why an ambiguous match would create a separate poste before confirmation", async () => {
+  const ambiguous = { ...preview, sections: [{ title: "Lavabos", lines: [
+    { label: "Lavabo suspendu", unit: "u", change: "added", ambiguous_match: true },
+  ] }] };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ ok: true, data: ambiguous })));
+  await openPreview();
+  expect(screen.getByText("Plusieurs correspondances possibles. Ce poste sera ajouté séparément.")).toBeVisible();
+});
+
 it("discards a refused review and requires a new selection before confirming again", async () => {
   const request = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ ok: true, data: preview }))
     .mockResolvedValueOnce(json({ ok: false, error: { message: "La version a changé." } }, 409));

@@ -54,7 +54,8 @@ function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
           <span className="min-w-0 break-words">{line.label}</span>
           <span className="text-right text-muted-foreground">{line.unit ?? "Unité à préciser"}</span>
           <span className="col-span-2 text-xs text-muted-foreground">
-            {line.change === "added" ? "À ajouter" : line.change === "unit_conflict"
+            {line.ambiguous_match ? "Plusieurs correspondances possibles. Ce poste sera ajouté séparément."
+              : line.change === "added" ? "À ajouter" : line.change === "unit_conflict"
               ? `Unité conservée dans l’affaire · ${line.current_unit ?? "À préciser"}` : "Déjà dans l’affaire"}
             {line.current_label && ` · Désignation conservée : ${line.current_label}`}
           </span>

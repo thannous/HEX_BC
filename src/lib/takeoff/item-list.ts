@@ -69,10 +69,13 @@ export function posteFromStoredEntry(entry: StoredItemListEntry): Poste {
   };
 }
 
-export function itemListEntries(revision: Pick<PosteRevision, "items">): StoredItemListEntry[] {
+export function itemListEntries(revision: Pick<PosteRevision, "items">,
+  continuities: readonly { sourceKey: string; itemId: string }[] = []): StoredItemListEntry[] {
+  const acceptedKeys = new Map(continuities.map(({ itemId, sourceKey }) => [itemId, sourceKey]));
   return revision.items.map((item) => ({
     item_id: item.id,
-    source_key: posteOriginKey(item.origin),
+    // The writer registers the accepted key on this entry while preserving its historical origin.
+    source_key: acceptedKeys.get(item.id) ?? posteOriginKey(item.origin),
     label: item.label,
     expected_unit: item.expectedUnit,
     measurement_basis: item.measurementBasis,

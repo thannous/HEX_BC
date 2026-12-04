@@ -54500,6 +54500,10 @@
                               },
                               "current_label": {
                                 "type": "string"
+                              },
+                              "ambiguous_match": {
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [

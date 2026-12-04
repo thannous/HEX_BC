@@ -33,6 +33,7 @@ export const itemListTemplatePreviewSchema = z.object({
     lines: z.array(z.object({
       label: z.string(), unit: z.string().nullable(), change: z.enum(["added", "retained", "unit_conflict"]),
       current_unit: z.string().nullable().optional(), current_label: z.string().optional(),
+      ambiguous_match: z.literal(true).optional(),
     }).strict()),
   }).strict()),
 }).strict();

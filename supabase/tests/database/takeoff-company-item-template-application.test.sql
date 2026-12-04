@@ -79,7 +79,8 @@ insert into public.estimate_projects(id, tenant_id, user_id, name) values
   (pg_temp.fx(31), pg_temp.fx(11), pg_temp.fx(1), 'Affaire de la seconde entreprise'),
   (pg_temp.fx(32), pg_temp.fx(10), pg_temp.fx(1), 'Affaire avec publication et DPGF'),
   (pg_temp.fx(33), pg_temp.fx(10), pg_temp.fx(1), 'Affaire historique'),
-  (pg_temp.fx(34), pg_temp.fx(10), pg_temp.fx(1), 'Affaire avec copie personnelle');
+  (pg_temp.fx(34), pg_temp.fx(10), pg_temp.fx(1), 'Affaire avec copie personnelle'),
+  (pg_temp.fx(35), pg_temp.fx(10), pg_temp.fx(1), 'Affaire historique à admettre');
 create temporary table publications (company integer, edition integer, id uuid not null, primary key (company, edition)) on commit drop;
 grant select, insert on publications to service_role;
 
@@ -133,6 +134,9 @@ select revision from public.record_takeoff_list_revision(pg_temp.fx(10), pg_temp
 select revision from public.record_takeoff_list_revision(pg_temp.fx(10), pg_temp.fx(34), pg_temp.fx(1), 0,
   pg_temp.fx(66), repeat('2', 64), 'initial', '{"kind":"template","templateScope":"personal","fallback":true}',
   jsonb_build_array(pg_temp.company_entry(34, 1, null)), '[]');
+select revision from public.record_takeoff_list_revision(pg_temp.fx(10), pg_temp.fx(35), pg_temp.fx(1), 0,
+  pg_temp.fx(67), repeat('3', 64), 'initial', '{"kind":"template","fallback":true}',
+  jsonb_build_array(pg_temp.company_entry(35, 1, null)), '[]');
 reset role;
 
 -- Exercise the seal that persists a per-plan admission. This fixture uses
@@ -173,7 +177,7 @@ insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, i
   mandate_kind, mandated_at, execution_host_id, mandate_selection)
 select pg_temp.fx(800 + project), pg_temp.fx(10), pg_temp.fx(project), 'automatic', 'initial', pg_temp.fx(800 + project),
   'evaluating', pg_temp.fx(1), 'confirmation', now(), pg_temp.selection() ->> 'hostId', pg_temp.selection()
-from unnest(array[30,32,33,34]) project;
+from unnest(array[30,32,33,34,35]) project;
 set local session_replication_role = origin;
 
 select throws_ok($$ select private.seal_takeoff_launch_request(pg_temp.request(34), pg_temp.manifest(34), pg_temp.snapshot(), 0) $$,
@@ -187,31 +191,32 @@ select results_eq($$ select state, item_list_revision_id from private.seal_takeo
   pg_temp.snapshot(), 0) $$,
   $$ select 'admitted'::text, id from public.takeoff_list_revisions where project_id = pg_temp.fx(30) and revision = 2 $$,
   'a current DPGF generation seals the company copy even after another template publication');
-create temporary table before_dpgf as select
-  public.read_takeoff_item_list_dpgf_generation(pg_temp.fx(10), pg_temp.fx(32)) generation;
+create temporary table before_dpgf as select project,
+  public.read_takeoff_item_list_dpgf_generation(pg_temp.fx(10), pg_temp.fx(project)) generation
+from unnest(array[32,35]) project;
 grant select on before_dpgf to service_role;
 
 -- Between preparing the order and sealing it, a DPGF becomes usable.
 insert into public.dpgf_imports (id, tenant_id, project_id, user_id, filename, source_format, status, row_count, parse_mode)
 select pg_temp.fx(200 + project), pg_temp.fx(10), pg_temp.fx(project), pg_temp.fx(1), 'dpgf-fictive.csv',
   'csv', 'completed', 1, 'server'
-from unnest(array[30,32]) project;
+from unnest(array[30,32,33,35]) project;
 insert into public.dpgf_mappings (tenant_id, import_id, status, required_fields_present, column_mapping)
 select pg_temp.fx(10), pg_temp.fx(200 + project), 'validated', true, '{"Designation":"designation","Unite":"unit","Qte":"quantity"}'
-from unnest(array[30,32]) project;
+from unnest(array[30,32,33,35]) project;
 insert into public.dpgf_rows_raw (id, tenant_id, import_id, row_index, payload)
-select pg_temp.fx(300 + project), pg_temp.fx(10), pg_temp.fx(200 + project), 0, '{}' from unnest(array[30,32]) project;
+select pg_temp.fx(300 + project), pg_temp.fx(10), pg_temp.fx(200 + project), 0, '{}' from unnest(array[30,32,33,35]) project;
 insert into public.dpgf_rows_mapped (tenant_id, import_id, raw_row_id, payload, status)
 select pg_temp.fx(10), pg_temp.fx(200 + project), pg_temp.fx(300 + project),
-  '{"mapped_row":{"designation":"Lavabo DPGF","unit":"u","quantity":1}}', 'mapped' from unnest(array[30,32]) project;
+  '{"mapped_row":{"designation":"Lavabo DPGF","unit":"u","quantity":1}}', 'mapped' from unnest(array[30,32,33,35]) project;
 
 set local role service_role;
 select throws_ok($$ select * from pg_temp.copy_company(32, 1, 64, 3,
-  (select id from publications where company = 10 and edition = 3), (select generation from before_dpgf)) $$,
+  (select id from publications where company = 10 and edition = 3), (select generation from before_dpgf where project = 32)) $$,
   '40001', 'TAKEOFF_ITEM_LIST_DPGF_CHANGED', 'the earlier DPGF generation cannot record another company copy');
 reset role;
 select throws_ok($$ select private.seal_takeoff_launch_request(pg_temp.request(32),
-  pg_temp.manifest(32, (select generation from before_dpgf)), pg_temp.snapshot(), 0) $$,
+  pg_temp.manifest(32, (select generation from before_dpgf where project = 32)), pg_temp.snapshot(), 0) $$,
   '40001', 'TAKEOFF_LAUNCH_DOSSIER_CHANGED', 'the seal refuses a company order when the DPGF became usable after evaluation');
 select results_eq($$ select state, manifest, item_list_revision_id from public.takeoff_launch_requests where id = pg_temp.fx(832) $$,
   $$ values ('evaluating'::text, null::jsonb, null::uuid) $$, 'a stale DPGF generation persists neither the order nor a sealed revision');
@@ -220,6 +225,15 @@ select results_eq($$ select state, manifest #>> '{order,dpgf_generation}', item_
   $$ select 'admitted'::text, '00000000-0000-0000-0000-000000000000'::text,
      id from public.takeoff_list_revisions where project_id = pg_temp.fx(30) and revision = 2 $$,
   'the already admitted order retains its original generation and revision after a DPGF is added');
+select throws_ok($$ select private.seal_takeoff_launch_request(pg_temp.request(35),
+  pg_temp.manifest(35, (select generation from before_dpgf where project = 35)), pg_temp.snapshot(), 0) $$,
+  '40001', 'TAKEOFF_LAUNCH_DOSSIER_CHANGED', 'a new evaluation of a historical template refuses a stale DPGF generation');
+select results_eq($$ select state, manifest, item_list_revision_id from public.takeoff_launch_requests where id = pg_temp.fx(835) $$,
+  $$ values ('evaluating'::text, null::jsonb, null::uuid) $$, 'a stale historical evaluation seals nothing');
+select results_eq($$ select state, manifest #>> '{order,dpgf_generation}', item_list_revision_id
+  from public.takeoff_launch_requests where id = pg_temp.fx(833) $$,
+  $$ select 'admitted'::text, null::text, id from public.takeoff_list_revisions where project_id = pg_temp.fx(33) $$,
+  'an already sealed historical order keeps its original revision after a DPGF is added');
 
 select * from finish();
 rollback;

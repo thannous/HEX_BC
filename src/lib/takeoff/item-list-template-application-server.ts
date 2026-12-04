@@ -103,7 +103,7 @@ async function evaluateApplication(auth: ApplicationContext, source: ItemListTem
     throw conflict("Une DPGF exploitable fournit la liste des postes. Rechargez la liste des postes de l’affaire.",
       undefined, "TAKEOFF_ITEM_LIST_DPGF_AVAILABLE");
   }
-  const candidate = reviewItemListTemplate(scope, stored?.revision ?? null, selected.template);
+  const candidate = reviewItemListTemplate(scope, stored?.revision ?? null, selected.template, stored?.registeredSources);
   // Bind the effect and the exact source publication, including a review whose postes are all retained.
   const digest = digestPosteFacts([selected.sources, candidate.revision.digest, candidate.sections]);
   if (reviewed && digest !== reviewed.digest) throw staleReview();
@@ -138,6 +138,7 @@ export async function confirmItemListTemplate(projectId: string, input: { review
       return await recordItemListRevision(service, {
         scope, actor: context.userId, expectedRevision: proof.expectedRevision, intentKey: input.intentKey, gestureSha256,
         cause: proof.expectedRevision === 0 ? "initial" : "proposal", sources: selected.sources, revision: candidate.revision,
+        continuities: candidate.continuities,
         templateApplication: { ...selected.application, dpgfGeneration: proof.dpgfGeneration },
       });
     } catch (error) {

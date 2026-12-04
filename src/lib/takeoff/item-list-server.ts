@@ -41,10 +41,12 @@ export type StoredItemListRevisionRow = {
 export type StoredItemList = {
   row: StoredItemListRevisionRow;
   revision: PosteRevision;
+  entries: readonly StoredItemListEntry[];
   history: StoredItemListRevisionRow[];
   continuities: Array<{ source_key: string; item_id: string; accepted_in_revision: number; accepted_by: string; accepted_at: string }>;
   /** Every origin key the affaire's registry holds: a key already known is never offered as a new continuity. */
   registeredKeys: Set<string>;
+  registeredSources: ReadonlyMap<string, string>;
 };
 
 const PAGE = 1000;
@@ -93,8 +95,9 @@ export async function readStoredItemList(client: Client, scope: PosteListScope):
       ({ source_key, item_id, accepted_in_revision, accepted_by, accepted_at }));
   const aliases = Object.fromEntries(accepted.map(({ source_key, item_id }) => [source_key, item_id]));
   return {
-    row, history: (history ?? []) as StoredItemListRevisionRow[], continuities: accepted,
+    row, entries, history: (history ?? []) as StoredItemListRevisionRow[], continuities: accepted,
     registeredKeys: new Set(continuities.map(({ source_key }) => source_key)),
+    registeredSources: new Map(continuities.map(({ source_key, item_id }) => [source_key, item_id])),
     revision: storedItemListRevision(scope, { revision: row.revision, entries, aliases }),
   };
 }
@@ -531,7 +534,7 @@ export async function recordItemListRevision(service: Client, input: RecordInput
     p_tenant_id: input.scope.tenantId, p_project_id: input.scope.projectId, p_actor: input.actor,
     p_expected_revision: input.expectedRevision, p_intent_key: input.intentKey, p_gesture_sha256: input.gestureSha256,
     p_cause: input.cause, p_sources: input.sources,
-    p_entries: itemListEntries(input.revision) as unknown as Json,
+    p_entries: itemListEntries(input.revision, input.continuities) as unknown as Json,
     p_continuities: (input.continuities ?? []).map(({ sourceKey, itemId }) => ({ source_key: sourceKey, item_id: itemId })),
   };
   const template = input.templateApplication;
@@ -754,6 +757,26 @@ function approvedDossierPlans(source: Record<string, unknown>, sources: readonly
   return covered.length > 0 && (limitToApproved || covered.length === active.length) ? covered.map(({ document_id }) => document_id) : null;
 }
 
+/** Additive copies retain the approval of the source revision they enrich. */
+async function inheritedDossierApproval(service: Client, scope: PosteListScope, history: readonly StoredItemListRevisionRow[]) {
+  const firstSource = history.find(({ sources }) => !appliedTemplate(sources));
+  if (firstSource) {
+    const source = asRecord(firstSource.sources);
+    return source?.kind === "dossier" ? source : null;
+  }
+  const oldest = history.at(-1)?.revision ?? 1;
+  if (oldest === 1) return null;
+  // The reader loads only the last 20 revisions. Look before that window
+  // when every revision in it only enriched the previous approval.
+  const { data, error } = await service.from("takeoff_list_revisions").select("sources")
+    .eq("tenant_id", scope.tenantId).eq("project_id", scope.projectId)
+    .lte("revision", oldest - 1).is("sources->>templateScope", null)
+    .order("revision", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de relire les plans approuvés pour cette liste.");
+  const source = asRecord(data?.sources);
+  return source?.kind === "dossier" ? source : null;
+}
+
 /** The list sealed at admission. A plan-derived list covers the approved plan pages and file versions. */
 export async function resolveSealableItemList(service: Client, input: {
   tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[];
@@ -773,15 +796,20 @@ export async function resolveSealableItemList(service: Client, input: {
   }
   let approvedPlanIds: string[] | null = null;
   let dpgfGeneration: string | null = null;
-  if (recordedSource?.kind === "dossier") {
-    approvedPlanIds = approvedDossierPlans(recordedSource, input.plans, input.limitToApprovedPlans === true);
+  const explicitCopy = appliedTemplate(stored.row.sources);
+  const dossierApproval = recordedSource?.kind === "dossier" ? recordedSource
+    : explicitCopy ? await inheritedDossierApproval(service, scope, stored.history) : null;
+  if (dossierApproval) {
+    approvedPlanIds = approvedDossierPlans(dossierApproval, input.plans, input.limitToApprovedPlans === true);
     if (!approvedPlanIds) return blocked;
-  } else if (appliedTemplate(stored.row.sources)) {
+  }
+  if (recordedSource?.fallback === false) return blocked;
+  if (recordedSource?.kind === "template") {
     dpgfGeneration = await readItemListDpgfGeneration(scope, service);
-    if (hasUsableDpgf(await resolveDpgfItemListSource(scope, service))) return blocked;
-  } else if (recordedSource?.fallback === false) {
-    return blocked;
-  } else if (recordedSource?.fallback !== true) {
+    const source = await resolveDpgfItemListSource(scope, service);
+    if (hasUsableDpgf(source) || (!explicitCopy && recordedSource.fallback !== true
+      && (source?.kind === "prepare" || source?.kind === "choose"))) return blocked;
+  } else if (!dossierApproval && recordedSource?.fallback !== true) {
     const sources = await resolveItemListSources(scope, service);
     if (sources.kind === "prepare" || sources.kind === "choose" || recordedSource?.kind === "manual") return blocked;
   }

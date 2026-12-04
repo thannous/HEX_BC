@@ -13,19 +13,29 @@ const template = (id: string, lines: ReturnType<typeof pipe>[], version = 1): Po
 });
 
 describe("an additive template review", () => {
-  it.each(["stable source", "another template"] as const)("consumes an exact occurrence once with %s", (source) => {
+  it("reserves the known source before comparing an identical new line", () => {
     const current = createPosteRevision(scope, templatePosteDrafts(template("entreprise", [pipe("existant")])));
-    const sameSource = source === "stable source";
-    const next = sameSource
-      ? template("entreprise", [pipe("nouveau"), pipe("existant")], 2)
-      : template("personnel", [pipe("copie-1"), pipe("copie-2")]);
+    const next = template("entreprise", [pipe("nouveau"), pipe("existant")], 2);
     const reviewed = reviewItemListTemplate(scope, current, next);
     const lines = reviewed.sections[0].lines;
-    expect(lines.map(({ change }) => change)).toEqual(sameSource ? ["added", "retained"] : ["retained", "added"]);
+    expect(lines.map(({ change }) => change)).toEqual(["added", "retained"]);
     expect(reviewed.revision.items[0]).toEqual(current.items[0]);
     expect(reviewed.revision.items[1].id).not.toBe(current.items[0].id);
-    expect(reviewed.revision.items[1].origin).toMatchObject({ lineId: sameSource ? "nouveau" : "copie-2" });
+    expect(reviewed.revision.items[1].origin).toMatchObject({ lineId: "nouveau" });
     expect(reviewed.revision.items).toHaveLength(2);
+  });
+
+  it.each([[1, 2], [2, 1]])("keeps all origins when %i old and %i new occurrences are equivalent", (oldCount, newCount) => {
+    const current = createPosteRevision(scope,
+      templatePosteDrafts(template("entreprise", Array.from({ length: oldCount }, (_, index) => pipe(`existant-${index}`)))));
+    const incoming = template("personnel", Array.from({ length: newCount }, (_, index) => pipe(`copie-${index}`)));
+    const reviewed = reviewItemListTemplate(scope, current, incoming);
+    expect(reviewed.sections[0].lines).toMatchObject(Array.from({ length: newCount }, () => ({
+      change: "added", ambiguous_match: true,
+    })));
+    expect(reviewed.revision.items.slice(0, oldCount)).toEqual(current.items);
+    expect(new Set(reviewed.revision.items.map(({ id }) => id)).size).toBe(oldCount + newCount);
+    expect(reviewed.revision.acceptedSources).toBeUndefined();
   });
 
   it("reports a changed unit and designation for the same source while retaining its old facts", () => {

@@ -5,21 +5,24 @@ vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("./personal-item-template-server", () => ({ listPersonalItemTemplates: vi.fn(), readPersonalItemTemplate: vi.fn() }));
 vi.mock("./launch-request-server", () => ({ wakeTakeoffLaunchConsumer: vi.fn() }));
+vi.mock("./feature-flags", () => ({ assertTakeoffEnabled: vi.fn() }));
 
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
+import { POST as postFind } from "@/app/api/affaires/[projectId]/takeoff/items/finds/route";
 import { POST as postTemplateApplication } from "@/app/api/affaires/[projectId]/takeoff/item-list/templates/route";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { acceptItemListProposal, addItemListPoste, loadAffaireItemList,
-  readSealedItemListItems, resolveSealableItemList } from "./item-list-server";
+  readSealedItemListItems, recordItemListRevision, resolveSealableItemList } from "./item-list-server";
 import { sealedMeasuringOrder } from "./item-list-seal-server";
 import { confirmItemListTemplate, previewItemListTemplate } from "./item-list-template-application-server";
 import { itemListTemplatePreviewSchema, itemListTemplateResultSchema } from "./item-list-template-contracts";
 import { wakeTakeoffLaunchConsumer } from "./launch-request-server";
 import { PLUMBING_TEMPLATE } from "./plumbing-template";
 import { listPersonalItemTemplates, readPersonalItemTemplate } from "./personal-item-template-server";
-import { posteOriginKey } from "./poste-list";
+import { createPosteRevision, posteOriginKey } from "./poste-list";
 
 
 /** A client whose tables and functions answer only when named: any other read throws (it was not expected). */
@@ -68,7 +71,7 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
     created_by: string; created_at: string; intent_key: string; gesture_sha256: string };
   const revisions: Revision[] = [];
   const entries = new Map<string, Array<{ item_id: string; source_key: string }>>();
-  const registry: Array<{ source_key: string; item_id: string; kind: "origin"; accepted_in_revision: number; accepted_by: string;
+  const registry: Array<{ source_key: string; item_id: string; kind: "origin" | "continuity"; accepted_in_revision: number; accepted_by: string;
     accepted_at: string }> = [];
   let reached!: () => void;
   const held = new Promise<void>((resolve) => { reached = resolve; });
@@ -95,7 +98,9 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
       expect(filters).toMatchObject({ tenant_id: "tenant", template_key: "plomberie" });
     }
     switch (table) {
-      case "takeoff_list_revisions": return revisions.filter((row) => filters.intent_key === undefined || row.intent_key === filters.intent_key)
+      case "takeoff_list_revisions": return revisions.filter((row) => (filters.intent_key === undefined || row.intent_key === filters.intent_key)
+        && (filters.revision_max === undefined || row.revision <= Number(filters.revision_max))
+        && (filters["sources->>templateScope"] !== null || !(row.sources as { templateScope?: string }).templateScope))
         .sort((left, right) => right.revision - left.revision);
       case "takeoff_list_revision_entries": {
         expect(revisions.some(({ id }) => id === filters.revision_id)).toBe(true);
@@ -124,8 +129,14 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
       return { data: range ? all.slice(range[0], range[1] + 1) : all.slice(0, limit), error: null, count: all.length };
     };
     const builder: Record<string, unknown> = {};
-    for (const method of ["select", "in", "is", "gte", "order", "abortSignal"]) builder[method] = () => builder;
+    for (const method of ["select", "in", "gte", "order", "abortSignal"]) builder[method] = () => builder;
     builder.eq = (column: string, value: unknown) => { filters[column] = value; return builder; };
+    builder.is = builder.eq;
+    builder.lte = (column: string, value: number) => {
+      expect([table, column]).toEqual(["takeoff_list_revisions", "revision"]);
+      filters.revision_max = value;
+      return builder;
+    };
     builder.limit = (count: number) => { limit = count; return builder; };
     builder.range = (start: number, end: number) => read([start, end]);
     builder.maybeSingle = async () => ({ data: (await read()).data[0] ?? null, error: null });
@@ -139,15 +150,16 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
     }
     expect(args).toMatchObject({ p_tenant_id: "tenant", p_project_id: projectId, p_actor: OWNER });
     if (name === "takeoff_item_list_may_write") return { data: options.mayWrite ?? true, error: null };
+    const addingFind = name === "add_takeoff_finds_to_list";
     if (name === "record_takeoff_personal_template_list_revision") {
       expect(args).toMatchObject({ p_template_id: PERSONAL_ID, p_template_revision: 2 });
     } else if (name === "record_takeoff_company_template_list_revision") {
       expect(args).toMatchObject({ p_template_key: "plomberie", p_template_version: publication?.version ?? PLUMBING_TEMPLATE.version });
       expect(args.p_template_publication_id).toBe(publication?.id);
-    } else if (name !== "record_takeoff_list_revision" || (args.p_sources as { templateScope?: string }).templateScope) {
+    } else if (!addingFind && (name !== "record_takeoff_list_revision" || (args.p_sources as { templateScope?: string }).templateScope)) {
       throw new Error(`Unexpected call of ${name}.`);
     }
-    if (name !== "record_takeoff_list_revision" && args.p_dpgf_generation !== dpgfGeneration) {
+    if (!addingFind && name !== "record_takeoff_list_revision" && args.p_dpgf_generation !== dpgfGeneration) {
       return { data: null, error: { code: "40001", message: "TAKEOFF_ITEM_LIST_DPGF_CHANGED" } };
     }
     await wait("record");
@@ -161,15 +173,33 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
     const latest = revisions.reduce((highest, row) => Math.max(highest, row.revision), 0);
     if (latest !== args.p_expected_revision) return { data: null, error: { code: "40001", message: "TAKEOFF_ITEM_LIST_STALE" } };
     const list = args.p_entries as Array<{ item_id: string; source_key: string }>;
-    const row = { id: `aaaaaaaa-0000-4000-8000-00000000010${latest + 1}`, revision: latest + 1, cause: args.p_cause as string,
-      sources: args.p_sources, item_count: list.length, content_sha256: createHash("sha256").update(JSON.stringify(list)).digest("hex"),
+    const previous = revisions.find(({ revision }) => revision === latest);
+    if (addingFind) {
+      const saved = entries.get(previous!.id)!;
+      expect(list).toHaveLength(saved.length + 1);
+      expect(args.p_finds).toEqual([{ job_id: FIND_JOB_ID, finding_index: 0, item_id: list.at(-1)?.item_id }]);
+      if (!saved.every((old) => list.some((entry) => isDeepStrictEqual(old, entry)))) {
+        return { data: null, error: { code: "22023", message: "TAKEOFF_FIND_INVALID" } };
+      }
+    }
+    const continuities = (args.p_continuities ?? []) as Array<{ item_id: string; source_key: string }>;
+    for (const continuity of continuities) {
+      expect(list).toContainEqual(expect.objectContaining(continuity));
+      expect(registry.some(({ item_id }) => item_id === continuity.item_id)).toBe(true);
+      expect(registry.some(({ source_key }) => source_key === continuity.source_key)).toBe(false);
+    }
+    const row = { id: `aaaaaaaa-0000-4000-8000-${String(101 + latest).padStart(12, "0")}`, revision: latest + 1,
+      cause: addingFind ? "item_added" : args.p_cause as string, sources: addingFind ? previous?.sources : args.p_sources, item_count: list.length, content_sha256: createHash("sha256").update(JSON.stringify(list)).digest("hex"),
       created_by: args.p_actor as string, created_at: stamped, intent_key: args.p_intent_key as string,
       gesture_sha256: args.p_gesture_sha256 as string };
     revisions.push(row);
     entries.set(row.id, list);
     for (const entry of list) {
-      if (!registry.some(({ source_key }) => source_key === entry.source_key)) {
-        registry.push({ source_key: entry.source_key, item_id: entry.item_id, kind: "origin", accepted_in_revision: row.revision,
+      const registered = registry.find(({ source_key }) => source_key === entry.source_key);
+      if (registered) expect(registered.item_id).toBe(entry.item_id);
+      else {
+        const kind = continuities.some(({ source_key }) => source_key === entry.source_key) ? "continuity" : "origin";
+        registry.push({ source_key: entry.source_key, item_id: entry.item_id, kind, accepted_in_revision: row.revision,
           accepted_by: row.created_by, accepted_at: stamped });
       }
     }
@@ -177,13 +207,14 @@ function listDatabase(hold: "record" | "history" | "registry-page", options: {
   };
   return { client: { from, rpc } as never, revisions, entries, registry, held, release, arm: () => { waited = false; },
     advanceDpgf, changeDpgfOnNextRead: () => { changeDpgfDuringRead = true; },
-    publish: (id: string, version: number) => {
-      publication = { id, version, definition: PERSONAL_TEMPLATE.definition };
+    publish: (id: string, version: number, definition = PERSONAL_TEMPLATE.definition) => {
+      publication = { id, version, definition };
     } };
 }
 
 const DPGF_GENERATION = "aaaaaaaa-0000-4000-8000-000000000090";
 const PERSONAL_ID = "aaaaaaaa-0000-4000-8000-000000000091";
+const FIND_JOB_ID = "aaaaaaaa-0000-4000-8000-000000000092";
 const PERSONAL_TEMPLATE = {
   id: PERSONAL_ID,
   revision: 2,
@@ -296,6 +327,93 @@ describe("template application to an affaire", () => {
       publicationId: null, title: "Plomberie", version: PLUMBING_TEMPLATE.version, fallback: true });
   });
 
+  it("reuses the confirmed cross-template origin after reloading and flags a changed unit on the same item", async () => {
+    const { database } = applicationAffaire();
+    const privateDefinition = structuredClone(PERSONAL_TEMPLATE.definition);
+    privateDefinition.families[0].lines[0].label = "Lavabo";
+    vi.mocked(readPersonalItemTemplate).mockResolvedValue({ ...PERSONAL_TEMPLATE, definition: privateDefinition });
+    const apply = async (source: Parameters<typeof previewItemListTemplate>[1], intentKey: string) => {
+      const review = await previewItemListTemplate(PROJECT_ID, source);
+      await confirmItemListTemplate(PROJECT_ID, { reviewToken: review.review_token, intentKey });
+      return review.sections[0].lines[0];
+    };
+    await apply(PERSONAL_CHOICE, INTENT_KEY);
+    const existing = (await loadAffaireItemList(PROJECT_ID)).current!.items[0]!;
+    if (existing.origin.kind !== "template") throw new Error("Missing the initial template origin");
+    const originalKey = posteOriginKey(existing.origin);
+
+    database.publish("aaaaaaaa-0000-4000-8000-000000000097", 2, privateDefinition);
+    await expect(apply(companyChoice(2), "aaaaaaaa-0000-4000-8000-000000000098"))
+      .resolves.toMatchObject({ label: "Lavabo", unit: "u", change: "retained" });
+    const afterMatch = await loadAffaireItemList(PROJECT_ID);
+    expect(afterMatch.current!.items).toEqual([existing]);
+    expect(afterMatch.continuities).toEqual([expect.objectContaining({ item_id: existing.id, accepted_in_revision: 2,
+      source_key: '["template","plomberie","pompe-essai"]' })]);
+
+    const reviewedRow = database.entries.get(database.revisions.at(-1)!.id)![0];
+    const uri = `http://localhost/api/affaires/${PROJECT_ID}/takeoff/items/finds`;
+    const findResponse = await postFind(new Request(uri, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "add", intentKey: "aaaaaaaa-0000-4000-8000-00000000009b", expectedRevision: 2,
+        entries: [{ jobId: FIND_JOB_ID, index: 0, label: "Nouvelle bouche", unit: "u", section: { kind: "default" } }] }),
+    }), { params: Promise.resolve({ projectId: PROJECT_ID }) });
+    expect(findResponse.status).toBe(200);
+    const afterFind = await loadAffaireItemList(PROJECT_ID);
+    expect(afterFind.current!.items).toMatchObject([existing, { label: "Nouvelle bouche", expectedUnit: "u", origin: { kind: "manual" } }]);
+    expect(database.entries.get(database.revisions.at(-1)!.id)![0]).toEqual(reviewedRow);
+    expect(await findResponse.json()).toMatchObject({ data: { itemIds: [afterFind.current!.items[1].id] } });
+
+    const changedDefinition = structuredClone(privateDefinition);
+    changedDefinition.families[0].lines[0].expectedUnit = "m";
+    database.publish("aaaaaaaa-0000-4000-8000-000000000099", 3, changedDefinition);
+    await expect(apply(companyChoice(3), "aaaaaaaa-0000-4000-8000-00000000009a"))
+      .resolves.toMatchObject({ label: "Lavabo", unit: "m", change: "unit_conflict", current_unit: "u" });
+    const afterChange = await loadAffaireItemList(PROJECT_ID);
+    expect(afterChange.current!.items).toEqual(afterFind.current!.items);
+    expect(afterChange.continuities).toEqual(afterMatch.continuities);
+    expect(database.registry).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source_key: originalKey, item_id: existing.id, kind: "origin" }),
+      expect.objectContaining({ source_key: '["template","plomberie","pompe-essai"]', item_id: existing.id, kind: "continuity" }),
+    ]));
+    const last = database.revisions.at(-1)!;
+    expect(database.entries.get(last.id)![0]).toMatchObject({ item_id: existing.id, source_key: originalKey,
+      origin: existing.origin, expected_unit: "u" });
+  });
+
+  it.each([{ choice: "personal", applications: 1 }, { choice: "company", applications: 20 }] as const)(
+    "keeps the approved dossier plan and pages after $applications $choice template applications", async ({ choice, applications }) => {
+      const { database } = applicationAffaire();
+      const scope = { tenantId: "tenant", projectId: PROJECT_ID };
+      const origin = { kind: "dossier" as const, key: "cta", evidence: [
+        { name: "CVC.pdf", documentId: "plan-a", page: 2, indication: "CTA-01" },
+      ] };
+      const revision = createPosteRevision(scope, [{
+        origin, label: "Centrale de traitement d’air", expectedUnit: "u", measurementBasis: null,
+        qualifiers: {}, sections: [], referenceQuantity: null,
+      }]);
+      await recordItemListRevision(database.client, {
+        scope, actor: OWNER, expectedRevision: 0, intentKey: INTENT_KEY, gestureSha256: "a".repeat(64), cause: "initial",
+        revision,
+        sources: { kind: "dossier", planSetId: "set-a", plans: [{ id: "plan-a", sha256: "hash-a", pages: [2, 4], allPages: false }] },
+      });
+      vi.mocked(readPersonalItemTemplate).mockResolvedValue(PERSONAL_TEMPLATE);
+      const selection = choice === "personal" ? PERSONAL_CHOICE : companyChoice(PLUMBING_TEMPLATE.version);
+      for (let index = 0; index < applications; index += 1) {
+        const review = await previewItemListTemplate(PROJECT_ID, selection);
+        const intentKey = `aaaaaaaa-0000-4000-8000-${String(500 + index).padStart(12, "0")}`;
+        await confirmItemListTemplate(PROJECT_ID, { reviewToken: review.review_token, intentKey });
+      }
+
+      const plan = { kind: "plan", active: true, plan_set_id: "set-a", document_id: "plan-a", content_hash: "hash-a", pages: [2] };
+      const seal = (changes = {}, limitToApprovedPlans = false) => resolveSealableItemList(database.client, {
+        ...scope, payerId: OWNER, plans: [{ ...plan, ...changes }] as never, limitToApprovedPlans,
+      });
+      await expect(seal({}, true)).resolves.toMatchObject({
+        order: { dpgf_generation: DPGF_GENERATION, list: { revision: applications + 1 } }, approvedPlanIds: ["plan-a"],
+      });
+      await expect(seal({ plan_set_id: "set-b" })).resolves.toMatchObject({ blocked: "ITEM_LIST_TO_PREPARE", order: null });
+      await expect(seal({ pages: [2, 3] })).resolves.toMatchObject({ blocked: "ITEM_LIST_TO_PREPARE", order: null });
+    });
+
   it("refuses a confirmed review of a different company publication even with the same retained postes", async () => {
     const { database } = applicationAffaire();
     const first = "aaaaaaaa-0000-4000-8000-000000000097";
@@ -383,7 +501,7 @@ describe("launch admission after a template copy", () => {
     expect(first).toMatchObject({ order: { kind: "item_list", version: 2, list: { revision_id: revision.id, revision: 1 } },
       items: [{ label: entry.label }] });
     imports.push(importRow);
-    await expect(admit()).resolves.toEqual(templateScope === "legacy" ? first : { blocked: "ITEM_LIST_TO_PREPARE" });
+    await expect(admit()).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
     await expect(readSealedItemListItems(fixture.client, { ...scope, revisionId: revision.id, itemCount: 1 }))
       .resolves.toMatchObject([{ label: entry.label, origin }]);
   });
