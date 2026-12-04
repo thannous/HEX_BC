@@ -2,7 +2,7 @@
 
 import { compareOffersForLine, comparisonLineTotal } from "../supplier-comparison-amounts";
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
-import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+import { offerSelectionPatch, type OfferSelectionPatch } from "@/lib/estimates/pricing-round";
 
 import { GridOfferCacheContext } from "../editor/selected-grid-offer";
 import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +11,6 @@ import type { SupplierComparisonAlternative } from "@/components/estimates/Suppl
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import type { Database } from "@/types/database";
 import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
-import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 
@@ -21,13 +20,6 @@ type SupplierComparisonContextMenuState = {
   y: number;
 };
 
-type SupplierComparisonPatch = {
-  /** v1 only: the unit of a v3 line is its referential unit_code (sub-lot 2.6, F26-20). */
-  description?: string | null;
-  unit_price_ht_cents: number;
-  selected_supplier_price_id: string | null;
-  fo_price_origin?: EstimateItem["fo_price_origin"];
-};
 
 export type SupplierComparisonResult = {
   item_id: string;
@@ -54,7 +46,7 @@ type UseEstimateSupplierComparisonParams = {
   ) => Promise<SupplierComparisonResult>;
   onPatchItemWithSuggestionTracking: (
     itemId: string,
-    patch: SupplierComparisonPatch,
+    patch: OfferSelectionPatch,
     options?: { persist?: boolean }
   ) => void;
 };
@@ -231,18 +223,9 @@ export function useEstimateSupplierComparison({
         return;
       }
 
-      // 2.9: a converted offer serves the line in the unit it is written in: per metre through the
-      // conversion, per bar for a line already in bars; the line never takes the other unit by surprise.
-      const linePrice = alternativePriceForLineUnit(alternative, activeSupplierComparisonUnit);
-      const selectedUnit = linePrice.unit?.trim() || activeSupplierComparisonUnit;
       onPatchItemWithSuggestionTracking(
         activeSupplierComparisonItem.id,
-        {
-          // A v3 line keeps its unit_code; only its PR FO and the offer change.
-          ...(isV3 ? { fo_price_origin: selectedFoPriceOrigin({ product_id: "", supplier_price_id: alternative.supplier_price_id, transport_mode: alternative.transport_mode }) } : { description: selectedUnit || null }),
-          unit_price_ht_cents: linePrice.priceCents,
-          selected_supplier_price_id: alternative.supplier_price_id,
-        },
+        offerSelectionPatch(alternative, activeSupplierComparisonUnit, isV3),
         { persist: true }
       );
       setSupplierComparisonPanelItemId(null);
