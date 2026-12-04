@@ -1135,7 +1135,8 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     client.fetchItemLine.mockRejectedValueOnce(new TypeError("offline"));
     fireEvent.click(dialog().getByRole("button", { name: "Annuler" }));
     await screen.findByRole("button", { name: "Relire le poste" });
-    expect(views.read().detail).toEqual({ query: expect.any(String), error: "État inconnu · Poste à relire" });
+    // The view is published in an effect, after the button is in the page.
+    await waitFor(() => expect(views.read().detail).toEqual({ query: expect.any(String), error: "État inconnu · Poste à relire" }));
     send.mockRestore();
   });
 

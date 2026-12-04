@@ -28,6 +28,10 @@ export function formatSupplierPrice(cents: number, currency: string | null) {
   return formatEUR(cents);
 }
 
+/**
+ * The unit the editor judges offers in. A v3 line without unit_code has none: its description can keep a
+ * unit the member cleared, a status or free text, so it is not read as a unit here.
+ */
 export function comparisonLineUnit(item: { unit_code: string | null; description: string | null }, isV3: boolean) {
   return isV3 ? item.unit_code : item.description;
 }
