@@ -69,7 +69,8 @@ describe("ordre d’une page qui contient aussi un tableau natif", () => {
     { side: "after", y: 0.55, order: ["Poste natif", "Poste fictif"] },
   ] as const)("place le relevé $side sans changer les deux index", ({ side, y, order }) => {
     const placed = { ...zone, box: { ...zone.box, y }, nativePlacement: { side, tableIndex: 3 } };
-    const rows = buildReviewedPdfRows({ ...mixed, selection: { ...mixed.selection, reviewedZones: [placed] } });
+    const parsedSelection = reviewedPdfSelectionSchema.parse({ ...mixed.selection, reviewedZones: [placed] });
+    const rows = buildReviewedPdfRows({ ...mixed, selection: parsedSelection });
     expect(rows.map(row => row["Libellé"])).toEqual(order);
     expect(rows.find(row => row["Libellé"] === "Poste natif")).toMatchObject({
       _timax_provenance: { source_page: 1, table_index: 3 },

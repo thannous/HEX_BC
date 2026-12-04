@@ -25,7 +25,10 @@ const tables = [
 ];
 const review: TabularPdfReviewPayload = {
   source_file_name: "Lot fictif.pdf", source_document_id: null,
-  tables: tables.map(table => ({ ...table, rows: [{ row_index: 0, cells: ["Poste fictif", "2"] }] })),
+  tables: tables.map(({ source_page, table_index, title, headers }) => ({
+    page: source_page, tableIndex: table_index, title, headers,
+    rows: [{ rowIndex: 0, cells: ["Poste fictif", "2"] }],
+  })),
   review: {
     import_filename: null, source_file_name: "Lot fictif.pdf", source_document_id: null,
     review_state: "light_validation", suggested_approved_tables: [],

@@ -324,15 +324,18 @@ function summarizeTableIssues(table: TabularPdfDetectedTable): TabularPdfTableIs
   }
 
   if (mismatchedWidthCount > 0) {
-    const hasPriceColumns = table.headers.some(header => {
+    const hasQuantityOrPrice = table.headers.some(header => {
       const role = dpgfColumnRole(header);
-      return role === "unit-price" || role === "total";
+      return role === "quantity" || role === "unit-price" || role === "total";
     });
-    if (hasPriceColumns && table.rows.some(row => row.cells.length >= 2 && row.cells.length < table.headers.length)) {
+    const lostPosition = table.rows.some(({ cells }) =>
+      cells.length < table.headers.length && cells.some(cell =>
+        cell.trim().length > 0 && (hasQuantityOrPrice || /\d/.test(cell))));
+    if (lostPosition) {
       issues.push({
         code: "unlocated_price",
         severity: "error",
-        message: "Une cellule manque dans un tableau de prix. Utilisez « Lire une zone du PDF » pour replacer les montants dans leurs colonnes.",
+        message: "Une cellule manque dans une ligne chiffrée. Utilisez « Lire une zone du PDF » pour vérifier la position des quantités et des montants.",
       });
       return issues;
     }

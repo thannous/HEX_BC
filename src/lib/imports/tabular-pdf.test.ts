@@ -15,6 +15,15 @@ describe("tabular pdf import review", () => {
     expect(() => buildApprovedTabularPdfRows({ body, approvedTables: new Set(["2:0"]) })).toThrow();
   });
 
+  it.each(["Prix fourniture", "Prix HT", "PUHT", "Tarif négocié"])(
+    "requires a zone review of a compressed DPGF row below %s", priceHeader => {
+      const body = { tables: [{ page: 1, headers: ["Désignation", "Unité", "Quantité", priceHeader],
+        rows: [{ cells: ["Tube", "ml", "7,25"] }] }] };
+      expect(buildTabularPdfImportReview(body).suggested_approved_tables).toEqual([]);
+      expect(() => buildApprovedTabularPdfRows({ body, approvedTables: new Set(["1:0"]) })).toThrow();
+    },
+  );
+
   it("marks degraded tables as manual_required and blocks rejected approvals", () => {
     const review = buildTabularPdfImportReview({
       sourceFileName: "lot-cfo.pdf",
