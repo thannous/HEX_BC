@@ -172,6 +172,16 @@ export function getEstimateDraftLockSessionId(versionId: string) {
   return sessionId;
 }
 
+/** A reload may have inherited an identity the server already retired. Concurrent refusals replace it once. */
+export function replaceRejectedDraftLockSession(versionId: string, rejectedId: string) {
+  const store = (globalThis as EstimateDraftLockSessionGlobal)[ESTIMATE_DRAFT_LOCK_SESSION_STORE_KEY];
+  if (store?.get(versionId) !== rejectedId) return false;
+  const next = createEstimateDraftLockSessionId();
+  store.set(versionId, next);
+  persistEstimateDraftLockSessionId(versionId, next);
+  return true;
+}
+
 /**
  * Le document qui disparaît en libérant un bail obtenu pendant son départ
  * retire son identité de l'onglet : un rechargement en crée alors une nouvelle,

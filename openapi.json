@@ -16477,7 +16477,7 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "Bail détenu par une autre session, ou identité retirée (DRAFT_LOCK_SESSION_RETIRED). Dans ce dernier cas, redemander avec une nouvelle identité.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16585,7 +16585,7 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "Bail détenu par une autre session, ou identité retirée pendant une reprise forcée (DRAFT_LOCK_SESSION_RETIRED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -16629,6 +16629,15 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/EstimateDraftLockSessionHeaderParameter"
+            }
+          },
+          {
+            "name": "x-estimate-retire-draft-lock-session",
+            "in": "header",
+            "description": "Avec la valeur 1, annule aussi les acquisitions en cours de cette page pour cette version et ce membre. Ignoré pour un déverrouillage forcé.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RetireEstimateDraftLockSessionHeader"
             }
           },
           {
@@ -16693,7 +16702,7 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "Un autre détenteur conserve son bail. Si le retrait a été demandé, il est enregistré pour la session appelante.",
             "content": {
               "application/json": {
                 "schema": {
@@ -87416,6 +87425,10 @@
           "true",
           "false"
         ]
+      },
+      "RetireEstimateDraftLockSessionHeader": {
+        "type": "string",
+        "const": "1"
       },
       "ApiEstimateDraftLockReleaseResponse": {
         "type": "object",

@@ -4,7 +4,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: vi.fn(),
 }));
 
-import { PATCH, POST } from "@/app/api/estimates/[versionId]/lock/route";
+import { DELETE, PATCH, POST } from "@/app/api/estimates/[versionId]/lock/route";
 import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -57,10 +57,26 @@ const membership = (role = "engineer") => ({
  */
 function createRecordingSupabase(answer: (request: Request) => Answer | undefined) {
   const requests: Request[] = [];
-  const rpc = vi.fn(async (name: string, args: unknown) => {
+  const rpc = vi.fn((name: string, args: unknown) => {
     if (name === "cleanup_expired_draft_locks") return { data: 0, error: null };
+    if (name === "takeover_estimate_draft_lock") {
+      const result = answer({ table: name, operation: "insert", filters: args as Filters });
+      if (!result) throw new Error("Unexpected takeover");
+      return result;
+    }
+    if (name === "retire_estimate_draft_lock_session") {
+      return { maybeSingle: () => settleRpc(args) };
+    }
     throw new Error(`Unexpected RPC ${name} ${JSON.stringify(args)}`);
   });
+
+  function settleRpc(args: unknown) {
+    const request: Request = { table: "retire_estimate_draft_lock_session", operation: "delete", filters: args as Filters };
+    requests.push(request);
+    const result = answer(request);
+    if (!result) throw new Error("Unexpected retirement");
+    return result;
+  }
 
   function from(table: string) {
     const request: Request = { table, operation: "select", filters: {} };
@@ -75,6 +91,7 @@ function createRecordingSupabase(answer: (request: Request) => Answer | undefine
         request.columns = columns;
         return chain;
       },
+      delete() { request.operation = "delete"; return chain; },
       insert(values: Record<string, unknown>) {
         request.operation = "insert";
         request.values = values;
@@ -152,6 +169,95 @@ describe("draft lock route", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it.each([false, true])("retires the departing session with the scoped legacy fallback (older database %s)", async (olderDatabase) => {
+    const { requests } = createRecordingSupabase((request) => {
+      if (isMembershipRead(request)) return membership();
+      if (isVersionRead(request)) return { data: draftVersion(), error: null };
+      if (request.table === "retire_estimate_draft_lock_session" &&
+          request.filters.p_version_id === VERSION_ID && request.filters.p_session_id === SESSION_ID) {
+        return olderDatabase ? { data: null, error: { code: "PGRST202", message: "missing function" } }
+          : { data: lockRow(), error: null };
+      }
+      if (olderDatabase && request.table === "draft_locks" && request.operation === "delete" &&
+          request.filters.version_id === VERSION_ID && request.filters.tenant_id === TENANT_ID &&
+          request.filters.user_id === USER_ID && request.filters.session_id === SESSION_ID) return { data: lockRow(), error: null };
+      if (isProfileRead(USER_ID)(request)) return { data: null, error: null };
+    });
+    const response = await DELETE(new Request(`http://localhost/api/estimates/${VERSION_ID}/lock`, {
+      method: "DELETE", headers: { [ESTIMATE_DRAFT_LOCK_SESSION_HEADER]: SESSION_ID, "x-estimate-retire-draft-lock-session": "1" },
+    }), { params: Promise.resolve({ versionId: VERSION_ID }) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { released: true, lock: { session_id: SESSION_ID, user_id: USER_ID } } });
+    expect(requests.some(r => r.table === "retire_estimate_draft_lock_session")).toBe(true);
+  });
+
+  it("treats a retirement header of 0 as an ordinary DELETE of an empty slot", async () => {
+    createRecordingSupabase(request => {
+      if (isMembershipRead(request)) return membership();
+      if (isVersionRead(request)) return { data: draftVersion(), error: null };
+      if (isLockRead(request) || (request.table === "draft_locks" && request.operation === "delete" &&
+          request.filters.version_id === VERSION_ID && request.filters.tenant_id === TENANT_ID &&
+          request.filters.user_id === USER_ID && request.filters.session_id === SESSION_ID)) return { data: null, error: null };
+    });
+    const res = await DELETE(new Request(`http://localhost/api/estimates/${VERSION_ID}/lock`, {
+      method: "DELETE", headers: { [ESTIMATE_DRAFT_LOCK_SESSION_HEADER]: SESSION_ID, "x-estimate-retire-draft-lock-session": "0" },
+    }), { params: Promise.resolve({ versionId: VERSION_ID }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { released: false, lock: null } });
+  });
+
+  it.each(["POST", "takeover"])("identifies a retired session to the %s caller", async method => {
+    const retired = { data: null, error: { code: "P0001", message: "DRAFT_LOCK_SESSION_RETIRED" } };
+    createRecordingSupabase(request => {
+      if (isMembershipRead(request)) return membership("admin");
+      if (isVersionRead(request)) return { data: draftVersion(), error: null };
+      if (request.table === "takeover_estimate_draft_lock" &&
+          request.filters.p_session_id === SESSION_ID && request.filters.p_version_id === VERSION_ID) return retired;
+      if (request.table === "draft_locks" && request.operation === "insert" && request.values?.version_id === VERSION_ID &&
+          request.values?.user_id === USER_ID && request.values?.tenant_id === TENANT_ID && request.values?.session_id === SESSION_ID) return retired;
+    });
+    const res = method === "POST" ? await lockRequest("POST") : await PATCH(new Request(
+      `http://localhost/api/estimates/${VERSION_ID}/lock?force=1`,
+      { method: "PATCH", headers: { [ESTIMATE_DRAFT_LOCK_SESSION_HEADER]: SESSION_ID } }
+    ), { params: Promise.resolve({ versionId: VERSION_ID }) });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "DRAFT_LOCK_SESSION_RETIRED" } });
+  });
+
+  it.each(["granted", "competing holder"])("recovers a copied retired identity through the POST route: %s", async outcome => {
+    const { acquireEstimateDraftLock } = await import("@/lib/estimates/client-locks");
+    const sessions: string[] = [];
+    vi.stubGlobal("__miaouffrageEstimateDraftLockSessions", new Map());
+    vi.stubGlobal("performance", { now: performance.now.bind(performance), getEntriesByType: () => [{ type: "reload" }] });
+    vi.stubGlobal("sessionStorage", { getItem: (key: string) => key.endsWith("Session:" + VERSION_ID) ? SESSION_ID : null, setItem: vi.fn() });
+    vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+      const session = new Headers(init.headers).get(ESTIMATE_DRAFT_LOCK_SESSION_HEADER)!;
+      sessions.push(session);
+      if (sessions.length > 2 || init.method !== "POST") throw new Error("Unexpected request");
+      return POST(new Request(new URL(path, "http://localhost"), init), { params: Promise.resolve({ versionId: VERSION_ID }) });
+    });
+    try {
+      createRecordingSupabase(request => {
+        if (isMembershipRead(request)) return membership();
+        if (isVersionRead(request)) return { data: draftVersion({ draft_locks: sessions.length === 2 && outcome === "competing holder"
+          ? lockRow({ user_id: OTHER_USER_ID, session_id: OTHER_SESSION_ID }) : null }), error: null };
+        if (isProfileRead(USER_ID)(request) || isProfileRead(OTHER_USER_ID)(request)) return { data: null, error: null };
+        if (request.table === "draft_locks" && request.operation === "insert" && request.values?.version_id === VERSION_ID &&
+            request.values?.tenant_id === TENANT_ID && request.values?.user_id === USER_ID && request.values?.session_id === sessions.at(-1)) {
+          return request.values.session_id === SESSION_ID
+            ? { data: null, error: { code: "P0001", message: "DRAFT_LOCK_SESSION_RETIRED" } }
+            : { data: lockRow(request.values), error: null };
+        }
+      });
+      const result = acquireEstimateDraftLock(VERSION_ID);
+      if (outcome === "competing holder") await expect(result).resolves.toMatchObject({ acquired: false, lock: { userId: OTHER_USER_ID } });
+      else expect((await result).lock).toMatchObject({ sessionId: sessions[1], isOwnedByCurrentSession: true });
+      expect(sessions).toHaveLength(2);
+      expect(sessions[0]).toBe(SESSION_ID);
+      expect(sessions[1]).not.toBe(SESSION_ID);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   describe("PATCH renews this page's lease", () => {

@@ -189,32 +189,31 @@ export async function observeLeaseRequests(ui: LeaseUi, p: LeasePrepared): Promi
 // TI-665: in CI the departure page renders in about 450 ms, long enough for the
 // document that is leaving to obtain a lease. The next page (a departure or a
 // reload) is held here until that document has sent its lease request and the
-// server has committed the lease (ordinary RLS read), plus 300 ms for its reply
-// to reach the page; 8 s at most. Only a request sent after the next page's own
-// request counts: the browser sends that request once beforeunload has run.
+// server has committed the lease for the session on that POST (ordinary RLS read). Only a POST
+// sent after the next page request counts: the browser sends that request once beforeunload has run.
 // Nothing is changed or answered by the harness: every request reaches the
 // real server.
-export async function leaveAfterLeaseRequest(ui: LeaseUi, p: LeasePrepared, pagePath: string, leave: () => Promise<unknown>) {
+export async function leaveAfterLeaseRequest(ui: LeaseUi, p: LeasePrepared, pagePath: string, previousExpiry: string, leave: () => Promise<unknown>) {
   let navigationRequestedAt: string | null = null;
   let leaseRequestSeenAt: string | null = null;
   let leaseCommittedAt: string | null = null;
-  let markLeaseRequested = () => {};
-  const leaseRequested = new Promise<void>((resolve) => { markLeaseRequested = resolve; });
+  let markLeaseRequested: (id: string) => void = () => {};
+  const leaseRequested = new Promise<string>((resolve) => { markLeaseRequested = resolve; });
   const lockPattern = new RegExp(`/api/estimates/${p.versionId}/lock$`);
   const pagePattern = new RegExp(`${pagePath.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`);
   const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-  const leaseCommitted = async () => {
+  const leaseCommitted = async (sessionId: string) => {
     for (const deadline = Date.now() + 3_000; Date.now() < deadline; await pause(50)) {
-      const { data } = await p.client.from("draft_locks").select("id")
-        .eq("tenant_id", p.fixture.owner.tenantId).eq("version_id", p.versionId);
-      if (data?.length) { leaseCommittedAt = new Date().toISOString(); break; }
+      const { data } = await p.client.from("draft_locks").select("expires_at")
+        .eq("tenant_id", p.fixture.owner.tenantId).eq("version_id", p.versionId).eq("session_id", sessionId);
+      if (data?.some(row => row.expires_at !== previousExpiry)) { leaseCommittedAt = new Date().toISOString(); break; }
     }
-    await pause(300);
   };
   await ui.browser.route(lockPattern, async (route) => {
     if (route.request.method === "POST" && navigationRequestedAt && !leaseRequestSeenAt) {
       leaseRequestSeenAt = new Date().toISOString();
-      markLeaseRequested();
+      const sessionId = route.request.headers["x-estimate-draft-lock-session-id"];
+      if (sessionId) markLeaseRequested(sessionId);
     }
     await route.fallback();
   });
@@ -237,8 +236,8 @@ export async function leaveAfterLeaseRequest(ui: LeaseUi, p: LeasePrepared, page
   };
 }
 
-export async function departAfterLeaseRequest(ui: LeaseUi, p: LeasePrepared, path: string) {
-  return leaveAfterLeaseRequest(ui, p, path, () => ui.app.open(path));
+export async function departAfterLeaseRequest(ui: LeaseUi, p: LeasePrepared, path: string, previousExpiry: string) {
+  return leaveAfterLeaseRequest(ui, p, path, previousExpiry, () => ui.app.open(path));
 }
 
 // Ordinary RLS reads until the version has `count` leases (2 s at most). The

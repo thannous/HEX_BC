@@ -291,6 +291,7 @@ async function renewLockInternal(
     );
 
     if (error) {
+      if (error.message === "DRAFT_LOCK_SESSION_RETIRED") throw retiredSessionConflict();
       throw mapSupabaseError(
         error,
         "Impossible de reprendre le verrou de brouillon."
@@ -367,20 +368,16 @@ async function renewLockInternal(
   throw notFound("Aucun verrou actif pour cette version.");
 }
 
-async function releaseLockInternal(
-  context: AuthenticatedContext,
-  versionId: string,
-  options: {
-    sessionId: string;
-    force: boolean;
+async function deleteSessionLock(
+  context: AuthenticatedContext, versionId: string, options: { sessionId: string; force: boolean; retire: boolean }
+) {
+  if (options.retire && !options.force) {
+    const result = await context.supabase.rpc("retire_estimate_draft_lock_session", {
+      p_version_id: versionId, p_session_id: options.sessionId,
+    }).maybeSingle();
+    // During an application-first rollout the older schema can only release the existing lease.
+    if (result.error?.code !== "PGRST202") return result;
   }
-): Promise<ReleaseDraftLockResult> {
-  if (options.force && !isTenantAdmin(context.tenantRole)) {
-    throw forbidden("Seuls les administrateurs peuvent forcer le déverrouillage.");
-  }
-
-  await assertVersionAccessOrThrow(context, versionId, { requireDraft: false });
-
   let query = context.supabase
     .from("draft_locks")
     .delete()
@@ -393,9 +390,27 @@ async function releaseLockInternal(
       .eq("session_id", options.sessionId);
   }
 
-  const { data, error } = await query
+  return query
     .select(DRAFT_LOCK_COLUMNS)
     .maybeSingle();
+}
+
+async function releaseLockInternal(
+  context: AuthenticatedContext,
+  versionId: string,
+  options: {
+    sessionId: string;
+    force: boolean;
+    retire: boolean;
+  }
+): Promise<ReleaseDraftLockResult> {
+  if (options.force && !isTenantAdmin(context.tenantRole)) {
+    throw forbidden("Seuls les administrateurs peuvent forcer le déverrouillage.");
+  }
+
+  await assertVersionAccessOrThrow(context, versionId, { requireDraft: false });
+
+  const { data, error } = await deleteSessionLock(context, versionId, options);
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de libérer le verrou de brouillon.");
@@ -436,6 +451,10 @@ async function releaseLockInternal(
     released: false,
     lock: existingLock,
   };
+}
+
+function retiredSessionConflict() {
+  return conflict("Cette page d’édition a libéré son verrou.", undefined, "DRAFT_LOCK_SESSION_RETIRED");
 }
 
 export async function acquireLock(
@@ -500,6 +519,8 @@ export async function acquireLock(
     };
   }
 
+  if (error?.message === "DRAFT_LOCK_SESSION_RETIRED") throw retiredSessionConflict();
+
   if (error && isUniqueLockError(error)) {
     const existingLock = await getDraftLockInfoInternal({
       context,
@@ -553,11 +574,13 @@ export async function releaseLock(
   sessionId: string,
   options?: {
     force?: boolean;
+    retire?: boolean;
   }
 ): Promise<ReleaseDraftLockResult> {
   const context = await getAuthenticatedContext();
   return releaseLockInternal(context, versionId, {
     sessionId,
     force: options?.force === true,
+    retire: options?.retire === true,
   });
 }
