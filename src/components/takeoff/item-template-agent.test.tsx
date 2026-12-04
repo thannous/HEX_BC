@@ -151,7 +151,7 @@ describe("the preview of a template asked by an agent", () => {
 
   it("discards a preview whose WebMCP request was cancelled while loading", async () => {
     const response = Promise.withResolvers<Response>();
-    const request = vi.fn((_url: string, _init: RequestInit) => response.promise);
+    const request = vi.fn<typeof fetch>(() => response.promise);
     vi.stubGlobal("fetch", request);
     const execute = fakeModelContext();
     const cancel = new AbortController();
@@ -162,7 +162,7 @@ describe("the preview of a template asked by an agent", () => {
     cancel.abort();
     response.resolve(Response.json({ ok: true, data: preview }));
     await expect(answer).resolves.toEqual({ erreur: "La consultation a été interrompue." });
-    expect(request.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     expect(screen.queryByRole("button", { name: "Confirmer l’application" })).toBeNull();
   });
 
