@@ -53,7 +53,7 @@ case dit « à tester ».
 | Règle | Étape | État | Preuve |
 | --- | --- | --- | --- |
 | M653-01 Remplir la DPGF, sortie Excel | Validation | Partiel | Import : [`dpgf-import.e2e.ts`](../../e2e/army/critical/dpgf-import.e2e.ts). Trame du client dans l'Excel : à tester |
-| M653-02 Premier métré sans la DPGF | Preuve | Partiel, contredit en extraction libre | [`poste-reading.test.ts`](../../src/lib/takeoff/poste-reading.test.ts), [`poste-exchange.test.ts`](../../src/lib/takeoff/poste-exchange.test.ts), [`item-send-plan.test.ts`](../../src/lib/takeoff/item-send-plan.test.ts) |
+| M653-02 Premier métré sans la DPGF | Preuve | Partiel | Aucune lecture ne reçoit la DPGF : [`plan-reading-inputs.test.ts`](../../src/lib/takeoff/plan-reading-inputs.test.ts), [`processor.test.ts`](../../src/lib/takeoff/processor.test.ts), [`poste-reading-job-server.test.ts`](../../src/lib/takeoff/poste-reading-job-server.test.ts), [`plan-reading-adapters.test.ts`](../../src/lib/takeoff/plan-reading-adapters.test.ts). Quantités séparées : [`item-send-plan.test.ts`](../../src/lib/takeoff/item-send-plan.test.ts). Passages chiffrés du CCTP : à tester |
 | M653-03 Ouvrages ajoutés et repérables | Validation | Partiel | [`item-send-plan.test.ts`](../../src/lib/takeoff/item-send-plan.test.ts). Marquage visuel : à tester |
 | M653-04 Tuyauterie au ratio par mètre | Transformations | À écrire | À tester |
 | M653-05 Comptage proposé, pas de micro-arbitrage | Décompte | Partiel | [`count-marks.test.ts`](../../src/lib/takeoff/count-marks.test.ts), [`takeoff-count-marks.test.sql`](../../supabase/tests/database/takeoff-count-marks.test.sql), [`takeoff-targeted-quantity-review.test.sql`](../../supabase/tests/database/takeoff-targeted-quantity-review.test.sql) |
@@ -94,25 +94,75 @@ relevé pour retrouver la DPGF.
 *Exemple fictif.* La DPGF prévoit 100 m d'eau froide, le plan en montre 80 m.
 Les deux valeurs restent visibles ; le relevé reste à 80 m.
 
-**État : partiel, contredit en extraction libre.**
+**État : partiel.**
 
-- La lecture par postes ne transmet au modèle ni la DPGF, ni ses quantités :
-  [`poste-reading.test.ts`](../../src/lib/takeoff/poste-reading.test.ts)
-  (« …never the DPGF, its figures… ») et
-  [`poste-exchange.test.ts`](../../src/lib/takeoff/poste-exchange.test.ts)
-  (« gives the model neither an identifier, nor a reference quantity… »).
+- **Aucune lecture de plan ne reçoit la DPGF.** Une lecture reçoit les plans
+  qu'elle mesure et le CCTP. Elle ne reçoit rien d'une DPGF, d'un devis, d'un
+  bordereau de prix ou d'une annexe non classée : ni le fichier, ni son texte
+  converti, ni son nom, son identifiant ou son indice, ni une réserve née de
+  cette pièce. La règle est dans le code, à un seul endroit
+  ([`plan-reading-inputs.ts`](../../src/lib/takeoff/plan-reading-inputs.ts)), et
+  non dans une consigne. Elle lit le type de la pièce, jamais ce que la
+  préparation a coché : une préparation scellée avant cette règle, qui retenait
+  sa DPGF, est lue sans elle. La DPGF reste une source active de la préparation,
+  consultable dans l'affaire.
+  [`plan-reading-inputs.test.ts`](../../src/lib/takeoff/plan-reading-inputs.test.ts)
+  garde la règle ; les tests ci-dessous lisent la requête telle que le lecteur
+  la reçoit (la consigne et chaque pièce jointe décodée) et n'y trouvent aucun
+  chiffre d'une DPGF fictive en CSV, en classeur ou en PDF, ni d'une annexe.
+- **Chemins couverts.**
+  - Extraction libre de niveau C et B, chaque fragment d'un plan découpé, une
+    nouvelle tentative après un appel en échec, et les quatre retours d'une
+    demande vers l'extraction libre :
+    [`processor.test.ts`](../../src/lib/takeoff/processor.test.ts) (« what the
+    free extraction hands its reader »).
+  - Deux dossiers qui ne diffèrent que par la quantité et le montant de la DPGF
+    donnent, pour un même plan, des requêtes identiques : même fichier (« sends
+    identical requests for two dossiers… »).
+  - Lecture par postes et nouvelle mesure d'un poste :
+    [`poste-reading-job-server.test.ts`](../../src/lib/takeoff/poste-reading-job-server.test.ts)
+    (« sends its reader the plan, the item, the CCTP and the member's own
+    words… », « sends the new measure of one item the same pieces… ») et
+    [`poste-exchange.test.ts`](../../src/lib/takeoff/poste-exchange.test.ts)
+    (« gives the model neither an identifier, nor a reference quantity… »).
+  - Les deux accès au modèle, forfait ChatGPT et clé API, qui recopient une
+    pièce en texte dans la requête :
+    [`plan-reading-adapters.test.ts`](../../src/lib/takeoff/plan-reading-adapters.test.ts).
+  - Chargement et scellement : la DPGF n'est ni cherchée ni téléchargée pour le
+    lecteur, et ne compte pas dans ses limites
+    ([`preparation-reference-loader.test.ts`](../../src/lib/takeoff/preparation-reference-loader.test.ts),
+    [`launch-request-server.test.ts`](../../src/lib/takeoff/launch-request-server.test.ts)).
+  - L'ancien niveau A lit le seul fichier déposé pour son analyse, tel que le
+    membre l'a soumis : aucun écran ne le lance plus, et un classeur déposé
+    ainsi part converti en texte, sans filtre.
+- **Les réserves suivent leur origine.** Une réserve du cadrage née d'une pièce
+  que le lecteur ne reçoit pas ne lui est pas transmise, ni sa question, ni sa
+  réponse. Une réserve écrite par un membre sans pièce part telle quelle, chiffre
+  compris : [`prompts.test.ts`](../../src/lib/takeoff/prompts.test.ts) (« tells
+  both readers a member's reservation as written, and nothing of one raised from
+  the DPGF »).
+- **La comparaison vient après la lecture.** L'objectif « Comparer au DPGF »
+  demande au lecteur les quantités des plans, sans nommer la DPGF
+  ([`prompts.test.ts`](../../src/lib/takeoff/prompts.test.ts), « asks neither
+  reader to compare with the DPGF… »). L'application calcule ensuite l'écart :
+  [`dpgf-compare.test.ts`](../../src/lib/takeoff/dpgf-compare.test.ts) pour une
+  analyse, le tableau des postes pour une lecture par postes. « Lire des
+  quantités documentaires » porte, pour le lecteur, sur ce que le plan imprime :
+  nomenclatures, tableaux, étiquettes.
 - La référence, la valeur saisie, la mesure et la quantité retenue restent
   séparées : [`item-send-plan.test.ts`](../../src/lib/takeoff/item-send-plan.test.ts)
   (« keeps the reference, the entered value, the measure and the quantity
   retained apart ») et
   [`takeoff-protective-quantities.test.sql`](../../supabase/tests/database/takeoff-protective-quantities.test.sql).
-- **Écart.** Une analyse sans liste de postes suit la lecture classique. La
-  préparation du dossier y coche la DPGF par défaut
-  ([`preparation-from-dossier.ts`](../../src/lib/takeoff/preparation-from-dossier.ts)),
-  et son contenu part au modèle avec la seule consigne de ne pas additionner ses
-  quantités ([`prompts.ts`](../../src/lib/takeoff/prompts.ts)).
-  [`preparation-reference-loader.test.ts`](../../src/lib/takeoff/preparation-reference-loader.test.ts)
-  vérifie même que ces quantités atteignent le modèle.
+- **Reste à écrire.**
+  - Le CCTP est joint en entier. Un passage qui porte une quantité prévue, un
+    prix ou un forfait atteint encore le lecteur, avec la seule consigne de ne
+    pas le prendre pour une mesure.
+  - Le libellé d'un poste tiré de la DPGF part tel quel, même s'il contient un
+    chiffre.
+  - Une extraction libre n'est comparée à la DPGF que si une version de devis la
+    porte ; sans elle, l'écart n'est pas calculé.
+  - Le cas C6 n'est pas rejoué.
 
 #### Observations non validées
 
@@ -482,7 +532,9 @@ ce document, les tests qui la prouvent. Résultat du 3 décembre 2026 :
   - M653-18 : aucune estimation n'est proposée quand une quantité manque partout.
 - **Mêmes états** pour M653-01, -02, -03, -05, -09, -11, -13, -15 et -19, avec
   les mêmes écarts : DPGF transmise au modèle en extraction libre, arrondi
-  appliqué à toute longueur, numérotation du client perdue à l'export.
+  appliqué à toute longueur, numérotation du client perdue à l'export. Depuis
+  cette contre-lecture, l'écart de M653-02 est levé : aucune lecture ne reçoit
+  plus la DPGF (TI-775).
 - **Classement différent sans effet sur la preuve** : il classe M653-06, -10,
   -16 et -17 « à écrire ». Ce document les garde « hors produit », comme le
   demande TI-654 pour les kits, le supportage et les conversions de calorifuge.
@@ -574,8 +626,8 @@ validées ; le reste est une observation.
 
 | Anti-pattern | Risque | Garde-fou |
 | --- | --- | --- |
-| Lire la DPGF avant de mesurer | Le métré cherche les postes attendus et retrouve leurs quantités | M653-02 |
-| Réécrire le relevé pour coller au devis | L'écart disparaît, l'erreur aussi | M653-02, C6 |
+| Lire la DPGF avant de mesurer | Le métré cherche les postes attendus et retrouve leurs quantités | M653-02 : aucune lecture ne reçoit la DPGF (extraction libre, lecture par postes, nouvelle mesure d'un poste) |
+| Réécrire le relevé pour coller au devis | L'écart disparaît, l'erreur aussi | M653-02 : le lecteur ne reçoit ni quantité ni prix du devis, et l'écart se calcule après la lecture ; C6, à rejouer |
 | Additionner deux révisions | Quantités doublées | M653-19, C7 |
 | Remplacer une inconnue par zéro | Un poste disparaît du prix | M653-18 |
 | Retenir une estimation sans confirmation | Une hypothèse passe pour une mesure | M653-18 |

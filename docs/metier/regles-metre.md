@@ -195,6 +195,41 @@ pièce de référence : la DPGF décrit déjà les postes, et son chiffre ne pro
 lecture du plan. Une liste sans aucun poste (une DPGF faite seulement de lignes de
 structure) ne demande rien : la demande scelle l’extraction libre.
 
+**Ce qu’une lecture de plan reçoit (M653-02).** La même règle vaut pour toute
+lecture : l’extraction libre à chaque niveau, la lecture par postes et la nouvelle
+mesure d’un poste. Elle est écrite une fois, dans
+[`plan-reading-inputs.ts`](../../src/lib/takeoff/plan-reading-inputs.ts), et chaque
+chemin construit son appel avec elle.
+
+- Une lecture reçoit les plans qu’elle mesure et le CCTP actif de la préparation.
+  Elle ne reçoit rien d’une DPGF, d’un devis, d’un bordereau de prix ou d’une annexe
+  non classée : ni le fichier, ni son texte, ni son nom, son identifiant ou son
+  indice. La consigne ne nomme que les pièces jointes.
+- La règle lit le type de la pièce, pas ce que la préparation a coché. Une
+  préparation scellée avant cette règle, qui retenait sa DPGF, est lue sans elle.
+- Une pièce écartée de la lecture n’est pas téléchargée pour le lecteur, ne compte
+  pas dans ses limites (20 pièces, 20 Mo, 200 pages) et ne peut pas faire échouer
+  l’analyse. Elle reste une source active de la préparation, consultable dans
+  l’affaire, et sert à la comparaison.
+- Une réserve du cadrage suit son origine. Née d’une pièce que le lecteur ne reçoit
+  pas, ou d’une pièce que la préparation ne connaît plus, elle ne lui est pas
+  transmise, ni sa question, ni sa réponse. Écrite par un membre sans pièce, elle
+  part telle quelle. Une question de l’aide à la préparation qui cite plusieurs
+  pièces dont une DPGF est enregistrée sur la DPGF.
+- En extraction libre, le lecteur reçoit du cadrage l’objectif, le périmètre, les
+  conventions, le profil, les réserves (question, réponse, état) et la liste des
+  pièces transmises (plans et CCTP). Une calibration n’est transmise que si elle
+  porte sur l’une de ces pièces. Les textes que le brief du dossier a tirés des
+  pièces ne sont pas transmis.
+- L’objectif « Comparer au DPGF » demande au lecteur les quantités des plans, sans
+  nommer la DPGF. L’application calcule l’écart après la lecture : la comparaison
+  de l’analyse avec la version de devis qui porte la DPGF, et l’écart du tableau
+  des postes. Une extraction libre sans version de devis n’a pas de comparaison.
+- « Lire des quantités documentaires » porte sur ce que le plan imprime :
+  nomenclatures, tableaux, étiquettes. Une quantité écrite dans le CCTP n’est pas
+  une mesure.
+- Le CCTP est joint en entier. Le libellé d’un poste tiré de la DPGF part tel quel.
+
 Chaque poste reçoit une réponse par plan :
 
 - **Mesuré** : au moins une observation chiffrée sur une page du plan ; la quantité
