@@ -132,10 +132,12 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
     ? "Préparation confirmée. Les résultats resteront à vérifier."
     : "Les sources seront vérifiées au lancement. Les résultats resteront à vérifier.";
   const locked = disabled || confirming || renewing || triaging || Boolean(draft?.provenance && draft.provenance.plan_set_id !== planSetId);
+  const hasDraft = draft !== null;
   useEffect(() => {
-    onRegisterSave?.(save);
-    return () => onRegisterSave?.(null);
-  }, [onRegisterSave, save]);
+    if (!hasDraft || !onRegisterSave) return;
+    onRegisterSave(save);
+    return () => onRegisterSave(null);
+  }, [hasDraft, onRegisterSave, save]);
 
   const choosePlans = planChoice === "required";
   const availablePlans = useMemo(() => effective?.sources.filter((source) => source.active && source.kind === "plan") ?? [], [effective]);

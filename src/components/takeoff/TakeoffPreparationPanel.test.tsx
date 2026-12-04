@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AffaireTakeoffZone } from "@/components/affaires/AffaireTakeoffZone";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import { UserProvider, useUserContext } from "@/lib/auth/user-context";
 import type { UserProfile } from "@/lib/auth/user-context";
@@ -28,6 +29,10 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
 }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({}) }));
 vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ readAffaireBriefChoices: readBriefNotice }));
+vi.mock("@/lib/takeoff/client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/takeoff/client")>(),
+  fetchPlanSetsForProject: async () => [],
+}));
 
 // Each part of the panel's one read has its own mock, as each part fails on its own on the server.
 const actions = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), confirm: vi.fn(), assist: vi.fn(), profiles: vi.fn(), saveProfile: vi.fn(), preview: vi.fn(), triageAvailability: vi.fn(), chatGpt: vi.fn(), triage: vi.fn() }));
@@ -117,6 +122,44 @@ async function openOptions() {
 }
 
 describe("TakeoffPreparationPanel", () => {
+  it("saves an indicative estimation after switching from a specific measurement", async () => {
+    stored.objective = null;
+    stored.objective_confirmed = false;
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} asPage onLaunch={vi.fn()} />);
+
+    await user.click(await screen.findByRole("checkbox", { name: "Compter les équipements" }));
+    await user.click(screen.getByRole("button", { name: "Produire une estimation avec hypothèses" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer maintenant" }));
+
+    await waitFor(() => expect(stored.objective).toBe("estimate"));
+    expect(stored.conventions.uncertainty_policy).toBeUndefined();
+  });
+
+  it("returns to takeoff when the first preparation load fails", async () => {
+    const message = "La préparation n’a pas pu être lue.";
+    actions.load.mockResolvedValue({ ok: false, error: { status: 500, code: "INTERNAL_ERROR", retryable: true, message } });
+    const onOptionsClose = vi.fn();
+    render(<SWRConfig value={{ provider: () => new Map() }}>
+      <AffaireTakeoffZone projectId={PROJECT_ID} initialOptionsOpen onOptionsClose={onOptionsClose}
+        initialData={{ active: false, canOperate: true, confirmedWithoutRequest: false,
+          request: null, dossierChangedSinceAnalysis: null, latestJob: null, latestReview: null, latestEnd: null,
+          unrequestedRunning: false, viewer: { tenantId: "tenant", userId: "user" } }}
+        dossier="confirmed" canOperate planFileCount={1} availableVersions={[]}
+        currentVersion={{ id: VERSION_ID, status: "draft", versionNumber: 1 }}
+        plansContext={{ defaultPlanSetId: PLAN_SET_ID, defaultPlanSetFileCount: 1, planSetCount: 1, planFileCount: 1,
+          totalSizeBytes: 100, latestJob: null, coveragePercent: null, exceptionCount: null,
+          openQuestionsCount: 0, failureReasonLabel: null }}
+        onOpenOptions={vi.fn()} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()} onChanged={vi.fn()} />
+    </SWRConfig>);
+
+    expect(await screen.findByText(message)).toBeVisible();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Retour aux métrés" }));
+
+    await waitFor(() => expect(onOptionsClose).toHaveBeenCalledOnce());
+    expect(actions.save).not.toHaveBeenCalled();
+  });
+
   it("saves all four sections from one page and hands the exact source selection to brief confirmation", async () => {
     stored = completePreparation();
     stored.sources = [{ ...SOURCE, confirmed: false }, SECOND_PLAN];

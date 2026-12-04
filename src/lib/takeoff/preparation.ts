@@ -257,7 +257,7 @@ export function createEmptyTakeoffPreparation(input: {
 }
 
 export function changeTakeoffObjective(preparation: TakeoffPreparation, objective: TakeoffObjective): TakeoffPreparation {
-  const conventions = objective === "measure_all"
+  const conventions: TakeoffPreparation["conventions"] = objective === "measure_all"
     ? { unit: null, unit_mode: "per_item" as const, measurement_basis: "documentary_evidence" as const, calibration: null, purchase: null, confirmed: false }
     : {
       ...preparation.conventions,
@@ -266,6 +266,7 @@ export function changeTakeoffObjective(preparation: TakeoffPreparation, objectiv
       purchase: getTakeoffObjectives(objective).includes("prepare_purchase") ? preparation.conventions.purchase : null,
       confirmed: false,
     };
+  if (objective === "estimate") delete conventions.uncertainty_policy;
   return { ...preparation, objective, objective_confirmed: false, conventions };
 }
 
