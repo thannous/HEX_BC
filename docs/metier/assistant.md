@@ -10,28 +10,26 @@ Le modèle peut préparer un geste dont le membre vérifie le résultat à l'éc
 
 ## Demande de matériel dictée
 
-Une valeur n'est tenue pour dite que si un nombre en chiffres de la demande lui
-correspond, un nombre par valeur de la réponse : si deux valeurs s'en disputent
-un, les deux restent à vérifier. Un rang, une taille, une borne, une date, une
-alternative, un signe, une référence, des milliers groupés ou une négation qui
-le gouverne (« pas 40 ») lui ôtent toute quantité. Pour les deux contrôles, une
-négation ne vaut que dans la proposition du nombre (coupée sur `, ; : . ! ?` et
-les lignes), avant lui. Un tiret ou « 1. » en tête de ligne n'est une puce ou un
-numéro que si deux lignes commencent ainsi.
+Une valeur n'est dite que si un nombre en chiffres de la demande lui répond, un
+par valeur ; disputé entre deux valeurs, il les laisse à vérifier. Lui ôtent la
+quantité : rang, taille, borne, date, alternative, signe, référence, milliers
+groupés, négation qui le gouverne (« pas 40 »). Aux deux contrôles, une négation
+ne vaut que dans la proposition du nombre, avant lui (coupure : `, ; : . ! ?` et
+lignes). Tiret ou « 1. » en tête de ligne : puce ou numéro si deux lignes
+commencent ainsi.
 
-Restent à relire : le lien d'un nombre à son article (« 4 tés et 2 coudes »
-inversés), une borne en mots (« au moins 40 »), une négation après le nombre,
-un tiret entre deux articles d'une ligne (signe), l'angle « 22 à 90 » sans mot
-entre les nombres (plage) et, aux deux contrôles, une marque loin de
-son nombre (« diamètre nominal de la vanne : 50 »).
+À relire : nombre lié au mauvais article (« 4 tés et 2 coudes » inversés), borne
+en mots (« au moins 40 »), négation après le nombre, tiret entre deux articles
+d'une ligne (signe), angle « 22 à 90 » sans mot entre les nombres (plage) et,
+aux deux contrôles, marque loin de son nombre (« diamètre nominal de la vanne :
+50 »).
 
 ### Corrections dictées
 
-Un rang valide ne lève pas l'ambiguïté de « retire le tube » quand deux lignes
-désignent des tubes. « passe de 12 à 15 » reste à vérifier (plage
-possible). Préserver la saisie humaine en cours sur la ligne visée. Seule la
-carte sait si elle a pris la correction. La voix annonce l'envoi de la
-proposition à l'écran.
+Un rang valide ne lève pas l'ambiguïté de « retire le tube » face à deux tubes ;
+« passe de 12 à 15 » reste à vérifier (plage). Préserver la saisie en cours sur
+la ligne visée. Seule la carte sait si elle a pris la correction ; la voix
+annonce l'envoi à l'écran.
 
 ## Arbitrer une exigence du CCTP
 
@@ -45,21 +43,21 @@ y compris les soldes à zéro. L'activation relève du propriétaire du produit.
 
 ## Revue guidée des écarts du métré
 
-Une quantité n'est préremplie que si la demande ne dit qu'un nombre, simple et
-non nié : « Non, saisis 40 » donne 40, et aussi, limite, « Ne saisis pas,
-attends : 40 ». Un motif ne l'est pas si sa phrase porte une négation, ou la
+Une quantité n'est préremplie que si la demande dit un seul nombre, simple et
+non nié : « Non, saisis 40 » donne 40, et, limite, « Ne saisis pas, attends :
+40 » aussi. Aucun motif n'est prérempli si sa phrase porte une négation, ou la
 suivante quand elle répond à sa question (« C'est un doublon ? Non. »), ni si un
 autre motif est cité. Le métreur vérifie la valeur ou le motif affiché avant de
 confirmer.
 
 ## Tournée de chiffrage
 
-Les montants avant et après viennent de la simulation du moteur, jamais du
-modèle. Un « avant » enregistré ne recalcule pas le prix de revient ; sur le
-moteur 3, le total de ligne est net de remise. Un prix ne vient que d’une offre
-lue ou du clavier. « Appliquer » sur la carte écrit seul et refuse si la
-version, la ligne ou l’offre a changé ; Ctrl+Z dans la grille la défait jusqu’à
-son enregistrement.
+Une proposition fait un seul changement sur une ligne : offre lue retenue, K FO
+ou statut avec motif ; un prix dicté est refusé. Avant et après viennent de la
+simulation du moteur (avant enregistré : prix de revient non recalculé ; moteur
+3 : total de ligne net de remise). Rien n'est écrit avant « Appliquer », refusé
+si la version, la ligne ou l'offre a changé ; Ctrl+Z dans la grille défait
+l'écriture jusqu'à son enregistrement.
 
 ## Gabarits de postes
 
@@ -92,7 +90,7 @@ et des corrections dans une transcription réelle reste à vérifier.
 - Rattacher le résultat d'un enregistrement incertain à sa carte et refuser une correction retardée dont le brouillon a changé.
 - Vérifier les deux plafonds d'admission Decisions en présence de réservations concurrentes, expirées ou dont le solde est nul.
 - Refuser une confirmation arrivée sur un autre poste et empêcher que la touche Entrée de la chatbox valide le dialogue.
-- Comparer le total HT après chaque « Appliquer » de la tournée de chiffrage et après Ctrl+Z.
+- Comparer le total HT après chaque « Appliquer » de la tournée et après Ctrl+Z.
 
 ## Recette avec le forfait ChatGPT
 
