@@ -51,6 +51,7 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IntakeDocumentPreview } from "./IntakeDocumentPreview";
 import { IntakeDocumentCard } from "./IntakeDocumentCard";
+import { formatIntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { IntakeDropzone } from "./IntakeDropzone";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 import { useIntakeUploadFeedback, type IntakeUploadFeedbackState } from "./IntakeUploadFeedback";
@@ -671,6 +672,11 @@ export function AffaireDocumentDesk({
                             )}{" "}
                             Mo
                           </small>
+                        )}
+                        {document.planRevisionNotice && (
+                          <p className="mt-1 text-xs font-medium text-warning">
+                            {formatIntakePlanRevisionNotice(document.planRevisionNotice)}
+                          </p>
                         )}
                       </td>
                       <td>
