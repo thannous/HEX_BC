@@ -195,26 +195,25 @@ function renderLayoutLine(line, outputBudget) {
 
   const charUnit = estimateCharacterUnit(positionedItems);
   const baseX = getItemX(firstTextItem);
-  let renderedCursor = 0;
+  let rightmostX = baseX;
   let output = "";
 
   for (const item of positionedItems) {
-    const targetColumn = Math.max(
-      0,
-      Math.round((getItemX(item) - baseX) / charUnit)
-    );
+    const itemX = getItemX(item);
+    const targetColumn = Math.max(0, Math.round((itemX - baseX) / charUnit));
     if (targetColumn > limits.maxRenderedLineChars) {
       throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
     }
 
-    if (targetColumn > renderedCursor) {
-      const gap = targetColumn - renderedCursor;
+    // Round the measured gap once. Rounding both positions can add a second
+    // space beside a single printed space and turn it into a column break.
+    const gap = Math.max(0, Math.round((itemX - rightmostX) / charUnit));
+    if (gap > 0) {
       if (output.length + gap > limits.maxRenderedLineChars) {
         throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
       }
       outputBudget.reserveAscii(gap);
       output += " ".repeat(gap);
-      renderedCursor += gap;
     }
 
     const renderedSpan = item.width > 0
@@ -237,7 +236,8 @@ function renderLayoutLine(line, outputBudget) {
       output += item.str;
     }
 
-    renderedCursor = Math.max(renderedCursor, targetColumn + renderedSpan);
+    const measuredWidth = item.width > 0 ? item.width : renderedSpan * charUnit;
+    rightmostX = Math.max(rightmostX, itemX + measuredWidth);
   }
 
   return output.trimEnd();
@@ -667,26 +667,25 @@ function renderLayoutLine(
 
   const charUnit = estimateCharacterUnit(positionedItems);
   const baseX = getItemX(firstTextItem);
-  let renderedCursor = 0;
+  let rightmostX = baseX;
   let output = "";
 
   for (const item of positionedItems) {
-    const targetColumn = Math.max(
-      0,
-      Math.round((getItemX(item) - baseX) / charUnit)
-    );
+    const itemX = getItemX(item);
+    const targetColumn = Math.max(0, Math.round((itemX - baseX) / charUnit));
     if (targetColumn > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS) {
       throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
     }
 
-    if (targetColumn > renderedCursor) {
-      const gap = targetColumn - renderedCursor;
+    // Round the measured gap once. Rounding both positions can add a second
+    // space beside a single printed space and turn it into a column break.
+    const gap = Math.max(0, Math.round((itemX - rightmostX) / charUnit));
+    if (gap > 0) {
       if (output.length + gap > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS) {
         throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
       }
       outputBudget.reserveAscii(gap);
       output += " ".repeat(gap);
-      renderedCursor += gap;
     }
 
     const renderedSpan = item.width > 0
@@ -709,7 +708,8 @@ function renderLayoutLine(
       output += item.str;
     }
 
-    renderedCursor = Math.max(renderedCursor, targetColumn + renderedSpan);
+    const measuredWidth = item.width > 0 ? item.width : renderedSpan * charUnit;
+    rightmostX = Math.max(rightmostX, itemX + measuredWidth);
   }
 
   return output.trimEnd();

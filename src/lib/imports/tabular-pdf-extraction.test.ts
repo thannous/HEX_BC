@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { Worker as NodeWorker } from "node:worker_threads";
@@ -22,6 +24,23 @@ describe("detectTabularPdfTablesFromLayout", () => {
     expect(result).toHaveLength(2);
     expect(result[0]?.source_page).toBe(1);
     expect(result[1]?.source_page).toBe(3);
+  });
+
+  it("keeps the fixed-width Code article heading and the four actual PDF columns", async () => {
+    const source = await readFile(new URL("../../../e2e/fixtures/us22_live_tabular.pdf", import.meta.url));
+    const layout = await __testing__.runPdfJsWorkerWithDeadline(Uint8Array.from(source).buffer);
+
+    expect(detectTabularPdfTablesFromLayout(layout)).toEqual([{
+      source_page: 1,
+      table_index: 0,
+      title: "DPGF Lot CVC",
+      headers: ["Code article", "Description", "Qt", "PU HT"],
+      rows: [
+        { row_index: 0, cells: ["A-001", "Cable cuivre", "12", "450.00"] },
+        { row_index: 1, cells: ["A-002", "Disjoncteur", "4", "90.00"] },
+        { row_index: 2, cells: ["A-003", "Gaine technique", "18", "120.50"] },
+      ],
+    }]);
   });
 
   it("keeps narrow rendered cells separated when rebuilding layout text", () => {
