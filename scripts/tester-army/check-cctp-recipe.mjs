@@ -94,6 +94,19 @@ await check("seed plan requires eleven independent scenarios and tracked corpus"
   await assert.rejects(validateCctpPlan(pathMismatch));
   plan.corpusSha256 = "0".repeat(64); await assert.rejects(validateCctpPlan(plan));
 });
+await check("the tracked CCTP revisions change only the CH-A thickness in C1", async () => {
+  const { cctpCorpus } = await import("./cctp-seed-plan.mjs");
+  const { extractPdfText } = await import("./pdf-text.ts");
+  const { corpus } = await cctpCorpus();
+  const [a, b] = await Promise.all(["A", "B"].map(async (revision) =>
+    (await extractPdfText(corpus.get(revision).bytes)).pages));
+  const clauseA = "Pour cet exercice, les réseaux CH-A en zone A et ECS-B en zone B reçoivent un calorifuge de 30 mm.";
+  const clauseB = "Pour cet exercice, le réseau CH-A en zone A reçoit un calorifuge de 40 mm ; le réseau ECS-B en zone B reste à 30 mm.";
+  assert.ok(a[1].includes(`C1 ${clauseA} C2`), "C1 A must retain 30 mm for both networks");
+  assert.ok(b[1].includes(`C1 ${clauseB} C2`), "C1 B must change CH-A to 40 mm and retain ECS-B at 30 mm");
+  assert.equal(b[1].replace(clauseB, clauseA), a[1]);
+  assert.equal(b[2], a[2]);
+});
 await check("compressed XLSX cell bytes and declared sheets must agree", async () => {
   const ExcelJS = (await import("exceljs")).default;
   const { inspectCctpWorkbook } = await import("./cctp-reader-support.mjs");

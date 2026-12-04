@@ -30,7 +30,7 @@ type Price = SourcePair & {
   [key: string]: unknown;
 };
 
-// Failure plan: docs/testing/catalogue-provenance-e2e.md. No direct DB client.
+// The initial failure plan is in the history of docs/testing/catalogue-provenance-e2e.md. No direct DB client.
 async function localFixture(): Promise<HttpFixture> {
   const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
   if (backend.protocol !== "http:" || backend.hostname !== "127.0.0.1" || backend.username || backend.password) {

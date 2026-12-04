@@ -37,7 +37,7 @@ type Preparation = {
 };
 type Order = { id: string; status: string; total_ht_cents: number; suppliers: { id: string } | null };
 
-// Failure plan: docs/testing/purchase-preparation.md. The fixture is local only;
+// The initial failure plan is in the history of docs/testing/purchase-preparation.md. The fixture is local only;
 // all observed behavior below uses the normal authenticated application APIs.
 const campaignTest = test.extend<{ campaign: CampaignFixture }>({
   campaign: async ({ app, browser }, provide) => {

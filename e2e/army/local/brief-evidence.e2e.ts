@@ -10,7 +10,7 @@ const EDITED_TEXT = "ARMY supportage corrigé sans justificatif";
 const FILE_NAME = "ARMY-CCTP-reference.txt";
 const NO_SOURCE_LABEL = "Aucune pièce associée";
 
-// Seed contract and failure modes: docs/testing/brief-evidence.md.
+// The original seed contract and failure modes are in the history of docs/testing/brief-evidence.md.
 // The owned native runner provisions this brief and its source document for each run.
 test("brief document associations remain distinct from proof after edit and reload", {
   session: "army",
