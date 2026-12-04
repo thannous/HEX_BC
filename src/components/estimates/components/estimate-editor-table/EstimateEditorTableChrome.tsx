@@ -23,17 +23,25 @@ import type { Database } from "@/types/database";
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 type EstimateEditorBodyProps = ComponentProps<typeof EstimateEditorBody>;
 
+// A column under a group header ("Main d'oeuvre") shows a short label; the full name stays for
+// assistive technology.
 function ColumnHeaderLabel({
   label,
+  shortLabel,
   allowWrap = false,
-}: Readonly<{ label: string; allowWrap?: boolean }>) {
+}: Readonly<{ label: string; shortLabel?: string; allowWrap?: boolean }>) {
   return (
     <span
       className={`inline-flex items-center text-micro ${
         allowWrap ? "whitespace-normal" : "whitespace-nowrap"
       }`}
     >
-      {label}
+      {shortLabel ? (
+        <>
+          <span aria-hidden="true">{shortLabel}</span>
+          <span className="sr-only">{label}</span>
+        </>
+      ) : label}
     </span>
   );
 }
@@ -99,6 +107,7 @@ const NUMERIC_COLUMN_IDS: ReadonlySet<EstimateColumnId> = new Set<EstimateColumn
 function ResizableColumnHeader({
   columnId,
   label,
+  shortLabel,
   allowWrap = false,
   className = "",
   ...handlers
@@ -106,6 +115,7 @@ function ResizableColumnHeader({
   {
     columnId: EstimateColumnId;
     label: string;
+    shortLabel?: string;
     allowWrap?: boolean;
     className?: string;
   } & ColumnResizeHandlers
@@ -114,7 +124,7 @@ function ResizableColumnHeader({
     <div
       className={`relative ${className}${NUMERIC_COLUMN_IDS.has(columnId) ? " estimate-head--number" : ""}`}
     >
-      <ColumnHeaderLabel label={label} allowWrap={allowWrap} />
+      <ColumnHeaderLabel label={label} shortLabel={shortLabel} allowWrap={allowWrap} />
       <ColumnResizeHandle columnId={columnId} label={label} {...handlers} />
     </div>
   );
@@ -447,6 +457,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="h_mo_majoration"
                     label="Majoration MO (%)"
+                    shortLabel="Majoration (%)"
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
@@ -454,6 +465,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="labor_hours_workshop"
                     label={`h MO atelier${hoursSuffix}`}
+                    shortLabel={`h atelier${hoursSuffix.replace(" / ", " /\u00a0")}`}
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
@@ -461,6 +473,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="labor_role_workshop"
                     label="Type MO atelier"
+                    shortLabel="Type atelier"
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
@@ -468,6 +481,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="k_mo_workshop"
                     label="K MO atelier"
+                    shortLabel="K atelier"
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
@@ -475,6 +489,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="labor_hours_site"
                     label={`h MO chantier${hoursSuffix}`}
+                    shortLabel={`h chantier${hoursSuffix.replace(" / ", " /\u00a0")}`}
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
@@ -482,6 +497,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="labor_role_site"
                     label="Type MO chantier"
+                    shortLabel="Type chantier"
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}
@@ -489,6 +505,7 @@ export function EstimateEditorTableChrome({
                   <ResizableColumnHeader
                     columnId="k_mo_site"
                     label="K MO chantier"
+                    shortLabel="K chantier"
                     allowWrap
                     className="estimate-col--mo"
                     {...columnResizeHandlers}

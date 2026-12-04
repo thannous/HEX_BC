@@ -449,12 +449,12 @@ export function resolveEstimateEditorGridStyle(
     pushFixed("k_fo", 60, 56); // K FO
     addOptionalColumn("supplier", 180, 160);
     pushFixed("h_mo_majoration", 96, 88); // Majoration MO
-    pushFixed("labor_hours_workshop", 72, 68); // h MO atelier
+    pushFixed("labor_hours_workshop", 84, 76); // h MO atelier
     pushFixed("labor_role_workshop", 104, 96); // Type MO atelier
-    pushFixed("k_mo_workshop", 60, 56); // K MO atelier
-    pushFixed("labor_hours_site", 72, 68); // h MO chantier
+    pushFixed("k_mo_workshop", 68, 64); // K MO atelier
+    pushFixed("labor_hours_site", 84, 76); // h MO chantier
     pushFixed("labor_role_site", 104, 96); // Type MO chantier
-    pushFixed("k_mo_site", 60, 56); // K MO chantier
+    pushFixed("k_mo_site", 68, 64); // K MO chantier
   } else {
     addOptionalColumn("supply_type", 112, 100);
     addOptionalColumn("k_fo", 56, 56);

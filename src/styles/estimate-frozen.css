@@ -981,12 +981,12 @@
    mode MO eclatee. Ces valeurs y sont reprises a l identique ; les modifier ici
    seul n aurait plus d effet. */
 .estimate-table--labor-split {
-  --estimate-grid-desktop: minmax(300px, 3fr) 64px 54px 88px 112px 60px 96px 72px 104px 60px 72px 104px 60px 88px 100px 42px;
-  --estimate-grid-tablet: minmax(260px, 3fr) 58px 50px 80px 100px 56px 88px 68px 96px 56px 68px 96px 56px 82px 94px 40px;
+  --estimate-grid-desktop: minmax(300px, 3fr) 64px 54px 88px 112px 60px 96px 84px 104px 68px 84px 104px 68px 88px 100px 42px;
+  --estimate-grid-tablet: minmax(260px, 3fr) 58px 50px 80px 100px 56px 88px 76px 96px 64px 76px 96px 64px 82px 94px 40px;
   --estimate-grid: var(--estimate-grid-desktop);
-  --estimate-desktop-min-width: 1476px;
+  --estimate-desktop-min-width: 1516px;
   --estimate-min-width: var(--estimate-desktop-min-width);
-  --estimate-tablet-min-width: 1348px;
+  --estimate-tablet-min-width: 1380px;
 }
 
 .estimate-table__head {
@@ -1002,13 +1002,30 @@
   background: var(--slate-50);
 }
 
+/* Column labels in sentence case, bottom-aligned like Carbon and Polaris data tables: an uppercase
+   bold label does not fit a 56 px numeric column and spills into its neighbour. */
 .estimate-table__head > div {
+  display: flex;
+  align-items: flex-end;
   padding: var(--density-cell-py) var(--density-cell-px);
   font-size: var(--font-size-2xs);
-  font-weight: 700;
-  letter-spacing: var(--tracking-wider);
-  text-transform: uppercase;
-  color: var(--slate-500);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  color: var(--muted-foreground);
+}
+
+.estimate-table__head > div > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.estimate-table__head > .estimate-head--number {
+  justify-content: flex-end;
+}
+
+/* The group tints (.estimate-col--fo, --mo) right-align their cells; a text label stays left. */
+.estimate-table__head > div:not(.estimate-head--number) {
+  justify-content: flex-start;
 }
 
 .estimate-table__head button[aria-label^="Aide :"] {
@@ -3272,14 +3289,13 @@
   font-size: var(--type-body);
 }
 
-.estimate-editor-workspace .estimate-table__head > div > span,
 .estimate-editor-workspace .estimate-cell,
 .estimate-editor-workspace .estimate-cell :is(.estimate-input, .editable-cell__display) {
   font-size: var(--type-table);
 }
 
 .estimate-editor-workspace .estimate-table__head > div > span {
-  letter-spacing: normal;
+  font-size: var(--font-size-2xs);
 }
 
 .estimate-editor-workspace :is(.estimate-cell, .estimate-totals-footer) {
