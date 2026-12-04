@@ -194,6 +194,13 @@ it("compare une ligne v3 sans unit_code dans l’unité vide du panneau", async 
     moins_chere: { fournisseur: "Barres" }, lignes: [{ unite: "barre", applicable: true, montant_ht: "32,00\u00a0€" }] });
 });
 
+it("refuse la comparaison d’une ligne v3 sans unit_code quand le serveur lui lit une unité", async () => {
+  comparisonFixture([supplierOffer("Barres", 40, { unit: "barre" })], null, 320, token, 80, "barre");
+  Object.assign(meta, { v3Grid: { lines: new Map() } });
+  Object.assign(meta.editorTableProps.items[0], { unit_code: null, description: "barre" });
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ erreur: expect.stringMatching(/rechargez/i) });
+});
+
 it("arrondit montant et économie comme le moteur du devis : au pair avant la v3, au demi supérieur en v3", async () => {
   comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], "Sud", 320, token, 1.5);
   expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,32\u00a0€", lignes: [{ montant_ht: "4,48\u00a0€" }, {}] });

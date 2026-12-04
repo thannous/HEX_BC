@@ -1,8 +1,11 @@
 -- Unité du devis pour un prix fournisseur. Le métré conserve le texte source du DPGF.
 create function private.estimate_supplier_line_unit(p_engine smallint, p_unit_code text, p_description text)
 returns text language sql immutable parallel safe set search_path = '' as $$
-  select case p_engine when 3 then p_unit_code when 1 then p_description end;
+  -- Only engine 3 has unit_code. Rows of the retired engine 2 survive its not valid check and, as on
+  -- engine 1, keep their unit in description.
+  select case when p_engine = 3 then p_unit_code else p_description end;
 $$;
+revoke all on function private.estimate_supplier_line_unit(smallint, text, text) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.estimate_purchase_review_lines(p_tenant_id uuid, p_version_id uuid, p_item_ids uuid[])
  RETURNS jsonb

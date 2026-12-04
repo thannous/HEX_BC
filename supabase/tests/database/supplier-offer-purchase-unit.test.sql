@@ -301,6 +301,11 @@ select results_eq(
   'setting ml on the same line orders 94 bars at 27 EUR despite its description'
 );
 
+-- An accepted budget of the retired engine 2 is still read by the forecast: its unit stays its description.
+reset role;
+select is(private.estimate_supplier_line_unit(2::smallint, 'ml', 'barre'), 'barre',
+  'a line of the retired engine 2 keeps its description as unit');
+
 -- A source-linked insert also rechecks the unit, independently of draft creation.
 reset role;
 select set_config('miaouffrage.estimate_v3_writer', '29000000-0000-4000-8000-000000000054', true);

@@ -468,4 +468,10 @@ describe("the finish line after the approval projection, in one server request",
       .toEqual(["2026-03-01T09:00:00.000Z", PROJECTED_AT]);
     expect(approvalAccess.version.updated_at).toBe(PROJECTED_AT);
   });
+
+  it("hands the purchase preparation the engine of the version it read", async () => {
+    const harness = setup();
+    harness.storedVersion.calc_engine_version = 3;
+    expect(await runInRequestScope(() => listEstimateItemRows(VERSION_ID))).toEqual({ items: [], engine: 3 });
+  });
 });
