@@ -79,17 +79,23 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
     const raised = (id: string, question: string, answer: string | null, piece: string | null): TakeoffPreparationUnknown => ({
       id, question, impact: "reservation", status: answer ? "answered" : "open", answer, responsible: "Camille Fictive",
       source_document_id: piece, page: null });
-    const told = planReadingReservations({ sources: SOURCES, unknowns: [
+    const unknowns = [
       raised("prescription", "Le CCTP impose-t-il le PVC DN 40 en apparent ?", "Oui, sur colliers isophoniques.", "cctp"),
       raised("question-chiffree", "Le CCTP prévoit 120 m de tube : est-ce le marché ?", "Oui.", "cctp"),
       raised("reponse-chiffree", "Quel réseau le CCTP décrit-il ?", "Le réseau PVC, au prix de 12,50 € le mètre.", "cctp"),
       raised("sans-reponse", "Le CCTP impose-t-il un calorifuge de 30 mm ?", null, "cctp"),
       // A member's own reservation is told as written, whatever it carries.
       raised("membre", "Faut-il compter 120 m de tube au sous-sol ?", "Oui, 120 m.", null),
-    ] });
-    expect(told.map(({ question }) => question)).toEqual([
+    ];
+    expect(planReadingReservations({ sources: SOURCES, unknowns }).map(({ question }) => question)).toEqual([
       "Le CCTP impose-t-il le PVC DN 40 en apparent ?", "Le CCTP impose-t-il un calorifuge de 30 mm ?",
       "Faut-il compter 120 m de tube au sous-sol ?"]);
+    // What the preparation's screen says under each of them.
+    expect(unknowns.map((unknown) => planReadingReservationReach(SOURCES, unknown)))
+      .toEqual(["told", "content_withheld", "content_withheld", "told", "told"]);
+    // A piece no reading receives is said first: the content of its reservation is not read.
+    expect(planReadingReservationReach([source("double", "cctp"), source("double", "dpgf")],
+      raised("du-double", "Le CCTP prévoit 120 m de tube : est-ce le marché ?", null, "double"))).toBe("piece_not_read");
   });
 
   it("tells a reading the reservations of a member or of a piece it receives, as their question, answer and status only", () => {
