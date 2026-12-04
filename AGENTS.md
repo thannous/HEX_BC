@@ -15,7 +15,8 @@ local settings and unpublished evidence out of Git and PRs.
 Get the requesting owner's explicit agreement before deploying, activating a
 production feature, merging someone else's PR outside the task, changing
 membership, roles, collaborators or keys, widening access to existing data,
-deleting or overwriting shared data, or dropping a column or table. Apply a
+deleting or overwriting shared data, or dropping a column or table. Get
+scope-specific approval for a new provider and for spending. Apply a
 reviewed migration after merge without a separate migration approval. Check
 what its SQL does against these same boundaries.
 

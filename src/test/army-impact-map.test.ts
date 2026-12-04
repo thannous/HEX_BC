@@ -820,7 +820,8 @@ describe("TesterArmy shard plans", () => {
       /^e2e\/army\/local\/.+\.e2e\.ts$/u.test(file)
       && /\bchatGptLocalServer\s*\(/u.test(fs.readFileSync(path.join(root, file), "utf8"))
     ).sort();
-    expect(connectionServers).toContain(CHATGPT_TAKEOFF);
+    // The known journeys are a floor: a renamed import must not drop one from the exclusion group.
+    expect(connectionServers).toEqual(expect.arrayContaining(CHATGPT_JOURNEYS));
     expect(durations.neverTogether?.map((group) => [...group].sort())).toEqual([connectionServers]);
     expect(criticalSuite).toEqual(expect.arrayContaining(connectionServers));
     const shardsOf = (plan: ShardPlan, file: string) => plan.shards.filter((shard) => shard.files.includes(file)).map((shard) => shard.shard);

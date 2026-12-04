@@ -3,11 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import postcss from "postcss";
+
 // Conventions that ESLint cannot see (SQL, CSS, Markdown). Each one was a sentence of AGENTS.md or of a
 // guide; it is a check here, so the sentence is gone. Every message names what to do instead.
 
 const STRUCTURAL_PGTAP =
-  /\b(?:has|hasnt)_(?:table|column|view|materialized_view|index|sequence|schema|type|pk|fk|trigger|function|role|extension)\s*\(|\bcol_(?:type_is|not_null|is_null|has_default|hasnt_default|default_is|is_pk|is_fk|is_unique)\s*\(/gu;
+  /\b(?:has|hasnt)_(?:table|column|view|materialized_view|index|sequence|schema|type|pk|fk|trigger|function|role|extension)\s*\(|\bcol_(?:type_is|not_null|is_null|has_default|hasnt_default|default_is|is_pk|is_fk|is_unique)\s*\(/giu;
 
 const withoutCssComments = (css) => css.replace(/\/\*[\s\S]*?\*\//gu, "");
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
@@ -15,11 +17,31 @@ const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 /** pgTAP assertions on the shape of the schema: the migration already states it, the test would restate it. */
 export function structuralPgtapAssertions(sql) {
   // Comments are blanked, not removed, so that the reported line is the line of the file.
-  const code = sql.replace(/--[^\n]*/gu, (comment) => " ".repeat(comment.length));
+  const code = sql.replace(/\/\*[\s\S]*?\*\/|--[^\n]*/gu, (comment) => comment.replace(/[^\n]/gu, " "));
   return [...code.matchAll(STRUCTURAL_PGTAP)].map((match) => ({
     line: lineOf(code, match.index),
-    assertion: match[0].replace(/\s*\($/u, ""),
+    assertion: match[0].replace(/\s*\($/u, "").toLowerCase(),
   }));
+}
+
+/**
+ * What to say about one SQL test file. `allowed` is the number of assertions that predate the rule
+ * (config/lint-baselines.json): the file is silent at exactly that number, which only goes down.
+ */
+export function structuralPgtapProblems(file, sql, allowed = 0) {
+  const found = structuralPgtapAssertions(sql);
+  if (found.length < allowed) {
+    const action = found.length === 0 ? "Remove its entry." : `Lower its entry to ${found.length}.`;
+    return [`${file}: ${found.length} assertions on the shape of the schema, fewer than the ${allowed} of config/lint-baselines.json. ${action}`];
+  }
+  if (found.length === allowed) return [];
+  const problems = found.map(({ line, assertion }) =>
+    `${file}:${line}: ${assertion} asserts the shape of the schema, which the migration already states. ` +
+      "Assert what a role can read or write, or what a function returns.");
+  if (allowed > 0) {
+    problems.push(`${file}: ${found.length} such assertions and ${allowed} predate the rule (config/lint-baselines.json). Remove the new ones: an entry never grows.`);
+  }
+  return problems;
 }
 
 /** True when the stylesheet opens a cascade layer of its own. */
@@ -35,9 +57,11 @@ export function importsIntoLayer(entryCss, file) {
 
 /** Custom properties of the shadcn bridge that carry a value of their own instead of pointing at a token. */
 export function ownValueDeclarations(css, allowed = []) {
-  return [...withoutCssComments(css).matchAll(/(--[\w-]+)\s*:\s*([^;{}]+);/gu)]
-    .filter((match) => !/^var\(--[\w-]+\)$/u.test(match[2].trim()) && !allowed.includes(match[1]))
-    .map((match) => `${match[1]}: ${match[2].trim()}`);
+  const declarations = [];
+  postcss.parse(css).walkDecls(/^--/u, ({ prop, value }) => {
+    if (!/^var\(--[\w-]+\)$/u.test(value.trim()) && !allowed.includes(prop)) declarations.push(`${prop}: ${value.trim()}`);
+  });
+  return declarations;
 }
 
 /** The anchor GitHub gives a heading. */
@@ -58,7 +82,7 @@ export function headingAnchors(markdown) {
   return anchors;
 }
 
-/** Relative link targets of a Markdown text, outside code. */
+/** Relative link targets of a Markdown text, outside code: inline links and reference definitions. */
 export function markdownLinks(markdown) {
   const links = [];
   let fenced = false;
@@ -66,8 +90,11 @@ export function markdownLinks(markdown) {
     if (/^\s*(?:```|~~~)/u.test(raw)) { fenced = !fenced; return; }
     if (fenced) return;
     const line = raw.replace(/`[^`]*`/gu, "");
-    for (const match of line.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/gu)) {
-      const target = match[1];
+    const targets = [...line.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/gu)].map((match) => match[1]);
+    // `[label]: target`; a footnote, `[^1]: text`, is not a link.
+    const definition = /^ {0,3}\[(?!\^)[^\]]+\]:\s*<?([^\s>]+)>?/u.exec(line);
+    if (definition) targets.push(definition[1]);
+    for (const target of targets) {
       if (/^[a-z][a-z0-9+.-]*:/iu.test(target) || target.startsWith("/")) continue;
       links.push({ line: index + 1, target });
     }
@@ -102,6 +129,9 @@ export function brokenMarkdownLinks(file, markdown, read) {
   return problems;
 }
 
+/** Bytes of a text as committed with LF: a checkout that converts line endings must not change a verdict. */
+export const lfBytes = (text) => Buffer.byteLength(text.replace(/\r\n/gu, "\n"));
+
 /**
  * Size budget of the prose that agents and contributors read. A budget is raised in the pull request that
  * needs it, where the reviewer sees it; a file without a budget is a new document nobody decided to keep.
@@ -128,9 +158,17 @@ export function textBudgetProblems(budgets, sizes) {
   return problems;
 }
 
-/** Vitest collects src/**\/*.test.ts(x) only: a test file elsewhere would never run. */
-export function unrunTestFiles(files) {
-  return files.filter((file) => /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file) && !file.startsWith("src/"));
+/** Files named like a test that the include patterns of Vitest (config/vitest-include.json) leave out. */
+export function unrunTestFiles(files, include) {
+  return files.filter((file) =>
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file) && !include.some((pattern) => path.matchesGlob(file, pattern)));
+}
+
+/** Entries of config/lint-baselines.json whose file is gone: no lint would ever ask to remove them. */
+export function staleBaselineEntries(baselines, files) {
+  const known = new Set(files);
+  return Object.entries(baselines).flatMap(([rule, entries]) =>
+    Object.keys(entries).filter((file) => !known.has(file)).map((file) => `${rule}: ${file}`));
 }
 
 const BRIDGE_OWN_VALUES = ["--radius", "--sidebar-foreground", "--sidebar-primary-foreground", "--sidebar-accent-foreground"];
@@ -148,19 +186,16 @@ export function runConventionChecks(root = process.cwd()) {
     return fs.statSync(absolute).isDirectory() ? "" : fs.readFileSync(absolute, "utf8");
   };
   const problems = [];
-  // Files that predate a convention. An entry leaves when its file complies; none is added.
+  // Files that predate a convention, with the number of places that break it. A number only goes down.
   const baselines = JSON.parse(read("config/lint-baselines.json"));
+  for (const entry of staleBaselineEntries(baselines, files)) {
+    problems.push(`config/lint-baselines.json: ${entry} no longer exists. Remove its entry.`);
+  }
 
   const sqlTests = files.filter((name) =>
-    name.startsWith("supabase/") && name.endsWith(".sql") && !name.startsWith("supabase/migrations/") &&
-    !baselines["conventions/structural-pgtap"].includes(name));
+    name.startsWith("supabase/") && name.endsWith(".sql") && !name.startsWith("supabase/migrations/"));
   for (const file of sqlTests) {
-    for (const { line, assertion } of structuralPgtapAssertions(read(file))) {
-      problems.push(
-        `${file}:${line}: ${assertion} asserts the shape of the schema, which the migration already states. ` +
-          "Assert what a role can read or write, or what a function returns.",
-      );
-    }
+    problems.push(...structuralPgtapProblems(file, read(file), baselines["conventions/structural-pgtap"][file]));
   }
 
   if (declaresCascadeLayer(read("src/styles/estimate-frozen.css")) ||
@@ -177,8 +212,9 @@ export function runConventionChecks(root = process.cwd()) {
     );
   }
 
-  for (const file of unrunTestFiles(files)) {
-    problems.push(`${file}: no command runs this test. Move it under src/ or delete it.`);
+  const include = JSON.parse(read("config/vitest-include.json"));
+  for (const file of unrunTestFiles(files, include)) {
+    problems.push(`${file}: no command runs this test. Vitest collects ${include.join(" and ")}: rename it, move it or delete it.`);
   }
 
   const markdown = files.filter((file) => file.endsWith(".md"));
@@ -188,7 +224,7 @@ export function runConventionChecks(root = process.cwd()) {
   const budgets = JSON.parse(read("config/agent-text-budgets.json"));
   problems.push(...textBudgetProblems(
     budgets,
-    Object.fromEntries(markdown.map((file) => [file, fs.statSync(path.join(root, file)).size])),
+    Object.fromEntries(markdown.map((file) => [file, lfBytes(read(file))])),
   ));
 
   return { problems, markdownFiles: markdown.length };

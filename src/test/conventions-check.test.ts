@@ -1,11 +1,9 @@
-import fs from "node:fs";
-
 import { describe, expect, it } from "vitest";
 
-import lintBaselines from "../../config/lint-baselines.json";
+import vitestInclude from "../../config/vitest-include.json";
 import {
-  brokenMarkdownLinks, declaresCascadeLayer, headingAnchors, importsIntoLayer, ownValueDeclarations,
-  structuralPgtapAssertions, textBudgetProblems, unrunTestFiles,
+  brokenMarkdownLinks, declaresCascadeLayer, headingAnchors, importsIntoLayer, lfBytes, ownValueDeclarations,
+  staleBaselineEntries, structuralPgtapAssertions, structuralPgtapProblems, textBudgetProblems, unrunTestFiles,
 } from "../../scripts/check-conventions.mjs";
 
 // scripts/check-conventions.mjs replaces prose rules about SQL tests, stylesheets and documentation.
@@ -17,18 +15,35 @@ describe("repository conventions check", () => {
       "select lives_ok($$ insert into estimates default values $$);",
       "select col_type_is ('public', 'estimates', 'total_cents', 'bigint');",
       "select is(app.estimate_total(1), 1200::bigint);",
+      "/* select has_index('public', 'estimates', 'estimates_pkey');",
+      "   select has_pk('public', 'estimates'); */",
+      "SELECT HAS_COLUMN('public', 'estimates', 'id');",
     ].join("\n");
     expect(structuralPgtapAssertions(sql)).toEqual([
       { line: 1, assertion: "has_table" },
       { line: 4, assertion: "col_type_is" },
+      { line: 8, assertion: "has_column" },
     ]);
   });
 
-  it("keeps in the SQL baseline only test files that still assert the shape of the schema", () => {
-    const compliant = lintBaselines["conventions/structural-pgtap"].filter(
-      (file) => structuralPgtapAssertions(fs.readFileSync(file, "utf8")).length === 0,
-    );
-    expect(compliant).toEqual([]);
+  it("holds a SQL test file to the count of assertions that predate the rule", () => {
+    const file = "supabase/tests/probe.sql";
+    const sql = "select has_table('public', 'a');\nselect has_table('public', 'b');";
+    expect(structuralPgtapProblems(file, sql, 2)).toEqual([]);
+    expect(structuralPgtapProblems(file, `${sql}\nselect has_table('public', 'c');`, 2)).toEqual([
+      expect.stringContaining(`${file}:1: has_table`),
+      expect.stringContaining(`${file}:2: has_table`),
+      expect.stringContaining(`${file}:3: has_table`),
+      expect.stringContaining("an entry never grows"),
+    ]);
+    expect(structuralPgtapProblems(file, "select has_table('public', 'a');", 2)).toEqual([expect.stringContaining("Lower its entry to 1.")]);
+    expect(structuralPgtapProblems(file, "select 1;", 2)).toEqual([expect.stringContaining("Remove its entry.")]);
+    expect(structuralPgtapProblems(file, "select has_table('public', 'a');")).toEqual([expect.stringContaining(`${file}:1: has_table`)]);
+  });
+
+  it("reports the baseline entries whose file is gone", () => {
+    const baselines = { "mergeone/no-fixed-delay": { "e2e/kept.e2e.ts": 2, "e2e/deleted.e2e.ts": 1 }, "conventions/structural-pgtap": {} };
+    expect(staleBaselineEntries(baselines, ["e2e/kept.e2e.ts", "src/a.ts"])).toEqual(["mergeone/no-fixed-delay: e2e/deleted.e2e.ts"]);
   });
 
   it("sees a cascade layer in the frozen stylesheet or on its import, and ignores the word in a comment", () => {
@@ -40,8 +55,8 @@ describe("repository conventions check", () => {
   });
 
   it("reports a bridge property that carries its own value instead of aliasing a token", () => {
-    const css = ":root {\n  --card: var(--surface);\n  /* --ghost: #000; */\n  --ring: #ff6600;\n  --radius: 0.625rem;\n}";
-    expect(ownValueDeclarations(css, ["--radius"])).toEqual(["--ring: #ff6600"]);
+    const css = ":root {\n  --card: var(--surface);\n  /* --ghost: #000; */\n  --ring: #ff6600;\n  --radius: 0.625rem;\n}\n.dark { --card: red }";
+    expect(ownValueDeclarations(css, ["--radius"])).toEqual(["--ring: #ff6600", "--card: red"]);
   });
 
   it("computes the anchors GitHub gives to headings, accents and duplicates included", () => {
@@ -60,11 +75,17 @@ describe("repository conventions check", () => {
       "",
       "## Ici",
       "[self](#ici) [lost](#ailleurs)",
+      "[by reference][kept] and [another][removed], with a footnote[^1]",
+      "",
+      "[kept]: guide.md",
+      "[removed]: retired.md",
+      "[^1]: note.md is the name of nothing here",
     ].join("\n");
     expect(brokenMarkdownLinks("docs/index.md", text, (file: string) => files[file] ?? null)).toEqual([
       "docs/index.md:2: guide.md#choisir — no such heading in docs/guide.md",
       "docs/index.md:2: ../docs/old.md — no such file",
       "docs/index.md:5: #ailleurs — no such heading in docs/index.md",
+      "docs/index.md:9: retired.md — no such file",
     ]);
   });
 
@@ -76,8 +97,16 @@ describe("repository conventions check", () => {
     ]);
   });
 
-  it("reports a test file that Vitest would never collect", () => {
-    expect(unrunTestFiles(["src/lib/a.test.ts", "scripts/tool.test.mjs", "e2e/army/local/b.e2e.ts", "e2e/c.spec.ts"]))
-      .toEqual(["scripts/tool.test.mjs", "e2e/c.spec.ts"]);
+  it("measures a document as committed, whatever line endings the checkout wrote", () => {
+    expect(lfBytes("# Titre\r\n\r\nété\r\n")).toBe(lfBytes("# Titre\n\nété\n"));
+    expect(lfBytes("# Titre\n\nété\n")).toBe(15);
+  });
+
+  it("reports a test file that the include patterns of Vitest leave out", () => {
+    const files = [
+      "src/lib/a.test.ts", "src/components/b.test.tsx", "e2e/army/local/c.e2e.ts",
+      "scripts/tool.test.mjs", "e2e/d.spec.ts", "src/lib/e.spec.ts", "src/lib/f.test.js",
+    ];
+    expect(unrunTestFiles(files, vitestInclude)).toEqual(["scripts/tool.test.mjs", "e2e/d.spec.ts", "src/lib/e.spec.ts", "src/lib/f.test.js"]);
   });
 });

@@ -67,7 +67,7 @@ Qualifier le TLS de production, la rétention, l'absence de secrets dans les log
 
 ## Reprise des tâches et emails
 
-Appliquer la migration des demandes de matériel avant de déployer le worker qui traite les deux buckets. Pour un métré du forfait ChatGPT local, suivre les [conditions de prise en charge](../docs/testing/chatgpt-local.md) avant de conclure à un résultat inconnu.
+Appliquer la migration des demandes de matériel avant de déployer le worker qui traite les deux buckets. Pour un métré du forfait ChatGPT local, suivre les [conditions de prise en charge](../docs/testing/chatgpt-local.md#analyse-en-attente-du-mac-autorisé) avant de conclure à un résultat inconnu.
 En incident, examiner les compteurs et la file avec un accès autorisé. Vérifier le tenant actif, l'auteur, le bail et le résultat fournisseur avant toute reprise manuelle. Réconcilier un envoi ambigu pour éviter un doublon.
 Qualifier toute reprise partielle d'après la file concernée au-delà du statut HTTP et des compteurs.
 Garder le secret de déclenchement, les corps bruts et les erreurs fournisseur contenant des données métier hors des logs.

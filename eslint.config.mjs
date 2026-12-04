@@ -69,6 +69,8 @@ const uiLegacyHosts = [
   "src/components/estimates/components/estimate-editor-row/**",
 ];
 const testSources = ["src/**/*.test.{ts,tsx}", "src/test/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx,mjs}"];
+// A convention rule with the count of places that predate it, per file (see scripts/eslint/mergeone-rules.mjs).
+const conventionRule = (rule) => ["error", { baseline: lintBaselines[rule] }];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -76,29 +78,21 @@ const eslintConfig = defineConfig([
   { plugins: { mergeone } },
   {
     files: testSources,
-    ignores: lintBaselines["mergeone/no-snapshot-assertion"],
-    rules: { "mergeone/no-snapshot-assertion": "error" },
-  },
-  {
-    files: testSources,
-    ignores: lintBaselines["mergeone/no-fixed-delay"],
-    rules: { "mergeone/no-fixed-delay": "error" },
+    rules: {
+      "mergeone/no-snapshot-assertion": conventionRule("mergeone/no-snapshot-assertion"),
+      "mergeone/no-fixed-delay": conventionRule("mergeone/no-fixed-delay"),
+    },
   },
   {
     files: ["src/**/*.tsx", "e2e/**/*.tsx"],
-    ignores: [...uiLegacyHosts, ...lintBaselines["mergeone/no-legacy-class"]],
-    rules: { "mergeone/no-legacy-class": "error" },
+    ignores: uiLegacyHosts,
+    rules: { "mergeone/no-legacy-class": conventionRule("mergeone/no-legacy-class") },
   },
   {
     // Screens are built from src/components/ui; that folder is where the raw elements live.
     files: ["src/app/**/*.tsx", "src/components/**/*.tsx"],
-    ignores: [
-      "src/components/ui/**",
-      "src/**/*.test.tsx",
-      ...uiLegacyHosts,
-      ...lintBaselines["mergeone/no-raw-primitive"],
-    ],
-    rules: { "mergeone/no-raw-primitive": "error" },
+    ignores: ["src/components/ui/**", "src/**/*.test.tsx", ...uiLegacyHosts],
+    rules: { "mergeone/no-raw-primitive": conventionRule("mergeone/no-raw-primitive") },
   },
   {
     // eslint-plugin-react-hooks 7.1 enables React Compiler diagnostics through

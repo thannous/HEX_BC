@@ -129,23 +129,3 @@ describe("repository confidentiality guard", () => {
     expect(result.stderr).toContain("archive limit");
   });
 });
-
-it("resolves the repository links and heading anchors in the documentation index", () => {
-  const docs = path.resolve("docs");
-  const index = path.join(docs, "README.md");
-  const links = fs.readFileSync(index, "utf8").matchAll(/\[[^\]\n]+\]\(([^\s)]+)\)/gu);
-
-  for (const [, href] of links) {
-    if (/^[a-z][a-z\d+.-]*:/iu.test(href)) continue;
-    const [target, fragment] = href.split("#");
-    const destination = target ? path.resolve(docs, decodeURIComponent(target)) : index;
-    expect(fs.existsSync(destination), href).toBe(true);
-    if (!fragment || path.extname(destination) !== ".md") continue;
-
-    const headings = fs.readFileSync(destination, "utf8").matchAll(/^#{1,6} +(.+)$/gmu);
-    const anchors = Array.from(headings, ([, heading]) =>
-      heading.trim().toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-"),
-    );
-    expect(anchors, href).toContain(decodeURIComponent(fragment));
-  }
-});

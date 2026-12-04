@@ -23,6 +23,21 @@ Un effort supérieur peut augmenter la durée et la consommation. Garder le
 serveur ouvert pendant le métré. L’accès et la facturation
 [Decisions](decisions.md) sont indépendants du forfait.
 
+## Analyse en attente du Mac autorisé
+
+Une analyse en file sur le forfait attend son Mac : ce n'est pas un résultat inconnu. La reprise hébergée ne
+la clôt qu'une fois les avis de fin activés, et dans deux cas.
+
+- **Délai de prise en charge** (`pickup_grace`, 15 min par défaut, 10 min au moins) : le Mac est actif depuis
+  ce délai, n'a rien sous bail, n'a rien pris, renouvelé ni terminé pendant ce délai, les limites d'admission
+  du tenant lui permettraient de la prendre, et l'analyse attend depuis ce délai (`TAKEOFF_WORKER_NOT_STARTED`).
+- **Plafond d'attente** (`wait_ceiling`, 24 h par défaut, 1 h au moins) : seule issue pour un Mac en veille,
+  jamais manifesté (`TAKEOFF_WORKER_HOST_SILENT`), occupé ou retenu par ces limites
+  (`TAKEOFF_WORKER_QUEUE_EXPIRED`).
+
+Les deux durées se règlent dans la ligne d'activation. Une analyse ainsi close ne peut plus être prise en
+charge ni relancée.
+
 ## Stockage et frontières
 
 Après un arrêt brutal, arrêter les processus MergeOne de ce checkout et
