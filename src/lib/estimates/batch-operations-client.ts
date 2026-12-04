@@ -105,6 +105,25 @@ export async function batchEstimateOperations(
   });
 }
 
+/**
+ * The engine's simulation of a batch on the version shown (`dry_run`), for a card that shows before and after (TI-746):
+ * the amounts, or the reason of the first refused operation. It writes nothing, so it stays out of the editor's write
+ * queue: the editor is never shown saving, and no version is acknowledged. The caller compares the token it sent with
+ * the editor's token afterwards; the draft's lease travels in its header as for every estimate request.
+ */
+export async function simulateEstimateBatch(versionId: string, updatedAtToken: string, operations: EstimateBatchOperation[]): Promise<EstimateBatchPreview> {
+  const { executeClientEstimateBatch } = await import("@/lib/estimates/batch-client");
+  const publicOperations = operations.map((operation) => operation.op === "create"
+    ? { op: "create" as const, data: toCreateEstimateItemBody(operation.data) }
+    : operation);
+  const { value } = await executeClientEstimateBatch({
+    transport: (path, init, message) => requestJsonUncoordinated(path, init, message, true),
+    versionId, updatedAtToken, operations: JSON.parse(JSON.stringify(publicOperations)) as BatchOperationInput[], dryRun: true,
+  });
+  if (!value.preview) throw new Error(value.results.find((entry) => entry.status === "error")?.message ?? "");
+  return value.preview;
+}
+
 export async function inspectEstimateBatchReceipt(identity: EstimateBatchIdentity) {
   const { inspectClientEstimateBatch } = await import("@/lib/estimates/batch-client");
   return inspectClientEstimateBatch((path, init, message) => requestJsonUncoordinated(path, init, message, true), identity);

@@ -7,7 +7,7 @@ import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import {
   PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION, pricingRoundChange, pricingRoundNextTool, pricingRoundOffersTool, pricingRoundPrepareTool,
 } from "@/lib/assistant/pricing-round-contract";
-import { batchEstimateOperations, type EstimateBatchOperation } from "@/lib/estimates/batch-operations-client";
+import { simulateEstimateBatch, type EstimateBatchOperation } from "@/lib/estimates/batch-operations-client";
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import type { EstimateTenantRole } from "@/lib/estimates/write-role";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
@@ -74,12 +74,7 @@ function pricingRoundEditor(versionId: string, read: () => Props): PricingRoundE
     showLine: (lineId) => read().showLine(lineId),
     lineUnit: (item) => estimateLineUnit(item, meta().v3Grid ? 3 : 1),
     openPreselection: () => meta().editorTableProps.onOpenSupplierPreselectionDialog(),
-    async simulate(token, lineId, data) {
-      const operation = { op: "update", id: lineId, data } as EstimateBatchOperation;
-      const result = await batchEstimateOperations(versionId, token, [operation], { dryRun: true });
-      if (!result.preview) throw new Error(result.results.find((entry) => entry.status === "error")?.message ?? "");
-      return result.preview;
-    },
+    simulate: (token, lineId, data) => simulateEstimateBatch(versionId, token, [{ op: "update", id: lineId, data } as EstimateBatchOperation]),
     readOffers: (lineId, signal) => fetchSupplierComparisons(versionId, lineId, signal),
   };
 }
