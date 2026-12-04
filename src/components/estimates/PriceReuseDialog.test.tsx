@@ -90,13 +90,17 @@ describe("PriceReuseDialog AI settings", () => {
     expect(screen.getByRole("button", { name: "Appliquer 1 reprise" })).toBeEnabled();
     expect(onConfirm).not.toHaveBeenCalled();
 
+    const manualChoice = screen.getByLabelText(`Article de référence pour « ${LINES[2].title} »`);
+    await user.selectOptions(manualChoice, ID);
     await user.click(screen.getByRole("button", { name: "Poursuivre le départage" }));
     expect(arbitrateEstimatePriceReuse).toHaveBeenNthCalledWith(2, "cible", expect.objectContaining({
-      line_ids: LINES.slice(2).map((line) => line.line_id),
+      line_ids: LINES.slice(3).map((line) => line.line_id),
     }));
+    expect(manualChoice).toHaveValue(ID);
+    expect(screen.getByText("Clé API OpenAI : aucun article")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Recommencer le départage" }));
     expect(arbitrateEstimatePriceReuse).toHaveBeenNthCalledWith(3, "cible", expect.objectContaining({
-      line_ids: LINES.slice(1).map((line) => line.line_id),
+      line_ids: LINES.filter((_, index) => index !== 0 && index !== 2).map((line) => line.line_id),
     }));
     expect(onConfirm).not.toHaveBeenCalled();
   });

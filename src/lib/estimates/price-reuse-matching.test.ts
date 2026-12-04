@@ -168,6 +168,19 @@ describe("price reuse designation matching", () => {
     expect(match.candidates[0].differences.join(" ")).toMatch(/dimension/i);
   });
 
+  it("drops a candidate whose missing dimension pushes its word similarity below the threshold", () => {
+    const match = matchOne(target("Vanne laiton levier rouge"), [
+      reference("without-dn", "Vanne laiton purge bleue"),
+      reference("with-dn", "Vanne laiton purge bleue DN32"),
+    ]);
+
+    expect(match).toMatchObject({
+      status: "to_review",
+      proposedReferenceId: "without-dn",
+      candidates: [{ referenceId: "without-dn", score: 0.5, exact: false }],
+    });
+  });
+
   it("names the extra words of a similar reference article", () => {
     const match = matchOne(target("Vanne d'arrêt DN40"), [reference("r1", "Vanne d'arrêt RBS DN40")]);
     expect([match.status, match.proposedReferenceId]).toEqual(["to_review", "r1"]);
