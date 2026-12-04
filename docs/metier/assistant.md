@@ -52,6 +52,14 @@ suivante quand elle répond à sa question (« C'est un doublon ? Non. »), ni s
 autre motif est cité. Le métreur vérifie la valeur ou le motif affiché avant de
 confirmer.
 
+## Tournée de chiffrage
+
+Les montants avant et après viennent de la simulation du moteur, jamais du
+modèle. Un « avant » enregistré ne recalcule pas le prix de revient ; sur le
+moteur 3, le total de ligne est net de remise. Un prix ne vient que d’une offre
+lue ou du clavier. « Appliquer » sur la carte écrit seul et refuse si la
+version, la ligne ou l’offre a changé ; Ctrl+Z dans la grille défait l’écriture.
+
 ## Gabarits de postes
 
 L'aperçu et les postes préparés laissent au membre le soin de vérifier les
@@ -83,6 +91,7 @@ et des corrections dans une transcription réelle reste à vérifier.
 - Rattacher le résultat d'un enregistrement incertain à sa carte et refuser une correction retardée dont le brouillon a changé.
 - Vérifier les deux plafonds d'admission Decisions en présence de réservations concurrentes, expirées ou dont le solde est nul.
 - Refuser une confirmation arrivée sur un autre poste et empêcher que la touche Entrée de la chatbox valide le dialogue.
+- Comparer le total HT après chaque « Appliquer » de la tournée de chiffrage et après Ctrl+Z.
 
 ## Recette avec le forfait ChatGPT
 
