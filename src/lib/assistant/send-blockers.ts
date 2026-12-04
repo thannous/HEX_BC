@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { SendBlocker, SendBlockersReading } from "@/lib/estimates/send-blockers";
+import { sendBlockerForcingLabel, type SendBlocker, type SendBlockersReading } from "@/lib/estimates/send-blockers";
 
 export const SEND_BLOCKERS_TOOL_NAME = "lire_blocages_envoi";
 export const SEND_BLOCKERS_ACTIVITY = "Lecture du contrôle d’envoi";
@@ -29,7 +29,7 @@ export function sendBlockersToolOutput(reading: SendBlockersReading) {
     libelle: blocker.label,
     description: blocker.description,
     nombre: blocker.count,
-    ...(blocker.forcing ? { forcage: blocker.forcing === "never" ? "Ne peut pas être forcé" : "Peut être forcé par un administrateur" } : {}),
+    ...(blocker.forcing ? { forcage: sendBlockerForcingLabel(blocker.forcing) } : {}),
     porte_sur: TARGETS[blocker.target.kind],
     ...(blocker.target.kind === "lines" ? {
       lignes: blocker.target.lines.map((line) => lineCitation(reading.versionId, line.id, line.title)),

@@ -120,11 +120,14 @@ it("retire la déclaration et refuse une ancienne référence après perte du dr
 it("rapporte les contrôles du devis demandé", async () => {
   const block = { itemIds: [ligne], key: "missing_price", category: "estimate_quality", severity: "blocking", label: "Prix absent", count: 1 };
   const warning = { itemIds: [], key: "missing_pdf", severity: "warning", label: "PDF absent", count: 1 };
-  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token.replace("Z", "+00:00"), blockingFlags: [block], warningFlags: [warning] });
-  expect(await run("lire_blocages_envoi")).toEqual({ envoi_possible: false, brouillon: true, bloquants: [{ libelle: "Prix absent", nombre: 1 }],
-    avertissements: [{ libelle: "PDF absent", nombre: 1 }], autres: 0 });
+  const neverForced = { itemIds: [], key: "excluded_without_reason", severity: "blocking", label: "Exclusion sans motif", count: 2 };
+  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token.replace("Z", "+00:00"), blockingFlags: [block, neverForced], warningFlags: [warning] });
+  expect(await run("lire_blocages_envoi")).toEqual({ envoi_possible: false, brouillon: true, bloquants: [
+    { libelle: "Prix absent", nombre: 1, forcage: "Peut être forcé par un administrateur" },
+    { libelle: "Exclusion sans motif", nombre: 2, forcage: "Ne peut pas être forcé" },
+  ], avertissements: [{ libelle: "PDF absent", nombre: 1 }], autres: 0 });
   expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toMatchObject({
-    bloquants: [{ lignes: [{ ligne, libelle: "Sol" }], autres_lignes: 0 }],
+    bloquants: [{ lignes: [{ ligne, libelle: "Sol" }], autres_lignes: 0 }, { libelle: "Exclusion sans motif" }],
   });
   expect(mocks.gating).toHaveBeenCalledWith(version, expect.any(AbortSignal));
 });
