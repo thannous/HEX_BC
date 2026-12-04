@@ -52,11 +52,18 @@ describe("Gabarit de postes de l’entreprise", () => {
     await expect(screen.getByText("Version publiée : 1 (livrée avec l’application).", { exact: false })).toBeVisible();
     // A draft saved then discarded leaves nothing: the editor starts again from the published version, and the next
     // draft is saved without a reload, never refused as a stale one.
+    const lavaboDetails = screen.getByRole("group", "Poste lavabo", { exact: true }).getByText(/^Discriminants et synonymes/);
+    const synonyms = screen.getByRole("textbox", "Synonymes du poste lavabo", { exact: true });
+    await lavaboDetails.click();
+    await expect(synonyms).toHaveValue("Vasque, Lave-mains");
+    await synonyms.fill("Évier provisoire, Vasque provisoire");
     await screen.getByRole("textbox", "Désignation du poste lavabo", { exact: true }).fill("Lavabo provisoire");
     await screen.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
     await expect(screen.getByText("Brouillon enregistré (révision 1).", { exact: false })).toBeVisible();
     await screen.getByRole("button", "Abandonner le brouillon", { exact: true }).click();
     await expect(screen.getByText("Aucun brouillon enregistré.", { exact: false })).toBeVisible();
+    if (!(await synonyms.isVisible())) await lavaboDetails.click();
+    await expect(synonyms).toHaveValue("Vasque, Lave-mains");
     await expect(screen.getByRole("textbox", "Désignation du poste lavabo", { exact: true })).toHaveValue("Lavabo");
     expect(await rows(`select revision from public.takeoff_item_template_drafts where tenant_id = '${owner.tenantId}'`)).toEqual([]);
     await screen.getByRole("textbox", "Désignation du poste lavabo", { exact: true }).fill("Lavabo sur colonne");
