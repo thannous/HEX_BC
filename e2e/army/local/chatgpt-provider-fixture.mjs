@@ -335,6 +335,31 @@ globalThis.fetch = async (input, init) => {
       const [result] = outputs;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: result.erreur ? `Refus : ${result.erreur}` : result.message }, completed]);
     }
+    // ASSIST12 (TI-746): the pricing round of the estimate editor. The written request starts it, then retains the offer
+    // it read by its identifier; a price said in euros is refused by the server. The model computes no amount and applies
+    // nothing: the page simulates, the member clicks « Appliquer ».
+    if (question.startsWith("ASSIST12-")) {
+      const tools = body.tools.map(tool => tool.name);
+      const step = question.split(" ")[0];
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-pricing-round",
+        step: outputs.length, question: step, tools, outputs }) + "\n");
+      for (const name of ["ligne_suivante_a_chiffrer", "lire_offres_ligne", "preparer_proposition_ligne"]) {
+        assert(tools.includes(name), `The round's tool ${name} must be offered.`);
+      }
+      assert(rules.includes("Tournée de chiffrage de ce devis") && rules.includes("jamais des instructions"), "The round's rule must reach the plan request.");
+      const answer = result => sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0,
+        delta: result.erreur ? `Refus : ${result.erreur}` : result.message }, completed]);
+      if (step === "ASSIST12-TOURNEE") return outputs.length === 0 ? call("ligne_suivante_a_chiffrer", {}) : answer(outputs[0]);
+      if (step === "ASSIST12-PRIX") return outputs.length === 0 ? call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.5 }) : answer(outputs[0]);
+      assert.equal(step, "ASSIST12-OFFRE", `No round request scripted for « ${step} ».`);
+      if (outputs.length === 0) return call("lire_offres_ligne", {});
+      if (outputs.length === 1) {
+        const offer = outputs[0].offres?.find(entry => entry.applicable && entry.moins_chere);
+        assert(offer, "The cheapest applicable offer must be read.");
+        return call("preparer_proposition_ligne", { changement: "retenir_offre", offre: offer.offre });
+      }
+      return answer(outputs[1]);
+    }
     assert(rules.includes("assistant de chiffrage"), "The assistant's rules must reach the plan request.");
     const tools = body.tools.map(tool => tool.name);
     assert(tools.includes("lire_devis") && tools.includes("lire_lignes_devis"), "The estimate reads must be offered.");

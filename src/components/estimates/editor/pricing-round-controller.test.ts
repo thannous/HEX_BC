@@ -19,7 +19,7 @@ const line = (id: string, position: number, fields: Partial<EstimateItem>) => ({
   ...fields,
 }) as unknown as EstimateItem;
 const offer = (price: number, extra: object = {}) => ({
-  kind: "best_price", supplier_price_id: OFFER, supplier_id: OFFER, supplier_name: "Négoce Alpha", supplier_reference: "ALP-50",
+  kind: "best_price" as const, supplier_price_id: OFFER, supplier_id: OFFER, supplier_name: "Négoce Alpha", supplier_reference: "ALP-50",
   adjusted_unit_price_cents: price, unit_price_cents: price, currency: "EUR", unit: "u", updated_at: "2026-11-12T08:00:00Z",
   is_stale: false, is_active: true, product_designation: "Vanne fictive", is_selected: false, catalogue_url: null, ...extra,
 });
