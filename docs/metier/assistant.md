@@ -10,17 +10,18 @@ Le modèle peut préparer un geste dont le membre vérifie le résultat à l'éc
 
 ## Demande de matériel dictée
 
-Une quantité ou une dimension n'est tenue pour dite que si un nombre écrit en
-chiffres dans la demande lui correspond. Un même nombre ne vaut que pour une
-valeur dans toute la réponse, dictée ou correction. Si deux valeurs se
-disputent un nombre dit une seule fois, les deux restent à vérifier. Un rang,
-une dimension marquée (DN 50, Ø 42, 42 mm, 42×1,5), une borne de plage, une
-partie de date, une alternative, un nombre signé ou nié ne garantit aucune
-quantité.
+Une quantité ou une dimension n'est tenue pour dite que si un nombre en chiffres
+de la demande lui correspond. Un nombre ne vaut que pour une valeur dans toute
+la réponse : si deux valeurs s'en disputent un, les deux restent à vérifier. Un
+rang, une taille, une borne, une date, une alternative, un signe, une référence
+ou une négation qui le gouverne (« pas 40 ») lui ôtent toute quantité ;
+« 12 coudes, non 14 » garde 14. Un nombre aux milliers groupés (« 1 200 »)
+reste à vérifier.
 
-La présence d'un nombre ne prouve pas qu'il appartient à l'article. « 4 tés et
-2 coudes » lu comme 2 tés et 4 coudes passe le contrôle, comme une taille non
-marquée (« 4 tés cuivre 42 ») lue comme une quantité. La relecture avant
+Ne sont pas reconnus : le rattachement d'un nombre à son article (« 4 tés et
+2 coudes » lu à l'envers passe), une borne dite en mots (« au moins 40 »), une
+négation qui suit le nombre (« 40 ? non ») et un tiret entre deux articles
+d'une ligne (« 12 coudes - 6 vannes », lu comme un signe). La relecture avant
 enregistrement sert à vérifier ce rattachement.
 
 ### Corrections dictées
@@ -42,11 +43,11 @@ y compris les soldes à zéro. L'activation relève du propriétaire du produit.
 
 ## Revue guidée des écarts du métré
 
-Une quantité n'est préremplie que si la phrase ne dit qu'un nombre, en
-chiffres, sans signe ni négation, et qui n'est ni un rang, ni une taille, ni une
-borne de plage, ni une partie de date, ni une alternative. Un motif n'est
-prérempli que si aucune négation ne le précède dans la phrase, même loin :
-« ce n'est pas une erreur de lecture : c'est un doublon » ne préremplit rien.
+Une quantité n'est préremplie que si la demande ne dit qu'un nombre, simple,
+sans négation avant lui dans sa phrase : « Ne saisis pas, attends : 40 » ne
+préremplit rien. Un motif ne l'est que sans négation avant lui dans sa phrase
+ni après lui, et sans autre motif cité : « C'est un doublon ? Non. » ne
+préremplit rien.
 
 Le préremplissage reprend des mots sans en établir le sens. Le métreur vérifie
 la valeur ou le motif affiché avant de confirmer.

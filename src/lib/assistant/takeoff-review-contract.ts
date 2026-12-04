@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { ITEM_SET_ASIDE_REASON_LABELS } from "@/lib/takeoff/item-table-labels";
 
-import { saidNumbers, saysNegation } from "./said-numbers";
+import { prepareSentence, saidNumbers, saysNegation } from "./said-numbers";
 
 /**
  * The guided review of the takeoff's gaps (TI-745), declared once for WebMCP, the written assistant and the voice. The
@@ -90,24 +90,37 @@ export const takeoffReviewWorkflowSchema = z.strictObject({
 });
 export type TakeoffReviewWorkflow = z.infer<typeof takeoffReviewWorkflowSchema>;
 
+/** Lower case, without accents or apostrophes; line breaks kept, as they end a sentence. */
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr")
-  .replace(/[’'`]/g, " ").replace(/\s+/g, " ");
+  .replace(/[’'`]/g, " ").replace(/[^\S\n]+/g, " ");
+/** Where the sentence holding `at` starts: after the last « . », « ! », « ? » or line break before it. */
+const sentenceStart = (text: string, at: number) => Math.max(...[".", "!", "?", "\n"].map((mark) => text.lastIndexOf(mark, at - 1))) + 1;
+
 /**
- * The quantity a sentence says without ambiguity: its only number, in digits, neither signed nor denied, nor a rank, a
- * bound, a part of a date, an alternative, a size or a reference (`saidNumbers`). « 1200 » and « 1 200 » are 1200; a
- * decimal (« 12,5 ») never equals the tool's whole quantity. A sentence with two numbers (« entre 12 et 15 »,
- * « le 12/03 », « 40 ou 50 », « poste 3, saisis 12 ») says none.
+ * The quantity a request says without ambiguity: its only number, in digits, neither signed nor a rank, a bound, a part
+ * of a date, an alternative, a size or a reference (`saidNumbers`), with no negation before it in its sentence (« Ne
+ * saisis pas, attends : 40 » says none). « 1200 » and « 1 200 » are 1200; a decimal (« 12,5 ») never equals the tool's
+ * whole quantity. A request with two numbers (« entre 12 et 15 », « le 12/03 », « poste 4, saisis 12 ») says none.
  */
-function saidQuantity(text: string) {
+function saidQuantity(question: string) {
+  const text = prepareSentence(question);
   const numbers = saidNumbers(text);
   const [only] = numbers;
-  return numbers.length === 1 && only.kind === "plain" ? only.value : null;
+  return numbers.length === 1 && only.kind === "plain" && !saysNegation(text.slice(sentenceStart(text, only.start), only.start))
+    ? only.value : null;
 }
 
-/** The reason said: its words, with no negation anywhere before them (« ce n’est pas du tout un doublon » says none). */
+/**
+ * The reason said: its words, the words of no other reason in the request (« un doublon ou une erreur de lecture »), no
+ * negation before them in their sentence nor anywhere after them (« doublon, je ne crois pas », « C’est un doublon ?
+ * Non. »). A negation in an earlier sentence does not reach it.
+ */
 function saysReason(said: string, reason: ItemSetAsideReason) {
   const words = REASON_WORDS[reason].exec(said);
-  return words !== null && !saysNegation(said.slice(0, words.index));
+  if (!words) return false;
+  const others = ITEM_SET_ASIDE_REASONS.filter((other) => other !== reason).some((other) => REASON_WORDS[other].test(said));
+  return !others && !saysNegation(said.slice(sentenceStart(said, words.index), words.index))
+    && !saysNegation(said.slice(words.index + words[0].length));
 }
 
 /**

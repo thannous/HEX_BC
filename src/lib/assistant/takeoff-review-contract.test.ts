@@ -19,6 +19,10 @@ describe("the values a spoken or written request starts a confirmation with", ()
     ["Saisis 1 200.", 1200],
     ["Saisis 12 pour ce poste.", 12],
     ["saisis 1 200", 1200],
+    ["Saisis 120 m2", 120],
+    ["Saisis 35 m3", 35],
+    ["saisis 1 200 m2", 1200],
+    ["Je n’ai pas fini. Saisis 40.", 40],
   ])("prefills a whole quantity said without ambiguity: « %s »", (question, said) => {
     expect(quantity(question, said)).toEqual({ quantity: said });
   });
@@ -51,6 +55,16 @@ describe("the values a spoken or written request starts a confirmation with", ()
     ["pas 40, attends", 40],
     ["Saisis 12 sur la 3e ligne.", 12],
     ["Saisis 12 pour le poste 4.", 12],
+    ["saisis moins 5", 5],
+    ["Pour le poste 4, saisis quatre", 4],
+    ["article 4 : saisis quatre", 4],
+    ["lot 8", 8],
+    ["page 8", 8],
+    ["poste #8", 8],
+    ["réf. 12", 12],
+    ["saisis \uff0d5", 5],
+    ["Ne saisis pas, attends : 40", 40],
+    ["la 8ième ligne, c’est huit", 8],
   ])("prefills nothing from a number that is not the only one said, plain and whole: « %s » is not %d", (question, proposed) => {
     expect(quantity(question, proposed)).toEqual({});
   });
@@ -62,14 +76,20 @@ describe("the values a spoken or written request starts a confirmation with", ()
     ["ce n’est pas du tout un doublon", "doublon"],
     ["je ne pense pas que ce soit un doublon", "doublon"],
     ["Ce n’est pas une erreur de lecture : c’est un doublon.", "doublon"],
-  ] as const)("chooses no reason after a negation anywhere before it: « %s »", (question, motif) => {
+    ["C’est un doublon ? Non.", "doublon"],
+    ["Un doublon ? Non, une erreur de lecture.", "doublon"],
+    ["doublon, je ne crois pas", "doublon"],
+    ["c’est un doublon ou une erreur de lecture", "doublon"],
+    ["C’est un doublon, pas une erreur de lecture.", "doublon"],
+  ] as const)("chooses no reason denied in its sentence, denied after it, or said beside another: « %s »", (question, motif) => {
     expect(reason(question, motif)).toEqual({});
   });
 
   it.each([
     ["c’est un doublon", "doublon", "duplicate"],
     ["Écarte-le, hors périmètre.", "hors_perimetre", "out_of_scope"],
-    ["C’est un doublon, pas une erreur de lecture.", "doublon", "duplicate"],
+    ["Je n’ai pas encore vu celui-ci. C’est un doublon.", "doublon", "duplicate"],
+    ["Je n’ai pas encore vu celui-ci.\nC’est un doublon", "doublon", "duplicate"],
   ] as const)("chooses the reason the member said: « %s »", (question, motif, said) => {
     expect(reason(question, motif)).toEqual({ reason: said });
   });

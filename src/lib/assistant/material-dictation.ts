@@ -6,20 +6,28 @@
  * member checks it on screen.
  */
 
-import { saidNumbers, type SaidNumber } from "./said-numbers";
+import { prepareSentence, saidNumbers, type SaidNumber } from "./said-numbers";
 
 const DIGIT = /\p{Nd}/u;
 
 const LETTER = /\p{L}/u;
 
 /**
+ * Lower case, and spaces dropped except between two words: « laiton - chromé » is « laiton-chromé ».
+ */
+function words(text: string) {
+  return prepareSentence(text).toLowerCase().replace(/\s+/gu, (space, offset: number, whole: string) =>
+    LETTER.test(whole[offset - 1] ?? "") && LETTER.test(whole[offset + space.length] ?? "") ? " " : "");
+}
+
+/**
  * Whether a size written without digits (« inox ») is in `request`, case and spaces aside, as whole words: « Cu » is
  * not in « cuivre », nor « s c » in « coudes cuivre ».
  */
 function wordsFound(value: string, request: string) {
-  const wanted = value.normalize("NFC").toLowerCase().trim().replace(/\s+/gu, " ");
+  const wanted = words(value);
   if (!wanted) return false;
-  const text = request.toLowerCase().replace(/\s+/gu, " ");
+  const text = words(request);
   for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) {
     const end = at + wanted.length;
     if (LETTER.test(wanted[0]) && LETTER.test(text[at - 1] ?? "")) continue;
@@ -35,7 +43,7 @@ function wordsFound(value: string, request: string) {
  * is never « 126 ».
  */
 function sizeWritings(value: string, request: string) {
-  const chars = [...value.normalize("NFC").toLowerCase().replace(/\s+/gu, "").replaceAll("×", "x")];
+  const chars = [...prepareSentence(value).toLowerCase().replace(/\s+/gu, "").replaceAll("×", "x")];
   const source = chars.map((char, index) => {
     const previous = chars[index - 1];
     const space = previous !== undefined && (LETTER.test(previous) !== LETTER.test(char) || previous === "x" || char === "x");
@@ -60,8 +68,9 @@ function quantityCandidates(quantity: number, said: readonly SaidNumber[]) {
 }
 
 /**
- * The numbers said that may be `size`: an occurrence the size is written over, whole, with no other digit (« 42 » is
- * not in « 42×1,5 » nor « DN 42 »), or the number alone of a size marked as such (« 42 » in « Ø 42 » or « 42 mm »).
+ * The numbers said that may be `size`: an occurrence the size is written over, whole, with no digit of another number
+ * (« 42 » is not in « 42×1,5 », nor « DN50 PN16 » over two sizes said), or the number alone of a marked size (« 42 » in
+ * « Ø 42 » or « 42 mm », « 50 » in « DN 50 »).
  */
 function sizeCandidates(size: string, request: string, said: readonly SaidNumber[]) {
   const spans = sizeWritings(size, request);
@@ -113,7 +122,7 @@ export type DictatedLineCheck = {
  * lines a correction adds and the values it changes. An empty request (WebMCP) leaves every value to check.
  */
 export function checkDictatedLines(lines: readonly DictatedValues[], request: string): DictatedLineCheck[] {
-  const text = request.normalize("NFC");
+  const text = prepareSentence(request);
   const said = saidNumbers(text);
   const claims = lines.flatMap(({ quantity, dimension }, line) => [
     ...(quantity === null ? [] : [{ line, field: "quantity" as const, numbers: quantityCandidates(quantity, said) }]),
