@@ -44,9 +44,9 @@ vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({
 }));
 vi.mock("./AssistantCctpReview", () => ({ default: () => <div role="dialog" aria-label="Revue du CCTP" /> }));
 
-function Editor() {
+function Editor({ isReadOnly }: { isReadOnly: boolean }) {
   const { selectedIds: checked, handleItemSelection } = useMultiSelect({ visibleIds });
-  const navigation = useGridNavigation({ rows });
+  const navigation = useGridNavigation({ rows, disabled: isReadOnly });
   useEstimateAssistantSelection({
     versionId, navigation, selectedLineIdList: checked, itemById, itemByClientKey: itemById, visibleLineIds,
   });
@@ -60,22 +60,32 @@ function Editor() {
     }}>
       <div role="grid">{items.map((item) => <EstimateEditorRow key={item.id}
         item={item} versionId={versionId} estimateCurrency="EUR" depth={0} unitValue="u" supplyTypeValue=""
-        qualityFlags={[]} detectedOutlierFlags={[]} dismissedOutlierFlags={[]} supplyTypeById={new Map()} laborRoles={[]}
+        qualityFlags={item === first ? ["missing_quantity"] : []} detectedOutlierFlags={[]} dismissedOutlierFlags={[]} supplyTypeById={new Map()} laborRoles={[]}
         isLineSelected={checked.includes(item.id)} hasSupplierComparisonMismatch={false} sectionTotals={null}
-        isDragDisabled isOutlierActionPending={false} isReadOnly={false} hideEditingActions={false} isLaborSplitEnabled={false}
+        isDragDisabled isOutlierActionPending={false} isReadOnly={isReadOnly} hideEditingActions={false} isLaborSplitEnabled={false}
         visibleColumns={new Set(["marge"])}
       />)}</div>
     </EstimateEditorRowActionsProvider>
   </EstimateSpreadsheetProvider>;
 }
 
+function workspace(isReadOnly = false) {
+  return <DashboardAssistantWorkspace {...owner}><button>Hors grille</button><Editor isReadOnly={isReadOnly} /></DashboardAssistantWorkspace>;
+}
+
 function openEditor() {
-  return render(<DashboardAssistantWorkspace {...owner}><Editor /></DashboardAssistantWorkspace>);
+  return render(workspace());
 }
 
 const declaredNames = () => [...declared.keys()].filter((name) => name === lineTool || name === cctpTool).sort();
 const cell = (item: EstimateItem) => screen.getByRole("grid").querySelector<HTMLElement>(`[data-cell-id="${item.id}::quantity"]`)!;
 const checkbox = (item: EstimateItem) => screen.getByRole("checkbox", { name: `Sélectionner la ligne ${item.title}` });
+
+const detail = (line: EstimateItem, total: string) => ({
+  id: line.id, designation: line.title, section: "", quantite: 1, unite: "u", statut: "Chiffrée", taux_tva: null,
+  restriction: "Vue document", calcul: { pu_ht: total, total_ht: total },
+  devis: { id: versionId, titre: "Devis de test", version: "V1", statut: "draft", moteur_de_calcul: 3, devise: "EUR" as const, montants: "Montants enregistrés" },
+});
 
 beforeEach(() => {
   window.history.replaceState(null, "", pathname);
@@ -197,14 +207,69 @@ it("offers the line read on a selected cell and withdraws it for a range across 
   await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
 });
 
+it("keeps the line read absent after a press on a cell while the lease is pending", async () => {
+  const { rerender } = render(workspace(true));
+  await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+  const quantity = cell(second);
+
+  // jsdom does not apply the browser's default focus after an uncancelled press.
+  expect(fireEvent.mouseDown(quantity, { button: 0 })).toBe(true);
+  act(() => quantity.focus());
+  await act(async () => { rerender(workspace()); });
+
+  expect(quantity).toHaveFocus();
+  expect(declaredNames()).toEqual([cctpTool]);
+});
+
+it("restores the line read when the lease returns to the cell the member selected", async () => {
+  const { rerender } = openEditor();
+  const quantity = cell(second);
+  fireEvent.mouseDown(quantity, { button: 0 });
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+
+  rerender(workspace(true));
+  await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+  rerender(workspace());
+
+  expect(quantity).toHaveFocus();
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+  vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValueOnce({ ok: true, data: detail(second, "40,00 €") });
+  await expect(declared.get(lineTool)!.execute({}, { signal: new AbortController().signal })).resolves.toMatchObject({
+    id: second.id, calcul: { total_ht: "40,00 €" },
+  });
+  expect(readSelectedEstimateLineFromPage).toHaveBeenCalledWith(owner, versionId, second.id);
+});
+
+it.each(["before", "during"] as const)("keeps the line read absent when focus leaves %s the lock and a quality badge returns it", async (when) => {
+  const { rerender } = openEditor();
+  fireEvent.mouseDown(cell(first));
+  await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
+  if (when === "before") act(() => screen.getByRole("button", { name: "Hors grille" }).focus());
+
+  rerender(workspace(true));
+  await waitFor(() => expect(declaredNames()).toEqual([cctpTool]));
+  if (when === "during") act(() => cell(second).focus());
+  fireEvent.click(screen.getByTitle(/Quantité manquante/));
+  expect(cell(first)).toHaveFocus();
+  await act(async () => { rerender(workspace()); });
+
+  expect(declaredNames()).toEqual([cctpTool]);
+});
+
+it("keeps a multi-row range from turning into a line read on unlock", async () => {
+  const { rerender } = openEditor();
+  fireEvent.mouseDown(cell(first));
+  fireEvent.keyDown(cell(first), { key: "ArrowDown", shiftKey: true });
+  await act(async () => { rerender(workspace(true)); });
+  await act(async () => { rerender(workspace()); });
+
+  expect(cell(first)).toHaveFocus();
+  expect(declaredNames()).toEqual([cctpTool]);
+});
+
 it("refuses the pending read of A after B is selected and reads B on retry", async () => {
   const read = vi.mocked(readSelectedEstimateLineFromPage);
   const firstAnswer = Promise.withResolvers<Awaited<ReturnType<typeof readSelectedEstimateLineFromPage>>>();
-  const detail = (line: EstimateItem, total: string) => ({
-    id: line.id, designation: line.title, section: "", quantite: 1, unite: "u", statut: "Chiffrée", taux_tva: null,
-    restriction: "Vue document", calcul: { pu_ht: total, total_ht: total },
-    devis: { id: versionId, titre: "Devis de test", version: "V1", statut: "draft", moteur_de_calcul: 3, devise: "EUR" as const, montants: "Montants enregistrés" },
-  });
   read.mockReturnValueOnce(firstAnswer.promise).mockResolvedValueOnce({ ok: true, data: detail(second, "40,00 €") });
   openEditor();
   fireEvent.mouseDown(cell(first));

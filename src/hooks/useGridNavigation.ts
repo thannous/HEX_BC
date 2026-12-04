@@ -12,6 +12,8 @@ import {
   type RefCallback,
 } from "react";
 
+import { GridLockedSelection } from "@/hooks/grid-locked-selection";
+import { findRowWithColumn } from "@/hooks/grid-row-search";
 import type {
   SpreadsheetCell,
   SpreadsheetCellOptions,
@@ -187,19 +189,6 @@ export function hasGridCell(model: GridModel, cell: SpreadsheetCell) {
   const rowIndex = model.rowIndexById.get(cell.rowId);
   if (rowIndex === undefined) return false;
   return model.rowColumns[rowIndex].includes(cell.columnKey);
-}
-
-function findRowWithColumn(
-  model: GridModel,
-  columnKey: string,
-  from: number,
-  to: number
-): number {
-  const step = from <= to ? 1 : -1;
-  for (let index = from; step > 0 ? index <= to : index >= to; index += step) {
-    if (model.rowColumns[index]?.includes(columnKey)) return index;
-  }
-  return -1;
 }
 
 /**
@@ -391,6 +380,7 @@ export function createGridEngine(): GridEngine {
   let activeId: string | null = null;
   let activeCell: SpreadsheetCell | null = null;
   let hasCellSelection = false;
+  const lockedSelection = new GridLockedSelection();
   let extentId: string | null = null;
   let editingId: string | null = null;
   let editingCell: SpreadsheetCell | null = null;
@@ -1039,6 +1029,7 @@ export function createGridEngine(): GridEngine {
         if (pendingFocusId === cellId) honourPendingFocus(cellId, node);
         return;
       }
+      if (lockedSelection.cellId === cellId) lockedSelection.clear();
       cells.delete(cellId);
       if (cellRefs.get(cellId) === ref) cellRefs.delete(cellId);
     };
@@ -1105,10 +1096,15 @@ export function createGridEngine(): GridEngine {
     const previousModel = model;
     const previousActive = activeCell;
     const wasDisabled = disabled;
+    // The disabled grid clears its range, so only a single selected row can survive.
+    if (nextDisabled && !wasDisabled && activeId && navigation.getSelectedRowId() !== null) {
+      lockedSelection.remember(activeId, cells.get(activeId));
+    }
     model = nextModel;
     disabled = nextDisabled;
 
     if (disabled || model.rowOrder.length === 0) {
+      if (lockedSelection.cellId && !isInModel(lockedSelection.cellId)) lockedSelection.clear();
       const changed =
         activeId !== null || editingId !== null || extentId !== null || wasDisabled !== disabled;
       setActive(null);
@@ -1122,6 +1118,7 @@ export function createGridEngine(): GridEngine {
     }
 
     let nextActiveId = activeId;
+    let restoreCellSelection = false;
     if (!activeCell || !hasGridCell(model, activeCell)) {
       nextActiveId = null;
       // A removed row: stay at the same place in the grid.
@@ -1147,11 +1144,13 @@ export function createGridEngine(): GridEngine {
           focusedId && isInModel(focusedId)
             ? focusedId
             : toGridCellId({ rowId: model.rowOrder[0], columnKey: model.rowColumns[0][0] });
+        restoreCellSelection = nextActiveId === lockedSelection.cellId && lockedSelection.stillFocused(cells.get(nextActiveId));
       }
     }
+    lockedSelection.clear();
 
     if (nextActiveId !== activeId) {
-      setActive(nextActiveId);
+      setActive(nextActiveId, restoreCellSelection);
       extentId = null;
     } else if (extentId && !isInModel(extentId)) {
       extentId = null;
@@ -1173,6 +1172,7 @@ export function createGridEngine(): GridEngine {
     };
     document.addEventListener("pointerdown", recordPointer, true);
     return () => {
+      lockedSelection.clear();
       document.removeEventListener("pointerdown", recordPointer, true);
       stopDragging();
       if (refocusTimer !== null) {
@@ -1218,6 +1218,7 @@ export function createGridEngine(): GridEngine {
       return bounds && bounds.rowStart !== bounds.rowEnd ? null : activeCell?.rowId ?? null;
     },
     clearCellSelection: () => {
+      lockedSelection.clear();
       if (!hasCellSelection) return;
       hasCellSelection = false;
       emit();

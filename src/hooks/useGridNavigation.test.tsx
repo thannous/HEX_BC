@@ -720,6 +720,67 @@ describe("useGridNavigation", () => {
     expect(activeCellId()).toBe("S::title");
   });
 
+  it("clears a suspended cell selection without notifying subscribers a second time", () => {
+    const rows = createRows();
+    let grid!: GridNavigationResult;
+    const harness = (disabled: boolean) => <Harness rows={rows} disabled={disabled} onNavigation={navigation => { grid = navigation; }} />;
+    const { rerender } = render(harness(false));
+    select("L2", "quantity");
+    const notify = vi.fn();
+    grid.subscribe(notify);
+    rerender(harness(true));
+    act(() => grid.clearCellSelection());
+    rerender(harness(false));
+
+    expect(focusedCellId()).toBe("L2::quantity");
+    expect(grid.getSelectedRowId()).toBeNull();
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves the line unselected when its cell did not hold the focus as the grid was locked", () => {
+    const rows = createRows();
+    let grid!: GridNavigationResult;
+    const harness = (disabled: boolean) => <Harness rows={rows} disabled={disabled} onNavigation={navigation => { grid = navigation; }} />;
+    const { rerender } = render(harness(false));
+    select("L2", "quantity");
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(grid.getSelectedRowId()).toBe("L2");
+    // The focus then comes back unseen: the rule may not rest on focus events alone.
+    const unseen = new AbortController();
+    for (const type of ["focus", "blur"]) {
+      window.addEventListener(type, event => event.stopImmediatePropagation(), { capture: true, signal: unseen.signal });
+    }
+    rerender(harness(true));
+    act(() => cellNode("L2", "quantity").focus());
+    rerender(harness(false));
+    unseen.abort();
+
+    expect(focusedCellId()).toBe("L2::quantity");
+    expect(grid.getSelectedRowId()).toBeNull();
+  });
+
+  it("stops listening to focus changes once the lock ends or the grid goes away", () => {
+    const rows = createRows();
+    const harness = (disabled: boolean) => <Harness rows={rows} disabled={disabled} />;
+    const { rerender, unmount } = render(harness(false));
+    const listen = vi.spyOn(window, "addEventListener");
+    const lockSignals = () => {
+      select("L2", "quantity");
+      listen.mockClear();
+      rerender(harness(true));
+      return listen.mock.calls.filter(([type]) => type === "focus" || type === "blur")
+        .map(([, , options]) => (options as AddEventListenerOptions).signal!);
+    };
+    const first = lockSignals();
+    expect(first.map(signal => signal.aborted)).toEqual([false, false]);
+    rerender(harness(false));
+    expect(first.map(signal => signal.aborted)).toEqual([true, true]);
+    const second = lockSignals();
+    unmount();
+    expect(second.map(signal => signal.aborted)).toEqual([true, true]);
+    listen.mockRestore();
+  });
+
   it("asks for a row that is not rendered and focuses it when it arrives", async () => {
     const rows = createRows(12);
     const onActiveCellNotMounted = vi.fn();
