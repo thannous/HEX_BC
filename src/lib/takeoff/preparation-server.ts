@@ -36,6 +36,7 @@ import {
   PREPARATION_REFERENCE_LIMITS, preparationReferenceFileLimit, PreparationReferenceRefusal, readPreparationReference,
   type PreparationReferenceFormat,
 } from "@/lib/takeoff/preparation-reference-loader";
+import { planReadingRole } from "@/lib/takeoff/plan-reading-inputs";
 import { inspectPlanSetResourceBudget, PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
 import { getPlanSetMaxPdfPages } from "@/lib/takeoff/source-loader";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
@@ -239,7 +240,7 @@ export class PreparationPlanBudgetError extends TakeoffError {
 
 /** Why the worker would not attach a reference, in French for the member who confirms, and as the coverage names it. */
 function referenceIssue(source: TakeoffPreparationSource, issue: PreparationReferenceRefusal["reason"] | "unsupported_format" | "unreadable"
-  | "outside_affaire" | "file_limit" | "size_limit", past: readonly TakeoffPreparationSource[] = [source]): { reason: PreparationSealOmission["reason"]; error: TakeoffError } {
+  | "outside_affaire" | "file_limit" | "size_limit" | "kept_file_limit" | "kept_size_limit", past: readonly TakeoffPreparationSource[] = [source]): { reason: PreparationSealOmission["reason"]; error: TakeoffError } {
   const name = `« ${source.document_name} »`;
   const limits = PREPARATION_REFERENCE_LIMITS;
   const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
@@ -262,6 +263,10 @@ function referenceIssue(source: TakeoffPreparationSource, issue: PreparationRefe
     case "file_limit":
       return tooLarge(`Une analyse lit au plus ${limits.files} pièces de référence : ${past.map((entry) => `« ${entry.document_name} »`).join(", ")} ${past.length > 1 ? "dépassent" : "dépasse"} cette limite. Retirez des pièces avant de confirmer.`);
     case "size_limit": return tooLarge(`Les pièces de référence dépassent ${megabytes(limits.originalBytes)} Mo avec ${name}. Réduisez la sélection avant de confirmer.`);
+    // The written pieces no reading receives, kept as sources of the preparation: their own bound, of the same values.
+    case "kept_file_limit":
+      return tooLarge(`Une préparation retient au plus ${limits.files} pièces en plus des plans et du CCTP : ${past.map((entry) => `« ${entry.document_name} »`).join(", ")} ${past.length > 1 ? "dépassent" : "dépasse"} cette limite. Retirez des pièces avant de confirmer.`);
+    case "kept_size_limit": return tooLarge(`Les pièces retenues en plus des plans et du CCTP dépassent ${megabytes(limits.originalBytes)} Mo avec ${name}. Réduisez la sélection avant de confirmer.`);
     case "page_limit": return tooLarge(`Les pièces de référence dépassent ${limits.retainedPages} pages retenues avec ${name}. Restreignez ses pages ou retirez-la avant de confirmer.`);
     case "context_limit": return tooLarge(`Le contenu joint des pièces de référence dépasse ${megabytes(limits.contextBytes)} Mo avec ${name}. Réduisez la sélection avant de confirmer.`);
     case "invalid_pages":
@@ -281,12 +286,19 @@ function referenceIssue(source: TakeoffPreparationSource, issue: PreparationRefe
  * every active piece of the dossier (a file uploaded for a launch is sealed by its launch) are read now and digested;
  * a dossier preparation's are recorded as attested by the server.
  *
- * Before any download, a reference is checked from its row: its format, its recorded size, and that its Storage key is
- * the one the dossier wrote for it in this affaire (`isAffaireIntakeStorageKey`: the server's own client is not bound by
- * the bucket's policy). Its stored file must then be the size its row records. It is read as the worker reads it
- * (`readPreparationReference`), within the same bounds, and charged to them only once kept. One the worker would refuse
- * stops a confirmation, told to the member (`throw`; the whole selection is bounded before any download), or is left
- * out of an automatic start, named with its reason (`omit`).
+ * Before any download, a written piece is checked from its row: its recorded size, and that its Storage key is the one
+ * the dossier wrote for it in this affaire (`isAffaireIntakeStorageKey`: the server's own client is not bound by the
+ * bucket's policy). Its stored file must then be the size its row records. One that cannot be read stops a
+ * confirmation, told to the member (`throw`), or is left out of an automatic start, named with its reason (`omit`).
+ *
+ * A reference a reading attaches (`planReadingRole`: the CCTP) is checked as the worker reads it besides: its format
+ * from its row, then its bytes (`readPreparationReference`), within the same bounds, charged to them only once kept
+ * (a confirmation's whole selection is bounded before any download). One the worker would refuse stops a confirmation
+ * or is left out of an automatic start in the same way. A written piece no reading receives (a DPGF, an annex) stays a
+ * source of the preparation, its bytes digested: the reading's formats, pages and context do not apply to it, and it
+ * takes nothing of the references' bounds. Those pieces have a bound of their own, of the same values (their number,
+ * their stored size together), checked from the rows before any download: past it, a confirmation stops and an
+ * automatic start leaves the piece out, as for a reference.
  *
  * A plan that cannot be read stops both (`PreparationPlanSealError`). A plan is opened as the worker opens it
  * (`openPreparedPlan`), its real size and pages counted; once the caller has applied the revision choices,
@@ -321,29 +333,41 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     omittedReferences.push({ id: source.document_id, name: source.document_name, reason });
   };
   const sealed = draft.sources.filter((source) => source.active && !source.document_id.startsWith("upload:"));
-  // From the rows alone, before any download. A confirmation keeps every reference or none: its whole selection is
+  // What a reading attaches (`planReadingRole`). Another written piece is sealed as a source the member retained.
+  const attached = (source: TakeoffPreparationSource) => planReadingRole(source.kind) === "reference";
+  // Two bounds of the same values (number of pieces, stored size together), each with its own budget: the references,
+  // and the written pieces kept beside them.
+  const bounds = () => ({ reference: createPreparationReferenceBudget(), kept: createPreparationReferenceBudget() });
+  const boundOf = (source: TakeoffPreparationSource) => attached(source)
+    ? { share: "reference", files: "file_limit", size: "size_limit" } as const
+    : { share: "kept", files: "kept_file_limit", size: "kept_size_limit" } as const;
+  // From the rows alone, before any download. A confirmation keeps every written piece or none: its whole selection is
   // bounded here, the pieces past the limit named.
   const formats = new Map<TakeoffPreparationSource, PreparationReferenceFormat>();
-  const selection = createPreparationReferenceBudget();
+  const selection = bounds();
   const pastFileLimit: TakeoffPreparationSource[] = [];
   for (const source of sealed.filter((entry) => entry.kind !== "plan")) {
-    const format = classifyPreparationReferenceFormat({ file_name: source.document_name, mime_type: source.mime_type });
+    const format = attached(source) ? classifyPreparationReferenceFormat({ file_name: source.document_name, mime_type: source.mime_type }) : null;
     const row = options.documents.get(source.document_id);
     const path = available.get(source.document_id)?.file_path;
-    if (!format) leaveOut(source, "unsupported_format");
+    if (attached(source) && !format) leaveOut(source, "unsupported_format");
     else if (!path || !row || !isPreparationReferenceSize(row.size_bytes)) leaveOut(source, "unreadable");
     else if (!isAffaireIntakeStorageKey(path, { ...options.affaire, uploadId: row.upload_id, documentId: source.document_id })) {
       leaveOut(source, "outside_affaire");
     } else {
-      formats.set(source, format);
+      if (format) formats.set(source, format);
       if (options.onReferenceIssue !== "throw") continue;
-      if (preparationReferenceFileLimit(selection, row.size_bytes) === "files") pastFileLimit.push(source);
-      else if (!admitPreparationReferenceFile(selection, row.size_bytes)) leaveOut(source, "size_limit");
+      const bound = boundOf(source);
+      if (preparationReferenceFileLimit(selection[bound.share], row.size_bytes) === "files") pastFileLimit.push(source);
+      else if (!admitPreparationReferenceFile(selection[bound.share], row.size_bytes)) leaveOut(source, bound.size);
     }
   }
-  if (pastFileLimit.length) throw referenceIssue(pastFileLimit[0], "file_limit", pastFileLimit).error;
-  // A reference's share of the file and size bounds is taken once it is read and kept: one left out takes nothing.
-  const budget = createPreparationReferenceBudget();
+  for (const share of ["reference", "kept"] as const) {
+    const past = pastFileLimit.filter((source) => boundOf(source).share === share);
+    if (past.length) throw referenceIssue(past[0], boundOf(past[0]).files, past).error;
+  }
+  // A piece's share of its file and size bounds is taken once it is read and kept: one left out takes nothing.
+  const budget = bounds();
   for (const source of sealed) {
     if (!source.active) continue;
     const current = available.get(source.document_id);
@@ -361,10 +385,12 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
       leaveOut(source, "unreadable");
       continue;
     }
+    const format = formats.get(source);
     if (row) {
-      const limit = preparationReferenceFileLimit(budget, row.size_bytes);
+      const bound = boundOf(source);
+      const limit = preparationReferenceFileLimit(budget[bound.share], row.size_bytes);
       if (limit) {
-        leaveOut(source, limit === "files" ? "file_limit" : "size_limit");
+        leaveOut(source, limit === "files" ? bound.files : bound.size);
         continue;
       }
     }
@@ -377,17 +403,19 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const previousHash = source.content_hash;
     source.content_hash = sha256Hex(bytes);
-    if (row) {
+    if (row && format) {
       try {
-        const reference = await readPreparationReference({ bytes: Buffer.from(bytes), format: formats.get(source)!,
-          document: { file_name: source.document_name, mime_type: source.mime_type }, pages: source.pages }, budget);
+        const reference = await readPreparationReference({ bytes: Buffer.from(bytes), format,
+          document: { file_name: source.document_name, mime_type: source.mime_type }, pages: source.pages }, budget.reference);
         options.onSourceRead?.(source, { bytes: reference.data, mimeType: reference.mimeType });
       } catch (refusal) {
         if (!(refusal instanceof PreparationReferenceRefusal)) throw refusal;
         leaveOut(source, refusal.reason);
         continue;
       }
-      admitPreparationReferenceFile(budget, row.size_bytes);
+      admitPreparationReferenceFile(budget.reference, row.size_bytes);
+    } else if (row) {
+      admitPreparationReferenceFile(budget.kept, row.size_bytes);
     } else {
       options.onSourceRead?.(source, { bytes, mimeType: "application/pdf" });
       // Opened as the worker opens it, its real size and pages counted. The worker never opens a version the revision

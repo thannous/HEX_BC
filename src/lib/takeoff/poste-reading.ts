@@ -27,6 +27,7 @@ import {
   type PostePlanReading,
   type PosteVectorReading,
 } from "@/lib/takeoff/poste-exchange-merge";
+import { planReadingReferenceFiles, type PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
@@ -43,9 +44,6 @@ import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
  * the plan's own pages, and checked again as a whole. Nothing is written here: the processor publishes the result.
  */
 
-/** A reference of the preparation, read for the job: its kind, name and indice, and its bytes as the provider sends them. */
-export type PosteReadingReference = { kind: "dpgf" | "cctp" | "other"; name: string; revision: string | null; data: string; mimeType: string };
-
 export type PosteUnitReading = {
   fragments: PosteFragmentReading[];
   /** The plan's original pages, in the order of its PDF. */
@@ -58,14 +56,6 @@ export type PosteUnitReading = {
   durationMs: number;
   metrics: LevelCChunkMetric[];
 };
-
-/**
- * The references the second order attaches: the written technical pieces (CCTP) only. A DPGF's rows are the list itself,
- * read without their quantities and prices; any other piece (a price schedule, a mail) may carry prices.
- */
-export function posteReadingReferences(references: readonly PosteReadingReference[]) {
-  return references.filter((reference) => reference.kind === "cctp");
-}
 
 function emptyMetric(index: number, chunk: { startPage: number; endPage: number }, model: string): LevelCChunkMetric {
   return { provider: "chatgpt", index, start: chunk.startPage, end: chunk.endPage, input_tokens: 0, reasoning_tokens: 0, output_tokens: 0,
@@ -101,7 +91,8 @@ export async function readPlanAgainstItemList(input: {
     maxCostCents: number };
   /** The plan's PDF as the job reads it (its retained pages), and the original page of each of its pages. */
   pdf: { fileName: string; bytes: ArrayBuffer; originalPageNumbers?: number[] };
-  references?: readonly PosteReadingReference[];
+  /** The references the reading rule admitted for the job (`plan-reading-inputs.ts`): the written technical pieces. */
+  references?: readonly PlanReadingReference[];
   preparation?: TakeoffPreparationSnapshot | null;
   /** Before each call: the processor's own checks (the lease renewed, the tenant still active). */
   beforeCall?: () => Promise<void>;
@@ -111,9 +102,7 @@ export async function readPlanAgainstItemList(input: {
   const chunks = buildPdfChunks(pageCount, input.config);
   const calls = planPosteExchangeCalls({ listRevision: input.listRevision, items: input.items, fragments: chunks,
     ownedPages: ownedChunkPages(chunks) });
-  const references = posteReadingReferences(input.references ?? []);
-  const contextSourceHints = references.map((reference, index) =>
-    `Pièce de référence jointe ${index + 1} : « ${reference.name} » (${reference.kind}${reference.revision ? `, indice ${reference.revision}` : ""})`);
+  const referenceFiles = planReadingReferenceFiles(input.references);
   const fragments: PosteFragmentReading[] = [];
   const metrics: LevelCChunkMetric[] = [];
   const tokenUsage: TokenUsage = { inputTokens: 0, reasoningTokens: 0, outputTokens: 0, totalTokens: 0 };
@@ -131,11 +120,10 @@ export async function readPlanAgainstItemList(input: {
       }
       await input.beforeCall?.();
       const result = await input.call({
-        prompt: getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: input.preparation, contextSourceHints,
+        prompt: getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: input.preparation, references: input.references,
           sourceHint: createChunkPromptSourceHint({ fileName: input.pdf.fileName, chunk: call.fragment, totalChunks: chunks.length }) }),
         schema: PosteExchangeOutputSchema,
-        files: [...references.map((reference) => ({ data: reference.data, mimeType: reference.mimeType })),
-          { data: fragmentBytes.data, mimeType: "application/pdf" }],
+        files: [...referenceFiles, { data: fragmentBytes.data, mimeType: "application/pdf" }],
         timeoutMs: input.config.timeoutMs,
         context: { jobId: input.job.id, tenantId: input.job.tenant_id, level: TAKEOFF_LEVEL_C, promptVersion: POSTE_EXCHANGE_PROMPT_VERSION,
           model: input.model },

@@ -546,15 +546,21 @@ confirmation. Les changements ne remplacent pas silencieusement la version
 confirmée.
 
 Les copies de contenu identique sont regroupées dans la lecture et toutes
-leurs identités sont conservées dans l’instantané. Les pièces DPGF et CCTP
-disponibles complètent le contexte dans les limites de format et de volume.
+leurs identités sont conservées dans l’instantané. Le CCTP disponible est joint
+à la lecture dans les limites de format et de volume. La DPGF et les autres
+pièces retenues restent des sources de la préparation, que le membre peut
+ouvrir : aucune lecture de plan ne les reçoit
+([ce qu’une lecture de plan reçoit](regles-metre.md)). La comparaison se fait
+avec la DPGF importée dans une version de devis ou avec la quantité de
+référence de la liste de postes, pas avec cette source.
 La préparation signale une pièce retenue que le serveur ne peut pas lire.
 
 Le scellement des sources est le même pour la confirmation d’un membre et pour
 le démarrage automatique
 ([`sealPreparationSources`](../../src/lib/takeoff/preparation-server.ts)). Avant
 tout téléchargement, il vérifie, depuis les lignes du dossier, le format et la
-taille enregistrée des pièces de référence, et que le fichier stocké est celui
+taille enregistrée des pièces de référence (les pièces jointes à la lecture,
+aujourd’hui le CCTP), et que le fichier stocké est celui
 que le dossier a enregistré pour cette pièce dans cette affaire (sa clé nomme
 l’entreprise, l’affaire, le dépôt et la pièce) : le serveur et le traitement
 lisent avec leur propre accès, que la règle de stockage des membres ne borne
@@ -564,7 +570,12 @@ plus la taille d’un plan). Il lit chaque pièce de référence comme le traite
 la lira
 ([`readPreparationReference`](../../src/lib/takeoff/preparation-reference-loader.ts)),
 dans les mêmes limites : 20 pièces, 20 Mo de fichiers, 200 pages retenues et 20
-Mo joints ; une pièce n’y compte qu’une fois lue et gardée. Une pièce que le
+Mo joints ; une pièce n’y compte qu’une fois lue et gardée. Une DPGF ou une
+autre pièce retenue n’est pas une pièce de référence : elle est scellée avec son
+empreinte, sans condition de format et hors de ces limites. Ces pièces ont leur
+propre borne, de mêmes valeurs (20 pièces, 20 Mo stockés), vérifiée depuis les
+lignes du dossier avant tout téléchargement : au-delà, la confirmation s’arrête
+en nommant la pièce, et le démarrage automatique la laisse de côté. Une pièce que le
 traitement refuserait (un PDF abîmé ou protégé, un classeur invalide, des pages
 retenues au-delà des limites) est montrée au membre avant sa confirmation, qui
 n’a pas lieu ; le démarrage automatique la laisse de côté et la nomme. Chaque
@@ -855,7 +866,8 @@ plan (voir le dernier point). La base en décide (migration
   niveaux reste une unité. Chaque job atteste la projection de son unité : son
   plan, ses pages d’origine retenues (les pages 2 et 7 restent 2 et 7 dans le
   résultat ; le travailleur les lit dans l’ordre du manifeste, croissant, quel que
-  soit l’ordre où sa source les listait), les références communes (DPGF, CCTP), et
+  soit l’ordre où sa source les listait), les références communes (DPGF, CCTP ;
+  seul le CCTP est joint à la lecture), et
   un renvoi à sa demande ;
   le PDF n’est pas recopié et la préparation commune n’est pas réécrite. Une
   référence n’est jamais une unité. Un dossier d’un seul plan donne un seul job.

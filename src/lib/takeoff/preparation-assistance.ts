@@ -6,6 +6,7 @@ import {
   takeoffPreparationSchema,
   type TakeoffPreparation,
 } from "@/lib/takeoff/preparation";
+import { planReadingRole } from "@/lib/takeoff/plan-reading-inputs";
 
 export const preparationProposalFieldSchema = z.enum([
   "objective", "scope.lots", "scope.networks", "scope.levels", "scope.zones",
@@ -99,15 +100,21 @@ export function applyTakeoffPreparationProposal(
   } });
 }
 
+/**
+ * A reservation records one piece. A question that cites several records one no reading of plans receives when it cites
+ * one (a DPGF, an annex), so that the reading rule withholds it (M653-02, `planReadingReservations`); its first otherwise.
+ */
 export function createTakeoffPreparationQuestion(
   preparation: TakeoffPreparation,
   proposal: TakeoffPreparationQuestionProposal,
 ): TakeoffPreparation {
+  const cited = proposal.source_document_ids.map((id) => preparation.sources.find((source) => source.document_id === id));
   if (preparation.unknowns.some((unknown) => unknown.id === proposal.id || unknown.question === proposal.question) ||
-      proposal.source_document_ids.some((id) => !preparation.sources.some((source) => source.document_id === id))) return preparation;
+      cited.some((source) => !source)) return preparation;
+  const recorded = cited.find((source) => planReadingRole(source!.kind) === null) ?? cited[0];
   return takeoffPreparationSchema.parse({ ...preparation, unknowns: [...preparation.unknowns, {
     id: proposal.id, question: proposal.question, impact: "reservation", status: "open",
-    answer: null, responsible: null, source_document_id: proposal.source_document_ids[0] ?? null, page: null,
+    answer: null, responsible: null, source_document_id: recorded?.document_id ?? null, page: null,
   }] });
 }
 

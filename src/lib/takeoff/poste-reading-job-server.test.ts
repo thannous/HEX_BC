@@ -36,6 +36,7 @@ vi.mock("@/lib/takeoff/poste-publication-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/poste-publication-server")>(), publishTakeoffItemAnswers: vi.fn(),
 }));
 
+import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { readSealedItemListItems } from "@/lib/takeoff/item-list-server";
 import { itemListEntries } from "@/lib/takeoff/item-list";
@@ -49,6 +50,11 @@ import { logCompletedAuditEvent } from "@/lib/takeoff/processing-audit";
 import { vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { buildTakeoffItemAnswersPublication, publishTakeoffItemAnswers } from "@/lib/takeoff/poste-publication-server";
 import { finishPlanReading, posteVectorReadings, readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
+import {
+  CCTP_PRESCRIPTION, fictionalAnnex, fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan, fictionalPreparationSnapshot,
+  forbiddenFigures, MEMBER_RESERVATION, PLAN_PRINT, readerRequestText,
+} from "@/lib/takeoff/plan-reading.test-fixtures";
+import { loadPlanReadingReferences } from "@/lib/takeoff/preparation-reference-loader";
 import { processItemListLevelC, readTakeoffItemListOrder } from "@/lib/takeoff/poste-reading-job-server";
 import { controlledPosteCall, orderSensitivePosteList, posteMeasured, posteNotFound, readPosteManifest } from "@/lib/takeoff/poste-reading.test-fixtures";
 import { boundPosteReadingRequest } from "@/lib/takeoff/poste-reading-bounds";
@@ -137,13 +143,25 @@ async function pdf(pages: number) {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-/** The unit's PDF: its 4 retained pages, the plan's original pages 3 to 6, with a DPGF and a CCTP confirmed as references. */
+/** The unit's PDF: its 4 retained pages, the plan's original pages 3 to 6. */
 async function sourceFile() {
   return { fileName: "Plan RDC.pdf", mimeType: "application/pdf", bytes: await pdf(4),
-    sourceDocument: { kind: "plan_file" as const, plan_file_id: PLAN }, sourcePageNumbersByPage: [3, 4, 5, 6],
-    contextFiles: [{ data: Buffer.from("Lavabo;9876,5;u").toString("base64"), mimeType: "text/csv" },
-      { data: Buffer.from("%PDF-1.4 cctp").toString("base64"), mimeType: "application/pdf" }],
-    contextReferences: [{ kind: "dpgf" as const, name: "DPGF.xlsx", revision: "A" }, { kind: "cctp" as const, name: "CCTP.pdf", revision: "B" }] };
+    sourceDocument: { kind: "plan_file" as const, plan_file_id: PLAN }, sourcePageNumbersByPage: [3, 4, 5, 6] };
+}
+
+/**
+ * The same unit for a preparation that retained a DPGF, an unclassified annex and a CCTP beside its plan: the written
+ * pieces loaded as the worker loads them (`loadPlanReadingReferences`, the dossier served by its filters), the plan
+ * printing its own text.
+ */
+async function dossierSourceFile(dpgf: "csv" | "workbook" | "pdf") {
+  const plan = await fictionalPlan(4);
+  const dossier = fictionalDossier({ tenantId: TENANT, projectId: PROJECT, planSetId: "plan-set" },
+    { plan, pieces: [await fictionalDpgf(dpgf), fictionalAnnex(), await fictionalCctp()] });
+  const preparationSnapshot = fictionalPreparationSnapshot(dossier.sources);
+  const worker = createSupabaseFake({ tables: dossier.tables, storage: { [AFFAIRE_INTAKE_BUCKET]: dossier.download } });
+  return { ...await sourceFile(), bytes: Uint8Array.from(plan).buffer, preparationSnapshot,
+    readingReferences: await loadPlanReadingReferences({ supabase: worker.client as never, job: job(), snapshot: preparationSnapshot }) };
 }
 
 /** The vector reading of the plan's page 5: an EF copper DN 22 length. */
@@ -563,14 +581,41 @@ describe("processItemListLevelC", () => {
     expect(publishTakeoffItemAnswers).not.toHaveBeenCalled();
   });
 
-  it("attaches the CCTP only, never the DPGF", async () => {
+  // M653-02 at the reader's frontier: what each call of the reading by items hands its reader, prompt and decoded files.
+  // The forms of a DPGF (CSV, workbook, PDF) are played once, by the free extraction (processor.test.ts): a DPGF is never
+  // loaded, so its form changes nothing here.
+  it("sends its reader the plan, the item, the CCTP and the member's own words, and nothing of a DPGF or of an annex its "
+    + "preparation retained", async () => {
     const call = controlledPosteCall();
-    await run({ call });
-    // The CCTP, then the plan's fragment; the DPGF's rows (with their quantities) never reach the model.
-    expect(call.received[0].files).toHaveLength(2);
-    expect(Buffer.from(call.received[0].files[0].data, "base64").toString()).toBe("%PDF-1.4 cctp");
-    expect(call.received[0].files.map((file) => Buffer.from(file.data, "base64").toString())).not.toContain("Lavabo;9876,5;u");
-    expect(call.received[0].prompt).not.toContain("DPGF.xlsx");
+    await run({ call, sourceFile: await dossierSourceFile("workbook") });
+    expect(call.received).toHaveLength(1);
+    const text = await readerRequestText(call.received[0]);
+    for (const figure of forbiddenFigures()) expect(text).not.toContain(figure);
+    expect(text).not.toMatch(/DPGF lot|Bordereau|Camille Fictive|aaaaaaaa-0000-4000-8000-0000000000d/u);
+    // The CCTP, then the plan's fragment: what the plan prints, what the item carries, the prescription, the member's answer.
+    expect(call.received[0].files.map((file) => file.mimeType)).toEqual(["application/pdf", "application/pdf"]);
+    expect(text).toContain(`${PLAN_PRINT} feuille 4`);
+    expect(text).toContain(VANNE.label);
+    expect(text).toContain(CCTP_PRESCRIPTION);
+    expect(text).toContain("CCTP plomberie.pdf");
+    expect(text).toContain(MEMBER_RESERVATION.answer);
+  });
+
+  // A new measure reads the affaire's confirmed preparation, of which it narrows the plans alone
+  // (`planTakeoffItemRemeasure`): its snapshot keeps the DPGF an active source.
+  it("sends the new measure of one item the same pieces: its plan and the CCTP, nothing of the DPGF its snapshot keeps", async () => {
+    const call = controlledPosteCall();
+    const file = await dossierSourceFile("csv");
+    expect(file.preparationSnapshot.preparation.sources.filter((source) => source.active).map((source) => source.kind))
+      .toEqual(["plan", "dpgf", "other", "cctp"]);
+    await run({ call, sourceFile: file, order: askedOrder([VANNE.id]) });
+    expect(call.received).toHaveLength(1);
+    const text = await readerRequestText(call.received[0]);
+    for (const figure of forbiddenFigures()) expect(text).not.toContain(figure);
+    expect(text).not.toMatch(/DPGF lot|Bordereau/u);
+    expect(readPosteManifest(call.received[0].prompt).requested_posts.map(({ label }) => label)).toEqual([VANNE.label]);
+    expect(text).toContain(`${PLAN_PRINT} feuille 1`);
+    expect(text).toContain(CCTP_PRESCRIPTION);
   });
 
   it("refuses a grouped analysis of the second order before any call: the list is read plan by plan", async () => {

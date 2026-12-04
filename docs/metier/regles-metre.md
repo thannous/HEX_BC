@@ -184,7 +184,9 @@ opaque (`P0001`…), son libellé, son unité attendue, sa base de mesure, ses p
 deux postes n’est jamais coupé, un poste très long est demandé seul. Les synonymes
 viennent du gabarit (« EF » pour l’eau froide) : ils aident à reconnaître l’ouvrage
 dans les légendes, étiquettes et nomenclatures, et ne portent aucune quantité. Le
-contrat d’échange est en version `v4` (`takeoff-c-postes-v4`) depuis qu’il les porte.
+contrat d’échange est en version `v4` depuis qu’il les porte. La consigne est en
+version `takeoff-c-postes-v5` depuis que la lecture suit la règle M653-02 décrite plus
+bas (réserves filtrées par leur origine, objectif « Comparer au DPGF » traduit).
 Le modèle ne reçoit jamais un identifiant, un prix, la quantité de référence de la DPGF
 ni une quantité du devis.
 Du cadrage, il reçoit seulement ce qui dit comment mesurer : l’objectif, le
@@ -194,6 +196,48 @@ identifiant, une personne ni la référence d’une pièce. Seul le CCTP est joi
 pièce de référence : la DPGF décrit déjà les postes, et son chiffre ne prouve pas la
 lecture du plan. Une liste sans aucun poste (une DPGF faite seulement de lignes de
 structure) ne demande rien : la demande scelle l’extraction libre.
+
+**Ce qu’une lecture de plan reçoit (M653-02).** La même règle vaut pour toute
+lecture : l’extraction libre à chaque niveau, la lecture par postes et la nouvelle
+mesure d’un poste. Elle est écrite une fois, dans
+[`plan-reading-inputs.ts`](../../src/lib/takeoff/plan-reading-inputs.ts), et chaque
+chemin construit son appel avec elle.
+
+- Une lecture reçoit les plans qu’elle mesure et le CCTP actif de la préparation.
+  Elle ne reçoit rien d’une DPGF, d’un devis, d’un bordereau de prix ou d’une annexe
+  non classée : ni le fichier, ni son texte, ni son nom, son identifiant ou son
+  indice. La consigne ne nomme que les pièces jointes.
+- La règle lit le type de la pièce, pas ce que la préparation a coché. Une
+  préparation scellée avant cette règle, qui retenait sa DPGF, est lue sans elle.
+- Une pièce écartée de la lecture n’est pas téléchargée pour le lecteur, ne compte
+  pas dans ses limites (20 pièces, 20 Mo, 200 pages) et ne peut pas faire échouer
+  l’analyse. Elle reste une source active de la préparation, consultable dans
+  l’affaire. Au scellement, ces pièces ont leur propre borne, de mêmes valeurs :
+  20 pièces et 20 Mo stockés.
+- La comparaison ne lit pas la source scellée dans la préparation. Elle se fait avec
+  la DPGF importée dans une version de devis, ou avec la quantité de référence de
+  la liste de postes.
+- Une réserve du cadrage suit son origine. Née d’une pièce que le lecteur ne reçoit
+  pas, ou d’une pièce que la préparation ne connaît plus, elle ne lui est pas
+  transmise, ni sa question, ni sa réponse. Écrite par un membre sans pièce, elle
+  part telle quelle. Une question de l’aide à la préparation qui cite plusieurs
+  pièces dont une DPGF est enregistrée sur la DPGF.
+- En extraction libre, le lecteur reçoit du cadrage l’objectif, le périmètre, les
+  conventions, le profil, les réserves (question, réponse, état) et la liste des
+  pièces transmises (plans et CCTP). Une calibration n’est transmise que si elle
+  porte sur l’une de ces pièces. Les textes que le brief du dossier a tirés des
+  pièces ne sont pas transmis.
+- Un objectif choisi seul est transmis par sa clé, sans phrase ajoutée, sauf les
+  deux objectifs dont cette règle change le sens : « Comparer au DPGF » et « Lire
+  des quantités documentaires ». Des objectifs combinés gardent une phrase chacun.
+- L’objectif « Comparer au DPGF » demande au lecteur les quantités des plans, sans
+  nommer la DPGF. L’application calcule l’écart après la lecture : la comparaison
+  de l’analyse avec la version de devis qui porte la DPGF, et l’écart du tableau
+  des postes. Une extraction libre sans version de devis n’a pas de comparaison.
+- « Lire des quantités documentaires » porte sur ce que le plan imprime :
+  nomenclatures, tableaux, étiquettes. Une quantité écrite dans le CCTP n’est pas
+  une mesure.
+- Le CCTP est joint en entier. Le libellé d’un poste tiré de la DPGF part tel quel.
 
 Chaque poste reçoit une réponse par plan :
 

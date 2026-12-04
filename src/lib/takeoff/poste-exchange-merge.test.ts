@@ -59,7 +59,7 @@ function read(script: Script, options: Options = {}): PosteFragmentReading[] {
   return calls.map((call) => {
     const local = { pages: call.manifest.page_scope.pages, owned: call.manifest.page_scope.owned_pages };
     const output = PosteExchangeOutputSchema.parse({
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: call.manifest.chunk_id,
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v5", chunk_id: call.manifest.chunk_id,
       responses: call.manifest.requested_posts.map((entry) => script(call, entry.post_id, local)),
       unreadable_pages: options.unreadable?.(call) ?? [], unlisted_findings: [], warnings: [],
     });

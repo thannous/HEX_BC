@@ -5,6 +5,7 @@ import {
   type NormalizedTakeoffItemForInsert,
 } from "@/lib/takeoff/exchange-normalization";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
+import { planReadingReferenceFiles } from "@/lib/takeoff/plan-reading-inputs";
 import type { TAKEOFF_LEVEL_A } from "@/lib/takeoff/processing-context";
 import { getTakeoffPrompt } from "@/lib/takeoff/prompts";
 import { TakeoffExchangeSchema } from "@/lib/takeoff/schemas";
@@ -63,7 +64,7 @@ export async function executeStructuredTakeoffRun(input: {
 
   const prompt = getTakeoffPrompt(input.level, {
     preparation: input.sourceFile.preparationSnapshot,
-    contextSourceHints: input.sourceFile.contextSourceHints,
+    references: input.sourceFile.readingReferences,
     fileType: input.sourceFile.mimeType,
     schemaVersion: input.schemaVersion,
     sourceHint: preparedLevelInput.sourceHint,
@@ -72,7 +73,7 @@ export async function executeStructuredTakeoffRun(input: {
   const result = await input.call<TakeoffExchange>({
     prompt,
     schema: TakeoffExchangeSchema,
-    files: [...(input.sourceFile.contextFiles ?? []), ...preparedLevelInput.files],
+    files: [...planReadingReferenceFiles(input.sourceFile.readingReferences), ...preparedLevelInput.files],
     context: {
       jobId: input.job.id,
       tenantId: input.job.tenant_id,
