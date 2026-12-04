@@ -720,6 +720,23 @@ describe("useGridNavigation", () => {
     expect(activeCellId()).toBe("S::title");
   });
 
+  it("clears a suspended cell selection without notifying subscribers a second time", () => {
+    const rows = createRows();
+    let grid!: GridNavigationResult;
+    const harness = (disabled: boolean) => <Harness rows={rows} disabled={disabled} onNavigation={navigation => { grid = navigation; }} />;
+    const { rerender } = render(harness(false));
+    select("L2", "quantity");
+    const notify = vi.fn();
+    grid.subscribe(notify);
+    rerender(harness(true));
+    act(() => grid.clearCellSelection());
+    rerender(harness(false));
+
+    expect(focusedCellId()).toBe("L2::quantity");
+    expect(grid.getSelectedRowId()).toBeNull();
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
   it("asks for a row that is not rendered and focuses it when it arrives", async () => {
     const rows = createRows(12);
     const onActiveCellNotMounted = vi.fn();
