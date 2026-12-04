@@ -31,7 +31,7 @@ function setup(initial: Partial<Props> = {}, assistantEnabled = true) {
       <AssistantDockContext.Provider value={assistantEnabled ? dock as never : null}>{content}</AssistantDockContext.Provider>
     </EstimateLineFocusContext>
   );
-  const navigation = { selectCell: vi.fn() };
+  const navigation = { selectCell: vi.fn(), getSelectedRowId: () => null, focusActiveCell: vi.fn() };
   const onQualityFilterChange = vi.fn();
   const expandSection = vi.fn();
   const onSearchChange = vi.fn();

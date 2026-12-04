@@ -13505,8 +13505,8 @@
           {
             "name": "compare",
             "in": "query",
-            "description": "UUID de la version a comparer.",
-            "required": true,
+            "description": "UUID de la version à comparer. Par défaut, la version précédente accessible au membre dans la même affaire.",
+            "required": false,
             "schema": {
               "$ref": "#/components/schemas/ChangelogCompareQueryParameter"
             }
@@ -13569,7 +13569,7 @@
             }
           },
           "404": {
-            "description": "Ressource introuvable.",
+            "description": "Version introuvable ou aucune version précédente accessible dans cette affaire.",
             "content": {
               "application/json": {
                 "schema": {

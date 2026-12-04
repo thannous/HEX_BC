@@ -2459,10 +2459,10 @@ const suggestPricesIncludeDraftsQueryParameter = queryParameter({
 
 const changelogCompareQueryParameter = queryParameter({
   name: "compare",
-  description: "UUID de la version a comparer.",
+  description: "UUID de la version à comparer. Par défaut, la version précédente accessible au membre dans la même affaire.",
   schemaName: "ChangelogCompareQueryParameter",
   schema: uuidSchema,
-  required: true,
+  required: false,
 });
 
 const changelogFormatQueryParameter = queryParameter({
@@ -4694,6 +4694,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
           },
         ],
       },
+      "404": jsonResponse("Version introuvable ou aucune version précédente accessible dans cette affaire.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {

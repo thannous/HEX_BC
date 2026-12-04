@@ -209,7 +209,7 @@ it("refuses the pending read of A after B is selected and reads B on retry", asy
   openEditor();
   fireEvent.mouseDown(cell(first));
   await waitFor(() => expect(declaredNames()).toEqual([lineTool, cctpTool]));
-  const execute = () => declared.get(lineTool)!.execute({}, { signal: new AbortController().signal });
+  const execute = () => [...declared.values()].find(tool => /total de vente.*déboursé/i.test(tool.description))!.execute({}, { signal: new AbortController().signal });
   const pending = execute();
 
   fireEvent.mouseDown(cell(second));

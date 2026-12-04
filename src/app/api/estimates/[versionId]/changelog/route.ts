@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getOrBuildEstimateChangelog } from "@/lib/estimates/changelog";
-import { badRequest, notFound, ok, toErrorResponse } from "@/lib/http/api-response";
+import { badRequest, mapSupabaseError, notFound, ok, toErrorResponse } from "@/lib/http/api-response";
 import { uuidRouteParam } from "@/lib/http/request";
 import { renderEstimateChangelogPdfBuffer } from "@/lib/estimates/pdf-generator";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
@@ -12,7 +12,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 
 const querySchema = z.object({
-  compare: z.string().uuid("compare invalide."),
+  compare: z.string().uuid("compare invalide.").optional(),
   format: z.enum(["json", "pdf"]).optional(),
 });
 
@@ -28,7 +28,7 @@ function formatVersionLabel(input: {
 function parseQuery(request: Request) {
   const searchParams = new URL(request.url).searchParams;
   return querySchema.parse({
-    compare: searchParams.get("compare"),
+    compare: searchParams.get("compare") ?? undefined,
     format: searchParams.get("format") ?? undefined,
   });
 }
@@ -45,10 +45,18 @@ export async function GET(
       throw badRequest("La comparaison doit cibler une autre version.");
     }
 
-    const [currentDetails, previousDetails] = await Promise.all([
-      getEstimateVersionDetails(versionId),
-      getEstimateVersionDetails(query.compare),
-    ]);
+    const current = getEstimateVersionDetails(versionId);
+    const previous = query.compare ? getEstimateVersionDetails(query.compare) : current.then(async ({ version }) => {
+      const client = await createSupabaseServerClient();
+      const { data, error } = await client.from("estimate_versions").select("id")
+        .eq("tenant_id", version.tenant_id).eq("project_id", version.project_id)
+        .lt("version_number", version.version_number).order("version_number", { ascending: false })
+        .limit(1).abortSignal(request.signal).maybeSingle();
+      if (error) throw mapSupabaseError(error, "Impossible de rechercher la version précédente.");
+      if (!data) throw notFound("Aucune version précédente dans cette affaire.");
+      return getEstimateVersionDetails(data.id);
+    });
+    const [currentDetails, previousDetails] = await Promise.all([current, previous]);
 
     if (
       currentDetails.version.tenant_id !== previousDetails.version.tenant_id ||
