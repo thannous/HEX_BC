@@ -551,13 +551,16 @@ describe("Gabarits personnels de postes", () => {
       (select jsonb_agg(jsonb_build_object('id', m.id, 'x', m.x, 'y', m.y) order by m.x)
         from public.takeoff_count_marks m where m.project_id = d.project_id) as points
       from public.takeoff_item_answer_decisions d where d.project_id = '${projectId}' order by d.answer_id`);
+    const detail = screen.getByTestId("poste-detail");
     const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", exact);
     const openProof = async () => {
-      await app.open(`/dashboard/affaires/${projectId}/takeoff?postes=liste`);
+      await app.open(`/dashboard/affaires/${projectId}/takeoff?postePlan=${plan.fileId}`);
       await waitForHydration(browser);
       await screen.getByRole("link", `Détail de « ${label} » sur le plan`, exact).click();
       await expect(evidence.getByRole("heading", label, exact)).toBeVisible();
       await expect(screen.getByRole("img", `${planName}, page 2`, exact)).toBeVisible({ timeout: 30_000 });
+      await expect(evidence.getByText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).",
+        { exact: false })).toBeVisible();
     };
     await openProof();
     await expect(evidence).toContainText("Mesuré · 3 u");
@@ -575,7 +578,7 @@ describe("Gabarits personnels de postes", () => {
     } });
     expect(marked.status()).toBe(200);
     await openProof();
-    await evidence.getByRole("button", "Retenir le comptage vérifié (5 u)", exact).click();
+    await detail.getByRole("button", "Retenir le comptage vérifié (5 u)", exact).click();
     await expect(evidence).toContainText("Comptage vérifié retenu · 5 u");
     const before = {
       entries: await entries(), measurements: await observations(), corrections: await corrections(),
@@ -692,7 +695,7 @@ describe("Gabarits personnels de postes", () => {
     const stored = await rows(`select e.label, e.expected_unit, e.reference_quantity, e.origin_kind
       from public.takeoff_list_revision_entries e join public.takeoff_list_revisions r on r.id = e.revision_id
       where r.project_id = '${projectId}'`);
-    expect(stored).toEqual([{ label: designation, expected_unit: "m", reference_quantity: 17, origin_kind: "dpgf" }]);
+    expect(stored).toEqual([{ label: designation, expected_unit: "ml", reference_quantity: 17, origin_kind: "dpgf" }]);
     await recordEvidence(army, "TI741-04", { projectId, importId, stored });
   });
 });
