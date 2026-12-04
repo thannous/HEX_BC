@@ -1,6 +1,8 @@
 export const ESTIMATE_DRAFT_LOCK_SESSION_HEADER =
   "x-estimate-draft-lock-session-id";
 
+export const RETIRE_DRAFT_LOCK_SESSION_HEADER = "x-estimate-retire-draft-lock-session";
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

@@ -1,8 +1,8 @@
 import { getRootPayload, pickRecord, toBooleanValue, extractBoolean } from "@/lib/estimates/client-json";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { requestJsonUncoordinated as requestJson } from "@/lib/estimates/client-http";
-import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER, normalizeEstimateDraftLockSessionId } from "@/lib/estimates/lock-session";
-import { getEstimateDraftLockSessionId, holdEstimateDraftLockSessionLiveness, retireEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
+import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER, RETIRE_DRAFT_LOCK_SESSION_HEADER, normalizeEstimateDraftLockSessionId } from "@/lib/estimates/lock-session";
+import { getEstimateDraftLockSessionId, holdEstimateDraftLockSessionLiveness, replaceRejectedDraftLockSession, retireEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
 
 export type EstimateDraftLock = {
@@ -155,33 +155,39 @@ export function buildEstimateDraftLockPath(
   return `${basePath}?${queryString}`;
 }
 
+let discarded = false;
 const draftLeaseRequestsInFlight = new Map<string, number>();
 
 // The editor can load after beforeunload and still obtain a lease before pagehide.
 // Keep grants until the document explicitly releases them or is discarded.
-const unreleasedDraftLeases = new Set<string>();
+const unreleasedDraftLeases = new Map<string, "granted" | "unknown">();
 
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", (event) => {
     // A page kept in the back/forward cache may come back and still uses its lease.
     if (event.persisted) return;
-    const released = new Set([...unreleasedDraftLeases, ...draftLeaseRequestsInFlight.keys()]);
+    discarded = true;
+    const released = new Set([...unreleasedDraftLeases.keys(), ...draftLeaseRequestsInFlight.keys()]);
     for (const versionId of released) {
-      void releaseEstimateDraftLock(versionId, { keepalive: true }).catch(() => undefined);
+      const retire = draftLeaseRequestsInFlight.has(versionId) || unreleasedDraftLeases.get(versionId) === "unknown";
+      void requestJson(buildEstimateDraftLockPath(versionId), {
+        method: "DELETE", keepalive: true, headers: retire ? { [RETIRE_DRAFT_LOCK_SESSION_HEADER]: "1" } : {},
+      }, "Impossible de libérer le verrou de brouillon.").catch(() => undefined);
     }
     // After the release is sent, so that a reload cannot reuse this identity: a delayed DELETE
     // (scoped by version, user and session) would otherwise delete the reloaded document's lease.
-    // A request still in flight may land after its DELETE; the next document of the tab hands
-    // that rest over from the retired identity (useDraftLock).
     released.forEach(retireEstimateDraftLockSessionId);
   });
 }
 
 async function requestDraftLease<T extends { acquired: boolean }>(
   versionId: string,
-  request: () => Promise<T>
-) {
-  holdEstimateDraftLockSessionLiveness(getEstimateDraftLockSessionId(versionId));
+  request: () => Promise<T>,
+  retryRetired = true
+): Promise<T> {
+  if (discarded) throw new Error("Cette page d’édition a été fermée.");
+  const sessionId = getEstimateDraftLockSessionId(versionId);
+  holdEstimateDraftLockSessionLiveness(sessionId);
   draftLeaseRequestsInFlight.set(versionId, (draftLeaseRequestsInFlight.get(versionId) ?? 0) + 1);
   // null: unknown outcome (lost reply, server error), counted as granted.
   let granted: boolean | null = null;
@@ -191,12 +197,19 @@ async function requestDraftLease<T extends { acquired: boolean }>(
     return result;
   } catch (error) {
     if (isEstimateApiError(error) && error.status < 500) granted = false;
+    if (isEstimateApiError(error) && error.code === "DRAFT_LOCK_SESSION_RETIRED" && !discarded && retryRetired) {
+      if (replaceRejectedDraftLockSession(versionId, sessionId)) unreleasedDraftLeases.delete(versionId);
+      return requestDraftLease(versionId, request, false);
+    }
     throw error;
   } finally {
     const remaining = (draftLeaseRequestsInFlight.get(versionId) ?? 1) - 1;
     if (remaining > 0) draftLeaseRequestsInFlight.set(versionId, remaining);
     else draftLeaseRequestsInFlight.delete(versionId);
-    if (typeof window !== "undefined" && granted !== false) unreleasedDraftLeases.add(versionId);
+    if (typeof window !== "undefined" && granted !== false && getEstimateDraftLockSessionId(versionId) === sessionId &&
+        unreleasedDraftLeases.get(versionId) !== "unknown") {
+      unreleasedDraftLeases.set(versionId, granted === null ? "unknown" : "granted");
+    }
   }
 }
 
@@ -224,7 +237,8 @@ export async function releaseEstimateDraftLock(
   versionId: string,
   options: ReleaseEstimateDraftLockOptions = {}
 ): Promise<ReleaseEstimateDraftLockResult> {
-  if (!options.sessionId) unreleasedDraftLeases.delete(versionId);
+  // A plain DELETE can precede a POST whose reply was lost. Keep the unknown outcome until pagehide.
+  if (!options.sessionId && unreleasedDraftLeases.get(versionId) !== "unknown") unreleasedDraftLeases.delete(versionId);
   try {
     const payload = await requestJson<unknown>(
       buildEstimateDraftLockPath(versionId, { force: options.force }),
@@ -279,7 +293,7 @@ export async function requestEstimateDraftLockAcquisition(
       lock,
     };
   } catch (error) {
-    if (isEstimateApiError(error) && error.status === 409) {
+    if (isEstimateApiError(error) && error.status === 409 && error.code !== "DRAFT_LOCK_SESSION_RETIRED") {
       return {
         acquired: false,
         lock: parseEstimateDraftLock(error.details, versionId),

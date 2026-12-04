@@ -185,7 +185,7 @@ armyTest("NAV01b real reload then departure answered after the reloaded document
 
     await ui.browser.reload({ timeout: 15_000 });
     const reloaded = await documentObservation(ui.browser, p.title, p.versionId);
-    const departure = await departAfterLeaseRequest(ui, p, `/dashboard/estimates/${p.versionId}/source-review/requirements`);
+    const departure = await departAfterLeaseRequest(ui, p, `/dashboard/estimates/${p.versionId}/source-review/requirements`, baseline.rls.leases[0].expiresAt);
     const away = await documentObservation(ui.browser, p.title, p.versionId);
     // The page that left released the lease it obtained while leaving: nothing
     // blocks another tab or user, before the return of this one.
@@ -307,7 +307,7 @@ armyTest("NAV01d reload during the reloaded editor's lease request keeps the nex
 
     await ui.browser.reload({ timeout: 15_000 });
     const reloaded = await documentObservation(ui.browser, p.title, p.versionId);
-    const second = await leaveAfterLeaseRequest(ui, p, editorPath(p), () => ui.browser.reload({ timeout: 15_000 }));
+    const second = await leaveAfterLeaseRequest(ui, p, editorPath(p), baseline.rls.leases[0].expiresAt, () => ui.browser.reload({ timeout: 15_000 }));
     const reloadedAt = Date.now();
     const lateRequests = observer.requests.filter((entry) => entry.method === "POST" && entry.pathname.endsWith("/lock") &&
       entry.sessionAlias === reloadedSession && entry.interceptedAt >= (second.navigationRequestedAt ?? second.finishedAt) &&

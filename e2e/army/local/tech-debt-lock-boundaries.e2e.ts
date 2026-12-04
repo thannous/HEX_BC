@@ -407,4 +407,59 @@ VALUES ('${ids.versionId}'::uuid, '${owner.userId}'::uuid, '${pageSession}'::uui
   } finally {
     forced.abort();
   }
+
+  // A second authorised member races an ordinary POST from the owner. Its INSERT
+  // stays uncommitted until PostgreSQL has observed the owner's INSERT waiting.
+  const path = `/api/estimates/${ids.versionId}/lock`;
+  await apiRequest(browser, "DELETE", path, undefined, { "x-estimate-draft-lock-session-id": takeoverSession });
+  const peer = randomUUID();
+  await querySql(`BEGIN;
+    INSERT INTO auth.users(id,email) VALUES ('${peer}','${peer}@example.test');
+    UPDATE public.tenant_memberships SET is_default=false WHERE user_id='${peer}';
+    INSERT INTO public.tenant_memberships(tenant_id,user_id,role,is_default) VALUES ('${owner.tenantId}','${peer}','admin',true);
+    COMMIT;\n`);
+  const peerSession = randomUUID();
+  const contender = openTransaction(`army_peer_${suffix}`, `SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub','${peer}',true);
+    INSERT INTO public.draft_locks(version_id,user_id,session_id,tenant_id)
+    VALUES ('${ids.versionId}','${peer}','${peerSession}','${owner.tenantId}');\n`);
+  try {
+    await waitUntilHeld(contender);
+    const post = sendLeaseRequest(browser, "POST", path);
+    const waited = await waitUntilBlocked(contender, "INSERT INTO%draft_locks", post.request);
+    await contender.commit();
+    const response = await post.response;
+    const winner = await readLease(ids.versionId, peer, peerSession);
+    expect(waited).not.toBeNull();
+    expect(response.status).toBe(409);
+    expect(winner).toEqual({ rows: 1, session: true, owner: true });
+    const unlocked = await apiRequest<LockEnvelope>(browser, "DELETE", path + "?force=1");
+    expect([unlocked.status, unlocked.body.data?.released]).toEqual([200, true]);
+  } finally {
+    contender.abort();
+  }
+
+  // Release reaches the database after INSERT but before its commit. The acquiring page never
+  // needs its reply. The other schedule (release before INSERT) is exercised by the replay below.
+  const departed = randomUUID();
+  const departingHeaders = { "x-estimate-draft-lock-session-id": departed, "x-estimate-retire-draft-lock-session": "1" };
+  const pending = openTransaction(`army_depart_${suffix}`, `${asOwner}INSERT INTO public.draft_locks
+    (version_id,user_id,session_id,tenant_id) VALUES ('${ids.versionId}','${owner.userId}','${departed}','${owner.tenantId}');\n`);
+  try {
+    await waitUntilHeld(pending);
+    const state = { settled: false };
+    const release = apiRequest<LockEnvelope>(browser, "DELETE", path, undefined, departingHeaders)
+      .finally(() => { state.settled = true; });
+    const blocked = await waitUntilBlocked(pending, "retire_estimate_draft_lock_session", state);
+    await pending.commit();
+    const response = await release;
+    const replay = await apiRequest(browser, "POST", path, undefined, { "x-estimate-draft-lock-session-id": departed });
+    const remaining = await readLease(ids.versionId, owner.userId, departed);
+    const next = await apiRequest<LockEnvelope>(browser, "POST", path);
+    await recordEvidence(army, "depart-before-grant", { blocked, release: response.status, replay: replay.status, remaining, next: next.status });
+    expect(blocked).not.toBeNull();
+    expect([response.status, response.body.data?.released, replay.status, remaining.rows, next.status]).toEqual([200, true, 409, 0, 201]);
+  } finally {
+    pending.abort();
+  }
 });

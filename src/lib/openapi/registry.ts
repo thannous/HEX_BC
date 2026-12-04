@@ -4785,6 +4785,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     ],
     responses: {
       "201": jsonResponse("Verrou acquis.", apiEstimateDraftLockSchemaDefinition),
+      "409": jsonResponse("Bail détenu par une autre session, ou identité retirée (DRAFT_LOCK_SESSION_RETIRED). Dans ce dernier cas, redemander avec une nouvelle identité.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {
@@ -4800,6 +4801,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     ],
     responses: {
       "200": jsonResponse("Verrou renouvele.", apiEstimateDraftLockSchemaDefinition),
+      "409": jsonResponse("Bail détenu par une autre session, ou identité retirée pendant une reprise forcée (DRAFT_LOCK_SESSION_RETIRED).", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {
@@ -4811,6 +4813,13 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     parameters: [
       versionIdPathParameter,
       estimateDraftLockSessionHeaderParameter,
+      headerParameter({
+        name: "x-estimate-retire-draft-lock-session",
+        description: "Avec la valeur 1, annule aussi les acquisitions en cours de cette page pour cette version et ce membre. Ignoré pour un déverrouillage forcé.",
+        schemaName: "RetireEstimateDraftLockSessionHeader",
+        schema: z.literal("1"),
+        required: false,
+      }),
       lockForceQueryParameter,
     ],
     responses: {
@@ -4818,6 +4827,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
         "Verrou relache.",
         apiEstimateDraftLockReleaseSchemaDefinition
       ),
+      "409": jsonResponse("Un autre détenteur conserve son bail. Si le retrait a été demandé, il est enregistré pour la session appelante.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {

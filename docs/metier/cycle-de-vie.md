@@ -22,15 +22,23 @@ Les écritures de devis exigent un tenant actif, le rôle approprié, l'accès �
 l'affaire, un statut éditable et les contrôles de concurrence. Le verrou de
 brouillon appartient à une **session de page**, pas seulement à un utilisateur :
 deux onglets du même compte ne possèdent pas implicitement le même verrou.
-Chaque document a sa propre identité de page ; seul un rechargement la conserve.
-Un document qui quitte la page pendant son chargement peut encore obtenir un bail
-(TI-665) : il le libère à sa disparition (`pagehide`) et un rechargement ne reprend
-plus cette identité. Cette libération peut précéder une demande encore en cours ou
-se perdre ; le bail bloque alors les autres onglets et utilisateurs jusqu'à son
-expiration. Dans le même onglet, l'éditeur suivant libère un bail tenu par une
-identité antérieure de l'onglet dont aucun document n'existe plus, puis le demande
-sous sa propre identité. Une copie d'onglet (popup, onglet dupliqué) hérite de cet
-historique, mais reste en lecture seule tant que sa source est vivante.
+Dans un document vivant, les montages successifs réutilisent la même identité.
+Le démontage et `beforeunload` envoient une libération ordinaire. Une navigation
+annulée laisse la page libre de redemander le bail sous cette identité.
+
+Au départ définitif (`pagehide` avec `persisted === false`), la page libère ses
+baux et retire localement les identités concernées. Pour chaque version dont
+une demande est en vol ou de résultat inconnu, la base enregistre aussi le retrait.
+Une ligne par triplet (version, membre, identité de page) est conservée pendant
+la vie de la version, ou jusqu’à la suppression du compte. Dès le retrait validé,
+un POST tardif de cette identité ne peut plus prendre le bail. Un document vivant
+qui reçoit `DRAFT_LOCK_SESSION_RETIRED` redemande une fois avec une nouvelle identité.
+
+Une page mise en cache pour le retour arrière conserve son identité. Sans signal
+de départ reçu, le bail dure jusqu’à 120 secondes après son attribution ou son
+dernier renouvellement. Le relais TI-665 permet à l’onglet de reprendre un bail
+d’une ancienne identité lorsque le stockage de session et les Web Locks permettent
+de vérifier qu’aucun document ne la détient.
 Les écrivains vérifient aussi la révision attendue ; un conflit doit être résolu
 en rechargeant l'état courant, sans écraser une modification concurrente.
 

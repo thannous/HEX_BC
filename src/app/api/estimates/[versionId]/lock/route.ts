@@ -1,6 +1,7 @@
 import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
 import {
   ESTIMATE_DRAFT_LOCK_SESSION_HEADER,
+  RETIRE_DRAFT_LOCK_SESSION_HEADER,
   normalizeEstimateDraftLockSessionId,
 } from "@/lib/estimates/lock-session";
 import { acquireLock, releaseLock, renewLock } from "@/lib/estimates/locks";
@@ -77,6 +78,7 @@ export async function DELETE(
     const force = parseForceQuery(request);
     const data = await releaseLock(versionId, sessionId, {
       force,
+      retire: !force && request.headers.get(RETIRE_DRAFT_LOCK_SESSION_HEADER) === "1",
     });
     return ok(data);
   } catch (error) {
