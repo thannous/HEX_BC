@@ -1,3 +1,4 @@
+import type { AppendSections } from "@/lib/estimates/structure-proposal";
 import type { EstimateTotals } from "@/lib/estimate-calculations";
 import type { EstimateQualityFlagCounts, EstimateQualityFlagsByItemId } from "@/lib/estimate-quality";
 import type { BulkSuggestPreviewItem } from "@/lib/estimates/bulk-suggest";
@@ -252,6 +253,7 @@ export type EstimateEditorTableProps = {
   /** Keyboard shortcuts: each resolves to the created ids, or null when nothing was created. */
   onInsertLineBelow?: (anchorRowId: string | null) => Promise<string[] | null>;
   onDuplicateLineBelow?: (anchorRowId: string | null) => Promise<string[] | null>;
+  appendSections?: AppendSections;
   onInsertSectionBelow?: (anchorRowId: string | null) => Promise<string[] | null>;
   onUndo: () => Promise<void>;
   onRedo: () => Promise<void>;

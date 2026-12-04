@@ -1476,6 +1476,7 @@ export function useEstimateEditorState({
     v3Writer: isV3 ? ESTIMATE_V3_EDITOR_WRITER : undefined,
   });
   const {
+    appendSections,
     pasteRows: handlePasteRows,
     insertLineBelow: handleInsertLineBelow,
     duplicateLineBelow: handleDuplicateLineBelow,
@@ -1607,6 +1608,7 @@ export function useEstimateEditorState({
       onBulkMoveLines: handleBulkMoveLines,
       onBulkSetCategory: handleBulkSetCategory,
       onBulkSetLaborRole: handleBulkSetLaborRole,
+      appendSections,
       onPasteRows: handlePasteRows,
       onInsertLineBelow: handleInsertLineBelow,
       onDuplicateLineBelow: handleDuplicateLineBelow,
@@ -1656,6 +1658,7 @@ export function useEstimateEditorState({
       handleBulkMoveLines,
       handleBulkSetCategory,
       handleBulkSetLaborRole,
+      appendSections,
       handlePasteRows,
       handleInsertLineBelow,
       handleDuplicateLineBelow,
