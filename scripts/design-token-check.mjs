@@ -45,10 +45,41 @@ const CLASS_RULES = [
   },
 ];
 
+/** The source with its comments blanked (lines kept), reading strings and template literals as strings. */
+export function blankComments(source) {
+  let out = "";
+  let quote = null;
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (quote) {
+      out += char;
+      if (char === "\\") { out += source[i + 1] ?? ""; i++; } else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "\"" || char === "'" || char === "`") { quote = char; out += char; continue; }
+    if (char === "/" && source[i + 1] === "/") {
+      const end = source.indexOf("\n", i);
+      const stop = end === -1 ? source.length : end;
+      out += " ".repeat(stop - i);
+      i = stop - 1;
+      continue;
+    }
+    if (char === "/" && source[i + 1] === "*") {
+      const end = source.indexOf("*/", i + 2);
+      const stop = end === -1 ? source.length : end + 2;
+      out += source.slice(i, stop).replace(/[^\n]/gu, " ");
+      i = stop - 1;
+      continue;
+    }
+    out += char;
+  }
+  return out;
+}
+
 /** Class names and literals of a TS/TSX source that fall outside the token scales. */
 export function offScaleClassValues(source) {
   const found = [];
-  const code = source.replace(/\/\*[\s\S]*?\*\/|(?<![:"'`\w])\/\/[^\n]*/gu, (comment) => comment.replace(/[^\n]/gu, " "));
+  const code = blankComments(source);
   for (const rule of CLASS_RULES) {
     for (const match of code.matchAll(rule.pattern)) {
       if (!rule.allowed(match)) found.push({ line: code.slice(0, match.index).split("\n").length, value: match[0], advice: rule.advice });

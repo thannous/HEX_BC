@@ -46,7 +46,7 @@
 .journey-issue-dot.journey-critical { background: var(--danger); }
 .journey-additional-issue { padding: var(--space-4) 0; border-top: 1px solid var(--border); }
 
-.journey-number { display: grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--font-size-2xs); }
+.journey-number { display: grid; place-items: center; flex-shrink: 0; width: var(--journey-number-size); height: var(--journey-number-size); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--font-size-2xs); }
 .journey-number.journey-done { background: var(--success-subtle); color: var(--success); border-color: transparent; }
 .journey-number.journey-current { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 

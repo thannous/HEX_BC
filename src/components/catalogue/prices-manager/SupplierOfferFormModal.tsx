@@ -524,7 +524,7 @@ export function SupplierOfferFormModal({
         size="xl"
         className="max-h-[min(94dvh,calc(100dvh-2rem))] gap-0 overflow-hidden p-0 sm:max-w-5xl sm:p-0"
       >
-        <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-12 sm:px-6 sm:py-6">
+        <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-(--reserve-dialog-close) sm:px-6 sm:py-6">
           <DialogTitle>
             {isEditing
               ? "Modifier l’offre fournisseur"

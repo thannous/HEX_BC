@@ -343,7 +343,7 @@ export function EstimatePdfLayoutModal({
         className="gap-0 overflow-hidden p-0 sm:p-0"
         initialFocus={initialFocusRef}
       >
-        <DialogHeader className="shrink-0 border-b border-border px-6 py-6 pr-12">
+        <DialogHeader className="shrink-0 border-b border-border px-6 py-6 pr-(--reserve-dialog-close)">
           <DialogTitle>Préparer le devis PDF</DialogTitle>
           <DialogDescription>
             Choisissez ce que votre client verra dans le document.

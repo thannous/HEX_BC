@@ -101,14 +101,14 @@ function EstimateConditionsBlock({
   showTitle = true,
 }: Readonly<{ text: string; showTitle?: boolean }>) {
   return (
-    <section className="note-container print-avoid-break-inside mb-6 rounded-r-card p-6 print:mb-4 print:p-4">
+    <section className="note-container print-avoid-break-inside mb-6 rounded-r-card p-5 print:mb-4 print:p-3">
       {showTitle ? (
         <h3 className="text-xs font-bold uppercase tracking-wide text-brand-blue">
           {ESTIMATE_SERVICE_LIMITS_TITLE}
         </h3>
       ) : null}
       <p
-        className={`${showTitle ? "mt-4" : ""} whitespace-pre-wrap text-sm leading-normal text-slate-600 print:text-xs print:leading-reading`}
+        className={`${showTitle ? "mt-3" : ""} whitespace-pre-wrap text-sm leading-6 text-slate-600 print:text-xs print:leading-5`}
       >
         {text}
       </p>
@@ -175,30 +175,30 @@ function EstimateTermsPage({
       />
       {terms.isDraft ? (
         <p
-          className="mb-6 rounded-control border border-amber-300 bg-amber-50 px-4 py-4 text-micro font-semibold leading-snug text-amber-900 print:mb-4 print:px-4 print:py-2 print:text-micro print:leading-compact"
+          className="mb-5 rounded-control border border-amber-300 bg-amber-50 px-4 py-3 text-[11px] font-semibold leading-4 text-amber-900 print:mb-3 print:px-3 print:py-2 print:text-[9px] print:leading-[1.35]"
           role="note"
         >
           {ESTIMATE_DRAFT_TERMS_NOTICE}
         </p>
       ) : null}
-      <div className="columns-1 gap-6 text-slate-700 md:columns-2 print:columns-2 print:gap-6">
+      <div className="columns-1 gap-6 text-slate-700 md:columns-2 print:columns-2 print:gap-5">
         {clauses.map((clause, index) => (
           <section
             key={[index, clause.heading].join("-")}
-            className="print-avoid-break-inside mb-4 inline-block w-full align-top print:mb-2"
+            className="print-avoid-break-inside mb-3 inline-block w-full align-top print:mb-2.5"
           >
             {clause.heading ? (
-              <h3 className="text-micro font-bold uppercase leading-snug text-brand-blue print:text-micro print:leading-compact">
+              <h3 className="text-[11px] font-bold uppercase leading-4 text-brand-blue print:text-[9.5px] print:leading-[1.35]">
                 {clause.heading}
               </h3>
             ) : null}
-            <p className="mt-1 text-micro leading-reading print:text-micro print:leading-compact">
+            <p className="mt-1 text-[11px] leading-[1.45] print:text-[9.5px] print:leading-[1.4]">
               {clause.text}
             </p>
           </section>
         ))}
       </div>
-      <p className="mt-6 text-micro text-muted-foreground print:mt-4 print:text-micro">
+      <p className="mt-5 text-[10px] text-muted-foreground print:mt-3 print:text-[8px]">
         {reviewLabel}
       </p>
       <BusinessDocumentFooter company={company} />
@@ -325,7 +325,7 @@ export function EstimateDocument({
         <div className="mb-6">
           <BusinessDocumentBrandHeader company={company} />
 
-          <div className="mt-6 grid gap-6 sm:grid-cols-[240px_minmax(0,1fr)_190px] sm:items-start print:mt-4 print:grid-cols-[220px_minmax(0,1fr)_160px] print:gap-4">
+          <div className="mt-5 grid gap-5 sm:grid-cols-[240px_minmax(0,1fr)_190px] sm:items-start print:mt-3 print:grid-cols-[220px_minmax(0,1fr)_160px] print:gap-3">
             <div className="min-w-0 text-sm">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Émis par
@@ -348,15 +348,15 @@ export function EstimateDocument({
               ) : null}
             </div>
 
-            <div className="min-w-0 justify-self-center pt-4 text-center print:pt-2">
-              <h2 className="mb-2 whitespace-nowrap text-2xl font-black uppercase tracking-tight text-foreground print:mb-1 print:text-2xl">
+            <div className="min-w-0 justify-self-center pt-3 text-center print:pt-2">
+              <h2 className="mb-2 whitespace-nowrap text-[30px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
                 Devis
               </h2>
               {formattedEstimateReference ? (
                 <p className="mb-1 text-sm font-semibold">{formattedEstimateReference}</p>
               ) : null}
               <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>
-              <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-2 font-mono text-xs uppercase tracking-wide text-muted-foreground">
+              <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
                 Version :{" "}
                 <span className="font-bold text-brand-orange">
                   V{versionNumber}
@@ -401,8 +401,8 @@ export function EstimateDocument({
           ) : null}
         </dl>
 
-        <div className="mb-8 grid gap-4 sm:grid-cols-2 sm:gap-8 print:mb-4 print:gap-8">
-          <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-6">
+        <div className="mb-8 grid gap-4 sm:grid-cols-2 sm:gap-8 print:mb-4 print:gap-7">
+          <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               Client
             </h3>
@@ -416,7 +416,7 @@ export function EstimateDocument({
             ) : null}
           </section>
 
-          <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-6">
+          <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               Chantier
             </h3>
@@ -435,36 +435,36 @@ export function EstimateDocument({
           <table className={`w-full ${tableMinWidth} md:min-w-0`}>
             <thead>
               <tr className="table-head bg-brand-blue text-left text-xs font-bold uppercase tracking-wide text-white print-color-adjust">
-                <th className="px-6 py-4 align-middle whitespace-nowrap print:px-4 print:py-2">
+                <th className="px-6 py-3 align-middle whitespace-nowrap print:px-4 print:py-2">
                   Designation
                 </th>
-                <th className="w-16 px-2 py-4 text-center align-middle whitespace-nowrap print:py-2">
+                <th className="w-16 px-2 py-3 text-center align-middle whitespace-nowrap print:py-2">
                   Qte
                 </th>
-                <th className="w-14 px-2 py-4 text-center align-middle whitespace-nowrap print:py-2">
+                <th className="w-14 px-2 py-3 text-center align-middle whitespace-nowrap print:py-2">
                   U
                 </th>
                 {resolvedLayout.priceMode === "unit_and_total" ? (
-                  <th className="w-24 px-2 py-4 text-right align-middle whitespace-nowrap print:py-2">
+                  <th className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
                     P.U. HT
                   </th>
                 ) : null}
                 {resolvedLayout.priceMode === "fo_mo_and_total" ? (
                   <>
-                    <th className="w-24 px-2 py-4 text-right align-middle whitespace-nowrap print:py-2">
+                    <th className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
                       FO HT
                     </th>
-                    <th className="w-24 px-2 py-4 text-right align-middle whitespace-nowrap print:py-2">
+                    <th className="w-24 px-2 py-3 text-right align-middle whitespace-nowrap print:py-2">
                       MO HT
                     </th>
                   </>
                 ) : null}
-                <th className="w-28 px-4 py-4 text-right align-middle whitespace-nowrap print:py-2">
+                <th className="w-28 px-3 py-3 text-right align-middle whitespace-nowrap print:py-2">
                   Total HT
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-300 text-sm print:text-foreground">
+            <tbody className="divide-y divide-[var(--slate-300)] text-[13px] print:text-foreground">
               <EstimateDocumentTableRows
                 rows={rows}
                 numberingById={numberingById}
@@ -484,7 +484,7 @@ export function EstimateDocument({
         ) : (
         <div className="mb-8 flex justify-end print:mb-4">
           <div className="w-full max-w-[320px] overflow-hidden rounded-card border border-border">
-            <div className="flex items-center justify-between bg-brand-blue px-6 py-4 print-color-adjust">
+            <div className="flex items-center justify-between bg-brand-blue px-5 py-3 print-color-adjust">
               <span className="text-xs font-bold uppercase tracking-wide text-white/80">
                 Total HT
               </span>
@@ -493,7 +493,7 @@ export function EstimateDocument({
               </span>
             </div>
             {taxEnabled ? (
-              <div className="flex items-center justify-between border-b border-border bg-surface-subtle px-6 py-2">
+              <div className="flex items-center justify-between border-b border-border bg-surface-subtle px-5 py-2">
                 <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   TVA
                 </span>
@@ -503,13 +503,13 @@ export function EstimateDocument({
               </div>
             ) : null}
             {isVatReverseCharge ? (
-              <div className="border-b border-border bg-surface-subtle px-6 py-2 text-xs font-medium text-slate-600">
+              <div className="border-b border-border bg-surface-subtle px-5 py-2 text-xs font-medium text-slate-600">
                 {ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}
               </div>
             ) : null}
             {!isVatReverseCharge && roundingAdjustmentCents !== 0 ? (
               <>
-                <div className="flex items-center justify-between border-b border-border bg-surface-subtle px-6 py-2">
+                <div className="flex items-center justify-between border-b border-border bg-surface-subtle px-5 py-2">
                   <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     TTC calculé
                   </span>
@@ -520,7 +520,7 @@ export function EstimateDocument({
                     )}
                   </span>
                 </div>
-                <div className="flex items-center justify-between border-b border-border bg-surface-subtle px-6 py-2">
+                <div className="flex items-center justify-between border-b border-border bg-surface-subtle px-5 py-2">
                   <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     Arrondi commercial
                   </span>
@@ -531,7 +531,7 @@ export function EstimateDocument({
               </>
             ) : null}
             {!isVatReverseCharge ? (
-              <div className="flex items-center justify-between bg-surface-subtle px-6 py-2">
+              <div className="flex items-center justify-between bg-surface-subtle px-5 py-2">
                 <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   {roundingAdjustmentCents !== 0
                     ? "Montant à payer"
@@ -551,7 +551,7 @@ export function EstimateDocument({
         ) : null}
 
         {portalUrl ? (
-          <div className="print-portal-block print-avoid-break-inside mb-4 mt-1 flex items-center gap-4">
+          <div className="print-portal-block print-avoid-break-inside mb-4 mt-1 flex items-center gap-3">
             <div className="print-portal-qr" aria-hidden>
               {qrLikeCells.map((cell) => (
                 <span
@@ -565,13 +565,13 @@ export function EstimateDocument({
               ))}
             </div>
             <div className="min-w-0">
-              <p className="text-micro font-semibold uppercase tracking-wide text-slate-600">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                 Portail client du devis
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Ouvrez ce lien pour consulter la version partagee.
               </p>
-              <p className="print-portal-url mt-2 text-micro font-medium text-secondary-foreground">
+              <p className="print-portal-url mt-2 text-[11px] font-medium text-secondary-foreground">
                 {portalUrl}
               </p>
             </div>

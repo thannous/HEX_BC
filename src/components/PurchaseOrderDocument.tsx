@@ -232,7 +232,7 @@ export function PurchaseOrderDocument({
       <div className="mb-6">
         <BusinessDocumentBrandHeader />
 
-        <div className="mt-6 grid grid-cols-[240px_minmax(0,1fr)_190px] items-start gap-x-6 print:mt-4 print:grid-cols-[220px_minmax(0,1fr)_160px] print:gap-x-4">
+        <div className="mt-5 grid grid-cols-[240px_minmax(0,1fr)_190px] items-start gap-x-5 print:mt-3 print:grid-cols-[220px_minmax(0,1fr)_160px] print:gap-x-3">
           <div className="min-w-0 text-sm">
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Émis par
@@ -254,11 +254,11 @@ export function PurchaseOrderDocument({
             </p>
           </div>
 
-          <div className="min-w-0 justify-self-center pt-4 text-center print:pt-2">
-            <h2 className="mb-2 whitespace-nowrap text-2xl font-black uppercase tracking-tight text-foreground print:mb-1 print:text-2xl">
+          <div className="min-w-0 justify-self-center pt-3 text-center print:pt-2">
+            <h2 className="mb-2 whitespace-nowrap text-[30px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
               Bon de Commande
             </h2>
-            <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-2 font-mono text-xs uppercase tracking-wide text-muted-foreground">
+            <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
               REF :{" "}
               <span className="font-bold text-brand-orange">
                 {reference ?? "AUTO-GÉNÉRÉE"}
@@ -271,8 +271,8 @@ export function PurchaseOrderDocument({
         </div>
       </div>
 
-      <div className="mb-8 grid grid-cols-2 gap-8 print:mb-4 print:gap-8">
-        <div className="purchase-order-party-card flex flex-col justify-between rounded-card border border-border bg-surface-subtle p-6 print:p-6">
+      <div className="mb-8 grid grid-cols-2 gap-8 print:mb-4 print:gap-7">
+        <div className="purchase-order-party-card flex flex-col justify-between rounded-card border border-border bg-surface-subtle p-6 print:p-5">
           <div>
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               Fournisseur
@@ -319,28 +319,28 @@ export function PurchaseOrderDocument({
             {supplier && (
               <>
                 {supplier.address && (
-                  <p className="text-md font-semibold leading-snug text-secondary-foreground">{supplier.address}</p>
+                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground">{supplier.address}</p>
                 )}
-                <p className="text-md font-semibold leading-snug text-secondary-foreground">
+                <p className="text-[15px] font-semibold leading-snug text-secondary-foreground">
                   {supplier.postal_code} {supplier.city}
                 </p>
                 {supplier.contact_name && (
-                  <p className="mt-4 text-md font-semibold leading-snug text-secondary-foreground">
+                  <p className="mt-4 text-[15px] font-semibold leading-snug text-secondary-foreground">
                     Contact {supplier.contact_name}
                   </p>
                 )}
                 {supplier.phone && (
-                  <p className="text-md font-semibold leading-snug text-secondary-foreground">{supplier.phone}</p>
+                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground">{supplier.phone}</p>
                 )}
                 {supplier.email && (
-                  <p className="text-md font-semibold leading-snug text-secondary-foreground">{supplier.email}</p>
+                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground">{supplier.email}</p>
                 )}
               </>
             )}
           </div>
         </div>
 
-        <div className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-6 print:p-6">
+        <div className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-6 print:p-5">
           <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
             informations livraison
           </h3>
@@ -350,11 +350,11 @@ export function PurchaseOrderDocument({
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   affaire
                 </p>
-                <p className="text-md font-semibold leading-snug text-foreground break-words">{affaire.name}</p>
+                <p className="text-[15px] font-semibold leading-snug text-foreground break-words">{affaire.name}</p>
               </div>
             ) : null}
             <div>
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Livraison le
                 </p>
@@ -396,7 +396,7 @@ export function PurchaseOrderDocument({
                     <input
                       type="date"
                       aria-label="Date de livraison"
-                      className="doc-input w-full rounded-control border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-brand-blue"
+                      className="doc-input w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-base font-semibold text-brand-blue"
                       value={expectedDeliveryDate ?? ""}
                       onChange={(e) => onExpectedDeliveryDateChange?.(e.target.value)}
                     />
@@ -409,7 +409,7 @@ export function PurchaseOrderDocument({
                 {deliveredByMode ? "mode de livraison" : "adresse"}
               </p>
               {deliveredByMode && deliveryMode ? (
-                <div className="text-md font-medium leading-snug text-secondary-foreground">
+                <div className="text-[15px] font-medium leading-snug text-secondary-foreground">
                   <p className="font-semibold text-foreground">{PURCHASE_ORDER_DELIVERY_MODE_LABELS[deliveryMode]}</p>
                   {deliveryMode === "site" && affaire?.address?.trim() ? (
                     <p className="mt-1 whitespace-pre-line">{affaire.address}</p>
@@ -446,7 +446,7 @@ export function PurchaseOrderDocument({
                 </div>
               ) : null}
               {showDeliveryDetails && (
-                <div className="text-md font-medium leading-snug text-secondary-foreground">
+                <div className="text-[15px] font-medium leading-snug text-secondary-foreground">
                   {deliverySite.address && (
                     <p className="whitespace-pre-line">{deliverySite.address}</p>
                   )}
@@ -455,7 +455,7 @@ export function PurchaseOrderDocument({
                       {deliverySite.postal_code} {deliverySite.city}
                     </p>
                   )}
-                  <p className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="mb-1 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     contact sur site
                   </p>
                   {deliverySite.contact_name || deliverySite.contact_phone ? (
@@ -475,7 +475,7 @@ export function PurchaseOrderDocument({
         </div>
       </div>
 
-      <div className="mb-6 rounded-card border border-border bg-surface p-6 print:mb-4 print:p-4">
+      <div className="mb-6 rounded-card border border-border bg-surface p-5 print:mb-4 print:p-3">
           <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-brand-blue print:mb-1">
             Instructions complémentaires
           </h3>
@@ -503,14 +503,14 @@ export function PurchaseOrderDocument({
           <thead>
             <tr className="table-head bg-brand-blue text-left text-xs font-bold uppercase tracking-wide text-white print-color-adjust">
               <th className="px-6 py-4 align-middle whitespace-nowrap print:px-4 print:py-2">Désignation</th>
-              <th className="w-24 px-4 py-4 text-center align-middle whitespace-nowrap print:px-2 print:py-2">Qté</th>
-              <th className="w-24 px-4 py-4 text-center align-middle whitespace-nowrap print:px-2 print:py-2">Unité</th>
-              <th className="w-28 px-4 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">P.U. HT</th>
+              <th className="w-24 px-3 py-4 text-center align-middle whitespace-nowrap print:px-2 print:py-2">Qté</th>
+              <th className="w-24 px-3 py-4 text-center align-middle whitespace-nowrap print:px-2 print:py-2">Unité</th>
+              <th className="w-28 px-3 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">P.U. HT</th>
               <th className="w-32 px-4 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">Total HT</th>
               {editable && <th className="w-12 px-4 py-4 align-middle"></th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border text-md print:text-foreground">
+          <tbody className="divide-y divide-border text-[15px] print:text-foreground">
             {items.map((item, index) => {
               const amountKind = amountKindOf(item);
               const pricePer = item.pricePer && item.pricePer > 1 ? item.pricePer : 1;
@@ -523,7 +523,7 @@ export function PurchaseOrderDocument({
               >
                 <td className="px-6 py-4 font-medium text-foreground break-words print:px-4 print:py-2 print:text-foreground">
                   {amountKind ? (
-                    <span className="mb-1 mr-2 inline-flex rounded-full border border-border bg-surface-subtle px-2 py-1 text-xs font-bold uppercase tracking-wide text-brand-blue">
+                    <span className="mb-1 mr-2 inline-flex rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-brand-blue">
                       {PURCHASE_ORDER_AMOUNT_LINE_DESIGNATIONS[amountKind]}
                     </span>
                   ) : null}
@@ -550,7 +550,7 @@ export function PurchaseOrderDocument({
                   ) : null}
                   {item.origin || item.imputation ? (
                     // Ours, not the supplier's: printing the screen leaves them out.
-                    <p className="no-print mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground">
+                    <p className="no-print mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground">
                       {item.origin ? (
                         <Link
                           href={item.origin.href}
@@ -568,7 +568,7 @@ export function PurchaseOrderDocument({
                     </p>
                   ) : null}
                 </td>
-                <td className="w-24 px-4 py-4 text-center font-bold print:px-2 print:py-2">
+                <td className="w-24 px-3 py-4 text-center font-bold print:px-2 print:py-2">
                   {editable && !amountKind ? (
                     <input
                       type="text"
@@ -584,7 +584,7 @@ export function PurchaseOrderDocument({
                     formatOrderQuantity(item.quantity)
                   )}
                 </td>
-                <td className="w-24 px-4 py-4 text-center text-sm print:px-2 print:py-2">
+                <td className="w-24 px-3 py-4 text-center text-sm print:px-2 print:py-2">
                   {amountKind ? (
                     <span className="text-muted-foreground">—</span>
                   ) : editable && !item.unitReadOnly ? (
@@ -603,7 +603,7 @@ export function PurchaseOrderDocument({
                     </span>
                   )}
                 </td>
-                <td className="w-28 px-4 py-4 text-right print:px-2 print:py-2">
+                <td className="w-28 px-3 py-4 text-right print:px-2 print:py-2">
                   {priceEditable ? (
                     <input
                       type="text"
@@ -663,7 +663,7 @@ export function PurchaseOrderDocument({
           </tbody>
         </table>
         {editable && (
-          <div className="border-t border-border bg-surface-subtle px-6 py-4">
+          <div className="border-t border-border bg-surface-subtle px-6 py-3">
             <button
               type="button"
               className="text-sm font-medium text-brand-orange hover:underline"
@@ -675,14 +675,14 @@ export function PurchaseOrderDocument({
               <>
                 <button
                   type="button"
-                  className="ml-6 text-sm font-medium text-brand-orange hover:underline"
+                  className="ml-5 text-sm font-medium text-brand-orange hover:underline"
                   onClick={() => onAmountLineAdd("shipping")}
                 >
                   + Ajouter un port
                 </button>
                 <button
                   type="button"
-                  className="ml-6 text-sm font-medium text-brand-orange hover:underline"
+                  className="ml-5 text-sm font-medium text-brand-orange hover:underline"
                   onClick={() => onAmountLineAdd("discount")}
                 >
                   + Ajouter une remise
@@ -697,7 +697,7 @@ export function PurchaseOrderDocument({
         <div className="w-full max-w-[320px] space-y-2">
           <div className="rounded-card border border-border overflow-hidden">
             {/* Total HT - Highlighted for B2B */}
-            <div className="flex justify-between items-center px-6 py-4 bg-brand-blue print-color-adjust">
+            <div className="flex justify-between items-center px-5 py-3 bg-brand-blue print-color-adjust">
               <span className="text-xs font-bold uppercase tracking-wide text-white/80">
                 Total HT
               </span>
@@ -705,7 +705,7 @@ export function PurchaseOrderDocument({
                 {totalsPending ? "À vérifier" : formatEUR(totalHtCents)}
               </span>
             </div>
-            <div className="flex justify-between items-center px-6 py-2 bg-surface-subtle border-b border-border">
+            <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle border-b border-border">
               <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 TVA
               </span>
@@ -713,7 +713,7 @@ export function PurchaseOrderDocument({
                 {totalsPending ? "À vérifier" : formatEUR(totalTaxCents)}
               </span>
             </div>
-            <div className="flex justify-between items-center px-6 py-2 bg-surface-subtle">
+            <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle">
               <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Total TTC
               </span>
@@ -725,7 +725,7 @@ export function PurchaseOrderDocument({
         </div>
       </div>
 
-      <div className="note-container mb-12 rounded-r-card p-6 print-color-adjust print:mb-4 print:p-4">
+      <div className="note-container mb-12 rounded-r-card p-5 print-color-adjust print:mb-4 print:p-3">
         <div className="flex items-center gap-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange/15 text-brand-orange">
             <svg

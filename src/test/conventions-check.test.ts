@@ -142,3 +142,15 @@ describe("design token check", () => {
     ]);
   });
 });
+
+describe("design token check comments", () => {
+  it("blanks comments but keeps strings that contain comment markers", async () => {
+    const { offScaleClassValues } = await import("../../scripts/design-token-check.mjs");
+    const source = [
+      '<input accept="image/*" className="gap-3" /> {/* p-5 in JSX comment */}',
+      'const url = "https://example.test//path"; const b = "rounded-lg"; // gap-5 prose',
+      "const t = `a // b ${\"px-3\"}`;",
+    ].join("\n");
+    expect(offScaleClassValues(source).map(({ line, value }) => `${line} ${value}`)).toEqual(["1 gap-3", "2 rounded-lg", "3 px-3"]);
+  });
+});

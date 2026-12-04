@@ -5,7 +5,8 @@
 .journey-stage-heading > span:nth-child(2) { flex: 1; }
 .journey-stage-heading strong { display: block; font-size: var(--font-size-sm); font-weight: 600; }
 .journey-stage-heading small { display: block; font-size: var(--font-size-micro); color: var(--muted-foreground); margin-top: var(--space-1); }
-.journey-stage-content { padding: 0 var(--space-8) var(--space-8) var(--space-12); }
+/* The content lines up with the stage title: heading inset + number + gap. */
+.journey-stage-content { padding: 0 var(--space-8) var(--space-8) calc(var(--space-6) + var(--journey-number-size) + var(--space-4)); }
 .journey-stage-content > h3 { font-size: var(--font-size-xl); font-weight: 600; line-height: var(--line-height-snug); letter-spacing: var(--tracking-heading); }
 .journey-issues summary, .journey-tools > summary, .affaire-hub-details > summary { font-size: var(--font-size-2xs); color: var(--muted-foreground); cursor: pointer; padding: var(--space-4) 0; }
 .journey-tools { margin-top: var(--space-4); }

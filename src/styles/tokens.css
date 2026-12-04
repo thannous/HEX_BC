@@ -59,6 +59,12 @@
   /* Assistant cards: 55 % of the control colour in the surface. */
   --workbook-composer-card: color-mix(in oklab, var(--workbook-composer-control) 55%, var(--workbook-composer-surface));
 
+  /* Layout reserves: room kept for a docked or absolutely placed element, not spacing steps. */
+  --assistant-panel-width: 420px;
+  --reserve-dialog-close: 3.5rem;
+  --reserve-input-action: 6rem;
+  --journey-number-size: 34px;
+
   /* Sidebar */
   --sidebar-width: 280px;
   --sidebar-collapsed-width: 72px;

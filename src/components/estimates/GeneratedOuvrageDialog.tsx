@@ -860,7 +860,7 @@ function GeneratedOuvrageDialogSession({
         showCloseButton={false}
         className="gap-0 overflow-hidden p-0 sm:max-w-5xl sm:p-0"
       >
-        <DialogHeader className="border-b border-border px-6 py-4 pr-12 sm:px-6 sm:pr-12">
+        <DialogHeader className="border-b border-border px-6 py-4 pr-(--reserve-dialog-close) sm:px-6 sm:pr-(--reserve-dialog-close)">
           <DialogTitle>Générer des ouvrages</DialogTitle>
           <DialogDescription>
             Reprenez vos propositions sauvegardées ou collez un texte (CCTP, note interne…)

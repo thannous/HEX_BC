@@ -614,6 +614,37 @@ body {
   letter-spacing: 0;
 }
 
+/* Business documents keep the cool neutrals of their PDF theme (src/lib/documents/document-theme.ts):
+   the app tokens they read are pinned back to those values inside the page. */
+.document-page {
+  --background: #eef1f5;
+  --foreground: #0f172a;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #334155;
+  --muted: #f1f5f9;
+  --muted-foreground: #52627a;
+  --border-subtle: #f0f2f5;
+  --border: #e2e6ec;
+  --border-strong: #c9cfd8;
+  --surface: #ffffff;
+  --surface-subtle: #f6f8fa;
+  --slate-50: #f8fafc;
+  --slate-100: #f1f5f9;
+  --slate-200: #e2e8f0;
+  --slate-300: #cbd5e1;
+  --slate-400: #5b6d83;
+  --slate-500: #52627a;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1e293b;
+  --slate-900: #0f172a;
+  --slate-950: #020617;
+}
+
+.document-page h1 {
+  font-family: inherit;
+}
+
 .document-page h2,
 .document-page h4,
 .document-page table,

@@ -73,17 +73,17 @@ function EstimateDocumentSectionRow({
     depth === 0
       ? "bg-brand-blue text-white"
       : depth === 1
-        ? "bg-slate-200 text-slate-800"
+        ? "bg-[var(--slate-200)] text-[var(--slate-800)]"
         : depth === 2
-          ? "bg-white text-slate-800"
-          : "bg-slate-50 text-slate-700",
+          ? "bg-white text-[var(--slate-800)]"
+          : "bg-[var(--slate-50)] text-[var(--slate-700)]",
   ].join(" ");
   const cellPadding =
     layout.density === "compact"
-      ? "py-2"
+      ? "py-1.5"
       : layout.density === "comfortable"
-        ? "py-4"
-        : "py-2";
+        ? "py-3.5"
+        : "py-2.5";
   const subtotal = layout.showSectionSubtotals || isKitSection(item) ? totals : null;
 
   return (
@@ -92,9 +92,9 @@ function EstimateDocumentSectionRow({
         className={`px-4 sm:px-6 print:px-4 ${cellPadding} ${depth === 2 ? "border-l-4 border-l-brand-orange" : ""}`}
       >
         <div style={{ paddingLeft: `${depth * 14}px` }}>
-          <div className={`${depth === 0 ? "text-micro" : "text-xs"} font-bold uppercase tracking-wide`}>
+          <div className={`${depth === 0 ? "text-[11px]" : "text-xs"} font-bold uppercase tracking-wide`}>
             {layout.showNumbering && numberingById[item.id] ? (
-              <span className={`mr-2 ${depth === 0 ? "text-white/80" : "text-slate-500"}`}>
+              <span className={`mr-2 ${depth === 0 ? "text-white/80" : "text-[var(--slate-500)]"}`}>
                 {numberingById[item.id]}
               </span>
             ) : null}
@@ -102,28 +102,28 @@ function EstimateDocumentSectionRow({
           </div>
         </div>
       </td>
-      <td className={`w-16 px-2 text-center sm:px-4 print:px-2 ${cellPadding}`}>
+      <td className={`w-16 px-2 text-center sm:px-3 print:px-2 ${cellPadding}`}>
         -
       </td>
-      <td className={`w-14 px-2 text-center sm:px-4 print:px-2 ${cellPadding}`}>
+      <td className={`w-14 px-2 text-center sm:px-3 print:px-2 ${cellPadding}`}>
         -
       </td>
       {layout.priceMode === "unit_and_total" ? (
-        <td className={`w-24 px-2 text-right sm:px-4 print:px-2 ${cellPadding}`}>
+        <td className={`w-24 px-2 text-right sm:px-3 print:px-2 ${cellPadding}`}>
           -
         </td>
       ) : null}
       {layout.priceMode === "fo_mo_and_total" ? (
         <>
-          <td className={`w-24 px-2 text-right font-semibold sm:px-4 print:px-2 ${cellPadding}`}>
+          <td className={`w-24 px-2 text-right font-semibold sm:px-3 print:px-2 ${cellPadding}`}>
             {subtotal ? formatCurrency(subtotal.foTotalCents, resolvedCurrency) : null}
           </td>
-          <td className={`w-24 px-2 text-right font-semibold sm:px-4 print:px-2 ${cellPadding}`}>
+          <td className={`w-24 px-2 text-right font-semibold sm:px-3 print:px-2 ${cellPadding}`}>
             {subtotal ? formatCurrency(subtotal.moTotalCents, resolvedCurrency) : null}
           </td>
         </>
       ) : null}
-      <td className={`w-28 px-4 text-right font-bold sm:px-4 print:px-2 ${cellPadding}`}>
+      <td className={`w-28 px-3 text-right font-bold sm:px-4 print:px-2 ${cellPadding}`}>
         {subtotal ? formatCurrency(subtotal.totalHtCents, resolvedCurrency) : null}
       </td>
     </tr>
@@ -142,10 +142,10 @@ function EstimateDocumentLineRow({
   const resolvedCurrency = currency;
   const cellPadding =
     layout.density === "compact"
-      ? "py-2"
+      ? "py-1.5"
       : layout.density === "comfortable"
-        ? "py-4"
-        : "py-2";
+        ? "py-3.5"
+        : "py-2.5";
   // Lot 2, sous-lot 2.7 (D7, D9) : une ligne v3 imprime l'unité du référentiel et ses montants
   // bruts ; une ligne non chiffrée imprime son statut au lieu d'un montant.
   const v3Priced = v3Line?.pricingStatus === "priced";
@@ -168,28 +168,28 @@ function EstimateDocumentLineRow({
           </span>
         </div>
       </td>
-      <td className={`w-16 px-2 text-center font-semibold sm:px-4 print:px-2 ${cellPadding}`}>
+      <td className={`w-16 px-2 text-center font-semibold sm:px-3 print:px-2 ${cellPadding}`}>
         {formatQuantity(item.quantity)}
       </td>
-      <td className={`w-14 px-2 text-center sm:px-4 print:px-2 ${cellPadding}`}>
+      <td className={`w-14 px-2 text-center sm:px-3 print:px-2 ${cellPadding}`}>
         {unit}
       </td>
       {layout.priceMode === "unit_and_total" ? (
-        <td className={`w-24 px-2 text-right sm:px-4 print:px-2 ${cellPadding}`}>
+        <td className={`w-24 px-2 text-right sm:px-3 print:px-2 ${cellPadding}`}>
           {amount(unitPriceHtCents)}
         </td>
       ) : null}
       {layout.priceMode === "fo_mo_and_total" ? (
         <>
-          <td className={`w-24 px-2 text-right sm:px-4 print:px-2 ${cellPadding}`}>
+          <td className={`w-24 px-2 text-right sm:px-3 print:px-2 ${cellPadding}`}>
             {amount(split.foTotalCents)}
           </td>
-          <td className={`w-24 px-2 text-right sm:px-4 print:px-2 ${cellPadding}`}>
+          <td className={`w-24 px-2 text-right sm:px-3 print:px-2 ${cellPadding}`}>
             {amount(split.moTotalCents)}
           </td>
         </>
       ) : null}
-      <td className={`w-28 px-4 text-right font-bold sm:px-4 print:px-2 ${cellPadding}`}>
+      <td className={`w-28 px-3 text-right font-bold sm:px-4 print:px-2 ${cellPadding}`}>
         {total}
       </td>
     </tr>

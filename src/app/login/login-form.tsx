@@ -287,7 +287,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
               <div className="relative">
                 <Input
                   size="lg"
-                  className="h-12 bg-surface pr-12"
+                  className="h-12 bg-surface pr-(--reserve-input-action)"
                   autoComplete="current-password"
                   id="password"
                   name="password"

@@ -312,7 +312,7 @@ export function TakeoffLineEvidencePanel({
         data-testid="takeoff-line-evidence-panel"
       >
         <div
-          className="border-b border-border bg-surface-subtle px-6 py-6 pr-12 sm:px-6 sm:pr-12"
+          className="border-b border-border bg-surface-subtle px-6 py-6 pr-(--reserve-dialog-close) sm:px-6 sm:pr-(--reserve-dialog-close)"
           data-testid="takeoff-line-evidence-panel-header"
         >
           <div className="flex flex-wrap items-start justify-between gap-4">

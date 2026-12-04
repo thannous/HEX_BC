@@ -35,7 +35,7 @@ export function BusinessDocumentFrame({
   return (
     <div
       className={cn(
-        "document-page relative mx-auto my-6 flex w-full max-w-full flex-col overflow-hidden bg-white px-4 pb-6 pt-6 shadow-2xl sm:px-6 sm:pb-8 sm:pt-8 md:px-12 md:pb-12 md:pt-12 print:m-0 print:px-8 print:pb-8 print:pt-6 print:shadow-none",
+        "document-page relative mx-auto my-5 flex w-full max-w-full flex-col overflow-hidden bg-white px-4 pb-6 pt-6 shadow-2xl sm:px-6 sm:pb-8 sm:pt-8 md:px-[50px] md:pb-[50px] md:pt-[40px] print:m-0 print:px-8 print:pb-8 print:pt-6 print:shadow-none",
         className
       )}
       style={style}
@@ -59,7 +59,7 @@ export function BusinessDocumentBrandHeader({
         className="h-16 w-auto object-contain sm:h-[100px] print:h-[80px]"
         priority
       />
-      <div className="w-full max-w-none rounded-control border border-border bg-surface-subtle px-4 py-4 text-left text-sm sm:max-w-[220px] sm:text-right print:px-4 print:py-2 print:text-xs">
+      <div className="w-full max-w-none rounded-control border border-border bg-surface-subtle px-4 py-3 text-left text-sm sm:max-w-[220px] sm:text-right print:px-3 print:py-2 print:text-xs">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Etablissement principal :
         </p>
@@ -82,7 +82,7 @@ export function BusinessDocumentFooter({
   const address = `${company.registeredOffice.street} ${company.registeredOffice.postalCode} ${company.registeredOffice.city}`;
 
   return (
-    <div className="purchase-order-footer mt-auto border-t border-border pt-6 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground print:pt-4">
+    <div className="purchase-order-footer mt-auto border-t border-border pt-5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground print:pt-3">
       <p className="mb-1">Siège social : {address}</p>
       <p>
         SIRET {company.legal.siret} - TVA {company.legal.vat}

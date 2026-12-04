@@ -3,7 +3,7 @@
    On narrow screens the panel takes the whole width under the top bar. */
 @media (min-width: 1024px) {
   html[data-assistant-open="true"] #dashboard-main-content {
-    padding-right: var(--space-12);
+    padding-right: var(--assistant-panel-width);
   }
 }
 
