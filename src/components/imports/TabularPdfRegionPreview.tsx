@@ -120,5 +120,5 @@ export function TabularPdfRegionOriginal({
   }, [canvas, crop, box]);
 
   return <canvas ref={crop} role="img" aria-label={`Extrait original du PDF, page ${page}`}
-    className="block h-auto w-full rounded-md border border-border bg-white" />;
+    className="block h-auto w-full rounded-control border border-border bg-white" />;
 }

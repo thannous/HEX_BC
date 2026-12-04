@@ -351,7 +351,7 @@ export default function OrdersPage() {
       <section aria-label="Bons de commande" aria-busy={isPending}>
         <Card>
         <CardHeader className="items-center sm:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <CardTitle className="text-sm">Tous les bons</CardTitle>
             <Badge variant="neutral" size="sm">
               {totalOrders}

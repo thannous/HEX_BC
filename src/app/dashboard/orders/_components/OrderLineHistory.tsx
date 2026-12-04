@@ -37,14 +37,14 @@ async function fetchHistory(url: string): Promise<HistoryEvent[]> {
 function SnapshotRow({ label, snapshot }: { label: string; snapshot: LineSnapshot }) {
   return (
     <tr>
-      <th scope="row" className="px-3 py-2 text-left font-medium">{label}</th>
-      <td className="px-3 py-2 text-right tabular-nums">
+      <th scope="row" className="px-4 py-2 text-left font-medium">{label}</th>
+      <td className="px-4 py-2 text-right tabular-nums">
         {typeof snapshot.quantity === "number" ? formatOrderQuantity(snapshot.quantity) : "—"}
       </td>
-      <td className="px-3 py-2">
+      <td className="px-4 py-2">
         {typeof snapshot.unit === "string" && snapshot.unit.trim() ? snapshot.unit : "Unité à confirmer"}
       </td>
-      <td className="px-3 py-2 text-right tabular-nums">
+      <td className="px-4 py-2 text-right tabular-nums">
         {typeof snapshot.unit_price_ht_cents === "number" ? formatEUR(snapshot.unit_price_ht_cents) : "—"}
         <p className="mt-1 text-xs text-muted-foreground">
           {typeof snapshot.price_unit === "string" && snapshot.price_unit.trim() ? `par ${snapshot.price_unit}` : "Unité du prix à confirmer"}
@@ -69,7 +69,7 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
 
   return (
     <details
-      className="no-print mt-6 rounded-lg border border-border bg-surface p-4"
+      className="no-print mt-6 rounded-control border border-border bg-surface p-4"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer text-sm font-semibold">Historique des lignes</summary>
@@ -92,7 +92,7 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
             const current = event.after ?? event.before;
             const designation = typeof current?.designation === "string" ? current.designation : "Article";
             return (
-              <article key={event.id} className="rounded-lg border border-border-subtle p-3">
+              <article key={event.id} className="rounded-control border border-border-subtle p-4">
                 <h3 className="text-sm font-semibold">{operationLabels[event.operation]} — {designation}</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {event.actor_name?.trim() || "Utilisateur non renseigné"}{" · "}
@@ -105,10 +105,10 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
                     <caption className="sr-only">Valeurs de la ligne {designation}</caption>
                     <thead className="text-xs text-muted-foreground">
                       <tr>
-                        <th scope="col" className="px-3 py-2 text-left">État</th>
-                        <th scope="col" className="px-3 py-2 text-right">Quantité</th>
-                        <th scope="col" className="px-3 py-2 text-left">Unité</th>
-                        <th scope="col" className="px-3 py-2 text-right">P.U. HT</th>
+                        <th scope="col" className="px-4 py-2 text-left">État</th>
+                        <th scope="col" className="px-4 py-2 text-right">Quantité</th>
+                        <th scope="col" className="px-4 py-2 text-left">Unité</th>
+                        <th scope="col" className="px-4 py-2 text-right">P.U. HT</th>
                       </tr>
                     </thead>
                     <tbody>

@@ -139,7 +139,7 @@ export function SupplierComparisonPanel({
         className="gap-0 overflow-hidden p-0 sm:p-0"
         data-testid="supplier-comparison-panel"
       >
-        <DialogHeader className="border-b border-border-subtle px-5 py-4 sm:px-6">
+        <DialogHeader className="border-b border-border-subtle px-6 py-4 sm:px-6">
           <DialogTitle>Comparer fournisseurs</DialogTitle>
           <DialogDescription className="break-words">
             {itemTitle || "Ligne sans titre"}
@@ -162,7 +162,7 @@ export function SupplierComparisonPanel({
           ) : null}
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-5 py-4 sm:px-6">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-4 sm:px-6">
           {isLoading ? (
             <LoadingState label="Chargement des offres fournisseurs…" className="py-6" />
           ) : null}
@@ -195,11 +195,11 @@ export function SupplierComparisonPanel({
                   <article
                     key={alternative.supplier_price_id}
                     className={cn(
-                      "flex flex-col gap-3 rounded-lg border bg-surface p-3 sm:p-4",
+                      "flex flex-col gap-4 rounded-control border bg-surface p-4 sm:p-4",
                       isBestPrice ? "border-primary/40 bg-primary/[0.03] ring-1 ring-primary/10" : "border-border"
                     )}
                   >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                       <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-bold text-foreground">
                           {alternative.supplier_name}

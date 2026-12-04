@@ -121,7 +121,7 @@ function SiteCostForm({ item, onClose, onPatchItem }: { item: EstimateItem; onCl
         </DialogHeader>
         <form className="flex min-h-0 flex-col gap-4" aria-label={`Coût chantier pour ${lineLabel}`} noValidate
           onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); save(); }}>
-          <DialogBody className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <DialogBody className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className={field} htmlFor={`${formId}-cost`}>Coût unitaire HT (€)
               <input id={`${formId}-cost`} className="estimate-input h-9 w-full font-normal" inputMode="decimal" required value={cost}
                 onChange={(event) => setCost(event.target.value)} />

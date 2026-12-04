@@ -110,7 +110,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
 
   if (groups.length === 0) return null;
   return (
-    <section aria-labelledby="costing-workbook-classify-title" className="space-y-3 border-t border-border pt-4">
+    <section aria-labelledby="costing-workbook-classify-title" className="space-y-4 border-t border-border pt-4">
       <div className="space-y-1">
         <h4 id="costing-workbook-classify-title" className="text-sm font-semibold">
           {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type d’article", "types d’article")}`}
@@ -131,10 +131,10 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
       </div>
       {error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
       {outcome ? <SuggestionStatus status={outcome.status} message={outcome.message} /> : null}
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div className="overflow-x-auto rounded-control border border-border">
         <table aria-label="Brouillons à classer par type" className="sheet-table w-full min-w-160 text-left text-sm">
           <thead className="border-b border-border text-xs">
-            <tr className="[&>th]:px-3 [&>th]:py-2.5">
+            <tr className="[&>th]:px-4 [&>th]:py-2">
               <th scope="col">Type</th>
               <th scope="col" className="text-right">Brouillons</th>
               <th scope="col">Famille</th>
@@ -148,7 +148,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
               const chosen = chosenOf(group);
               const id = `${selectId}-${index}`;
               return (
-                <tr key={group.key} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-2">
+                <tr key={group.key} className="align-top wrap-anywhere [&>td]:px-4 [&>td]:py-2">
                   <td>
                     <label htmlFor={id} className="font-medium">{group.productType}</label>
                     <p className="text-xs text-muted-foreground">

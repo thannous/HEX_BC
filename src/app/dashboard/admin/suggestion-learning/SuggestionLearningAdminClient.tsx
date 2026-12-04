@@ -680,7 +680,7 @@ export function SuggestionLearningAdminClient({
         >
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-control border border-border p-4">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">
                     Activer l&apos;apprentissage
@@ -763,7 +763,7 @@ export function SuggestionLearningAdminClient({
           {isLoading ? (
             <LoadingState label="Chargement des corrections apprises…" className="min-h-60" />
           ) : loadError ? (
-            <div className="p-4 sm:p-5">
+            <div className="p-4 sm:p-6">
               <Alert variant="danger">{loadError}</Alert>
             </div>
           ) : (

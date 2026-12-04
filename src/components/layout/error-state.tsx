@@ -37,7 +37,7 @@ export function ErrorState({
     <section
       role="alert"
       className={cn(
-        "mx-auto flex max-w-xl flex-col items-center rounded-lg border border-border bg-surface px-6 py-12 text-center shadow-card",
+        "mx-auto flex max-w-xl flex-col items-center rounded-control border border-border bg-surface px-6 py-12 text-center shadow-card",
         className
       )}
     >
@@ -47,7 +47,7 @@ export function ErrorState({
       <Heading className="mt-4 text-xl font-semibold text-foreground">{title}</Heading>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
       {digest ? (
-        <p className="mt-3 font-mono text-micro text-subtle-foreground">Référence : {digest}</p>
+        <p className="mt-4 font-mono text-micro text-subtle-foreground">Référence : {digest}</p>
       ) : null}
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         {onRetry ? (

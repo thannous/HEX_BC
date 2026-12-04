@@ -54,7 +54,7 @@ export function TakeoffApplyGuardSection({
 
   if (!isLevelC || !guardResult || !guardResult.passed || guardResult.medium_items.length === 0) return null;
   return (
-    <div className="rounded-xl border border-info bg-info-light p-3">
+    <div className="rounded-card border border-info bg-info-light p-4">
       <p className="text-xs font-semibold text-info">
         Contrôle recommandé (non bloquant)
       </p>

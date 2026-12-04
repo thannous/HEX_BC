@@ -606,7 +606,7 @@ export function LineRow({
       style={style}
       className={`estimate-row${
         isLineSelected ? " estimate-row--selected" : ""
-      }${isHighlighted ? " animate-pulse ring-2 ring-emerald-400 rounded" : ""}${isSearchMatch ? " ring-2 ring-yellow-300 rounded" : ""}`}
+      }${isHighlighted ? " animate-pulse ring-2 ring-emerald-400 rounded-tag" : ""}${isSearchMatch ? " ring-2 ring-yellow-300 rounded-tag" : ""}`}
       data-estimate-item-id={item.id}
       data-testid="estimate-line-row"
       data-highlighted={isHighlighted ? "true" : undefined}
@@ -731,7 +731,7 @@ export function LineRow({
               ) : null}
               {onOpenMobileEditor ? (
                 <button
-                  className="btn btn-secondary min-h-11 shrink-0 px-3 text-sm"
+                  className="btn btn-secondary min-h-11 shrink-0 px-4 text-sm"
                   type="button"
                   data-testid="estimate-mobile-line-editor-trigger"
                   onPointerDown={(event) => {
@@ -1147,35 +1147,35 @@ export function LineRow({
             >
               <EllipsisVerticalIcon aria-hidden="true" className="size-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-[230px] p-1.5">
+            <DropdownMenuContent align="end" className="min-w-[230px] p-2">
               {projectId && item.source_provider === "dpgf" && <OpenEstimateTakeoffMenuItem versionId={versionId} lineId={item.id} />}
-              <DropdownMenuItem className="px-2.5 py-2" disabled={!item.product_id} onSelect={() => onOpenArticle(item.id)}>
+              <DropdownMenuItem className="px-2 py-2" disabled={!item.product_id} onSelect={() => onOpenArticle(item.id)}>
                 Fiche article
               </DropdownMenuItem>
               {!hideEditingActions ? (
                 <DropdownMenuItem
-                  className="px-2.5 py-2"
+                  className="px-2 py-2"
                   disabled={isReadOnly || isPendingCreate}
                   onSelect={() => onAssociateArticle(item.id)}
                 >
                   Associer ou remplacer l’article
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem className="px-2.5 py-2" onSelect={() => onOpenSupplierComparisonPanel(item.id)}>
+              <DropdownMenuItem className="px-2 py-2" onSelect={() => onOpenSupplierComparisonPanel(item.id)}>
                 Comparer les fournisseurs
               </DropdownMenuItem>
               {!hideEditingActions ? (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="px-2.5 py-2"
+                    className="px-2 py-2"
                     disabled={isReadOnly || isPendingCreate}
                     onSelect={() => onConvertLineToSection(item.id)}
                   >
                     Convertir en section
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    className="px-2.5 py-2"
+                    className="px-2 py-2"
                     variant="destructive"
                     disabled={isReadOnly}
                     onSelect={() => onDeleteItem(item.id)}

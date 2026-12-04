@@ -111,13 +111,13 @@ export function IntakeCategoryCard({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-surface transition-shadow hover:shadow-sm">
+    <div className="rounded-card border border-border bg-surface transition-shadow hover:shadow-sm">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-start gap-2.5 p-3 text-left"
+        className="flex w-full items-start gap-2 p-4 text-left"
       >
-        <span className={`mt-0.5 shrink-0 ${colorClass}`}>{icon}</span>
+        <span className={`mt-1 shrink-0 ${colorClass}`}>{icon}</span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-foreground">
@@ -142,7 +142,7 @@ export function IntakeCategoryCard({
             )}
           </div>
           {!expanded && (
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+            <p className="mt-1 truncate text-xs text-muted-foreground">
               {previewNames.join(", ")}
               {moreCount > 0 ? ` +${moreCount}` : ""}
             </p>
@@ -152,11 +152,11 @@ export function IntakeCategoryCard({
       </button>
 
       {category === "dpgf" && !dpgfAlreadyImported && onBridgeDpgfImport && (
-        <div className="border-t border-border-subtle px-3 py-2">
+        <div className="border-t border-border-subtle px-4 py-2">
           <button
             type="button"
             onClick={onBridgeDpgfImport}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
+            className="inline-flex items-center gap-2 rounded-control px-2 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
           >
             <DownloadIcon aria-hidden="true" size={12} />
             Lancer l&apos;import structuré
@@ -165,7 +165,7 @@ export function IntakeCategoryCard({
       )}
 
       {expanded && (
-        <div className="border-t border-border-subtle p-3 space-y-2">
+        <div className="border-t border-border-subtle p-4 space-y-2">
           {documents.map((doc) => (
             <IntakeDocumentCard
               key={doc.documentId}

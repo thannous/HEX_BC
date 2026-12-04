@@ -150,8 +150,8 @@ export function EstimateApprovalSummaryCard({
   const status = APPROVAL_STATUS_STYLES[summary.approvalStatus];
 
   return (
-    <Card className="p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <Card className="p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-foreground">{title}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -162,7 +162,7 @@ export function EstimateApprovalSummaryCard({
       </div>
 
       {summary.latestDecision ? (
-        <div className="mt-4 rounded-lg border border-border-subtle bg-surface-subtle px-4 py-3 text-sm text-foreground-secondary">
+        <div className="mt-4 rounded-control border border-border-subtle bg-surface-subtle px-4 py-4 text-sm text-foreground-secondary">
           <p className="font-medium text-foreground">Dernier cycle</p>
           <p className="mt-1 text-xs text-foreground-secondary">
             {summary.latestDecision.cycleNumber
@@ -189,7 +189,7 @@ export function EstimateApprovalSummaryCard({
           version.
         </p>
       ) : (
-        <ul className="mt-4 space-y-3">
+        <ul className="mt-4 space-y-4">
           {summary.reasons.map((reason) => {
             const decisionKey =
               reason.approvalStatus === "pending" ||
@@ -201,7 +201,7 @@ export function EstimateApprovalSummaryCard({
             return (
               <li
                 key={`${reason.ruleId}-${reason.approvalId ?? "none"}`}
-                className="rounded-lg border border-border bg-surface px-4 py-3"
+                className="rounded-control border border-border bg-surface px-4 py-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -231,7 +231,7 @@ export function EstimateApprovalSummaryCard({
       )}
 
       {summary.unavailableSignals.length > 0 ? (
-        <div className="mt-4 rounded-lg border border-dashed border-border bg-surface-subtle px-4 py-3 text-xs text-foreground-secondary">
+        <div className="mt-4 rounded-control border border-dashed border-border bg-surface-subtle px-4 py-4 text-xs text-foreground-secondary">
           <p className="font-medium text-foreground">
             Signaux non encore disponibles
           </p>

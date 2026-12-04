@@ -106,8 +106,8 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
   }
 
   return (
-    <section aria-label="Édition du gabarit personnel" className="space-y-5">
-      <fieldset disabled={pending} className="min-w-0 space-y-5">
+    <section aria-label="Édition du gabarit personnel" className="space-y-6">
+      <fieldset disabled={pending} className="min-w-0 space-y-6">
         <Field>
           <FieldLabel htmlFor="personal-template-title">Nom du gabarit</FieldLabel>
           <Input id="personal-template-title" value={definition.title} maxLength={120} required
@@ -127,7 +127,7 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
         {target && !confirmDelete && <Button type="button" variant="danger" disabled={pending}
           data-agent-confirm="Demande la suppression du gabarit personnel" onClick={() => setConfirmDelete(true)}>Supprimer mon gabarit</Button>}
       </div>
-      {confirmDelete && <section aria-label="Confirmer la suppression du gabarit" className="space-y-3 rounded-control border p-4">
+      {confirmDelete && <section aria-label="Confirmer la suppression du gabarit" className="space-y-4 rounded-control border p-4">
         <p>Supprimer « {initialDefinition.title} » de vos gabarits ? Les listes déjà créées dans les affaires conservent leurs postes.</p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="danger-solid" disabled={pending} data-agent-confirm="Supprime le gabarit personnel"

@@ -341,13 +341,13 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
           />
         )}
         {step === "preview" && preview && (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {rowNumbers.length === 0 ? <p>Cette feuille ne contient aucune ligne de matériel.</p> : (
-              <div className="max-h-[50dvh] overflow-auto rounded-md border border-border" tabIndex={0} aria-label="Aperçu des lignes Excel" role="region">
+              <div className="max-h-[50dvh] overflow-auto rounded-control border border-border" tabIndex={0} aria-label="Aperçu des lignes Excel" role="region">
                 <table className="w-full min-w-max border-collapse text-sm">
                   <thead className="sticky top-0 z-10 bg-surface-subtle text-left">
                     <tr>
-                      <th scope="col" className="px-3 py-2">
+                      <th scope="col" className="px-4 py-2">
                         <input type="checkbox" className="size-4 accent-primary"
                           aria-label="Sélectionner toutes les lignes"
                           checked={rows.length > 0 && chosen.length === rows.length}
@@ -355,7 +355,7 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
                           onChange={(event) => setSelected(new Set(event.currentTarget.checked ? rows.map((row) => row.row_number) : []))}
                         />
                       </th>
-                      {HEADINGS.map((heading) => <th key={heading} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{heading}</th>)}
+                      {HEADINGS.map((heading) => <th key={heading} scope="col" className="whitespace-nowrap px-4 py-2 font-medium">{heading}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -365,7 +365,7 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
                       const supplier = line?.supplier_id ? labelById.get(line.supplier_id) ?? row?.supplier_name : row?.supplier_name;
                       return (
                         <tr key={number} className="border-t border-border align-top">
-                          <td className="px-3 py-2">
+                          <td className="px-4 py-2">
                             {row && <input type="checkbox" className="size-4 accent-primary"
                               aria-label={`Sélectionner la ligne ${number}`}
                               checked={selected.has(number)} disabled={saving}
@@ -377,8 +377,8 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
                               }}
                             />}
                           </td>
-                          <th scope="row" className="px-3 py-2 text-right font-normal tabular-nums">{number}</th>
-                          <td className="max-w-60 break-words px-3 py-2">
+                          <th scope="row" className="px-4 py-2 text-right font-normal tabular-nums">{number}</th>
+                          <td className="max-w-60 break-words px-4 py-2">
                             {/* The designation alone: with a split dimension, the original text also carries the whole cell. */}
                             {line && <span className="block">{line.product_type ?? line.original_text}</span>}
                             {issues.has(number) && <p className="text-xs text-warning">{issues.get(number)}</p>}
@@ -386,17 +386,17 @@ export function MaterialRequestWorkbookImport({ editor, file, onImported }: Read
                               <p key={remark.code} className={remark.code === "rounded" ? "text-xs text-muted-foreground" : "text-xs text-warning"}>{remark.message}</p>
                             ))}
                           </td>
-                          <td className="max-w-40 break-words px-3 py-2">{line?.dimension}</td>
-                          <td className="max-w-40 break-words px-3 py-2">{line?.material_precision}</td>
-                          <td className="whitespace-nowrap px-3 py-2 tabular-nums">{line?.quantity == null ? null : quantityFormat.format(line.quantity)}</td>
-                          <td className="max-w-40 break-words px-3 py-2">{line?.unit}</td>
-                          <td className="max-w-40 break-words px-3 py-2">
+                          <td className="max-w-40 break-words px-4 py-2">{line?.dimension}</td>
+                          <td className="max-w-40 break-words px-4 py-2">{line?.material_precision}</td>
+                          <td className="whitespace-nowrap px-4 py-2 tabular-nums">{line?.quantity == null ? null : quantityFormat.format(line.quantity)}</td>
+                          <td className="max-w-40 break-words px-4 py-2">{line?.unit}</td>
+                          <td className="max-w-40 break-words px-4 py-2">
                             {supplier}
                             {row?.supplier_name && !line?.supplier_id && <p className="text-xs text-muted-foreground">Sans fournisseur</p>}
                           </td>
-                          <td className="max-w-40 break-words px-3 py-2">{line?.reference}</td>
-                          <td className="max-w-40 break-words px-3 py-2">{line?.material}</td>
-                          <td className="max-w-40 break-words px-3 py-2">{line?.zone}</td>
+                          <td className="max-w-40 break-words px-4 py-2">{line?.reference}</td>
+                          <td className="max-w-40 break-words px-4 py-2">{line?.material}</td>
+                          <td className="max-w-40 break-words px-4 py-2">{line?.zone}</td>
                         </tr>
                       );
                     })}

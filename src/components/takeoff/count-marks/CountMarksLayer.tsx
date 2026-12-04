@@ -38,10 +38,10 @@ const SIGNS: Record<CountMarkShown["state"], string> = {
 
 function markClass(mark: CountMarkShown, active: boolean, claimed: boolean) {
   return cn(
-    "pointer-events-auto absolute flex size-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-[10px] font-bold leading-none shadow-sm",
+    "pointer-events-auto absolute flex size-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-micro font-bold leading-none shadow-sm",
     mark.state === "retained" && "rounded-full border-2 border-success bg-success text-white",
     mark.state === "proposed" && "rounded-full border-2 border-dashed border-warning bg-white/90 text-foreground",
-    mark.state === "to_attribute" && "rounded-sm border-2 border-dashed border-danger bg-white/90 text-danger",
+    mark.state === "to_attribute" && "rounded-tag border-2 border-dashed border-danger bg-white/90 text-danger",
     mark.state === "pending" && "rounded-full border-2 border-dotted border-primary bg-white/90 text-primary",
     claimed && "outline outline-2 outline-offset-1 outline-foreground-secondary",
     mark.unsaved && "ring-2 ring-primary ring-offset-1",
@@ -175,7 +175,7 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
       })}
       {box ? (
         <span aria-hidden="true" data-testid="symbol-review-outline" data-mark={activeId}
-          className="pointer-events-none absolute rounded-sm border-2 border-primary"
+          className="pointer-events-none absolute rounded-tag border-2 border-primary"
           style={{ left: `${box[0] * 100}%`, top: `${box[1] * 100}%`,
             width: `${(box[2] - box[0]) * 100}%`, height: `${(box[3] - box[1]) * 100}%` }} />
       ) : null}
@@ -188,7 +188,7 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
         </span>
       ) : null}
       {visible.length > drawn.length ? (
-        <p className="pointer-events-none absolute left-2 top-2 rounded bg-surface/90 px-2 py-1 text-xs text-foreground-secondary">
+        <p className="pointer-events-none absolute left-2 top-2 rounded-tag bg-surface/90 px-2 py-1 text-xs text-foreground-secondary">
           {visible.length} repères dans la zone : zoomez pour les voir tous.
         </p>
       ) : null}

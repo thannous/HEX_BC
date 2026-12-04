@@ -339,7 +339,7 @@ export default async function AdminRulesPage() {
               </NativeSelect>
             </Field>
 
-            <div className="flex flex-wrap items-center gap-3 lg:mt-7">
+            <div className="flex flex-wrap items-center gap-4 lg:mt-8">
               <label className="inline-flex min-h-11 items-center gap-2 text-sm text-foreground-secondary">
                 <input name="is_active" type="checkbox" className="size-4 accent-primary" defaultChecked />
                 Active
@@ -405,11 +405,11 @@ export default async function AdminRulesPage() {
                         </td>
                         <td className="text-right">
                           <div className="flex flex-col items-end gap-2">
-                            <details className="w-full max-w-[760px] rounded-lg border border-border bg-surface p-3 text-left shadow-card">
+                            <details className="w-full max-w-[760px] rounded-control border border-border bg-surface p-4 text-left shadow-card">
                               <summary className="min-h-9 cursor-pointer rounded-control text-sm font-medium text-foreground-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                                 Modifier
                               </summary>
-                              <form action={updateRuleAction} className="mt-3 grid gap-2 lg:grid-cols-6">
+                              <form action={updateRuleAction} className="mt-4 grid gap-2 lg:grid-cols-6">
                                 <input type="hidden" name="rule_id" value={rule.id} />
                                 <NativeSelect
                                   size="sm"

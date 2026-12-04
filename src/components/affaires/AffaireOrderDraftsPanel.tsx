@@ -706,11 +706,11 @@ export function AffaireOrderDraftsPanel({
   return (
     <div
       id="finish-line-orders"
-      className="mt-4 rounded-2xl border border-border bg-surface p-4 scroll-mt-24"
+      className="mt-4 rounded-card border border-border bg-surface p-4 scroll-mt-24"
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Préparation des achats
           </p>
           <h3 className="mt-2 text-sm font-semibold text-foreground">
@@ -730,7 +730,7 @@ export function AffaireOrderDraftsPanel({
         </Badge>
       </div>
 
-      <div className="mt-4 rounded-xl border border-border bg-surface-subtle px-4 py-3 text-sm text-muted-foreground">
+      <div className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
         <p>{formatPurchaseOrderReadinessSummary(readiness)}</p>
         {readiness.status === "prepared" ? (
           <p className="mt-2">
@@ -741,7 +741,7 @@ export function AffaireOrderDraftsPanel({
 
       {isCheckingReceipt || recoveryKey || recoveryNotice ? (
         <div
-          className="mt-4 rounded-xl border border-warning-border bg-warning-subtle/70 px-4 py-4"
+          className="mt-4 rounded-card border border-warning-border bg-warning-subtle/70 px-4 py-4"
           role="status"
         >
           <p className="text-sm font-medium text-foreground">
@@ -754,7 +754,7 @@ export function AffaireOrderDraftsPanel({
               type="button"
               className={cn(
                 buttonVariants({ variant: "outline", size: "md" }),
-                "mt-3",
+                "mt-4",
               )}
               onClick={() => void handleRecover()}
               disabled={isCreating || isCheckingReceipt}
@@ -774,7 +774,7 @@ export function AffaireOrderDraftsPanel({
       {creationResult &&
       creationResult.sourceVersionId === versionId &&
       creationResult.orders.length > 0 ? (
-        <article className="mt-4 rounded-xl border border-success-border bg-success-subtle/70 p-4">
+        <article className="mt-4 rounded-card border border-success-border bg-success-subtle/70 p-4">
           <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <p className="text-sm font-semibold text-foreground">
@@ -803,11 +803,11 @@ export function AffaireOrderDraftsPanel({
             </button>
           </div>
 
-          <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {creationResult.orders.map((order) => (
               <div
                 key={order.purchaseOrderId}
-                className="rounded-xl border border-success-border bg-surface px-4 py-3"
+                className="rounded-card border border-success-border bg-surface px-4 py-4"
               >
                 <p className="text-sm font-semibold text-foreground">
                   {order.supplierName}
@@ -822,7 +822,7 @@ export function AffaireOrderDraftsPanel({
                   {formatEUR(order.totalTaxCents)} · TTC{" "}
                   {formatEUR(order.totalTtcCents)}
                 </p>
-                <div className="mt-3 flex flex-wrap gap-3">
+                <div className="mt-4 flex flex-wrap gap-4">
                   {order.canOpen && order.currentStatus !== "deleted" ? (
                     <Link
                       href={`/dashboard/orders/${order.purchaseOrderId}`}
@@ -854,7 +854,7 @@ export function AffaireOrderDraftsPanel({
       ) : null}
 
       {readiness.status === "unavailable" ? (
-        <div className="mt-4 rounded-xl border border-danger-border bg-danger-subtle px-4 py-4">
+        <div className="mt-4 rounded-card border border-danger-border bg-danger-subtle px-4 py-4">
           {loadError && loadError !== readiness.errorMessage ? (
             <p className="text-sm font-medium text-danger">{loadError}</p>
           ) : null}
@@ -862,7 +862,7 @@ export function AffaireOrderDraftsPanel({
             type="button"
             className={cn(
               buttonVariants({ variant: "outline", size: "md" }),
-              "mt-3",
+              "mt-4",
             )}
             onClick={() => void refreshPreparation()}
             disabled={isLoading || formLocked}
@@ -871,7 +871,7 @@ export function AffaireOrderDraftsPanel({
           </button>
         </div>
       ) : readiness.status === "checking" ? (
-        <div className="mt-4 rounded-xl border border-border bg-surface-subtle px-4 py-4">
+        <div className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4">
           <p className="text-sm font-medium text-foreground-secondary">
             Préparation des brouillons fournisseurs…
           </p>
@@ -883,7 +883,7 @@ export function AffaireOrderDraftsPanel({
       ) : preparation && preparation.versionId === versionId ? (
         <>
           {preparation.blockedLines.length > 0 ? (
-            <article className="mt-4 rounded-xl border border-warning-border bg-warning-subtle/70 p-4">
+            <article className="mt-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4">
               <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                 <div>
                   <p className="text-sm font-semibold text-foreground">
@@ -906,13 +906,13 @@ export function AffaireOrderDraftsPanel({
                 </div>
               </div>
 
-              <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 {blockedLinesPreview.map((line) => (
                   <div
                     key={line.itemId}
-                    className="rounded-xl border border-warning-border bg-surface px-4 py-3"
+                    className="rounded-card border border-warning-border bg-surface px-4 py-4"
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start justify-between gap-4">
                       <div>
                         <p className="text-sm font-semibold text-foreground">
                           {line.itemTitle}
@@ -930,7 +930,7 @@ export function AffaireOrderDraftsPanel({
               </div>
 
               {preparation.blockedLines.length > MAX_BLOCKED_LINES ? (
-                <p className="mt-3 text-xs text-muted-foreground">
+                <p className="mt-4 text-xs text-muted-foreground">
                   {preparation.blockedLines.length - MAX_BLOCKED_LINES} autre
                   {preparation.blockedLines.length - MAX_BLOCKED_LINES > 1
                     ? "s"
@@ -943,7 +943,7 @@ export function AffaireOrderDraftsPanel({
                 </p>
               ) : null}
 
-              <div className="mt-4 flex flex-wrap gap-3">
+              <div className="mt-4 flex flex-wrap gap-4">
                 <Link
                   href={`/dashboard/affaires/${projectId}/prices`}
                   className={cn(
@@ -963,7 +963,7 @@ export function AffaireOrderDraftsPanel({
               </div>
             </article>
           ) : (
-            <article className="mt-4 rounded-xl border border-success-border bg-success-subtle/70 p-4">
+            <article className="mt-4 rounded-card border border-success-border bg-success-subtle/70 p-4">
               <p className="text-sm font-semibold text-foreground">
                 Aucune ligne bloquante
               </p>
@@ -975,7 +975,7 @@ export function AffaireOrderDraftsPanel({
           )}
 
           {preparation.transferredLines.length > 0 ? (
-            <article className="mt-4 rounded-xl border border-border bg-surface-subtle p-4">
+            <article className="mt-4 rounded-card border border-border bg-surface-subtle p-4">
               <h4 className="text-sm font-semibold text-foreground">
                 Lignes déjà transférées
               </h4>
@@ -983,11 +983,11 @@ export function AffaireOrderDraftsPanel({
                 Ces lignes restent rattachées à leur préparation. Une annulation
                 ou une suppression ne permet pas de les commander à nouveau ici.
               </p>
-              <ul className="mt-3 grid gap-3">
+              <ul className="mt-4 grid gap-4">
                 {preparation.transferredLines.map((line) => (
                   <li
                     key={`${line.purchaseOrderId}:${line.itemId}`}
-                    className="rounded-lg border border-border bg-surface px-3 py-3"
+                    className="rounded-control border border-border bg-surface px-4 py-4"
                   >
                     <p className="font-medium text-foreground">
                       {line.itemTitle}
@@ -1019,7 +1019,7 @@ export function AffaireOrderDraftsPanel({
           ) : null}
 
           {allowCreate && preparation.groups.length > 0 ? (
-            <article className="mt-4 rounded-xl border border-border bg-surface-subtle/70 p-4">
+            <article className="mt-4 rounded-card border border-border bg-surface-subtle/70 p-4">
               <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                 <div>
                   <p className="text-sm font-semibold text-foreground">
@@ -1040,11 +1040,11 @@ export function AffaireOrderDraftsPanel({
               </div>
 
               <fieldset disabled={formLocked}>
-                <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                   <label className="flex flex-col gap-2 text-sm text-foreground-secondary">
                     <span className="font-medium">Chantier de livraison</span>
                     <NativeSelect
-                      className="rounded-xl"
+                      className="rounded-card"
                       value={deliverySiteId}
                       onChange={(event) => {
                         setDeliverySiteId(event.target.value);
@@ -1064,7 +1064,7 @@ export function AffaireOrderDraftsPanel({
 
                   <div className="flex flex-col gap-2 text-sm text-foreground-secondary">
                     <span className="font-medium">Livraison cible</span>
-                    <div className="rounded-xl border border-border-strong bg-surface px-3 py-3">
+                    <div className="rounded-card border border-border-strong bg-surface px-4 py-4">
                       <label className="flex items-center gap-2 text-sm text-foreground-secondary">
                         <input
                           type="checkbox"
@@ -1083,7 +1083,7 @@ export function AffaireOrderDraftsPanel({
                         <input
                           type="date"
                           aria-label="Livraison cible"
-                          className="mt-3 w-full rounded-xl border border-border-strong bg-surface px-3 py-2"
+                          className="mt-4 w-full rounded-card border border-border-strong bg-surface px-4 py-2"
                           value={expectedDeliveryDate}
                           onChange={(event) => {
                             setExpectedDeliveryDate(event.target.value);
@@ -1096,7 +1096,7 @@ export function AffaireOrderDraftsPanel({
                 </div>
 
                 {selectedSite ? (
-                  <div className="mt-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
+                  <div className="mt-4 rounded-card border border-border bg-surface px-4 py-4 text-sm text-muted-foreground">
                     <p className="font-medium text-foreground">
                       {formatSiteLabel(selectedSite)}
                     </p>
@@ -1121,12 +1121,12 @@ export function AffaireOrderDraftsPanel({
                   </div>
                 ) : null}
 
-                <label className="mt-3 flex flex-col gap-2 text-sm text-foreground-secondary">
+                <label className="mt-4 flex flex-col gap-2 text-sm text-foreground-secondary">
                   <span className="font-medium">
                     Note reprise sur chaque brouillon (optionnel)
                   </span>
                   <textarea
-                    className="min-h-24 rounded-xl border border-border-strong bg-surface px-3 py-2"
+                    className="min-h-24 rounded-card border border-border-strong bg-surface px-4 py-2"
                     value={notes}
                     onChange={(event) => {
                       setNotes(event.target.value);
@@ -1136,7 +1136,7 @@ export function AffaireOrderDraftsPanel({
                   />
                 </label>
 
-                <div className="mt-4 grid gap-3">
+                <div className="mt-4 grid gap-4">
                   {preparation.groups.map((group) => {
                     const isSelected = selectedGroupKeys.includes(
                       group.groupKey,
@@ -1144,14 +1144,14 @@ export function AffaireOrderDraftsPanel({
                     return (
                       <article
                         key={group.groupKey}
-                        className={`rounded-xl border px-4 py-4 ${
+                        className={`rounded-card border px-4 py-4 ${
                           isSelected
                             ? "border-primary bg-surface"
                             : "border-border bg-surface/70"
                         }`}
                       >
-                        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                          <div className="flex items-start gap-3">
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                          <div className="flex items-start gap-4">
                             <input
                               type="checkbox"
                               className="mt-1 h-4 w-4"
@@ -1184,7 +1184,7 @@ export function AffaireOrderDraftsPanel({
                 </div>
 
                 <div
-                  className="mt-4 rounded-xl border border-border bg-surface px-4 py-3"
+                  className="mt-4 rounded-card border border-border bg-surface px-4 py-4"
                   aria-label="Montants de la sélection"
                 >
                   <p className="font-semibold text-foreground">
@@ -1218,7 +1218,7 @@ export function AffaireOrderDraftsPanel({
                   </span>
                 </label>
 
-                <div className="mt-4 flex flex-wrap gap-3">
+                <div className="mt-4 flex flex-wrap gap-4">
                   <button
                     type="button"
                     className={buttonVariants({
@@ -1246,7 +1246,7 @@ export function AffaireOrderDraftsPanel({
               </fieldset>
             </article>
           ) : (
-            <article className="mt-4 rounded-xl border border-border bg-surface-subtle px-4 py-4">
+            <article className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4">
               <p className="text-sm font-semibold text-foreground">
                 Aucun brouillon à créer pour l&apos;instant
               </p>

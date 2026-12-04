@@ -189,11 +189,11 @@ function TableCard({
 
   return (
     <div
-      className={`rounded-lg border border-border transition-colors ${
+      className={`rounded-control border border-border transition-colors ${
         excluded ? "bg-surface-subtle" : "bg-surface"
       }`}
     >
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-4 px-4 py-4">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -218,7 +218,7 @@ function TableCard({
               </Badge>
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>Page {table.page}</span>
             <span>{table.headers.length} col</span>
             <span>{tableItems.length} lignes</span>
@@ -646,7 +646,7 @@ export function TakeoffTableView({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-4">
         <Input
           type="search"
           size="sm"
@@ -727,7 +727,7 @@ export function TakeoffTableView({
         groupedByPage.map(([page, pageCards]) => (
           <div key={page}>
             {allPages.length > 1 && (
-              <div className="sticky top-0 z-10 mb-3 flex items-center gap-3">
+              <div className="sticky top-0 z-10 mb-4 flex items-center gap-4">
                 <div className="h-px flex-1 bg-border" />
                 <span className="text-xs font-medium text-muted-foreground">
                   Page {page}
@@ -736,7 +736,7 @@ export function TakeoffTableView({
               </div>
             )}
 
-            <div className="space-y-3">
+            <div className="space-y-4">
               {pageCards.map((card) => (
                 <TableCard
                   key={card.tableIndex}

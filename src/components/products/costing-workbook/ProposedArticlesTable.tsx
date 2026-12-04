@@ -186,7 +186,7 @@ export function ProposedArticlesTable({
       ) : null,
     };
     return (
-      <tr key={row} ref={rowRef} data-index={index} data-row={row} aria-rowindex={start + index + 2} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-1.5">
+      <tr key={row} ref={rowRef} data-index={index} data-row={row} aria-rowindex={start + index + 2} className="align-top wrap-anywhere [&>td]:px-4 [&>td]:py-2">
         {selectable ? (
           <td className="text-center">
             {!findings.length ? (
@@ -208,7 +208,7 @@ export function ProposedArticlesTable({
           <td key={visible.id} className={visible.id === "price" ? "text-right tabular-nums" : undefined}>{cells[visible.id]}</td>
         ))}
         {onExcludeRow ? (
-          <td className="px-1! py-0.5! text-center">
+          <td className="px-1! py-1! text-center">
             <Button variant="ghost" size="icon-xs" disabled={locked} aria-label="Écarter cette ligne"
               title={`Écarter la ligne ${row} de l’import`} onClick={() => onExcludeRow(row)}>
               <CircleMinusIcon aria-hidden="true" />
@@ -244,7 +244,7 @@ export function ProposedArticlesTable({
         role={isVirtualized ? "region" : undefined}
         aria-label={isVirtualized ? "Articles proposés" : undefined}
         data-workbook-scroll={isVirtualized ? "" : undefined}
-        className={cn("overflow-x-auto rounded-md border border-border", isVirtualized && "max-h-[70dvh] overflow-y-auto")}
+        className={cn("overflow-x-auto rounded-control border border-border", isVirtualized && "max-h-[70dvh] overflow-y-auto")}
         style={isVirtualized ? { overflowAnchor: "none" } : undefined}
       >
         <table ref={tableRef} aria-label="Articles proposés en brouillon" aria-rowcount={total + 1}
@@ -261,7 +261,7 @@ export function ProposedArticlesTable({
             )}
           </colgroup>
           <thead ref={theadRef} className="border-b border-border text-xs">
-            <tr aria-rowindex={1} className="[&>th]:px-2 [&>th]:py-1.5">
+            <tr aria-rowindex={1} className="[&>th]:px-2 [&>th]:py-2">
               {selectable ? <th scope="col" aria-label="Valider" className="text-center">✓</th> : null}
               <th scope="col" aria-label="Ligne Excel" className="text-center">N°</th>
               {columns.visibleColumns.map((visible) => {
@@ -285,7 +285,7 @@ export function ProposedArticlesTable({
             onFocus={handleFocus} onBlur={handleBlur}>
             {body}
             {shown.length === 0 ? (
-              <tr><td colSpan={columnCount} className="px-3 py-4 text-muted-foreground">Aucun article ne correspond à la recherche.</td></tr>
+              <tr><td colSpan={columnCount} className="px-4 py-4 text-muted-foreground">Aucun article ne correspond à la recherche.</td></tr>
             ) : null}
           </tbody>
         </table>

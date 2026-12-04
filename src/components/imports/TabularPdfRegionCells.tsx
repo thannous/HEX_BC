@@ -36,9 +36,9 @@ export function TabularPdfRegionCells({ headers, rows, uncertainCells, disabled,
   }, [uncertainCells]);
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 space-y-4">
       <div role="region" aria-labelledby={caption} tabIndex={0}
-        className="max-h-[55dvh] overflow-auto rounded-md border border-border focus-visible:outline-ring">
+        className="max-h-[55dvh] overflow-auto rounded-control border border-border focus-visible:outline-ring">
         <table className="sheet-table min-w-full text-left text-sm">
           <caption id={caption} className="sr-only">Cellules de la zone</caption>
           <thead className="sticky top-0 bg-surface">

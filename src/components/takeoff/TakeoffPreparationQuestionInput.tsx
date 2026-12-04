@@ -15,9 +15,9 @@ export function TakeoffPreparationQuestionInput({ draft, onChange }: {
   const [question, setQuestion] = useState("");
   const [impact, setImpact] = useState<"blocking" | "reservation">("reservation");
   const [sourceId, setSourceId] = useState("");
-  return <details className="rounded-lg border border-border p-3">
+  return <details className="rounded-control border border-border p-4">
     <summary className="cursor-pointer text-sm font-medium">Ajouter un point à préciser</summary>
-    <div className="mt-3 space-y-3">
+    <div className="mt-4 space-y-4">
       <label htmlFor={`${id}-question`} className="block space-y-1 text-sm"><span>Nouveau point à préciser</span><Input id={`${id}-question`} value={question} maxLength={4000} onChange={(event) => setQuestion(event.target.value)} /></label>
       <label htmlFor={`${id}-impact`} className="block space-y-1 text-sm"><span>Impact du point</span><NativeSelect id={`${id}-impact`} value={impact} onChange={(event) => setImpact(event.target.value as typeof impact)}><option value="reservation">Réserve admissible après décision</option><option value="blocking">Réponse indispensable</option></NativeSelect></label>
       <label htmlFor={`${id}-source`} className="block space-y-1 text-sm"><span>Pièce concernée</span><NativeSelect id={`${id}-source`} value={sourceId} onChange={(event) => setSourceId(event.target.value)}><option value="">Contexte général</option>{draft.sources.map((source) => <option key={source.document_id} value={source.document_id}>{source.document_name}</option>)}</NativeSelect></label>

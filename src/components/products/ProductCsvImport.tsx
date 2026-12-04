@@ -148,12 +148,12 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
           <DialogDescription>Chargez un CSV séparé par une virgule ou un point-virgule.</DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="gap-5">
-          <section className="rounded-lg border border-dashed border-border-strong bg-surface-subtle p-4">
+        <DialogBody className="gap-6">
+          <section className="rounded-control border border-dashed border-border-strong bg-surface-subtle p-4">
             <label className="block text-sm font-semibold text-foreground" htmlFor="product-csv-file">
               Fichier CSV
             </label>
-            <p id="product-csv-help" className="mt-1 mb-3 text-xs text-muted-foreground">
+            <p id="product-csv-help" className="mt-1 mb-4 text-xs text-muted-foreground">
               La désignation est obligatoire. Colonnes reconnues : référence, famille, type,
               matière, nuance, dimensions, norme, unité et prix unitaire HT. La famille est le nom
               d’une famille de votre catalogue, par exemple « Raccord » ; le type décrit la pièce,
@@ -169,13 +169,13 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
               onChange={onFileChange}
               className={cn(
                 controlSurface,
-                "block w-full px-3 py-2.5 text-sm file:mr-4 file:rounded-md file:border-0 file:bg-primary file:px-4 file:py-1.5 file:font-medium file:text-primary-foreground hover:file:brightness-105"
+                "block w-full px-4 py-2 text-sm file:mr-4 file:rounded-control file:border-0 file:bg-primary file:px-4 file:py-2 file:font-medium file:text-primary-foreground hover:file:brightness-105"
               )}
             />
             {fileName ? <p className="mt-2 break-all text-xs text-muted-foreground">Fichier : {fileName}</p> : null}
           </section>
 
-          <div aria-live="polite" className="space-y-3 empty:hidden">
+          <div aria-live="polite" className="space-y-4 empty:hidden">
             {isReading ? <LoadingState label="Analyse du fichier…" className="justify-start py-0" /> : null}
             {error ? <Alert variant="danger">{error}</Alert> : null}
             {success ? <Alert variant="success">{success}</Alert> : null}
@@ -183,7 +183,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
 
           {result ? (
             <>
-              <dl className="grid gap-3 sm:grid-cols-3">
+              <dl className="grid gap-4 sm:grid-cols-3">
                 <SummaryCard label="Lignes valides" value={result.acceptedRows.length} tone="success" />
                 <SummaryCard label="Lignes rejetées" value={result.rejectedRows.length} tone="danger" />
                 <SummaryCard label="Séparateur détecté" value={result.delimiter === ";" ? "Point-virgule" : "Virgule"} />
@@ -197,14 +197,14 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
 
               {result.acceptedRows.length > 0 ? (
                 <section aria-labelledby="product-csv-preview-title">
-                  <div className="mb-2 flex items-baseline justify-between gap-3">
+                  <div className="mb-2 flex items-baseline justify-between gap-4">
                     <h3 id="product-csv-preview-title" className="text-sm font-semibold text-foreground">
                       Aperçu des lignes valides
                     </h3>
                     <span className="text-xs text-muted-foreground">10 premières lignes</span>
                   </div>
                   <div
-                    className="relative overflow-x-auto rounded-lg border border-border"
+                    className="relative overflow-x-auto rounded-control border border-border"
                     role="region"
                     aria-label="Aperçu des lignes valides"
                     tabIndex={0}
@@ -212,25 +212,25 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
                     <table className="sheet-table w-full min-w-[760px] text-left text-sm">
                       <thead className="bg-surface-subtle text-xs text-muted-foreground">
                         <tr>
-                          <th scope="col" className="px-3 py-2 font-semibold">Référence</th>
-                          <th scope="col" className="px-3 py-2 font-semibold">Désignation</th>
-                          <th scope="col" className="px-3 py-2 font-semibold">Famille</th>
-                          <th scope="col" className="px-3 py-2 font-semibold">Type</th>
-                          <th scope="col" className="px-3 py-2 font-semibold">Matière / nuance</th>
-                          <th scope="col" className="px-3 py-2 text-right font-semibold">Prix HT</th>
+                          <th scope="col" className="px-4 py-2 font-semibold">Référence</th>
+                          <th scope="col" className="px-4 py-2 font-semibold">Désignation</th>
+                          <th scope="col" className="px-4 py-2 font-semibold">Famille</th>
+                          <th scope="col" className="px-4 py-2 font-semibold">Type</th>
+                          <th scope="col" className="px-4 py-2 font-semibold">Matière / nuance</th>
+                          <th scope="col" className="px-4 py-2 text-right font-semibold">Prix HT</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border-subtle">
                         {result.acceptedRows.slice(0, 10).map((row, index) => (
                           <tr key={`${row.reference ?? row.designation}-${index}`}>
-                            <td className="px-3 py-2 font-mono text-xs text-foreground-secondary">{row.reference ?? "—"}</td>
-                            <td className="px-3 py-2 font-medium text-foreground">{row.designation}</td>
-                            <td className="px-3 py-2 text-foreground-secondary">{row.family ?? "—"}</td>
-                            <td className="px-3 py-2 text-foreground-secondary">{row.product_type ?? "—"}</td>
-                            <td className="px-3 py-2 text-foreground-secondary">
+                            <td className="px-4 py-2 font-mono text-xs text-foreground-secondary">{row.reference ?? "—"}</td>
+                            <td className="px-4 py-2 font-medium text-foreground">{row.designation}</td>
+                            <td className="px-4 py-2 text-foreground-secondary">{row.family ?? "—"}</td>
+                            <td className="px-4 py-2 text-foreground-secondary">{row.product_type ?? "—"}</td>
+                            <td className="px-4 py-2 text-foreground-secondary">
                               {[row.material, row.grade].filter(Boolean).join(" · ") || "—"}
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums text-foreground-secondary">
+                            <td className="px-4 py-2 text-right tabular-nums text-foreground-secondary">
                               {(row.unit_price_cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2 })} €
                             </td>
                           </tr>
@@ -247,7 +247,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
                     Lignes rejetées
                   </h3>
                   <div
-                    className="relative max-h-40 overflow-auto rounded-lg border border-danger-border"
+                    className="relative max-h-40 overflow-auto rounded-control border border-danger-border"
                     role="region"
                     aria-label="Lignes rejetées"
                     tabIndex={0}
@@ -255,17 +255,17 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
                     <table className="sheet-table w-full text-left text-sm">
                       <thead className="sticky top-0 bg-danger-subtle text-xs text-danger">
                         <tr>
-                          <th scope="col" className="px-3 py-2 font-semibold">Ligne</th>
-                          <th scope="col" className="px-3 py-2 font-semibold">Désignation</th>
-                          <th scope="col" className="px-3 py-2 font-semibold">Motif</th>
+                          <th scope="col" className="px-4 py-2 font-semibold">Ligne</th>
+                          <th scope="col" className="px-4 py-2 font-semibold">Désignation</th>
+                          <th scope="col" className="px-4 py-2 font-semibold">Motif</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-danger-border">
                         {result.rejectedRows.map((row) => (
                           <tr key={row.line}>
-                            <td className="px-3 py-2 tabular-nums text-foreground-secondary">{row.line}</td>
-                            <td className="px-3 py-2 text-foreground-secondary">{row.designation || "—"}</td>
-                            <td className="px-3 py-2 text-danger">{row.reasons.join(" ; ")}</td>
+                            <td className="px-4 py-2 tabular-nums text-foreground-secondary">{row.line}</td>
+                            <td className="px-4 py-2 text-foreground-secondary">{row.designation || "—"}</td>
+                            <td className="px-4 py-2 text-danger">{row.reasons.join(" ; ")}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -308,7 +308,7 @@ function SummaryCard({
 }>) {
   const valueClass = tone === "success" ? "text-success" : tone === "danger" ? "text-danger" : "text-foreground";
   return (
-    <div className="rounded-lg border border-border bg-surface px-4 py-3">
+    <div className="rounded-control border border-border bg-surface px-4 py-4">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className={`mt-1 text-lg font-semibold ${valueClass}`}>{value}</dd>
     </div>

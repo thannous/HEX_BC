@@ -42,7 +42,7 @@ export function DpgfStepper({ importId }: { importId?: string | null }) {
                 href={resolveHref(step.href)}
                 aria-current={isActive ? "step" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-2 rounded-full px-2 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-0 sm:px-4 sm:py-2",
+                  "inline-flex min-h-11 items-center gap-2 rounded-full px-2 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-0 sm:px-4 sm:py-2",
                   isActive
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : isDone

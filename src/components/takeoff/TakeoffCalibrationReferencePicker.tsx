@@ -88,7 +88,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       if (active.current) setSaving(false);
     }
   };
-  return <div className="space-y-2 rounded-md border border-border p-2">
+  return <div className="space-y-2 rounded-control border border-border p-2">
     <p role="status" className="text-xs">
       {plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." : !plan.painted ? "Ouverture du plan…" :
         second ? (valid ? "La première cote est pointée." : "Pointez deux extrémités distinctes.") :
@@ -104,7 +104,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         onClick={() => { setPoints([]); setCursor(null); setError(""); }}>Reprendre le pointage</Button>}
       <Button type="button" size="xs" variant="ghost" onClick={onClose}>Fermer le pointage</Button>
     </div>
-    <div ref={viewport} className="max-h-80 overflow-auto rounded-md border border-border-subtle bg-surface-subtle p-1">
+    <div ref={viewport} className="max-h-80 overflow-auto rounded-control border border-border-subtle bg-surface-subtle p-1">
       <button type="button" aria-label={`Plan de calibration, page ${page}`}
         className="relative block cursor-crosshair focus-visible:outline-2 focus-visible:outline-primary"
         disabled={!plan.painted || saving} onClick={pick} onKeyDown={move}>

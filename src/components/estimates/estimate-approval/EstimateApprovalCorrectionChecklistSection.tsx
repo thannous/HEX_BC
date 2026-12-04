@@ -40,8 +40,8 @@ export function EstimateApprovalCorrectionChecklistSection({
   }
 
   return (
-    <section className="rounded-lg border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="rounded-control border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">
             Checklist de correction
@@ -62,15 +62,15 @@ export function EstimateApprovalCorrectionChecklistSection({
         </div>
       </div>
 
-      <ul className="mt-4 space-y-3">
+      <ul className="mt-4 space-y-4">
         {correctionChecklist.items.map((item) => {
           const statusMeta = CORRECTION_STATUS_META[item.status];
           return (
             <li
               key={item.id}
-              className="rounded-lg border border-border-subtle bg-surface-subtle p-4"
+              className="rounded-control border border-border-subtle bg-surface-subtle p-4"
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     {SCOPE_LABELS[item.scopeType]}
@@ -84,11 +84,11 @@ export function EstimateApprovalCorrectionChecklistSection({
                 </Badge>
               </div>
               <p className="mt-2 break-words text-sm text-foreground-secondary">{item.comment}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
                 {item.href ? (
                   <Link
                     href={item.href}
-                    className="rounded-sm text-xs font-medium text-primary underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="rounded-tag text-xs font-medium text-primary underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     Ouvrir la cible
                   </Link>
@@ -106,7 +106,7 @@ export function EstimateApprovalCorrectionChecklistSection({
                 ) : null}
               </div>
               {canInteractWithChecklist ? (
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap gap-2">
                   <Button
                     variant="success"
                     size="sm"

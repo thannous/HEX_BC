@@ -89,7 +89,7 @@ function changeCardClass(changeType: EstimateDiffEntry["changeType"]) {
 
 function EntryHeader({ entry }: { entry: EstimateDiffEntry }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
+    <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={changeBadgeVariant(entry.changeType)} size="sm">
@@ -108,7 +108,7 @@ function EntryHeader({ entry }: { entry: EstimateDiffEntry }) {
   );
 }
 
-const entryCardClass = "rounded-lg border border-l-4 border-border bg-surface p-4 shadow-card";
+const entryCardClass = "rounded-control border border-l-4 border-border bg-surface p-4 shadow-card";
 
 function formatItemType(itemType: EstimateDiffEntry["entityType"]) {
   return itemType === "section" ? "Section" : "Ligne";
@@ -134,7 +134,7 @@ function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimat
     : item.pu_ht_cents ?? item.unit_price_ht_cents;
 
   return (
-    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--type-table)] text-foreground-secondary">
+    <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--type-table)] text-foreground-secondary">
       <span>Quantité : {quantity} {item.unit_code}</span>
       <span>PU HT : <span className={reading.money}>{money(unitPrice)}</span></span>
       <span>Total HT : <span className={reading.money}>{money(item.line_total_ht_cents)}</span></span>
@@ -154,7 +154,7 @@ const proofStatus = {
 function EquipmentPlanEvidence({ title, proofs }: { title: string; proofs?: VariantPlanEvidence[] }) {
   if (!proofs?.length) return null;
   return (
-    <div className="mt-3 space-y-1 text-sm">
+    <div className="mt-4 space-y-1 text-sm">
       <p className="font-medium">Équipements sur le plan</p>
       <ul className="list-disc space-y-1 pl-4">
         {proofs.map(({ key, href, fileName, page, state, scope }) => (
@@ -246,9 +246,9 @@ function SideBySideEntry({
           </table>
         </div>
       ) : (
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
           {entry.changeType !== "added" ? (
-            <div className="rounded-lg border border-border bg-surface p-3 text-sm">
+            <div className="rounded-control border border-border bg-surface p-4 text-sm">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {previousVersionLabel}
               </p>
@@ -259,7 +259,7 @@ function SideBySideEntry({
             </div>
           ) : null}
           {entry.changeType !== "removed" ? (
-            <div className="rounded-lg border border-border bg-surface p-3 text-sm">
+            <div className="rounded-control border border-border bg-surface p-4 text-sm">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {currentVersionLabel}
               </p>
@@ -306,7 +306,7 @@ export function EstimateDiffView({
     <div className="space-y-4">
       <Card className="p-4">
         <section aria-labelledby="estimate-diff-summary-title">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <h2 id="estimate-diff-summary-title" className={reading.panelTitle}>
               Résumé des changements
             </h2>
@@ -321,25 +321,25 @@ export function EstimateDiffView({
             /> : null}
           </div>
           <dl className={reading.changeStats}>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Ajouts</dt>
               <dd className="text-lg font-semibold tabular-nums text-success">
                 {diff.summary.addedCount}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Suppressions</dt>
               <dd className="text-lg font-semibold tabular-nums text-danger">
                 {diff.summary.removedCount}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Modifications</dt>
               <dd className="text-lg font-semibold tabular-nums text-warning">
                 {diff.summary.modifiedCount}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Écart net HT</dt>
               <dd
                 className={cn(
@@ -350,7 +350,7 @@ export function EstimateDiffView({
                 {formatDelta(diff.summary.deltaHtCents, currency)}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Écart TTC</dt>
               <dd
                 className={cn(
@@ -365,7 +365,7 @@ export function EstimateDiffView({
         </section>
       </Card>
 
-      <section className="space-y-3">
+      <section className="space-y-4">
         {diff.entries.length === 0 ? (
           <Card className="p-4 text-sm text-foreground-secondary">
             Aucune ligne modifiée. L&apos;écart de total provient des paramètres

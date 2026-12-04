@@ -164,7 +164,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
         description="Une référence importée ne sert aux achats qu’une fois vérifiée. Validez-les ensemble, par fournisseur ou par sélection."
       />
 
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="mb-4 flex flex-wrap items-end gap-4">
         <div className="w-full sm:w-64">
           <label htmlFor="pending-references-supplier" className="mb-1 block text-xs font-medium text-muted-foreground">Fournisseur</label>
           <NativeSelect
@@ -198,13 +198,13 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
         ) : null}
       </div>
 
-      <div aria-live="polite" className="mb-4 space-y-3 empty:hidden">
+      <div aria-live="polite" className="mb-4 space-y-4 empty:hidden">
         {message ? <Alert variant={message.tone}>{message.text}</Alert> : null}
         {error ? <Alert variant="danger">{catalogueErrorMessage(error, "Les références à vérifier n’ont pas pu être chargées.")}</Alert> : null}
       </div>
 
-      <section aria-label="Références à vérifier" aria-busy={busy} className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-2.5 sm:px-4">
+      <section aria-label="Références à vérifier" aria-busy={busy} className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-2 sm:px-4">
           <p className="text-sm text-muted-foreground">
             {importBatchId ? "Import sélectionné · " : ""}
             {`${count(total)} ${plural(total, "référence à vérifier", "références à vérifier")}`}
@@ -227,9 +227,9 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
           </div>
         </div>
 
-        {isLoading && !data ? <LoadingState label="Chargement des références…" className="py-10" /> : null}
+        {isLoading && !data ? <LoadingState label="Chargement des références…" className="py-12" /> : null}
         {data && total === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+          <p className="px-4 py-12 text-center text-sm text-muted-foreground">
             {supplierId || search || importBatchId ? "Aucune référence à vérifier ne correspond à ces filtres." : "Aucune référence à vérifier."}
           </p>
         ) : null}
@@ -237,7 +237,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
           <div className="overflow-x-auto">
             <table aria-label="Références fournisseur à vérifier" className="w-full min-w-160 text-left text-sm">
               <thead className="border-b border-border bg-surface-subtle text-xs text-muted-foreground">
-                <tr className="[&>th]:px-3 [&>th]:py-2.5">
+                <tr className="[&>th]:px-4 [&>th]:py-2">
                   <th scope="col" className="w-10">
                     <input
                       type="checkbox"
@@ -258,7 +258,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
                 {items.map((item) => {
                   const url = safeProductUrl(item.product_url);
                   return (
-                    <tr key={item.id} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-2.5">
+                    <tr key={item.id} className="align-top wrap-anywhere [&>td]:px-4 [&>td]:py-2">
                       <td>
                         <input
                           type="checkbox"

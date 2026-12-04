@@ -131,7 +131,7 @@ export function ApprovalQueuePage({
         actions={
           <>
             {isPending ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                 <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />
                 Actualisation…
               </span>
@@ -142,7 +142,7 @@ export function ApprovalQueuePage({
                 name="onlyExceptions"
                 checked={onlyExceptions}
                 onChange={handleExceptionsToggle}
-                className="size-4 cursor-pointer rounded-sm border-border-strong accent-primary"
+                className="size-4 cursor-pointer rounded-tag border-border-strong accent-primary"
               />
               Exceptions seulement
             </label>

@@ -374,17 +374,17 @@ export function IntakeWorkspace({
       className={
         shouldRenderEntryShell
           ? "animate-fade-in outline-none"
-          : "rounded-lg border border-border bg-surface shadow-card p-5 animate-fade-in outline-none"
+          : "rounded-control border border-border bg-surface shadow-card p-6 animate-fade-in outline-none"
       }
       aria-label="Intake dossier affaire"
     >
       {shouldRenderEntryShell ? null : (
-        <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold text-foreground">
               Dossier de consultation
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               {hasDocuments
                 ? `${documents.length} document${documents.length > 1 ? "s" : ""} — classés automatiquement`
                 : "Déposez vos pièces (CCTP, DPGF, plans, courriers) pour lancer l'analyse"}
@@ -396,7 +396,7 @@ export function IntakeWorkspace({
               <button
                 type="button"
                 onClick={toggleFilter}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-2 rounded-control px-2 py-1 text-xs font-medium transition-colors ${
                   isFilterActive
                     ? "bg-warning-subtle text-warning ring-1 ring-warning/30"
                     : "text-muted-foreground hover:bg-muted"
@@ -412,7 +412,7 @@ export function IntakeWorkspace({
               <button
                 type="button"
                 onClick={() => setShowDropzone((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
+                className="inline-flex items-center gap-2 rounded-control px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
               >
                 <PlusIcon aria-hidden="true" size={12} />
                 {showDropzone ? "Masquer" : "Ajouter des fichiers"}
@@ -423,7 +423,7 @@ export function IntakeWorkspace({
       )}
 
       {/* The dialog keeps its tree position when the first copies end the entry shell. */}
-      <div className={driveOfferedByFlowPanel ? undefined : "mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle px-4 pb-3 pt-1"}>
+      <div className={driveOfferedByFlowPanel ? undefined : "mb-4 flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-surface-subtle px-4 pb-4 pt-1"}>
         {driveOfferedByFlowPanel ? null : <div className="pt-2"><p className="text-sm font-semibold text-foreground">Vos documents Drive, liés à l’affaire</p><p className="mt-1 text-xs text-muted-foreground">Le fichier reste dans Drive. Une copie de travail peut être conservée pour le métré ou l’import DPGF.</p></div>}
         <GoogleDriveImport key={projectId} projectId={projectId} onUploadComplete={handleUploadComplete} onRefresh={handleReclassified} showTrigger={!driveOfferedByFlowPanel} fallbackFocus={sectionRef} />
       </div>
@@ -457,7 +457,7 @@ export function IntakeWorkspace({
               />
             )}
           </div>
-          <p className="mt-1.5 text-xs text-muted-foreground">{progressLegend}</p>
+          <p className="mt-2 text-xs text-muted-foreground">{progressLegend}</p>
         </div>
       )}
 
@@ -486,7 +486,7 @@ export function IntakeWorkspace({
       )}
 
       {focusedDocument && (
-        <div className="mb-4 rounded-xl border border-primary/20 bg-primary/6 px-4 py-3">
+        <div className="mb-4 rounded-card border border-primary/20 bg-primary/6 px-4 py-4">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-foreground">
               Source du brief
@@ -528,8 +528,8 @@ export function IntakeWorkspace({
 
       {!isFilterActive && hasDocuments && <div className="mt-4 space-y-4">
         <IntakeDocumentTable documents={documents} projectId={projectId} onRefresh={handleReclassified} canManage={workspace?.canManageDocuments ?? false} focusDocumentId={focusDocumentId} />
-        <details className="rounded-lg border border-border p-3 text-xs"><summary className="cursor-pointer font-medium text-primary">Classement et actions métier</summary>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">{sortedCategories.map((cat) => <IntakeCategoryCard key={cat} category={cat} canManage={workspace?.canManageDocuments ?? false} documents={docsByCategory.get(cat)!} projectId={projectId} onReclassified={handleReclassified} dpgfAlreadyImported={cat === "dpgf" ? dpgfAlreadyImported : undefined} plansSynced={cat === "plans" ? plansSynced : undefined} focusDocumentId={focusDocumentId} />)}</div>
+        <details className="rounded-control border border-border p-4 text-xs"><summary className="cursor-pointer font-medium text-primary">Classement et actions métier</summary>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">{sortedCategories.map((cat) => <IntakeCategoryCard key={cat} category={cat} canManage={workspace?.canManageDocuments ?? false} documents={docsByCategory.get(cat)!} projectId={projectId} onReclassified={handleReclassified} dpgfAlreadyImported={cat === "dpgf" ? dpgfAlreadyImported : undefined} plansSynced={cat === "plans" ? plansSynced : undefined} focusDocumentId={focusDocumentId} />)}</div>
         </details>
       </div>}
 
@@ -564,13 +564,13 @@ export function IntakeWorkspace({
       )}
 
       {hasDocuments && triageComplete && (
-        <div className="mt-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success/5 px-3 py-2 text-sm text-success">
+        <div className="mt-4 flex items-center gap-2 rounded-control border border-success/20 bg-success/5 px-4 py-2 text-sm text-success">
           <CircleCheckBigIcon className="shrink-0" aria-hidden="true" size={16} />
           Triage termine — Tous les documents sont validés.
         </div>
       )}
       {hasDocuments && !triageComplete && (needsReviewCount > 0 || processingCount > 0) && (
-        <div className="mt-4 flex items-center gap-2 rounded-lg border border-border bg-surface-subtle px-3 py-2 text-sm text-muted-foreground">
+        <div className="mt-4 flex items-center gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm text-muted-foreground">
           <CircleAlertIcon className="shrink-0" aria-hidden="true" size={16} />
           <span>
             Triage en cours — {needsReviewCount + processingCount} document{(needsReviewCount + processingCount) > 1 ? "s" : ""} restent à confirmer.

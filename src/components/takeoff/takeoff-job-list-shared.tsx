@@ -178,11 +178,11 @@ export function isCoverageLow(percent: number | null): boolean {
 export function JobsTableSkeleton() {
   return (
     <Card className="mt-4 p-6">
-      <div className="space-y-3">
+      <div className="space-y-4">
         {Array.from({ length: 6 }).map((_, index) => (
           <div
             key={index}
-            className="h-4 animate-pulse rounded bg-border"
+            className="h-4 animate-pulse rounded-tag bg-border"
             style={{ width: `${65 + (index % 3) * 10}%` }}
           />
         ))}

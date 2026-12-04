@@ -64,9 +64,9 @@ function pathOf(geometry: readonly number[]) {
 
 function Step({ index, title, aside, children, grow = false }: Readonly<{ index: number; title: string; aside?: React.ReactNode; children: React.ReactNode; grow?: boolean }>) {
   return (
-    <section aria-labelledby={`lab-vectors-step-${index}`} className={cn("flex flex-col gap-2 border-b border-border px-4 py-3", grow && "min-h-0 flex-1")}>
+    <section aria-labelledby={`lab-vectors-step-${index}`} className={cn("flex flex-col gap-2 border-b border-border px-4 py-4", grow && "min-h-0 flex-1")}>
       <h2 id={`lab-vectors-step-${index}`} className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
-        <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">{index}</span>
+        <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-micro font-bold text-primary">{index}</span>
         {title}
         {aside ? <span className="ml-auto text-xs font-normal text-muted-foreground">{aside}</span> : null}
       </h2>
@@ -325,24 +325,24 @@ export function LabVectorsScreen() {
                   </p>
                   {copy.status === "refused" ? (
                     <textarea readOnly aria-label="JSON de la sélection" value={copy.json} rows={4}
-                      className="w-full rounded-md border border-border bg-surface-subtle p-1 font-mono text-[11px]" />
+                      className="w-full rounded-control border border-border bg-surface-subtle p-1 font-mono text-micro" />
                   ) : null}
                 </div>
               ) : null}
               {loading ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><Spinner aria-label="Lecture vectorielle" />Lecture vectorielle…</p> : null}
-              {readingError ? <Alert variant="danger" className="shrink-0 px-3 py-2 text-xs">{readingError}</Alert> : null}
+              {readingError ? <Alert variant="danger" className="shrink-0 px-4 py-2 text-xs">{readingError}</Alert> : null}
               {reading && groups.length === 0 ? <p className="text-xs text-muted-foreground">Aucun tracé sur cette page.</p> : null}
               <ul ref={list} aria-label="Groupes de tracés" className="-mx-2 min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto">
                 {groups.map((group) => {
                   const checked = !hidden.has(group.id);
                   const changed = group.keyword.class !== group.class;
                   return (
-                    <li key={group.id} className="flex items-start gap-2 px-2 py-1.5 text-xs" title="Alt-clic sur la case : n’afficher que ce groupe">
+                    <li key={group.id} className="flex items-start gap-2 px-2 py-2 text-xs" title="Alt-clic sur la case : n’afficher que ce groupe">
                       {/* One handler: Alt is read from the change's click, as the review viewer does. */}
                       <input type="checkbox" checked={checked} aria-label={`Afficher ${group.name}`} onKeyDown={moveFocus}
-                        className="mt-0.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="mt-1 rounded-tag focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         onChange={(event) => toggle(group.id, (event.nativeEvent as MouseEvent).altKey === true)} />
-                      <span aria-hidden="true" className="mt-0.5 inline-block size-3 shrink-0 rounded-sm" style={{ background: colorOf.get(group.id) }} />
+                      <span aria-hidden="true" className="mt-1 inline-block size-3 shrink-0 rounded-tag" style={{ background: colorOf.get(group.id) }} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium text-foreground" title={group.name}>{group.name}</span>
                         <span className={cn("block", group.class === null ? "text-warning" : "text-foreground-secondary")}>
@@ -363,9 +363,9 @@ export function LabVectorsScreen() {
               </ul>
             </Step>
           </div>
-          <div className="shrink-0 space-y-1.5 border-t border-border bg-surface p-3">
-            {launchError ? <Alert variant="danger" className="px-3 py-2 text-xs">{launchError}</Alert> : null}
-            {launchNotice ? <Alert variant="info" className="px-3 py-2 text-xs">{launchNotice}</Alert> : null}
+          <div className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
+            {launchError ? <Alert variant="danger" className="px-4 py-2 text-xs">{launchError}</Alert> : null}
+            {launchNotice ? <Alert variant="info" className="px-4 py-2 text-xs">{launchNotice}</Alert> : null}
             <Button className="w-full" size="lg" leftIcon={<Sparkles />} loading={launching} disabled={Boolean(blocked)} onClick={() => void launch()}>
               Classer avec Decisions
             </Button>
@@ -382,7 +382,7 @@ export function LabVectorsScreen() {
       <div className="flex min-w-0 flex-1 flex-col">
         <div ref={workArea} className="flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5 text-xs">
+            <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs">
               {scale ? (
                 <Badge size="sm" variant={scale.status === "unverified" ? "warning" : "neutral"}>
                   Échelle {scale.denominator ? `1/${formatDenominator(scale.denominator)} ` : ""}{SCALE_LABELS[scale.status]}
@@ -395,15 +395,15 @@ export function LabVectorsScreen() {
               {reading?.segments.capped ? (
                 <span className="text-warning">Géométrie coupée : {formatInteger(reading.segments.shown)} / {formatInteger(reading.segments.total)} segments</span>
               ) : null}
-              <ul aria-label="Longueurs mesurées" className="ml-auto flex flex-wrap items-center gap-1.5">
+              <ul aria-label="Longueurs mesurées" className="ml-auto flex flex-wrap items-center gap-2">
                 {networks.map(([network, metres]) => (
-                  <li key={network} className="rounded-md border border-border px-1.5 py-0.5 font-mono tabular-nums text-foreground">{network} {lengthText(metres)}</li>
+                  <li key={network} className="rounded-control border border-border px-2 py-1 font-mono tabular-nums text-foreground">{network} {lengthText(metres)}</li>
                 ))}
                 {reading && networks.length === 0 ? <li className="text-muted-foreground">Aucun réseau mesuré</li> : null}
               </ul>
             </div>
             {scale?.status === "unverified" ? (
-              <p className="shrink-0 border-b border-warning-border bg-warning-subtle px-3 py-1 text-xs text-warning">
+              <p className="shrink-0 border-b border-warning-border bg-warning-subtle px-4 py-1 text-xs text-warning">
                 Échelle non vérifiée ({scale.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.
               </p>
             ) : null}
@@ -427,14 +427,14 @@ export function LabVectorsScreen() {
                   if (event.key === "ArrowRight") setResultsWidth((value) => clampResults(value - 40));
                 }} />
               <section aria-label="Classement Decisions" className="flex min-w-0 shrink-0 flex-col bg-surface" style={{ width: Math.min(resultsWidth, resultsMax) }}>
-                <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-xs">
+                <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4 text-xs">
                   <span className="shrink-0 whitespace-nowrap font-semibold uppercase tracking-wide text-muted-foreground">Classement Decisions</span>
                   {run ? <span className="min-w-0 truncate text-muted-foreground">{new Date(run.created_at).toLocaleString("fr-FR")} · {promptVersionLabel(run.prompt.version)}</span> : null}
                   <IconButton label="Replier le classement" size="icon-xs" variant="ghost" icon={<PanelRightClose />} className="ml-auto" onClick={() => setRightOpen(false)} />
                 </div>
-                {run?.stop ? <p role="status" className="shrink-0 border-b border-warning-border bg-warning-subtle px-3 py-1.5 text-xs text-warning">{run.stop.message}</p> : null}
+                {run?.stop ? <p role="status" className="shrink-0 border-b border-warning-border bg-warning-subtle px-4 py-2 text-xs text-warning">{run.stop.message}</p> : null}
                 {reading?.run ? (
-                  <p className="shrink-0 border-b border-border-subtle px-3 py-1 text-xs text-muted-foreground">
+                  <p className="shrink-0 border-b border-border-subtle px-4 py-1 text-xs text-muted-foreground">
                     {reading.run.applied} / {reading.run.answers} réponse{reading.run.answers > 1 ? "s" : ""} appliquée{reading.run.applied > 1 ? "s" : ""} à la lecture (réseau Decisions mesuré à 80 % et plus).
                   </p>
                 ) : null}
@@ -455,7 +455,7 @@ export function LabVectorsScreen() {
         </div>
         <section aria-label="Historique et comparaison" className={cn("flex shrink-0 flex-col border-t border-border bg-surface", historyOpen ? "h-48" : "h-10")}>
           <button type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}
-            className="flex h-10 shrink-0 items-center gap-2 px-3 text-left text-sm font-medium text-foreground hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring">
+            className="flex h-10 shrink-0 items-center gap-2 px-4 text-left text-sm font-medium text-foreground hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring">
             {historyOpen ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}
             Historique et comparaison · {documentHistory.length} rapport{documentHistory.length > 1 ? "s" : ""}
           </button>
@@ -463,27 +463,27 @@ export function LabVectorsScreen() {
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="sheet-table w-full text-xs">
                 <thead className="sticky top-0 bg-surface text-left text-muted-foreground">
-                  <tr><th className="px-3 py-1 font-medium">Date</th><th className="px-3 py-1 font-medium">Campagne</th><th className="px-3 py-1 font-medium">Page</th>
-                    <th className="px-3 py-1 font-medium">Statut</th><th className="px-3 py-1 font-medium">Groupes</th><th className="px-3 py-1 font-medium">Jetons · latence</th><th className="px-3 py-1" /></tr>
+                  <tr><th className="px-4 py-1 font-medium">Date</th><th className="px-4 py-1 font-medium">Campagne</th><th className="px-4 py-1 font-medium">Page</th>
+                    <th className="px-4 py-1 font-medium">Statut</th><th className="px-4 py-1 font-medium">Groupes</th><th className="px-4 py-1 font-medium">Jetons · latence</th><th className="px-4 py-1" /></tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {documentHistory.map((entry) => {
                     const summary = entry.configs[0];
                     return (
                       <tr key={entry.id} className={cn(runId === entry.id && "bg-primary/5")}>
-                        <td className="px-3 py-1 whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
-                        <td className="px-3 py-1 font-mono">{entry.campaign}</td>
-                        <td className="px-3 py-1 tabular-nums">{entry.crop?.page ?? 1}</td>
-                        <td className="px-3 py-1">{summary ? <ConfigStatusBadge status={summary.status} /> : null}</td>
-                        <td className="px-3 py-1 tabular-nums">{summary?.elements ?? 0}</td>
-                        <td className="px-3 py-1 tabular-nums text-muted-foreground">
+                        <td className="px-4 py-1 whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
+                        <td className="px-4 py-1 font-mono">{entry.campaign}</td>
+                        <td className="px-4 py-1 tabular-nums">{entry.crop?.page ?? 1}</td>
+                        <td className="px-4 py-1">{summary ? <ConfigStatusBadge status={summary.status} /> : null}</td>
+                        <td className="px-4 py-1 tabular-nums">{summary?.elements ?? 0}</td>
+                        <td className="px-4 py-1 tabular-nums text-muted-foreground">
                           {summary?.usage ? `${formatInteger(summary.usage.total)} jetons` : "—"} · {formatLatency(summary?.latency_ms ?? null)}
                         </td>
-                        <td className="px-3 py-1 text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
+                        <td className="px-4 py-1 text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
                       </tr>
                     );
                   })}
-                  {documentHistory.length === 0 ? <tr><td colSpan={7} className="px-3 py-3 text-muted-foreground">Aucun classement de ce document.</td></tr> : null}
+                  {documentHistory.length === 0 ? <tr><td colSpan={7} className="px-4 py-4 text-muted-foreground">Aucun classement de ce document.</td></tr> : null}
                 </tbody>
               </table>
             </div>

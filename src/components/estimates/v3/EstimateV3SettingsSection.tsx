@@ -236,7 +236,7 @@ export function EstimateV3SettingsSection({
         data-testid="estimate-v3-settings-section"
       >
         <div className={SETTINGS_FIELDS_COLUMN_CLASS}>
-          <section aria-labelledby="estimate-v3-pricing-section-title" className="space-y-5">
+          <section aria-labelledby="estimate-v3-pricing-section-title" className="space-y-6">
           <div className={SETTINGS_SECTION_HEADER_CLASS}>
           <div className="flex items-center gap-1">
             <h3 id="estimate-v3-pricing-section-title" className={SETTINGS_SECTION_TITLE_CLASS}>Prix et taxes</h3>
@@ -267,7 +267,7 @@ export function EstimateV3SettingsSection({
             </Alert>
           ) : null}
 
-          <div role="group" aria-label="Coefficients de vente" className="space-y-3">
+          <div role="group" aria-label="Coefficients de vente" className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <V3TextField
                 controller={controller}
@@ -294,7 +294,7 @@ export function EstimateV3SettingsSection({
             ) : null}
           </div>
 
-          <div role="group" aria-label="Remise commerciale" className="space-y-3">
+          <div role="group" aria-label="Remise commerciale" className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <V3TextField
                 controller={controller}

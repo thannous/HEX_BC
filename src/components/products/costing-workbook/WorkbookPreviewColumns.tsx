@@ -253,7 +253,7 @@ function WorkbookColumnChoice({ column, checked, locked, canMoveUp, canMoveDown,
 
   return (
     <div ref={checked ? setNodeRef : undefined} style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative flex min-h-9 items-center gap-1 rounded-md px-2 py-1 hover:bg-surface-subtle ${isDragging ? "z-10 bg-surface shadow-sm" : ""}`}>
+      className={`relative flex min-h-9 items-center gap-1 rounded-control px-2 py-1 hover:bg-surface-subtle ${isDragging ? "z-10 bg-surface shadow-sm" : ""}`}>
       {checked ? (
         <Button ref={setActivatorNodeRef} {...attributes} {...listeners} size="icon-xs" variant="ghost"
           className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
@@ -377,11 +377,11 @@ export function WorkbookPreviewSourceHeader({ source, view, rows, articles, disa
   const Icon = order === "ascending" ? ArrowUp : order === "descending" ? ArrowDown : ArrowUpDown;
   const active = view.activeFilterIds.has(id);
   return (
-    <th key={id} scope="col" aria-sort={order} className="min-w-36 px-3 py-2">
+    <th key={id} scope="col" aria-sort={order} className="min-w-36 px-4 py-2">
       <div className="flex items-center gap-1">
         <Popover>
           <PopoverTrigger render={<Button variant="ghost" size="xs" disabled={disabled}
-            className={`h-auto whitespace-normal px-1.5 text-left ${active ? "bg-primary/10 text-primary" : ""}`}
+            className={`h-auto whitespace-normal px-2 text-left ${active ? "bg-primary/10 text-primary" : ""}`}
             aria-label={`${label} · ${address} · filtrer`} />}>
             {label}<ListFilterIcon aria-hidden="true" />
           </PopoverTrigger>
@@ -415,7 +415,7 @@ export function WorkbookPreviewDropdownHeader({ label, options, value, disabled,
     <th scope="col" aria-label={label}>
       <Popover>
         <PopoverTrigger render={<Button variant="ghost" size="xs" disabled={disabled}
-          className={`h-auto whitespace-normal px-1.5 text-left ${value ? "bg-primary/10 text-primary" : ""}`}
+          className={`h-auto whitespace-normal px-2 text-left ${value ? "bg-primary/10 text-primary" : ""}`}
           aria-label={`${label} · filtrer`} />}>
           {label}<ListFilterIcon aria-hidden="true" />
         </PopoverTrigger>

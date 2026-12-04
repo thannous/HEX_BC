@@ -340,7 +340,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
         ) : null}
 
         <section
-          className="min-w-0 rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5"
+          className="min-w-0 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6"
           aria-labelledby={`${fieldId}-filters`}
         >
           <h2 id={`${fieldId}-filters`} className="sr-only">Filtres des fonctionnalités</h2>
@@ -369,7 +369,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
                     type="button"
                     aria-pressed={statusFilter === value}
                     className={cn(
-                      "min-h-11 rounded-control border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      "min-h-11 rounded-control border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       statusFilter === value
                         ? "border-primary bg-info-subtle text-primary"
                         : "border-border bg-surface text-foreground-secondary hover:bg-surface-subtle"
@@ -391,7 +391,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
           <LoadingState label="Chargement des fonctionnalités…" className="min-h-60" />
         ) : error ? (
           <Alert variant="danger">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <span>{loadError}</span>
               <Button variant="outline" size="lg" className="min-h-11" onClick={() => void mutate()}>
                 Réessayer
@@ -407,10 +407,10 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
           />
         ) : (
           <div aria-busy={isValidating} className={cn("transition-opacity", isValidating && "opacity-60")}>
-            <div className="space-y-3 md:hidden">
+            <div className="space-y-4 md:hidden">
               {filteredFlags.map((flag) => (
                 <Card key={flag.flag_key} className="p-4">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-4">
                     <code className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-foreground">{flag.flag_key}</code>
                     <FlagStatus enabled={flag.enabled} />
                   </div>

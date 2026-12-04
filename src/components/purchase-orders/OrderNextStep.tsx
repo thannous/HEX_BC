@@ -31,10 +31,10 @@ export function OrderNextStep({
   const headingId = useId();
   const current = model.steps.findIndex((step) => step.state === "current");
   return (
-    <section aria-labelledby={headingId} className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-      <div className="px-4 pt-4 sm:px-6 sm:pt-5">
+    <section aria-labelledby={headingId} className="overflow-hidden rounded-card border border-border bg-surface shadow-sm">
+      <div className="px-4 pt-4 sm:px-6 sm:pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-2 font-mono text-micro font-medium uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="flex items-center gap-2 font-mono text-micro font-medium uppercase tracking-widest text-muted-foreground">
             <span aria-hidden="true" className={cn("size-2 rotate-45", model.done ? "bg-success" : "bg-brand-accent")} />
             {model.done ? "Bon de commande" : "Prochaine étape"}
           </p>
@@ -45,17 +45,17 @@ export function OrderNextStep({
         <h2 id={headingId} className="mt-2 font-display text-xl font-semibold tracking-tight text-foreground text-balance">
           {model.title}
         </h2>
-        <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">{model.detail}</p>
-        {actions ? <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div> : null}
-        {children ? <div className="mt-3 flex flex-col gap-2">{children}</div> : null}
+        <p className="mt-1 max-w-3xl text-sm leading-normal text-muted-foreground">{model.detail}</p>
+        {actions ? <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div> : null}
+        {children ? <div className="mt-4 flex flex-col gap-2">{children}</div> : null}
       </div>
-      <ol aria-label="Étapes du bon" className="mt-4 grid grid-cols-3 gap-1.5 border-t border-border bg-surface-subtle px-2 py-2 sm:gap-2 sm:px-4">
+      <ol aria-label="Étapes du bon" className="mt-4 grid grid-cols-3 gap-2 border-t border-border bg-surface-subtle px-2 py-2 sm:gap-2 sm:px-4">
         {model.steps.map((step, index) => (
           <li
             key={step.key}
             aria-current={step.state === "current" ? "step" : undefined}
             className={cn(
-              "flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm",
+              "flex items-center gap-2 rounded-control px-2 py-2 text-sm",
               step.state === "current" ? "bg-surface font-semibold text-foreground shadow-sm" : "text-foreground-secondary",
             )}
           >

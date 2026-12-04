@@ -105,7 +105,7 @@ export function EstimateLineTruthBadges({
       data-testid="estimate-line-truth"
     >
       <span
-        className={`estimate-line-truth__badge inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${getToneClassName(tone)}`}
+        className={`estimate-line-truth__badge inline-flex items-center rounded-full border px-2 py-1 text-micro font-medium ${getToneClassName(tone)}`}
         title={tooltip}
       >
         <span className="sr-only">{fullLabel}</span>

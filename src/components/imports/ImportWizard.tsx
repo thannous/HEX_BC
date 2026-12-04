@@ -149,10 +149,10 @@ export function ImportWizard() {
         <section
           id="import-history"
           aria-labelledby="import-history-title"
-          className="animate-fade-in min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card"
+          className="animate-fade-in min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-4 sm:px-6">
+            <div className="flex items-center gap-4">
               <h2 id="import-history-title" className="text-sm font-semibold text-foreground">
                 Historique
               </h2>

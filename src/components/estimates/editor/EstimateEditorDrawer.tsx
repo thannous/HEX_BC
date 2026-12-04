@@ -156,7 +156,7 @@ export function EstimateEditorDrawer({
             </DialogFooter>
           </DialogContent>
         </Dialog>
-        <div className="flex items-center justify-between border-b border-border px-4 py-3 lg:px-6 lg:py-4">
+        <div className="flex items-center justify-between border-b border-border px-4 py-4 lg:px-6 lg:py-4">
           <h2 className="text-sm font-semibold text-foreground">Paramétrage</h2>
           <IconButton
             type="button"
@@ -226,8 +226,8 @@ export function EstimateEditorDrawer({
                 error={timelineError}
                 onRefresh={onRefreshTimeline}
               />
-              <Card className="p-5 sm:p-8" data-testid="estimate-editor-drawer-audit-card">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <Card className="p-6 sm:p-8" data-testid="estimate-editor-drawer-audit-card">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <h2 className="text-sm font-semibold text-foreground">Audit admin</h2>
                     <p className="text-xs text-muted-foreground">Dernières opérations journalisées sur cette version.</p>
@@ -300,7 +300,7 @@ export function EstimateEditorDrawer({
                 </div>
 
                 {isAuditLoading && auditLogs.length > 0 ? (
-                  <p className="mt-3 text-sm text-muted-foreground" role="status">Actualisation du journal en cours…</p>
+                  <p className="mt-4 text-sm text-muted-foreground" role="status">Actualisation du journal en cours…</p>
                 ) : null}
               </Card>
             </>

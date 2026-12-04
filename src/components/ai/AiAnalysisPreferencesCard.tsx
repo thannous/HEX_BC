@@ -97,11 +97,11 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
 
   const modelLabel = source === "chatgpt_plan" ? "Modèle ChatGPT" : "Modèle OpenAI";
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageSection variant="plain" headingLevel={3} title="Réglages IA par défaut"
         description="Le choix de la source s’applique aux analyses photo et aux configurations compatibles du labo métré.">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="min-w-0 space-y-1.5">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="min-w-0 space-y-2">
             <FieldLabel htmlFor={`${id}-source`}>Source</FieldLabel>
             <NativeSelect id={`${id}-source`} value={source} disabled={busy || !canSaveKeySettings}
               onChange={(event) => changeSource(event.target.value === "personal_api_key" ? "personal_api_key" : "chatgpt_plan")}>
@@ -109,7 +109,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
               <option value="personal_api_key" disabled={keyModels.length === 0}>Ma clé API OpenAI</option>
             </NativeSelect>
           </div>
-          <div className="min-w-0 space-y-1.5">
+          <div className="min-w-0 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <FieldLabel htmlFor={`${id}-model`}>{modelLabel}</FieldLabel>
               {source === "chatgpt_plan" ? <InfoPopover label="À propos du modèle ChatGPT" title="Modèle ChatGPT">
@@ -141,11 +141,11 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
             }} />
         </div>
         {canRestore && originalPlan ? (
-          <Button className="mt-3" type="button" variant="outline" disabled={busy}
+          <Button className="mt-4" type="button" variant="outline" disabled={busy}
             onClick={() => changeDefault(originalPlan, "Réglages par défaut rétablis.")}>Rétablir les réglages par défaut</Button>
         ) : null}
         {!selectedModel ? (
-          <p className="mt-3 text-sm text-muted-foreground">
+          <p className="mt-4 text-sm text-muted-foreground">
             {models.length > 0 ? "Choisissez un modèle disponible."
               : source === "chatgpt_plan" ? "Connectez votre abonnement ChatGPT pour choisir ses modèles."
                 : "Ajoutez ou actualisez la clé API pour choisir un modèle disponible."}
@@ -154,15 +154,15 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
       </PageSection>
 
       <PageSection variant="plain" headingLevel={3} title="Par usage">
-        <div className="space-y-3">
+        <div className="space-y-4">
           {(Object.keys(AI_ANALYSIS_USAGES) as AiAnalysisUsage[]).map((usage) => {
             const label = AI_ANALYSIS_USAGES[usage];
             const savedOverride = settings.overrides?.[usage]?.[source];
             const override = savedOverride?.model === RETIRED_OPENAI_MODEL ? undefined : savedOverride;
             const model = models.find((entry) => entry.id === override?.model);
             return (
-              <div key={usage} className="grid gap-3 sm:grid-cols-2">
-                <div className="min-w-0 space-y-1.5">
+              <div key={usage} className="grid gap-4 sm:grid-cols-2">
+                <div className="min-w-0 space-y-2">
                   <FieldLabel htmlFor={`${id}-${usage}`}>{label}</FieldLabel>
                   <NativeSelect id={`${id}-${usage}`} value={override?.model ?? ""} disabled={busy || !canSaveKeySettings || (!override && models.length === 0)}
                     onChange={(event) => {

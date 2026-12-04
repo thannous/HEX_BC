@@ -12,7 +12,7 @@ export function PriceBookRejectedRowsTable({
   }
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+    <section className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card">
       <div className="border-b border-border px-4 py-4 sm:px-6">
         <h3 className="text-sm font-semibold text-foreground">Synthèse des lignes à corriger</h3>
         <p className="mt-1 text-xs text-muted-foreground">Ligne et motif de correction.</p>

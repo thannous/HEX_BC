@@ -43,7 +43,7 @@ function SkeletonRow() {
         <Skeleton className="h-5 w-48 max-w-[60%]" />
         <Skeleton className="ml-auto h-4 w-24" />
       </div>
-      <Skeleton className="mt-3 h-4 w-32" />
+      <Skeleton className="mt-4 h-4 w-32" />
     </div>
   );
 }
@@ -143,7 +143,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
         >
           {isLoading ? (
             <div role="status" aria-live="polite">
-              <p className="px-4 pt-5 text-sm text-muted-foreground sm:px-6">
+              <p className="px-4 pt-6 text-sm text-muted-foreground sm:px-6">
                 {isSlowLoading
                   ? "Le chargement prend plus de temps que prévu…"
                   : "Chargement des jeux de plans…"}

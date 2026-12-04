@@ -38,7 +38,7 @@ export function EstimateStatusChips({ counts, selected, onChange }: EstimateStat
             type="button"
             onClick={() => toggle(status)}
             className={cn(
-              "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-0",
+              "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-0",
               isActive
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-surface text-foreground-secondary hover:border-border-strong hover:bg-surface-subtle"

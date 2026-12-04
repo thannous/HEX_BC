@@ -94,7 +94,7 @@ export function TakeoffReviewFilters({
     <div
       role="search"
       aria-label="Filtres des items extraits"
-      className="flex flex-wrap items-end gap-3"
+      className="flex flex-wrap items-end gap-4"
     >
       <div className="w-full min-w-0 sm:w-64">
         <FieldLabel htmlFor={`${idPrefix}-search`} className="sr-only">
@@ -179,7 +179,7 @@ export function TakeoffReviewFilters({
             </Badge>
           ) : null}
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] gap-3 p-4">
+        <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] gap-4 p-4">
           <PopoverHeader>
             <PopoverTitle>Plus de filtres</PopoverTitle>
             <PopoverDescription>Affinez la liste sans quitter la revue.</PopoverDescription>
@@ -298,7 +298,7 @@ function SecondarySelect({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <FieldLabel htmlFor={id} className="text-xs font-medium text-foreground-secondary">
         {label}
       </FieldLabel>

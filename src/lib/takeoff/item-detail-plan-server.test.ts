@@ -329,7 +329,7 @@ describe("resolveItemDetailPlan, a plan of the dossier", () => {
       plan: { key: LONE_PIECE, name: "Plan R+1.pdf", planFileId: null, generation: null, contentSha256: null, pageCount: null, pagesRead: [] },
       reading: null, document: { kind: "unavailable", reason: "no_current_copy" },
     });
-    for (const key of ["80000000-0000-4000-8000-00000000000e", "plan:p-101", DELETED_PIECE]) {
+    for (const key of ["80000000-0000-4000-8000-00000000000e", "plan:p-12", DELETED_PIECE]) {
       expect(await failure(dossier(key)), key).toEqual({ status: 404, code: "TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND" });
     }
     expect(await failure(piece(DELETED_PIECE))).toEqual({ status: 404, code: "TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND" });

@@ -83,14 +83,14 @@ function BottomSheet({
     <Modal.Root open={open} onOpenChange={onOpenChange}>
       <Modal.Content
         containerClassName="!absolute inset-x-0 bottom-0 !w-full !max-w-none"
-        className="max-h-[85dvh] overflow-hidden rounded-b-none rounded-t-[24px] border-x-0 border-b-0 p-0"
+        className="max-h-[85dvh] overflow-hidden rounded-b-none rounded-t-card border-x-0 border-b-0 p-0"
         data-testid={testId}
       >
-        <Modal.Header className="mb-0 border-b border-border px-4 py-3">
+        <Modal.Header className="mb-0 border-b border-border px-4 py-4">
           <Modal.Title className="text-lg">{title}</Modal.Title>
           <Modal.Close>Fermer</Modal.Close>
         </Modal.Header>
-        <Modal.Body className="max-h-[calc(85dvh-64px)] overflow-y-auto p-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
+        <Modal.Body className="max-h-[calc(85dvh-64px)] overflow-y-auto p-4 pb-[calc(var(--space-4)+env(safe-area-inset-bottom))]">
           {children}
         </Modal.Body>
       </Modal.Content>
@@ -197,7 +197,7 @@ export function MobileEstimateList({
               {row.itemNumber ? `${row.itemNumber} · ` : ""}
               {item.title || "Section sans titre"}
             </span>
-            <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">
+            <span className="shrink-0 text-micro font-semibold text-muted-foreground">
               {row.isCollapsed ? "Déplier" : "Replier"}
             </span>
             {row.sectionTotalCents !== null ? (
@@ -282,10 +282,10 @@ export function MobileEstimateList({
     >
       <div className="estimate-mobile-list__toolbar">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             {showFullTable ? "Contrôle détaillé" : `${lineCount} ligne${lineCount > 1 ? "s" : ""}`}
           </p>
-          <p className="mt-0.5 truncate text-sm font-semibold text-foreground">
+          <p className="mt-1 truncate text-sm font-semibold text-foreground">
             {showFullTable ? "Tableau complet" : "Saisie mobile"}
           </p>
         </div>
@@ -293,7 +293,7 @@ export function MobileEstimateList({
           {!showFullTable && !isReadOnly ? (
             <button
               type="button"
-              className="btn btn-primary min-h-11 px-3 text-white"
+              className="btn btn-primary min-h-11 px-4 text-white"
               onClick={openRootQuickAdd}
               data-testid="estimate-mobile-quick-add-button"
             >
@@ -302,7 +302,7 @@ export function MobileEstimateList({
           ) : null}
           <button
             type="button"
-            className="btn btn-secondary min-h-11 px-3"
+            className="btn btn-secondary min-h-11 px-4"
             onClick={() => setDisplaySheetOpen(true)}
             data-testid="estimate-mobile-display-button"
           >
@@ -396,7 +396,7 @@ export function MobileEstimateList({
           {quickAddTarget?.canAddLine ? (
             <button
               type="button"
-              className="btn btn-ghost min-h-12 w-full justify-start px-3 text-base"
+              className="btn btn-ghost min-h-12 w-full justify-start px-4 text-base"
               onClick={() =>
                 closeThen(() => onAddLine(quickAddTarget.parentId))
               }
@@ -407,7 +407,7 @@ export function MobileEstimateList({
           {quickAddTarget?.canAddSection ? (
             <button
               type="button"
-              className="btn btn-ghost min-h-12 w-full justify-start px-3 text-base"
+              className="btn btn-ghost min-h-12 w-full justify-start px-4 text-base"
               onClick={() =>
                 closeThen(() => onAddSection(quickAddTarget.parentId))
               }
@@ -431,14 +431,14 @@ export function MobileEstimateList({
         <section aria-labelledby="estimate-mobile-view-mode-title">
           <h3
             id="estimate-mobile-view-mode-title"
-            className="px-1 text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground"
+            className="px-1 text-xs font-bold uppercase tracking-widest text-muted-foreground"
           >
             Mode
           </h3>
           <div className="mt-2 grid gap-2">
             <button
               type="button"
-              className={`btn min-h-12 w-full justify-between px-3 text-base ${
+              className={`btn min-h-12 w-full justify-between px-4 text-base ${
                 !showFullTable ? "btn-primary text-white" : "btn-secondary"
               }`}
               aria-pressed={!showFullTable}
@@ -452,7 +452,7 @@ export function MobileEstimateList({
             </button>
             <button
               type="button"
-              className={`btn min-h-12 w-full justify-between px-3 text-base ${
+              className={`btn min-h-12 w-full justify-between px-4 text-base ${
                 showFullTable ? "btn-primary text-white" : "btn-secondary"
               }`}
               aria-pressed={showFullTable}
@@ -467,10 +467,10 @@ export function MobileEstimateList({
           </div>
         </section>
 
-        <section className="mt-5 border-t border-border pt-4" aria-labelledby="estimate-mobile-columns-title">
+        <section className="mt-6 border-t border-border pt-4" aria-labelledby="estimate-mobile-columns-title">
           <h3
             id="estimate-mobile-columns-title"
-            className="px-1 text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground"
+            className="px-1 text-xs font-bold uppercase tracking-widest text-muted-foreground"
           >
             Colonnes du tableau complet
           </h3>
@@ -480,7 +480,7 @@ export function MobileEstimateList({
                 <button
                   key={preset}
                   type="button"
-                  className={`btn min-h-12 w-full justify-between px-3 ${
+                  className={`btn min-h-12 w-full justify-between px-4 ${
                     columnPreset === preset ? "btn-primary text-white" : "btn-secondary"
                   }`}
                   aria-pressed={columnPreset === preset}
@@ -493,10 +493,10 @@ export function MobileEstimateList({
           </div>
         </section>
 
-        <section className="mt-5 border-t border-border pt-4" aria-labelledby="estimate-mobile-structure-title">
+        <section className="mt-6 border-t border-border pt-4" aria-labelledby="estimate-mobile-structure-title">
           <h3
             id="estimate-mobile-structure-title"
-            className="px-1 text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground"
+            className="px-1 text-xs font-bold uppercase tracking-widest text-muted-foreground"
           >
             Structure
           </h3>

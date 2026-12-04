@@ -860,7 +860,7 @@ function GeneratedOuvrageDialogSession({
         showCloseButton={false}
         className="gap-0 overflow-hidden p-0 sm:max-w-5xl sm:p-0"
       >
-        <DialogHeader className="border-b border-border px-5 py-4 pr-14 sm:px-6 sm:pr-16">
+        <DialogHeader className="border-b border-border px-6 py-4 pr-12 sm:px-6 sm:pr-12">
           <DialogTitle>Générer des ouvrages</DialogTitle>
           <DialogDescription>
             Reprenez vos propositions sauvegardées ou collez un texte (CCTP, note interne…)
@@ -868,7 +868,7 @@ function GeneratedOuvrageDialogSession({
           </DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="relative min-h-0 flex-1 gap-0 overflow-y-auto px-5 py-4 sm:px-6">
+        <DialogBody className="relative min-h-0 flex-1 gap-0 overflow-y-auto px-6 py-4 sm:px-6">
           {(step === "input" || step === "generating") && (
             <>
               {step === "input" && <GeneratedOuvrageDraftPicker
@@ -912,7 +912,7 @@ function GeneratedOuvrageDialogSession({
           {(step === "review" || isInserting) && (
             <>
               {generationKind && (
-                <p className="mb-3 text-sm text-muted-foreground">
+                <p className="mb-4 text-sm text-muted-foreground">
                   {generationKind === "fallback" ? "Résultat de secours tiré du texte source." : "Propositions du modèle IA."}
                 </p>
               )}

@@ -31,7 +31,7 @@ export function toSiteContactDrafts(contacts: readonly AffaireSiteContact[] | un
 }
 
 const CONTACT_INPUT =
-  "w-full min-w-0 border-0 border-b-2 border-border bg-transparent pb-1.5 text-sm text-foreground placeholder:text-subtle-foreground transition-colors focus:border-primary focus:outline-none";
+  "w-full min-w-0 border-0 border-b-2 border-border bg-transparent pb-2 text-sm text-foreground placeholder:text-subtle-foreground transition-colors focus:border-primary focus:outline-none";
 
 /** The rows of « Contacts sur site »: a name, a role and one number each, added and removed in place. */
 function SiteContactsEditor({
@@ -96,7 +96,7 @@ function SiteContactsEditor({
         type="button"
         variant="outline"
         size="sm"
-        className="mt-3"
+        className="mt-4"
         disabled={contacts.length >= AFFAIRE_SITE_CONTACTS_MAX}
         onClick={() => onChange([...contacts, { name: "", role: "", phone: "" }])}
       >
@@ -149,7 +149,7 @@ export function AffaireProjectDetailsCard({
   editHeading,
 }: Readonly<AffaireProjectDetailsCardProps>) {
   const defaultIcon = (
-    <div className="flex w-24 shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-transparent px-3 py-2">
+    <div className="flex w-24 shrink-0 flex-col items-center justify-center gap-2 rounded-card border-2 border-transparent px-4 py-2">
       <ProjectIcon iconKey={iconKey} size={44} className="text-subtle-foreground" />
       <span className="text-micro font-medium text-muted-foreground">
         {PROJECT_ICONS[iconKey]?.label}
@@ -159,7 +159,7 @@ export function AffaireProjectDetailsCard({
 
   if (mode === "edit") {
     return (
-      <section className="animate-fade-in space-y-5">
+      <section className="animate-fade-in space-y-6">
         {editHeading ? <h1 className="sr-only">{editHeading}</h1> : null}
         <div className="flex items-stretch gap-4">
           {iconSlot ?? defaultIcon}
@@ -188,7 +188,7 @@ export function AffaireProjectDetailsCard({
                 />
               </div>
               {projectNameError && (
-                <p className="mt-1.5 text-xs font-medium text-danger" role="alert">
+                <p className="mt-2 text-xs font-medium text-danger" role="alert">
                   {projectNameError}
                 </p>
               )}
@@ -237,7 +237,7 @@ export function AffaireProjectDetailsCard({
                 <textarea id="details-site-address" value={values.siteAddress ?? ""}
                   onChange={(event) => onSiteAddressChange(event.target.value)}
                   maxLength={1000} rows={3} placeholder="Rue, code postal et ville"
-                  className="mt-2 w-full rounded-lg border border-border bg-transparent p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
+                  className="mt-2 w-full rounded-control border border-border bg-transparent p-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
               </div>
             ) : null}
             {onSiteContactsChange ? (
@@ -283,13 +283,13 @@ export function AffaireProjectDetailsCard({
 
   // Laid out like a drawing's title block: identity, ruled facts, then the affaire's actions.
   return (
-    <section className="animate-fade-in rounded-xl border border-border border-l-4 border-l-brand-accent bg-surface shadow-sm">
-      <div className="flex items-start gap-3 px-4 pb-4 pt-5 sm:gap-4 sm:px-5 lg:px-6">
-        <div className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/5 text-primary sm:size-14">
+    <section className="animate-fade-in rounded-card border border-border border-l-4 border-l-brand-accent bg-surface shadow-sm">
+      <div className="flex items-start gap-4 px-4 pb-4 pt-6 sm:gap-4 sm:px-6 lg:px-6">
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-control border border-primary/15 bg-primary/5 text-primary sm:size-14">
           <ProjectIcon iconKey={iconKey} size={30} className="shrink-0" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-micro font-medium uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="font-mono text-micro font-medium uppercase tracking-widest text-muted-foreground">
             Affaire · {projectTypeLabel}
           </p>
           <h1 className="mt-1 line-clamp-3 break-words font-display text-2xl font-semibold tracking-tight text-foreground sm:line-clamp-1 sm:text-3xl">
@@ -300,7 +300,7 @@ export function AffaireProjectDetailsCard({
           <Button
             variant="ghost"
             size="md"
-            className="-mr-2 size-11 shrink-0 px-0 sm:h-9 sm:w-auto sm:px-3.5"
+            className="-mr-2 size-11 shrink-0 px-0 sm:h-9 sm:w-auto sm:px-4"
             leftIcon={<PencilIcon aria-hidden="true" />}
             onClick={onEdit}
           >
@@ -315,9 +315,9 @@ export function AffaireProjectDetailsCard({
           return (
             <div
               key={fact.label}
-              className={`min-w-0 border-border px-4 py-3 sm:px-5 lg:px-6 ${fact.cell}`}
+              className={`min-w-0 border-border px-4 py-4 sm:px-6 lg:px-6 ${fact.cell}`}
             >
-              <dt className="font-mono text-micro font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              <dt className="font-mono text-micro font-medium uppercase tracking-widest text-muted-foreground">
                 {fact.label}
               </dt>
               <dd
@@ -333,13 +333,13 @@ export function AffaireProjectDetailsCard({
       </dl>
 
       {footer ? (
-        <div className="min-w-0 rounded-bl-lg rounded-br-[11px] border-t border-border bg-surface-subtle px-4 py-3 sm:px-5 lg:px-6">
+        <div className="min-w-0 rounded-bl-control rounded-br-control border-t border-border bg-surface-subtle px-4 py-4 sm:px-6 lg:px-6">
           {footer}
         </div>
       ) : null}
 
       {errorMessage ? (
-        <Alert variant="danger" className="mx-4 mb-4 sm:mx-5 lg:mx-6">
+        <Alert variant="danger" className="mx-4 mb-4 sm:mx-6 lg:mx-6">
           <AlertDescription className="text-danger">{errorMessage}</AlertDescription>
         </Alert>
       ) : null}

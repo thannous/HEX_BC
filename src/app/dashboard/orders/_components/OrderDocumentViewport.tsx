@@ -21,7 +21,7 @@ export function OrderDocumentViewport({ label, children, className }: OrderDocum
         role="region"
         aria-label={label}
         tabIndex={0}
-        className="relative overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:overflow-visible"
+        className="relative overflow-x-auto rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:overflow-visible"
       >
         {/* Bottom padding keeps the sheet shadow from being cut by the scroll container. */}
         <div className="min-w-[210mm] pb-6 print:min-w-0 print:pb-0">{children}</div>

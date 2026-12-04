@@ -153,7 +153,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
           <DialogDescription>Ajoutez un fournisseur sans quitter le bon de commande.</DialogDescription>
         </DialogHeader>
 
-        <form className="flex min-h-0 flex-col gap-5" onSubmit={onSubmit}>
+        <form className="flex min-h-0 flex-col gap-6" onSubmit={onSubmit}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field className="sm:col-span-2 lg:col-span-3">
               <FieldLabel htmlFor="modal-supplier-name">

@@ -46,7 +46,7 @@ function CountReferenceComparison({ line }: { line: ItemDetailLine }) {
   const difference = verified - reference;
   const format = (count: number) => formatItemQuantity(count, line.expectedUnit);
   return (
-    <dl className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-b border-border bg-surface px-3 py-1.5 text-xs"
+    <dl className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-b border-border bg-surface px-4 py-2 text-xs"
       aria-label="Rapprochement du comptage avec la DPGF" data-testid="symbol-count-dpgf">
       <div className="flex gap-1"><dt>Comptage vérifié</dt><dd className="font-medium">{format(verified)}</dd></div>
       <div className="flex gap-1"><dt>Référence DPGF</dt><dd className="font-medium">{format(reference)}</dd></div>

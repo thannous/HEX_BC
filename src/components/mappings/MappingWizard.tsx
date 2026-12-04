@@ -567,7 +567,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
             </label>
 
             {saveAsTemplate ? (
-              <div className="mt-3 grid gap-4 lg:grid-cols-2">
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-2">
                   <FieldLabel htmlFor="mapping-template-name">Nom du modèle</FieldLabel>
                   <Input
@@ -593,7 +593,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
           {error ? <Alert variant="danger">{error}</Alert> : null}
           {success ? (
             <Alert variant="success">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <span>{success}</span>
                 {selectedImportId ? (
                   <Link
@@ -630,8 +630,8 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
       />
 
       {/* Action bar, kept in view at the bottom of the content column */}
-      <div className="sticky bottom-0 z-20 -mx-3 border-t border-border bg-surface/95 px-3 py-3 shadow-[0_-2px_8px_rgb(15_23_42/0.06)] backdrop-blur-sm sm:-mx-6 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-surface/95 px-4 py-4 shadow-[0_-2px_8px_rgb(15_23_42/0.06)] backdrop-blur-sm sm:-mx-6 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
             href="/dashboard/imports"
             className={buttonVariants({ variant: "outline", size: "lg" })}

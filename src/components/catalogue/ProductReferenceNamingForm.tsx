@@ -70,7 +70,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
   }
 
   return (
-    <section aria-labelledby={id} className="mt-8 flex max-w-3xl flex-col gap-3">
+    <section aria-labelledby={id} className="mt-8 flex max-w-3xl flex-col gap-4">
       <div>
         <h2 id={id} className="typo-h3">Nomenclature des références</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -90,13 +90,13 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
       <form
         noValidate
         onSubmit={submit}
-        className="flex min-w-0 flex-col gap-5 rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5"
+        className="flex min-w-0 flex-col gap-6 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6"
       >
-        <fieldset disabled={isPending || !available} className="flex min-w-0 flex-col gap-5">
-          <label className="flex min-h-11 items-start gap-3 text-sm">
+        <fieldset disabled={isPending || !available} className="flex min-w-0 flex-col gap-6">
+          <label className="flex min-h-11 items-start gap-4 text-sm">
             <input
               type="checkbox"
-              className="mt-0.5 size-4 accent-primary"
+              className="mt-1 size-4 accent-primary"
               data-testid="reference-naming-enabled"
               checked={naming.enabled}
               onChange={(event) => {
@@ -121,7 +121,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
               const error = issueAt("patterns", family);
               const example = preview ? proposeProductReference(preview, REFERENCE_NAMING_EXAMPLES[family]) : null;
               return (
-                <div key={family} className="flex min-w-0 flex-col gap-1.5">
+                <div key={family} className="flex min-w-0 flex-col gap-2">
                   <FieldLabel htmlFor={inputId}>{REFERENCE_FAMILY_LABELS[family]}</FieldLabel>
                   <Input
                     id={inputId}
@@ -151,7 +151,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
             <code>{"{epaisseur}"}</code>.
           </p>
 
-          <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-4">
             <div>
               <h3 className="text-sm font-semibold text-foreground">Abréviations</h3>
               <p className="mt-1 text-sm text-muted-foreground">

@@ -202,8 +202,8 @@ export function EstimateApprovalDecisionJournalCard({
   const hasActiveFilters = Boolean(selectedAuthor || selectedDecision);
 
   return (
-    <Card className="min-w-0 overflow-hidden p-5" aria-busy={isPending}>
-      <div className="flex flex-wrap items-start gap-3">
+    <Card className="min-w-0 overflow-hidden p-6" aria-busy={isPending}>
+      <div className="flex flex-wrap items-start gap-4">
         <div className="min-w-0 flex-1 basis-[14rem]">
           <h2 className="text-sm font-semibold text-foreground">{title}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -261,9 +261,9 @@ export function EstimateApprovalDecisionJournalCard({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-3">
+      <div className="mt-4 flex flex-wrap gap-4">
         <p
-          className="basis-full rounded-lg border border-border-subtle bg-surface-subtle px-3 py-2 text-sm text-foreground-secondary"
+          className="basis-full rounded-control border border-border-subtle bg-surface-subtle px-4 py-2 text-sm text-foreground-secondary"
           aria-live="polite"
         >
           {journal.events.length} décision
@@ -332,13 +332,13 @@ export function EstimateApprovalDecisionJournalCard({
       ) : null}
 
       {journal.events.length === 0 ? (
-        <p className="mt-4 rounded-lg border border-dashed border-border bg-surface-subtle px-4 py-5 text-sm text-foreground-secondary">
+        <p className="mt-4 rounded-control border border-dashed border-border bg-surface-subtle px-4 py-6 text-sm text-foreground-secondary">
           {hasActiveFilters
             ? "Aucune décision ne correspond aux filtres actifs."
             : "Aucune décision d'approbation n'a encore été historisée pour cette version."}
         </p>
       ) : (
-        <ul className="mt-4 space-y-3">
+        <ul className="mt-4 space-y-4">
           {journal.events.map((event) => {
             const meta = DECISION_META[event.decision];
             const actorLabel = resolveActorLabel({
@@ -349,9 +349,9 @@ export function EstimateApprovalDecisionJournalCard({
             return (
               <li
                 key={event.id}
-                className="rounded-lg border border-border bg-surface p-4"
+                className="rounded-control border border-border bg-surface p-4"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={meta.variant}>{meta.label}</Badge>
@@ -377,7 +377,7 @@ export function EstimateApprovalDecisionJournalCard({
                 </div>
 
                 {event.rulesTriggered.length > 0 ? (
-                  <ul className="mt-3 flex flex-wrap gap-2" aria-label="Règles déclenchées">
+                  <ul className="mt-4 flex flex-wrap gap-2" aria-label="Règles déclenchées">
                     {event.rulesTriggered.map((rule) => (
                       <li key={`${event.id}-${rule.ruleId}`} className="max-w-full">
                         <Badge variant="outline" size="sm" className="max-w-full">
@@ -390,11 +390,11 @@ export function EstimateApprovalDecisionJournalCard({
                 ) : null}
 
                 {event.comments.length > 0 ? (
-                  <ul className="mt-3 space-y-2">
+                  <ul className="mt-4 space-y-2">
                     {event.comments.map((comment, index) => (
                       <li
                         key={`${event.id}-${comment.scopeType}-${comment.scopeId ?? "project"}-${index}`}
-                        className="rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3"
+                        className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4"
                       >
                         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                           {SCOPE_LABELS[comment.scopeType]}

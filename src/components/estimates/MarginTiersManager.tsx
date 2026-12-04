@@ -131,7 +131,7 @@ export function MarginTiersManager({
   return (
     // `dashboard-card` stays as an e2e hook (demo-eight-parameters selects this card by it);
     // the trailing overrides cancel its legacy hover lift on this non-interactive card.
-    <Card className="dashboard-card p-5 sm:p-8 hover:transform-none! hover:border-border! hover:shadow-card!">
+    <Card className="dashboard-card p-6 sm:p-8 hover:transform-none! hover:border-border! hover:shadow-card!">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-foreground">
@@ -211,7 +211,7 @@ export function MarginTiersManager({
       )}
 
       {formError && (
-        <Alert variant="danger" className="mt-3">
+        <Alert variant="danger" className="mt-4">
           {formError}
         </Alert>
       )}

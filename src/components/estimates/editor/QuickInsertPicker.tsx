@@ -115,13 +115,13 @@ export function QuickInsertPicker({
       ref={containerRef}
       role="dialog"
       aria-label={title}
-      className="absolute left-0 top-full z-30 mt-2 flex flex-col rounded-xl border border-border bg-surface shadow-dropdown"
+      className="absolute left-0 top-full z-30 mt-2 flex flex-col rounded-card border border-border bg-surface shadow-dropdown"
       style={{
         width: "min(340px, calc(100vw - 32px))",
         maxHeight: "420px",
       }}
     >
-      <div className="flex items-center justify-between border-b border-border px-3 py-2">
+      <div className="flex items-center justify-between border-b border-border px-4 py-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {title}
         </span>
@@ -134,7 +134,7 @@ export function QuickInsertPicker({
         />
       </div>
 
-      <div className="px-3 py-2">
+      <div className="px-4 py-2">
         <Input
           type="search"
           size="sm"
@@ -152,15 +152,15 @@ export function QuickInsertPicker({
 
       <div className="flex-1 overflow-auto px-1 pb-2" style={{ maxHeight: "300px" }}>
         {isLoading ? (
-          <div className="px-3 py-4 text-center text-sm text-muted-foreground" role="status">
+          <div className="px-4 py-4 text-center text-sm text-muted-foreground" role="status">
             Chargement…
           </div>
         ) : error ? (
-          <div className="px-3 py-4 text-center text-sm text-danger" role="alert">
+          <div className="px-4 py-4 text-center text-sm text-danger" role="alert">
             {error}
           </div>
         ) : items.length === 0 ? (
-          <div className="px-3 py-4 text-center text-sm text-muted-foreground">
+          <div className="px-4 py-4 text-center text-sm text-muted-foreground">
             {emptyLabel}
           </div>
         ) : (
@@ -169,7 +169,7 @@ export function QuickInsertPicker({
               key={item.id}
               type="button"
               className={cn(
-                "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-foreground transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
+                "flex w-full items-center gap-4 rounded-control px-4 py-2 text-left text-foreground transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
                 index === clampedHighlightedIndex
                   ? "bg-muted"
                   : "hover:bg-surface-subtle",
@@ -196,7 +196,7 @@ export function QuickInsertPicker({
 
       {isInserting && (
         <div
-          className="border-t border-border px-3 py-2 text-center text-xs text-muted-foreground"
+          className="border-t border-border px-4 py-2 text-center text-xs text-muted-foreground"
           role="status"
         >
           Insertion en cours…

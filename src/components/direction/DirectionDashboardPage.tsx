@@ -132,14 +132,14 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
 
       <section
         aria-labelledby="direction-filters-title"
-        className="rounded-lg border border-border bg-surface p-4 shadow-card"
+        className="rounded-control border border-border bg-surface p-4 shadow-card"
       >
         <h2 id="direction-filters-title" className="sr-only">
           Filtres
         </h2>
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <Field className="gap-1.5">
+            <Field className="gap-2">
               <FieldLabel htmlFor="direction-owner-filter" className="text-xs font-semibold text-foreground-secondary">
                 Responsable
               </FieldLabel>
@@ -165,7 +165,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
               </NativeSelect>
             </Field>
 
-            <Field className="gap-1.5">
+            <Field className="gap-2">
               <FieldLabel htmlFor="direction-lot-filter" className="text-xs font-semibold text-foreground-secondary">
                 Lot
               </FieldLabel>
@@ -191,7 +191,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
               </NativeSelect>
             </Field>
 
-            <div role="group" aria-labelledby="direction-horizon-label" className="space-y-1.5">
+            <div role="group" aria-labelledby="direction-horizon-label" className="space-y-2">
               <span id="direction-horizon-label" className="block text-xs font-semibold text-foreground-secondary">
                 Horizon
               </span>
@@ -226,7 +226,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
           <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-foreground-secondary">
             <input
               type="checkbox"
-              className="size-4 shrink-0 cursor-pointer rounded-sm border-border-strong accent-primary"
+              className="size-4 shrink-0 cursor-pointer rounded-tag border-border-strong accent-primary"
               checked={currentQuery.onlyExceptions}
               onChange={() =>
                 startTransition(() => {
@@ -245,7 +245,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+          className="mt-4 inline-flex items-center gap-2 text-xs text-muted-foreground"
         >
           {isPending ? (
             <>
@@ -277,7 +277,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
         {data.pagination.totalPages > 1 ? (
           <nav
             aria-label="Pagination du portefeuille"
-            className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-4 rounded-control border border-border bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between"
           >
             <p className="text-sm text-foreground-secondary">
               Page {data.pagination.page} sur {data.pagination.totalPages}

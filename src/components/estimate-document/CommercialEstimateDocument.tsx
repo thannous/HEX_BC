@@ -164,19 +164,19 @@ function termsReview(terms: OfferTermsSnapshot): string {
 export function CommercialEstimateDocument(input: CommercialEstimateDocumentProps) {
   const model = validate(input);
   const { contract: c, layout, terms } = model;
-  const padding = layout.density === "compact" ? "py-1.5" : layout.density === "comfortable" ? "py-3.5" : "py-2.5";
+  const padding = layout.density === "compact" ? "py-2" : layout.density === "comfortable" ? "py-4" : "py-2";
   const limits = c.exclusions?.trim() ?? null;
   return (
     <BusinessDocumentFrame>
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-5">
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-6">
         <div className="text-xl font-bold text-brand-blue">{c.company.name}</div>
-        <div className="rounded-lg border border-border bg-surface-subtle px-4 py-3 text-right text-sm">
+        <div className="rounded-control border border-border bg-surface-subtle px-4 py-4 text-right text-sm">
           <p className="mb-1 text-xs font-semibold uppercase">Établissement principal :</p>
           <p>{c.company.address.street}</p><p>{c.company.address.postalCode} {c.company.address.city}</p>
           <p>{c.company.phone.landline}</p><p>{c.company.phone.mobile}</p>
         </div>
       </header>
-      <div className="mb-5 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <div className="text-sm"><p className="text-xs font-semibold uppercase">Émis par</p>
           <p className="text-lg font-bold text-brand-blue">{c.issuer.displayName}</p>
           {c.issuer.displayRole ? <p>{c.issuer.displayRole}</p> : null}
@@ -189,41 +189,41 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
       </div>
       <p className="mb-4 text-center text-xs">Validité : {c.version.validiteJours} jours — {c.version.contractorRole === "subcontractor"
         ? "Autoliquidation" : validityTax(c)}</p>
-      <div className="mb-5 grid gap-4 sm:grid-cols-2">
-        <section className="rounded-lg border border-border p-4"><h2 className="text-xs font-semibold uppercase">Client</h2>
+      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Client</h2>
           <p className="font-bold">{c.project.clientName ?? "Client à renseigner"}</p>
           {c.project.reference ? <p>Référence projet : {c.project.reference}</p> : null}
         </section>
-        <section className="rounded-lg border border-border p-4"><h2 className="text-xs font-semibold uppercase">Chantier</h2>
+        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Chantier</h2>
           <p className="font-bold">{c.project.name}</p><p>{c.project.siteAddress ?? "Adresse du chantier non renseignée"}</p>
         </section>
       </div>
-      <div className="overflow-x-auto"><table className="mb-5 w-full text-sm">
+      <div className="overflow-x-auto"><table className="mb-6 w-full text-sm">
         <thead className="bg-brand-blue text-white"><tr>{headings(layout).map((label, index) =>
-          <th key={label} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}>{label}</th>)}</tr></thead>
+          <th key={label} className={`px-4 ${padding} ${index === 0 ? "text-left" : "text-right"}`}>{label}</th>)}</tr></thead>
         <tbody>{visibleRows(model).map((row) => <tr key={row.id} className={row.kind === "section" ? "bg-surface-subtle font-bold" : "border-b border-border"}>
-          {rowValues(row, model).map((value, index) => <td key={index} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}
+          {rowValues(row, model).map((value, index) => <td key={index} className={`px-4 ${padding} ${index === 0 ? "text-left" : "text-right"}`}
             style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{value}</td>)}
         </tr>)}</tbody>
       </table></div>
-      <dl className="mb-6 ml-auto w-full max-w-xs rounded-lg border border-border bg-surface-subtle">
+      <dl className="mb-6 ml-auto w-full max-w-xs rounded-control border border-border bg-surface-subtle">
         {footerRows(c).map((entry, index) => <div key={entry.label} data-emphasis={entry.emphasis}
           className={`flex justify-between px-4 py-2 ${footerRowStyle(entry, index)}`}>
           <dt>{entry.label}</dt><dd>{entry.amount}</dd>
         </div>)}
       </dl>
-      {c.version.contractorRole === "subcontractor" ? <p className="mb-5 text-xs">{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</p> : null}
-      {limits ? <section className={`mb-5 ${layout.conditionsPlacement === "new_page" ? "print:break-before-page" : ""}`}>
+      {c.version.contractorRole === "subcontractor" ? <p className="mb-6 text-xs">{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</p> : null}
+      {limits ? <section className={`mb-6 ${layout.conditionsPlacement === "new_page" ? "print:break-before-page" : ""}`}>
         <h2 className="mb-2 font-bold">{ESTIMATE_SERVICE_LIMITS_TITLE}</h2><p className="whitespace-pre-wrap text-sm">{limits}</p>
       </section> : null}
-      {layout.includeTerms && terms ? <section className="mb-5 print:break-before-page">
-        <h2 className="font-bold">{terms.title}</h2><p className="mb-3 text-xs">{termsReview(terms)}</p>
-        {"isDraft" in terms ? <p className="mb-3 text-xs">{ESTIMATE_DRAFT_TERMS_NOTICE}</p> : null}
-        {parseEstimateTermsClauses(terms.body).map((clause, index) => <div key={index} className="mb-3 text-sm">
+      {layout.includeTerms && terms ? <section className="mb-6 print:break-before-page">
+        <h2 className="font-bold">{terms.title}</h2><p className="mb-4 text-xs">{termsReview(terms)}</p>
+        {"isDraft" in terms ? <p className="mb-4 text-xs">{ESTIMATE_DRAFT_TERMS_NOTICE}</p> : null}
+        {parseEstimateTermsClauses(terms.body).map((clause, index) => <div key={index} className="mb-4 text-sm">
           {clause.heading ? <h3 className="font-bold">{clause.heading}</h3> : null}<p className="whitespace-pre-wrap">{clause.text}</p>
         </div>)}
       </section> : null}
-      <footer className="mt-auto border-t border-border pt-5 text-center text-xs font-semibold uppercase">
+      <footer className="mt-auto border-t border-border pt-6 text-center text-xs font-semibold uppercase">
         <p>Siège social : {address(c.company.registeredOffice)}</p><p>SIRET {c.company.legal.siret} — TVA {c.company.legal.vat}</p>
       </footer>
     </BusinessDocumentFrame>

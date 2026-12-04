@@ -54,7 +54,7 @@ export function ItemSendPoint({ point, choice, disabled, onChoose }: {
 }) {
   const name = useId();
   return (
-    <fieldset className="space-y-2 rounded-lg border border-border p-3" data-testid={`item-send-point-${point.kind}`}>
+    <fieldset className="space-y-2 rounded-control border border-border p-4" data-testid={`item-send-point-${point.kind}`}>
       <legend className="px-1 text-sm font-medium text-foreground">{point.label ?? "Point à trancher"}</legend>
       <p className="text-sm text-foreground-secondary">{point.message}</p>
       {/* The line the question is about: the choice is bound to it, and asked again if another line stands there. */}
@@ -71,7 +71,7 @@ export function ItemSendPoint({ point, choice, disabled, onChoose }: {
             .filter(Boolean).join(" · ")}
         </p>
       ) : null}
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {point.options.map((option) => {
           const text = optionText(option, point);
           return (
@@ -159,7 +159,7 @@ export function ItemSendPageDecision({ point, decision, leftOut, invalid, labels
     </label>
   );
   return (
-    <fieldset className="space-y-2 rounded-lg border border-border p-3" data-testid={`item-send-page-${point.page ?? "all"}`}>
+    <fieldset className="space-y-2 rounded-control border border-border p-4" data-testid={`item-send-page-${point.page ?? "all"}`}>
       <legend className="px-1 text-sm font-medium text-foreground">{pageName} : déjà au devis par une autre analyse</legend>
       <p className="text-sm text-foreground-secondary">
         Une page n’entre qu’une fois au devis. Décidez de ce que ce plan y apporte.
@@ -175,14 +175,14 @@ export function ItemSendPageDecision({ point, decision, leftOut, invalid, labels
           Postes de ce plan sur cette page : {point.held_item_ids.map((id) => `« ${labels.get(id) ?? "Poste"} »`).join(", ")}.
         </p>
       ) : null}
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {radio("replace", "Remplacer", "L’apport précédent de ces postes sur cette page sort de sa ligne et la lecture de ce plan le remplace ; "
           + "les apports des autres postes restent.")}
         {radio("keep_both", "Garder les deux", "Les deux lectures sont comptées : réservé à des apports distincts, avec leur raison.")}
         {radio("leave_out", "Laisser ces apports de côté", "Rien de cette page n’est envoyé par ce plan ; la ligne du devis ne change pas.")}
       </div>
       {keepBoth ? (
-        <div className="space-y-2 border-l-2 border-border pl-3">
+        <div className="space-y-2 border-l-2 border-border pl-4">
           <fieldset className="space-y-1">
             <legend className="text-sm font-medium">Raison de garder les deux (obligatoire)</legend>
             {ITEM_SEND_KEEP_BOTH_REASONS.map((reason: KeepBothReason) => (

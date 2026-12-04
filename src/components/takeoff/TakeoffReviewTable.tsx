@@ -195,7 +195,7 @@ function ClickableConfidenceBadge({
   return (
     <button
       type="button"
-      className="group flex items-center gap-1.5 rounded-control px-1 py-0.5 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="group flex items-center gap-2 rounded-control px-1 py-1 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       onClick={onClick}
       aria-label={label}
     >
@@ -226,7 +226,7 @@ function AnomalyDetails({
           <button
             type="button"
             aria-label={`${countLabel} pour ${designation || "cet item"} : voir le détail`}
-            className="inline-flex items-center gap-1 rounded-control px-1 py-0.5 text-xs font-semibold text-warning hover:bg-warning-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex items-center gap-1 rounded-control px-1 py-1 text-xs font-semibold text-warning hover:bg-warning-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           />
         }
       >
@@ -531,13 +531,13 @@ export default function TakeoffReviewTable({
       />
 
       {!readOnly && <p className="text-xs text-muted-foreground">
-        Raccourcis : <kbd className="rounded border border-border px-1">E</kbd> exclure/inclure,{" "}
-        <kbd className="rounded border border-border px-1">V</kbd> vérifier,{" "}
-        <kbd className="rounded border border-border px-1">P</kbd> preuve
+        Raccourcis : <kbd className="rounded-tag border border-border px-1">E</kbd> exclure/inclure,{" "}
+        <kbd className="rounded-tag border border-border px-1">V</kbd> vérifier,{" "}
+        <kbd className="rounded-tag border border-border px-1">P</kbd> preuve
       </p>}
 
       {!readOnly && selectedCount > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-info-border bg-info-subtle px-4 py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-4 rounded-control border border-info-border bg-info-subtle px-4 py-2 text-sm">
           <span className="font-medium text-foreground">
             {filteredSelectedCount} sélectionné{filteredSelectedCount > 1 ? "s" : ""}
           </span>
@@ -554,7 +554,7 @@ export default function TakeoffReviewTable({
       )}
 
       <div
-        className="relative overflow-x-auto rounded-lg border border-border"
+        className="relative overflow-x-auto rounded-control border border-border"
         role="region"
         aria-label="Items extraits"
         tabIndex={0}

@@ -286,7 +286,7 @@ export function EstimateEditorTableSectionDialogs({
               </label>
             )}
 
-            <div className="mt-6 flex items-center justify-end gap-3">
+            <div className="mt-6 flex items-center justify-end gap-4">
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -358,7 +358,7 @@ export function EstimateEditorTableSectionDialogs({
               />
             </label>
 
-            <div className="mt-6 flex items-center justify-end gap-3">
+            <div className="mt-6 flex items-center justify-end gap-4">
               <button
                 type="button"
                 className="btn btn-secondary"

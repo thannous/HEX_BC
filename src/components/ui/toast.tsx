@@ -29,7 +29,7 @@ function Toast({ className, ...props }: React.ComponentProps<typeof ToastPrimiti
   return (
     <ToastPrimitive.Toast
       className={cn(
-        "pointer-events-auto relative flex items-start gap-3 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-lg transition-[opacity,transform] duration-200 data-starting-style:translate-x-8 data-starting-style:opacity-0 data-ending-style:translate-x-8 data-ending-style:opacity-0 motion-reduce:transition-none",
+        "pointer-events-auto relative flex items-start gap-4 rounded-card border border-border bg-popover p-4 text-popover-foreground shadow-lg transition-[opacity,transform] duration-200 data-starting-style:translate-x-8 data-starting-style:opacity-0 data-ending-style:translate-x-8 data-ending-style:opacity-0 motion-reduce:transition-none",
         className
       )}
       {...props}

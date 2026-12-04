@@ -257,7 +257,7 @@ function ConfirmationDialog({
             Une fois confirmé, le bon ne change plus.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${fileId}-ordered`}>Date de commande</Label>
             <Input id={`${fileId}-ordered`} type="date" max={today} value={orderedOn} onChange={(event) => setOrderedOn(event.target.value)} />
@@ -272,7 +272,7 @@ function ConfirmationDialog({
               onChange={(event) => setSupplierReference(event.target.value)} />
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${fileId}-proof`}>Preuve de commande</Label>
             <NativeSelect id={`${fileId}-proof`} value={documentId} disabled={newFile !== null}
@@ -342,7 +342,7 @@ function ConfirmationDialog({
             ) : null}
           </tbody>
         </table>
-        <dl className="flex justify-end gap-3 text-sm">
+        <dl className="flex justify-end gap-4 text-sm">
           <dt className="text-muted-foreground">Total HT au prix réel</dt>
           <dd className="font-semibold">{totalHt === null ? "—" : formatEUR(totalHt)}</dd>
         </dl>

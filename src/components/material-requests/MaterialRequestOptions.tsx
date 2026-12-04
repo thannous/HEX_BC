@@ -60,7 +60,7 @@ export function MaterialRequestOptions({
         >
           <Settings aria-hidden="true" className="size-5" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72! max-w-[calc(100vw-2rem)] p-1.5">
+        <DropdownMenuContent align="end" className="w-72! max-w-[calc(100vw-2rem)] p-2">
           <DropdownMenuItem className={ITEM} onSelect={onEdit}>
             <PencilLine aria-hidden="true" />
             {canWrite ? "Modifier la demande" : "Détails de la demande"}

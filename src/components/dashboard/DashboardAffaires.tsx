@@ -21,7 +21,7 @@ const STATUS_BADGES: Record<NonNullable<AffaireListItem["currentStatus"]>, {
   archived: { label: "Archivée", variant: "neutral" },
 };
 const DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" });
-const NAV_LINK = "inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const NAV_LINK = "inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-4 text-sm font-medium text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 export function DashboardAffaires({ data, query }: Readonly<{
   data: AffaireDashboardWorkspaceResult;
@@ -35,24 +35,24 @@ export function DashboardAffaires({ data, query }: Readonly<{
   const title = recent ? "Affaires récentes" : "Affaires";
 
   return (
-    <section aria-labelledby="dashboard-affaires-heading" className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-xs">
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-4 pt-3 sm:px-5">
+    <section aria-labelledby="dashboard-affaires-heading" className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-xs">
+      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 px-4 pt-4 sm:px-6">
         <h2 id="dashboard-affaires-heading" className="text-lg font-semibold text-foreground">{title}</h2>
-        <span role="status" aria-live="polite" aria-atomic="true" className="flex min-h-6 items-center gap-1.5 text-xs text-muted-foreground">
+        <span role="status" aria-live="polite" aria-atomic="true" className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
           {isPending ? <><LoaderCircleIcon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" /> Chargement…</> :
             `${data.affaires.length} affaire${data.affaires.length > 1 ? "s" : ""}${recent ? " récentes" : " affichées"}`}
         </span>
       </div>
-      <nav aria-label="Filtrer les affaires" className="flex flex-wrap gap-x-1 border-b border-border px-2 sm:px-3">
+      <nav aria-label="Filtrer les affaires" className="flex flex-wrap gap-x-1 border-b border-border px-2 sm:px-4">
         {DASHBOARD_VIEWS.map(view => (
           <Link key={view.value} href={dashboardHref(view.value)} prefetch={false} scroll={false}
             aria-current={query.view === view.value ? "page" : undefined}
             onNavigate={event => { event.preventDefault(); navigate(dashboardHref(view.value)); }}
-            className={cn("inline-flex min-h-11 items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring",
+            className={cn("inline-flex min-h-11 items-center gap-2 border-b-2 px-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring",
               query.view === view.value ? "border-brand-accent text-primary" : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground")}
           >
             {view.label}
-            {view.value !== "recent" ? <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-foreground-secondary">{counts[view.value].toLocaleString("fr-FR")}</span> : null}
+            {view.value !== "recent" ? <span className="rounded-control bg-muted px-2 py-1 text-xs tabular-nums text-foreground-secondary">{counts[view.value].toLocaleString("fr-FR")}</span> : null}
           </Link>
         ))}
       </nav>
@@ -60,10 +60,10 @@ export function DashboardAffaires({ data, query }: Readonly<{
         <table className="sheet-table w-full table-fixed text-left text-sm" aria-label={title}>
           <thead className="border-b border-border-subtle bg-surface-subtle text-xs font-medium text-muted-foreground">
             <tr>
-              <th scope="col" className="px-4 py-3 sm:w-[38%] sm:px-5">Affaire</th>
-              <th scope="col" className="hidden w-[25%] px-3 py-3 md:table-cell">Client</th>
-              <th scope="col" className="w-28 px-2 py-3 sm:w-[20%]">Statut</th>
-              <th scope="col" className="hidden w-[17%] py-3 pr-4 md:table-cell sm:pr-5">Modifié</th>
+              <th scope="col" className="px-4 py-4 sm:w-[38%] sm:px-6">Affaire</th>
+              <th scope="col" className="hidden w-[25%] px-4 py-4 md:table-cell">Client</th>
+              <th scope="col" className="w-28 px-2 py-4 sm:w-[20%]">Statut</th>
+              <th scope="col" className="hidden w-[17%] py-4 pr-4 md:table-cell sm:pr-6">Modifié</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
@@ -72,18 +72,18 @@ export function DashboardAffaires({ data, query }: Readonly<{
               const date = DATE_FORMATTER.format(new Date(item.currentUpdatedAt));
               return (
                 <tr key={item.projectId} className="group hover:bg-surface-subtle focus-within:bg-surface-subtle">
-                  <td className="px-4 py-3 sm:px-5">
-                    <Link href={`/dashboard/affaires/${item.projectId}`} prefetch={false} className="block rounded-sm font-semibold text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+                  <td className="px-4 py-4 sm:px-6">
+                    <Link href={`/dashboard/affaires/${item.projectId}`} prefetch={false} className="block rounded-tag font-semibold text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
                       <span className="block truncate" title={item.projectName}>{item.projectName}</span>
                     </Link>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                    <span className="mt-1 block truncate text-xs text-muted-foreground">
                       <span className="hidden md:inline">{item.projectReference || "Sans référence"}</span>
                       <span className="md:hidden">{item.projectClient || "Client non renseigné"} · {date}</span>
                     </span>
                   </td>
-                  <td className="hidden truncate px-3 py-3 text-foreground-secondary md:table-cell" title={item.projectClient || undefined}>{item.projectClient || "Non renseigné"}</td>
-                  <td className="px-2 py-3"><Badge variant={status.variant} dot size="sm">{status.label}</Badge></td>
-                  <td className="hidden py-3 pr-4 text-xs text-muted-foreground md:table-cell sm:pr-5"><time dateTime={item.currentUpdatedAt}>{date}</time></td>
+                  <td className="hidden truncate px-4 py-4 text-foreground-secondary md:table-cell" title={item.projectClient || undefined}>{item.projectClient || "Non renseigné"}</td>
+                  <td className="px-2 py-4"><Badge variant={status.variant} dot size="sm">{status.label}</Badge></td>
+                  <td className="hidden py-4 pr-4 text-xs text-muted-foreground md:table-cell sm:pr-6"><time dateTime={item.currentUpdatedAt}>{date}</time></td>
                 </tr>
               );
             })}
@@ -91,10 +91,10 @@ export function DashboardAffaires({ data, query }: Readonly<{
         </table>
         {data.affaires.length === 0 ? <EmptyState variant="compact" title={recent || query.view === "all" ? "Aucune affaire pour le moment" : "Aucune affaire dans ce statut"} description={recent || query.view === "all" ? "Vos dossiers apparaîtront ici dès leur création." : "Choisissez un autre filtre pour retrouver vos dossiers."} /> : null}
       </div>
-      {!recent ? <nav aria-label="Pagination des affaires" className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-2 py-2 sm:px-3">
-        {data.previousCursor ? <Link href={dashboardHref(query.view, { cursor: data.previousCursor, direction: "previous" })} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigate(dashboardHref(query.view, { cursor: data.previousCursor!, direction: "previous" })); }} className={NAV_LINK}><ArrowLeftIcon aria-hidden="true" className="size-4" /> Précédente</Link> : <span aria-disabled="true" className="px-3 text-xs text-muted-foreground">Première page</span>}
+      {!recent ? <nav aria-label="Pagination des affaires" className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-2 py-2 sm:px-4">
+        {data.previousCursor ? <Link href={dashboardHref(query.view, { cursor: data.previousCursor, direction: "previous" })} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigate(dashboardHref(query.view, { cursor: data.previousCursor!, direction: "previous" })); }} className={NAV_LINK}><ArrowLeftIcon aria-hidden="true" className="size-4" /> Précédente</Link> : <span aria-disabled="true" className="px-4 text-xs text-muted-foreground">Première page</span>}
         <span className="text-xs text-muted-foreground">20 par page</span>
-        {data.nextCursor ? <Link href={dashboardHref(query.view, { cursor: data.nextCursor, direction: "next" })} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigate(dashboardHref(query.view, { cursor: data.nextCursor!, direction: "next" })); }} className={NAV_LINK}>Suivante <ArrowRightIcon aria-hidden="true" className="size-4" /></Link> : <span aria-disabled="true" className="px-3 text-xs text-muted-foreground">Fin de liste</span>}
+        {data.nextCursor ? <Link href={dashboardHref(query.view, { cursor: data.nextCursor, direction: "next" })} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigate(dashboardHref(query.view, { cursor: data.nextCursor!, direction: "next" })); }} className={NAV_LINK}>Suivante <ArrowRightIcon aria-hidden="true" className="size-4" /></Link> : <span aria-disabled="true" className="px-4 text-xs text-muted-foreground">Fin de liste</span>}
       </nav> : null}
     </section>
   );

@@ -51,12 +51,12 @@ export default async function PortalPage({ params }: PortalPageProps) {
       </p>
       {captured ? (
         <div role="region" aria-label="Document du devis" tabIndex={0}
-          className="relative overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:overflow-visible print:py-0">
+          className="relative overflow-x-auto rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:overflow-visible print:py-0">
           <CommercialEstimateDocument contract={captured} layout={offer.proof.layoutOptions}
             terms={offer.proof.termsSnapshot} allowDevelopmentTerms={canUseDevelopmentEstimateTerms()} />
         </div>
       ) : (
-        <div className="rounded-lg border border-border bg-surface p-6">
+        <div className="rounded-control border border-border bg-surface p-6">
           <p>Cette ancienne offre est conservée dans son PDF original. Consultez ce document et ses conditions avant de répondre.</p>
         </div>
       )}

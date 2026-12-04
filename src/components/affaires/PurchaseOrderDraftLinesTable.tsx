@@ -11,7 +11,7 @@ export function PurchaseOrderDraftLinesTable({
   lines,
 }: PurchaseOrderDraftLinesTableProps) {
   return (
-    <div className="mt-3 overflow-x-auto">
+    <div className="mt-4 overflow-x-auto">
       <table className="sheet-table w-full text-left text-sm text-muted-foreground">
         <caption className="sr-only">
           Lignes à relire pour {supplierName}
@@ -46,7 +46,7 @@ export function PurchaseOrderDraftLinesTable({
             >
               <th
                 scope="row"
-                className="px-2 py-3 font-medium text-foreground"
+                className="px-2 py-4 font-medium text-foreground"
               >
                 {line.itemTitle}
                 {line.supplierReference ? (
@@ -55,7 +55,7 @@ export function PurchaseOrderDraftLinesTable({
                   </span>
                 ) : null}
               </th>
-              <td className="whitespace-nowrap px-2 py-3">
+              <td className="whitespace-nowrap px-2 py-4">
                 <span>
                   {line.orderedQuantity} {line.orderedUnit}
                 </span>
@@ -65,17 +65,17 @@ export function PurchaseOrderDraftLinesTable({
                   </span>
                 ) : null}
               </td>
-              <td className="whitespace-nowrap px-2 py-3">
+              <td className="whitespace-nowrap px-2 py-4">
                 {formatEUR(line.orderedUnitPriceHtCents)}
               </td>
-              <td className="whitespace-nowrap px-2 py-3">
+              <td className="whitespace-nowrap px-2 py-4">
                 {formatEUR(line.lineTotalHtCents)}
               </td>
-              <td className="whitespace-nowrap px-2 py-3">
+              <td className="whitespace-nowrap px-2 py-4">
                 {formatEUR(line.lineTaxCents)} (
                 {line.taxRateBp / 100} %)
               </td>
-              <td className="whitespace-nowrap px-2 py-3">
+              <td className="whitespace-nowrap px-2 py-4">
                 {formatEUR(line.lineTotalTtcCents)}
               </td>
             </tr>

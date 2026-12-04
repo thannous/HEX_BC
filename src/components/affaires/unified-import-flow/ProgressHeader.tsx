@@ -26,7 +26,7 @@ export function ProgressHeader({ currentStep, steps }: ProgressHeaderProps) {
               />
             )}
             <div
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors ${
                 isCurrent
                   ? "bg-primary text-white"
                   : isDone

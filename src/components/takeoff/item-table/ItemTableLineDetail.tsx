@@ -87,7 +87,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
   onRefused: (caught: unknown) => boolean;
 }) {
   return (
-    <div className="space-y-3 py-2" data-testid={`poste-detail-${line.itemId}`}>
+    <div className="space-y-4 py-2" data-testid={`poste-detail-${line.itemId}`}>
       {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Le total saisi pour toute l’affaire ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p>}
       {line.entry ? (
         <div className="space-y-1">
@@ -104,12 +104,12 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
           Aucun plan n’a encore été lu pour ce poste. Une nouvelle mesure le fera lire sur les plans de l’affaire.
         </p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-4">
           {line.readings.map((reading) => {
             const answer = reading.answer;
             const uncertainty = answer?.outcome === "uncertain" ? describeItemUncertainty(answer, line.expectedUnit, false) : null;
             return (
-              <li key={reading.planKey} className="rounded-md border border-border p-3">
+              <li key={reading.planKey} className="rounded-control border border-border p-4">
                 <p className="text-sm font-medium">
                   {reading.planName}{reading.location ? ` · ${reading.location}` : ""} ·{" "}
                   {answer ? OUTCOME_LABELS[answer.outcome] : ITEM_UNIT_STATE_LABELS[reading.unit]}
@@ -135,7 +135,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
                       <p>À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" · ")}</p>
                     ) : null}
                     {answer.observations.length ? (
-                      <ul className="list-disc space-y-0.5 pl-5">
+                      <ul className="list-disc space-y-1 pl-6">
                         {answer.observations.map((observation) => (
                           <li key={observation.observationId}>
                             {formatItemQuantity(observation.quantity, observation.unit)}

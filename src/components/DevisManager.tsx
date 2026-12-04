@@ -34,15 +34,15 @@ export function DevisManager({
         <Card className="overflow-hidden">
           <button
             type="button"
-            className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5"
+            className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6"
             onClick={() => setShowUploader((current) => !current)}
             aria-expanded={showUploader}
             aria-controls={showUploader ? uploaderId : undefined}
           >
-            <span className="flex min-w-0 items-center gap-3">
+            <span className="flex min-w-0 items-center gap-4">
               <span
                 aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent-dark"
+                className="flex size-10 shrink-0 items-center justify-center rounded-control bg-brand-accent/10 text-brand-accent-dark"
               >
                 <CloudUploadIcon className="size-5" />
               </span>
@@ -61,7 +61,7 @@ export function DevisManager({
           </button>
 
           {showUploader ? (
-            <div id={uploaderId} className="border-t border-border-subtle bg-surface-subtle p-4 sm:p-5">
+            <div id={uploaderId} className="border-t border-border-subtle bg-surface-subtle p-4 sm:p-6">
               <DevisUploader orderId={orderId} canManage />
             </div>
           ) : null}

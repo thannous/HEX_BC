@@ -27,7 +27,7 @@ function MarginGlobalSummary({
   const tier = getMarginTier(global.marginPercent);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="grid grid-cols-3 gap-4">
         <div>
           <p className="text-xs text-muted-foreground">Marge globale</p>
@@ -60,7 +60,7 @@ function MarginGlobalSummary({
         (elle est nette, donc égale au total du devis).
       */}
       {global.globalCoefficient !== 1 || global.discountCents > 0 ? (
-        <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border-subtle pt-3 text-xs text-muted-foreground">
+        <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border-subtle pt-4 text-xs text-muted-foreground">
           {global.globalCoefficient !== 1 ? (
             <span>
               Coefficient global{" "}
@@ -108,10 +108,10 @@ function MarginSectionTable({
         <table className="sheet-table w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="pb-2 pr-3 font-medium">Lot / Section</th>
-              <th className="pb-2 pr-3 text-right font-medium">Coût</th>
-              <th className="pb-2 pr-3 text-right font-medium">Vente HT</th>
-              <th className="pb-2 pr-3 text-right font-medium">Marge EUR</th>
+              <th className="pb-2 pr-4 font-medium">Lot / Section</th>
+              <th className="pb-2 pr-4 text-right font-medium">Coût</th>
+              <th className="pb-2 pr-4 text-right font-medium">Vente HT</th>
+              <th className="pb-2 pr-4 text-right font-medium">Marge EUR</th>
               <th className="pb-2 pr-1 text-right font-medium">Marge %</th>
               <th className="w-6 pb-2" />
             </tr>
@@ -121,7 +121,7 @@ function MarginSectionTable({
               const tier = getMarginTier(section.marginPercent);
               return (
                 <tr key={section.sectionId} className="border-b border-border-subtle">
-                  <td className="py-2 pr-3">
+                  <td className="py-2 pr-4">
                     <Link
                       href={`/dashboard/estimates/${currentVersionId}/edit#section-${section.sectionId}`}
                       className="text-foreground hover:text-primary hover:underline"
@@ -129,13 +129,13 @@ function MarginSectionTable({
                       {section.sectionTitle}
                     </Link>
                   </td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">
+                  <td className="py-2 pr-4 text-right tabular-nums text-muted-foreground">
                     {formatEUR(section.costCents)}
                   </td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">
+                  <td className="py-2 pr-4 text-right tabular-nums text-muted-foreground">
                     {formatEUR(section.saleCents)}
                   </td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">
+                  <td className="py-2 pr-4 text-right tabular-nums text-muted-foreground">
                     {formatEUR(section.marginEurCents)}
                   </td>
                   <td className="py-2 pr-1 text-right">
@@ -165,17 +165,17 @@ function MarginSectionTable({
             <Link
               key={section.sectionId}
               href={`/dashboard/estimates/${currentVersionId}/edit#section-${section.sectionId}`}
-              className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-surface-subtle"
+              className="flex items-center justify-between rounded-control border border-border px-4 py-2 transition-colors hover:bg-surface-subtle"
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">
                   {section.sectionTitle}
                 </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {formatEUR(section.costCents)} → {formatEUR(section.saleCents)}
                 </p>
               </div>
-              <div className="ml-3 flex shrink-0 items-center gap-2">
+              <div className="ml-4 flex shrink-0 items-center gap-2">
                 <Badge variant={getMarginBadgeVariant(tier)}>
                   {section.marginPercent.toFixed(1)}%
                 </Badge>
@@ -310,17 +310,17 @@ export function MarginAnalysisWidget({
   const unavailableV3 = data?.versionEvolutionUnavailableV3 ?? [];
 
   return (
-    <section className="rounded-lg border border-border bg-surface shadow-card p-5">
+    <section className="rounded-control border border-border bg-surface shadow-card p-6">
       <h2 className="mb-4 text-sm font-semibold text-foreground">
         Analyse de marge
       </h2>
 
       {errorMessage ? (
-        <div className="rounded-lg border border-warning/20 bg-warning/5 px-3 py-2 text-sm text-foreground-secondary">
+        <div className="rounded-control border border-warning/20 bg-warning/5 px-4 py-2 text-sm text-foreground-secondary">
           {errorMessage}
         </div>
       ) : !data ? null : (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {analysis && (
             <>
               <MarginGlobalSummary global={analysis.global} />

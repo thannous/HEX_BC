@@ -186,35 +186,35 @@ export function FoCoefficientSettings() {
     >
       <form onSubmit={(event) => void save(event)} noValidate>
         {settings === null ? (
-          <p className="p-4 text-sm text-muted-foreground sm:p-5">
+          <p className="p-4 text-sm text-muted-foreground sm:p-6">
             {message ? "" : "Chargement des coefficients…"}
           </p>
         ) : rows.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground sm:p-5">
+          <p className="p-4 text-sm text-muted-foreground sm:p-6">
             Aucune famille de fourniture.
           </p>
         ) : (
           <table className="w-full table-fixed border-collapse text-sm tabular-nums sm:table-auto">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                <th scope="col" className="px-4 py-2 sm:px-5">
+                <th scope="col" className="px-4 py-2 sm:px-6">
                   Famille de fourniture
                 </th>
-                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-3">
+                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-4">
                   <span className="sm:hidden">Base</span>
                   <span className="hidden sm:inline">Base entreprise</span>
                 </th>
-                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-3">
+                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-4">
                   <span className="sm:hidden" aria-hidden="true">Port</span>
                   <span className="sr-only sm:not-sr-only">Transport compris</span>
                 </th>
-                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-3">
+                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-4">
                   <span className="sm:hidden">Ma préf.</span>
                   <span className="hidden sm:inline">Ma préférence</span>
                 </th>
                 <th
                   scope="col"
-                  className="hidden px-4 py-2 text-right sm:table-cell sm:px-5"
+                  className="hidden px-4 py-2 text-right sm:table-cell sm:px-6"
                 >
                   K FO de base
                 </th>
@@ -246,15 +246,15 @@ export function FoCoefficientSettings() {
                   >
                     <th
                       scope="row"
-                      className="break-words px-2 py-1.5 text-left font-medium sm:px-5"
+                      className="break-words px-2 py-2 text-left font-medium sm:px-6"
                     >
                       {row.name}
-                      <span className="mt-0.5 block text-xs font-normal text-muted-foreground sm:hidden">
+                      <span className="mt-1 block text-xs font-normal text-muted-foreground sm:hidden">
                         K FO de base {formatDecimalInput(applied)} ·{" "}
                         {mine ? "ma préférence" : "entreprise"}
                       </span>
                     </th>
-                    <td className="px-1 py-1.5 text-right sm:px-3">
+                    <td className="px-1 py-2 text-right sm:px-4">
                       {canManageCompany ? (
                         <Input
                           size="sm"
@@ -276,7 +276,7 @@ export function FoCoefficientSettings() {
                         formatDecimalInput(row.company)
                       )}
                     </td>
-                    <td className="px-1 py-1.5 text-right sm:px-3">
+                    <td className="px-1 py-2 text-right sm:px-4">
                       {canManageCompany ? (
                         <Input size="sm" aria-label={`Transport compris — ${row.name}`} aria-invalid={transport.invalid || undefined}
                           inputMode="decimal" autoComplete="off" placeholder="Base" value={transport.text}
@@ -284,7 +284,7 @@ export function FoCoefficientSettings() {
                           className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2" />
                       ) : formatDecimalInput(row.transport ?? row.company)}
                     </td>
-                    <td className="px-1 py-1.5 text-right sm:px-3">
+                    <td className="px-1 py-2 text-right sm:px-4">
                       <Input
                         size="sm"
                         aria-label={`Ma préférence — ${row.name}`}
@@ -303,7 +303,7 @@ export function FoCoefficientSettings() {
                         className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2"
                       />
                     </td>
-                    <td className="hidden px-4 py-1.5 text-right sm:table-cell sm:px-5">
+                    <td className="hidden px-4 py-2 text-right sm:table-cell sm:px-6">
                       <span className="inline-flex items-center gap-2 font-semibold">
                         {formatDecimalInput(applied)}
                         {source}
@@ -316,7 +316,7 @@ export function FoCoefficientSettings() {
           </table>
         )}
         {unsaved > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-info/25 bg-info-light/50 px-4 py-2.5 text-sm sm:px-5">
+          <div className="flex flex-wrap items-center gap-2 border-t border-info/25 bg-info-light/50 px-4 py-2 text-sm sm:px-6">
             <span
               aria-hidden="true"
               className="size-2 shrink-0 rounded-full bg-info"
@@ -352,8 +352,8 @@ export function FoCoefficientSettings() {
         <p
           role="status"
           className={cn(
-            "px-4 text-sm sm:px-5",
-            message && "border-t border-border-subtle py-2.5",
+            "px-4 text-sm sm:px-6",
+            message && "border-t border-border-subtle py-2",
           )}
         >
           {message}

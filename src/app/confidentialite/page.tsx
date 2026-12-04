@@ -11,11 +11,11 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <PublicPage>
-      <article className="mx-auto max-w-3xl space-y-10">
+      <article className="mx-auto max-w-3xl space-y-12">
         <header>
-          <p className="mb-3 text-sm text-muted-foreground">MergeOne · TIMAX · Mise à jour le 20 novembre 2026</p>
+          <p className="mb-4 text-sm text-muted-foreground">MergeOne · TIMAX · Mise à jour le 20 novembre 2026</p>
           <h1 className="text-4xl font-bold tracking-tight">Politique de confidentialité</h1>
-          <p className="mt-5 text-lg leading-8 text-muted-foreground">Cette politique explique comment MergeOne utilise vos données pour préparer vos affaires, importer vos documents et produire vos chiffrages.</p>
+          <p className="mt-6 text-lg leading-relaxed text-muted-foreground">Cette politique explique comment MergeOne utilise vos données pour préparer vos affaires, importer vos documents et produire vos chiffrages.</p>
         </header>
         <PolicySection title="Qui traite vos données ?">
           <p>MergeOne est une application de TIMAX. TIMAX assure la gestion du service et des données de compte. Pour toute question ou demande relative à vos données, contactez <a className="text-primary underline" href="mailto:thannous@gmail.com">thannous@gmail.com</a>.</p>

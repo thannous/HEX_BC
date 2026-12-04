@@ -160,10 +160,10 @@ export function ConfirmationStep({
 
     return (
       <div
-        className="rounded-lg border border-border bg-surface shadow-card border border-success/25 p-6"
+        className="rounded-control border border-border bg-surface shadow-card border border-success/25 p-6"
         role="status"
       >
-        <div className={cn("flex items-start gap-3", flowMotion.successHeader)}>
+        <div className={cn("flex items-start gap-4", flowMotion.successHeader)}>
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success-light text-success">
             <CheckIcon strokeWidth="2.5" aria-hidden="true" size={18} />
           </div>
@@ -177,8 +177,8 @@ export function ConfirmationStep({
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-xl border border-success-border bg-success-subtle px-4 py-4">
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="rounded-card border border-success-border bg-success-subtle px-4 py-4">
             <p className="text-xs font-medium uppercase tracking-wide text-success">
               {isVersionCreated ? "Lignes créées" : "Lignes prêtes"}
             </p>
@@ -186,7 +186,7 @@ export function ConfirmationStep({
               {primaryCount}
             </p>
           </div>
-          <div className="rounded-xl border border-warning-border bg-warning-subtle px-4 py-4">
+          <div className="rounded-card border border-warning-border bg-warning-subtle px-4 py-4">
             <p className="text-xs font-medium uppercase tracking-wide text-warning">
               Lignes rejetées
             </p>
@@ -194,7 +194,7 @@ export function ConfirmationStep({
               {rejectedCount}
             </p>
           </div>
-          <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-4">
+          <div className="rounded-card border border-orange-200 bg-orange-50 px-4 py-4">
             <p className="text-xs font-medium uppercase tracking-wide text-orange-700">
               Lignes ignorées
             </p>
@@ -202,7 +202,7 @@ export function ConfirmationStep({
               {ignoredCount}
             </p>
           </div>
-          <div className="rounded-xl border border-info-border bg-info-subtle px-4 py-4">
+          <div className="rounded-card border border-info-border bg-info-subtle px-4 py-4">
             <p className="text-xs font-medium uppercase tracking-wide text-info">
               Sections créées
             </p>
@@ -210,7 +210,7 @@ export function ConfirmationStep({
               {confirmationResult.stats.insertedSections ?? 0}
             </p>
           </div>
-          <div className="rounded-xl border border-border bg-surface-subtle px-4 py-4">
+          <div className="rounded-card border border-border bg-surface-subtle px-4 py-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Lignes à 0 €
             </p>
@@ -241,7 +241,7 @@ export function ConfirmationStep({
   }
 
   return (
-    <div className="rounded-lg border border-border bg-surface shadow-card p-6">
+    <div className="rounded-control border border-border bg-surface shadow-card p-6">
       <h3 className="text-sm font-semibold text-foreground">
         Confirmation
       </h3>
@@ -249,8 +249,8 @@ export function ConfirmationStep({
         Vérifiez le résumé avant de continuer.
       </p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-surface-subtle px-4 py-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div className="rounded-card border border-border bg-surface-subtle px-4 py-4">
           <p className="text-micro uppercase tracking-wide text-muted-foreground">
             Champs mappes
           </p>
@@ -259,7 +259,7 @@ export function ConfirmationStep({
           </p>
         </div>
         <div
-          className={`rounded-xl border px-4 py-3 ${
+          className={`rounded-card border px-4 py-4 ${
             validation?.is_valid
               ? "border-success bg-success-subtle"
               : "border-border bg-surface-subtle"
@@ -278,7 +278,7 @@ export function ConfirmationStep({
             {validation?.is_valid ? "Prêt" : "Mapping en cours…"}
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-surface-subtle px-4 py-3">
+        <div className="rounded-card border border-border bg-surface-subtle px-4 py-4">
           <p className="text-micro uppercase tracking-wide text-muted-foreground">
             Champs manquants
           </p>
@@ -290,11 +290,11 @@ export function ConfirmationStep({
 
       <div className="mt-4">
         {structurePreview && (
-          <div className="mt-4 rounded-xl border border-blue-100 bg-info-subtle/60 px-4 py-4">
+          <div className="mt-4 rounded-card border border-blue-100 bg-info-subtle/60 px-4 py-4">
             <p className="text-micro font-medium uppercase tracking-wide text-info">
               Structure source
             </p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <div>
                 <p className="text-xs text-muted-foreground">Sections retenues</p>
                 <p className="mt-1 text-lg font-semibold text-foreground">
@@ -314,7 +314,7 @@ export function ConfirmationStep({
                 </p>
               </div>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">
+            <p className="mt-4 text-xs text-muted-foreground">
               Le serveur revalidera les titres, leurs niveaux et les lignes de fin avant
               de créer la version.
             </p>
@@ -322,12 +322,12 @@ export function ConfirmationStep({
         )}
 
         {isCarryOverPreviewLoading ? (
-          <div className="rounded-xl border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
+          <div className="rounded-card border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
             Analyse du carry-over takeoff…
           </div>
         ) : carryOverPreview ? (
           <div
-            className={`rounded-xl border px-4 py-4 ${carryOverPreviewCopy?.toneClassName ?? ""}`}
+            className={`rounded-card border px-4 py-4 ${carryOverPreviewCopy?.toneClassName ?? ""}`}
           >
             <p className="text-micro uppercase tracking-wide text-muted-foreground">
               Carry-over takeoff
@@ -338,8 +338,8 @@ export function ConfirmationStep({
             <p className="mt-1 text-sm text-muted-foreground">
               {carryOverPreviewCopy?.description}
             </p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-3">
-              <div className="rounded-lg border border-white/60 bg-surface/70 px-3 py-2">
+            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+              <div className="rounded-control border border-white/60 bg-surface/70 px-4 py-2">
                 <p className="text-micro uppercase tracking-wide text-muted-foreground">
                   Acquis
                 </p>
@@ -347,7 +347,7 @@ export function ConfirmationStep({
                   {carryOverPreview.acquiredJobs}
                 </p>
               </div>
-              <div className="rounded-lg border border-white/60 bg-surface/70 px-3 py-2">
+              <div className="rounded-control border border-white/60 bg-surface/70 px-4 py-2">
                 <p className="text-micro uppercase tracking-wide text-muted-foreground">
                   En cours
                 </p>
@@ -355,7 +355,7 @@ export function ConfirmationStep({
                   {carryOverPreview.inProgressJobs}
                 </p>
               </div>
-              <div className="rounded-lg border border-white/60 bg-surface/70 px-3 py-2">
+              <div className="rounded-control border border-white/60 bg-surface/70 px-4 py-2">
                 <p className="text-micro uppercase tracking-wide text-muted-foreground">
                   À relancer
                 </p>
@@ -384,7 +384,7 @@ export function ConfirmationStep({
         </Alert>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center gap-4">
         {onBack && (
           <button
             type="button"
@@ -395,7 +395,7 @@ export function ConfirmationStep({
             Retour
           </button>
         )}
-        <div className="flex flex-1 flex-wrap justify-end gap-3">
+        <div className="flex flex-1 flex-wrap justify-end gap-4">
           <button
             type="button"
             className={cn(buttonVariants({ variant: "outline", size: "lg" }))}

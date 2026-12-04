@@ -74,7 +74,7 @@ function MetricsLoadingState() {
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
       <PageHeader eyebrow="Administration" title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
-      <LoadingState label="Chargement des métriques…" className="py-24" />
+      <LoadingState label="Chargement des métriques…" className="py-12" />
     </div>
   );
 }
@@ -128,8 +128,8 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       />
 
       <section className="grid gap-6 xl:grid-cols-[0.95fr_1.3fr] animate-slide-in stagger-2">
-        <Card className="p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        <Card className="p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="text-sm font-semibold text-foreground-secondary">
                 Pilote client
@@ -141,7 +141,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
             <PilotStatusBadge killSwitchEnabled={data.pilot.killSwitchEnabled} />
           </div>
 
-          <dl className="mt-4 space-y-3 text-sm">
+          <dl className="mt-4 space-y-4 text-sm">
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Interrupteur de sécurité
@@ -167,7 +167,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
         <PilotDecisionCard data={data.pilot.goNoGo} />
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6 animate-slide-in stagger-2">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6 animate-slide-in stagger-2">
         <MetricCard
           label="Total extractions"
           value={String(data.kpis.totalJobs)}
@@ -207,7 +207,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
         />
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6 animate-slide-in stagger-2">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6 animate-slide-in stagger-2">
         <MetricCard
           label="Dossiers corrigés"
           value={formatNumber(data.corrections.kpis.correctedJobs)}
@@ -280,7 +280,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
 
       <section className="grid gap-6 xl:grid-cols-[1fr_1.25fr] animate-slide-in stagger-3">
         <Card className="overflow-hidden">
-          <div className="border-b border-border px-4 py-3">
+          <div className="border-b border-border px-4 py-4">
             <h2 className="text-sm font-semibold text-foreground-secondary">
               Corrections enregistrées
             </h2>
@@ -289,7 +289,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
         </Card>
 
         <Card className="overflow-hidden">
-          <div className="border-b border-border px-4 py-3">
+          <div className="border-b border-border px-4 py-4">
             <h2 className="text-sm font-semibold text-foreground-secondary">
               Lecture métier par niveau
             </h2>
@@ -299,7 +299,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       </section>
 
       <Card className="overflow-hidden animate-slide-in stagger-3">
-        <div className="border-b border-border px-4 py-3">
+        <div className="border-b border-border px-4 py-4">
           <h2 className="text-sm font-semibold text-foreground-secondary">
             Forçages par règle
           </h2>
@@ -308,7 +308,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       </Card>
 
       <Card className="overflow-hidden animate-slide-in stagger-3">
-        <div className="border-b border-border px-4 py-3">
+        <div className="border-b border-border px-4 py-4">
           <h2 className="text-sm font-semibold text-foreground-secondary">
             Suivi hebdo pilote
           </h2>
@@ -327,8 +327,8 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       </Card>
 
       <section className="grid gap-6 xl:grid-cols-[1.6fr_1fr] animate-slide-in stagger-3">
-        <Card className="p-5">
-          <div className="mb-3 flex items-center gap-4 text-xs font-semibold text-muted-foreground">
+        <Card className="p-6">
+          <div className="mb-4 flex items-center gap-4 text-xs font-semibold text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <span aria-hidden="true" className="size-2 rounded-full bg-primary" />
               Créés
@@ -342,7 +342,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
         </Card>
 
         <Card className="overflow-hidden">
-          <div className="border-b border-border px-4 py-3">
+          <div className="border-b border-border px-4 py-4">
             <h2 className="text-sm font-semibold text-foreground-secondary">
               Coût par niveau
             </h2>
@@ -352,14 +352,14 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       </section>
 
       <section className="grid gap-6 xl:grid-cols-2 animate-fade-in stagger-3">
-        <Card className="p-5">
+        <Card className="p-6">
           <h2 className="mb-4 text-sm font-semibold text-foreground-secondary">
             Répartition des tokens
           </h2>
           <TokenBreakdownBar data={data.tokenBreakdown} />
         </Card>
 
-        <Card className="p-5">
+        <Card className="p-6">
           <h2 className="mb-4 text-sm font-semibold text-foreground-secondary">
             Fiabilité technique
           </h2>
@@ -368,7 +368,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       </section>
 
       <Card className="overflow-hidden animate-fade-in stagger-4">
-        <div className="border-b border-border px-4 py-3">
+        <div className="border-b border-border px-4 py-4">
           <h2 className="text-sm font-semibold text-foreground-secondary">
             Top codes erreur
           </h2>
@@ -377,7 +377,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       </Card>
 
       <Card className="overflow-hidden animate-fade-in stagger-4">
-        <div className="border-b border-border px-4 py-3">
+        <div className="border-b border-border px-4 py-4">
           <h2 className="text-sm font-semibold text-foreground-secondary">
             Extractions récentes
           </h2>

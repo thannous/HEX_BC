@@ -48,7 +48,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 function Sheet({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="table-scroll" role="region" aria-label={label} tabIndex={0}>
-      <table className="data-table w-full whitespace-nowrap [&_td]:px-2.5 [&_th]:px-2.5" aria-label={label}>{children}</table>
+      <table className="data-table w-full whitespace-nowrap [&_td]:px-2 [&_th]:px-2" aria-label={label}>{children}</table>
     </div>
   );
 }
@@ -289,7 +289,7 @@ export function ItemSendRules({ rules }: { rules: Preview["rules"] }) {
   if (shown.length === 0) return null;
   return (
     <Section id="item-send-rules" title="Règles de correspondance">
-      <ul className="list-disc space-y-1 pl-5 text-sm">
+      <ul className="list-disc space-y-1 pl-6 text-sm">
         {shown.map((rule) => (
           <li key={`${rule.item_id}-${rule.effect}`}>
             {rule.label}{rule.rule_name ? ` (« ${rule.rule_name} »)` : ""} : {rule.message}

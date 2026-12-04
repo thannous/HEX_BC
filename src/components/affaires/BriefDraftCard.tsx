@@ -396,14 +396,14 @@ export function BriefDraftCard({
         cancelDisabled={isPending} errorMessage={error}
         secondaryAction={<Button size="lg" variant="outline" disabled={isPending} onClick={() => handleConfirm(false)}>Confirmer sans analyser</Button>}
         onConfirm={() => handleConfirm(true)} onCancel={closeConfirmDialog}>
-        <div className="space-y-3 text-sm text-foreground-secondary">
-          <ul className="divide-y divide-border rounded-lg border border-border">
+        <div className="space-y-4 text-sm text-foreground-secondary">
+          <ul className="divide-y divide-border rounded-control border border-border">
             {[
               ["Hypothèses ouvertes", briefDraft?.assumptions.length ?? 0],
               ["Éléments manquants", unresolvedMissingCount],
               ["Points de vigilance", briefDraft?.vigilancePoints.length ?? 0],
             ].map(([label, count]) => (
-              <li key={label} className="flex items-center justify-between gap-4 px-3 py-2">
+              <li key={label} className="flex items-center justify-between gap-4 px-4 py-2">
                 <span>{label}</span><strong className="tabular-nums text-foreground">{count}</strong>
               </li>
             ))}
@@ -415,7 +415,7 @@ export function BriefDraftCard({
             <legend className="text-sm font-medium">Plans à analyser</legend>
             {choices.plans.length === 0 && <p className="text-sm">Aucun plan disponible pour une analyse.</p>}
             {choices.plans.map((plan) => (
-              <label key={plan.id} className="flex items-start gap-3 rounded-md border px-3 py-2 text-sm">
+              <label key={plan.id} className="flex items-start gap-4 rounded-control border px-4 py-2 text-sm">
                 <input className="mt-1" type="checkbox" checked={checked.includes(plan.id)}
                   disabled={plan.state === "analysed" || plan.state === "in_progress" || (checked.length >= 20 && !checked.includes(plan.id))}
                   onChange={(event) => {

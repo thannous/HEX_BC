@@ -34,7 +34,7 @@ const LazyPlansStep = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-lg border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
+      <div className="rounded-control border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
         Chargement…
       </div>
     ),
@@ -203,7 +203,7 @@ export function UnifiedImportFlow({
     <button
       type="button"
       onClick={handleBack}
-      className={cn(buttonVariants({ variant: "outline", size: "md" }), "shrink-0 gap-1.5")}
+      className={cn(buttonVariants({ variant: "outline", size: "md" }), "shrink-0 gap-2")}
     >
       <ChevronLeftIcon aria-hidden="true" size={14} />
       {step === "upload" ? "Annuler" : "Retour"}
@@ -212,7 +212,7 @@ export function UnifiedImportFlow({
 
   return (
     <div className="animate-fade-in space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-4">
         <ProgressHeader currentStep={step} steps={stepperSteps} />
         {step !== "plans" && confirmResult === null && backButton}
       </div>

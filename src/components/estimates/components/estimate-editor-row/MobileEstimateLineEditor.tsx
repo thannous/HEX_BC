@@ -65,7 +65,7 @@ function Field({
 }>) {
   return (
     <label className="block min-w-0">
-      <span className="form-label mb-1.5 block text-xs">{label}</span>
+      <span className="form-label mb-2 block text-xs">{label}</span>
       {children}
     </label>
   );
@@ -73,7 +73,7 @@ function Field({
 
 function SectionTitle({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--slate-500)]">
+    <h3 className="text-xs font-bold uppercase tracking-widest text-[var(--slate-500)]">
       {children}
     </h3>
   );
@@ -128,15 +128,15 @@ export function MobileEstimateLineEditor({
     <Modal.Root open={open} onOpenChange={onOpenChange}>
       <Modal.Content
         containerClassName="!absolute inset-x-0 bottom-0 !w-full !max-w-none"
-        className="flex max-h-[92dvh] flex-col overflow-hidden rounded-b-none rounded-t-[24px] border-x-0 border-b-0 p-0"
+        className="flex max-h-[92dvh] flex-col overflow-hidden rounded-b-none rounded-t-card border-x-0 border-b-0 p-0"
         data-testid="estimate-mobile-line-editor"
       >
-        <Modal.Header className="mb-0 shrink-0 border-b border-[var(--slate-200)] px-4 py-3">
+        <Modal.Header className="mb-0 shrink-0 border-b border-[var(--slate-200)] px-4 py-4">
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand-blue)]">
               {itemNumber ? `Ligne ${itemNumber}` : "Ligne de chiffrage"}
             </p>
-            <Modal.Title className="mt-0.5 truncate text-lg">
+            <Modal.Title className="mt-1 truncate text-lg">
               Modifier la ligne
             </Modal.Title>
           </div>
@@ -145,9 +145,9 @@ export function MobileEstimateLineEditor({
 
         <Modal.Body
           key={item.id}
-          className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4"
+          className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4"
         >
-          <section className="space-y-3" aria-label="Essentiel">
+          <section className="space-y-4" aria-label="Essentiel">
             <SectionTitle>Essentiel</SectionTitle>
             <Field label="Désignation">
               <input
@@ -198,11 +198,11 @@ export function MobileEstimateLineEditor({
             </Field>
             {isV3 ? (
               <div className="min-w-0">
-                <span className="form-label mb-1.5 block text-xs">Statut et TVA</span>
+                <span className="form-label mb-2 block text-xs">Statut et TVA</span>
                 <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} />
               </div>
             ) : null}
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
               <Field label="Quantité">
                 <DecimalDraftInput
                   className={inputClassName}
@@ -238,7 +238,7 @@ export function MobileEstimateLineEditor({
             </div>
           </section>
 
-          <section className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-3" aria-label="Fournitures">
+          <section className="space-y-4 rounded-card border border-blue-100 bg-blue-50/60 p-4" aria-label="Fournitures">
             <SectionTitle>Fournitures</SectionTitle>
             <Field label="Prix d’achat unitaire HT">
               <DecimalDraftInput
@@ -265,12 +265,12 @@ export function MobileEstimateLineEditor({
             </Field>
           </section>
 
-          <section className="space-y-3 rounded-2xl border border-amber-100 bg-amber-50/70 p-3" aria-label="Main d’œuvre">
+          <section className="space-y-4 rounded-card border border-amber-100 bg-amber-50/70 p-4" aria-label="Main d’œuvre">
             <SectionTitle>Main d’œuvre</SectionTitle>
             {isV3 ? (
               <>
                 {isLaborSplitEnabled ? (
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-4">
                     <Field label="Heures atelier par unité">
                       {v3HoursPerUnit("h_mo_atelier_per_unit", `Heures de main-d’œuvre en atelier par unité pour ${lineLabel}`)}
                     </Field>
@@ -292,7 +292,7 @@ export function MobileEstimateLineEditor({
                 </p>
               </>
             ) : isLaborSplitEnabled ? (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-4">
                 <Field label="Heures atelier">
                   <DecimalDraftInput
                     className={inputClassName}
@@ -343,12 +343,12 @@ export function MobileEstimateLineEditor({
             )}
           </section>
 
-          <details className="rounded-2xl border border-[var(--slate-200)] bg-surface">
-            <summary className="flex min-h-12 cursor-pointer items-center px-3 text-sm font-semibold text-[var(--slate-700)]">
+          <details className="rounded-card border border-[var(--slate-200)] bg-surface">
+            <summary className="flex min-h-12 cursor-pointer items-center px-4 text-sm font-semibold text-[var(--slate-700)]">
               Paramètres avancés
             </summary>
-            <div className="space-y-3 border-t border-[var(--slate-200)] p-3">
-              <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-4 border-t border-[var(--slate-200)] p-4">
+              <div className="grid grid-cols-2 gap-4">
                 <Field label="Famille FO">
                   <EstimateTypeCombobox
                     key={`${item.id}:fo`}
@@ -399,7 +399,7 @@ export function MobileEstimateLineEditor({
 
               {isLaborSplitEnabled ? (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-4">
                     <Field label="Rôle atelier">
                       <EstimateTypeCombobox
                         key={`${item.id}:atelier`}
@@ -429,7 +429,7 @@ export function MobileEstimateLineEditor({
                       />
                     </Field>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-4">
                     <Field label="Rôle chantier">
                       <EstimateTypeCombobox
                         key={`${item.id}:chantier`}
@@ -461,7 +461,7 @@ export function MobileEstimateLineEditor({
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-4">
                   <Field label="Rôle main d’œuvre">
                     <EstimateTypeCombobox
                         key={`${item.id}:default`}
@@ -496,7 +496,7 @@ export function MobileEstimateLineEditor({
           </details>
         </Modal.Body>
 
-        <Modal.Footer className="mt-0 shrink-0 border-t border-[var(--slate-200)] bg-surface px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
+        <Modal.Footer className="mt-0 shrink-0 border-t border-[var(--slate-200)] bg-surface px-4 pb-[calc(var(--space-4)+env(safe-area-inset-bottom))] pt-4">
           <div className="mr-auto grid grid-cols-2 gap-4 text-sm">
             <div>
               <span className="block text-xs text-[var(--slate-500)]">P.U. HT</span>

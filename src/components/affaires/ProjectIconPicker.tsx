@@ -49,7 +49,7 @@ export function ProjectIconPicker({ value, onChange, size = 44 }: ProjectIconPic
     <div className="relative self-stretch">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
-          className="group relative flex h-full w-24 flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border px-3 py-2 transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group relative flex h-full w-24 flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-border px-4 py-2 transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title="Changer l'icone du projet"
           aria-label={`Changer l'icone du projet (${PROJECT_ICONS[value].label})`}
         >
@@ -94,7 +94,7 @@ export function ProjectIconPicker({ value, onChange, size = 44 }: ProjectIconPic
                   onChange(key);
                   setOpen(false);
                 }}
-                className={`flex flex-col items-center gap-1 rounded-lg p-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`flex flex-col items-center gap-1 rounded-control p-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   key === value
                     ? "bg-primary/10 text-primary"
                     : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground-secondary"
@@ -128,7 +128,7 @@ export function ProjectIconPicker({ value, onChange, size = 44 }: ProjectIconPic
 export function ProjectIcon({
   iconKey,
   size = 36,
-  className = "mt-0.5 shrink-0 text-subtle-foreground",
+  className = "mt-1 shrink-0 text-subtle-foreground",
 }: {
   iconKey: ProjectIconKey;
   size?: number;

@@ -698,10 +698,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
   return (
-    <div className={cn("flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle",
+    <div className={cn("flex min-h-[36rem] flex-col rounded-control border border-border bg-surface-subtle",
       analysis && "lg:h-[max(36rem,calc(100dvh-14rem))]")} data-testid="poste-detail">
-      <header className={cn("flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5",
-        analysis && "gap-x-4 px-4 py-3")}>
+      <header className={cn("flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2",
+        analysis && "gap-x-4 px-4 py-4")}>
         <Button size="xs" variant="outline" onClick={back}><ArrowLeft className="mr-1 size-4" />Revenir aux postes</Button>
         <div className="min-w-0">
           <h1 className={cn("flex items-center gap-2 text-sm font-semibold text-foreground", analysis && "text-lg")}>
@@ -723,7 +723,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <p role="status" aria-live="polite" className="sr-only">
         {notice || (line && !hideItem ? `${line.label} : ${ITEM_STATE_LABELS[line.state]}` : "")}
       </p>
-      {notice ? <p className="shrink-0 border-b border-border bg-surface px-3 py-1 text-xs text-foreground-secondary" data-testid="poste-detail-notice">{notice}</p> : null}
+      {notice ? <p className="shrink-0 border-b border-border bg-surface px-4 py-1 text-xs text-foreground-secondary" data-testid="poste-detail-notice">{notice}</p> : null}
 
       {unconfirmed[itemId] ? (
         <div role="alert" className="p-4">État inconnu · {read?.label ?? "Poste"}. {unconfirmed[itemId] === "reading"
@@ -740,7 +740,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             !panels.queue && "max-lg:hidden", analysis && "overflow-y-auto lg:w-56",
             hideItem && "lg:w-full lg:border-r-0")}>
             {reviewFindings}
-            {analysis ? <div className="border-b border-border px-3 py-2">
+            {analysis ? <div className="border-b border-border px-4 py-2">
               <h2 className="text-sm font-semibold">Postes du plan</h2>
               {position && !hideItem ? <p className="text-xs text-muted-foreground">Poste {position.index + 1} sur {position.total}</p> : null}
               {analysis.initial.withdrawnCount > 0 ? <p className="text-xs text-muted-foreground">
@@ -748,7 +748,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               </p> : null}
             </div> : null}
             {load.state === "loading" ? (
-              <p className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des postes…</p>
+              <p className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des postes…</p>
             ) : null}
             {visibleLines.length > 0 || !analysis ? <ul ref={list} role="listbox" aria-label="Postes" tabIndex={0} onKeyDown={onListKey}
               aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I F2" aria-activedescendant={line && visibleLines.some((entry) => entry.itemId === line.itemId) ? `poste-detail-${line.itemId}` : undefined}
@@ -763,7 +763,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 return (
                   <li key={entry.itemId} id={`poste-detail-${entry.itemId}`} role="option" aria-selected={entry.itemId === itemId}
                     onClick={() => { if (entry.itemId !== itemId) openItem(entry.itemId); list.current?.focus(); }}
-                    className={cn("cursor-pointer px-3 py-2 text-xs", entry.itemId === itemId ? "bg-primary/10" : "hover:bg-surface-subtle")}>
+                    className={cn("cursor-pointer px-4 py-2 text-xs", entry.itemId === itemId ? "bg-primary/10" : "hover:bg-surface-subtle")}>
                     <span className="block truncate text-sm font-medium text-foreground" title={entry.label}>{entry.label}</span>
                     <span className="flex justify-between gap-2 text-muted-foreground">
                       <span>{state}{!found && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}</span>
@@ -774,7 +774,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               })}
             </ul> : null}
             {notFoundCount > 0 ? (
-              <details className="shrink-0 border-t border-border px-3 py-2" open={showNonFound}
+              <details className="shrink-0 border-t border-border px-4 py-2" open={showNonFound}
                 onToggle={(event) => {
                   const open = event.currentTarget.open;
                   setShowNonFound(open);
@@ -805,7 +805,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             {analysis ? <div className={cn("flex shrink-0 flex-wrap gap-2 border-t border-border p-2", hideItem && "hidden")}>
               <Button variant="ghost" size="xs" disabled={!position || position.index === 0} onClick={() => void move(-1)}>Précédent</Button>
               <Button variant="ghost" size="xs" disabled={!position || position.index + 1 >= navigationTotal} onClick={() => void move(1)}>Suivant</Button>
-            </div> : <p className="shrink-0 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
+            </div> : <p className="shrink-0 border-t border-border px-4 py-2 text-micro text-muted-foreground">
               ↑ ↓ poste · Entrée preuve · Échap tableau{canReview ? " · V accepter · E écarter · I inclure · F2 saisir" : ""}
             </p>}
           </aside>
@@ -849,7 +849,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   onOpenCurrent={() => setCurrentCopy({ original: originalKey, plan: view.plan.key, revision: (current?.revision ?? 0) + 1 })}
                   onRefused={measureRefused} onRefresh={() => { rereadItem(itemId); go({ planKey: view.plan.key, jobId: null, answerId: null, observationId: null, source: null }); }} />
               ) : null}
-              {!analysis && sentJob && versions && versions.length>1 && <label className="flex flex-wrap items-center gap-2 px-3 text-sm">Devis à consulter ou corriger
+              {!analysis && sentJob && versions && versions.length>1 && <label className="flex flex-wrap items-center gap-2 px-4 text-sm">Devis à consulter ou corriger
                 <NativeSelect size="sm" wrapperClassName="w-auto" value={destination?.version_id??""} onChange={e=>go({versionId:e.target.value || null})}>
                   <option value="">Choisir un devis</option>{versions.map(v=><option key={v.version_id} value={v.version_id}>V{v.version_number} · {v.status==="draft"?"brouillon":"lecture seule"}</option>)}
                 </NativeSelect></label>}
@@ -861,7 +861,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 refresh={async()=>{rereadItem(itemId);return (await refreshRevision())?.[sentJob]?.find(v=>v.version_id===destination.version_id);}}/>}
               <CountMarksPanel sent={!!sentJob} confirmationHref={confirmationHref} />
               {!analysis && earlierReading ? (
-                <p className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-surface px-3 py-2 text-xs text-foreground-secondary"
+                <p className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-surface px-4 py-2 text-xs text-foreground-secondary"
                   data-testid="reperes-lecture-ancienne">
                   {earlierAnswer && address.receipt?.jobId === earlierJob ? "Propositions de la comparaison sur sa propre copie du plan, en lecture seule. Vos corrections restent sur la lecture actuelle."
                     : earlierAnswer ? "Repères de cette lecture plus ancienne, sur sa propre copie du plan, en lecture seule."
@@ -917,7 +917,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           </div>
         </div>
       )}
-      {analysis ? <details className="shrink-0 border-t border-border bg-surface px-4 py-3 text-sm">
+      {analysis ? <details className="shrink-0 border-t border-border bg-surface px-4 py-4 text-sm">
         <summary className="cursor-pointer font-medium">Cadre de cette analyse</summary>
         <p className="mt-2 text-muted-foreground">
           {["Lecture par poste", analysis.method, analysis.listSource,

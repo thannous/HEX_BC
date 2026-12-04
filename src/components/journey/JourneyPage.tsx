@@ -29,7 +29,7 @@ export function JourneyPageHeader({
   return (
     <header className="journey-page-heading">
       <div>
-        {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} className="mb-2.5" /> : null}
+        {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} className="mb-2" /> : null}
         <div className="journey-title-row">
           <h1 className="journey-page-title">{title}</h1>
           {stage ? <span className="journey-tag">{stage}</span> : null}
@@ -58,7 +58,7 @@ export function JourneyPanel({
       <header className="journey-panel-heading">
         <h2 id={headingId}>{title}</h2>
         {actions ? (
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">{actions}</div>
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-4">{actions}</div>
         ) : null}
       </header>
       {children}

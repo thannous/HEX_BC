@@ -184,7 +184,7 @@ export default function ProfilePage() {
           }
         >
           <form onSubmit={onSubmit}>
-            <dl className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-border-subtle pb-5">
+            <dl className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border-subtle pb-6">
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">
                   Email de connexion
@@ -207,8 +207,8 @@ export default function ProfilePage() {
               </div>
             </dl>
 
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
                 <FieldLabel htmlFor="profile-name">
                   Nom complet
                   <span aria-hidden="true" className="text-danger">
@@ -226,7 +226,7 @@ export default function ProfilePage() {
                 />
               </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <FieldLabel htmlFor="profile-job">Fonction</FieldLabel>
                 <Input
                   id="profile-job"
@@ -238,7 +238,7 @@ export default function ProfilePage() {
                 />
               </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <FieldLabel htmlFor="profile-phone">Téléphone</FieldLabel>
                 <Input
                   id="profile-phone"
@@ -251,7 +251,7 @@ export default function ProfilePage() {
                 />
               </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
+              <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
                 <div className="flex items-center justify-between gap-2">
                   <FieldLabel htmlFor="profile-work-email">
                     Email professionnel
@@ -278,8 +278,8 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <details className="group mt-5 rounded-lg border border-border-subtle bg-surface-subtle">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <details className="group mt-6 rounded-control border border-border-subtle bg-surface-subtle">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-control px-4 py-4 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                 <span id="profile-preview-title">
                   Aperçu sur les bons de commande
                 </span>
@@ -308,18 +308,18 @@ export default function ProfilePage() {
             </details>
 
             {error ? (
-              <Alert variant="danger" className="mt-5">
+              <Alert variant="danger" className="mt-6">
                 {error}
               </Alert>
             ) : null}
 
             {success ? (
-              <Alert variant="success" className="mt-5">
+              <Alert variant="success" className="mt-6">
                 Profil mis à jour.
               </Alert>
             ) : null}
 
-            <div className="mt-5 flex justify-end">
+            <div className="mt-6 flex justify-end">
               <Button
                 type="submit"
                 size="lg"

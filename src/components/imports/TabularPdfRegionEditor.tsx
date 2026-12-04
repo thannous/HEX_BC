@@ -280,7 +280,7 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
       <div hidden={reviewing || !currentPage}>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
-          <div className="min-w-0 rounded-lg border border-border bg-surface-subtle p-2">
+          <div className="min-w-0 rounded-control border border-border bg-surface-subtle p-2">
             <div className="relative mx-auto max-w-full touch-none cursor-crosshair select-none overflow-hidden bg-white"
               data-testid="dpgf-zone-selection" style={currentPage ? {
                 width: currentPage.displayWidth, aspectRatio: `${currentPage.width} / ${currentPage.height}`,
@@ -296,10 +296,10 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
                 }} />}
             </div>
           </div>
-          <FieldSet className="gap-3 rounded-lg border border-border p-3" disabled={disabled}>
+          <FieldSet className="gap-4 rounded-control border border-border p-4" disabled={disabled}>
             <FieldLegend>Limites de la zone</FieldLegend>
             <p className="text-sm text-muted-foreground">Tracez le rectangle ou indiquez ses limites de 0 à 100 %.</p>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-4">
               {limits.map(([key, label]) => (
                 <Field key={key}>
                   <FieldLabel htmlFor={`${fieldId}-${key}`}>{label}</FieldLabel>

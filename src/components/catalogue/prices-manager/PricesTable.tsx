@@ -73,18 +73,18 @@ export function PricesTable({
     <section
       aria-labelledby="prices-list-title"
       className={cn(
-        "min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card transition-opacity",
+        "min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card transition-opacity",
         isValidating && items.length > 0 && "opacity-70"
       )}
       aria-busy={isValidating}
     >
-      <div className="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="flex flex-col gap-4 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <h2 id="prices-list-title" className="text-sm font-semibold text-foreground">
             Liste des prix fournisseurs
           </h2>
           {filteredItemsCount > 0 ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               {pageStart}–{pageEnd} sur {filteredItemsCount} prix
             </p>
           ) : null}
@@ -117,8 +117,8 @@ export function PricesTable({
       {items.length > 0 ? (
         <ul className="divide-y divide-border" aria-label="Offres fournisseurs">
           {items.map((item) => (
-            <li key={item.id} className="px-4 py-3 sm:px-6">
-              <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <li key={item.id} className="px-4 py-4 sm:px-6">
+              <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_auto_auto]">
                 <div className="min-w-0">
                   <Link href="/dashboard/suppliers" className="text-sm font-semibold text-primary hover:underline">
                     {item._supplierName}
@@ -129,7 +129,7 @@ export function PricesTable({
                     {typeof item.min_quantity === "number" ? ` · minimum ${item.min_quantity} ${item.unit || "u"}` : ""}
                   </p>
                 </div>
-                <div className="rounded-lg border border-info-border bg-info-subtle px-3 py-2 text-foreground">
+                <div className="rounded-control border border-info-border bg-info-subtle px-4 py-2 text-foreground">
                   <p className="font-mono text-sm font-semibold">{formatPrice(item)} / {item.unit || "u"}</p>
                   <p className="text-xs text-foreground-secondary">Prix unitaire HT</p>
                   {item.estimate_unit_code && item.estimate_units_per_purchase_unit ? (
@@ -161,10 +161,10 @@ export function PricesTable({
                 </div>
               </div>
               <details className="mt-2 text-xs text-foreground-secondary">
-                <summary className="cursor-pointer rounded py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <summary className="cursor-pointer rounded-tag py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   Conditions et historique du tarif
                 </summary>
-                <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border bg-surface-subtle p-3">
+                <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-control border border-border bg-surface-subtle p-4">
                   <span>
                     Validité :{" "}
                     {item.valid_from || item.valid_to

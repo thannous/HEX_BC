@@ -30,7 +30,7 @@ export function UnknownResolutionPanel({
   const hasUnknowns = unknownSuppliersCount > 0 || unknownProductsCount > 0;
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+    <section className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card">
       <div className="border-b border-border px-4 py-4 sm:px-6">
         <h3 className="text-sm font-semibold text-foreground">Étape 3 — Résoudre les inconnus</h3>
         <p className="mt-1 text-xs text-muted-foreground">

@@ -43,14 +43,14 @@ function LinesSection({ id, title, note, items, sourceByItemId }: {
         role="region"
         aria-label={`${title}, défilement`}
         tabIndex={0}
-        className="max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-border"
+        className="max-h-72 overflow-y-auto overscroll-contain rounded-card border border-border"
       >
         <ul aria-label={title} aria-describedby={noteId} className="divide-y divide-border text-sm">
           {items.map((item) => {
             const effect = mappingRuleEffect(item);
             const renamed = item.transformed.designation !== item.original.designation;
             return (
-              <li key={item.item_id} aria-label={item.original.designation} className="space-y-0.5 px-3 py-2">
+              <li key={item.item_id} aria-label={item.original.designation} className="space-y-1 px-4 py-2">
                 <p className="break-words font-medium text-foreground">
                   {item.original.designation}
                   {renamed ? <span className="font-normal text-foreground-secondary"> → {item.transformed.designation}</span> : null}

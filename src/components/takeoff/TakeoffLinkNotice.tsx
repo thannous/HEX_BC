@@ -40,12 +40,12 @@ export async function TakeoffLinkNotice({ projectId, query, pathname = `/dashboa
   const hidden = withoutTakeoffLinkNotice(query).toString();
   const count = analysis.warnings.length + analysis.unreadableWarnings;
   return (
-    <div role="note" aria-labelledby="metre-lien-explication" className="mb-4 space-y-2 rounded-lg border border-slate-200 bg-surface p-3 text-sm">
+    <div role="note" aria-labelledby="metre-lien-explication" className="mb-4 space-y-2 rounded-control border border-slate-200 bg-surface p-4 text-sm">
       <p id="metre-lien-explication">{sentence}</p>
       {count > 0 ? (
         <details>
           <summary className="cursor-pointer">Avertissements de cette lecture ({count})</summary>
-          <ul className="mt-1 list-disc space-y-1 pl-5">
+          <ul className="mt-1 list-disc space-y-1 pl-6">
             {analysis.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}
             {analysis.unreadableWarnings > 0 ? (
               <li>{analysis.unreadableWarnings} avertissement{analysis.unreadableWarnings > 1 ? "s" : ""} conservé{analysis.unreadableWarnings > 1 ? "s" : ""} dans un format que cette version ne lit pas.</li>

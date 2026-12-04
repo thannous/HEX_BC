@@ -191,7 +191,7 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
           if (event.key === "+" || event.key === "=") zoomBy(1.25);
           if (event.key === "-") zoomBy(0.8);
         }}>
-        <div className="flex min-h-full min-w-full items-center justify-center p-3" style={{ width: rendered.width + 24 || undefined }}>
+        <div className="flex min-h-full min-w-full items-center justify-center p-4" style={{ width: rendered.width + 24 || undefined }}>
           <div className="relative shadow-sm">
             <canvas ref={canvas} className="block bg-white" aria-hidden="true" />
             {overlay && !region && rendered.width > 0 && status !== "error" ? (
@@ -207,7 +207,7 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><Spinner aria-label="Chargement du plan" /></div>
         ) : null}
         {status === "error" ? (
-          <p role="alert" className="absolute inset-x-4 top-4 rounded-md border border-danger-border bg-danger-subtle px-3 py-2 text-sm text-danger">
+          <p role="alert" className="absolute inset-x-4 top-4 rounded-control border border-danger-border bg-danger-subtle px-4 py-2 text-sm text-danger">
             Le plan n’a pas pu être affiché.
           </p>
         ) : null}

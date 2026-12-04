@@ -65,14 +65,21 @@
 
   --border-width-thin: 1px;
 
-  /* Spacing scale */
+  /* Spacing scale of the brand system, base 4px: the only paddings, margins and gaps allowed.
+     Names follow the 4px multiple (Tailwind p-1, p-2, p-4, p-6, p-8, p-12). */
+  --space-0: 0px;
   --space-1: 4px;
   --space-2: 8px;
-  --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
+
+  /* Radius scale of the brand system: tag, control, card, pill. */
+  --radius-tag: 6px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-pill: 9999px;
 
   /* Typography — V2 Major Third (1.25) */
   --font-body-family: var(--font-geist), "Inter", "Helvetica Neue", sans-serif;
@@ -88,7 +95,8 @@
   --font-size-xl: 1.375rem;    /* 22px — h2 */
   --font-size-2xl: 1.75rem;    /* 28px — h1 / KPI */
   --font-size-3xl: 2.25rem;    /* 36px — display */
-  --font-size-4xl: 3rem;       /* 48px — rare hero */
+  --font-size-4xl: 3.25rem;    /* 52px — display (brand Display H1) */
+  --font-size-micro: 0.6875rem; /* 11px — meta line (brand Meta) */
 
   /* Interface roles for screens that opt into the shared type scale. */
   --type-caption: var(--font-size-2xs);
@@ -120,18 +128,14 @@
   --tracking-wider: 0.06em;
   --tracking-widest: 0.08em;
 
-  /* Density — comfortable (default) */
+  /* Density — comfortable (default). Paddings and gaps stay on the spacing scale. */
   --density-row-h: 44px;
-  --density-cell-px: 16px;
-  --density-cell-py: 12px;
-  --density-gap: 24px;
-  --density-card-p: 24px;
+  --density-cell-px: var(--space-4);
+  --density-cell-py: var(--space-2);
+  --density-gap: var(--space-6);
+  --density-card-p: var(--space-6);
   --density-input-h: 40px;
 
-  /* Radius */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
 
   /* Shadows — Stripe layered (5 levels + composites) */
   /* Warm paper: flat surfaces, ink-tinted shadows kept soft. */
@@ -190,6 +194,17 @@
   --info-subtle: #eff6ff;
   --info-border: #bfdbfe;
 
+  /* Paper: the white of plans, PDF pages, scans and signatures, never an interface surface. */
+  --paper: #ffffff;
+  /* Text and strokes laid on the blue header or an ink surface. */
+  --on-dark: var(--brand-canvas);
+  /* Secondary category hue (AI suggestions, alternative tracks) and the search highlight. */
+  --violet: #6d28d9;
+  --violet-subtle: #f3effd;
+  --violet-border: #d8cbf7;
+  --highlight: #fde68a;
+  /* Translucency scale for color-mix() and Tailwind /N modifiers: 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90. */
+
   /* Stacking scale of what stays in the page. UI SDK popups open in the top layer, above all of it. */
   --z-sticky: 30;
   --z-topbar: 50;
@@ -203,11 +218,11 @@
 /* Resolve these roles on the adopting screen so they follow its active density. */
 :where([data-layout="workbench"]) {
   --layout-page-inset: var(--space-4);
-  --layout-zone-gap: min(var(--space-3), var(--density-gap));
+  --layout-zone-gap: min(var(--space-4), var(--density-gap));
   --layout-panel-inset: min(var(--space-4), var(--density-card-p));
   --layout-row-block: min(var(--space-2), var(--density-cell-py));
   --layout-row-inline: min(var(--space-2), var(--density-cell-px));
-  --layout-panel-radius: var(--radius-lg);
+  --layout-panel-radius: var(--radius-card);
   --layout-component-radius: var(--radius-control);
   --layout-edge: var(--border-width-thin) solid var(--border);
 }
@@ -215,10 +230,10 @@
 /* Compact density profile */
 [data-density="compact"] {
   --density-row-h: 36px;
-  --density-cell-px: 12px;
-  --density-cell-py: 8px;
-  --density-gap: 8px;
-  --density-card-p: 12px;
+  --density-cell-px: var(--space-2);
+  --density-cell-py: var(--space-1);
+  --density-gap: var(--space-2);
+  --density-card-p: var(--space-4);
   --density-input-h: 36px;
 }
 
@@ -283,10 +298,8 @@
   --color-danger-border: var(--danger-border);
   --color-info-subtle: var(--info-subtle);
   --color-info-border: var(--info-border);
-  /* Controls (buttons, inputs, selects) share the legacy .btn/.form-input radius. */
-  --radius-control: 10px;
-  /* 11px micro labels (replaces text-[11px]/[10px]; --font-size-2xs is already 12px). */
-  --text-micro: 0.6875rem;
+  /* 11px meta labels: the brand Meta size. */
+  --text-micro: var(--font-size-micro);
   --text-micro--line-height: var(--line-height-compact);
 
   --color-brand-blue: var(--brand-blue);
@@ -303,6 +316,12 @@
   --color-action-primary: var(--action-primary);
   --color-action-primary-hover: var(--action-primary-hover);
   --color-action-primary-foreground: var(--action-primary-foreground);
+  --color-paper: var(--paper);
+  --color-on-dark: var(--on-dark);
+  --color-violet: var(--violet);
+  --color-violet-subtle: var(--violet-subtle);
+  --color-violet-border: var(--violet-border);
+  --color-highlight: var(--highlight);
 
   --font-sans: var(--font-body-family);
   --font-display: var(--font-display-family);
@@ -312,21 +331,28 @@
 
   --spacing-1: var(--space-1);
   --spacing-2: var(--space-2);
-  --spacing-3: var(--space-3);
   --spacing-4: var(--space-4);
   --spacing-6: var(--space-6);
   --spacing-8: var(--space-8);
   --spacing-12: var(--space-12);
 
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  /* Brand radii: 6px tag, 10px control, 16px card, 999px pill. */
-  --radius-card: 1rem;
-  /* Named radius for buttons/inputs (rounded-button-sm, rounded-button, rounded-button-lg) */
-  --radius-button-sm: 6px;
-  --radius-button: 8px;
-  --radius-button-lg: 10px;
+  /* The four brand radii are the only rounded-* utilities: rounded-tag, rounded-control,
+     rounded-card, rounded-full (pill), plus rounded-none. */
+  --radius-*: initial;
+  --radius-tag: var(--radius-tag);
+  --radius-control: var(--radius-control);
+  --radius-card: var(--radius-card);
+
+  /* Letter spacing and line height: named steps only. */
+  --tracking-display: var(--tracking-display);
+  --tracking-heading: var(--tracking-heading);
+  --leading-dense: var(--line-height-dense);
+  --leading-tight: var(--line-height-tight);
+  --leading-snug: var(--line-height-snug);
+  --leading-compact: var(--line-height-compact);
+  --leading-reading: var(--line-height-reading);
+  --leading-normal: var(--line-height-normal);
+  --leading-relaxed: var(--line-height-relaxed);
 
   /* Font sizes */
   --font-size-2xs: var(--font-size-2xs);
@@ -338,6 +364,7 @@
   --font-size-2xl: var(--font-size-2xl);
   --font-size-3xl: var(--font-size-3xl);
   --font-size-4xl: var(--font-size-4xl);
+  --font-size-micro: var(--font-size-micro);
 
   /* Tailwind text utilities */
   --text-xs: var(--font-size-2xs);
@@ -626,8 +653,8 @@
     justify-content: center;
     min-width: 32px;
     min-height: 32px;
-    padding: 8px;
-    border-radius: var(--radius-button);
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
     color: var(--muted-foreground);
     transition:
       background-color 150ms ease,
@@ -647,7 +674,7 @@
   .icon-button[data-size="xs"] {
     min-width: 28px;
     min-height: 28px;
-    padding: 7px;
+    padding: var(--space-2);
   }
 
   @media (pointer: coarse) {
@@ -655,14 +682,14 @@
     .icon-button[data-size="xs"] {
       min-width: 44px;
       min-height: 44px;
-      padding: 12px;
+      padding: var(--space-4);
     }
   }
 }
 
 /* Optional semantic spacing helpers without overriding Tailwind scale names */
 .space-y-md > :not([hidden]) ~ :not([hidden]) {
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
 }
 
 .space-y-lg > :not([hidden]) ~ :not([hidden]) {

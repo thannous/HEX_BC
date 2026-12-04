@@ -14,7 +14,7 @@ export function TakeoffReviewLoadingState({ title }: { title: string }) {
     <div className="animate-fade-in">
       <PageHeader title={title} description="Chargement de l’extraction…" />
       <Card className="p-6" role="status" aria-label="Chargement de la revue">
-        <div className="space-y-3">
+        <div className="space-y-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton
               key={i}
@@ -64,7 +64,7 @@ export function TakeoffApplyReadinessBar({
   onOpenApplyWizard: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-4 rounded-control border border-border bg-surface px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
       <p id="takeoff-apply-readiness" className="text-sm" role="status">
         {readiness.state === "ready" ? (
           <span className="flex items-center gap-2 text-success">

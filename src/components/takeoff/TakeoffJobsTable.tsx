@@ -47,7 +47,7 @@ type RowProps = {
 };
 
 const rowCell = "min-w-0 align-top wrap-anywhere max-md:block max-md:!border-0 max-md:!px-0 max-md:!py-0";
-const disclosure = "w-fit cursor-pointer rounded text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+const disclosure = "w-fit cursor-pointer rounded-tag text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunchPlan }: RowProps) {
   const plans = job.plans ?? [];
@@ -64,7 +64,7 @@ function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunc
 
   return (
     <tr role="row" data-testid={`takeoff-tracking-job-${job.jobId}`}
-      className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-2 max-md:rounded-lg max-md:border max-md:border-border max-md:p-3">
+      className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-4 max-md:gap-y-2 max-md:rounded-control max-md:border max-md:border-border max-md:p-4">
       <th scope="row" role="rowheader" className={`${rowCell} text-left font-normal max-md:col-span-2`}>
         <div className="space-y-1">
           <p className="font-semibold text-foreground">
@@ -74,7 +74,7 @@ function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunc
           {job.carriedOverFrom ? <p className="text-xs text-muted-foreground">Repris de {job.carriedOverFrom}</p> : null}
           <details className="text-xs text-muted-foreground">
             <summary className={disclosure}>Détails</summary>
-            <div className="mt-1.5 space-y-1 pb-1">
+            <div className="mt-2 space-y-1 pb-1">
               {job.planSetLabel ? <p>Jeu de plans : {job.planSetLabel}</p> : null}
               <p>Niveau d’analyse : {job.levelLabel}</p>
               {job.processingStrategy ? <p>Mode de traitement : {getProcessingStrategyLabel(job.processingStrategy)}</p> : null}
@@ -93,7 +93,7 @@ function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunc
               <summary className={disclosure}>
                 {formatCount(previous.length)} {previous.length === 1 ? "tentative précédente" : "tentatives précédentes"}
               </summary>
-              <ul className="mt-1.5 space-y-1.5 pb-1 text-xs">
+              <ul className="mt-2 space-y-2 pb-1 text-xs">
                 {previous.map((attempt) => (
                   <li key={attempt.jobId}>
                     <Link className="text-primary underline underline-offset-2" href={`/dashboard/affaires/${projectId}/takeoff?job=${attempt.jobId}`}>
@@ -250,7 +250,7 @@ export default function TakeoffJobsTable({
     <div>
       {actionError ? (
         <div
-          className="mx-4 mt-4 rounded-xl border border-danger bg-danger-light p-3 text-sm text-danger sm:mx-6"
+          className="mx-4 mt-4 rounded-card border border-danger bg-danger-light p-4 text-sm text-danger sm:mx-6"
           role="alert"
         >
           {actionError}
@@ -259,7 +259,7 @@ export default function TakeoffJobsTable({
 
       {actionNotice ? (
         <div
-          className="mx-4 mt-4 rounded-xl border border-warning-border bg-warning-light p-3 text-sm text-foreground-secondary sm:mx-6"
+          className="mx-4 mt-4 rounded-card border border-warning-border bg-warning-light p-4 text-sm text-foreground-secondary sm:mx-6"
           role="status"
         >
           {actionNotice}
@@ -267,7 +267,7 @@ export default function TakeoffJobsTable({
       ) : null}
 
       {jobs.length === 0 ? (
-        <p className="px-4 py-5 text-sm text-muted-foreground sm:px-6">
+        <p className="px-4 py-6 text-sm text-muted-foreground sm:px-6">
           Aucune analyse à afficher.
         </p>
       ) : (
@@ -282,7 +282,7 @@ export default function TakeoffJobsTable({
                 <th scope="col" role="columnheader" className="w-[14%]">Actions</th>
               </tr>
             </thead>
-            <tbody role="rowgroup" className="max-md:block max-md:space-y-3 max-md:p-3">
+            <tbody role="rowgroup" className="max-md:block max-md:space-y-4 max-md:p-4">
               {jobs.map((job) => (
                 <TakeoffTrackingRow
                   key={job.jobId} job={job} projectId={projectId} pendingAction={pendingActions[job.jobId]} onAction={handleAction}
@@ -292,12 +292,12 @@ export default function TakeoffJobsTable({
             </tbody>
           </table>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-4 py-4 sm:px-6">
             <p className="text-sm text-muted-foreground">
               {formatCount(data.pagination.total)} analyse{data.pagination.total > 1 ? "s" : ""}
             </p>
             {showPaging ? (
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-4">
                 <label
                   htmlFor="ac-page-size"
                   className="text-xs font-semibold text-muted-foreground"

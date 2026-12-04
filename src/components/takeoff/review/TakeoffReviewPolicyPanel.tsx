@@ -57,7 +57,7 @@ export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, 
     const comparison = quantitySourceComparison(item.metadata);
     return comparison?.delta ? [[comparison.group, { item, comparison }] as const] : [];
   })).values()];
-  return <section aria-label="Contrôle ciblé et couverture" className="max-h-56 min-w-0 shrink-0 space-y-3 overflow-y-auto break-words border-b border-border bg-surface px-4 py-3 text-sm">
+  return <section aria-label="Contrôle ciblé et couverture" className="max-h-56 min-w-0 shrink-0 space-y-4 overflow-y-auto break-words border-b border-border bg-surface px-4 py-4 text-sm">
     {hasDestination ? <p>Contrôle recommandé dès 1 000 € HT ou 1 % du lot. Une anomalie reste signalée sous ce seuil. Vous pouvez poursuivre malgré les avertissements de quantité.</p> : <p>{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.</p>}
     {error ? <p role="status" className="text-warning">{error}</p> : null}
     {context?.unlinked_item_ids.length ? <p className="text-warning">{context.unlinked_item_ids.length} élément(s) sans rattachement chiffré : enjeu financier inconnu, contrôle recommandé.</p> : null}
@@ -69,7 +69,7 @@ export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, 
         <Button size="xs" variant="ghost" onClick={() => onFocusItem(item.id)}>Voir sur le plan</Button>
       </li>)}</ul> : null}
     {highlighted.length ? <ul aria-label="Postes à contrôler" className="flex flex-wrap gap-2">
-      {highlighted.map(post => <li key={post.line_id} className="rounded border border-border p-2">
+      {highlighted.map(post => <li key={post.line_id} className="rounded-tag border border-border p-2">
         <span className="font-medium">{post.title}</span> · {money(post.amount_cents)} HT
         {post.impact_cents !== null ? <span> · écart estimé : {money(post.impact_cents)} HT</span> : null}
         {post.item_ids[0] ? <Button size="xs" variant="ghost" onClick={() => onFocusItem(post.item_ids[0])}>Voir sur le plan</Button> : null}

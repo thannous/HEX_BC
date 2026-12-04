@@ -246,7 +246,7 @@ export function PricesManager({
       ) : null}
 
       {productId ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-info-border bg-info-subtle px-4 py-3 text-sm text-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-control border border-info-border bg-info-subtle px-4 py-4 text-sm text-foreground">
           <div className="min-w-0">
             <span className="font-semibold">Tarifs du produit :</span>{" "}
             {focusedProductName ?? "chargement du produit…"}
@@ -265,7 +265,7 @@ export function PricesManager({
       {!embedded ? (
         <section
           aria-labelledby="price-template-title"
-          className="rounded-lg border border-success-border bg-success-subtle px-4 py-4 text-sm sm:px-5"
+          className="rounded-control border border-success-border bg-success-subtle px-4 py-4 text-sm sm:px-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="max-w-3xl">
@@ -299,20 +299,20 @@ export function PricesManager({
 
       <section
         aria-labelledby="price-csv-import-title"
-        className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card"
+        className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card"
       >
         <h2 id="price-csv-import-title" className="m-0">
           <button
             type="button"
-            className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-6"
+            className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-6"
             aria-expanded={isCsvOpen}
             aria-controls="price-csv-import-panel"
             onClick={() => setIsCsvOpen((prev) => !prev)}
           >
-            <span className="flex min-w-0 items-center gap-3">
+            <span className="flex min-w-0 items-center gap-4">
               <span
                 aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                className="flex size-10 shrink-0 items-center justify-center rounded-control bg-primary/10 text-primary"
               >
                 <UploadIcon className="size-5" strokeWidth={1.75} />
               </span>

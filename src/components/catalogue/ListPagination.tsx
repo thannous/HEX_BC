@@ -43,7 +43,7 @@ export function ListPagination<Size extends number>({
             aria-pressed={pageSize === size}
             aria-label={`${size} par page`}
             className={cn(
-              "min-h-9 rounded-control px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              "min-h-9 rounded-control px-4 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
               pageSize === size
                 ? "bg-foreground text-surface"
                 : "bg-muted text-foreground-secondary hover:bg-surface-subtle hover:text-foreground"

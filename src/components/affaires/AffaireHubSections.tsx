@@ -48,7 +48,7 @@ const STATUS_CSS: Record<string, string> = {
 
 function KpiLabel({ dotClass, children }: { dotClass: string; children: React.ReactNode }) {
   return (
-    <p className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
+    <p className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
       <span aria-hidden="true" className={cn("inline-block size-1.5 rounded-full", dotClass)} />
       {children}
     </p>
@@ -93,14 +93,14 @@ export function FinancialSummaryCard({
             </p>
           </div>
 
-          <div className={hasAccepted ? "-m-2 rounded-lg bg-success-subtle p-2" : ""}>
+          <div className={hasAccepted ? "-m-2 rounded-control bg-success-subtle p-2" : ""}>
             <KpiLabel dotClass="bg-success">HT dernière acceptée</KpiLabel>
             {acceptedVersion ? (
               <>
                 <p className="mt-1 text-2xl font-bold text-success">
                   {formatEUR(acceptedVersion.totalHtCents)}
                 </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   V{acceptedVersion.versionNumber}
                 </p>
               </>
@@ -115,7 +115,7 @@ export function FinancialSummaryCard({
               {marginPct === null ? "Indisponible" : `${marginPct.toFixed(1)} %`}
             </p>
             {currentVersion.marginMultiplier === null ? null : (
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Coeff. {currentVersion.marginMultiplier.toFixed(3)}
               </p>
             )}
@@ -200,7 +200,7 @@ export function VersionTimelineCard({
             className="absolute bottom-1 left-[11px] top-1 w-px bg-border"
           />
 
-          <ul className="space-y-3">
+          <ul className="space-y-4">
             {items.map((version) => {
               const isCurrent = version.id === currentVersionId;
               const isAccepted =
@@ -226,7 +226,7 @@ export function VersionTimelineCard({
                   <Link
                     href={`/dashboard/estimates/${version.id}`}
                     className={cn(
-                      "block rounded-lg border px-3 py-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4",
+                      "block rounded-control border px-4 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4",
                       isCurrent
                         ? "border-primary bg-primary/5"
                         : "border-border hover:bg-surface-subtle"
@@ -250,11 +250,11 @@ export function VersionTimelineCard({
                           )}
                         </div>
                         {version.title && (
-                          <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                          <p className="mt-1 truncate text-sm text-muted-foreground">
                             {version.title}
                           </p>
                         )}
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           <span className={STATUS_CSS[version.status] ?? "status-badge status-draft"}>
                             {STATUS_LABEL[version.status] ?? version.status}
                           </span>
@@ -359,18 +359,18 @@ export function DpgfSourceCard({
               Importez le bordereau de prix (DPGF) comme base pour pré-remplir la structure du devis.
             </p>
             {onStartImport ? (
-              <Button className="mt-3" onClick={onStartImport}>
+              <Button className="mt-4" onClick={onStartImport}>
                 Importer la DPGF
               </Button>
             ) : null}
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-foreground" title={dpgfSource.filename}>
                 {dpgfSource.filename}
               </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {dpgfSource.sourceFormat.toUpperCase()} &middot;{" "}
                 {dpgfSource.rowCount} lignes &middot; Importé le{" "}
                 {fmtHubDate(dpgfSource.importedAt)}
@@ -388,7 +388,7 @@ export function DpgfSourceCard({
               )}
             </div>
             {onStartImport ? (
-              <div className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-muted-foreground">
                   Relancez le mapping depuis l&apos;Excel. Le devis reste inchangé
                   jusqu&apos;à la confirmation.

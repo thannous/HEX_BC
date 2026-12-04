@@ -38,7 +38,7 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, cance
     {sheet.requires_reread && <p className="text-xs text-warning">Certains axes de cette ancienne lecture sont à relire. Relancez le métré pour les distinguer de l’existant.</p>}
     {!sheet.retained ? <p className="text-xs text-muted-foreground">Sélectionnez la révision retenue pour suivre une conduite.</p>
       : !sheet.scale_usable && <p className="text-xs text-muted-foreground">Vérifiez l’échelle de cette feuille pour suivre une conduite.</p>}
-    {draft && <FieldSet disabled={review.pending} className="grid min-w-0 gap-2 rounded-md border border-border p-2">
+    {draft && <FieldSet disabled={review.pending} className="grid min-w-0 gap-2 rounded-control border border-border p-2">
       <FieldLegend className="px-1 font-medium">Suivre cette conduite</FieldLegend>
       <p className="text-xs">{sheet.name} · Révision {sheet.index ?? "sans indice (PDF " + sheet.source_sha256.slice(0, 10) + ")"} · page {pageNumber}</p>
       {!route && <p>Cliquez sur l’axe d’un tuyau. Au clavier, utilisez les flèches sur le plan, puis Entrée.</p>}
@@ -75,7 +75,7 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, cance
       <h3 className="text-xs font-semibold">Parcours validés</h3>
       <ul className="grid gap-1">{review.receipts.map(receipt => {
         const start = receipt.segments.find(segment => segment.id === receipt.seed_id);
-        return <li key={receipt.id} className="break-words rounded border border-border p-2 text-xs">
+        return <li key={receipt.id} className="break-words rounded-tag border border-border p-2 text-xs">
           <strong data-proof-quantity>{receipt.network} · {metres(receipt.length_m)}</strong><br />
           {(!sheet.retained || !sheet.scale_usable || receipt.revision !== sheet.revision) && <>Parcours antérieur · à revérifier<br /></>}
           {receipt.source_name} · Révision {receipt.source_index ?? "sans indice (PDF " + receipt.source_sha256.slice(0, 10) + ")"} · page {receipt.source_page} · 1/{formatDenominator(receipt.scale.denominator)}{receipt.scale.zone && " · " + receipt.scale.zone}<br />

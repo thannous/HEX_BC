@@ -647,7 +647,7 @@ export function CurrencyRatesAdminClient() {
                 onChange={(event) => updateCreateDraft({ source: event.target.value })}
               />
             </Field>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-4">
               <label className="flex min-h-11 items-center gap-2 text-sm text-foreground-secondary">
                 <input
                   type="checkbox"

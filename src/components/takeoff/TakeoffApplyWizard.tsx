@@ -391,7 +391,7 @@ function TakeoffApplyScreen({
             ) : null}
           </div>
           {submitError && (
-            <Alert variant="danger" className="mt-3">
+            <Alert variant="danger" className="mt-4">
               {submitError}
             </Alert>
           )}

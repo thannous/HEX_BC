@@ -134,9 +134,9 @@ export function TechnicianHistorySheet({
               {entry.lines.length === 0 ? (
                 <p className="mt-1 text-sm text-muted-foreground">Aucune ligne.</p>
               ) : (
-                <ul className="mt-1 divide-y divide-border rounded-lg border border-border">
+                <ul className="mt-1 divide-y divide-border rounded-control border border-border">
                   {entry.lines.map((line) => (
-                    <li key={line.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <li key={line.id} className="flex items-center justify-between gap-4 px-4 py-2">
                       <p className="min-w-0 text-sm text-foreground">
                         <span className="font-medium tabular-nums">
                           {[formatQuantity(line.quantity), line.unit].filter(Boolean).join(" ")}

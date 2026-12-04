@@ -161,7 +161,7 @@ function AssemblyContentPreview({
 
   return (
     <div className={reading.libraryPreview}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className={reading.panelTitle}>
           Contenu de l&apos;ouvrage
         </p>
@@ -173,28 +173,28 @@ function AssemblyContentPreview({
         </Badge>
       </div>
 
-      <div className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-lg border border-border bg-surface px-3 py-2">
+      <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-control border border-border bg-surface px-4 py-2">
           <span className="text-xs text-muted-foreground">Référence</span>
-          <p className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+          <p className="mt-1 font-mono text-sm font-semibold text-foreground">
             {detail?.referenceCode ?? assembly.referenceCode ?? assembly.id.slice(0, 8)}
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-surface px-3 py-2">
+        <div className="rounded-control border border-border bg-surface px-4 py-2">
           <span className="text-xs text-muted-foreground">Coût direct</span>
-          <p className="mt-0.5 text-sm font-semibold text-foreground">
+          <p className="mt-1 text-sm font-semibold text-foreground">
             {formatCurrency(metrics?.directCostCents ?? assembly.directCostCents)}
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-surface px-3 py-2">
+        <div className="rounded-control border border-border bg-surface px-4 py-2">
           <span className="text-xs text-muted-foreground">Temps MO total</span>
-          <p className="mt-0.5 text-sm font-semibold text-foreground">
+          <p className="mt-1 text-sm font-semibold text-foreground">
             {formatNumber(metrics?.laborHours ?? assembly.averageTimeHours, "0")} h
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-surface px-3 py-2">
+        <div className="rounded-control border border-border bg-surface px-4 py-2">
           <span className="text-xs text-muted-foreground">Prix cible</span>
-          <p className="mt-0.5 text-sm font-semibold text-foreground">
+          <p className="mt-1 text-sm font-semibold text-foreground">
             {formatAssemblyTargetPrice(
               detail?.targetPriceCents ?? assembly.targetPriceCents
             )}
@@ -250,14 +250,14 @@ function AssemblyContentPreview({
 
       {isLoading ? (
         <div
-          className="rounded-lg border border-border bg-surface px-4 py-5 text-sm text-muted-foreground"
+          className="rounded-control border border-border bg-surface px-4 py-6 text-sm text-muted-foreground"
           role="status"
         >
           Chargement du contenu…
         </div>
       ) : error ? (
         <Alert variant="danger">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <span>{error}</span>
             <Button type="button" variant="outline" size="sm" onClick={onRetry}>
               Réessayer
@@ -328,7 +328,7 @@ function AssemblyContentPreview({
           </table>
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed border-border-strong bg-surface px-4 py-5 text-sm text-muted-foreground">
+        <div className="rounded-control border border-dashed border-border-strong bg-surface px-4 py-6 text-sm text-muted-foreground">
           Cet ouvrage ne contient aucune ligne directe.
         </div>
       )}

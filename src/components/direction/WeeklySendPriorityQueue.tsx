@@ -80,14 +80,14 @@ export function WeeklySendPriorityQueue({ items, ownerOptions }: Readonly<Props>
         <table className="sheet-table w-full min-w-[940px] text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs font-semibold text-muted-foreground">
-              <th scope="col" className="px-4 py-3">Affaire</th>
-              <th scope="col" className="py-3 pr-4">État</th>
-              <th scope="col" className="py-3 pr-4">Échéance</th>
-              <th scope="col" className="py-3 pr-4">Montant</th>
-              <th scope="col" className="py-3 pr-4">Score</th>
-              <th scope="col" className="py-3 pr-4">Revue</th>
-              <th scope="col" className="py-3 pr-4">Responsable</th>
-              <th scope="col" className="py-3 pr-4 text-right">
+              <th scope="col" className="px-4 py-4">Affaire</th>
+              <th scope="col" className="py-4 pr-4">État</th>
+              <th scope="col" className="py-4 pr-4">Échéance</th>
+              <th scope="col" className="py-4 pr-4">Montant</th>
+              <th scope="col" className="py-4 pr-4">Score</th>
+              <th scope="col" className="py-4 pr-4">Revue</th>
+              <th scope="col" className="py-4 pr-4">Responsable</th>
+              <th scope="col" className="py-4 pr-4 text-right">
                 <span className="sr-only">Ouvrir l’affaire</span>
               </th>
             </tr>

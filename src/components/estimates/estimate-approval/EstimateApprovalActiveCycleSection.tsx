@@ -18,7 +18,7 @@ export function EstimateApprovalActiveCycleSection({
   }
 
   return (
-    <section className="rounded-lg border border-info-border bg-info-subtle p-4">
+    <section className="rounded-control border border-info-border bg-info-subtle p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">
@@ -36,7 +36,7 @@ export function EstimateApprovalActiveCycleSection({
         </Badge>
       </div>
       {activeCycle.assignedReviewer ? (
-        <p className="mt-3 break-words text-sm text-foreground-secondary">
+        <p className="mt-4 break-words text-sm text-foreground-secondary">
           Validateur assigné :{" "}
           <span className="font-medium text-foreground">
             {activeCycle.assignedReviewer.fullName}
@@ -47,7 +47,7 @@ export function EstimateApprovalActiveCycleSection({
         </p>
       ) : null}
       {activeCycle.submissionMessage ? (
-        <div className="mt-3 rounded-lg border border-border-subtle bg-surface px-3 py-3">
+        <div className="mt-4 rounded-control border border-border-subtle bg-surface px-4 py-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Message de contexte
           </p>

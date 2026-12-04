@@ -214,13 +214,13 @@ export function ColumnMapper({
   return (
     <section
       aria-labelledby="column-mapper-title"
-      className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card"
+      className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card"
     >
       <p className="sr-only" aria-live="polite">
         {conflictAnnouncement}
       </p>
       <div className="border-b border-border">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <h2 id="column-mapper-title" className="text-sm font-semibold text-foreground">
               Mapping des colonnes
@@ -244,7 +244,7 @@ export function ColumnMapper({
                 type="button"
                 aria-pressed={filterMode === filter.mode}
                 className={cn(
-                  "min-h-9 px-2.5 py-1.5 font-medium transition-colors focus-visible:relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+                  "min-h-9 px-2 py-2 font-medium transition-colors focus-visible:relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
                   index > 0 && "border-l border-border",
                   filterMode === filter.mode
                     ? "bg-foreground text-surface"
@@ -409,7 +409,7 @@ export function ColumnMapper({
         {missingRequiredTargets.length === 0 ? (
           <span className="text-success">Tous les champs requis sont mappés.</span>
         ) : (
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="flex flex-wrap items-center gap-2">
             À mapper :
             {missingRequiredTargets.map((v) => (
               <Badge key={v} variant="warning" size="sm">

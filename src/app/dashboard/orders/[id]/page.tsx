@@ -348,7 +348,7 @@ export default async function OrderPage({
                 <span aria-hidden="true" className="text-subtle-foreground">·</span>
                 <Link
                   href={affaireHref(order.project_id)}
-                  className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                  className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   Affaire : {affaire.name}
                 </Link>

@@ -112,7 +112,7 @@ export function ItemRedistributionPanel({ jobId, viewerKey, versionId, disabled 
     if (!versionId) return <p role="status">{loaded ? "Aucun apport à redistribuer dans cette affaire." : "Lecture des apports…"}</p>;
     return null;
   }
-  return <section className="space-y-3" aria-label="Redistribution après envoi">
+  return <section className="space-y-4" aria-label="Redistribution après envoi">
     <h3 className="font-semibold">Redistribuer les apports déjà envoyés</h3>
     <label className="block">Poste et devis
       <NativeSelect disabled={disabled || busy} value={option.version_id + option.item_id} onChange={(event) => {

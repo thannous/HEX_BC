@@ -46,13 +46,13 @@ function SectionHeading({
   tone: "accent" | "brand";
 }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-4">
       <span
         aria-hidden="true"
         className={
           tone === "accent"
-            ? "flex size-8 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent-dark [&_svg]:size-4"
-            : "flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary [&_svg]:size-4"
+            ? "flex size-8 items-center justify-center rounded-control bg-brand-accent/10 text-brand-accent-dark [&_svg]:size-4"
+            : "flex size-8 items-center justify-center rounded-control bg-primary/10 text-primary [&_svg]:size-4"
         }
       >
         {icon}
@@ -82,29 +82,29 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
         icon={<ShoppingBagIcon aria-hidden="true" />}
         title="Aucun article"
         description="Ce bon de commande ne contient pas d’article."
-        className="rounded-lg border border-dashed border-border bg-surface"
+        className="rounded-control border border-dashed border-border bg-surface"
       />
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border-subtle bg-surface">
+    <div className="overflow-x-auto rounded-control border border-border-subtle bg-surface">
       <table className="sheet-table w-full text-sm">
         <thead className="bg-surface-subtle">
           <tr>
-            <th scope="col" className="px-4 py-2.5 text-left text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="px-4 py-2 text-left text-xs font-semibold text-muted-foreground">
               Désignation
             </th>
-            <th scope="col" className="w-20 px-4 py-2.5 text-center text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-20 px-4 py-2 text-center text-xs font-semibold text-muted-foreground">
               Qté
             </th>
-            <th scope="col" className="w-24 px-4 py-2.5 text-center text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-24 px-4 py-2 text-center text-xs font-semibold text-muted-foreground">
               Unité
             </th>
-            <th scope="col" className="w-32 px-4 py-2.5 text-right text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-32 px-4 py-2 text-right text-xs font-semibold text-muted-foreground">
               P.U. HT
             </th>
-            <th scope="col" className="w-32 px-4 py-2.5 text-right text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-32 px-4 py-2 text-right text-xs font-semibold text-muted-foreground">
               Total HT
             </th>
           </tr>
@@ -112,16 +112,16 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
         <tbody className="divide-y divide-border-subtle">
           {items.map((item) => (
             <tr key={item.id}>
-              <td className="px-4 py-3 text-foreground-secondary">
+              <td className="px-4 py-4 text-foreground-secondary">
                 {item.designation?.trim() || item.reference?.trim() || "-"}
               </td>
-              <td className="px-4 py-3 text-center font-semibold tabular-nums text-foreground-secondary">
+              <td className="px-4 py-4 text-center font-semibold tabular-nums text-foreground-secondary">
                 {formatOrderQuantity(item.quantity)}
               </td>
-              <td className="px-4 py-3 text-center text-foreground-secondary">
+              <td className="px-4 py-4 text-center text-foreground-secondary">
                 {item.unit || "Unité à confirmer"}
               </td>
-              <td className="px-4 py-3 text-right font-mono tabular-nums text-foreground-secondary">
+              <td className="px-4 py-4 text-right font-mono tabular-nums text-foreground-secondary">
                 {/* TI-691: a price given for a lot (« 3,42 € les 100 »), a discount subtracted; others as before. */}
                 {lineKindOf(item.line_kind) === "discount"
                   ? formatEUR(signedLineAmount(item.unit_price_ht_cents, "discount"))
@@ -132,7 +132,7 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
                   </p>
                 )}
               </td>
-              <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-foreground">
+              <td className="px-4 py-4 text-right font-mono font-semibold tabular-nums text-foreground">
                 {formatEUR(item.line_total_ht_cents)}
               </td>
             </tr>
@@ -164,7 +164,7 @@ function AttachedDevis({
         icon={<FileTextIcon aria-hidden="true" />}
         title="Aucun document joint"
         description="Les devis fournisseurs apparaîtront ici."
-        className="rounded-lg border border-dashed border-border bg-surface"
+        className="rounded-control border border-dashed border-border bg-surface"
       />
     );
   }
@@ -174,12 +174,12 @@ function AttachedDevis({
       {devis.map((item) => (
         <li
           key={item.id}
-          className="flex flex-wrap items-center gap-3 rounded-lg border border-border-subtle bg-surface p-3 transition-colors hover:border-border"
+          className="flex flex-wrap items-center gap-4 rounded-control border border-border-subtle bg-surface p-4 transition-colors hover:border-border"
         >
-          <FileTypeIcon mimeType={item.mimeType} filename={item.originalFilename} className="!h-10 !w-10 !rounded-lg" />
+          <FileTypeIcon mimeType={item.mimeType} filename={item.originalFilename} className="!h-10 !w-10 !rounded-control" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-foreground">{item.name}</p>
-            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <p className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               <span className="truncate font-mono">{item.originalFilename}</span>
               <span aria-hidden="true">·</span>
               <span className="shrink-0">{formatFileSize(item.fileSizeBytes)}</span>
@@ -234,12 +234,12 @@ export function OrderExpandedDetails({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-3">
+      <div className="space-y-4">
         <SectionHeading icon={<ShoppingBagIcon />} title="Articles commandés" count={itemCount} tone="accent" />
         <OrderedItems items={items} />
       </div>
 
-      <div className="space-y-3 border-t border-border pt-5">
+      <div className="space-y-4 border-t border-border pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionHeading icon={<FileTextIcon />} title="Documents joints" count={order.devis_count} tone="brand" />
           <Link
@@ -254,8 +254,8 @@ export function OrderExpandedDetails({
 
         {order.status === "draft" ? (
           isUploaderOpen ? (
-            <div className="rounded-lg border border-border bg-surface p-4">
-              <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="rounded-control border border-border bg-surface p-4">
+              <div className="mb-4 flex items-center justify-between gap-2">
                 <h4 className="text-sm font-medium text-foreground-secondary">Ajouter des documents</h4>
                 <Button variant="ghost" size="sm" onClick={onCloseUploader}>
                   Fermer

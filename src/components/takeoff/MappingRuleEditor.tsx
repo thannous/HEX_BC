@@ -491,7 +491,7 @@ export function MappingRuleEditor({
       <form className="space-y-6" onSubmit={handleSubmit}>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="md:col-span-2">
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-name">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-name">
               Nom de la règle
             </FieldLabel>
             <Input
@@ -512,7 +512,7 @@ export function MappingRuleEditor({
           </div>
 
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-match-type">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-match-type">
               Type de match
             </FieldLabel>
             <NativeSelect
@@ -536,7 +536,7 @@ export function MappingRuleEditor({
           </div>
 
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-match-pattern">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-match-pattern">
               Pattern de correspondance
             </FieldLabel>
             <Input
@@ -559,8 +559,8 @@ export function MappingRuleEditor({
           </div>
         </div>
 
-        <div className="rounded-xl border border-border bg-surface-subtle p-4">
-          <FieldLabel className="mb-1.5" htmlFor="mapping-rule-preview-designation">
+        <div className="rounded-card border border-border bg-surface-subtle p-4">
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-preview-designation">
             Test de désignation (aperçu)
           </FieldLabel>
           <Input
@@ -575,7 +575,7 @@ export function MappingRuleEditor({
 
         <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-action">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-action">
               Action
             </FieldLabel>
             <NativeSelect
@@ -598,7 +598,7 @@ export function MappingRuleEditor({
           </div>
 
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-priority">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-priority">
               Priorité
             </FieldLabel>
             <Input
@@ -625,7 +625,7 @@ export function MappingRuleEditor({
 
         {state.action === "rename" ? (
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-action-rename">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-action-rename">
               Nouvelle désignation
             </FieldLabel>
             <Input
@@ -648,7 +648,7 @@ export function MappingRuleEditor({
 
         {state.action === "set_price" ? (
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-action-price">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-action-price">
               Prix unitaire (centimes)
             </FieldLabel>
             <Input
@@ -679,7 +679,7 @@ export function MappingRuleEditor({
 
         {state.action === "set_category" ? (
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-action-category">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-action-category">
               UUID catégorie
             </FieldLabel>
             <Input
@@ -702,7 +702,7 @@ export function MappingRuleEditor({
 
         {state.action === "apply_assembly" ? (
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="mapping-rule-action-assembly">
+            <FieldLabel className="mb-2" htmlFor="mapping-rule-action-assembly">
               Ouvrage
             </FieldLabel>
             <NativeSelect
@@ -745,12 +745,12 @@ export function MappingRuleEditor({
         ) : null}
 
         {state.action === "skip" ? (
-          <div className="rounded-xl border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
+          <div className="rounded-card border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
             Cette action ignore l&apos;item source : aucun paramètre supplémentaire requis.
           </div>
         ) : null}
 
-        <label className="flex items-center gap-3">
+        <label className="flex items-center gap-4">
           <input
             type="checkbox"
             checked={state.isActive}
@@ -762,7 +762,7 @@ export function MappingRuleEditor({
           </span>
         </label>
 
-        <div className="flex flex-wrap justify-end gap-3">
+        <div className="flex flex-wrap justify-end gap-4">
           {onCancel ? (
             <Button
               variant="outline"

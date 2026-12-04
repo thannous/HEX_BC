@@ -239,7 +239,7 @@ export function SignaturePad({
       <div
         ref={containerRef}
         className={cn(
-          "relative overflow-hidden rounded-lg border",
+          "relative overflow-hidden rounded-control border",
           disabled ? "border-border bg-muted" : "border-border-strong bg-surface-subtle"
         )}
       >

@@ -285,7 +285,7 @@ export function PlanFileUploadZone({
 
       {/* Drop zone, named by its visible text, then by what it is (label in name) */}
       <div
-        className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
+        className={`rounded-card border-2 border-dashed p-6 text-center transition-colors ${
           dragActive
             ? "border-primary bg-primary/5"
             : "border-border-strong bg-surface-subtle hover:border-subtle-foreground"
@@ -337,11 +337,11 @@ export function PlanFileUploadZone({
       </div>
 
       {entries.length > 0 && (
-        <div className="mt-3 space-y-2">
+        <div className="mt-4 space-y-2">
           {entries.map((entry) => (
             <div
               key={entry.id}
-              className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+              className="flex items-center gap-4 rounded-control border border-border bg-surface px-4 py-2 text-sm"
             >
               <span className="min-w-0 flex-1 truncate text-foreground-secondary">
                 {entry.file.name}
@@ -407,7 +407,7 @@ export function PlanFileUploadZone({
       )}
 
       {dossierWarning && (
-        <div role="alert" className="mt-3 text-sm text-warning">
+        <div role="alert" className="mt-4 text-sm text-warning">
           {dossierWarning}{" "}
           <button
             type="button"

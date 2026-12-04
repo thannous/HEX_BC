@@ -26,7 +26,7 @@ export function BriefTakeoffObjectiveFields({ choice, onChange, approval, onAppr
   }
 
   return (
-    <fieldset className="space-y-3 rounded-md border p-3">
+    <fieldset className="space-y-4 rounded-control border p-4">
       <legend className="px-1 text-sm font-medium">Objectifs du métré</legend>
       <div className="flex flex-wrap gap-2">
         {(["measure_all", "estimate"] as const).map((value) => (
@@ -39,7 +39,7 @@ export function BriefTakeoffObjectiveFields({ choice, onChange, approval, onAppr
       <div className="grid gap-2 sm:grid-cols-2">
         {TAKEOFF_SPECIFIC_OBJECTIVES.map((value) => (
           <label key={value} className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={selected.includes(value)}
+            <input type="checkbox" className="mt-1 size-4 shrink-0" checked={selected.includes(value)}
               aria-labelledby={`${id}-${value}`} aria-describedby={`${id}-${value}-detail`} onChange={(event) => {
                 const next = TAKEOFF_SPECIFIC_OBJECTIVES.filter((candidate) =>
                   candidate === value ? event.target.checked : selected.includes(candidate));
@@ -58,7 +58,7 @@ export function BriefTakeoffObjectiveFields({ choice, onChange, approval, onAppr
         ))}
       </div>
       {choice && asksForGeometry && <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={choice.explicitDimensions ?? false}
+        <input type="checkbox" className="mt-1 size-4 shrink-0" checked={choice.explicitDimensions ?? false}
           onChange={(event) => onChange({ ...choice, explicitDimensions: event.target.checked })} />
         Les plans portent des cotes utilisables pour ces mesures
       </label>}
@@ -71,7 +71,7 @@ export function BriefTakeoffObjectiveFields({ choice, onChange, approval, onAppr
         {status.messages.map((message) => <li key={message}>{message}</li>)}
       </ul>}
       {choice && status?.ready && <label className="flex items-start gap-2 text-sm font-medium">
-        <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={approval}
+        <input type="checkbox" className="mt-1 size-4 shrink-0" checked={approval}
           onChange={(event) => onApproval(event.target.checked)} />
         Je valide les objectifs du métré
       </label>}

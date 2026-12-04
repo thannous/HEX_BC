@@ -26,7 +26,7 @@ type Section = Extract<FindCommand,{kind: "add"}>["entries"][number]["section"];
 
 function AdditionFields({ find, sections, index }: { find: UnlistedFind; sections: FindsView["sections"]; index: number }) {
   const [choice,setChoice] = useState("default");
-  return <fieldset className="min-w-0 space-y-2 rounded border p-3">
+  return <fieldset className="min-w-0 space-y-2 rounded-tag border p-4">
     <legend className="px-1 text-sm font-medium">{find.designation}</legend>
     <label className="block text-sm">Désignation<Input name={`label-${index}`} defaultValue={find.designation} required maxLength={4000} /></label>
     <div className="grid gap-2 sm:grid-cols-2">
@@ -99,11 +99,11 @@ export function UnlistedFinds({ view, projectId, planKey, refresh, measure }: {
   }
   const truncated = view.notices.filter(n => n.truncated && inScope(n));
   if (!finds.length && !dismissed.length && !view.notices.some(inScope) && !message && !justAdded.length) return null;
-  return <section className="space-y-3 rounded-lg border p-3" id="ouvrages-hors-liste" aria-labelledby="titre-hors-liste">
+  return <section className="space-y-4 rounded-control border p-4" id="ouvrages-hors-liste" aria-labelledby="titre-hors-liste">
     <h3 id="titre-hors-liste" className="font-semibold">Ouvrages vus sur le plan, hors liste ({finds.length})</h3>
     {truncated.map((n,i) => <p key={i} className="text-sm text-warning">{n.planName} · la lecture a vu davantage d’ouvrages hors liste que ceux affichés.</p>)}
     {view.canWrite && selectedFinds.length > 0 && <Button size="sm" onClick={() => edit("add",selectedFinds)}>Ajouter les {selectedFinds.length} ouvrages à la liste</Button>}
-    <ul className="divide-y">{finds.map(f => <li key={coord(f)} className="flex flex-wrap items-start justify-between gap-3 py-3">
+    <ul className="divide-y">{finds.map(f => <li key={coord(f)} className="flex flex-wrap items-start justify-between gap-4 py-4">
       <div className="flex min-w-0 gap-2">
         {view.canWrite && <input type="checkbox" className="mt-1" aria-label={`Sélectionner l’ouvrage « ${f.designation} »`}
           checked={selected.includes(coord(f))} onChange={e => setSelected(e.target.checked ? [...selected,coord(f)] : selected.filter(id => id !== coord(f)))} />}
@@ -131,7 +131,7 @@ export function UnlistedFinds({ view, projectId, planKey, refresh, measure }: {
     {error && !editor && <p role="alert">{error}</p>}
     {view.canWrite && editor && <Dialog open onOpenChange={open => { if (!open && !busy) setEditor(null); }}>
       <DialogContent size="md"><DialogHeader><DialogTitle>{editor.kind === "add" ? "Ajouter à la liste" : "Écarter l’ouvrage"}</DialogTitle></DialogHeader>
-        <form className="space-y-3" onSubmit={submit}>
+        <form className="space-y-4" onSubmit={submit}>
           <div className="max-h-[55vh] space-y-2 overflow-y-auto">
             {editor.kind === "add" ? editor.finds.map((f,i) => <AdditionFields key={coord(f)} find={f} sections={view.sections} index={i} />)
               : <><p>{editor.finds[0].designation}</p><label className="block text-sm">Motif<NativeSelect value={reason}

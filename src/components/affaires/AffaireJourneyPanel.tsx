@@ -91,7 +91,7 @@ export function AffairePilotagePanel(props: Props) {
       <h3>{documents.length === 0 ? "Documents de l'affaire" : journey.reviewCount ? "Vérifier les documents reçus" : journey.processingCount ? AFFAIRE_INTAKE_PROCESSING_LABEL : journey.briefConfirmed ? "Dossier confirmé" : "Confirmer le brief de l'affaire"}</h3>
       <p className="journey-description">{journey.reviewCount ? `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s restent" : " reste"} à classer avant de confirmer le périmètre de l'étude.` : journey.processingCount ? "Le classement se poursuit. Vous pouvez consulter les pièces déjà reçues." : journey.briefConfirmed ? "Le périmètre de l'étude a été confirmé. Les documents restent consultables." : "Relisez les hypothèses, le périmètre et les pièces attendues avant de confirmer le brief."}</p>
       {onOpenDocuments ? <Button onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight size={14} aria-hidden="true" /></Button> : null}
-      {intakeWorkspace?.briefDraft && !journey.briefConfirmed && journey.reviewCount === 0 && journey.processingCount === 0 ? <div className="mt-3"><JourneyAction action={onOpenSurface ? { kind: "surface", surfaceId: "brief-confirm", label: "Ouvrir le brief" } : { kind: "href", href: "#brief", label: "Consulter le brief" }} onOpenSurface={onOpenSurface} /></div> : null}
+      {intakeWorkspace?.briefDraft && !journey.briefConfirmed && journey.reviewCount === 0 && journey.processingCount === 0 ? <div className="mt-4"><JourneyAction action={onOpenSurface ? { kind: "surface", surfaceId: "brief-confirm", label: "Ouvrir le brief" } : { kind: "href", href: "#brief", label: "Consulter le brief" }} onOpenSurface={onOpenSurface} /></div> : null}
       {exceptionList(stage)}
     </>;
     if (stage === "etude") return <>
@@ -111,7 +111,7 @@ export function AffairePilotagePanel(props: Props) {
   }
 
   if (props.workspaceView === "submission") {
-    return <section className="affaire-journey space-y-5" aria-label="Remise et commandes">
+    return <section className="affaire-journey space-y-6" aria-label="Remise et commandes">
       {journey.canShowOutput ? <div className="journey-panel journey-panel-body">{stageContent("remise")}</div> : null}
       {journey.showPurchases ? stageContent("achats") : currentVersion ? <JourneyLink href="#finish-line-orders">{(props.finishLineSummary?.readyToOrder.counts?.totalSupplierLines ?? 0) > 0 ? "Préparer les achats de cette version" : "Consulter les commandes existantes"}</JourneyLink> : null}
     </section>;

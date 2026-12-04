@@ -16,8 +16,8 @@ export function EstimateApprovalReviewHistorySection({
   }
 
   return (
-    <section className="rounded-lg border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="rounded-control border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">
             Dernière décision
@@ -42,7 +42,7 @@ export function EstimateApprovalReviewHistorySection({
         </p>
       ) : null}
       {latestReview.submissionMessage ? (
-        <div className="mt-4 rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3">
+        <div className="mt-4 rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Message de contexte
           </p>
@@ -75,7 +75,7 @@ export function EstimateApprovalReviewHistorySection({
                   {group.comments.map((comment) => (
                     <li
                       key={comment.id}
-                      className="rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3"
+                      className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <p className="min-w-0 break-words text-sm font-semibold text-foreground">
@@ -102,15 +102,15 @@ export function EstimateApprovalReviewHistorySection({
       )}
 
       {olderReviews.length > 0 ? (
-        <details className="mt-4 rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3">
-          <summary className="cursor-pointer rounded-sm text-sm font-medium text-foreground-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <details className="mt-4 rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
+          <summary className="cursor-pointer rounded-tag text-sm font-medium text-foreground-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             Voir les cycles précédents ({olderReviews.length})
           </summary>
-          <div className="mt-3 space-y-3">
+          <div className="mt-4 space-y-4">
             {olderReviews.map((cycle) => (
               <div
                 key={cycle.id}
-                className="rounded-lg border border-border bg-surface px-3 py-3"
+                className="rounded-control border border-border bg-surface px-4 py-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -125,7 +125,7 @@ export function EstimateApprovalReviewHistorySection({
                   <DecisionBadge decision={cycle.decision} />
                 </div>
                 {cycle.assignedReviewer ? (
-                  <p className="mt-3 break-words text-sm text-foreground-secondary">
+                  <p className="mt-4 break-words text-sm text-foreground-secondary">
                     Validateur assigné : {cycle.assignedReviewer.fullName}
                   </p>
                 ) : null}
@@ -135,7 +135,7 @@ export function EstimateApprovalReviewHistorySection({
                   </p>
                 ) : null}
                 {cycle.comments.length > 0 ? (
-                  <ul className="mt-3 space-y-2">
+                  <ul className="mt-4 space-y-2">
                     {cycle.comments.map((comment) => (
                       <li key={comment.id} className="break-words text-sm text-foreground-secondary">
                         <span className="font-medium text-foreground">
@@ -147,7 +147,7 @@ export function EstimateApprovalReviewHistorySection({
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-3 text-sm text-muted-foreground">
+                  <p className="mt-4 text-sm text-muted-foreground">
                     Aucun commentaire ciblé sur ce cycle.
                   </p>
                 )}

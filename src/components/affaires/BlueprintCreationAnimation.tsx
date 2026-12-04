@@ -120,7 +120,7 @@ export function BlueprintCreationAnimation({
 
           <AnimatePresence>
             {stage >= 2 && (
-              <div className="absolute top-[30%] left-[15%] md:left-[20%] font-mono text-3xl md:text-5xl font-bold tracking-tight text-brand-blue-dark">
+              <div className="absolute top-[30%] left-[15%] md:left-[20%] font-mono text-3xl md:text-4xl font-bold tracking-tight text-brand-blue-dark">
                 <span className="relative inline-block py-2">
                   <motion.span
                     className="block"
@@ -238,7 +238,7 @@ export function BlueprintCreationAnimation({
           {stage !== 3 ? (
             <motion.p
               key="creating"
-              className="rounded-full bg-surface/80 px-6 py-2.5 text-sm font-medium text-slate-600 shadow-sm backdrop-blur-sm"
+              className="rounded-full bg-surface/80 px-6 py-2 text-sm font-medium text-slate-600 shadow-sm backdrop-blur-sm"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -249,7 +249,7 @@ export function BlueprintCreationAnimation({
           ) : (
             <motion.p
               key="done"
-              className="rounded-full bg-surface/80 px-6 py-2.5 text-sm font-semibold text-success shadow-sm backdrop-blur-sm"
+              className="rounded-full bg-surface/80 px-6 py-2 text-sm font-semibold text-success shadow-sm backdrop-blur-sm"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2 }}

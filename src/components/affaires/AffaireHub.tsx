@@ -1024,7 +1024,7 @@ export function AffaireHub({
                     ) : null}
                     {commandBarSuggestions.length > 0 && (
                       <>
-                        <div aria-hidden="true" className="mx-0.5 h-5 w-px bg-border" />
+                        <div aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
                         <CockpitDecisionSuggestionCard projectId={summary.project.id} suggestions={visibleCockpitSuggestions} />
                         <CockpitCommandBar
                           suggestions={commandBarSuggestions}
@@ -1108,7 +1108,7 @@ export function AffaireHub({
 
       <div className={`${shellStyles.contextBar} ${shellStyles.affaireContext} flex min-w-0 items-center`}>
         <Breadcrumbs
-          className="flex-1 [&_li:first-child]:shrink-0 [&_li:last-child]:shrink-0 [@media(pointer:coarse)]:[&_a]:py-3"
+          className="flex-1 [&_li:first-child]:shrink-0 [&_li:last-child]:shrink-0 [@media(pointer:coarse)]:[&_a]:py-4"
           keepCurrentOnMobile
           items={[
             { label: "Affaires", href: "/dashboard/affaires" },
@@ -1171,10 +1171,10 @@ export function AffaireHub({
 
       {importResult && (
         <Alert variant="success" className="mb-4 animate-fade-in">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-4">
             <div>
               <AlertTitle className="text-foreground">Import terminé</AlertTitle>
-              <AlertDescription className="mt-0.5 text-xs">
+              <AlertDescription className="mt-1 text-xs">
                 {importResult.stats.insertedRows} ligne
                 {importResult.stats.insertedRows > 1 ? "s" : ""} insérée
                 {importResult.stats.insertedRows > 1 ? "s" : ""}
@@ -1216,7 +1216,7 @@ export function AffaireHub({
         {!showImportFlow && ((isFreshStartState && activeSection === "register") || ((isFreshStartState || !summary.currentVersion) && activeSection === "submission")) ? <section className="affaire-workbench-intro" aria-label={activeSection === "register" ? "Suivi du dossier" : "Préparation de la remise"}>
           <h2>{activeSection === "register" ? "Points à traiter" : "Préparer la remise"}</h2>
           <p>{activeSection === "register" ? "Ajoutez les pièces et précisez le périmètre du dossier pour organiser les points à suivre." : "Le devis n’est pas encore chiffré. Préparez le dossier et ses lignes avant la validation et l’envoi."}</p>
-          <Button className="mt-5" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
+          <Button className="mt-6" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
         </section> : null}
         {!showImportFlow && !documentsOpen && intakeWorkspace && activeSection === "dossier" &&
           <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />}
@@ -1347,7 +1347,7 @@ export function AffaireHub({
             </div>
           ) : null}
 
-          <div className="space-y-5">
+          <div className="space-y-6">
             <div className="contents">
               {isFreshStartState && intakeWorkspace !== undefined && (
                 <div id="intake" className="scroll-mt-24" hidden={activeSection !== "dossier"}>
@@ -1381,7 +1381,7 @@ export function AffaireHub({
                   />
                 </div>
               )}
-              <div hidden={activeSection !== "estimate"} className="space-y-5">
+              <div hidden={activeSection !== "estimate"} className="space-y-6">
               {!isReadOnlyReview ? workbenchToolbar : null}
               {!isFreshStartState ? (
                 <FinancialSummaryCard
@@ -1467,7 +1467,7 @@ export function AffaireHub({
                 </div>
               ) : null}
               {summary.currentVersion && approvalJournal ? (
-                <div hidden={activeSection !== "submission"} className="mt-5"><EstimateApprovalDecisionJournalCard
+                <div hidden={activeSection !== "submission"} className="mt-6"><EstimateApprovalDecisionJournalCard
                   versionId={summary.currentVersion.id}
                   initialJournal={approvalJournal}
                 /></div>

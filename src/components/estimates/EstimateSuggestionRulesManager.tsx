@@ -212,7 +212,7 @@ export function EstimateSuggestionRulesManager({
   }
 
   return (
-    <Card className="p-5 sm:p-8">
+    <Card className="p-6 sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-foreground">
@@ -350,7 +350,7 @@ export function EstimateSuggestionRulesManager({
       </div>
 
       {formError && (
-        <Alert variant="danger" className="mt-3">
+        <Alert variant="danger" className="mt-4">
           {formError}
         </Alert>
       )}

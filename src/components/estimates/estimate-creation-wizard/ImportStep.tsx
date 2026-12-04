@@ -143,7 +143,7 @@ export function ImportStep({
 
       <section
         aria-labelledby="wiz-dpgf-import-title"
-        className="rounded-lg border border-border bg-surface p-4"
+        className="rounded-control border border-border bg-surface p-4"
       >
         <h3 id="wiz-dpgf-import-title" className="text-sm font-semibold text-foreground">
           Import DPGF (optionnel)
@@ -159,7 +159,7 @@ export function ImportStep({
           </p>
         ) : null}
         {projectId && linkedDpgfSourceError ? (
-          <Alert variant="danger" className="mt-3 text-xs">
+          <Alert variant="danger" className="mt-4 text-xs">
             {linkedDpgfSourceError}
           </Alert>
         ) : null}
@@ -171,7 +171,7 @@ export function ImportStep({
         <div
           role="group"
           aria-labelledby="wiz-dpgf-import-title"
-          className="mt-3 grid gap-2 sm:grid-cols-2"
+          className="mt-4 grid gap-2 sm:grid-cols-2"
         >
           <Button
             variant={data.dpgfImportMode === "none" ? "primary" : "outline"}
@@ -191,7 +191,7 @@ export function ImportStep({
             DPGF source à importer
           </Button>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground" aria-live="polite">
+        <p className="mt-4 text-xs text-muted-foreground" aria-live="polite">
           {data.dpgfImportMode === "source"
             ? "La version sera créée avec les lignes du DPGF source lié."
             : "Aucun pré-remplissage depuis le DPGF source à la création."}
@@ -200,12 +200,12 @@ export function ImportStep({
 
       <section
         aria-labelledby="wiz-summary-title"
-        className="rounded-lg border border-border-subtle bg-surface-subtle p-4"
+        className="rounded-control border border-border-subtle bg-surface-subtle p-4"
       >
-        <h3 id="wiz-summary-title" className="mb-3 text-sm font-semibold text-foreground">
+        <h3 id="wiz-summary-title" className="mb-4 text-sm font-semibold text-foreground">
           Récapitulatif
         </h3>
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-muted-foreground">Projet</dt>
             <dd className="break-words font-medium text-foreground">

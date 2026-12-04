@@ -117,8 +117,8 @@ export function MaterialRequestPdfViewer({
   }, [pdf, page, zoom, width]);
 
   return (
-    <div className={`flex flex-col overflow-hidden rounded-lg border border-border bg-surface-subtle ${className ?? "aspect-square w-full"}`}>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-2 py-1.5">
+    <div className={`flex flex-col overflow-hidden rounded-control border border-border bg-surface-subtle ${className ?? "aspect-square w-full"}`}>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-2 py-2">
         <div className="flex items-center gap-1">
           <Button
             type="button"
@@ -157,7 +157,7 @@ export function MaterialRequestPdfViewer({
           </Button>
           <button
             type="button"
-            className="rounded px-1 text-xs tabular-nums text-muted-foreground hover:text-foreground"
+            className="rounded-tag px-1 text-xs tabular-nums text-muted-foreground hover:text-foreground"
             onClick={() => setZoom(1)}
             title="Ajuster à la largeur"
           >
@@ -175,7 +175,7 @@ export function MaterialRequestPdfViewer({
           </Button>
         </div>
       </div>
-      <div ref={container} className="relative min-h-0 flex-1 overflow-auto p-3">
+      <div ref={container} className="relative min-h-0 flex-1 overflow-auto p-4">
         {loading ? (
           <div role="status" className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
             <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />

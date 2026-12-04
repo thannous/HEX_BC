@@ -11,11 +11,11 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <PublicPage>
-      <article className="mx-auto max-w-3xl space-y-10">
+      <article className="mx-auto max-w-3xl space-y-12">
         <header>
-          <p className="mb-3 text-sm text-muted-foreground">MergeOne · TIMAX · Mise à jour le 29 octobre 2026</p>
+          <p className="mb-4 text-sm text-muted-foreground">MergeOne · TIMAX · Mise à jour le 29 octobre 2026</p>
           <h1 className="text-4xl font-bold tracking-tight">Conditions d’utilisation</h1>
-          <p className="mt-5 text-lg leading-8 text-muted-foreground">MergeOne est le service de préparation d’affaires et de chiffrage BTP proposé par TIMAX.</p>
+          <p className="mt-6 text-lg leading-relaxed text-muted-foreground">MergeOne est le service de préparation d’affaires et de chiffrage BTP proposé par TIMAX.</p>
         </header>
         <PolicySection title="Usage professionnel et accès">
           <p>Le service permet notamment de rassembler des documents, importer des DPGF, préparer des métrés, établir des devis et gérer des commandes. Vous utilisez un compte personnel au sein d’une entreprise ; son responsable gère les invitations et les droits des membres.</p>

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 /** House pills (the legacy `.status-badge` look): rounded, semibold, optional status dot. */
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-full border font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3",
+  "inline-flex w-fit shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full border font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3",
   {
     variants: {
       variant: {
@@ -24,7 +24,7 @@ const badgeVariants = cva(
       },
       size: {
         sm: "h-5 px-2 text-micro",
-        md: "h-6 px-2.5 text-xs",
+        md: "h-6 px-2 text-xs",
       },
     },
     defaultVariants: {

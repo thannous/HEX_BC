@@ -81,9 +81,9 @@ export function AffairesCardList({
                 <Link
                   href={`/dashboard/affaires/${item.projectId}`}
                   prefetch={false}
-                  className="block flex-1 rounded-t-lg p-4 pb-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                  className="block flex-1 rounded-t-control p-4 pb-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                 >
-                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                     <div className="min-w-0 flex-1 basis-48">
                       <CardTitle className="wrap-anywhere text-(length:--type-panel-title) leading-snug">
                         {item.projectName}
@@ -112,7 +112,7 @@ export function AffairesCardList({
                     </p>
                   )}
 
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <div className="mb-4 flex flex-wrap items-center gap-2">
                     {hasCurrentVersion ? (
                       <AffaireStatusBadges
                         currentVersionNumber={item.currentVersionNumber!}
@@ -139,12 +139,12 @@ export function AffairesCardList({
                   </div>
                 </Link>
 
-                <CardFooter className="justify-start gap-1 px-3 py-2 sm:px-3">
+                <CardFooter className="justify-start gap-1 px-4 py-2 sm:px-4">
                   {isDraftOnly && onToggleProjectSelection ? (
                     <label className="mr-auto inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-1 text-(length:--type-action) text-muted-foreground sm:pointer-fine:min-h-8">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 rounded border-border-strong text-primary"
+                        className="h-4 w-4 rounded-tag border-border-strong text-primary"
                         checked={selectedProjectIds.has(item.projectId)}
                         aria-label={`Sélectionner l'affaire ${item.projectName}`}
                         onChange={() => onToggleProjectSelection(item.projectId)}

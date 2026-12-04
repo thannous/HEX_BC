@@ -74,9 +74,9 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
         <form
           noValidate
           onSubmit={handleSubmit}
-          className="flex min-w-0 flex-col gap-5 rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5"
+          className="flex min-w-0 flex-col gap-6 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6"
         >
-          <fieldset className="flex min-w-0 flex-col gap-3" disabled={isPending}>
+          <fieldset className="flex min-w-0 flex-col gap-4" disabled={isPending}>
             <legend id={`${groupId}-legend`} className="text-sm font-semibold text-foreground">
               Les ingénieurs modifient
             </legend>
@@ -86,7 +86,7 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
                 <label
                   key={inputId}
                   htmlFor={inputId}
-                  className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border p-3 has-[:checked]:border-primary has-[:checked]:bg-surface-subtle"
+                  className="flex min-h-11 cursor-pointer items-start gap-4 rounded-control border border-border p-4 has-[:checked]:border-primary has-[:checked]:bg-surface-subtle"
                 >
                   <input
                     id={inputId}

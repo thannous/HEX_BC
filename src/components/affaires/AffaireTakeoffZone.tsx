@@ -148,7 +148,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       id={AFFAIRE_TAKEOFF_ZONE_ID}
       aria-labelledby="affaire-takeoff-zone-title"
       tabIndex={-1}
-      className="scroll-mt-24 rounded-lg border border-border bg-surface p-4 shadow-card outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-5"
+      className="scroll-mt-24 rounded-control border border-border bg-surface p-4 shadow-card outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="affaire-takeoff-zone-title" className="text-sm font-semibold text-foreground">Métré de l’affaire</h2>
@@ -159,7 +159,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           <p className="text-sm text-foreground-secondary">{(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message}</p>
         ) : null}
         {model.pieces.length > 0 ? (
-          <ul aria-label="Pièces concernées" className="list-disc space-y-0.5 pl-5 text-sm text-foreground-secondary">
+          <ul aria-label="Pièces concernées" className="list-disc space-y-1 pl-6 text-sm text-foreground-secondary">
             {model.pieces.map((piece) => <li key={piece.id}>{piece.name}</li>)}
           </ul>
         ) : null}
@@ -170,9 +170,9 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         ) : null}
         {omitted.length > 0 ? <p className="text-xs text-muted-foreground">Pièces non lues : {omitted.join(", ")}.</p> : null}
         {model.dossierChange ? (
-          <div className="rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm">
+          <div className="rounded-control border border-warning-border bg-warning-subtle p-4 text-sm">
             <p className="font-medium text-foreground">Dossier modifié depuis l’analyse</p>
-            <ul className="mt-1 space-y-0.5 text-foreground-secondary">
+            <ul className="mt-1 space-y-1 text-foreground-secondary">
               {model.dossierChange.added.length > 0 ? <li>Ajoutés : {model.dossierChange.added.map((piece) => piece.name).join(", ")}</li> : null}
               {model.dossierChange.replaced.length > 0 ? <li>Remplacés : {model.dossierChange.replaced.map((piece) => piece.name).join(", ")}</li> : null}
               {model.dossierChange.removed.length > 0 ? <li>Retirés : {model.dossierChange.removed.map((piece) => piece.name).join(", ")}</li> : null}
@@ -182,7 +182,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         ) : null}
         {model.notice ? (
           <p className="flex items-start gap-2 text-sm text-foreground-secondary">
-            <BellIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <BellIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
             <span>
               <span className="font-medium text-foreground">{model.notice.title}</span> · {model.notice.at}
               {model.notice.reason ? <span className="block text-xs text-muted-foreground">{model.notice.reason}</span> : null}
@@ -194,7 +194,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         ) : null}
       </div>
       {model.gesture || model.reviews.length > 0 || model.links.length > 0 || dialogMode ? (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           {model.gesture ? (
             <TakeoffAssumeControls key={`${model.gesture.requestId}:${model.gesture.revision}`} projectId={projectId}
               requestId={model.gesture.requestId} revision={model.gesture.revision} action={model.gesture.kind}

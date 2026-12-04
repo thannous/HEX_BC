@@ -229,9 +229,9 @@ export function ProductPriceTemplateImport({
           </DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="gap-5">
-          <section className="rounded-lg border border-border bg-surface-subtle p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+        <DialogBody className="gap-6">
+          <section className="rounded-control border border-border bg-surface-subtle p-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">1. Préparer le fichier</h3>
                 <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
@@ -250,14 +250,14 @@ export function ProductPriceTemplateImport({
             </div>
           </section>
 
-          <section className="rounded-lg border border-dashed border-border-strong bg-surface p-4">
+          <section className="rounded-control border border-dashed border-border-strong bg-surface p-4">
             <label
               className="block text-sm font-semibold text-foreground"
               htmlFor="product-price-template-file"
             >
               2. Sélectionner le fichier XLSX
             </label>
-            <p id="product-price-template-help" className="mb-3 mt-1 text-xs text-muted-foreground">
+            <p id="product-price-template-help" className="mb-4 mt-1 text-xs text-muted-foreground">
               Fichier .xlsx uniquement, 5 Mo maximum. Le fichier est contrôlé avant tout import.
             </p>
             <input
@@ -270,13 +270,13 @@ export function ProductPriceTemplateImport({
               onChange={handleFileChange}
               className={cn(
                 controlSurface,
-                "block w-full px-3 py-2.5 text-sm file:mr-4 file:rounded-md file:border-0 file:bg-primary file:px-4 file:py-1.5 file:font-medium file:text-primary-foreground hover:file:brightness-105"
+                "block w-full px-4 py-2 text-sm file:mr-4 file:rounded-control file:border-0 file:bg-primary file:px-4 file:py-2 file:font-medium file:text-primary-foreground hover:file:brightness-105"
               )}
             />
             {fileName ? <p className="mt-2 text-xs text-muted-foreground">Fichier : {fileName}</p> : null}
           </section>
 
-          <div aria-live="polite" className="space-y-3 empty:hidden">
+          <div aria-live="polite" className="space-y-4 empty:hidden">
             {isReading ? <ImportProgress label="Analyse du fichier…" value={45} /> : null}
             {isImporting ? <ImportProgress label="Enregistrement dans le catalogue…" value={75} /> : null}
             {error ? <Alert variant="danger">{error}</Alert> : null}
@@ -284,7 +284,7 @@ export function ProductPriceTemplateImport({
           </div>
 
           {result ? (
-            <div className="space-y-5">
+            <div className="space-y-6">
               <TemplatePreview result={result} selectedProducts={products.length} selectedPrices={prices.length}
                 invalidRowsExcluded={ignoreInvalidRows} />
               {canIgnoreInvalidRows ? (
@@ -335,8 +335,8 @@ function TemplatePreview({ result, selectedProducts, selectedPrices, invalidRows
   invalidRowsExcluded: boolean;
 }>) {
   return (
-    <div className="space-y-5">
-      <dl className="grid gap-3 sm:grid-cols-3">
+    <div className="space-y-6">
+      <dl className="grid gap-4 sm:grid-cols-3">
         <SummaryCard label="Produits sélectionnés" value={selectedProducts} tone="success" />
         <SummaryCard label="Tarifs sélectionnés" value={selectedPrices} tone="success" />
         <SummaryCard
@@ -384,15 +384,15 @@ function ProductsPreview({
   return (
     <section aria-labelledby="template-products-preview-title" className="space-y-2">
       <h3 id="template-products-preview-title" className="text-sm font-semibold">Aperçu des produits</h3>
-      <div className="overflow-x-auto rounded-lg border border-border" role="region" tabIndex={0}
+      <div className="overflow-x-auto rounded-control border border-border" role="region" tabIndex={0}
         aria-labelledby="template-products-preview-title">
         <table aria-labelledby="template-products-preview-title"
           className="sheet-table w-full min-w-[600px] text-left text-sm">
           <thead className="bg-surface-subtle text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-3 py-2">Inclure</th>
-              <th scope="col" className="px-3 py-2">Produit</th>
-              <th scope="col" className="px-3 py-2">Changements</th>
+              <th scope="col" className="px-4 py-2">Inclure</th>
+              <th scope="col" className="px-4 py-2">Produit</th>
+              <th scope="col" className="px-4 py-2">Changements</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
@@ -401,21 +401,21 @@ function ProductsPreview({
               const change = changes.get(normalizedReference(product.reference));
               return (
                 <tr key={product.reference}>
-                  <td className="px-3 py-2 align-top">
+                  <td className="px-4 py-2 align-top">
                     <input type="checkbox" aria-label={`Inclure le produit ${product.reference}`}
                       checked={!excluded.has(rowIndex)} disabled={disabled} onChange={() => onToggle(rowIndex)} />
                   </td>
-                  <td className="px-3 py-2 align-top">
+                  <td className="px-4 py-2 align-top">
                     <div className="font-mono text-xs">{product.reference}</div>
                     <div>{product.designation}</div>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-4 py-2">
                     {change?.kind === "create" ? (
                       <span>Création · {product.unit ?? "u"} · {formatEuro(product.unit_price_cents ?? 0)}</span>
                     ) : null}
                     {change?.kind === "unchanged" ? <span>Aucune modification de l’article</span> : null}
                     {change && change.changes.length > 0 ? (
-                      <dl className="grid grid-cols-[max-content_1fr] gap-x-3">
+                      <dl className="grid grid-cols-[max-content_1fr] gap-x-4">
                         {change.changes.map(({ field, before, after }) => (
                           <div key={field} className="contents">
                             <dt className="font-medium">{field}</dt>
@@ -458,20 +458,20 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
   return (
     <section aria-labelledby="template-prices-preview-title" className="space-y-2">
       <h3 id="template-prices-preview-title" className="text-sm font-semibold">Aperçu des tarifs fournisseurs</h3>
-      <div className="overflow-x-auto rounded-lg border border-border" role="region" tabIndex={0}
+      <div className="overflow-x-auto rounded-control border border-border" role="region" tabIndex={0}
         aria-labelledby="template-prices-preview-title">
         <table aria-labelledby="template-prices-preview-title"
           className="sheet-table w-full min-w-[700px] text-left text-sm">
           <thead className="bg-surface-subtle text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-3 py-2">Inclure</th>
-              <th scope="col" className="px-3 py-2">Produit</th>
-              <th scope="col" className="px-3 py-2">Fournisseur</th>
-              <th scope="col" className="px-3 py-2">Réf. fournisseur</th>
-              <th scope="col" className="px-3 py-2">Quantité minimale</th>
-              <th scope="col" className="px-3 py-2 text-right">Prix HT</th>
-              <th scope="col" className="px-3 py-2">Date du prix</th>
-              <th scope="col" className="px-3 py-2">Résultat prévu</th>
+              <th scope="col" className="px-4 py-2">Inclure</th>
+              <th scope="col" className="px-4 py-2">Produit</th>
+              <th scope="col" className="px-4 py-2">Fournisseur</th>
+              <th scope="col" className="px-4 py-2">Réf. fournisseur</th>
+              <th scope="col" className="px-4 py-2">Quantité minimale</th>
+              <th scope="col" className="px-4 py-2 text-right">Prix HT</th>
+              <th scope="col" className="px-4 py-2">Date du prix</th>
+              <th scope="col" className="px-4 py-2">Résultat prévu</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
@@ -480,15 +480,15 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
               const change = comparisonByRow.get(rowIndex);
               return (
                 <tr key={`${price.product_reference}-${price.supplier_name}-${rowIndex}`}>
-                  <td className="px-3 py-2">
+                  <td className="px-4 py-2">
                     <input type="checkbox" aria-label={`Inclure le tarif ${rowIndex + 1} pour ${price.product_reference}`}
                       checked={!excluded.has(rowIndex)} disabled={disabled} onChange={() => onToggle(rowIndex)} />
                   </td>
-                  <td className="px-3 py-2 font-mono text-xs">{price.product_reference}</td>
-                  <td className="px-3 py-2">{price.supplier_name}</td>
-                  <td className="px-3 py-2">{price.supplier_sku ?? "—"}</td>
-                  <td className="px-3 py-2 tabular-nums">{price.min_quantity.toLocaleString("fr-FR")} {price.unit}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">
+                  <td className="px-4 py-2 font-mono text-xs">{price.product_reference}</td>
+                  <td className="px-4 py-2">{price.supplier_name}</td>
+                  <td className="px-4 py-2">{price.supplier_sku ?? "—"}</td>
+                  <td className="px-4 py-2 tabular-nums">{price.min_quantity.toLocaleString("fr-FR")} {price.unit}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">
                     {formatCurrency(price.unit_price_cents, price.currency)}
                     {change?.current_cents != null ? (
                       <div className="text-xs text-muted-foreground">
@@ -496,8 +496,8 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
                       </div>
                     ) : null}
                   </td>
-                  <td className="px-3 py-2">{formatDate(price.valid_from)}</td>
-                  <td className="max-w-64 px-3 py-2">
+                  <td className="px-4 py-2">{formatDate(price.valid_from)}</td>
+                  <td className="max-w-64 px-4 py-2">
                     {change ? (
                       <>
                         <span className={change.kind === "blocked" ? "font-medium text-danger" : "font-medium"}>
@@ -526,7 +526,7 @@ function PreviewPages({ total, page, setPage }: Readonly<{
   const pages = Math.ceil(total / PREVIEW_ROWS_COUNT);
   if (pages < 2) return null;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-4">
       <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Précédent</Button>
       <span className="text-sm text-muted-foreground">Page {page + 1} sur {pages}</span>
       <Button variant="outline" size="sm" disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>Suivant</Button>
@@ -540,26 +540,26 @@ function IssuesPreview({ issues, excluded }: Readonly<{ issues: ProductPriceTemp
       <h3 id="template-issues-title" className="mb-2 text-sm font-semibold text-danger">
         Anomalies détectées
       </h3>
-      <div className="relative max-h-48 overflow-auto rounded-lg border border-danger-border" role="region" tabIndex={0} aria-label="Anomalies détectées">
+      <div className="relative max-h-48 overflow-auto rounded-control border border-danger-border" role="region" tabIndex={0} aria-label="Anomalies détectées">
         <table
           aria-labelledby="template-issues-title"
           className="sheet-table w-full min-w-[640px] text-left text-sm"
         >
           <thead className="sticky top-0 bg-danger-subtle text-xs text-danger">
             <tr>
-              <th scope="col" className="px-3 py-2 font-semibold">Feuille</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Ligne</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Message</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Niveau</th>
+              <th scope="col" className="px-4 py-2 font-semibold">Feuille</th>
+              <th scope="col" className="px-4 py-2 font-semibold">Ligne</th>
+              <th scope="col" className="px-4 py-2 font-semibold">Message</th>
+              <th scope="col" className="px-4 py-2 font-semibold">Niveau</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-danger-border">
             {issues.map((issue, index) => (
               <tr key={`${issue.sheet}-${issue.row ?? "sheet"}-${issue.code}-${index}`}>
-                <td className="px-3 py-2 text-foreground-secondary">{issue.sheet}</td>
-                <td className="px-3 py-2 tabular-nums text-foreground-secondary">{issue.row ?? "—"}</td>
-                <td className="px-3 py-2 text-danger">{issue.message}</td>
-                <td className="px-3 py-2 font-medium text-danger">
+                <td className="px-4 py-2 text-foreground-secondary">{issue.sheet}</td>
+                <td className="px-4 py-2 tabular-nums text-foreground-secondary">{issue.row ?? "—"}</td>
+                <td className="px-4 py-2 text-danger">{issue.message}</td>
+                <td className="px-4 py-2 font-medium text-danger">
                   {issue.blocking ? (excluded ? "Ligne exclue" : "Bloquante") : "À vérifier"}
                 </td>
               </tr>
@@ -588,7 +588,7 @@ function SummaryCard({
         : "text-foreground";
 
   return (
-    <div className="rounded-lg border border-border bg-surface px-4 py-3">
+    <div className="rounded-control border border-border bg-surface px-4 py-4">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className={`mt-1 text-lg font-semibold ${valueClass}`}>{value}</dd>
     </div>
@@ -597,8 +597,8 @@ function SummaryCard({
 
 function ImportProgress({ label, value }: Readonly<{ label: string; value: number }>) {
   return (
-    <div className="rounded-lg border border-info-border bg-info-subtle p-3">
-      <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-info">
+    <div className="rounded-control border border-info-border bg-info-subtle p-4">
+      <div className="mb-2 flex items-center justify-between gap-4 text-xs font-medium text-info">
         <span>{label}</span>
         <span>{value} %</span>
       </div>

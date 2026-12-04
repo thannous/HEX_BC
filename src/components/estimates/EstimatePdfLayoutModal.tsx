@@ -327,7 +327,7 @@ export function EstimatePdfLayoutModal({
   };
 
   const checkboxCardClass =
-    "flex min-h-16 cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface p-3 has-[:disabled]:cursor-not-allowed has-[:disabled]:border-border-subtle has-[:disabled]:bg-surface-subtle has-[:disabled]:text-muted-foreground";
+    "flex min-h-16 cursor-pointer items-start gap-4 rounded-control border border-border bg-surface p-4 has-[:disabled]:cursor-not-allowed has-[:disabled]:border-border-subtle has-[:disabled]:bg-surface-subtle has-[:disabled]:text-muted-foreground";
 
   return (
     <Dialog
@@ -343,20 +343,20 @@ export function EstimatePdfLayoutModal({
         className="gap-0 overflow-hidden p-0 sm:p-0"
         initialFocus={initialFocusRef}
       >
-        <DialogHeader className="shrink-0 border-b border-border px-6 py-5 pr-14">
+        <DialogHeader className="shrink-0 border-b border-border px-6 py-6 pr-12">
           <DialogTitle>Préparer le devis PDF</DialogTitle>
           <DialogDescription>
             Choisissez ce que votre client verra dans le document.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          <div className="space-y-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+          <div className="space-y-6">
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">
                 Quel niveau d’information transmettre ?
               </legend>
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 {PRESET_OPTIONS.map((preset) => {
                   const selected = activePreset === preset.value;
                   const isInitialFocus =
@@ -366,7 +366,7 @@ export function EstimatePdfLayoutModal({
                       key={preset.value}
                       ref={isInitialFocus ? initialFocusRef : undefined}
                       type="button"
-                      className={`relative min-h-28 rounded-lg border p-4 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${
+                      className={`relative min-h-28 rounded-control border p-4 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${
                         selected
                           ? "border-primary bg-info-subtle shadow-sm"
                           : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle"
@@ -384,7 +384,7 @@ export function EstimatePdfLayoutModal({
                           </Badge>
                         ) : null}
                       </span>
-                      <span className="mt-2 block text-xs leading-5 text-foreground-secondary">
+                      <span className="mt-2 block text-xs leading-reading text-foreground-secondary">
                         {preset.description}
                       </span>
                     </button>
@@ -394,7 +394,7 @@ export function EstimatePdfLayoutModal({
             </fieldset>
 
             <section
-              className="rounded-lg border border-border bg-surface-subtle px-4 py-4"
+              className="rounded-control border border-border bg-surface-subtle px-4 py-4"
               aria-labelledby="estimate-pdf-summary-title"
               aria-live="polite"
             >
@@ -402,7 +402,7 @@ export function EstimatePdfLayoutModal({
                 <div className="min-w-40">
                   <p
                     id="estimate-pdf-summary-title"
-                    className="text-xs font-semibold uppercase tracking-[0.12em] text-brand-accent-dark"
+                    className="text-xs font-semibold uppercase tracking-widest text-brand-accent-dark"
                   >
                     Votre PDF
                   </p>
@@ -413,7 +413,7 @@ export function EstimatePdfLayoutModal({
                   </p>
                 </div>
 
-                <dl className="grid min-w-0 flex-1 gap-3 text-sm sm:grid-cols-3">
+                <dl className="grid min-w-0 flex-1 gap-4 text-sm sm:grid-cols-3">
                   <div>
                     <dt className="text-xs text-muted-foreground">Contenu</dt>
                     <dd className="mt-1 font-medium text-foreground">
@@ -446,12 +446,12 @@ export function EstimatePdfLayoutModal({
               </div>
 
               {isLoadingConfiguration ? (
-                <p className="mt-3 text-xs text-muted-foreground" role="status">
+                <p className="mt-4 text-xs text-muted-foreground" role="status">
                   Chargement des informations du devis…
                 </p>
               ) : null}
               {configurationError ? (
-                <p className="mt-3 text-xs font-medium text-warning" role="status">
+                <p className="mt-4 text-xs font-medium text-warning" role="status">
                   {configurationError} Les CGV restent désactivées, mais le PDF peut être généré.
                 </p>
               ) : null}
@@ -461,11 +461,11 @@ export function EstimatePdfLayoutModal({
               <legend className="text-sm font-semibold text-foreground">
                 Pages complémentaires
               </legend>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <label className={checkboxCardClass}>
                   <input
                     type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                    className="mt-1 size-4 shrink-0 accent-primary"
                     checked={layout.conditionsPlacement === "new_page"}
                     disabled={!hasConditions}
                     onChange={(event) =>
@@ -481,7 +481,7 @@ export function EstimatePdfLayoutModal({
                     <span className="block text-sm font-medium text-foreground">
                       Précisions sur une page séparée
                     </span>
-                    <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                    <span className="mt-1 block text-xs leading-reading text-muted-foreground">
                       Sinon, elles suivent directement les totaux.
                     </span>
                   </span>
@@ -490,7 +490,7 @@ export function EstimatePdfLayoutModal({
                 <label className={checkboxCardClass}>
                   <input
                     type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                    className="mt-1 size-4 shrink-0 accent-primary"
                     checked={layout.includeTerms}
                     disabled={!termsAvailable || termsRequired}
                     onChange={(event) =>
@@ -504,7 +504,7 @@ export function EstimatePdfLayoutModal({
                     <span className="block text-sm font-medium text-foreground">
                       Joindre les CGV
                     </span>
-                    <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                    <span className="mt-1 block text-xs leading-reading text-muted-foreground">
                       {termsRequired
                         ? "Obligatoire pour votre organisation."
                         : termsAvailable
@@ -516,13 +516,13 @@ export function EstimatePdfLayoutModal({
               </div>
             </fieldset>
 
-            <details className="rounded-lg border border-border bg-surface">
-              <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+            <details className="rounded-control border border-border bg-surface">
+              <summary className="cursor-pointer rounded-control px-4 py-4 text-sm font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                 <span className="ml-1">Personnaliser le contenu et la présentation</span>
                 <Badge
                   variant={activePreset ? "neutral" : "accent"}
                   size="sm"
-                  className="ml-3 uppercase tracking-wide"
+                  className="ml-4 uppercase tracking-wide"
                 >
                   {activePreset ? "Réglages du modèle" : "Personnalisé"}
                 </Badge>
@@ -595,8 +595,8 @@ export function EstimatePdfLayoutModal({
                   </div>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="flex cursor-pointer items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2.5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="flex cursor-pointer items-center gap-4 rounded-control bg-surface-subtle px-4 py-2">
                     <input
                       type="checkbox"
                       className="size-4 shrink-0 accent-primary"
@@ -613,7 +613,7 @@ export function EstimatePdfLayoutModal({
                     </span>
                   </label>
 
-                  <label className="flex cursor-pointer items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2.5">
+                  <label className="flex cursor-pointer items-center gap-4 rounded-control bg-surface-subtle px-4 py-2">
                     <input
                       type="checkbox"
                       className="size-4 shrink-0 accent-primary"

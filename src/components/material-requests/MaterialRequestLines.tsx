@@ -50,7 +50,7 @@ function BlockedReport({
         Rien n’a été validé : {plural(blocked.length, "ligne est", "lignes sont")} à régler d’abord.
       </AlertTitle>
       <AlertDescription>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        <ul className="mt-1 list-disc space-y-1 pl-6">
           {blocked.map((entry) => {
             const line = linesById.get(entry.id);
             if (!line) return <li key={entry.id}>Une ligne qui n’est plus affichée : rechargez la page.</li>;
@@ -65,7 +65,7 @@ function BlockedReport({
             );
           })}
         </ul>
-        <Button type="button" variant="outline" size="sm" className="mt-3" onClick={editor.dismissBlocked}>
+        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={editor.dismissBlocked}>
           Fermer
         </Button>
       </AlertDescription>
@@ -463,16 +463,16 @@ export function MaterialRequestLines({
   return (
     // The mark a decided replacement looks for: a field under it that holds the cursor is being typed in.
     <section ref={section} aria-labelledby={headingId} className="min-w-0" data-material-request-lines="">
-      <div className="mr-workbench min-w-0 pb-3">
-      <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+      <div className="mr-workbench min-w-0 pb-4">
+      <div className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
           <h2 id={headingId} className="sr-only">Lignes</h2>
           {canWrite && attentionLine && attentionAlert ? (
             <button
               type="button"
               disabled={busy}
-              className="rounded-sm text-sm font-semibold text-warning underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-ring"
+              className="rounded-tag text-sm font-semibold text-warning underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-ring"
               title={attentionAlert.message}
               onClick={() => focusLineAlert(attentionLine, attentionAlert)}
             >
@@ -598,7 +598,7 @@ export function MaterialRequestLines({
         <>
           {/* A sheet of cells on the whole width from 1080 px, cards below it: see `MaterialRequestLineRow`. */}
           <div className={cn(
-            "sheet:rounded-lg sheet:border sheet:border-border sheet:bg-surface",
+            "sheet:rounded-control sheet:border sheet:border-border sheet:bg-surface",
             selectAll && "sheet:[--mr-selection-width:2.25rem]",
           )}>
             {/*
@@ -611,8 +611,8 @@ export function MaterialRequestLines({
                 // Sizes come from classes the page enlarges (`material-request-workbench.css`), not from variants.
                 "text-xs",
                 // Below the sheet's width the header is the row of what acts on every line: nothing to show without it.
-                selectAll || sureLinks.length > 0 || proposedSuppliers.length > 0 ? "flex flex-wrap items-center gap-x-1.5 gap-y-1" : "hidden",
-                "sheet:items-stretch sheet:gap-0 sheet:rounded-t-lg sheet:border-b sheet:border-border sheet:bg-surface-subtle sheet:font-medium sheet:text-muted-foreground max-sheet:mb-3",
+                selectAll || sureLinks.length > 0 || proposedSuppliers.length > 0 ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "hidden",
+                "sheet:items-stretch sheet:gap-0 sheet:rounded-t-control sheet:border-b sheet:border-border sheet:bg-surface-subtle sheet:font-medium sheet:text-muted-foreground max-sheet:mb-4",
                 // Stuck under the application's top bar (60 px, itself stuck at the top of the window).
                 "sheet:sticky sheet:top-[60px] sheet:z-10",
                 LINE_GRID,
@@ -652,7 +652,7 @@ export function MaterialRequestLines({
                       <div
                         key={column}
                         className={cn(
-                          "min-w-0 items-center gap-1.5 max-sheet:contents sheet:flex sheet:border-l sheet:border-border sheet:px-2 sheet:py-1.5 xl:px-2.5",
+                          "min-w-0 items-center gap-2 max-sheet:contents sheet:flex sheet:border-l sheet:border-border sheet:px-2 sheet:py-2 xl:px-2",
                           at,
                           column === "quantity" && "sheet:justify-end",
                         )}
@@ -692,14 +692,14 @@ export function MaterialRequestLines({
               })}
             </div>
           {/* `role="list"`: without it a list with no markers is not announced as one by Safari. */}
-          <ol role="list" aria-label="Lignes de la demande" className="space-y-3 sheet:space-y-0">
+          <ol role="list" aria-label="Lignes de la demande" className="space-y-4 sheet:space-y-0">
             {lines.map((line) => renderLine(line))}
           </ol>
           </div>
 
         </>
       ) : canWrite ? (
-        <div className="rounded-lg border border-dashed border-border bg-surface-subtle px-4 py-6 text-center">
+        <div className="rounded-control border border-dashed border-border bg-surface-subtle px-4 py-6 text-center">
           <p className="text-sm text-muted-foreground">
             {data.request.source_text?.trim()
               ? "Découpez le message reçu en lignes (« Découper le texte en lignes », dans l’original) ; ou recopiez la demande ligne par ligne."
@@ -709,7 +709,7 @@ export function MaterialRequestLines({
       ) : null}
       </div>
       </div>
-      <div className="min-w-0 space-y-1.5 border-t border-border py-3 empty:hidden">
+      <div className="min-w-0 space-y-2 border-t border-border py-4 empty:hidden">
         {!!supplierNothing?.missing && chooseTypeSupplier ? (
           <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={chooseTypeSupplier}>
             Choisir les fournisseurs des types
@@ -717,7 +717,7 @@ export function MaterialRequestLines({
         ) : null}
         {linkNothing || (supplierNothing && (drafts.length > 0 || supplierNothing.missing > 0)) ? (
           <details className="text-xs text-muted-foreground">
-            <summary role="button" className="w-fit cursor-pointer rounded-sm px-1 py-2 font-medium hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <summary role="button" className="w-fit cursor-pointer rounded-tag px-1 py-2 font-medium hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
               Détails des propositions
             </summary>
             <div className="mt-2 space-y-1">
@@ -727,7 +727,7 @@ export function MaterialRequestLines({
           </details>
         ) : null}
         {canWrite && linkReport ? (
-          <div role="status" className="space-y-0.5 text-sm text-foreground">
+          <div role="status" className="space-y-1 text-sm text-foreground">
             {linkReport.map((sentence) => <p key={sentence}>{sentence}</p>)}
           </div>
         ) : null}

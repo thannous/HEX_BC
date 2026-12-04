@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 function CardSkeleton() {
   return (
-    <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+    <div className="rounded-control border border-border bg-surface p-4 shadow-card">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <Skeleton className="h-3.5 w-40 max-w-full" />
@@ -13,7 +13,7 @@ function CardSkeleton() {
 
       <Skeleton className="mb-2 h-3 w-30" />
 
-      <div className="mb-3 flex gap-1.5">
+      <div className="mb-4 flex gap-2">
         <Skeleton className="h-5.5 w-18 rounded-full" />
         <Skeleton className="h-5.5 w-14 rounded-full" />
       </div>
@@ -36,11 +36,11 @@ export function AffaireListSkeleton() {
             <Skeleton className="h-7 w-40 max-w-full" />
             <Skeleton className="mt-2 h-4 w-60 max-w-full" />
           </div>
-          <Skeleton className="h-11 w-full rounded-lg sm:w-40" />
+          <Skeleton className="h-11 w-full rounded-control sm:w-40" />
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <Skeleton className="h-10 w-64 max-w-full rounded-lg" />
+        <div className="flex flex-wrap gap-4">
+          <Skeleton className="h-10 w-64 max-w-full rounded-control" />
           <div className="flex flex-wrap gap-2">
             {[1, 2, 3, 4].map((i) => (
               <Skeleton key={i} className="h-8 w-20 rounded-full" />
@@ -50,7 +50,7 @@ export function AffaireListSkeleton() {
 
         <Skeleton className="mt-4 h-4 w-36" />
 
-        <div className="mt-6 grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className="mt-6 grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <CardSkeleton key={i} />
           ))}

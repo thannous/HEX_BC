@@ -103,7 +103,7 @@ function DecisionButtons({ line, decide, countScope }: { line: ItemDetailLine; d
     return <p className="text-xs text-muted-foreground">Aucune décision ne s’applique à ce poste : {itemDetailIneligibilityLabel(reason)}.</p>;
   }
   return (
-    <div role="group" aria-label="Décider du poste" className="flex flex-wrap gap-1.5 pt-1">
+    <div role="group" aria-label="Décider du poste" className="flex flex-wrap gap-2 pt-1">
       {open.includes("accept_measured") && line.quantityOptions ? <ItemQuantityChoiceButtons options={line.quantityOptions} countScope={countScope}
         onChoose={(choice) => decide.onGesture("accept_measured", choice)} /> : null}
       {open.filter((gesture) => gesture !== "accept_measured" || !line.quantityOptions).map((gesture) => (
@@ -160,12 +160,12 @@ function EntryText({ entry, names }: { entry: ItemDetailEntry; names: Record<str
 }
 
 function Section({ title, children, folded = false }: { title: string; children: React.ReactNode; folded?: boolean }) {
-  const panel = "space-y-1.5 border-b border-border-subtle px-3 py-2.5 text-sm";
+  const panel = "space-y-2 border-b border-border-subtle px-4 py-2 text-sm";
   const [expanded, setExpanded] = useState(false);
   if (folded) {
     return <details className={panel} onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary className="cursor-pointer font-medium">{title}</summary>
-      {expanded ? <div className="space-y-1.5 pt-1">{children}</div> : null}
+      {expanded ? <div className="space-y-2 pt-1">{children}</div> : null}
     </details>;
   }
   return (
@@ -220,9 +220,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
   return (
     <aside aria-label="Preuve et décisions du poste" className="flex min-h-0 w-full flex-col overflow-y-auto bg-surface">
-      <div className="space-y-1 border-b border-border px-3 py-2.5">
+      <div className="space-y-1 border-b border-border px-4 py-2">
         <h2 ref={heading} tabIndex={-1} className="text-base font-semibold text-foreground focus:outline-none">{line.label}</h2>
-        <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Badge size="sm" variant={line.state === "measured" ? "success" : line.state === "to_measure" ? "neutral" : "warning"}>
             {showSummary && earlier ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure" : ITEM_STATE_LABELS[line.state]}
           </Badge>
@@ -234,13 +234,13 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       </div>
 
       {reading?.sent ? (
-        <p role="status" className="border-b border-border bg-surface-subtle px-3 py-2 text-xs" data-testid="poste-detail-sent">
+        <p role="status" className="border-b border-border bg-surface-subtle px-4 py-2 text-xs" data-testid="poste-detail-sent">
           Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.
         </p>
       ) : null}
 
       {showSummary ? <Section title="Quantités">
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm">
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Observé</dt><dd className="text-right font-medium tabular-nums">{observed}</dd>
           {reference ? <>
             <dt className="text-muted-foreground">Référence DPGF</dt>
@@ -327,7 +327,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                 {showSummary ? <summary className="cursor-pointer text-xs">Toutes les observations ({answer.observations.length})</summary> : null}
                 <div className="overflow-x-auto">
                 <table aria-label="Observations" className="sheet-table w-full border-collapse border-y border-border text-left text-xs
-                  [&_tbody_tr]:border-t [&_tbody_tr]:border-border [&_td]:px-3 [&_td]:py-1 [&_th]:px-3 [&_th]:py-1">
+                  [&_tbody_tr]:border-t [&_tbody_tr]:border-border [&_td]:px-4 [&_td]:py-1 [&_th]:px-4 [&_th]:py-1">
                   <thead>
                     <tr>
                       <th scope="col">Quantité</th>
@@ -429,7 +429,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       </Section>
 
       {analysisReview ? (
-        <Link href={analysisReview.detailsHref} className="px-3 py-2 text-sm text-primary underline underline-offset-2">Détail complet du poste</Link>
+        <Link href={analysisReview.detailsHref} className="px-4 py-2 text-sm text-primary underline underline-offset-2">Détail complet du poste</Link>
       ) : <Section title="Plans du poste">
         <ul aria-label="Plans du poste" className="space-y-1">
           {line.readings.map((entry) => {

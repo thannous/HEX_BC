@@ -151,7 +151,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
             locked={locked} keyCeiling={{ nanoUsd: keyCeiling }} />
         ) : <p role="status" className="text-sm text-muted-foreground">{shared.error ?? "Chargement des sources IA…"}</p>}
         {invalid ? <p role="status" className="text-xs text-muted-foreground">Le réglage choisi est indisponible. Choisissez une source ou un modèle disponible.</p> : null}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Link href="/dashboard/profile#section-cle-api" className="py-2 text-sm font-medium text-primary underline underline-offset-2">Accès IA dans Mon profil</Link>
           {!scopeChoices || onRefresh ? (
             <Button type="button" variant="ghost" size="sm" disabled={locked || (!onRefresh && shared.pending)}

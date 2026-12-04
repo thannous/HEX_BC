@@ -170,12 +170,12 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap gap-3">
+      <div className="mb-4 flex flex-wrap gap-4">
         <Badge variant="warning">{summary.to_process_count} à traiter</Badge>
         <Badge variant="success">{summary.assumed_count} assumés</Badge>
         <Badge variant="danger">{summary.critical_count} critiques</Badge>
         <Badge variant="info">Score affaire {summary.project_score}/100</Badge>
-        <Badge variant="neutral" className="h-auto max-w-full whitespace-normal py-0.5 text-left">
+        <Badge variant="neutral" className="h-auto max-w-full whitespace-normal py-1 text-left">
           {summary.top_causes.length > 0
             ? summary.top_causes.join(" · ")
             : "Aucune cause dominante"}
@@ -183,9 +183,9 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
       </div>
 
       <Card className="mb-4 p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end lg:flex lg:flex-wrap">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end lg:flex lg:flex-wrap">
           <div className="min-w-0">
-            <FieldLabel htmlFor="exceptions-severity-filter" className="mb-1.5">
+            <FieldLabel htmlFor="exceptions-severity-filter" className="mb-2">
               Severite
             </FieldLabel>
             <NativeSelect
@@ -208,7 +208,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
           </div>
 
           <div className="min-w-0">
-            <FieldLabel htmlFor="exceptions-status-filter" className="mb-1.5">
+            <FieldLabel htmlFor="exceptions-status-filter" className="mb-2">
               Statut
             </FieldLabel>
             <NativeSelect
@@ -237,14 +237,14 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
         </div>
       </Card>
 
-      <div className="space-y-3 sm:hidden">
+      <div className="space-y-4 sm:hidden">
         {radarData.items.map((item) => (
           <article
             key={item.alert_id}
-            className="rounded-2xl border border-border bg-surface p-4 shadow-sm"
+            className="rounded-card border border-border bg-surface p-4 shadow-sm"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                 {item.scope_label}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -256,7 +256,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
                 </Badge>
               </div>
             </div>
-            <h3 className="mt-3 text-sm font-semibold text-foreground">
+            <h3 className="mt-4 text-sm font-semibold text-foreground">
               {item.cause_label}
             </h3>
             {item.reason_labels[0] ? (
@@ -265,7 +265,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
               </p>
             ) : null}
             {item.provenance[0] ? (
-              <p className="mt-3 text-xs text-muted-foreground">
+              <p className="mt-4 text-xs text-muted-foreground">
                 {item.provenance[0].label} · {item.provenance[0].source}
               </p>
             ) : null}
@@ -277,7 +277,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
                 Revoir ce signal
               </Link>
             ) : (
-              <p className="mt-3 text-xs font-medium text-muted-foreground">
+              <p className="mt-4 text-xs font-medium text-muted-foreground">
                 Signal au niveau de l&apos;affaire
               </p>
             )}

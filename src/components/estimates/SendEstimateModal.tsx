@@ -388,7 +388,7 @@ export function SendEstimateModal({
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
           <DialogBody>
             {requiresDraftLock && isCurrentSendSource ? (
-              <div className="mb-4 flex flex-col gap-3">
+              <div className="mb-4 flex flex-col gap-4">
                 {gatingError ? <Alert variant="warning">{gatingError}</Alert> : !gating ? (
                   <p role="status" className="text-sm text-muted-foreground">Vérification des conditions d’envoi…</p>
                 ) : (

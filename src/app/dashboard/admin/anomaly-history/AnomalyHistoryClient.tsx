@@ -182,7 +182,7 @@ function TrendChart({ data }: { data: TrendPeriod[] }) {
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <Alert variant="danger">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <span>{message}</span>
         <Button variant="outline" size="lg" className="min-h-11" onClick={onRetry}>
           Réessayer
@@ -396,7 +396,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                     aria-pressed={selected}
                     onClick={() => handleFlagTypeToggle(option.value)}
                     className={cn(
-                      "min-h-11 rounded-full border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      "min-h-11 rounded-full border px-4 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       selected
                         ? "border-info-border bg-info-subtle text-info"
                         : "border-border-strong bg-surface text-muted-foreground hover:bg-surface-subtle"
@@ -442,10 +442,10 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
               />
             ) : (
               <>
-                <div className="space-y-3 p-3 md:hidden">
+                <div className="space-y-4 p-4 md:hidden">
                   {currentRows.map((row) => (
-                    <article key={`${row.versionId}-${row.flagKey}`} className="rounded-lg border border-border p-4">
-                      <div className="flex items-start justify-between gap-3">
+                    <article key={`${row.versionId}-${row.flagKey}`} className="rounded-control border border-border p-4">
+                      <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
                           <Link href={`/dashboard/estimates/${row.versionId}`} className="font-semibold text-primary hover:underline">
                             {row.versionLabel}
@@ -454,18 +454,18 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                         </div>
                         <SeverityBadge severity={row.severity} />
                       </div>
-                      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
                         <div>
                           <dt className="text-xs text-muted-foreground">Anomalie</dt>
-                          <dd className="mt-0.5 text-foreground">{row.flagLabel}</dd>
+                          <dd className="mt-1 text-foreground">{row.flagLabel}</dd>
                         </div>
                         <div>
                           <dt className="text-xs text-muted-foreground">Lignes</dt>
-                          <dd className="mt-0.5 font-semibold tabular-nums text-foreground">{row.itemCount}</dd>
+                          <dd className="mt-1 font-semibold tabular-nums text-foreground">{row.itemCount}</dd>
                         </div>
                         <div className="col-span-2">
                           <dt className="text-xs text-muted-foreground">Chiffreur</dt>
-                          <dd className="mt-0.5 text-foreground">{row.ownerName}</dd>
+                          <dd className="mt-1 text-foreground">{row.ownerName}</dd>
                         </div>
                       </dl>
                     </article>
@@ -498,16 +498,16 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                     <tbody>
                       {currentRows.map((row) => (
                         <tr key={`${row.versionId}-${row.flagKey}`} className="border-b border-border last:border-b-0 hover:bg-surface-subtle">
-                          <td className="px-4 py-3 font-mono text-xs">
+                          <td className="px-4 py-4 font-mono text-xs">
                             <Link href={`/dashboard/estimates/${row.versionId}`} className="font-semibold text-primary hover:underline">
                               {row.versionLabel}
                             </Link>
                           </td>
-                          <td className="max-w-64 px-4 py-3 [overflow-wrap:anywhere] text-foreground">{row.projectName}</td>
-                          <td className="px-4 py-3 text-foreground-secondary">{row.ownerName}</td>
-                          <td className="px-4 py-3 text-foreground-secondary">{row.flagLabel}</td>
-                          <td className="px-4 py-3"><SeverityBadge severity={row.severity} /></td>
-                          <td className="px-4 py-3 text-right tabular-nums text-foreground">{row.itemCount}</td>
+                          <td className="max-w-64 px-4 py-4 [overflow-wrap:anywhere] text-foreground">{row.projectName}</td>
+                          <td className="px-4 py-4 text-foreground-secondary">{row.ownerName}</td>
+                          <td className="px-4 py-4 text-foreground-secondary">{row.flagLabel}</td>
+                          <td className="px-4 py-4"><SeverityBadge severity={row.severity} /></td>
+                          <td className="px-4 py-4 text-right tabular-nums text-foreground">{row.itemCount}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -518,7 +518,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
           </div>
 
           {pagination ? (
-            <div className="flex flex-col gap-3 border-t border-border-subtle p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-4 border-t border-border-subtle p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 <label htmlFor={`${fieldId}-page-size`} className="text-sm text-muted-foreground">
                   Par page
@@ -537,7 +537,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                   {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
                 </NativeSelect>
               </div>
-              <nav aria-label="Pagination des anomalies" className="flex items-center justify-between gap-3 sm:justify-end">
+              <nav aria-label="Pagination des anomalies" className="flex items-center justify-between gap-4 sm:justify-end">
                 <Button
                   variant="outline"
                   size="md"
@@ -570,7 +570,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
           id="trend-title"
           title="Tendance mensuelle"
           actions={
-            <div className="grid w-full grid-cols-2 gap-3 sm:w-auto">
+            <div className="grid w-full grid-cols-2 gap-4 sm:w-auto">
               <Field className="gap-1">
                 <FieldLabel htmlFor={`${fieldId}-date-from`} className="text-xs">Du</FieldLabel>
                 <Input
@@ -598,8 +598,8 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
         >
           <div aria-busy={isTrendValidating}>
             <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 rounded-sm bg-danger" />Ouvertes</span>
-              <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 rounded-sm bg-success" />Résolues</span>
+              <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-tag bg-danger" />Ouvertes</span>
+              <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-tag bg-success" />Résolues</span>
             </div>
 
             {trendError && !trendData ? (
@@ -634,8 +634,8 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                 <tbody>
                   {trendData.avgResolution.map((row) => (
                     <tr key={row.flagKey} className="border-b border-border last:border-b-0">
-                      <td className="px-4 py-3 text-foreground">{row.flagLabel}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-foreground">{row.avgDays}</td>
+                      <td className="px-4 py-4 text-foreground">{row.flagLabel}</td>
+                      <td className="px-4 py-4 text-right tabular-nums text-foreground">{row.avgDays}</td>
                     </tr>
                   ))}
                 </tbody>

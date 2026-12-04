@@ -39,8 +39,8 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
   const [editing, setEditing] = useState<TakeoffJobPlanLocation | null>(null);
 
   return (
-    <Card className="mt-4 space-y-3 p-4 sm:p-6" data-testid="takeoff-plan-locations">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <Card className="mt-4 space-y-4 p-4 sm:p-6" data-testid="takeoff-plan-locations">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="typo-h3 text-foreground">Bâtiment et niveau des plans</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -54,7 +54,7 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
           {open ? "Masquer" : "Afficher"}
         </Button>
       </div>
-      {open ? <div id={regionId} className="space-y-3">
+      {open ? <div id={regionId} className="space-y-4">
       {isLoading && !data ? <p className="text-sm text-muted-foreground" role="status">Lecture des cartouches…</p> : null}
       {error && !data ? (
         <Alert variant="warning"><AlertDescription>{error instanceof Error ? error.message : "Impossible de lire la localisation des plans."}</AlertDescription></Alert>
@@ -73,7 +73,7 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
                 plan.reading_issue ? READING_NOTES[plan.reading_issue] : null].filter(Boolean).join(" ");
             const editable = data.can_edit && plan.plan_set_id && (plan.status !== "unavailable" || plan.replacement);
             return (
-              <li key={plan.plan_file_id} className="space-y-2 py-3 first:pt-0 last:pb-0" data-testid="takeoff-plan-location">
+              <li key={plan.plan_file_id} className="space-y-2 py-4 first:pt-0 last:pb-0" data-testid="takeoff-plan-location">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="min-w-0 truncate font-medium text-foreground">
                     {plan.document_name}

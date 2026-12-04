@@ -643,18 +643,18 @@ export function TakeoffSourceBadge({
               <p className="text-sm text-[var(--slate-700)]">
                 La provenance d&apos;origine est conservée. Vérifiez la quantité et les exigences du devis actuel.
               </p>
-              <Link className="takeoff-source-badge__job-link mt-3 inline-block" href="/dashboard/estimates/assemblies">
+              <Link className="takeoff-source-badge__job-link mt-4 inline-block" href="/dashboard/estimates/assemblies">
                 Ouvrir la bibliothèque d&apos;ouvrages
               </Link>
             </>
           ) : isAiStructure ? (
             <>
               <p className="takeoff-source-badge__title">Structure IA</p>
-              <div className="space-y-3 text-sm text-[var(--slate-700)]">
+              <div className="space-y-4 text-sm text-[var(--slate-700)]">
                 {aiApplications.slice(0, 3).map((application) => (
                   <div
                     key={`${application.draftId}-${application.label}`}
-                    className="rounded-lg border border-[var(--slate-200)] bg-surface p-3"
+                    className="rounded-control border border-[var(--slate-200)] bg-surface p-4"
                   >
                     <p className="font-medium text-[var(--slate-900)]">
                       {application.label}
@@ -696,8 +696,8 @@ export function TakeoffSourceBadge({
           ) : isGeneratedOuvrage && generatedOuvrageSnapshot ? (
             <>
               <p className="takeoff-source-badge__title">Ouvrage compose IA</p>
-              <div className="space-y-3 text-sm text-[var(--slate-700)]">
-                <div className="rounded-lg border border-[var(--slate-200)] bg-surface p-3">
+              <div className="space-y-4 text-sm text-[var(--slate-700)]">
+                <div className="rounded-control border border-[var(--slate-200)] bg-surface p-4">
                   <p className="font-medium text-[var(--slate-900)]">
                     {generatedOuvrageSnapshot.summary.assemblyName ?? "Snapshot applique"}
                   </p>
@@ -746,7 +746,7 @@ export function TakeoffSourceBadge({
                 {generatedOuvrageSnapshot.components.slice(0, 4).map((component) => (
                   <div
                     key={`${component.designation}-${component.costType}`}
-                    className="rounded-lg border border-[var(--slate-200)] bg-surface p-3"
+                    className="rounded-control border border-[var(--slate-200)] bg-surface p-4"
                   >
                     <p className="font-medium text-[var(--slate-900)]">
                       {component.designation}
@@ -774,11 +774,11 @@ export function TakeoffSourceBadge({
               <p className="takeoff-source-badge__title">
                 {versionZeroFromBrief ? "V0 issue du brief confirmé" : "V0 matérialisée"}
               </p>
-              <div className="space-y-3 text-sm text-[var(--slate-700)]">
+              <div className="space-y-4 text-sm text-[var(--slate-700)]">
                 {versionZeroApplications.slice(0, 3).map((application) => (
                   <div
                     key={application.draftId}
-                    className="rounded-lg border border-[var(--slate-200)] bg-surface p-3"
+                    className="rounded-control border border-[var(--slate-200)] bg-surface p-4"
                   >
                     <p className="font-medium text-[var(--slate-900)]">
                       {application.effective.title ?? lineLabel ?? "Ligne V0"}

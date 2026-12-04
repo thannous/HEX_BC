@@ -77,7 +77,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
         const mode = event.target.value as typeof form.scope.mode;
         change({ ...form, scope: { ...form.scope, mode, ...(mode === "specified" ? {} : { zoneId: null, networkId: null }) } });
       }}><option value="unspecified">Non précisé</option><option value="specified">Zones et réseaux précisés</option><option value="whole_project">Ensemble de l’affaire</option></NativeSelect></label>
-      {form.scope.mode === "specified" ? <div className="grid gap-3 sm:grid-cols-2">{(["zone", "network"] as const).map((kind) => <label key={kind} className="space-y-1 text-sm"><span>{kind === "zone" ? "Zone" : "Réseau"}</span>
+      {form.scope.mode === "specified" ? <div className="grid gap-4 sm:grid-cols-2">{(["zone", "network"] as const).map((kind) => <label key={kind} className="space-y-1 text-sm"><span>{kind === "zone" ? "Zone" : "Réseau"}</span>
         <NativeSelect value={(kind === "zone" ? form.scope.zoneId : form.scope.networkId) ?? ""} onChange={(event) => change({ ...form, scope: { ...form.scope, [kind === "zone" ? "zoneId" : "networkId"]: event.target.value || null } })}>
           <option value="">Non précisé</option>{dimensions.filter((dimension) => dimension.kind === kind).map((dimension) => <option key={dimension.id} value={dimension.id} disabled={dimension.archived}>{dimension.label}{dimension.archived ? " (archivé)" : ""}</option>)}
         </NativeSelect></label>)}</div> : null}
@@ -88,14 +88,14 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       </div>
     </fieldset>
 
-    <section aria-label="Citations de l’exigence" className="space-y-3">
+    <section aria-label="Citations de l’exigence" className="space-y-4">
       <h3 className="font-semibold">Citations</h3>
       <p className="text-sm text-muted-foreground">Enregistrez les passages, puis consultez la copie conservée et confirmez chaque vérification. Le numéro de page physique commence à 1.</p>
       {form.citations.map((citation, index) => {
         const saved = value?.citations.find((entry) => entry.id === citation.id);
-        return <section key={citation.id} aria-label={`Citation ${index + 1}`} data-testid={`coverage-citation-${citation.id}`} className="space-y-3 rounded-lg border border-border p-4">
+        return <section key={citation.id} aria-label={`Citation ${index + 1}`} data-testid={`coverage-citation-${citation.id}`} className="space-y-4 rounded-control border border-border p-4">
           <p className="text-sm font-medium">{citation.copyId === activeCopyId ? "Référence actuelle" : "Ancienne référence : nouvelle vérification requise pour décider"}</p>
-          <fieldset disabled={disabled} className="space-y-3"><legend className="sr-only">Passage cité</legend><div className="grid gap-3 sm:grid-cols-2">
+          <fieldset disabled={disabled} className="space-y-4"><legend className="sr-only">Passage cité</legend><div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-1 text-sm"><span>Page physique</span><Input type="number" min={1} max={200} value={citation.page || ""} onChange={(event) => change({ ...form, citations: form.citations.map((entry) => entry.id === citation.id ? { ...entry, page: Number(event.target.value) } : entry) })} /></label>
             <label className="space-y-1 text-sm"><span>Folio imprimé</span><Input value={citation.folio ?? ""} maxLength={100} onChange={(event) => change({ ...form, citations: form.citations.map((entry) => entry.id === citation.id ? { ...entry, folio: event.target.value || null } : entry) })} /></label>
           </div><label className="block space-y-1 text-sm"><span>Passage cité</span><Textarea value={citation.excerpt} maxLength={4000} onChange={(event) => change({ ...form, citations: form.citations.map((entry) => entry.id === citation.id ? { ...entry, excerpt: event.target.value } : entry) })} /></label></fieldset>
@@ -108,13 +108,13 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       <Button type="button" variant="outline" disabled={disabled || !activeCopyId || form.citations.length >= 20} onClick={() => { if (activeCopyId) change({ ...form, citations: [...form.citations, { id: crypto.randomUUID(), copyId: activeCopyId, page: 1, folio: null, excerpt: "" }] }); }}>Ajouter une citation de la référence actuelle</Button>
     </section>
 
-    <section aria-label="Liens de couverture" className="space-y-3">
+    <section aria-label="Liens de couverture" className="space-y-4">
       <h3 className="font-semibold">Liens de couverture</h3>
       <p className="text-sm text-muted-foreground">Plusieurs lignes ou entrées du registre peuvent traiter une exigence. Ces liens ne répartissent pas les quantités et n’ajoutent aucun coût au devis.</p>
       {form.links.map((link) => {
         const target = value?.targets.find((entry) => entry.linkId === link.id);
         const fact = newFacts[link.id] ?? target?.fact;
-        return <div key={link.id} data-testid={`coverage-link-${link.id}`} className="space-y-2 rounded-lg border border-border p-3">
+        return <div key={link.id} data-testid={`coverage-link-${link.id}`} className="space-y-2 rounded-control border border-border p-4">
           {fact ? <CoverageFact fact={fact} /> : <p className="text-sm">{target?.reason ?? "La cible doit être relue après enregistrement."}</p>}
           {target && target.state !== "available" ? <p className="text-sm text-warning">{target.reason ?? "Cette cible ne peut pas justifier une nouvelle décision."}</p> : null}
           <label className="block space-y-1 text-sm"><span>Justification du lien enregistré</span><Textarea value={link.justification} maxLength={1000} disabled={disabled} onChange={(event) => change({ ...form, links: form.links.map((entry) => entry.id === link.id ? { ...entry, justification: event.target.value } : entry) })} /></label>
@@ -122,9 +122,9 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
         </div>;
       })}
       <Button type="button" variant="outline" disabled={disabled || form.links.length >= 100} onClick={() => setShowTargets(!showTargets)}>Ajouter un lien</Button>
-      {showTargets ? <div className="space-y-3"><label className="block space-y-1 text-sm"><span>Justification du lien</span><Textarea value={justification} maxLength={1000} disabled={disabled} onChange={(event) => setJustification(event.target.value)} /></label>
+      {showTargets ? <div className="space-y-4"><label className="block space-y-1 text-sm"><span>Justification du lien</span><Textarea value={justification} maxLength={1000} disabled={disabled} onChange={(event) => setJustification(event.target.value)} /></label>
         {proposedTarget && !form.links.some((link) => link.kind === "line" && link.itemId === proposedTarget.id) ? (
-          <section aria-label="Cible proposée" className="space-y-2 rounded-lg border border-border p-3">
+          <section aria-label="Cible proposée" className="space-y-2 rounded-control border border-border p-4">
             <p className="text-sm font-medium">Cible proposée, non liée</p>
             <CoverageFact fact={proposedTarget.fact} />
             <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => linkTarget(proposedTarget.fact)}>Lier cette cible</Button>
@@ -134,7 +134,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       </div> : null}
     </section>
 
-    <fieldset disabled={disabled} className="space-y-3 rounded-lg bg-muted/40 p-4"><legend className="sr-only">Complétude déclarée</legend>
+    <fieldset disabled={disabled} className="space-y-4 rounded-control bg-muted/40 p-4"><legend className="sr-only">Complétude déclarée</legend>
       <label className="flex items-start gap-2 text-sm font-medium"><input type="checkbox" className="mt-1" checked={form.completeness === "complete"} onChange={(event) => change({ ...form, completeness: event.target.checked ? "complete" : "partial", completenessReason: event.target.checked ? form.completenessReason : null })} /><span>Prestation entièrement traitée</span></label>
       <p className="text-sm text-muted-foreground">Cette déclaration humaine concerne uniquement cette exigence et ce périmètre. Ajouter un lien ne la valide pas automatiquement.</p>
       {form.completeness === "complete" ? <label className="block space-y-1 text-sm"><span>Motif de complétude</span><Textarea value={form.completenessReason ?? ""} maxLength={1000} onChange={(event) => change({ ...form, completenessReason: event.target.value || null })} /></label> : <p className="text-sm">Prestation partiellement traitée : les liens peuvent être conservés sans décision Chiffré ou Inclus ailleurs.</p>}

@@ -95,19 +95,19 @@ export function AssistantCctpCard({ owner, versionId, memory, openReview }: {
           <AssistantCardLink primary href={cctpArbitrationHref(versionId, item.id, suggestion)} prefetch={false}>Arbitrer dans la revue</AssistantCardLink>
           <AssistantCardLink href={cctpRequirementHref(versionId, item.id)} prefetch={false}>Autre traitement</AssistantCardLink>
         </> : null}
-        {last ? <p className="py-[5px] text-[12.5px] text-(--workbook-composer-muted) min-[520px]:ms-auto">Aucune autre exigence à arbitrer.</p>
+        {last ? <p className="py-1 text-sm text-(--workbook-composer-muted) min-[520px]:ms-auto">Aucune autre exigence à arbitrer.</p>
           : <AssistantCardButton type="button" push aria-disabled={loading || undefined} aria-busy={loading || undefined}
             onClick={() => void next()}>{loading ? "Lecture…" : "Exigence suivante →"}</AssistantCardButton>}
       </>}>
-      <blockquote className="mb-2 border-s-2 border-(--workbook-composer-border) ps-2.5 break-words">« {item.prescription} »</blockquote>
-      {!canDecide ? null : !shown || shown.state === "pending" ? <p role="status" className="text-[11.5px] text-(--workbook-composer-muted)">Recherche d’une suggestion…</p>
-        : shown.state === "failed" ? <p className="text-[11.5px] text-(--workbook-composer-muted)">Suggestion indisponible : {shown.message}</p>
-          : shown.suggestion.status === "none" ? <p className="text-[11.5px] text-(--workbook-composer-muted)">{shown.suggestion.reason}</p>
+      <blockquote className="mb-2 border-s-2 border-(--workbook-composer-border) ps-2 break-words">« {item.prescription} »</blockquote>
+      {!canDecide ? null : !shown || shown.state === "pending" ? <p role="status" className="text-xs text-(--workbook-composer-muted)">Recherche d’une suggestion…</p>
+        : shown.state === "failed" ? <p className="text-xs text-(--workbook-composer-muted)">Suggestion indisponible : {shown.message}</p>
+          : shown.suggestion.status === "none" ? <p className="text-xs text-(--workbook-composer-muted)">{shown.suggestion.reason}</p>
             : <SuggestionMeter suggestion={shown.suggestion} />}
       {canDecide && cctpSuggestionRetryable(shown) ? (
-        <AssistantCardButton type="button" className="mt-1.5" onClick={() => memory.suggest(item.id, true)}>Redemander la suggestion</AssistantCardButton>
+        <AssistantCardButton type="button" className="mt-2" onClick={() => memory.suggest(item.id, true)}>Redemander la suggestion</AssistantCardButton>
       ) : null}
-      {error ? <p role="alert" className="pt-1.5 text-[13px]">{error}</p> : null}
+      {error ? <p role="alert" className="pt-2 text-sm">{error}</p> : null}
     </AssistantCard>
   );
 }
@@ -116,9 +116,9 @@ function SuggestionMeter({ suggestion }: { suggestion: Extract<CctpSuggestion, {
   const lead = suggestion.preselection;
   return (
     <div role="status" aria-label="Traitement suggéré">
-      {lead ? null : <p className="pb-1 text-[11.5px] text-(--workbook-composer-muted)">
+      {lead ? null : <p className="pb-1 text-xs text-(--workbook-composer-muted)">
         À arbitrer : aucune suggestion n’atteint {threshold}, rien n’est présélectionné.</p>}
-      <dl className="grid grid-cols-[minmax(0,1fr)_60px_36px] items-center gap-x-2.5 gap-y-1 tabular-nums min-[520px]:grid-cols-[minmax(0,1fr)_120px_40px]">
+      <dl className="grid grid-cols-[minmax(0,1fr)_60px_36px] items-center gap-x-2 gap-y-1 tabular-nums min-[520px]:grid-cols-[minmax(0,1fr)_120px_40px]">
         {suggestion.treatments.map(({ treatment, probability }, position) => {
           const line = position === 0 && CCTP_LINE_TREATMENTS.includes(treatment) ? suggestion.line : null;
           return (
@@ -126,15 +126,15 @@ function SuggestionMeter({ suggestion }: { suggestion: Extract<CctpSuggestion, {
               <dt className={cn("min-w-0 break-words", position === 0 && lead && "font-[650]")}>
                 {cctpTreatmentLabels[treatment]}{line ? <> · ligne « {line.title} » <span className="sr-only">({percent.format(line.probability)})</span></> : null}
               </dt>
-              <dd aria-hidden="true" className="h-1.5 overflow-hidden rounded-[3px] bg-(--workbook-composer-control)">
-                <i className="block h-full rounded-[3px] bg-(--workbook-composer-send)" style={{ width: `${Math.round(probability * 100)}%` }} />
+              <dd aria-hidden="true" className="h-1.5 overflow-hidden rounded-tag bg-(--workbook-composer-control)">
+                <i className="block h-full rounded-tag bg-(--workbook-composer-send)" style={{ width: `${Math.round(probability * 100)}%` }} />
               </dd>
               <dd className="text-end text-(--workbook-composer-muted)">{percent.format(probability)}</dd>
             </div>
           );
         })}
       </dl>
-      {suggestion.note ? <p className="pt-1.5 text-[11.5px] text-(--workbook-composer-muted)">{suggestion.note}</p> : null}
+      {suggestion.note ? <p className="pt-2 text-xs text-(--workbook-composer-muted)">{suggestion.note}</p> : null}
     </div>
   );
 }

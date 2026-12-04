@@ -7,7 +7,7 @@ import { SEND_GATING_CLEAR_MESSAGE, type SendBlocker, type SendBlockersReading }
 import { AssistantCard } from "./AssistantCard";
 
 const LINK = "underline underline-offset-2 text-(--workbook-composer-send) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-const MUTED = "text-[11.5px] text-(--workbook-composer-muted)";
+const MUTED = "text-xs text-(--workbook-composer-muted)";
 const time = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
 type ShowLine = ((lineId: string) => boolean) | undefined;
@@ -15,14 +15,14 @@ type ShowLine = ((lineId: string) => boolean) | undefined;
 function Flag({ blocker, versionId, showLine }: { blocker: SendBlocker; versionId: string; showLine: ShowLine }) {
   const { target } = blocker;
   return (
-    <li className="py-[3px]">
-      <p className="text-[13px]">{blocker.label}</p>
+    <li className="py-1">
+      <p className="text-sm">{blocker.label}</p>
       <p className={MUTED}>{blocker.description}</p>
       {blocker.forcing ? <p className={MUTED}>
         {blocker.forcing === "never" ? "Ne peut pas être forcé" : "Peut être forcé par un administrateur"}
       </p> : null}
       {target.kind === "lines" ? (
-        <p className="text-[12px]">
+        <p className="text-xs">
           {target.lines.map((line, index) => <span key={line.id}>
             {index > 0 ? ", " : null}
             <Link href={`/dashboard/estimates/${versionId}/edit?focusItemId=${line.id}`} className={LINK} onClick={(event) => {
@@ -34,7 +34,7 @@ function Flag({ blocker, versionId, showLine }: { blocker: SendBlocker; versionI
           {target.more > 0 ? ` et ${target.more} ${target.more > 1 ? "autres" : "autre"}` : null}
         </p>
       ) : target.kind === "register" ? (
-        <p className="text-[12px]"><Link href={target.href} className={LINK}>Ouvrir le registre</Link></p>
+        <p className="text-xs"><Link href={target.href} className={LINK}>Ouvrir le registre</Link></p>
       ) : null}
     </li>
   );
@@ -46,7 +46,7 @@ function Section({ title, blockers, versionId, showLine }: {
   if (blockers.length === 0) return null;
   const heading = `${title} (${blockers.length})`;
   return (
-    <section aria-label={heading} className="not-first:mt-1.5 not-first:border-t not-first:border-(--workbook-composer-border) not-first:pt-1.5">
+    <section aria-label={heading} className="not-first:mt-2 not-first:border-t not-first:border-(--workbook-composer-border) not-first:pt-2">
       <h4 className="font-[650]">{heading}</h4>
       <ul>{blockers.map((blocker, index) => <Flag key={`${blocker.key}-${index}`} blocker={blocker} versionId={versionId} showLine={showLine} />)}</ul>
     </section>

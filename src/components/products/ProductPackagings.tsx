@@ -315,7 +315,7 @@ export function ProductPackagings({
       {canEdit ? (
         <div role="status" aria-live="polite">
           {addBlocker ? (
-            <p id={PRODUCT_PACKAGINGS_UNIT_NOTICE_ID} className="mt-2 flex items-start gap-1.5 text-xs font-medium text-warning">
+            <p id={PRODUCT_PACKAGINGS_UNIT_NOTICE_ID} className="mt-2 flex items-start gap-2 text-xs font-medium text-warning">
               <AlertTriangleIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
               <span>{addBlocker}</span>
             </p>
@@ -335,7 +335,7 @@ export function ProductPackagings({
           {items.map((item) => (
             <li
               key={item.id}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-0.5 text-sm text-foreground"
+              className="inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-surface-subtle px-4 py-1 text-sm text-foreground"
             >
               <span className="min-w-0 break-words">{describePackaging(item, item.unit)}</span>
               {item.is_usual ? (
@@ -349,7 +349,7 @@ export function ProductPackagings({
       ) : null}
 
       {current?.status === "ready" && items.length > 0 && canEdit ? (
-        <ul aria-label="Conditionnements de l’article" className="mt-2 divide-y divide-border rounded-lg border border-border">
+        <ul aria-label="Conditionnements de l’article" className="mt-2 divide-y divide-border rounded-control border border-border">
           {items.map((item) => {
             const draft = rowDraft(item);
             const dirty = isDirty(item);
@@ -358,7 +358,7 @@ export function ProductPackagings({
             // What tells this row's controls from the others' for a screen reader: the packaging as stored.
             const named = describePackaging(item, item.unit);
             return (
-              <li key={item.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <li key={item.id} className="flex flex-wrap items-center gap-2 px-4 py-2">
                 <div className="min-w-0 flex-1 basis-40">
                   <Input
                     id={`${rowPrefix}-label`}
@@ -382,7 +382,7 @@ export function ProductPackagings({
                     onSubmit={() => void saveRow(item)}
                   />
                 </div>
-                <label className="inline-flex min-h-8 shrink-0 items-center gap-1.5 text-sm text-foreground-secondary">
+                <label className="inline-flex min-h-8 shrink-0 items-center gap-2 text-sm text-foreground-secondary">
                   <input
                     type="checkbox"
                     className="size-4 accent-primary"
@@ -425,7 +425,7 @@ export function ProductPackagings({
         </ul>
       ) : null}
       {current?.status === "ready" && items.length > 0 ? (
-        <p id={usualHintId} className="mt-1.5 text-xs text-muted-foreground">
+        <p id={usualHintId} className="mt-2 text-xs text-muted-foreground">
           {USUAL_PACKAGING_HINT}
         </p>
       ) : null}
@@ -439,11 +439,11 @@ export function ProductPackagings({
       ) : null}
 
       {canEdit && !addBlocker ? (
-        <div className="mt-3">
+        <div className="mt-4">
           {adding ? (
-            <div className="space-y-3 rounded-lg border border-border bg-surface-subtle p-3">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-                <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="space-y-4 rounded-control border border-border bg-surface-subtle p-4">
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                <div className="flex min-w-0 flex-col gap-2">
                   <FieldLabel htmlFor={`${ids}-add-label`}>Nouveau conditionnement</FieldLabel>
                   <Input
                     id={`${ids}-add-label`}
@@ -457,7 +457,7 @@ export function ProductPackagings({
                     onKeyDown={onEnter(() => void add())}
                   />
                 </div>
-                <div className="flex min-w-0 flex-col gap-1.5">
+                <div className="flex min-w-0 flex-col gap-2">
                   <FieldLabel htmlFor={`${ids}-add-quantity`}>Quantité</FieldLabel>
                   <QuantityInput
                     id={`${ids}-add-quantity`}
@@ -527,7 +527,7 @@ export function ProductPackagings({
             </Button>
           )}
           {items.length > 1 ? (
-            <p className="mt-1.5 text-xs text-muted-foreground">
+            <p className="mt-2 text-xs text-muted-foreground">
               Un seul conditionnement est usuel : en cocher un autre lui transfère la mention.
             </p>
           ) : null}

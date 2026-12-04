@@ -297,7 +297,7 @@ export function EstimateStatusActions({
       {emailDispatchProblem ? (
         <Alert
           variant="warning"
-          className="mt-2 px-3 py-2 text-xs"
+          className="mt-2 px-4 py-2 text-xs"
           data-testid="estimate-email-dispatch-problem"
         >
           <AlertDescription>
@@ -389,7 +389,7 @@ export function EstimateStatusActions({
         </p>
       )}
       {sendBlockers && currentStatus === "draft" ? (
-        <Alert variant="warning" className="mt-2 px-3 py-2 text-xs" data-testid="estimate-send-blockers-alert">
+        <Alert variant="warning" className="mt-2 px-4 py-2 text-xs" data-testid="estimate-send-blockers-alert">
           <AlertDescription>
             <EstimateSendBlockers
               flags={sendBlockers}

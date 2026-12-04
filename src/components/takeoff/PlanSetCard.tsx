@@ -231,7 +231,7 @@ export function PlanSetCard({
       <div className="flex w-full flex-wrap items-center gap-2 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-6">
         <button
           type="button"
-          className="flex min-w-0 basis-full items-center gap-3 text-left transition hover:opacity-80 sm:basis-auto sm:flex-1 sm:gap-4"
+          className="flex min-w-0 basis-full items-center gap-4 text-left transition hover:opacity-80 sm:basis-auto sm:flex-1 sm:gap-4"
           aria-expanded={expanded}
           aria-controls={regionId}
           onClick={handleToggle}
@@ -248,7 +248,7 @@ export function PlanSetCard({
               </span>
             </div>
             {planSet.description && (
-              <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground sm:truncate">
+              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground sm:truncate">
                 {planSet.description}
               </p>
             )}
@@ -295,7 +295,7 @@ export function PlanSetCard({
         hidden={!expanded}
       >
         {expanded && (
-          <div className="border-t border-border px-4 pb-5 pt-4 sm:px-6">
+          <div className="border-t border-border px-4 pb-6 pt-4 sm:px-6">
             {/* The full dates, which the compact row leaves out. */}
             <p className="mb-4 text-xs text-muted-foreground">
               Créé le {formatAbsoluteDate(planSet.created_at)} · mis à jour{" "}
@@ -304,9 +304,9 @@ export function PlanSetCard({
             </p>
 
             {editingSet && (
-              <div className="mb-4 rounded-lg border border-border bg-surface-subtle p-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <div className="mb-4 rounded-control border border-border bg-surface-subtle p-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2 sm:col-span-2">
                     <FieldLabel htmlFor={`plan-set-name-${planSet.id}`}>Nom du jeu</FieldLabel>
                     <Input
                       id={`plan-set-name-${planSet.id}`}
@@ -318,7 +318,7 @@ export function PlanSetCard({
                     />
                   </div>
 
-                  <div className="flex flex-col gap-1.5 sm:col-span-2">
+                  <div className="flex flex-col gap-2 sm:col-span-2">
                     <FieldLabel htmlFor={`plan-set-description-${planSet.id}`}>
                       Description (optionnel)
                     </FieldLabel>
@@ -334,12 +334,12 @@ export function PlanSetCard({
                 </div>
 
                 {editError && (
-                  <Alert variant="danger" className="mt-3">
+                  <Alert variant="danger" className="mt-4">
                     <AlertDescription>{editError}</AlertDescription>
                   </Alert>
                 )}
 
-                <div className="mt-3 flex justify-end gap-2">
+                <div className="mt-4 flex justify-end gap-2">
                   <Button
                     type="button"
                     variant="outline"

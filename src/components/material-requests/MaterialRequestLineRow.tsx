@@ -165,10 +165,10 @@ export const LINE_GRID =
 /** The cells touch: no gap between the columns and no box around a field, the grid lines bound them (`sheet-cell`). */
 export const CELL_LINE = "sheet:border-l sheet:border-border";
 /** The padding of a cell that holds text rather than a field: the text sits where a field's own text does. */
-export const CELL_PAD = "sheet:px-2.5";
+export const CELL_PAD = "sheet:px-2";
 /** The details belong to the line above and take up their own row in the sheet. */
 export const LINE_BAND =
-  "sheet:[grid-column:1/-1] sheet:min-w-0 sheet:border-t sheet:border-border sheet:bg-surface-subtle sheet:px-3 sheet:py-2.5 sheet:shadow-[inset_2px_0_0_var(--border-strong)]";
+  "sheet:[grid-column:1/-1] sheet:min-w-0 sheet:border-t sheet:border-border sheet:bg-surface-subtle sheet:px-4 sheet:py-2 sheet:shadow-[inset_2px_0_0_var(--border-strong)]";
 
 /**
  * The columns of the lines sheet, in the order of `LINE_GRID`: what the header says over each (`short` where the
@@ -197,7 +197,7 @@ const COLUMN = LINE_COLUMNS;
  * place there. The sheet aligns its cells under `LINE_COLUMNS` and puts the details on their own row.
  */
 const LINE =
-  "grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 rounded-lg border border-border bg-surface p-3 sm:px-4 sheet:items-start sheet:gap-0 sheet:rounded-none sheet:border-0 sheet:border-b sheet:p-0 sheet:last:rounded-b-lg sheet:last:border-b-0 sheet:hover:bg-surface-subtle/60";
+  "grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 rounded-control border border-border bg-surface p-4 sm:px-4 sheet:items-start sheet:gap-0 sheet:rounded-none sheet:border-0 sheet:border-b sheet:p-0 sheet:last:rounded-b-control sheet:last:border-b-0 sheet:hover:bg-surface-subtle/60";
 const CARD = {
   toggle: "max-sheet:order-1",
   select: "max-sheet:order-2",
@@ -241,12 +241,12 @@ function OriginalWording({ text, shown }: Readonly<{ text: string | null; shown:
   if (!text) return <p className={place}>Ligne ajoutée à la main</p>;
   return (
     <details className={cn("group/original", place)}>
-      <summary className="flex min-w-0 cursor-pointer list-none items-baseline gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-w-0 cursor-pointer list-none items-baseline gap-2 rounded-tag focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <span className="shrink-0 text-xs max-sheet:sr-only">Texte du technicien</span>
         <span className="min-w-0 truncate font-medium text-foreground group-open/original:whitespace-normal group-open/original:break-words">
           « {text} »
         </span>
-        <span aria-hidden="true" className="ml-auto shrink-0 self-start px-0.5 font-semibold text-primary">
+        <span aria-hidden="true" className="ml-auto shrink-0 self-start px-1 font-semibold text-primary">
           <span className="group-open/original:hidden">+</span>
           <span className="hidden group-open/original:inline">−</span>
         </span>
@@ -281,9 +281,9 @@ function Field({
       // On hover, what the tint of the cell means.
       title={noted.length > 0 ? noted.map((alert) => alert.message).join(" ") : undefined}
       className={cn(
-        "min-w-0 rounded-md",
+        "min-w-0 rounded-control",
         // In a card the tint is a halo around the field; in the sheet it fills the cell.
-        noted.length > 0 && cn("max-sheet:-m-1.5 max-sheet:p-1.5", alertCellClass(noted)),
+        noted.length > 0 && cn("max-sheet:-m-2 max-sheet:p-2", alertCellClass(noted)),
         inTable && cn("sheet:sheet-cell sheet:rounded-none", COLUMN[column].at),
         className,
       )}
@@ -417,9 +417,9 @@ function Sourcing(props: LineRowProps & { expanded: boolean }) {
   const requestSupplier = supplierFromRequest(request, supplierOptions);
   const block = "min-w-0 sheet:self-stretch";
   return (
-    <div className={cn("grid gap-x-4 gap-y-2.5 md:grid-cols-2 sheet:contents", CARD.sourcing)}>
+    <div className={cn("grid gap-x-4 gap-y-2 md:grid-cols-2 sheet:contents", CARD.sourcing)}>
       <div role="group" aria-label={`Article, ligne ${line.position}`} className={cn(block, expanded
-        ? "sheet:col-start-2 sheet:row-span-2 sheet:row-start-2 sheet:self-start sheet:rounded-md sheet:border sheet:border-border sheet:bg-surface sheet:p-2"
+        ? "sheet:col-start-2 sheet:row-span-2 sheet:row-start-2 sheet:self-start sheet:rounded-control sheet:border sheet:border-border sheet:bg-surface sheet:p-2"
         : cn(CELL_LINE, CELL_PAD, COLUMN.article.at, "sheet:py-1"))}>
         <p className={cn(FIELD_LABEL, "sheet:hidden")}>Article</p>
         <MaterialRequestArticleCell
@@ -541,7 +541,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
       </div>
 
       {/* In a card: quantity, unit and type on a row, size and material under them; from 768 px, the five on one row. */}
-      <div className={cn("grid grid-cols-[4.5rem_4rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 md:grid-cols-[5rem_4.5rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.2fr)] sheet:contents", CARD.asked)}>
+      <div className={cn("grid grid-cols-[4.5rem_4rem_minmax(0,1fr)] gap-x-4 gap-y-2 md:grid-cols-[5rem_4.5rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.2fr)] sheet:contents", CARD.asked)}>
         <Field
           name="Quantité"
           column="quantity"
@@ -660,7 +660,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
           ) : null}
 
           <div id={moreId} hidden={!moreOpen} className="space-y-2">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 md:grid-cols-4 sheet:gap-2">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-4 sheet:gap-2">
               <Field name="Précision / norme">
                 <TextCell
                   label={`Précision / norme, ligne ${n}`}
@@ -716,7 +716,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
                 ) : null}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <div data-line-alert="quantity_doubtful">
                 <ToggleCell
                   label={`Quantité à vérifier, ligne ${n}`}
@@ -734,7 +734,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
         <Sourcing {...props} expanded={moreOpen} />
         <div className={cn("max-sheet:contents sheet:min-w-0 sheet:empty:hidden", moreOpen
           ? "sheet:col-span-full"
-          : "sheet:[grid-column:3/-1] sheet:row-start-2 sheet:px-2.5")}>
+          : "sheet:[grid-column:3/-1] sheet:row-start-2 sheet:px-2")}>
           <UsualPackaging
             line={line}
             article={props.article}
@@ -752,7 +752,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
       {/* Group the actions in one cell so their focus rings and confirmation can never cover the fields. */}
       <div
         className={cn(
-          "max-sheet:contents sheet:flex sheet:min-h-9 sheet:min-w-0 sheet:flex-wrap sheet:items-center sheet:justify-end sheet:gap-1 sheet:self-stretch sheet:px-1.5 sheet:py-0.5",
+          "max-sheet:contents sheet:flex sheet:min-h-9 sheet:min-w-0 sheet:flex-wrap sheet:items-center sheet:justify-end sheet:gap-1 sheet:self-stretch sheet:px-2 sheet:py-1",
           CELL_LINE,
           COLUMN.state.at,
         )}

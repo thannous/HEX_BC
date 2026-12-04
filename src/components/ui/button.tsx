@@ -33,9 +33,9 @@ const buttonCva = cva(
       },
       size: {
         xs: "h-7 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5",
-        sm: "h-8 gap-1.5 px-3 text-sm [&_svg:not([class*='size-'])]:size-3.5",
-        md: "h-9 px-3.5 text-sm",
-        lg: "h-(--density-input-h) px-5 text-base",
+        sm: "h-8 gap-2 px-4 text-sm [&_svg:not([class*='size-'])]:size-3.5",
+        md: "h-9 px-4 text-sm",
+        lg: "h-(--density-input-h) px-6 text-base",
         xl: "h-12 px-6 text-md",
         "icon-xs": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "size-8",

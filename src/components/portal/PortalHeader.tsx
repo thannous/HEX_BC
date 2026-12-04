@@ -76,7 +76,7 @@ export function PortalHeader({
   const display = STATUS_DISPLAY[effectiveStatus];
 
   return (
-    <header className="rounded-lg border border-border bg-surface p-4 shadow-card sm:p-6">
+    <header className="rounded-control border border-border bg-surface p-4 shadow-card sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
           <h1 className="typo-h2 break-words text-foreground">{projectName}</h1>

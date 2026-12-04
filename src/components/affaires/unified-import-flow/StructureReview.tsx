@@ -98,9 +98,9 @@ export function StructureReview({
 
   if (isLoading) {
     return (
-      <div className="rounded-lg border border-border bg-surface shadow-card p-6" aria-busy="true">
-        <div className="h-4 w-44 animate-pulse rounded bg-border" />
-        <div className="mt-4 h-20 animate-pulse rounded-xl bg-muted" />
+      <div className="rounded-control border border-border bg-surface shadow-card p-6" aria-busy="true">
+        <div className="h-4 w-44 animate-pulse rounded-tag bg-border" />
+        <div className="mt-4 h-20 animate-pulse rounded-card bg-muted" />
       </div>
     );
   }
@@ -108,8 +108,8 @@ export function StructureReview({
   if (!preview) return null;
 
   return (
-    <section className="rounded-lg border border-border bg-surface shadow-card p-6" aria-labelledby="structure-review-title">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="rounded-control border border-border bg-surface shadow-card p-6" aria-labelledby="structure-review-title">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h3
             id="structure-review-title"
@@ -123,20 +123,20 @@ export function StructureReview({
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded-full bg-info-subtle px-2.5 py-1 font-medium text-info">
+          <span className="rounded-full bg-info-subtle px-2 py-1 font-medium text-info">
             {preview.summary.candidate_rows} titre(s)
           </span>
-          <span className="rounded-full bg-warning-subtle px-2.5 py-1 font-medium text-warning">
+          <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
             {preview.summary.zero_price_rows} ligne(s) à 0 €
           </span>
-          <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">
+          <span className="rounded-full bg-muted px-2 py-1 font-medium text-muted-foreground">
             {preview.summary.ignored_footer_rows} pied(s) ignoré(s)
           </span>
         </div>
       </div>
 
       {preview.candidates.length === 0 ? (
-        <p className="mt-4 rounded-xl border border-border bg-surface-subtle px-4 py-3 text-sm text-muted-foreground">
+        <p className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
           Aucun titre candidat n&apos;a été détecté. Toutes les lignes opérationnelles
           seront importées dans la section racine.
         </p>
@@ -155,7 +155,7 @@ export function StructureReview({
             return (
               <div
                 key={candidate.row_index}
-                className={`grid gap-3 rounded-xl border border-border bg-surface p-3 md:grid-cols-[minmax(0,1fr)_9rem_8rem] md:items-center ${
+                className={`grid gap-4 rounded-card border border-border bg-surface p-4 md:grid-cols-[minmax(0,1fr)_9rem_8rem] md:items-center ${
                   isIndented ? "ml-4 border-l-4 border-l-blue-300" : ""
                 }`}
               >
@@ -165,7 +165,7 @@ export function StructureReview({
                       {candidate.title}
                     </p>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${
+                      className={`rounded-full px-2 py-1 text-micro font-semibold uppercase tracking-wide ${
                         candidate.confidence === "high"
                           ? "bg-success-subtle text-success"
                           : "bg-warning-subtle text-warning"

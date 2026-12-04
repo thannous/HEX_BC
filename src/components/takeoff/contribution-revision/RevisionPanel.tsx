@@ -207,7 +207,7 @@ export function RevisionPanel({
   }
   const commandScope = { version_id: versionId, receipt_id: receipt ?? "", answer_id: item.answer_id };
   return (
-    <section className="space-y-2 border-t bg-surface px-3 py-2 text-sm" data-testid="revision-detail">
+    <section className="space-y-2 border-t bg-surface px-4 py-2 text-sm" data-testid="revision-detail">
       <RevisionQuantities item={item} version={version.version_number} />
       {editable && receipt && (
         <RevisionSources

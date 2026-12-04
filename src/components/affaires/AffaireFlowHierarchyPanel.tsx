@@ -292,7 +292,7 @@ function ActionButton({
 
 function ResultFactPill({ label }: { label: string }) {
   return (
-    <span className="rounded-full border border-white/70 bg-surface/88 px-3 py-1 text-xs font-medium text-foreground-secondary">
+    <span className="rounded-full border border-white/70 bg-surface/88 px-4 py-1 text-xs font-medium text-foreground-secondary">
       {label}
     </span>
   );
@@ -671,8 +671,8 @@ function ResultCard({
 
   return (
     <div className="mt-4">
-      <div className="relative overflow-hidden rounded-[1.5rem] border border-[#d5c6af] bg-[#e8dcc9] p-4 sm:p-6">
-        <div className="relative overflow-hidden rounded-[1rem] border-2 border-dashed border-white/45 bg-foreground shadow-[0_24px_60px_rgba(15,23,42,0.28)]">
+      <div className="relative overflow-hidden rounded-card border border-[#d5c6af] bg-[#e8dcc9] p-4 sm:p-6">
+        <div className="relative overflow-hidden rounded-card border-2 border-dashed border-white/45 bg-foreground shadow-[0_24px_60px_rgba(15,23,42,0.28)]">
           <div
             className="absolute inset-0 opacity-45"
             style={{
@@ -706,15 +706,15 @@ function ResultCard({
 
           <div className="relative z-10 p-4 sm:p-6">
             {card.kind === "review" ? (
-              <div className="mb-5 flex flex-col items-center">
-                <div className="flex flex-wrap items-start justify-center gap-3 sm:gap-4">
+              <div className="mb-6 flex flex-col items-center">
+                <div className="flex flex-wrap items-start justify-center gap-4 sm:gap-4">
                   {reviewValidatedIllustrationItems.map((item) => (
                     <div
                       key={item.key}
-                      className={`relative mt-1 w-[9rem] rounded-2xl border px-3 py-3 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
+                      className={`relative mt-1 w-[9rem] rounded-card border px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
                       style={{ transform: "rotate(-2deg)" }}
                     >
-                      <div className={`text-micro font-bold uppercase tracking-[0.12em] ${item.accent}`}>
+                      <div className={`text-micro font-bold uppercase tracking-widest ${item.accent}`}>
                         {item.label}
                       </div>
                       <p className="mt-2 line-clamp-2 break-all text-sm font-semibold text-foreground" title={item.title}>
@@ -729,10 +729,10 @@ function ResultCard({
                     {(reviewPrimaryIllustrationItem ? [reviewPrimaryIllustrationItem] : []).map((item) => (
                       <div
                         key={item.key}
-                        className={`relative w-[9rem] rounded-2xl border px-3 py-3 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
+                        className={`relative w-[9rem] rounded-card border px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
                         style={{ transform: "rotate(-2deg)" }}
                       >
-                        <div className={`text-micro font-bold uppercase tracking-[0.12em] ${item.accent}`}>
+                        <div className={`text-micro font-bold uppercase tracking-widest ${item.accent}`}>
                           {item.label}
                         </div>
                         <p className="mt-2 line-clamp-2 break-all text-sm font-semibold text-foreground" title={item.title}>
@@ -752,7 +752,7 @@ function ResultCard({
                         )}
                       </div>
                     ))}
-                    <div className="mt-3 flex h-8 w-px flex-col items-center justify-center bg-white/30">
+                    <div className="mt-4 flex h-8 w-px flex-col items-center justify-center bg-white/30">
                       <span className="inline-flex h-2 w-2 rounded-full bg-surface/60" />
                     </div>
                     <div className="mt-1 flex w-full justify-center">
@@ -767,7 +767,7 @@ function ResultCard({
                           </PopoverTrigger>
                           <PopoverContent side="right" className="w-72 max-w-[calc(100vw-2rem)]">
                           <div className="space-y-2">
-                            <p className="text-xs leading-5 text-foreground-secondary">
+                            <p className="text-xs leading-reading text-foreground-secondary">
                               TIMAX hésite car le document ne contient pas assez d&apos;indices pour trancher automatiquement.
                             </p>
                             {reviewEvidenceHints.length > 0 ? (
@@ -775,7 +775,7 @@ function ResultCard({
                                 {reviewEvidenceHints.map((hint) => (
                                   <span
                                     key={hint}
-                                    className="rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-micro font-medium text-muted-foreground"
+                                    className="rounded-full border border-border bg-surface-subtle px-2 py-1 text-micro font-medium text-muted-foreground"
                                   >
                                     {hint}
                                   </span>
@@ -787,7 +787,7 @@ function ResultCard({
                         </Popover>
                       </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                       {reviewStoryCategories.map((category, index) => {
                         const secondaryBadge = getReviewChoiceSecondaryBadge({
                           category,
@@ -805,7 +805,7 @@ function ResultCard({
                             onMouseLeave={() => setReviewPreviewCategory(null)}
                             onBlur={() => setReviewPreviewCategory(null)}
                             disabled={isReviewActionPending}
-                            className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium shadow-sm transition-all ${
+                            className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm transition-all ${
                               selectedReviewCategory === category
                                 ? "border-primary bg-primary text-white"
                                 : "border-white/35 bg-surface/92 text-foreground-secondary hover:-translate-y-0.5 hover:bg-surface"
@@ -816,13 +816,13 @@ function ResultCard({
                             </span>
                             <span>{getReviewChoiceLabel(category)}</span>
                             {index === 0 ? (
-                              <span className="rounded-full bg-warning/15 px-2 py-0.5 text-micro font-semibold text-warning">
+                              <span className="rounded-full bg-warning/15 px-2 py-1 text-micro font-semibold text-warning">
                                 Probable
                               </span>
                             ) : null}
                             {secondaryBadge ? (
                               <span
-                                className={`rounded-full px-2 py-0.5 text-micro font-semibold ${
+                                className={`rounded-full px-2 py-1 text-micro font-semibold ${
                                   selectedReviewCategory === category
                                     ? "bg-white/18 text-white"
                                     : "bg-muted text-muted-foreground"
@@ -836,8 +836,8 @@ function ResultCard({
                       })}
                     </div>
                     <div
-                      className={`relative mt-3 flex w-full justify-center ${
-                        activeReviewCategory ? "mb-5 min-h-[3.5rem]" : ""
+                      className={`relative mt-4 flex w-full justify-center ${
+                        activeReviewCategory ? "mb-6 min-h-[3.5rem]" : ""
                       }`}
                     >
                       {activeReviewCategory ? (
@@ -851,7 +851,7 @@ function ResultCard({
                       ) : null}
                     </div>
                     {selectedReviewCategory ? (
-                      <div className={`flex justify-center ${activeReviewCategory ? "mt-16" : "mt-3"}`}>
+                      <div className={`flex justify-center ${activeReviewCategory ? "mt-12" : "mt-4"}`}>
                         <button
                           type="button"
                           onClick={handleConfirmReviewCategory}
@@ -863,16 +863,16 @@ function ResultCard({
                       </div>
                     ) : null}
                     {reviewActionError ? (
-                      <p className="mt-3 text-sm font-medium text-amber-100">{reviewActionError}</p>
+                      <p className="mt-4 text-sm font-medium text-amber-100">{reviewActionError}</p>
                     ) : null}
                   </div>
                   {reviewOverflowItem ? (
                     <div
                       key={reviewOverflowItem.key}
-                      className={`relative mt-1 w-[9rem] rounded-2xl border px-3 py-3 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${reviewOverflowItem.frame}`}
+                      className={`relative mt-1 w-[9rem] rounded-card border px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${reviewOverflowItem.frame}`}
                       style={{ transform: "rotate(2deg)" }}
                     >
-                      <div className={`text-micro font-bold uppercase tracking-[0.12em] ${reviewOverflowItem.accent}`}>
+                      <div className={`text-micro font-bold uppercase tracking-widest ${reviewOverflowItem.accent}`}>
                         {reviewOverflowItem.label}
                       </div>
                       <p className="mt-2 text-sm font-semibold text-foreground">
@@ -884,15 +884,15 @@ function ResultCard({
                   {reviewMissingIllustrationItems.map((item) => (
                     <div
                       key={item.key}
-                      className={`relative mt-2 w-[8rem] rounded-2xl border px-3 py-2.5 opacity-90 shadow-[0_12px_28px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-transform ${item.frame}`}
+                      className={`relative mt-2 w-[8rem] rounded-card border px-4 py-2 opacity-90 shadow-[0_12px_28px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-transform ${item.frame}`}
                       style={{ transform: "rotate(2deg)" }}
                     >
-                      <div className={`text-micro font-bold uppercase tracking-[0.12em] ${item.accent}`}>
+                      <div className={`text-micro font-bold uppercase tracking-widest ${item.accent}`}>
                         {item.label}
                       </div>
                       {item.severityLabel ? (
                         <div
-                          className={`mt-3 inline-flex rounded-full border px-2 py-0.5 text-micro font-semibold ${item.severityToneClassName}`}
+                          className={`mt-4 inline-flex rounded-full border px-2 py-1 text-micro font-semibold ${item.severityToneClassName}`}
                         >
                           {item.severityLabel}
                         </div>
@@ -902,10 +902,10 @@ function ResultCard({
                   {reviewMissingOverflowItem ? (
                     <div
                       key={reviewMissingOverflowItem.key}
-                      className={`relative mt-2 w-[8rem] rounded-2xl border px-3 py-2.5 opacity-90 shadow-[0_12px_28px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-transform ${reviewMissingOverflowItem.frame}`}
+                      className={`relative mt-2 w-[8rem] rounded-card border px-4 py-2 opacity-90 shadow-[0_12px_28px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-transform ${reviewMissingOverflowItem.frame}`}
                       style={{ transform: "rotate(2deg)" }}
                     >
-                      <div className={`text-micro font-bold uppercase tracking-[0.12em] ${reviewMissingOverflowItem.accent}`}>
+                      <div className={`text-micro font-bold uppercase tracking-widest ${reviewMissingOverflowItem.accent}`}>
                         {reviewMissingOverflowItem.label}
                       </div>
                       <p className="mt-2 text-sm font-semibold text-foreground">
@@ -917,15 +917,15 @@ function ResultCard({
                 </div>
               </div>
             ) : illustrationItems.length > 0 ? (
-              <div className="mb-5 flex flex-col items-center">
-                <div className="mb-4 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+              <div className="mb-6 flex flex-col items-center">
+                <div className="mb-4 flex flex-wrap items-center justify-center gap-4 sm:gap-4">
                   {illustrationItems.map((item, index) => (
                     <div
                       key={item.key}
-                      className={`relative w-[8.5rem] rounded-2xl border px-3 py-3 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
+                      className={`relative w-[8.5rem] rounded-card border px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
                       style={{ transform: `rotate(${index % 2 === 0 ? "-2deg" : "2deg"})` }}
                     >
-                      <div className={`text-micro font-bold uppercase tracking-[0.12em] ${item.accent}`}>
+                      <div className={`text-micro font-bold uppercase tracking-widest ${item.accent}`}>
                         {item.label}
                       </div>
                       {!(card.kind === "missing" && item.isMissing) ? (
@@ -940,7 +940,7 @@ function ResultCard({
                       ) : null}
                       {card.kind === "missing" && item.isMissing && item.severityLabel ? (
                         <div
-                          className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-micro font-semibold ${item.severityToneClassName}`}
+                          className={`mt-2 inline-flex rounded-full border px-2 py-1 text-micro font-semibold ${item.severityToneClassName}`}
                         >
                           {item.severityLabel}
                         </div>
@@ -949,7 +949,7 @@ function ResultCard({
                         <button
                           type="button"
                           onClick={onOpenIntakeUpload}
-                          className="mt-3 inline-flex cursor-pointer items-center rounded-md border border-primary/18 bg-primary/8 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/14"
+                          className="mt-4 inline-flex cursor-pointer items-center rounded-control border border-primary/18 bg-primary/8 px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/14"
                           aria-label={`Ajouter ${item.title}`}
                         >
                           Ajouter
@@ -976,7 +976,7 @@ function ResultCard({
                             </PopoverTrigger>
                             <PopoverContent side="right" className="w-72 max-w-[calc(100vw-2rem)]">
                             <div className="space-y-2">
-                              <p className="text-xs leading-5 text-foreground-secondary">
+                              <p className="text-xs leading-reading text-foreground-secondary">
                                 {stateWhyContent.title}
                               </p>
                               {stateWhyContent.hints.length > 0 ? (
@@ -984,7 +984,7 @@ function ResultCard({
                                   {stateWhyContent.hints.map((hint) => (
                                     <span
                                       key={hint}
-                                      className="rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-micro font-medium text-muted-foreground"
+                                      className="rounded-full border border-border bg-surface-subtle px-2 py-1 text-micro font-medium text-muted-foreground"
                                     >
                                       {hint}
                                     </span>
@@ -998,17 +998,17 @@ function ResultCard({
                       </div>
                     </div>
                     {card.facts.length > 0 ? (
-                      <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
+                      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                         {card.facts.map((fact) => (
                           <ResultFactPill key={fact} label={fact} />
                         ))}
                       </div>
                     ) : null}
-                    <div className="mt-3 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-center text-sm font-medium text-sky-50/96 backdrop-blur-sm">
+                    <div className="mt-4 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-center text-sm font-medium text-sky-50/96 backdrop-blur-sm">
                       {card.message}
                     </div>
                     {card.action && !hidePrimaryAction ? (
-                      <div className="mt-3 flex justify-center">
+                      <div className="mt-4 flex justify-center">
                         <ActionButton action={card.action} onExecuteSuggestion={onExecuteSuggestion} />
                       </div>
                     ) : null}
@@ -1018,8 +1018,8 @@ function ResultCard({
             ) : null}
 
             {showLowerPanel ? (
-            <div className="rounded-[1.25rem] border border-white/55 bg-surface/96 p-5 shadow-[0_20px_50px_rgba(15,23,42,0.14)] backdrop-blur-md">
-              <div className="mb-4 flex items-start justify-between gap-3">
+            <div className="rounded-card border border-white/55 bg-surface/96 p-6 shadow-[0_20px_50px_rgba(15,23,42,0.14)] backdrop-blur-md">
+              <div className="mb-4 flex items-start justify-between gap-4">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">
                     {card.kind === "missing"
@@ -1032,12 +1032,12 @@ function ResultCard({
                           : "Pièce à confirmer"
                         : "Dossier de consultation"}
                   </h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     {totalCount > 0 ? lowerPanelSummary : card.message}
                   </p>
                 </div>
                 {reviewCount > 0 ? (
-                  <div className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                  <div className="inline-flex items-center gap-2 rounded-control px-2 py-1 text-xs font-medium text-muted-foreground">
                     <FunnelIcon aria-hidden="true" size={12} />
                     À revoir ({reviewCount})
                   </div>
@@ -1064,7 +1064,7 @@ function ResultCard({
                       <div className="h-full bg-primary transition-all duration-500" style={{ width: `${processingPct}%` }} />
                     ) : null}
                   </div>
-                  <p className="mt-1.5 text-xs text-muted-foreground">{progressLegend}</p>
+                  <p className="mt-2 text-xs text-muted-foreground">{progressLegend}</p>
                 </div>
               ) : null}
 
@@ -1081,7 +1081,7 @@ function ResultCard({
                         />
                       ))}
                       {reviewAdditionalCount > 2 ? (
-                        <div className="rounded-lg border border-warning/20 bg-warning-subtle px-3 py-2 text-sm text-muted-foreground">
+                        <div className="rounded-control border border-warning/20 bg-warning-subtle px-4 py-2 text-sm text-muted-foreground">
                           {reviewAdditionalCount - 2} autre{reviewAdditionalCount - 2 > 1 ? "s" : ""} pièce{reviewAdditionalCount - 2 > 1 ? "s" : ""} à confirmer dans le dossier.
                         </div>
                       ) : null}
@@ -1095,7 +1095,7 @@ function ResultCard({
                         <h4 className="text-xs font-semibold text-success">Contexte déjà classé</h4>
                         <Badge variant="success">{classifiedCount}</Badge>
                       </div>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         {sortedCategories.map((category) => (
                           <IntakeCategoryCard
                             key={category}
@@ -1123,7 +1123,7 @@ function ResultCard({
                         <h4 className="text-xs font-semibold text-success">Déjà dans le dossier</h4>
                         <Badge variant="success">{classifiedCount}</Badge>
                       </div>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         {sortedCategories.map((category) => (
                           <IntakeCategoryCard
                             key={category}
@@ -1149,7 +1149,7 @@ function ResultCard({
                       <CircleAlertIcon className="shrink-0 text-warning" aria-hidden="true" size={16} />
                       <h4 className="text-xs font-semibold text-warning">Choisir le document principal</h4>
                     </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       {sortedCategories
                         .filter((category) => category === "dpgf" || category === "cctp")
                         .map((category) => (
@@ -1177,7 +1177,7 @@ function ResultCard({
                         <h4 className="text-xs font-semibold text-success">Valides</h4>
                         <Badge variant="success">{classifiedCount}</Badge>
                       </div>
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                         {sortedCategories.map((category) => (
                           <IntakeCategoryCard
                             key={category}
@@ -1194,12 +1194,12 @@ function ResultCard({
                     </section>
                   ) : null}
 
-                  <div className={`rounded-xl border px-4 py-4 ${stateToneClassName}`}>
+                  <div className={`rounded-card border px-4 py-4 ${stateToneClassName}`}>
                     <div className="min-w-0">
                       <h4 className="text-base font-semibold text-foreground">{card.title}</h4>
-                      <p className="mt-1 text-sm leading-6 text-foreground-secondary">{card.message}</p>
+                      <p className="mt-1 text-sm leading-normal text-foreground-secondary">{card.message}</p>
                       {evidence.length > 0 ? (
-                        <ul className="mt-3 grid gap-1.5">
+                        <ul className="mt-4 grid gap-2">
                           {evidence.map((line) => (
                             <li key={line} className="text-sm text-foreground-secondary">
                               {line}
@@ -1218,13 +1218,13 @@ function ResultCard({
               card.kind !== "missing" &&
               card.kind !== "primary" &&
               (intakeWorkspace?.missingPieces.length ?? 0) === 0 ? (
-                <div className="mt-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success/5 px-3 py-2 text-sm text-success">
+                <div className="mt-4 flex items-center gap-2 rounded-control border border-success/20 bg-success/5 px-4 py-2 text-sm text-success">
                   <CircleCheckBigIcon className="shrink-0" aria-hidden="true" size={16} />
                   Triage termine — Tous les documents sont validés.
                 </div>
               ) : null}
               {totalCount > 0 && (reviewCount > 0 || processingCount > 0) ? (
-                <div className="mt-4 flex items-center gap-2 rounded-lg border border-border bg-surface-subtle px-3 py-2 text-sm text-muted-foreground">
+                <div className="mt-4 flex items-center gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm text-muted-foreground">
                   <CircleAlertIcon className="shrink-0" aria-hidden="true" size={16} />
                   {card.kind === "review"
                     ? `${reviewCount + processingCount} document${reviewCount + processingCount > 1 ? "s" : ""} à revoir dans le dossier.`
@@ -1236,7 +1236,7 @@ function ResultCard({
           </div>
         </div>
 
-        <div className="pointer-events-none absolute right-1 top-5 z-20 h-6 w-28 rotate-45 rounded-sm border border-orange-500 bg-orange-400 px-1 py-0.5 opacity-90 shadow-lg sm:right-5 sm:top-10 sm:h-8 sm:w-44">
+        <div className="pointer-events-none absolute right-1 top-5 z-20 h-6 w-28 rotate-45 rounded-tag border border-orange-500 bg-orange-400 px-1 py-1 opacity-90 shadow-lg sm:right-5 sm:top-10 sm:h-8 sm:w-44">
           <div className="h-px w-full bg-orange-200 sm:h-[2px]" />
           <div className="mt-1 flex justify-between px-2">
             {Array.from({ length: 8 }).map((_, index) => (
@@ -1283,17 +1283,17 @@ export function AffaireFlowHierarchyPanel(
   const followUps = (
     <>
       {!model.resultCard && model.primaryAction && !(props.hidePreparationAction && isPreparationCard) ? (
-        <div className="mt-4 rounded-2xl border border-primary/15 bg-primary/5 p-4">
+        <div className="mt-4 rounded-card border border-primary/15 bg-primary/5 p-4">
           <p className="text-sm font-medium text-foreground-secondary">
             Continuez depuis l&apos;affaire avec une action dominante, puis ouvrez d&apos;autres
             surfaces seulement si le contexte l&apos;exige.
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-4">
             <ActionButton
               action={model.primaryAction}
               onExecuteSuggestion={props.onExecuteSuggestion}
             />
-            <p className="text-xs leading-5 text-muted-foreground">
+            <p className="text-xs leading-reading text-muted-foreground">
               {model.primaryAction.description}
             </p>
           </div>
@@ -1301,13 +1301,13 @@ export function AffaireFlowHierarchyPanel(
       ) : null}
 
       {model.blockers.length > 0 ? (
-        <div className="mt-4 rounded-2xl border border-warning/20 bg-warning/6 p-4">
+        <div className="mt-4 rounded-card border border-warning/20 bg-warning/6 p-4">
           <h3 className="text-sm font-semibold text-foreground">Blocages à traiter</h3>
-          <ul className="mt-3 grid gap-2 md:grid-cols-2">
+          <ul className="mt-4 grid gap-2 md:grid-cols-2">
             {model.blockers.map((blocker) => (
               <li
                 key={blocker}
-                className="rounded-xl border border-white/80 bg-surface/85 px-3 py-2 text-sm text-muted-foreground"
+                className="rounded-card border border-white/80 bg-surface/85 px-4 py-2 text-sm text-muted-foreground"
               >
                 {blocker}
               </li>
@@ -1317,15 +1317,15 @@ export function AffaireFlowHierarchyPanel(
       ) : null}
 
       {model.aides.length > 0 ? (
-        <div className="mt-4 rounded-2xl border border-border bg-surface p-4">
+        <div className="mt-4 rounded-card border border-border bg-surface p-4">
           <h3 className="text-sm font-semibold text-foreground">
             Outils utiles si besoin
           </h3>
-          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+          <p className="mt-1 text-sm leading-normal text-muted-foreground">
             Ces aides restent secondaires. Ouvrez-les seulement si elles accelerent une décision ou
             une préparation utile maintenant.
           </p>
-          <div className="mt-4 flex flex-wrap gap-3">
+          <div className="mt-4 flex flex-wrap gap-4">
             {model.aides.map((action) => (
               <ActionButton
                 key={action.key}
@@ -1353,10 +1353,10 @@ export function AffaireFlowHierarchyPanel(
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-[linear-gradient(180deg,rgba(248,250,252,0.98),rgba(255,255,255,0.96))] p-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+    <section className="rounded-card border border-border bg-[linear-gradient(180deg,rgba(248,250,252,0.98),rgba(255,255,255,0.96))] p-4">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Prochaine étape
           </p>
           {model.resultCard ? null : (
@@ -1364,7 +1364,7 @@ export function AffaireFlowHierarchyPanel(
               <h2 className="mt-2 text-base font-semibold text-foreground text-balance">
                 {model.title}
               </h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">{model.summary}</p>
+              <p className="mt-1 text-sm leading-normal text-muted-foreground">{model.summary}</p>
             </>
           )}
         </div>

@@ -527,11 +527,11 @@ function GeneratedOuvrageSubdetailEditorForm({
   }
 
   return (
-    <section className="mt-4 rounded-lg border border-border bg-surface-subtle p-4">
+    <section className="mt-4 rounded-control border border-border bg-surface-subtle p-4">
       <fieldset disabled={isSaving} className="min-w-0">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase">
+          <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             Sous-détail composé
           </p>
           <h4 className="mt-1 text-sm font-semibold text-foreground">{candidateLabel}</h4>
@@ -565,22 +565,22 @@ function GeneratedOuvrageSubdetailEditorForm({
       </div>
 
       {laborHours === null ? (
-        <p role="alert" className="mt-3 text-sm text-danger">
+        <p role="alert" className="mt-4 text-sm text-danger">
           Les heures calculées dépassent la limite de stockage. Corrigez la quantité ou le rendement avant validation.
         </p>
       ) : null}
 
-      {hasCostOverflow ? <p role="alert" className="mt-3 text-sm text-danger">
+      {hasCostOverflow ? <p role="alert" className="mt-4 text-sm text-danger">
         Le coût ou le prix cible calculé dépasse la limite autorisée. Corrigez la composition avant validation.
       </p> : null}
 
       {subdetail.summary.riskSignals.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           {subdetail.summary.riskSignals.map((signal) => (
             <span
               key={`${signal.severity}-${signal.basis}-${signal.label}`}
               className={cn(
-                "inline-flex items-center rounded-full border px-2 py-0.5 text-micro font-semibold",
+                "inline-flex items-center rounded-full border px-2 py-1 text-micro font-semibold",
                 RISK_SIGNAL_CLASSES[signal.severity] ?? RISK_SIGNAL_CLASSES.info
               )}
             >
@@ -600,11 +600,11 @@ function GeneratedOuvrageSubdetailEditorForm({
           return (
             <article
               key={component.localKey}
-              className="rounded-lg border border-border bg-surface p-4"
+              className="rounded-control border border-border bg-surface p-4"
             >
               <button
                 type="button"
-                className="flex w-full flex-col gap-3 rounded-md text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-start sm:justify-between"
+                className="flex w-full flex-col gap-4 rounded-control text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-start sm:justify-between"
                 onClick={() =>
                   setExpandedComponentIndex((current) =>
                     current === index ? -1 : index
@@ -649,7 +649,7 @@ function GeneratedOuvrageSubdetailEditorForm({
 
               {isExpanded ? (
                 <div id={`${fieldId}-panel`}>
-                  <div className="mt-3 flex flex-wrap gap-2 border-t border-border-subtle pt-3">
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-border-subtle pt-4">
                     <Button type="button" variant="secondary" size="xs" onClick={() => toggleComponent(index)}>
                       {isRejected ? component.rejectedFromStatus ? "Rétablir" : "Rétablir comme saisie manuelle" : "Écarter"}
                     </Button>
@@ -695,8 +695,8 @@ function GeneratedOuvrageSubdetailEditorForm({
                   </div>
 
                   <fieldset disabled={isRejected} className="min-w-0">
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-6">
-                    <div className="space-y-1.5 sm:col-span-2">
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2 md:grid-cols-6">
+                    <div className="space-y-2 sm:col-span-2">
                       <FieldLabel htmlFor={`${fieldId}-designation`} className="text-xs">
                         Désignation
                       </FieldLabel>
@@ -709,7 +709,7 @@ function GeneratedOuvrageSubdetailEditorForm({
                         }
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <FieldLabel htmlFor={`${fieldId}-cost-type`} className="text-xs">
                         Type
                       </FieldLabel>
@@ -730,7 +730,7 @@ function GeneratedOuvrageSubdetailEditorForm({
                         <option value="subcontract">{COST_TYPE_LABELS.subcontract}</option>
                       </NativeSelect>
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <FieldLabel htmlFor={`${fieldId}-unit`} className="text-xs">
                         Unité
                       </FieldLabel>
@@ -743,7 +743,7 @@ function GeneratedOuvrageSubdetailEditorForm({
                         }
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <FieldLabel htmlFor={`${fieldId}-quantity`} className="text-xs">
                         Quantité
                       </FieldLabel>
@@ -754,7 +754,7 @@ function GeneratedOuvrageSubdetailEditorForm({
                       />
                       {numberError(component, "quantity", fieldId)}
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <FieldLabel htmlFor={`${fieldId}-unit-cost`} className="text-xs">
                         Coût unitaire HT (€)
                       </FieldLabel>
@@ -767,8 +767,8 @@ function GeneratedOuvrageSubdetailEditorForm({
                     </div>
                   </div>
 
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-5">
-                    <div className="space-y-1.5">
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2 md:grid-cols-5">
+                    <div className="space-y-2">
                       <FieldLabel htmlFor={`${fieldId}-loss`} className="text-xs">
                         Pertes (%)
                       </FieldLabel>
@@ -779,7 +779,7 @@ function GeneratedOuvrageSubdetailEditorForm({
                       />
                       {numberError(component, "lossCoeffBp", fieldId)}
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <FieldLabel htmlFor={`${fieldId}-yield`} className="text-xs">
                         Rendement
                       </FieldLabel>
@@ -790,7 +790,7 @@ function GeneratedOuvrageSubdetailEditorForm({
                       />
                       {numberError(component, "yieldValue", fieldId)}
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <FieldLabel htmlFor={`${fieldId}-yield-unit`} className="text-xs">
                         Unité rendement
                       </FieldLabel>
@@ -803,7 +803,7 @@ function GeneratedOuvrageSubdetailEditorForm({
                         }
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <FieldLabel htmlFor={`${fieldId}-confidence`} className="text-xs">
                         Confiance
                       </FieldLabel>
@@ -825,20 +825,20 @@ function GeneratedOuvrageSubdetailEditorForm({
                         }
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <p id={`${fieldId}-ds-label`} className="text-xs font-medium text-foreground">
                         DS composant
                       </p>
                       <output
                         aria-labelledby={`${fieldId}-ds-label`}
-                        className="flex h-9 items-center rounded-control border border-border bg-surface-subtle px-3 text-sm text-foreground-secondary tabular-nums"
+                        className="flex h-9 items-center rounded-control border border-border bg-surface-subtle px-4 text-sm text-foreground-secondary tabular-nums"
                       >
                         {formatCurrency(componentDsCents, "EUR")}
                       </output>
                     </div>
                   </div>
 
-                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                  <div className="mt-4 grid gap-4 md:grid-cols-3">
                     <StatementField
                       id={`${fieldId}-facts`}
                       label="Faits"
@@ -867,7 +867,7 @@ function GeneratedOuvrageSubdetailEditorForm({
 
                   </fieldset>
                   {component.sources.length > 0 ? (
-                    <div className="mt-3 rounded-lg border border-border-subtle bg-surface-subtle p-3">
+                    <div className="mt-4 rounded-control border border-border-subtle bg-surface-subtle p-4">
                       <p className="text-xs font-medium text-foreground-secondary">Provenance composée</p>
                       <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                         {component.sources.map((source) => (
@@ -886,7 +886,7 @@ function GeneratedOuvrageSubdetailEditorForm({
         })}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
         <Button type="button" variant="outline" size="md" onClick={addComponent}>
           Ajouter un composant
         </Button>
@@ -931,13 +931,13 @@ function StatementField({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <FieldLabel htmlFor={id} className="text-xs">
         {label}
       </FieldLabel>
       <Textarea
         id={id}
-        className="min-h-28 px-3 py-2 text-sm"
+        className="min-h-28 px-4 py-2 text-sm"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />

@@ -108,7 +108,7 @@ function SummaryStatsBar({
     : 0;
 
   return (
-    <div className="flex flex-wrap gap-4 rounded-lg border border-border bg-surface-subtle px-4 py-3 text-sm">
+    <div className="flex flex-wrap gap-4 rounded-control border border-border bg-surface-subtle px-4 py-4 text-sm">
       {tablesCount > 0 && (
         <span>
           <span className="font-medium text-foreground">{tablesCount}</span>{" "}
@@ -292,7 +292,7 @@ export function TakeoffReviewExpert({
           </>
         ) : dpgfCompareLoading ? (
           <LoadingState
-            className="rounded-lg border border-border bg-surface"
+            className="rounded-control border border-border bg-surface"
             label="Chargement de la comparaison DPGF vs métré…"
           />
         ) : dpgfCompareError ? (
@@ -309,8 +309,8 @@ export function TakeoffReviewExpert({
       ) : activeTab === "compare" ? (
         <div className="space-y-4">
           <Card className="p-4">
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="takeoff-compare-job-select">
                   Extraction à comparer
                 </FieldLabel>
@@ -339,7 +339,7 @@ export function TakeoffReviewExpert({
                 </NativeSelect>
               </div>
 
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="takeoff-compare-threshold-select">
                   Seuil de similarité
                 </FieldLabel>
@@ -365,7 +365,7 @@ export function TakeoffReviewExpert({
 
           {compareLoading ? (
             <LoadingState
-              className="rounded-lg border border-border bg-surface"
+              className="rounded-control border border-border bg-surface"
               label="Chargement de la comparaison…"
             />
           ) : compareError ? (

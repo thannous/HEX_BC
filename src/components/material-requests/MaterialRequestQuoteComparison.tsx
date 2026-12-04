@@ -41,7 +41,7 @@ function ComparisonResult({ result }: { result: Comparison }) {
   const ordered = Object.keys(STATUS).flatMap((status) => result.lines.filter((line) => line.status === status));
 
   return (
-    <div className="min-w-0 space-y-2 border-t border-border pt-3">
+    <div className="min-w-0 space-y-2 border-t border-border pt-4">
       <p className="text-sm font-medium text-foreground">Comparaison avec le message envoyé</p>
       {metadata ? <p className="text-xs text-muted-foreground">{metadata}</p> : null}
       {!result.complete ? (
@@ -50,13 +50,13 @@ function ComparisonResult({ result }: { result: Comparison }) {
         </p>
       ) : null}
       {ordered.length > 0 ? (
-        <div className="max-h-[32rem] overflow-auto rounded-md border border-border">
+        <div className="max-h-[32rem] overflow-auto rounded-control border border-border">
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="sticky top-0 bg-surface-subtle text-xs text-muted-foreground">
               <tr>
-                <th scope="col" className="w-[36%] px-3 py-2 font-medium">Demandé</th>
-                <th scope="col" className="px-3 py-2 font-medium">Proposé dans la pièce</th>
-                <th scope="col" className="w-[25%] px-3 py-2 font-medium">Écart</th>
+                <th scope="col" className="w-[36%] px-4 py-2 font-medium">Demandé</th>
+                <th scope="col" className="px-4 py-2 font-medium">Proposé dans la pièce</th>
+                <th scope="col" className="w-[25%] px-4 py-2 font-medium">Écart</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -66,17 +66,17 @@ function ComparisonResult({ result }: { result: Comparison }) {
         </div>
       ) : <p className="text-sm text-muted-foreground">Aucune ligne n’a pu être rapprochée du message.</p>}
       {result.unmatched_request.length > 0 ? (
-        <details className="rounded-md border border-border px-3 py-2 text-sm">
+        <details className="rounded-control border border-border px-4 py-2 text-sm">
           <summary className="cursor-pointer font-medium">Lignes du message à relire ({result.unmatched_request.length})</summary>
-          <ul className="mt-1 list-disc space-y-1 pl-5">
+          <ul className="mt-1 list-disc space-y-1 pl-6">
             {result.unmatched_request.map((text, index) => <li key={index}>{text}</li>)}
           </ul>
         </details>
       ) : null}
       {result.unmatched_offers.length > 0 ? (
-        <details className="rounded-md border border-border px-3 py-2 text-sm">
+        <details className="rounded-control border border-border px-4 py-2 text-sm">
           <summary className="cursor-pointer font-medium">Articles du devis sans correspondance ({result.unmatched_offers.length})</summary>
-          <ul className="mt-1 list-disc space-y-1 pl-5">
+          <ul className="mt-1 list-disc space-y-1 pl-6">
             {result.unmatched_offers.map((offer, index) => (
               <li key={index}>
                 {offer.text} <span className="text-xs text-muted-foreground">· p. {offer.page}</span>
@@ -95,12 +95,12 @@ function ComparisonRow({ line }: { line: QuoteComparisonLine }) {
   const { label, variant } = STATUS[line.status];
   return (
     <tr>
-      <td className="px-3 py-2 align-top">
+      <td className="px-4 py-2 align-top">
         <ul className="space-y-1">
           {line.requested.map((item, index) => <li key={index}>{item.text}</li>)}
         </ul>
       </td>
-      <td className="px-3 py-2 align-top">
+      <td className="px-4 py-2 align-top">
         {line.offered.length === 0 ? <span className="text-muted-foreground">—</span> : (
           <ul className="space-y-1">
             {line.offered.map((item, index) => (
@@ -115,7 +115,7 @@ function ComparisonRow({ line }: { line: QuoteComparisonLine }) {
           </ul>
         )}
       </td>
-      <td className="px-3 py-2 align-top">
+      <td className="px-4 py-2 align-top">
         <Badge variant={variant}>{label}</Badge>
         {line.difference !== null ? (
           <p className="mt-1 text-xs text-muted-foreground">
@@ -206,7 +206,7 @@ export function MaterialRequestQuoteComparison({
       : settings ? "Aucun modèle d’analyse disponible dans Mon profil." : "Lecture des réglages IA…";
 
   return (
-    <div className="min-w-0 space-y-2 rounded-md border border-border bg-surface-subtle p-3">
+    <div className="min-w-0 space-y-2 rounded-control border border-border bg-surface-subtle p-4">
       {files.length > 1 ? (
         <NativeSelect aria-label="Pièce à comparer" size="sm" value={file.id} disabled={busy}
           onChange={(event) => setSelectedId(event.currentTarget.value)}>
@@ -220,7 +220,7 @@ export function MaterialRequestQuoteComparison({
           locked={busy} onChange={(value) => {
             if (value.preferences) setSettings({ ...settings, preferences: value.preferences });
           }}
-          modelLabel="Modèle d’analyse" fieldsClassName="grid gap-3 sm:grid-cols-2" effortFallback="automatic"
+          modelLabel="Modèle d’analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
           keyCeiling={{ nanoUsd: QUOTE_COMPARISON_API_CEILING_NANO_USD, message: (ceiling) => `Clé API OpenAI · jusqu’à ${ceiling} par pièce` }} />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">

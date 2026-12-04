@@ -98,7 +98,7 @@ function PhotoFrame({
   className,
 }: Readonly<{ url: string; alt: string; rotation: MaterialRequestFileRotation; className?: string }>) {
   return (
-    <div className={`relative aspect-square overflow-hidden rounded-lg border border-border bg-surface-subtle ${className ?? "w-full"}`}>
+    <div className={`relative aspect-square overflow-hidden rounded-control border border-border bg-surface-subtle ${className ?? "w-full"}`}>
       {/* eslint-disable-next-line @next/next/no-img-element -- private bytes behind an object URL */}
       <img
         src={url}
@@ -156,7 +156,7 @@ function OriginalFiles({ editor, onWorkbookImported }: Readonly<{ editor: Materi
           onWorkbookImported={onWorkbookImported}
         />
       ) : (
-        <p className="rounded-lg border border-dashed border-border bg-surface-subtle px-4 py-6 text-center text-sm text-muted-foreground">
+        <p className="rounded-control border border-dashed border-border bg-surface-subtle px-4 py-6 text-center text-sm text-muted-foreground">
           Aucune pièce jointe.
         </p>
       )}
@@ -523,7 +523,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
   };
 
   return (
-    <div className="space-y-2 border-t border-border pt-3">
+    <div className="space-y-2 border-t border-border pt-4">
       {ready ? (
         settingsError ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -540,7 +540,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
             sources={sources}
             value={aiSelection}
             locked={run !== null || choosing} onChange={(value) => { if (value.preferences) changePreferences(value.preferences); }}
-            modelLabel="Modèle d’analyse" fieldsClassName="grid gap-3 sm:grid-cols-2" effortFallback="automatic"
+            modelLabel="Modèle d’analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
             keyCeiling={{
               nanoUsd: MATERIAL_REQUEST_PHOTO_API_CEILING_NANO_USD * Math.max(readableCount, 1),
               message: (ceiling) => `Clé API OpenAI · jusqu’à ${ceiling} pour cette lecture (${formatUsdCeiling(MATERIAL_REQUEST_PHOTO_API_CEILING_NANO_USD)} par original).`,
@@ -704,7 +704,7 @@ function OriginalFile({
   return (
     <div className="space-y-2">
       {isWorkbook ? (
-        <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-subtle p-4">
+        <div className="flex items-center gap-4 rounded-control border border-border bg-surface-subtle p-4">
           <FileSpreadsheet aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
           <p className="min-w-0 break-words text-sm font-medium">{file.file_name}</p>
         </div>
@@ -715,14 +715,14 @@ function OriginalFile({
           <PhotoFrame url={photo.url} alt={alt} rotation={file.rotation} />
         )
       ) : photo.error ? (
-        <div role="alert" className="rounded-lg border border-danger-border bg-danger-subtle px-4 py-6 text-center text-sm text-danger">
+        <div role="alert" className="rounded-control border border-danger-border bg-danger-subtle px-4 py-6 text-center text-sm text-danger">
           <p>{photo.error}</p>
           <Button type="button" variant="outline" size="sm" className="mt-2" onClick={photo.retry}>
             Réessayer
           </Button>
         </div>
       ) : (
-        <p role="status" className="aspect-square w-full rounded-lg border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
+        <p role="status" className="aspect-square w-full rounded-control border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
           {isPdf ? `Ouverture du PDF ${count > 1 ? `${position} ` : ""}…` : `Ouverture de la photo ${count > 1 ? `${position} ` : ""}…`}
         </p>
       )}
@@ -887,12 +887,12 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
   }
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 space-y-4">
       <h3 className="text-sm font-semibold text-foreground">Message reçu</h3>
       {draft !== null ? (
         <>
           <label htmlFor={textId} className="sr-only">Message reçu, tel quel</label>
-          <Textarea id={textId} className="min-h-32 px-3 py-2 text-sm" value={draft}
+          <Textarea id={textId} className="min-h-32 px-4 py-2 text-sm" value={draft}
             maxLength={MATERIAL_REQUEST_SOURCE_TEXT_MAX} disabled={busy}
             placeholder="Collez ici le SMS ou le message du technicien, sans le corriger."
             onChange={(event) => setDraft(event.currentTarget.value)} />
@@ -907,7 +907,7 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
         </>
       ) : sourceText ? (
         <p tabIndex={0} role="group" aria-label="Texte du message reçu"
-          className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-subtle px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           {sourceText}
         </p>
       ) : (
@@ -1021,7 +1021,7 @@ export function MaterialRequestOriginalDialog({ editor }: Readonly<{ editor: Mat
           <DialogTitle>Original de la demande</DialogTitle>
           <DialogDescription className="sr-only">Message et fichiers reçus du technicien.</DialogDescription>
         </DialogHeader>
-        <div className={editor.data.files.length ? "grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-5"}>
+        <div className={editor.data.files.length ? "grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-6"}>
           {open ? <SourceText editor={editor} /> : null}
           <OriginalFiles editor={editor} onWorkbookImported={() => setOpen(false)} />
         </div>

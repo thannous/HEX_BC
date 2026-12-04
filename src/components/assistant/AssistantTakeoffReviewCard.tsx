@@ -10,7 +10,7 @@ import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemPercent, formatItemQ
 
 import { AssistantCard, AssistantCardButton } from "./AssistantCard";
 
-const MUTED = "text-[11.5px] text-(--workbook-composer-muted)";
+const MUTED = "text-xs text-(--workbook-composer-muted)";
 const LINK = "h-auto cursor-pointer rounded-none p-0 align-baseline font-[inherit] text-[length:inherit] text-(color:--workbook-composer-send) underline underline-offset-2 active:not-aria-[haspopup]:scale-100";
 const BUTTON_LABELS: Record<TakeoffToolGesture, string> = {
   accept_measured: TAKEOFF_REVIEW_GESTURE_LABELS.accept_measured, set_aside: "Écarter…", enter_quantity: TAKEOFF_REVIEW_GESTURE_LABELS.enter_quantity,
@@ -18,9 +18,9 @@ const BUTTON_LABELS: Record<TakeoffToolGesture, string> = {
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 rounded-[10px] border border-(--workbook-composer-border) px-2.5 py-1.5">
+    <div className="min-w-0 rounded-control border border-(--workbook-composer-border) px-2 py-2">
       <dt className={MUTED}>{label}</dt>
-      <dd className="text-[15px] font-[650] tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+      <dd className="text-md font-[650] tabular-nums [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 }
@@ -81,7 +81,7 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
           <AssistantCardButton key={gesture} type="button" primary={index === 0}
             onClick={() => void controller.run({ type: "prepare", gesture, prefill: {}, itemId: line.itemId })}>{BUTTON_LABELS[gesture]}</AssistantCardButton>
         ))}
-        {last ? <p className="py-[5px] text-[12.5px] text-(--workbook-composer-muted) min-[520px]:ms-auto">Aucun autre poste à vérifier.</p>
+        {last ? <p className="py-1 text-sm text-(--workbook-composer-muted) min-[520px]:ms-auto">Aucun autre poste à vérifier.</p>
           : <AssistantCardButton type="button" push onClick={() => void controller.run({ type: "next" })}>Poste suivant →</AssistantCardButton>}
       </>}>
       <dl className="mb-2 grid grid-cols-1 gap-2 min-[520px]:grid-cols-3">
@@ -97,7 +97,7 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
         {planName ? <> · <Button type="button" variant="link" size="xs" className={LINK} onClick={() => shown.actions.evidence()}>Ouvrir la preuve</Button></> : null}
       </p>
       {!canDecide ? <p className={MUTED}>Un opérateur du métré de l’affaire décide de ce poste.</p> : null}
-      {review?.notice ? <p role="status" className="pt-1.5">{review.notice}</p> : null}
+      {review?.notice ? <p role="status" className="pt-2">{review.notice}</p> : null}
     </AssistantCard>
   );
 }

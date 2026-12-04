@@ -54,7 +54,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
   }
 
   return <section aria-label={placement === "classification" ? "Classement des pièces" : "Analyse du dossier"}
-    className={placement === "panel" ? "my-4 space-y-2 rounded-xl border border-border px-4 py-3 text-sm"
+    className={placement === "panel" ? "my-4 space-y-2 rounded-card border border-border px-4 py-4 text-sm"
       : "min-w-0 max-w-md space-y-1 text-xs"}>
     {showActions && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {visibleStatus && <p className="font-medium">{visibleStatus}</p>}

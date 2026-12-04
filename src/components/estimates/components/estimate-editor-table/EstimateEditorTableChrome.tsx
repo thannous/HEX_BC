@@ -29,7 +29,7 @@ function ColumnHeaderLabel({
 }: Readonly<{ label: string; allowWrap?: boolean }>) {
   return (
     <span
-      className={`inline-flex items-center text-[10px] ${
+      className={`inline-flex items-center text-micro ${
         allowWrap ? "whitespace-normal" : "whitespace-nowrap"
       }`}
     >
@@ -250,7 +250,7 @@ export function EstimateEditorTableChrome({
         ref={tableCardRef}
         className={
           headerRight
-            ? "grid gap-2 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-x-3"
+            ? "grid gap-2 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-x-4"
             : undefined
         }
         data-testid="estimate-editor-table-shell"
@@ -261,7 +261,7 @@ export function EstimateEditorTableChrome({
           className={
             ribbonHeaderNode
               ? "relative z-30"
-              : "dashboard-card relative z-30 p-3 sm:p-4"
+              : "dashboard-card relative z-30 p-4 sm:p-4"
           }
           // Au-dessus du pied de totaux épinglé (z 20) : les menus de la barre d'outils s'ouvrent par-dessus lui.
           data-testid="estimate-editor-table-card"
@@ -279,7 +279,7 @@ export function EstimateEditorTableChrome({
           )}
 
           {ribbonAlertsNode ? (
-            <div className="mt-3">{ribbonAlertsNode}</div>
+            <div className="mt-4">{ribbonAlertsNode}</div>
           ) : null}
 
           {tableNoticeNode ? (

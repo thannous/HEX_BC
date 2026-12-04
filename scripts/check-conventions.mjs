@@ -171,7 +171,7 @@ export function staleBaselineEntries(baselines, files) {
     Object.keys(entries).filter((file) => !known.has(file)).map((file) => `${rule}: ${file}`));
 }
 
-const BRIDGE_OWN_VALUES = ["--radius", "--sidebar-foreground", "--sidebar-primary-foreground", "--sidebar-accent-foreground"];
+const BRIDGE_OWN_VALUES = ["--sidebar-foreground", "--sidebar-primary-foreground", "--sidebar-accent-foreground"];
 const MARKDOWN_WITHOUT_LINK_CHECK = /^CHANGELOG\.md$|^docs\/audit-independant-[^/]+\/reproductions\//u;
 
 export function runConventionChecks(root = process.cwd()) {

@@ -130,7 +130,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       header={
         <>
           {embedded ? (
-            <header className="journey-page-heading items-end! gap-3!">
+            <header className="journey-page-heading items-end! gap-4!">
               <div>
                 <h2 className="text-[clamp(1.75rem,3vw,2.1rem)] leading-tight font-bold tracking-tight text-foreground">
                   {details ? "Détails du métré" : "Métrés"}

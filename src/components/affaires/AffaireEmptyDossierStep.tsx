@@ -53,11 +53,11 @@ function DimensionDivider() {
   const line =
     "absolute inset-x-0 top-1/2 h-px bg-primary/40 sm:inset-x-auto sm:inset-y-0 sm:left-1/2 sm:h-auto sm:w-px";
   return (
-    <div aria-hidden="true" className="flex items-center gap-1.5 sm:flex-col">
+    <div aria-hidden="true" className="flex items-center gap-2 sm:flex-col">
       <span className={cn(segment, "h-2.5 border-l sm:h-auto sm:w-2.5 sm:border-l-0 sm:border-t")}>
         <span className={line} />
       </span>
-      <span className="rounded-full border border-primary/25 bg-surface px-2 py-0.5 font-mono text-micro font-medium uppercase tracking-[0.2em] text-primary">
+      <span className="rounded-full border border-primary/25 bg-surface px-2 py-1 font-mono text-micro font-medium uppercase tracking-widest text-primary">
         ou
       </span>
       <span className={cn(segment, "h-2.5 border-r sm:h-auto sm:w-2.5 sm:border-b sm:border-r-0")}>
@@ -69,7 +69,7 @@ function DimensionDivider() {
 
 function SourceTag({ letter, label }: { letter: string; label: string }) {
   return (
-    <span className="font-mono text-micro font-medium uppercase tracking-[0.18em] text-muted-foreground">
+    <span className="font-mono text-micro font-medium uppercase tracking-widest text-muted-foreground">
       <span className="text-brand-accent">{letter}</span> · {label}
     </span>
   );
@@ -130,12 +130,12 @@ export function AffaireEmptyDossierStep({
   return (
     <section
       aria-labelledby="empty-dossier-title"
-      className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm"
+      className="overflow-hidden rounded-card border border-border bg-surface shadow-sm"
       {...dragHandlers}
     >
-      <div className="px-4 pt-5 sm:px-6">
+      <div className="px-4 pt-6 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-2 font-mono text-micro font-medium uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="flex items-center gap-2 font-mono text-micro font-medium uppercase tracking-widest text-muted-foreground">
             <span aria-hidden="true" className="size-2 rotate-45 bg-brand-accent" />
             Prochaine étape
           </p>
@@ -143,15 +143,15 @@ export function AffaireEmptyDossierStep({
         </div>
         <h2
           id="empty-dossier-title"
-          className="mt-3 font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
+          className="mt-4 font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
         >
           Ajoutez le dossier de consultation
         </h2>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+        <p className="mt-1 max-w-2xl text-sm leading-normal text-muted-foreground">
           Aucune pièce n’est obligatoire. Démarrez sur une page blanche ou ajoutez les documents disponibles pour préparer le brief.
         </p>
 
-        <ol aria-label="Étapes de l'affaire" className="mt-5 grid grid-cols-7 gap-1.5 sm:grid-cols-6">
+        <ol aria-label="Étapes de l'affaire" className="mt-6 grid grid-cols-7 gap-2 sm:grid-cols-6">
           {WORKFLOW.map((step, index) => {
             const current = index === 0;
             return (
@@ -164,7 +164,7 @@ export function AffaireEmptyDossierStep({
                   aria-hidden="true"
                   className={cn("block h-1 rounded-full", current ? "bg-brand-accent" : "bg-border")}
                 />
-                <span className="mt-2 flex min-w-0 items-baseline gap-1.5">
+                <span className="mt-2 flex min-w-0 items-baseline gap-2">
                   <span
                     className={cn(
                       "font-mono text-micro",
@@ -189,16 +189,16 @@ export function AffaireEmptyDossierStep({
       </div>
 
       <div
-        className="mx-4 mt-5 rounded-xl border border-primary/15 bg-surface-subtle p-4 sm:mx-6 sm:p-6"
+        className="mx-4 mt-6 rounded-card border border-primary/15 bg-surface-subtle p-4 sm:mx-6 sm:p-6"
         style={BLUEPRINT_GRID}
       >
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-5">
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-6">
           <button
             type="button"
             onClick={openUpload}
             aria-label="Sélectionner les fichiers depuis l'ordinateur"
             className={cn(
-              "group relative flex flex-col items-center rounded-lg border-2 border-dashed bg-surface px-4 py-6 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
+              "group relative flex flex-col items-center rounded-control border-2 border-dashed bg-surface px-4 py-6 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
               isDragActive ? "border-primary bg-primary/5" : "border-primary/30 hover:border-primary/60"
             )}
           >
@@ -211,14 +211,14 @@ export function AffaireEmptyDossierStep({
             <span className="mt-1 text-sm text-muted-foreground">
               {isDragActive ? "Relâchez pour importer vos pièces" : "Glissez les fichiers ici"}
             </span>
-            <span className={cn(buttonVariants({ variant: "primary", size: "md" }), "mt-5")}>
+            <span className={cn(buttonVariants({ variant: "primary", size: "md" }), "mt-6")}>
               Sélectionner les fichiers
             </span>
           </button>
 
           <DimensionDivider />
 
-          <div className="relative flex flex-col items-center rounded-lg border border-border-strong bg-surface px-4 py-6 text-center">
+          <div className="relative flex flex-col items-center rounded-control border border-border-strong bg-surface px-4 py-6 text-center">
             <CropMarks className="border-border-strong" />
             <SourceTag letter="B" label="Google Drive" />
             <HardDriveIcon className="mt-4 size-7 text-primary" strokeWidth={1.5} aria-hidden="true" />
@@ -229,7 +229,7 @@ export function AffaireEmptyDossierStep({
             <button
               type="button"
               onClick={() => openGoogleDriveImport(projectId)}
-              className={cn(buttonVariants({ variant: "outline", size: "md" }), "mt-5")}
+              className={cn(buttonVariants({ variant: "outline", size: "md" }), "mt-6")}
             >
               Choisir dans Drive
             </button>
@@ -240,7 +240,7 @@ export function AffaireEmptyDossierStep({
         </p>
       </div>
 
-      <div className="mt-5 flex flex-col gap-3 border-t border-dashed border-border-strong px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="mt-6 flex flex-col gap-4 border-t border-dashed border-border-strong px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p className="text-sm text-muted-foreground">
           Sans documents ? Ouvrez un devis vierge et complétez-le à votre rythme.
         </p>
@@ -252,7 +252,7 @@ export function AffaireEmptyDossierStep({
         </Link>
       </div>
 
-      {children ? <div className="px-4 pb-5 sm:px-6">{children}</div> : null}
+      {children ? <div className="px-4 pb-6 sm:px-6">{children}</div> : null}
     </section>
   );
 }

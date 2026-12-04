@@ -84,7 +84,7 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
   const update = (documentId: string, change: (source: TakeoffPreparationSource) => TakeoffPreparationSource) =>
     onChange({ ...draft, sources: draft.sources.map((source) => source.document_id === documentId ? change(source) : source) });
 
-  return <section aria-label="Tri des pages" className="space-y-3 rounded-lg border border-border bg-surface-subtle p-3">
+  return <section aria-label="Tri des pages" className="space-y-4 rounded-control border border-border bg-surface-subtle p-4">
     <div className="space-y-1">
       <p className="text-sm font-medium">Tri des pages</p>
       <p className="text-xs text-muted-foreground">Decisions propose le type, le niveau et la zone de chaque page des plans actifs, pour n’analyser que les pages utiles. Rien n’est retiré sans votre acceptation ; une page incertaine reste retenue « À vérifier ». Consommation API Decisions distincte du forfait ChatGPT.</p>
@@ -101,7 +101,7 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
     {triaged.map((source) => {
       const triage = source.page_triage!;
       const retained = takeoffSourceRetainedPages(source);
-      return <div key={source.document_id} className="space-y-2 rounded-lg border border-border bg-surface p-3">
+      return <div key={source.document_id} className="space-y-2 rounded-control border border-border bg-surface p-4">
         <p className="text-sm font-medium break-words">{source.document_name} · {triage.accepted ? "Tri accepté" : "Proposition à accepter"}</p>
         <div className="overflow-x-auto">
           <table aria-label={`Tri proposé pour ${source.document_name}`} className="sheet-table w-full text-left text-xs">

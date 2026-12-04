@@ -645,7 +645,7 @@ export function AffairesPageClient({
         }
       />
 
-      <div className={cn(styles.filters, "mb-4 flex flex-wrap items-center gap-3")}>
+      <div className={cn(styles.filters, "mb-4 flex flex-wrap items-center gap-4")}>
         <div className={cn(styles.searchField, "w-full min-w-0 sm:w-auto sm:min-w-64 sm:flex-1")}>
           <FilterSearch
             value={searchValue}
@@ -716,7 +716,7 @@ export function AffairesPageClient({
       </span>
       {hasSelection ? (
         <div
-          className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2"
+          className="mt-4 flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface px-4 py-2"
           role="toolbar"
           aria-label="Actions groupées sur les brouillons"
         >
@@ -809,11 +809,11 @@ export function AffairesPageClient({
 
       {showPagination ? (
         <nav
-          className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
           aria-label="Pagination des affaires"
         >
           <div
-            className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground"
+            className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
             role="group"
             aria-label="Nombre d’affaires par page"
           >
