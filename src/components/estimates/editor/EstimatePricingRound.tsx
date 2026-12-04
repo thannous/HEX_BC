@@ -15,7 +15,7 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import { compareOffersForLine } from "../supplier-comparison-amounts";
 import { editorHasPendingChanges, editorIsWritable } from "./editor-write-state";
-import { createPricingRoundController, type PricingRoundController, type PricingRoundEditor } from "./pricing-round-controller";
+import { createPricingRoundController, PRICING_ROUND_SUPERSEDED, type PricingRoundController, type PricingRoundEditor } from "./pricing-round-controller";
 import type { ReadyEstimateEditor } from "./quote-line-detail";
 import { quoteSupplierComparison } from "./quote-supplier-comparison";
 import type { RetainOfferRef } from "./selected-grid-offer";
@@ -26,7 +26,10 @@ type Props = {
   versionId: string;
   role?: EstimateTenantRole | null;
   retainOffer: RetainOfferRef;
-  showLine(lineId: string): boolean;
+  /** Shows and selects a line; `focus: false` leaves the keyboard where the member types. */
+  showLine(lineId: string, options?: { focus?: boolean }): boolean;
+  /** The chip's « Lignes à chiffrer » (filter, first line shown), once the grid is mounted. */
+  showLinesToPrice?(options: { focus: boolean }): void;
   /** The browser's agent may call the round's tools (WebMCP). */
   webMcpEnabled: boolean;
 };
@@ -45,7 +48,9 @@ export function EstimatePricingRound(props: Props) {
   useEffect(() => {
     if (register) return register({ pathname: window.location.pathname, controller });
   }, [register, controller]);
-  const tools = useMemo(() => pricingRoundWebMcpTools(controller, () => latest.current), [controller]);
+  // The preparation is declared only while this member may write the draft, and declared again when that changes.
+  const writable = editorIsWritable(props.meta, props.role);
+  const tools = useMemo(() => pricingRoundWebMcpTools(controller, () => latest.current, writable), [controller, writable]);
   useWebMcpTools(props.webMcpEnabled, tools);
   return null;
 }
@@ -71,7 +76,8 @@ function pricingRoundEditor(versionId: string, read: () => Props): PricingRoundE
       retain(lineId, patch);
       return true;
     },
-    showLine: (lineId) => read().showLine(lineId),
+    showLine: (lineId, options) => read().showLine(lineId, options),
+    showLinesToPrice: (options) => read().showLinesToPrice?.(options),
     lineUnit: (item) => estimateLineUnit(item, meta().v3Grid ? 3 : 1),
     openPreselection: () => meta().editorTableProps.onOpenSupplierPreselectionDialog(),
     simulate: (token, lineId, data) => simulateEstimateBatch(versionId, token, [{ op: "update", id: lineId, data } as EstimateBatchOperation]),
@@ -80,7 +86,7 @@ function pricingRoundEditor(versionId: string, read: () => Props): PricingRoundE
 }
 
 /** The same three tools for the browser's agent: no question to compare, they act on the round's current line. */
-function pricingRoundWebMcpTools(controller: PricingRoundController, read: () => Props): WebMcpTool[] {
+function pricingRoundWebMcpTools(controller: PricingRoundController, read: () => Props, writable: boolean): WebMcpTool[] {
   const annotations = { untrustedContentHint: true } as const;
   const shown = () => {
     const view = controller.store.read();
@@ -108,7 +114,7 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
       inputSchema: z.toJSONSchema(pricingRoundNextTool.input), annotations: { ...annotations, readOnlyHint: true },
       async execute(input) {
         if (!pricingRoundNextTool.input.safeParse(input).success) return { erreur: "Cet outil ne prend aucun paramètre." };
-        controller.next();
+        controller.nextForAgent();
         return facts();
       },
     },
@@ -126,7 +132,7 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
         }
       },
     },
-    {
+    ...(writable ? [{
       name: pricingRoundPrepareTool.name, description: PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION,
       inputSchema: z.toJSONSchema(pricingRoundPrepareTool.input), annotations,
       async execute(input, { signal }) {
@@ -151,9 +157,11 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
         const change = pricingRoundChange(parsed.data, said);
         if ("refusal" in change) return { erreur: change.refusal };
         const refusal = await controller.prepare(item.id, change.change);
+        // Another request (a move of the round, another proposal) replaced it: nothing is on the screen.
+        if (refusal === PRICING_ROUND_SUPERSEDED) return { remplacee: true, message: PRICING_ROUND_SUPERSEDED };
         if (refusal) return { erreur: refusal };
         return { message: "La proposition est simulée à l’écran, avec l’avant et l’après du moteur. Rien n’est enregistré : l’utilisateur clique lui-même sur « Appliquer »." };
       },
-    },
+    } satisfies WebMcpTool] : []),
   ];
 }

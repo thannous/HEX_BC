@@ -3,7 +3,7 @@ import { createRef, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { AssistantDockContext, type RegisteredEstimateTools } from "@/components/assistant/dock-context";
-import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate-line-focus-context";
+import { EstimateLineFocusContext, EstimateLinesToPriceContext, type LineFocus, type LinesToPrice } from "@/components/estimates/editor/estimate-line-focus-context";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
 
 import { useEstimateAssistantTools } from "./useEstimateAssistantTools";
@@ -24,11 +24,14 @@ const itemsByParent = new Map([[getParentKey(null), [priced, section]], [getPare
 
 function setup(initial: Partial<Props> = {}, assistantEnabled = true) {
   let tools: RegisteredEstimateTools | null = null;
-  const lineFocus = createRef<(itemId: string) => boolean>();
+  const lineFocus = createRef<LineFocus>();
+  const linesToPrice = createRef<LinesToPrice>();
   const dock = { registerEstimateTools: (value: RegisteredEstimateTools) => { tools = value; return () => { tools = null; }; } };
   const wrapper = ({ children: content }: { children: ReactNode }) => (
     <EstimateLineFocusContext value={lineFocus}>
-      <AssistantDockContext.Provider value={assistantEnabled ? dock as never : null}>{content}</AssistantDockContext.Provider>
+      <EstimateLinesToPriceContext value={linesToPrice}>
+        <AssistantDockContext.Provider value={assistantEnabled ? dock as never : null}>{content}</AssistantDockContext.Provider>
+      </EstimateLinesToPriceContext>
     </EstimateLineFocusContext>
   );
   const navigation = { selectCell: vi.fn(), getSelectedRowId: () => null, focusActiveCell: vi.fn() };
@@ -42,7 +45,7 @@ function setup(initial: Partial<Props> = {}, assistantEnabled = true) {
     itemsByParent, collapsedSectionIds: new Set([section.id]), expandSection, quickFilteredItems: items, onSearchChange, ...initial,
   };
   const hook = renderHook((next: Props) => useEstimateAssistantTools(next), { initialProps: props, wrapper });
-  return { hook, props, lineFocus, navigation, onQualityFilterChange, expandSection, onSearchChange, tools: () => tools! };
+  return { hook, props, lineFocus, linesToPrice, navigation, onQualityFilterChange, expandSection, onSearchChange, tools: () => tools! };
 }
 
 it("opens the collapsed section of the first line without a price, filters the grid and focuses that line", () => {
@@ -90,6 +93,38 @@ it("counts a « Non chiffrée » line among the lines to price and shows it firs
   expect(expandSection).not.toHaveBeenCalled();
   hook.rerender({ ...props, qualityFilter: "to_price", rows: [row(notPriced), row(section)] });
   expect(navigation.selectCell).toHaveBeenCalledWith({ rowId: `key-${notPriced.id}`, columnKey: "quantity" }, { focus: true });
+});
+
+// TI-746, review 1 (finding 5): a line shown for an answer is selected without taking the keyboard from the chatbox.
+it("selects a line without moving the focus when asked so, and focuses it otherwise", () => {
+  const { hook, props, navigation, lineFocus, tools } = setup({ rows: [row(priced), row(section), row(unpriced)], collapsedSectionIds: new Set() });
+  act(() => { lineFocus.current?.(priced.id, { focus: false }); });
+  expect(navigation.selectCell).toHaveBeenLastCalledWith({ rowId: `key-${priced.id}`, columnKey: "quantity" }, { focus: false });
+  hook.rerender({ ...props, navigation: { ...navigation, getSelectedRowId: () => `key-${priced.id}` } });
+  act(() => { lineFocus.current?.(priced.id, { focus: false }); });
+  expect(navigation.focusActiveCell).not.toHaveBeenCalled();
+  act(() => { tools().showLine!(unpriced.id); });
+  expect(navigation.selectCell).toHaveBeenLastCalledWith({ rowId: `key-${unpriced.id}`, columnKey: "quantity" }, { focus: true });
+});
+
+// TI-746, review 1 (finding 17): the round's « Lignes à chiffrer » stays on for a line it already shows.
+it("keeps « Lignes à chiffrer » to show a line to price that is not rendered yet", () => {
+  const { hook, props, onQualityFilterChange, navigation, lineFocus } = setup({ qualityFilter: "to_price", rows: [], collapsedSectionIds: new Set() });
+  act(() => { lineFocus.current?.(unpriced.id, { focus: false }); });
+  expect(onQualityFilterChange).not.toHaveBeenCalled();
+  hook.rerender({ ...props, rows: [row(section), row(unpriced)] });
+  expect(navigation.selectCell).toHaveBeenLastCalledWith({ rowId: `key-${unpriced.id}`, columnKey: "quantity" }, { focus: false });
+  // A line the filter hides still lifts it.
+  act(() => { lineFocus.current?.(priced.id, { focus: false }); });
+  expect(onQualityFilterChange).toHaveBeenCalledWith("all_lines");
+});
+
+it("applies « Lignes à chiffrer » for the round without moving the focus", () => {
+  const { hook, props, navigation, onQualityFilterChange, linesToPrice } = setup({ collapsedSectionIds: new Set(), rows: [row(priced), row(section), row(unpriced)] });
+  act(() => linesToPrice.current?.({ focus: false }));
+  expect(onQualityFilterChange).toHaveBeenCalledWith("to_price");
+  hook.rerender({ ...props, qualityFilter: "to_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
+  expect(navigation.selectCell).toHaveBeenLastCalledWith({ rowId: `key-${unpriced.id}`, columnKey: "quantity" }, { focus: false });
 });
 
 it("declares the blockers of the send check the editor read, and withdraws the chip once there is none", () => {

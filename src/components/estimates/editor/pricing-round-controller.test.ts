@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
 import type { EstimateItem } from "@/lib/estimates/editor-read-client";
 
-import { createPricingRoundController, PRICING_ROUND_REFUSALS, type PricingRoundEditor } from "./pricing-round-controller";
+import { PRICING_ROUND_ENGINE_REFUSALS } from "@/lib/assistant/pricing-round-contract";
+
+import { createPricingRoundController, PRICING_ROUND_REFUSALS, PRICING_ROUND_SUPERSEDED, type PricingRoundEditor } from "./pricing-round-controller";
 
 const VERSION = "6b3f0c74-2e33-4d59-9f20-2c8e4c3a0001";
 const SECTION = "6b3f0c74-2e33-4d59-9f20-2c8e4c3a0002";
@@ -39,16 +41,17 @@ function setup() {
       line(NOT_PRICED, 3, { pricing_status: "not_priced", was_not_priced: true, unit_price_ht_cents: null }),
     ],
     flags: { [MISSING]: ["missing_price"] } as Record<string, string[]>,
-    writable: true, pending: false, token: TOKEN as string | null,
+    writable: true, pending: false, token: TOKEN as string | null, isV3: true,
   };
   const itemOf = (id: string) => state.items.find((item) => item.id === id)!;
   const editor = {
     versionId: VERSION,
-    read: () => ({ items: state.items, flags: state.flags, isV3: true, currency: "EUR", writable: state.writable, pending: state.pending, token: state.token }),
+    read: () => ({ items: state.items, flags: state.flags, isV3: state.isV3, currency: "EUR", writable: state.writable, pending: state.pending, token: state.token }),
     previewItemPatch: vi.fn((id: string, patch: object) => ({ data: { ...itemOf(id), ...patch } })),
     patchItem: vi.fn(),
     retainOffer: vi.fn(() => true),
-    showLine: vi.fn(() => true),
+    showLine: vi.fn((_lineId: string, _options: { focus: boolean }) => true),
+    showLinesToPrice: vi.fn((_options: { focus: boolean }) => undefined),
     lineUnit: () => "u",
     openPreselection: vi.fn(),
     simulate: vi.fn(async (_token: string, lineId: string) => preview(lineId, 601_380)),
@@ -76,7 +79,7 @@ describe("the pricing round", () => {
     expect(view()).toMatchObject({ step: "line", lineId: MISSING, position: 1, total: 2 });
     controller.next();
     expect(view()).toMatchObject({ step: "line", lineId: NOT_PRICED, position: 2 });
-    expect(editor.showLine.mock.calls).toEqual([[MISSING], [NOT_PRICED]]);
+    expect(editor.showLine.mock.calls).toEqual([[MISSING, { focus: true }], [NOT_PRICED, { focus: true }]]);
     controller.next();
     expect(view()).toMatchObject({ step: "done", lineId: null });
   });
@@ -200,5 +203,139 @@ describe("the pricing round", () => {
     const { controller, editor } = setup();
     expect(await controller.prepare(PRICED, { type: "k_fo", kFo: 1.15 })).toBe(PRICING_ROUND_REFUSALS.otherLine);
     expect(editor.simulate).not.toHaveBeenCalled();
+  });
+
+  // Review 1, findings 1 and 15: engines 1 and 2 have no pricing status, so the write would not carry it.
+  it("prepares no status on engines 1 and 2, and no proposal whose write would leave out a field of its change", async () => {
+    const { controller, state, editor, itemOf } = setup();
+    state.isV3 = false;
+    expect(await controller.prepare(MISSING, { type: "status", status: "included", reason: null })).toBe(PRICING_ROUND_ENGINE_REFUSALS.status);
+    expect(editor.simulate).not.toHaveBeenCalled();
+    state.isV3 = true;
+    // A write that does not carry the status (a payload without it) is refused before anything is shown.
+    editor.previewItemPatch.mockImplementation((id: string, patch: object) => {
+      const { pricing_status: _dropped, ...data } = { ...itemOf(id), ...patch };
+      return { data: data as typeof data & EstimateItem };
+    });
+    expect(await controller.prepare(NOT_PRICED, { type: "status", status: "included", reason: "included_elsewhere" }))
+      .toBe(PRICING_ROUND_REFUSALS.notWritten);
+    expect(editor.simulate).not.toHaveBeenCalled();
+  });
+
+  // Review 1, finding 3: the true reason, the grid changing a v1 K FO.
+  it("keeps the K FO to engine 3 and says the grid changes it elsewhere", async () => {
+    const { controller, state } = setup();
+    state.isV3 = false;
+    expect(await controller.prepare(MISSING, { type: "k_fo", kFo: 1.2 })).toBe(PRICING_ROUND_ENGINE_REFUSALS.kFo);
+  });
+
+  // Review 1, finding 2: an older v3 line keeps a provision; the grid shows the effective K FO, and so does the card.
+  it("compares and shows the effective K FO of an older v3 line", async () => {
+    const { controller, view, itemOf } = setup();
+    Object.assign(itemOf(MISSING), { k_fo: 1, fo_provision: 1.15 });
+    expect(await controller.prepare(MISSING, { type: "k_fo", kFo: 1.15 })).toBe(PRICING_ROUND_REFUSALS.sameKFo);
+    Object.assign(itemOf(MISSING), { k_fo: 1.2, fo_provision: 1.15 });
+    expect(await controller.prepare(MISSING, { type: "k_fo", kFo: 1.2 })).toBeNull();
+    expect(view().proposal).toMatchObject({ change: "K FO 1,38 → 1,2" });
+  });
+
+  // Review 1, finding 5: a move asked by an answer shows the line without taking the keyboard from the chatbox.
+  it("shows a line without moving the focus when an answer moves the round, and with it on the member's click", async () => {
+    const { controller, editor, state } = setup();
+    await controller.run({ type: "next" });
+    expect(editor.showLinesToPrice).toHaveBeenLastCalledWith({ focus: false });
+    await controller.run({ type: "next" });
+    expect(editor.showLine).toHaveBeenLastCalledWith(MISSING, { focus: false });
+    controller.next();
+    expect(editor.showLine).toHaveBeenLastCalledWith(NOT_PRICED, { focus: true });
+    await controller.run({ type: "prepare", lineId: NOT_PRICED, change: { type: "status", status: "included", reason: "included_elsewhere" } });
+    expect(editor.showLine).toHaveBeenLastCalledWith(NOT_PRICED, { focus: true });
+    // A request that prepares nothing moves nothing: refused before the round shows its line.
+    const moves = editor.showLine.mock.calls.length;
+    state.pending = true;
+    expect(await controller.run({ type: "prepare", lineId: MISSING, change: { type: "k_fo", kFo: 1.2 } })).toBe(PRICING_ROUND_REFUSALS.pending);
+    expect(editor.showLine.mock.calls.length).toBe(moves);
+  });
+
+  // Review 1, decision 1 (finding 17): the round filters the grid on « Lignes à chiffrer » as the chip does.
+  it("filters the grid on the lines to price when it starts, with the focus only on the member's click", () => {
+    const { controller, editor } = setup();
+    controller.start();
+    expect(editor.showLinesToPrice).toHaveBeenCalledExactlyOnceWith({ focus: true });
+  });
+
+  // Review 1, findings 6 and 16: a request of an answer on the line the round left after the question is refused.
+  it("prepares nothing on the line an answer's move left, and keeps the member's own choice of another line", async () => {
+    const { controller, view, editor } = setup();
+    controller.next();
+    controller.next();
+    expect(view().lineId).toBe(MISSING);
+    await controller.run({ type: "next" });
+    expect(view().lineId).toBe(NOT_PRICED);
+    expect(await controller.run({ type: "prepare", lineId: MISSING, change: { type: "k_fo", kFo: 1.2 } })).toBe(PRICING_ROUND_REFUSALS.lineLeft);
+    expect(view().lineId).toBe(NOT_PRICED);
+    expect(editor.simulate).not.toHaveBeenCalled();
+    // The refusal answered that request; the member's next question on that line is prepared.
+    expect(await controller.run({ type: "prepare", lineId: MISSING, change: { type: "k_fo", kFo: 1.2 } })).toBeNull();
+    expect(view()).toMatchObject({ lineId: MISSING, proposal: { change: "K FO 1,3 → 1,2" } });
+  });
+
+  // Review 1, finding 20: a line to price asked outside the queue takes its place in the grid's order.
+  it("puts a line to price asked outside the round at its place in the grid, and goes on from there", async () => {
+    const { controller, view, state } = setup();
+    controller.next();
+    controller.next();
+    state.flags[PRICED] = ["missing_price"];
+    expect(await controller.prepare(PRICED, { type: "k_fo", kFo: 1.2 })).toBeNull();
+    expect(view()).toMatchObject({ lineId: PRICED, position: 1, total: 3 });
+    controller.next();
+    expect(view()).toMatchObject({ step: "line", lineId: MISSING, position: 2, total: 3 });
+  });
+
+  // Review 1, finding 7: a preparation another request replaced says so, and shows nothing.
+  it("says a preparation another request replaced, rather than a proposal shown", async () => {
+    const { controller, view, editor } = setup();
+    let release!: (value: EstimateBatchPreview) => void;
+    editor.simulate.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    const replaced = controller.prepare(MISSING, { type: "k_fo", kFo: 1.15 });
+    await vi.waitFor(() => expect(editor.simulate).toHaveBeenCalledOnce());
+    controller.next();
+    release(preview(MISSING, 1));
+    expect(await replaced).toBe(PRICING_ROUND_SUPERSEDED);
+    expect(view().proposal).toBeNull();
+  });
+
+  // Review 1, finding 19 (M1): a line priced between the preselection and « Ligne suivante » leaves the round.
+  it("skips a line priced since the round started", () => {
+    const { controller, view, state } = setup();
+    controller.next();
+    expect(view().step).toBe("preselection");
+    delete state.flags[MISSING];
+    controller.next();
+    expect(view()).toMatchObject({ step: "line", lineId: NOT_PRICED });
+  });
+
+  // Review 1, finding 19 (M3): the version may change while the offer is read again at « Appliquer ».
+  it("refuses « Appliquer » when the version changed while the offer was read again", async () => {
+    const { controller, view, editor, state, written } = setup();
+    await controller.prepare(MISSING, { type: "offer", offerId: OFFER });
+    editor.readOffers.mockImplementationOnce(async (lineId: string) => {
+      state.token = "2026-12-04T09:05:00.000000+00:00";
+      return { item_id: lineId, versionUpdatedAt: TOKEN, quantity: 12, unit: "u", best_supplier_price_id: OFFER,
+        selected_supplier_price_id: null, alternatives: [offer(8_400)] };
+    });
+    expect(await controller.apply(view().proposal!.id)).toBe(PRICING_ROUND_REFUSALS.changed);
+    expect(written()).toBe(0);
+  });
+
+  // Review 1, finding 19 (M7): a keystroke on the line during the simulation leaves the proposal unshown.
+  it("shows no proposal when the line changed during its simulation", async () => {
+    const { controller, view, editor, itemOf } = setup();
+    editor.simulate.mockImplementationOnce(async (_token: string, lineId: string) => {
+      Object.assign(itemOf(lineId), { quantity: 15 });
+      return preview(lineId, 601_380);
+    });
+    expect(await controller.prepare(MISSING, { type: "k_fo", kFo: 1.15 })).toBe(PRICING_ROUND_REFUSALS.changed);
+    expect(view().proposal).toBeNull();
   });
 });

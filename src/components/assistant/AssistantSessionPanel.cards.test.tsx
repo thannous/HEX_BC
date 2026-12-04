@@ -93,6 +93,11 @@ const base = (overrides: Partial<Interaction> = {}): Interaction => ({
 });
 const ask = vi.fn<(url: string, request: RequestInit) => Promise<Response>>();
 
+/** A pricing round of the page (TI-746): its view stays empty, its gestures are recorded. */
+const pricingRound = () => ({
+  versionId, store: { read: () => null, subscribe: () => () => undefined }, start: vi.fn(), asked: vi.fn(),
+}) as unknown as NonNullable<Interaction["pricingRound"]>;
+
 /** The microphone is available once the options say a key is connected. */
 async function startVoice(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
@@ -113,6 +118,22 @@ afterEach(() => {
   sessionStorage.clear();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
+});
+
+// TI-746, review 1 (finding 17): where the page has a pricing round, the chip starts it (its card, the preselection
+// first, the grid filtered), and a question that leaves tells the round.
+it("starts the pricing round from the chip when the page has one, and tells it when a question leaves", async () => {
+  const user = userEvent.setup();
+  const round = pricingRound();
+  const interaction = base({ pricingRound: round });
+  render(<Panel interaction={interaction} />);
+  const actions = screen.getByRole("group", { name: "Actions de la page" });
+  await user.click(within(actions).getByRole("button", { name: "12 lignes sans prix" }));
+  expect(round.start).toHaveBeenCalledOnce();
+  expect(interaction.estimateTools!.showMissingPrices).not.toHaveBeenCalled();
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Ligne suivante ?{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalled());
+  expect(round.asked).toHaveBeenCalledOnce();
 });
 
 it("shows each page action from what the page declared, and the selected line as context", async () => {

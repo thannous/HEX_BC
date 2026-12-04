@@ -270,6 +270,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     }
     setPending({ text: "" });
     setError(null);
+    // The page's pricing round: a line it left before this question may be asked about again.
+    if (!toolSignal) round?.asked();
     let text = "";
     let finished = false;
     let accepted = false;
@@ -429,7 +431,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   function runAction(kind: AssistantActionChip["kind"]) {
     if (kind === "explain") void explainSelectedLine();
     else if (kind === "takeoff_review") void takeoff?.start();
-    else if (kind === "missing_prices") interaction?.estimateTools?.showMissingPrices();
+    // TI-746, decision 1: where the page has a pricing round, the chip starts it (its card, the preselection first, the
+    // grid filtered on « Lignes à chiffrer »); otherwise it filters the grid.
+    else if (kind === "missing_prices") {
+      if (round) round.start();
+      else interaction?.estimateTools?.showMissingPrices();
+    }
     else if (kind === "send_blockers") void readSendBlockers();
     else showCctpCard();
   }

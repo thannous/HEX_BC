@@ -1,6 +1,6 @@
 "use client";
 
-import type { PricingRoundAction, PricingRoundChange } from "@/lib/assistant/pricing-round-contract";
+import { PRICING_ROUND_ENGINE_REFUSALS, type PricingRoundAction, type PricingRoundChange } from "@/lib/assistant/pricing-round-contract";
 import type { EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
 import type { EstimateItem } from "@/lib/estimates/editor-read-client";
 import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
@@ -10,6 +10,7 @@ import {
   type OfferSelectionPatch, type StatusChangePatch,
 } from "@/lib/estimates/pricing-round";
 import { estimateLinesInOrder } from "@/lib/estimates/send-blockers";
+import { effectiveKfoValue } from "@/lib/estimates/unified-kfo";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 
@@ -43,7 +44,13 @@ export type PricingRoundEditor = {
   patchItem(lineId: string, patch: Patch): void;
   /** « Retenir cette offre » with its suggestion tracking; false while the grid that tracks it is not mounted. */
   retainOffer(lineId: string, patch: OfferSelectionPatch): boolean;
-  showLine(lineId: string): boolean;
+  /**
+   * Shows and selects a line in the grid. `focus`: only the member's own click takes the keyboard; a move asked by an
+   * answer (written, voice, WebMCP) leaves it where the member types.
+   */
+  showLine(lineId: string, options: { focus: boolean }): boolean;
+  /** The chip's path: the grid filtered on « Lignes à chiffrer », and its first line shown. */
+  showLinesToPrice?(options: { focus: boolean }): void;
   lineUnit(item: EstimateItem): string | null;
   /** The editor's « Présélection fournisseurs », when this member and draft have it. */
   openPreselection?(): void;
@@ -84,13 +91,16 @@ export const PRICING_ROUND_REFUSALS = {
   changed: "Le devis a changé depuis la simulation : rien n’a été appliqué. Préparez une nouvelle proposition.",
   offerChanged: "L’offre a changé ou n’est plus proposable depuis la simulation : rien n’a été appliqué.",
   stale: "Cette proposition n’est plus celle affichée : rien n’a été appliqué.",
-  noKFo: "Le K FO n’existe qu’au moteur de chiffrage 3 : rien n’a été préparé.",
+  notWritten: "L’enregistrement de cette ligne ne porterait pas ce changement : rien n’a été préparé.",
+  lineLeft: "La tournée a quitté cette ligne depuis la question : rien n’a été préparé. Redemandez sur la ligne affichée.",
   sameKFo: "La ligne a déjà ce K FO : rien n’a été préparé.",
   offerRead: "Les offres de la ligne n’ont pas pu être relues : rien n’a été préparé.",
   offerMissing: "Cette offre n’est plus une offre de la ligne : rien n’a été préparé.",
   simulation: "Le moteur du devis n’a pas pu simuler ce changement : rien n’a été préparé.",
   writer: "Le comparateur de la grille n’est pas prêt : rien n’a été appliqué.",
 } as const;
+/** What a preparation another request replaced resolves with: nothing is shown, and no refusal either. */
+export const PRICING_ROUND_SUPERSEDED = "Une autre demande a remplacé cette proposition : rien n’est affiché.";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -119,6 +129,8 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
   const store = createStore<PricingRoundView | null>(null);
   let queue: string[] = [];
   let ticket = 0;
+  /** The lines the round left since the member's last question: a request on one of them came before the move. */
+  const left = new Set<string>();
 
   const view = () => store.read();
   const update = (patch: Partial<PricingRoundView>) => {
@@ -138,9 +150,9 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     });
   }
 
-  function place(lineId: string | null, notice: PricingRoundView["notice"] = null) {
+  function place(lineId: string | null, focus: boolean, notice: PricingRoundView["notice"] = null) {
     const item = lineId ? itemOf(lineId) : undefined;
-    if (lineId) editor.showLine(lineId);
+    if (lineId) editor.showLine(lineId, { focus });
     ticket++;
     update({
       step: lineId ? "line" : "done", lineId, title: item?.title ?? null, proposal: null, busy: null,
@@ -149,8 +161,11 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     });
   }
 
-  function start(at?: string) {
+  function start(at: string | undefined, focus: boolean) {
     queue = roundLines();
+    left.clear();
+    // Decision 1: the round filters the grid on « Lignes à chiffrer », by the chip's own path.
+    editor.showLinesToPrice?.({ focus });
     const { writable } = editor.read();
     const canPreselect = Boolean(editor.openPreselection) && writable;
     store.publish({
@@ -159,15 +174,15 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     });
     // Owner's decision 3: the existing supplier preselection first, then the lines it left. A proposal asked on a line
     // of the round starts there.
-    if (at !== undefined && queue.includes(at)) place(at);
+    if (at !== undefined && queue.includes(at)) place(at, focus);
     else if (canPreselect && queue.length > 0) update({ step: "preselection" });
-    else place(queue[0] ?? null);
+    else place(queue[0] ?? null, focus);
   }
 
   /** Moves to the next line still to price after the current one (a line priced since leaves the round). */
-  function next() {
+  function next(focus: boolean) {
     const current = view();
-    if (!current || current.step === "done") return start();
+    if (!current || current.step === "done") return start(undefined, focus);
     if (current.busy === "applying") return update({ notice: { tone: "refusal", text: PRICING_ROUND_REFUSALS.applying } });
     const { flags } = editor.read();
     const from = current.step === "preselection" || !current.lineId ? 0 : queue.indexOf(current.lineId) + 1;
@@ -175,7 +190,8 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       const item = itemOf(id);
       return item && isPricingRoundLine(item, flags[id]);
     });
-    place(nextId ?? null);
+    if (current.lineId && nextId !== current.lineId) left.add(current.lineId);
+    place(nextId ?? null, focus);
   }
 
   /** A refusal shown on the card; a proposal being applied keeps going. */
@@ -188,11 +204,15 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
   async function buildPatch(item: EstimateItem, change: PricingRoundChange, token: string, signal: AbortSignal) {
     const { isV3, currency } = editor.read();
     if (change.type === "k_fo") {
-      if (!isV3) return PRICING_ROUND_REFUSALS.noKFo;
-      if (item.k_fo === change.kFo) return PRICING_ROUND_REFUSALS.sameKFo;
-      return { patch: { k_fo: change.kFo }, change: `K FO ${String(item.k_fo ?? 1).replace(".", ",")} → ${String(change.kFo).replace(".", ",")}`, offer: null };
+      if (!isV3) return PRICING_ROUND_ENGINE_REFUSALS.kFo;
+      // The K FO the grid shows: an older v3 line still carries its FO provision.
+      const shown = effectiveKfoValue(item.k_fo, item.fo_provision);
+      if (shown === change.kFo) return PRICING_ROUND_REFUSALS.sameKFo;
+      return { patch: { k_fo: change.kFo }, change: `K FO ${String(shown).replace(".", ",")} → ${String(change.kFo).replace(".", ",")}`, offer: null };
     }
     if (change.type === "status") {
+      // Engines 1 and 2 have no pricing status: every line counts as « Chiffrée », and no write would carry one.
+      if (!isV3) return PRICING_ROUND_ENGINE_REFUSALS.status;
       const built = statusChangePatch(item, change.status, change.reason);
       if ("refusal" in built) return built.refusal;
       return { patch: built.patch, offer: null, change: `Statut « ${pricingRoundStatusLabel(change.status)} »`
@@ -233,38 +253,50 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
 
   const lineState = (lineId: string) => JSON.stringify(editor.previewItemPatch(lineId, {} as Patch)?.data ?? null);
 
-  /** Prepares one change on one line: its patch, the engine's simulation of its write, and the card that shows them. */
+  /**
+   * Prepares one change on one line: its patch, the engine's simulation of its write, and the card that shows them. A
+   * request of an answer or of the browser's agent: it moves no keyboard focus. Resolves with a refusal, with
+   * `PRICING_ROUND_SUPERSEDED` when another request replaced it, or with null once the proposal is shown.
+   */
   async function prepare(lineId: string, change: PricingRoundChange): Promise<string | null> {
-    if (!view() || view()!.step === "done") start(lineId);
+    if (!view() || view()!.step === "done") start(lineId, false);
     const current = view()!;
     if (current.busy === "applying") return refuse(PRICING_ROUND_REFUSALS.applying);
     const { writable, pending, token, flags } = editor.read();
     if (!writable) return refuse(PRICING_ROUND_REFUSALS.readOnly);
     const item = itemOf(lineId);
     if (!item || item.item_type !== "line") return refuse(PRICING_ROUND_REFUSALS.otherLine);
-    if (current.lineId !== lineId) {
-      if (!queue.includes(lineId) && !isPricingRoundLine(item, flags[lineId])) return refuse(PRICING_ROUND_REFUSALS.otherLine);
-      if (!queue.includes(lineId)) queue.push(lineId);
-      place(lineId);
-    }
+    // Refused before the round moves: a request that prepares nothing shows no other line.
     if (pending || !token) return refuse(PRICING_ROUND_REFUSALS.pending);
+    if (current.lineId !== lineId) {
+      // The round left that line after the question: the request answers a line the member no longer sees.
+      if (left.delete(lineId)) return refuse(PRICING_ROUND_REFUSALS.lineLeft);
+      if (!queue.includes(lineId) && !isPricingRoundLine(item, flags[lineId])) return refuse(PRICING_ROUND_REFUSALS.otherLine);
+      // A line to price since the round started takes its place in the grid's order.
+      if (!queue.includes(lineId)) queue = roundLines();
+      if (!queue.includes(lineId)) return refuse(PRICING_ROUND_REFUSALS.otherLine);
+      place(lineId, false);
+    }
     const own = ++ticket;
     const controller = new AbortController();
     update({ busy: "simulating", proposal: null, notice: null });
     const built = await buildPatch(item, change, token, controller.signal);
-    if (own !== ticket) return null;
+    if (own !== ticket) return PRICING_ROUND_SUPERSEDED;
     if (typeof built === "string") return refuse(built);
     const before = lineState(lineId);
     const write = editor.previewItemPatch(lineId, built.patch);
     if (!write) return refuse(PRICING_ROUND_REFUSALS.otherLine);
+    // A change the line's write would not carry is simulated as nothing and never saved: none is shown.
+    const written = write.data !== null && typeof write.data === "object" ? write.data : {};
+    if (Object.keys(built.patch).some((key) => !(key in written))) return refuse(PRICING_ROUND_REFUSALS.notWritten);
     let preview: EstimateBatchPreview;
     try {
       preview = await editor.simulate(token, lineId, write.data);
     } catch (error) {
-      if (own !== ticket) return null;
+      if (own !== ticket) return PRICING_ROUND_SUPERSEDED;
       return refuse(error instanceof Error && error.message ? `${error.message} Rien n’a été préparé.` : PRICING_ROUND_REFUSALS.simulation);
     }
-    if (own !== ticket) return null;
+    if (own !== ticket) return PRICING_ROUND_SUPERSEDED;
     const now = editor.read();
     // Whatever changed during the simulation (a save, a keystroke, another proposal) leaves this one unshown.
     if (now.token !== token || now.pending || lineState(lineId) !== before) return refuse(PRICING_ROUND_REFUSALS.changed);
@@ -318,7 +350,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       editor.patchItem(proposal.lineId, proposal.patch);
     }
     ticket++;
-    editor.showLine(proposal.lineId);
+    editor.showLine(proposal.lineId, { focus: true });
     update({
       busy: null, proposal: null,
       notice: { tone: "applied", text: `Appliqué sur « ${proposal.title} » : total HT ${money(proposal.after.total, editor.read().currency)}. Ctrl+Z dans la grille la défait jusqu’à son enregistrement.` },
@@ -344,16 +376,26 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     editor.openPreselection?.();
   }
 
-  /** A request of the written assistant, the voice or WebMCP: resolves with a refusal, or null. */
+  /** A request of the written assistant or the voice: resolves with a refusal, or null. It moves no keyboard focus. */
   function run(action: PricingRoundAction): Promise<string | null> {
     if (action.type === "next") {
-      next();
+      next(false);
       return Promise.resolve(null);
     }
     return prepare(action.lineId, action.change);
   }
 
-  return { versionId: editor.versionId, store, run, next, prepare, apply, ignore, openPreselection };
+  return {
+    versionId: editor.versionId, store, run, prepare, apply, ignore, openPreselection,
+    /** The member's « Ligne suivante → »: the focus follows the line. */
+    next: () => next(true),
+    /** The browser's agent moving the round: the focus stays where the member is. */
+    nextForAgent: () => next(false),
+    /** The chip « N lignes sans prix »: the round from its start, its preselection first. */
+    start: () => start(undefined, true),
+    /** A question of the member leaves: a line the round left before it may be asked about again. */
+    asked: () => left.clear(),
+  };
 }
 
 export type PricingRoundController = ReturnType<typeof createPricingRoundController>;
