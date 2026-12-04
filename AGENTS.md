@@ -26,6 +26,7 @@ Shared Supabase serves production. Run writing campaigns on owned stacks.
 A shared test requires an explicit request and the designated account and
 tenant « ARMY TesterArmy QA ». Shared ad hoc SQL writes require approval for
 the specific statement.
+For an authorized shared test, save the access file from the owner's private MergeOne Drive folder as `.private/shared-qa-credentials.json`, ignored by Git, with owner-only permissions.
 
 When the owner asks to start the development server, run
 `npm run supabase:local -- start` and then
