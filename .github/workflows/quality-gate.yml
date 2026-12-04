@@ -109,6 +109,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run check:architecture
 
+      - name: Enforce repository conventions
+        if: ${{ !cancelled() }}
+        run: npm run check:conventions
+
       - name: Validate OpenAPI
         if: ${{ !cancelled() }}
         run: npm run validate-openapi

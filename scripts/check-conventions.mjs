@@ -1,0 +1,207 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+// Conventions that ESLint cannot see (SQL, CSS, Markdown). Each one was a sentence of AGENTS.md or of a
+// guide; it is a check here, so the sentence is gone. Every message names what to do instead.
+
+const STRUCTURAL_PGTAP =
+  /\b(?:has|hasnt)_(?:table|column|view|materialized_view|index|sequence|schema|type|pk|fk|trigger|function|role|extension)\s*\(|\bcol_(?:type_is|not_null|is_null|has_default|hasnt_default|default_is|is_pk|is_fk|is_unique)\s*\(/gu;
+
+const withoutCssComments = (css) => css.replace(/\/\*[\s\S]*?\*\//gu, "");
+const lineOf = (text, index) => text.slice(0, index).split("\n").length;
+
+/** pgTAP assertions on the shape of the schema: the migration already states it, the test would restate it. */
+export function structuralPgtapAssertions(sql) {
+  // Comments are blanked, not removed, so that the reported line is the line of the file.
+  const code = sql.replace(/--[^\n]*/gu, (comment) => " ".repeat(comment.length));
+  return [...code.matchAll(STRUCTURAL_PGTAP)].map((match) => ({
+    line: lineOf(code, match.index),
+    assertion: match[0].replace(/\s*\($/u, ""),
+  }));
+}
+
+/** True when the stylesheet opens a cascade layer of its own. */
+export function declaresCascadeLayer(css) {
+  return /@layer\b/u.test(withoutCssComments(css));
+}
+
+/** True when the entry stylesheet imports `file` into a cascade layer. */
+export function importsIntoLayer(entryCss, file) {
+  const imports = withoutCssComments(entryCss).match(/@import[^;]+;/gu) ?? [];
+  return imports.some((rule) => rule.includes(file) && /\blayer\b/u.test(rule));
+}
+
+/** Custom properties of the shadcn bridge that carry a value of their own instead of pointing at a token. */
+export function ownValueDeclarations(css, allowed = []) {
+  return [...withoutCssComments(css).matchAll(/(--[\w-]+)\s*:\s*([^;{}]+);/gu)]
+    .filter((match) => !/^var\(--[\w-]+\)$/u.test(match[2].trim()) && !allowed.includes(match[1]))
+    .map((match) => `${match[1]}: ${match[2].trim()}`);
+}
+
+/** The anchor GitHub gives a heading. */
+export function headingAnchors(markdown) {
+  const seen = new Map();
+  const anchors = new Set();
+  let fenced = false;
+  for (const line of markdown.split(/\r?\n/u)) {
+    if (/^\s*(?:```|~~~)/u.test(line)) { fenced = !fenced; continue; }
+    const heading = fenced ? null : /^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/u.exec(line);
+    if (!heading) continue;
+    const text = heading[1].replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/[`*]/gu, "");
+    const base = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replace(/ /gu, "-");
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    anchors.add(count === 0 ? base : `${base}-${count}`);
+  }
+  return anchors;
+}
+
+/** Relative link targets of a Markdown text, outside code. */
+export function markdownLinks(markdown) {
+  const links = [];
+  let fenced = false;
+  markdown.split(/\r?\n/u).forEach((raw, index) => {
+    if (/^\s*(?:```|~~~)/u.test(raw)) { fenced = !fenced; return; }
+    if (fenced) return;
+    const line = raw.replace(/`[^`]*`/gu, "");
+    for (const match of line.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/gu)) {
+      const target = match[1];
+      if (/^[a-z][a-z0-9+.-]*:/iu.test(target) || target.startsWith("/")) continue;
+      links.push({ line: index + 1, target });
+    }
+  });
+  return links;
+}
+
+/**
+ * Links of `file` that lead nowhere. `read(relativePath)` returns the text of a repository file, or null
+ * when it does not exist; a folder reads as "".
+ */
+export function brokenMarkdownLinks(file, markdown, read) {
+  const problems = [];
+  for (const { line, target } of markdownLinks(markdown)) {
+    const [rawPath, rawFragment] = target.split("#");
+    let targetPath;
+    let fragment;
+    try {
+      targetPath = rawPath ? path.posix.normalize(path.posix.join(path.posix.dirname(file), decodeURIComponent(rawPath))) : file;
+      fragment = rawFragment === undefined ? undefined : decodeURIComponent(rawFragment);
+    } catch {
+      problems.push(`${file}:${line}: malformed link ${target}`);
+      continue;
+    }
+    const text = targetPath === file ? markdown : read(targetPath);
+    if (text === null) {
+      problems.push(`${file}:${line}: ${target} — no such file`);
+    } else if (fragment && targetPath.endsWith(".md") && !headingAnchors(text).has(fragment.toLowerCase())) {
+      problems.push(`${file}:${line}: ${target} — no such heading in ${targetPath}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Size budget of the prose that agents and contributors read. A budget is raised in the pull request that
+ * needs it, where the reviewer sees it; a file without a budget is a new document nobody decided to keep.
+ */
+export function textBudgetProblems(budgets, sizes) {
+  const problems = [];
+  const unbudgeted = new Set(budgets.unbudgeted ?? []);
+  for (const [file, bytes] of Object.entries(sizes)) {
+    if (unbudgeted.has(file)) continue;
+    const budget = budgets.maxBytes[file];
+    if (budget === undefined) {
+      problems.push(
+        `${file}: no budget in config/agent-text-budgets.json. Prefer a check, a type or a test to a new document; ` +
+          "when the text is a decision that code cannot carry, add its budget.",
+      );
+    } else if (bytes > budget) {
+      problems.push(
+        `${file}: ${bytes} bytes, budget ${budget}. Delete what restates code or what a check already enforces, ` +
+          "or raise the budget in this pull request and say why.",
+      );
+    }
+  }
+  for (const file of [...Object.keys(budgets.maxBytes), ...unbudgeted]) {
+    if (!(file in sizes)) problems.push(`${file}: budgeted in config/agent-text-budgets.json but absent. Remove the entry.`);
+  }
+  return problems;
+}
+
+/** Vitest collects src/**\/*.test.ts(x) only: a test file elsewhere would never run. */
+export function unrunTestFiles(files) {
+  return files.filter((file) => /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file) && !file.startsWith("src/"));
+}
+
+const BRIDGE_OWN_VALUES = ["--radius", "--sidebar-foreground", "--sidebar-primary-foreground", "--sidebar-accent-foreground"];
+const MARKDOWN_WITHOUT_LINK_CHECK = /^CHANGELOG\.md$|^docs\/audit-independant-[^/]+\/reproductions\//u;
+
+export function runConventionChecks(root = process.cwd()) {
+  const files = [...new Set(
+    execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
+      cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
+    }).split("\0").filter((file) => file && fs.existsSync(path.join(root, file))),
+  )].sort();
+  const read = (file) => {
+    const absolute = path.join(root, file);
+    if (!fs.existsSync(absolute)) return null;
+    return fs.statSync(absolute).isDirectory() ? "" : fs.readFileSync(absolute, "utf8");
+  };
+  const problems = [];
+  // Files that predate a convention. An entry leaves when its file complies; none is added.
+  const baselines = JSON.parse(read("config/lint-baselines.json"));
+
+  const sqlTests = files.filter((name) =>
+    name.startsWith("supabase/") && name.endsWith(".sql") && !name.startsWith("supabase/migrations/") &&
+    !baselines["conventions/structural-pgtap"].includes(name));
+  for (const file of sqlTests) {
+    for (const { line, assertion } of structuralPgtapAssertions(read(file))) {
+      problems.push(
+        `${file}:${line}: ${assertion} asserts the shape of the schema, which the migration already states. ` +
+          "Assert what a role can read or write, or what a function returns.",
+      );
+    }
+  }
+
+  if (declaresCascadeLayer(read("src/styles/estimate-frozen.css")) ||
+      importsIntoLayer(read("src/app/globals.css"), "estimate-frozen.css")) {
+    problems.push(
+      "src/styles/estimate-frozen.css: the frozen estimate grid stays outside every @layer, " +
+        "otherwise the legacy layer wins over it. Remove the layer.",
+    );
+  }
+  for (const declaration of ownValueDeclarations(read("src/styles/shadcn-bridge.css"), BRIDGE_OWN_VALUES)) {
+    problems.push(
+      `src/styles/shadcn-bridge.css: ${declaration} — the bridge only aliases tokens. ` +
+        "Define the value in src/styles/tokens.css and point at it with var().",
+    );
+  }
+
+  for (const file of unrunTestFiles(files)) {
+    problems.push(`${file}: no command runs this test. Move it under src/ or delete it.`);
+  }
+
+  const markdown = files.filter((file) => file.endsWith(".md"));
+  for (const file of markdown.filter((name) => !MARKDOWN_WITHOUT_LINK_CHECK.test(name))) {
+    problems.push(...brokenMarkdownLinks(file, read(file), read));
+  }
+  const budgets = JSON.parse(read("config/agent-text-budgets.json"));
+  problems.push(...textBudgetProblems(
+    budgets,
+    Object.fromEntries(markdown.map((file) => [file, fs.statSync(path.join(root, file)).size])),
+  ));
+
+  return { problems, markdownFiles: markdown.length };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { problems, markdownFiles } = runConventionChecks();
+  if (problems.length) {
+    console.error(`Conventions failed (${problems.length}):\n${problems.join("\n")}`);
+    process.exitCode = 1;
+  } else {
+    console.log(`Conventions passed (SQL tests, frozen stylesheet, token bridge, ${markdownFiles} Markdown files).`);
+  }
+}

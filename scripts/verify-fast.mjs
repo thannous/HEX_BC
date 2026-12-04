@@ -24,6 +24,7 @@ export const STATIC_COMMANDS = [
   "check:repository-hygiene",
   "check:database-types",
   "check:architecture",
+  "check:conventions",
   "validate-openapi",
 ];
 
@@ -87,6 +88,17 @@ function normalizeGitPath(filePath) {
 
 function splitNullSeparated(text) {
   return text.split("\0").filter(Boolean).map(normalizeGitPath);
+}
+
+/**
+ * A clone runs scripts/pre-push.mjs once `core.hooksPath` points at .githooks. The fast gate sets it where
+ * nothing is configured, so nobody has to remember to; a path somebody chose is left alone.
+ */
+export function enablePrePushHook(cwd, env = process.env, runGit = defaultRunGit, fileExists = existsSync) {
+  if (env.CI || !fileExists(join(cwd, ".githooks", "pre-push"))) return "skipped";
+  const current = runGit(cwd, ["config", "--get", "core.hooksPath"]).stdout.trim();
+  if (current) return current === ".githooks" ? "enabled" : "foreign";
+  return runGit(cwd, ["config", "core.hooksPath", ".githooks"]).status === 0 ? "enabled-now" : "skipped";
 }
 
 export function resolveBase(cwd, requestedBase, runGit = defaultRunGit) {
@@ -290,6 +302,9 @@ export async function runVerifyFast(argv = process.argv.slice(2), options = {}) 
   const cwd = options.cwd ?? process.cwd();
   const baseEnv = options.env ?? process.env;
   const { base, verbose } = parseArgs(argv);
+  const hook = enablePrePushHook(cwd, baseEnv);
+  if (hook === "enabled-now") console.log("verify:fast · crochet pre-push activé pour ce clone (core.hooksPath = .githooks)");
+  if (hook === "foreign") console.log("verify:fast · core.hooksPath pointe ailleurs que .githooks : le crochet pre-push du dépôt ne tourne pas");
   const baseInfo = resolveBase(cwd, base);
   const { allChanged, lintFiles } = collectChangedFiles(cwd, baseInfo);
   const needsNextTypegen = shouldRunNextTypegen(allChanged);

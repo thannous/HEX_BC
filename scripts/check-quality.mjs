@@ -37,7 +37,7 @@ const LANES = [
     commands: [
       "supabase:migrations:git-guard",
       "audit:dependencies", "audit:signatures", "check:repository-hygiene", "check:database-types",
-      "check:architecture", "validate-openapi", ...(workstation ? [] : ["typecheck"]),
+      "check:architecture", "check:conventions", "validate-openapi", ...(workstation ? [] : ["typecheck"]),
       "check:army-recipes",
     ],
   },

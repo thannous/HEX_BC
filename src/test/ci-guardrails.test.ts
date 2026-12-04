@@ -333,7 +333,7 @@ describe("CI and local quality guardrails", () => {
   // Every check of the local gate, whatever order or lane the gate runs it in.
   const QUALITY_COMMANDS = [
     "supabase:migrations:git-guard", "audit:dependencies", "audit:signatures", "check:repository-hygiene",
-    "check:database-types", "check:architecture", "validate-openapi", "typecheck", "lint",
+    "check:database-types", "check:architecture", "check:conventions", "validate-openapi", "typecheck", "lint",
     "check:army-recipes", "test:ci:node", "test:ci:jsdom", "test:critical-coverage",
   ];
 
@@ -365,6 +365,7 @@ describe("CI and local quality guardrails", () => {
     { command: "audit:dependencies", job: "static" },
     { command: "audit:signatures", job: "static" },
     { command: "check:architecture", job: "static" },
+    { command: "check:conventions", job: "static" },
     { command: "check:army-recipes", job: "static" },
     { command: "test:critical-coverage", job: "tests" },
   ])("runs $command and propagates its child failure in the CI gate", ({ command, job }) => {
