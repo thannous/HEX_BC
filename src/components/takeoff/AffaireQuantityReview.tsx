@@ -38,7 +38,8 @@ function useWorkshopProofPlan(projectId: string, viewerKey: string,
   if (!target) return { state: "none" };
   if (error) {
     const failure = error instanceof ItemDetailPlanError ? error : null;
-    return { state: "error", message: itemDetailPlanErrorLabel(failure?.code ?? null, failure?.status ?? null) };
+    // SWR reads the plan again on its own here: no button, so no « Réessayez. ».
+    return { state: "error", message: itemDetailPlanErrorLabel(failure?.code ?? null, failure?.status ?? null, false) };
   }
   if (!view) return { state: "loading" };
   if (view.reading?.answer?.answerId !== target.answerId || !view.plan.planFileId || view.document.kind === "dossier" ||
