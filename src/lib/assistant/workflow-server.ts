@@ -57,9 +57,8 @@ export async function requireAssistantMaterialAccess(projectId: string, owner: A
 /**
  * The draft of `preparer_demande_materiel`, from what the model read and what the server knows itself: the figures of
  * all its lines are checked together against `request`, the words of the member's request, one number said for one
- * figure (none from WebMCP: every figure is then to check), and
- * the technician is matched among the ones the member reads. Refused, before anything is shown, to a member who may
- * not write the affaire's requests. Nothing is saved.
+ * figure (none from WebMCP: every figure is then to check), and the technician is matched among the ones the member
+ * reads. Refused, before anything is shown, to a member who may not write the affaire's requests. Nothing is saved.
  */
 export async function prepareAssistantMaterialDraft(
   member: AssistantWorkflowOwner, projectId: string, input: z.infer<typeof assistantMaterialDraftTool.input>, request: string,
@@ -87,8 +86,8 @@ const NOTHING_CORRECTED = "Rien n’a été corrigé.";
  * The correction of `corriger_demande_materiel` (TI-744), from what the model read and what the server knows itself:
  * each line it aims at, by its rank in `view` (the draft the page showed when the question left), turned into that
  * line's identity; the quantities and sizes of all its operations, checked together against `request` like a dictated
- * draft's (none from WebMCP: they stay to check); the technician matched among the ones the member reads. A reference that does not name one line,
- * a line aimed at twice or more than the cap of lines gives a question, not a correction. Refused to a member who may
+ * draft's (none from WebMCP: they stay to check); the technician matched among the ones the member reads. A reference
+ * that does not name one line, a line aimed at twice or more than the cap of lines gives a question, not a correction. Refused to a member who may
  * not write the affaire's requests. Nothing is saved: the page applies the correction to its draft, or nothing.
  */
 export async function prepareAssistantMaterialCorrection(
@@ -132,7 +131,8 @@ export async function prepareAssistantMaterialCorrection(
     planned.push({ type: "modify", lineId: line.id, productType, quantity, unit, dimension });
   }
   const checks = checkDictatedLines(planned.map((operation) => operation.type === "add" ? operation.line
-    : { quantity: operation.type === "modify" ? operation.quantity ?? null : null, dimension: operation.type === "modify" ? operation.dimension ?? null : null }), request);
+    : operation.type === "modify" ? { quantity: operation.quantity ?? null, dimension: operation.dimension ?? null }
+      : { quantity: null, dimension: null }), request);
   const corrected: AssistantMaterialCorrection["operations"] = planned.map((operation, index) => {
     if (operation.type !== "modify") return operation.type === "add" ? { ...operation, line: { ...operation.line, check: checks[index] } } : operation;
     const { lineId, productType, quantity, unit, dimension } = operation;
