@@ -78,3 +78,32 @@ describe("PDF DPGF selection", () => {
     }
   });
 });
+
+
+describe("PDF supplier tariff selection", () => {
+  it("reads a punctuated price heading and preserves the description and the right-aligned amount without a unit column", () => {
+    const tokens = [
+      { str: "Désignation", x: 40, w: 64, y: 120, h: 12 },
+      { str: "P.U. H.T.", x: 250, w: 40, y: 120, h: 12 },
+      { str: "Vanne d’isolement complète", x: 40, w: 158, y: 152, h: 12 },
+      { str: "1 234,50", x: 219, w: 55, y: 152, h: 12 },
+    ];
+    expect(readDpgfZoneTable(tokens, { left: 0, right: 320 }, "supplier-prices")).toEqual({
+      headers: ["Désignation", "P.U. H.T."], rows: [["Vanne d’isolement complète", "1 234,50"]],
+    });
+  });
+
+  it("keeps a left-aligned designation extending into the space before the unit", () => {
+    const tokens = [
+      { str: "Désignation", x: 40, w: 64, y: 120, h: 12 },
+      { str: "Unité", x: 225, w: 25, y: 120, h: 12 },
+      { str: "Prix HT", x: 305, w: 42, y: 120, h: 12 },
+      { str: "Pose de vanne fictive", x: 40, w: 132, y: 152, h: 12 },
+      { str: "u", x: 225, w: 6, y: 152, h: 12 },
+      { str: "95,00", x: 305, w: 31, y: 152, h: 12 },
+    ];
+    expect(readDpgfZoneTable(tokens, { left: 0, right: 400 }, "supplier-prices")).toEqual({
+      headers: ["Désignation", "Unité", "Prix HT"], rows: [["Pose de vanne fictive", "u", "95,00"]],
+    });
+  });
+});

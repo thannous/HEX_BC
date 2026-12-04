@@ -1,7 +1,10 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 import type { TextItem } from "pdfjs-dist/types/src/display/api";
 
-import { readDpgfZoneTable, type DpgfZoneUncertainty, type ZoneToken } from "./pdf-zone-reader-layout";
+import { foldWords } from "@/lib/text/fold";
+
+import { readDpgfZoneTable, type DpgfZoneUncertainty, type PdfZoneTableKind, type ZoneToken } from "./pdf-zone-reader-layout";
+import { supplierPdfColumn } from "./supplier-pdf-columns";
 
 /** Fraction of the natural PDF.js viewport, measured from its top left after the page rotation. */
 export type DpgfPdfZone = { x: number; y: number; width: number; height: number };
@@ -83,22 +86,81 @@ async function readNativeTokens(page: PDFPageProxy, viewport: Viewport, region: 
   }
 }
 
-export async function readDpgfZone(page: PDFPageProxy, zone: DpgfPdfZone, signal?: AbortSignal): Promise<DpgfZoneReadResult> {
+type ZoneTable = NonNullable<ReturnType<typeof readDpgfZoneTable>>;
+
+function supplierPriceRows(table: ZoneTable) {
+  const columns = table.headers.map(supplierPdfColumn);
+  const designation = columns.indexOf("designation");
+  const reference = columns.indexOf("reference");
+  const price = columns.indexOf("price");
+  const rows = table.rows.flatMap((cells, index) => {
+    const name = foldWords(cells[designation] ?? "");
+    return name ? [{ index, key: JSON.stringify([name, foldWords(cells[reference] ?? "")]), amount: cells[price] ?? "" }] : [];
+  });
+  return { price, rows };
+}
+
+function fillSupplierPrices(native: ZoneTable, recognized: ZoneTable): ZoneTable | null {
+  const text = supplierPriceRows(native);
+  const image = supplierPriceRows(recognized);
+  if (text.price < 0 || image.price < 0) return null;
+
+  // Match only unique descriptions and references. In particular, a wrapped or duplicated line may shift the row order.
+  const seen = new Set<string>();
+  const ambiguous = new Set<string>();
+  for (const { key } of text.rows) {
+    if (seen.has(key)) ambiguous.add(key);
+    seen.add(key);
+  }
+  const byKey = new Map<string, (typeof image.rows)[number]>();
+  for (const row of image.rows) {
+    if (byKey.has(row.key)) ambiguous.add(row.key);
+    byKey.set(row.key, row);
+  }
+
+  const filled = new Map<number, (typeof image.rows)[number]>();
+  for (const row of text.rows) {
+    const match = byKey.get(row.key);
+    if (!row.amount && !ambiguous.has(row.key) && match?.amount) filled.set(row.index, match);
+  }
+  if (!filled.size) return null;
+
+  const rows = native.rows.map((row, index) => {
+    const match = filled.get(index);
+    return match ? row.map((cell, column) => column === text.price ? match.amount : cell) : row;
+  });
+  const uncertainCells = native.uncertainCells?.filter(({ row, column }) => column !== text.price || !filled.has(row)) ?? [];
+  const filledByImageRow = new Map([...filled].map(([row, match]) => [match.index, row]));
+  for (const warning of recognized.uncertainCells ?? []) {
+    const row = filledByImageRow.get(warning.row);
+    if (row !== undefined && warning.column === image.price) uncertainCells.push({ ...warning, row, column: text.price });
+  }
+  return { headers: native.headers, rows, ...(uncertainCells.length ? { uncertainCells } : {}) };
+}
+
+export async function readDpgfZone(page: PDFPageProxy, zone: DpgfPdfZone, signal?: AbortSignal, kind?: PdfZoneTableKind): Promise<DpgfZoneReadResult> {
   signal?.throwIfAborted();
   const viewport = page.getViewport({ scale: 1 });
   const region = selectedRegion(viewport, zone);
-  const native = readDpgfZoneTable(await readNativeTokens(page, viewport, region, signal), region);
-  if (native) return { method: "text", ...native };
+  const native = readDpgfZoneTable(await readNativeTokens(page, viewport, region, signal), region, kind);
+  if (native && (kind !== "supplier-prices" || supplierPriceRows(native).rows.every(({ amount }) => amount))) {
+    return { method: "text", ...native };
+  }
 
   const { readDpgfZoneImage, ZoneRasterTooLargeError } = await import("./pdf-zone-reader-ocr");
-  const { tokens, width } = await readDpgfZoneImage(page, region, signal).catch((error: unknown) => {
+  const scanned = await readDpgfZoneImage(page, region, signal).catch((error: unknown) => {
     signal?.throwIfAborted();
+    if (native) return null;
     if (error instanceof ZoneRasterTooLargeError) {
       throw new DpgfZoneReadError("TOO_LARGE", "Cadrez une zone plus petite pour la lecture d’image.");
     }
     throw new DpgfZoneReadError("OCR_UNAVAILABLE", "Le lecteur OCR local n’a pas pu lire cette zone.", { cause: error });
   });
-  const recognized = readDpgfZoneTable(tokens, { left: 0, right: width });
-  if (recognized) return { method: "ocr", ...recognized };
+  const recognized = scanned && readDpgfZoneTable(scanned.tokens, { left: 0, right: scanned.width }, kind);
+  if (recognized) {
+    const result = native ? fillSupplierPrices(native, recognized) : recognized;
+    if (result) return { method: "ocr", ...result };
+  }
+  if (native) return { method: "text", ...native };
   throw new DpgfZoneReadError("UNREADABLE", "Le tableau est illisible. Cadrez l’en-tête et les lignes du tableau sur la même page.");
 }
