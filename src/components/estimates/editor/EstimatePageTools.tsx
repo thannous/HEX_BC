@@ -366,7 +366,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         });
         return list(matches.map(item => ({ ligne: item.id, libelle: item.title.slice(0, 80), quantite: item.quantity })));
       }),
-    lineTool("lire_ligne_devis", "Lire la quantité, la fourniture, les heures et l’offre fournisseur retenue (fournisseur et référence) dans les colonnes affichées.", true, item =>
+    lineTool("lire_ligne_devis", "Lire le détail d’une ligne dans les colonnes affichées : quantité, fourniture, heures, déboursé sec, coefficients et offre fournisseur retenue (fournisseur et référence).", true, item =>
       quoteLineDetail(item, read().meta, read().gridColumns.current, read().offerCache?.current[item.id])),
     lineTool("lire_source_quantite", "Lire la provenance documentée de la quantité sans changer l’écran.", true, item => {
       const ids = estimateLineTakeoffItemIds(item.source_metadata, item.source_job_id);
