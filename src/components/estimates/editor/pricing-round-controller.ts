@@ -157,9 +157,11 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       runId: crypto.randomUUID(), step: "line", lineId: null, title: null, position: 0, total: queue.length,
       proposal: null, busy: null, notice: null, readOnly: !writable, canPreselect,
     });
-    // Owner's decision 3: the existing supplier preselection first, then the lines it left.
-    if (at === undefined && canPreselect && queue.length > 0) update({ step: "preselection" });
-    else place(at ?? queue[0] ?? null);
+    // Owner's decision 3: the existing supplier preselection first, then the lines it left. A proposal asked on a line
+    // of the round starts there.
+    if (at !== undefined && queue.includes(at)) place(at);
+    else if (canPreselect && queue.length > 0) update({ step: "preselection" });
+    else place(queue[0] ?? null);
   }
 
   /** Moves to the next line still to price after the current one (a line priced since leaves the round). */
@@ -176,8 +178,9 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     place(nextId ?? null);
   }
 
+  /** A refusal shown on the card; a proposal being applied keeps going. */
   function refuse(text: string) {
-    update({ notice: { tone: "refusal", text }, busy: null });
+    update({ notice: { tone: "refusal", text }, ...(view()?.busy === "applying" ? {} : { busy: null }) });
     return text;
   }
 
