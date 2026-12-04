@@ -4,6 +4,7 @@ import { MATERIAL_REQUEST_QUANTITY_MAX } from "@/lib/material-requests/contracts
 
 import { itemTemplateEditorRequestSchema, itemTemplateWorkflowSchema } from "./item-template-contract";
 import { assistantPageSchema, type AssistantPage } from "./page-context";
+import { pricingRoundWorkflowSchema } from "./pricing-round-contract";
 import { takeoffReviewWorkflowSchema } from "./takeoff-review-contract";
 import type { AssistantSessionContext } from "./session-context";
 
@@ -188,7 +189,7 @@ const materialWorkflowSchema = z.strictObject({
 });
 export const assistantWorkflowSchema = z.discriminatedUnion("kind", [
   cctpWorkflowSchema, materialWorkflowSchema, materialCorrectionWorkflowSchema, takeoffReviewWorkflowSchema,
-  ...itemTemplateWorkflowSchema.options,
+  pricingRoundWorkflowSchema, ...itemTemplateWorkflowSchema.options,
 ]);
 
 export type AssistantCctpReview = z.infer<typeof cctpWorkflowSchema>;

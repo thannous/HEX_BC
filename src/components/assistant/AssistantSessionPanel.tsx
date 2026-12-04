@@ -34,6 +34,8 @@ import { AssistantLineCard } from "./AssistantLineCard";
 import { AssistantSendBlockersCard } from "./AssistantSendBlockersCard";
 import { AssistantTakeoffReviewCard } from "./AssistantTakeoffReviewCard";
 import { useTakeoffReviewState } from "./takeoff-review-state";
+import { AssistantPricingRoundCard } from "./AssistantPricingRoundCard";
+import { usePricingRoundView } from "./pricing-round-state";
 import { AnswerText } from "./AssistantPanel";
 import { ROUND_CONTROL, useAssistantVoice, type VoiceAnswer, type VoiceControls } from "./AssistantVoice";
 import { AssistantInteractionContext } from "./interaction-context";
@@ -132,6 +134,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const [entries, setEntries] = useState<CardEntry[]>([]);
   const [cctpCard, setCctpCard] = useState<CctpEntry | null>(null);
   const [takeoffCard, setTakeoffCard] = useState<TakeoffEntry | null>(null);
+  const [roundCard, setRoundCard] = useState<TakeoffEntry | null>(null);
   /** What the CCTP card of each estimate page showed: kept across its redraws, never stored in the tab. */
   const [cctpMemories] = useState(createCctpCardMemories);
   const [restored, setRestored] = useState(false);
@@ -169,6 +172,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setEntries([]);
     setCctpCard(null);
     setTakeoffCard(null);
+    setRoundCard(null);
     cctpMemories.clear();
     explaining.current = null;
     setRestored(true);
@@ -183,11 +187,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setEntries((current) => current.filter((entry) => entry.pathname === pathname));
     setCctpCard((current) => current?.pathname === pathname ? current : null);
     setTakeoffCard((current) => current?.pathname === pathname ? current : null);
+    setRoundCard((current) => current?.pathname === pathname ? current : null);
     if (explaining.current && explaining.current.pathname !== pathname) explaining.current = null;
   }, [pathname]);
   useEffect(() => {
     if (visible && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [visible, messages, entries, cctpCard, takeoffCard, pending, voice.active, voice.activities]);
+  }, [visible, messages, entries, cctpCard, takeoffCard, roundCard, pending, voice.active, voice.activities]);
   useEffect(() => {
     if (visible) inputRef.current?.focus({ preventScroll: true });
   }, [visible]);
@@ -406,6 +411,21 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     showTakeoffCard();
   }, [takeoffState.reviewId]);
 
+  // The estimate editor's pricing round (TI-746): its card follows the last message each time the round moves to a line
+  // or shows a proposal, so the member reads it where the conversation is.
+  const round = interaction?.pricingRound ?? null;
+  const roundView = usePricingRoundView(round);
+  const roundAnchor = roundView ? [roundView.runId, roundView.step, roundView.lineId, roundView.proposal?.id].join("|") : null;
+  const seenRound = useRef(roundAnchor);
+  const showRoundCard = useEffectEvent(() => {
+    setRoundCard({ id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null });
+  });
+  useEffect(() => {
+    if (!roundAnchor || roundAnchor === seenRound.current) return;
+    seenRound.current = roundAnchor;
+    showRoundCard();
+  }, [roundAnchor]);
+
   function runAction(kind: AssistantActionChip["kind"]) {
     if (kind === "explain") void explainSelectedLine();
     else if (kind === "takeoff_review") void takeoff?.start();
@@ -481,8 +501,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const shownTakeoff = takeoff && takeoffCard?.pathname === pathname && takeoffCard.conversation === conversation ? takeoffCard : null;
   const takeoffItems = (placed: (after: string | null) => boolean): Item[] => shownTakeoff && placed(shownTakeoff.after)
     ? [{ key: shownTakeoff.id, assistant: true, node: <AssistantTakeoffReviewCard controller={takeoff!} /> }] : [];
+  const shownRound = round && roundCard?.pathname === pathname && roundCard.conversation === conversation ? roundCard : null;
+  const roundItems = (placed: (after: string | null) => boolean): Item[] => shownRound && placed(shownRound.after)
+    ? [{ key: shownRound.id, assistant: true, node: <AssistantPricingRoundCard controller={round!} /> }] : [];
   const items: Item[] = [...shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems),
-    ...cctpItems((after) => after === null || !shownIds.has(after)), ...takeoffItems((after) => after === null || !shownIds.has(after))];
+    ...cctpItems((after) => after === null || !shownIds.has(after)), ...takeoffItems((after) => after === null || !shownIds.has(after)),
+    ...roundItems((after) => after === null || !shownIds.has(after))];
   for (const message of messages) {
     items.push(message.role === "user" ? { key: message.id, assistant: false, node: (
       <div className={userBubble}>
@@ -516,7 +540,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
       </div>
     ) });
     items.push(...shownEntries.filter((entry) => entry.after === message.id).flatMap(entryItems), ...cctpItems((after) => after === message.id),
-      ...takeoffItems((after) => after === message.id));
+      ...takeoffItems((after) => after === message.id), ...roundItems((after) => after === message.id));
   }
   // While the voice speaks, the conversation keeps only its latest answer or card.
   const lastAnswer = [...items].reverse().find((item) => item.assistant);

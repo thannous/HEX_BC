@@ -1,4 +1,3 @@
-import type { EstimateQualityFlagKey } from "@/lib/estimate-quality";
 import { selectedFoPriceOrigin, type FoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import {
   ESTIMATE_STATUS_REASON_CODES, asksStatusReason, isEstimateExcludedPricingStatus, normalizeStatusReason, readEstimateStatusReason,
@@ -16,7 +15,7 @@ import { ESTIMATE_LINE_PRICING_STATUS_LABELS } from "@/lib/units/normalize";
 type RoundLine = { item_type: string; pricing_status?: string | null };
 
 /** « Prix manquant » or « Non chiffrée »: the two kinds of line that block the send (owner's decision 1). */
-export function isPricingRoundLine(item: RoundLine, flags: readonly EstimateQualityFlagKey[] | undefined): boolean {
+export function isPricingRoundLine(item: RoundLine, flags: readonly string[] | undefined): boolean {
   return item.item_type === "line" && (item.pricing_status === "not_priced" || (flags ?? []).includes("missing_price"));
 }
 

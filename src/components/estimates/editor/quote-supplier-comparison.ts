@@ -16,8 +16,10 @@ export function quoteSupplierComparison(item: ComparisonLine, comparison: Suppli
   const retainedPrice = item.unit_price_ht_cents;
   const retainedTotal = typeof retainedPrice === "number" && typeof quantity === "number"
     ? comparisonLineTotal(retainedPrice, quantity, isV3) : null;
+  // The offer's identifier, date and staleness: what the pricing round retains it by (TI-746).
   const rows = [...applicable, ...offers.filter(row => row.ineligibility)].slice(0, 8).map(({ offer, ineligibility, linePrice, totalCents }) => ({
-    ...identity(offer.supplier_name, offer.supplier_reference),
+    offre: offer.supplier_price_id, ...identity(offer.supplier_name, offer.supplier_reference),
+    date: offer.updated_at?.slice(0, 10) ?? null, perimee: offer.is_stale === true,
     unite: linePrice.unit?.slice(0, 32) ?? null,
     pu_ht: offer.unit_price_cents == null ? null : supplierOfferZeroPriceLabel(offer.zero_price_kind) ?? formatSupplierPrice(linePrice.priceCents, offer.currency),
     montant_ht: totalCents === null ? null : formatSupplierPrice(totalCents, offer.currency),

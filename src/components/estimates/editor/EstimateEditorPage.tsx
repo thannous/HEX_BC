@@ -21,7 +21,8 @@ import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
 import { useEstimateEditorActivityController } from "@/hooks/useEstimateEditorActivityController";
 import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
 import { essentialColumns, GridColumnContext } from "./grid-column-context";
-import { GridOfferCacheContext, type GridOfferCache, type ComparableLineRef } from "./selected-grid-offer";
+import { GridOfferCacheContext, RetainOfferContext, type GridOfferCache, type ComparableLineRef, type RetainOfferRef } from "./selected-grid-offer";
+import { EstimatePricingRound } from "./EstimatePricingRound";
 import { useEstimateEditorState } from "@/hooks/useEstimateEditorState";
 import { useDashboardAssistant, useAssistantScreen } from "@/components/assistant/dock-context";
 import { CircleXIcon, FileSearchIcon } from "lucide-react";
@@ -188,6 +189,7 @@ export function EstimateEditorPage({
   const gridColumns = useRef(essentialColumns);
   const comparableLine = useRef<ComparableLineRef["current"]>(null);
   const offerCache = useRef<GridOfferCache>({});
+  const retainOffer = useRef<RetainOfferRef["current"]>(null);
   const gridSelection = useRef<GridSelection | null>(null);
   const lineFocus = useRef<((itemId: string) => boolean) | null>(null);
   const [scrollFocusTarget, setScrollFocusTarget] = useState<{ versionId: string; itemId: string } | null>(null);
@@ -422,10 +424,13 @@ export function EstimateEditorPage({
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
       {(webMcpEnabled || (assistant && canReadSendControl)) && <EstimatePageTools comparableLine={comparableLine} gridSelection={gridSelection} onlySendControl={!webMcpEnabled} canReadSendControl={canReadSendControl} role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
+      {/* The pricing round reads the comparator's offers: the same owner-or-admin read (canReadSendControl). */}
+      {canReadSendControl && (webMcpEnabled || assistant) && <EstimatePricingRound meta={readyMeta} versionId={versionId} role={profile?.tenant_role}
+        retainOffer={retainOffer} showLine={showLine} webMcpEnabled={webMcpEnabled} />}
       <EstimateLineFocusContext value={lineFocus}>
         <GridSelectionContext value={webMcpEnabled ? gridSelection : null}>
           <GridColumnContext value={webMcpEnabled ? gridColumns : null}>
-            <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><PasteProposalContext value={pasteProposal}>{tableRegion}</PasteProposalContext></GridOfferCacheContext>
+            <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><RetainOfferContext value={retainOffer}><PasteProposalContext value={pasteProposal}>{tableRegion}</PasteProposalContext></RetainOfferContext></GridOfferCacheContext>
           </GridColumnContext>
         </GridSelectionContext>
       </EstimateLineFocusContext>

@@ -4,7 +4,7 @@ import { compareOffersForLine, comparisonLineTotal } from "../supplier-compariso
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import { offerSelectionPatch, type OfferSelectionPatch } from "@/lib/estimates/pricing-round";
 
-import { GridOfferCacheContext } from "../editor/selected-grid-offer";
+import { GridOfferCacheContext, RetainOfferContext } from "../editor/selected-grid-offer";
 import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { SupplierComparisonAlternative } from "@/components/estimates/SupplierComparisonPanel";
@@ -72,6 +72,12 @@ export function useEstimateSupplierComparison({
     toolCache.current = supplierComparisonByItemId;
     return () => { toolCache.current = {}; };
   }, [toolCache, supplierComparisonByItemId]);
+  const retainOffer = useContext(RetainOfferContext);
+  useLayoutEffect(() => {
+    if (!retainOffer) return;
+    retainOffer.current = (itemId, patch) => onPatchItemWithSuggestionTracking(itemId, patch, { persist: true });
+    return () => { retainOffer.current = null; };
+  }, [retainOffer, onPatchItemWithSuggestionTracking]);
   const [isSupplierComparisonLoading, setIsSupplierComparisonLoading] = useState(false);
   const [supplierComparisonError, setSupplierComparisonError] = useState<string | null>(
     null

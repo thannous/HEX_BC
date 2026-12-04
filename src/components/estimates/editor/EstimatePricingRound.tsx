@@ -1,0 +1,164 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { z } from "zod";
+
+import { useDashboardAssistant } from "@/components/assistant/dock-context";
+import {
+  PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION, pricingRoundChange, pricingRoundNextTool, pricingRoundOffersTool, pricingRoundPrepareTool,
+} from "@/lib/assistant/pricing-round-contract";
+import { batchEstimateOperations, type EstimateBatchOperation } from "@/lib/estimates/batch-operations-client";
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
+import type { EstimateTenantRole } from "@/lib/estimates/write-role";
+import type { WebMcpTool } from "@/lib/webmcp/model-context";
+import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
+
+import { compareOffersForLine } from "../supplier-comparison-amounts";
+import { editorHasPendingChanges, editorIsWritable } from "./editor-write-state";
+import { createPricingRoundController, type PricingRoundController, type PricingRoundEditor } from "./pricing-round-controller";
+import type { ReadyEstimateEditor } from "./quote-line-detail";
+import { quoteSupplierComparison } from "./quote-supplier-comparison";
+import type { RetainOfferRef } from "./selected-grid-offer";
+import { fetchSupplierComparisons } from "./supplier-comparison-client";
+
+type Props = {
+  meta: ReadyEstimateEditor;
+  versionId: string;
+  role?: EstimateTenantRole | null;
+  retainOffer: RetainOfferRef;
+  showLine(lineId: string): boolean;
+  /** The browser's agent may call the round's tools (WebMCP). */
+  webMcpEnabled: boolean;
+};
+
+/**
+ * The editor's pricing round (TI-746): one controller per estimate, declared to the chatbox (its card, the written and
+ * spoken tools) and, when WebMCP is on, to the browser's agent with the same contract. Nothing here writes: only the
+ * member's « Appliquer » on the card does, through the controller.
+ */
+export function EstimatePricingRound(props: Props) {
+  const latest = useRef(props);
+  useLayoutEffect(() => { latest.current = props; }, [props]);
+  const { versionId } = props;
+  const controller = useMemo(() => createPricingRoundController(pricingRoundEditor(versionId, () => latest.current)), [versionId]);
+  const register = useDashboardAssistant()?.registerPricingRound;
+  useEffect(() => {
+    if (register) return register({ pathname: window.location.pathname, controller });
+  }, [register, controller]);
+  const tools = useMemo(() => pricingRoundWebMcpTools(controller, () => latest.current), [controller]);
+  useWebMcpTools(props.webMcpEnabled, tools);
+  return null;
+}
+
+/** The editor as the round reads it, from the page's latest props: never a copy taken once. */
+function pricingRoundEditor(versionId: string, read: () => Props): PricingRoundEditor {
+  const meta = () => read().meta;
+  return {
+    versionId,
+    read: () => {
+      const current = meta();
+      return {
+        items: current.editorTableProps.items, flags: current.editorTableProps.qualityFlagsByItemId,
+        isV3: Boolean(current.v3Grid), currency: current.summaryBarProps.currency,
+        writable: editorIsWritable(current, read().role), pending: editorHasPendingChanges(current), token: current.getVersionToken(),
+      };
+    },
+    previewItemPatch: (lineId, patch) => meta().linePatch.previewItemPatch(lineId, patch),
+    patchItem: (lineId, patch) => void meta().linePatch.patchItem(lineId, patch, { persist: true }),
+    retainOffer: (lineId, patch) => {
+      const retain = read().retainOffer.current;
+      if (!retain) return false;
+      retain(lineId, patch);
+      return true;
+    },
+    showLine: (lineId) => read().showLine(lineId),
+    lineUnit: (item) => estimateLineUnit(item, meta().v3Grid ? 3 : 1),
+    openPreselection: () => meta().editorTableProps.onOpenSupplierPreselectionDialog(),
+    async simulate(token, lineId, data) {
+      const operation = { op: "update", id: lineId, data } as EstimateBatchOperation;
+      const result = await batchEstimateOperations(versionId, token, [operation], { dryRun: true });
+      if (!result.preview) throw new Error(result.results.find((entry) => entry.status === "error")?.message ?? "");
+      return result.preview;
+    },
+    readOffers: (lineId, signal) => fetchSupplierComparisons(versionId, lineId, signal),
+  };
+}
+
+/** The same three tools for the browser's agent: no question to compare, they act on the round's current line. */
+function pricingRoundWebMcpTools(controller: PricingRoundController, read: () => Props): WebMcpTool[] {
+  const annotations = { untrustedContentHint: true } as const;
+  const shown = () => {
+    const view = controller.store.read();
+    return view?.lineId ? read().meta.editorTableProps.items.find((item) => item.id === view.lineId) ?? null : null;
+  };
+  const facts = () => {
+    const view = controller.store.read();
+    if (!view) return { erreur: "La tournée de chiffrage n’est pas lancée." };
+    return {
+      etape: view.step === "preselection" ? "présélection fournisseurs" : view.step === "done" ? "terminée" : "ligne",
+      ligne: view.lineId, libelle: view.title?.slice(0, 80) ?? null, position: view.position, total: view.total,
+      lecture_seule: view.readOnly, ...(view.notice ? { message: view.notice.text } : {}),
+    };
+  };
+  const offersOf = async (signal: AbortSignal) => {
+    const item = shown();
+    if (!item) return { erreur: "Aucune ligne de la tournée n’est affichée : lancez la tournée." } as const;
+    const { meta } = read();
+    const comparison = await fetchSupplierComparisons(read().versionId, item.id, signal);
+    return { item, comparison, unit: estimateLineUnit(item, meta.v3Grid ? 3 : 1), currency: meta.summaryBarProps.currency, isV3: Boolean(meta.v3Grid) };
+  };
+  return [
+    {
+      name: pricingRoundNextTool.name, description: pricingRoundNextTool.description,
+      inputSchema: z.toJSONSchema(pricingRoundNextTool.input), annotations: { ...annotations, readOnlyHint: true },
+      async execute(input) {
+        if (!pricingRoundNextTool.input.safeParse(input).success) return { erreur: "Cet outil ne prend aucun paramètre." };
+        controller.next();
+        return facts();
+      },
+    },
+    {
+      name: pricingRoundOffersTool.name, description: pricingRoundOffersTool.description,
+      inputSchema: z.toJSONSchema(pricingRoundOffersTool.input), annotations: { ...annotations, readOnlyHint: true },
+      async execute(input, { signal }) {
+        if (!pricingRoundOffersTool.input.safeParse(input).success) return { erreur: "Cet outil ne prend aucun paramètre." };
+        try {
+          const read = await offersOf(signal);
+          if ("erreur" in read) return read;
+          return quoteSupplierComparison(read.item, read.comparison, read.unit, read.currency, read.isV3);
+        } catch {
+          return { erreur: "Les offres de la ligne n’ont pas pu être lues." };
+        }
+      },
+    },
+    {
+      name: pricingRoundPrepareTool.name, description: PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION,
+      inputSchema: z.toJSONSchema(pricingRoundPrepareTool.input), annotations,
+      async execute(input, { signal }) {
+        const parsed = pricingRoundPrepareTool.input.safeParse(input);
+        if (!parsed.success) return { erreur: "Indiquez un changement de la liste et seulement la valeur qui lui correspond. Aucun prix libre." };
+        if (!editorIsWritable(read().meta, read().role)) return { erreur: "Ce devis n’est pas modifiable par vous : la tournée est en lecture." };
+        const item = shown();
+        if (!item) return { erreur: "Aucune ligne de la tournée n’est affichée : lancez la tournée." };
+        let said = null;
+        if (parsed.data.changement === "retenir_offre") {
+          try {
+            const offers = await offersOf(signal);
+            if ("erreur" in offers) return offers;
+            const { offers: rows, cheapest } = compareOffersForLine(offers.comparison.alternatives, {
+              currency: offers.currency, quantity: item.quantity, unit: offers.unit, isV3: offers.isV3 });
+            said = rows.map((row) => ({ id: row.offer.supplier_price_id, supplierName: row.offer.supplier_name, reference: row.offer.supplier_reference ?? null,
+              linePriceCents: row.linePrice.priceCents, applicable: !row.ineligibility, cheapest: row === cheapest }));
+          } catch {
+            return { erreur: "Les offres de la ligne n’ont pas pu être lues." };
+          }
+        }
+        const change = pricingRoundChange(parsed.data, said);
+        if ("refusal" in change) return { erreur: change.refusal };
+        const refusal = await controller.prepare(item.id, change.change);
+        if (refusal) return { erreur: refusal };
+        return { message: "La proposition est simulée à l’écran, avec l’avant et l’après du moteur. Rien n’est enregistré : l’utilisateur clique lui-même sur « Appliquer »." };
+      },
+    },
+  ];
+}

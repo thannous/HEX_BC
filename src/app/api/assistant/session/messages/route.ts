@@ -11,7 +11,7 @@ import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop } from "@/lib/assistant/loop";
 import { assertAssistantRequest, createAssistantModel } from "@/lib/assistant/model";
 import {
-  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantTakeoff, resolveAssistantTemplates, toolForMember,
+  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantPricing, resolveAssistantTakeoff, resolveAssistantTemplates, toolForMember,
 } from "@/lib/assistant/page-tools";
 import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSourceLink } from "@/lib/assistant/session-context";
 import {
@@ -84,9 +84,10 @@ export async function POST(request: Request) {
     const pageScope = resolveAssistantPageScope(input.context, input, member);
     const takeoff = await resolveAssistantTakeoff(member, pageScope.takeoffProjectId, pageScope.takeoffItemId);
     const templates = await resolveAssistantTemplates(member, pageScope.templates);
+    const pricing = await resolveAssistantPricing(member, pageScope.selection, prepared.projectId);
     const pageTools = buildAssistantPageTools({
       member, projectId: prepared.projectId, selection: pageScope.selection, materialProjectId: pageScope.materialProjectId,
-      materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft, takeoff, templates,
+      materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft, takeoff, templates, pricing,
       readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question: input.content, today, output: "text",
       publish: (event) => emit(event),
     });
