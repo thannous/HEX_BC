@@ -105,6 +105,7 @@ export function brokenMarkdownLinks(file, markdown, read) {
 /**
  * Size budget of the prose that agents and contributors read. A budget is raised in the pull request that
  * needs it, where the reviewer sees it; a file without a budget is a new document nobody decided to keep.
+ * Deleting a document asks for nothing: the budget of an absent file is ignored.
  */
 export function textBudgetProblems(budgets, sizes) {
   const problems = [];
@@ -123,9 +124,6 @@ export function textBudgetProblems(budgets, sizes) {
           "or raise the budget in this pull request and say why.",
       );
     }
-  }
-  for (const file of [...Object.keys(budgets.maxBytes), ...unbudgeted]) {
-    if (!(file in sizes)) problems.push(`${file}: budgeted in config/agent-text-budgets.json but absent. Remove the entry.`);
   }
   return problems;
 }

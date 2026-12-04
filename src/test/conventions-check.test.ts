@@ -68,11 +68,11 @@ describe("repository conventions check", () => {
     ]);
   });
 
-  it("holds each document to its budget, refuses a document without one and a budget without document", () => {
+  it("holds each document to its budget, refuses a document without one and lets a document be deleted", () => {
     const budgets = { maxBytes: { "AGENTS.md": 4000, "docs/kept.md": 900, "docs/removed.md": 500 }, unbudgeted: ["CHANGELOG.md"] };
     const sizes = { "AGENTS.md": 4001, "docs/kept.md": 900, "docs/report-fix-123.md": 10, "CHANGELOG.md": 500_000 };
     expect(textBudgetProblems(budgets, sizes).map((problem: string) => problem.split(":")[0])).toEqual([
-      "AGENTS.md", "docs/report-fix-123.md", "docs/removed.md",
+      "AGENTS.md", "docs/report-fix-123.md",
     ]);
   });
 
