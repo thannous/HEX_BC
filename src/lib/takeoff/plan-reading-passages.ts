@@ -26,8 +26,8 @@ import { stripAccents } from "@/lib/text/fold";
  * phrasings (« sur 2 m de hauteur »), a class or material code (M1, PE100, CO2), a capacity in litres, a list or
  * range of diameters (« DN 32 à 50 »), a product of three dimensions (« 40 x 40 x 60 cm »), a cable section (« 3 x
  * 2,5 mm² »), a single-level title number without a dot, the word « neuf » (new, or nine), a passage ending on a
- * diameter before a line that opens with « T », « U » or « Ensemble », a waste pipe (« chute ») or a loss (« pertes
- * de charge », « pertes thermiques ») in a passage that also prints a percentage.
+ * diameter before a line that opens with « T », « U » or « Ensemble » or that its reader did not read whole, a waste
+ * pipe (« chute ») or a loss (« pertes de charge », « pertes thermiques ») in a passage that also prints a percentage.
  *
  * Known limits on the other side (a number of ouvrages can pass), none of them closed by this rule:
  * - « un » and « une » are articles as much as numbers: « un robinet par logement » is transmitted;
@@ -134,9 +134,10 @@ export function hasPassageContent(passage: string) {
  * the number that ended the line before.
  *
  * `next` is the passage that follows it in its piece, when it has one: a passage that ends on a number is withheld
- * when the next one opens with a unit of quantity, since a line break may have cut a quantity in two.
+ * when the next one opens with a unit of quantity, since a line break may have cut a quantity in two. `null` is a
+ * passage its reader did not read whole, and gave no text of: it may have opened with that unit.
  */
-export function prescriptionPassage(passage: string, next?: string): string | null {
+export function prescriptionPassage(passage: string, next?: string | null): string | null {
   const whole = passage.trim();
   const untitled = whole.replace(NUMBERING, "");
   // What follows the numbering is a unit: it was a number, not a numbering (« 3.5 m de tube », « 2.5 mm d'épaisseur »).
@@ -144,7 +145,7 @@ export function prescriptionPassage(passage: string, next?: string): string | nu
   const read = fold(written);
   if (PRICE.test(read) || QUANTITY_WORD.test(read) || NUMBER_WORD.test(read)) return null;
   if (WASTE.test(read) && /[%‰]/.test(read)) return null;
-  if (next !== undefined && /\d$/.test(read) && OPENS_WITH_QUANTITY_UNIT.test(fold(next))) return null;
+  if (next !== undefined && /\d$/.test(read) && (next === null || OPENS_WITH_QUANTITY_UNIT.test(fold(next)))) return null;
   const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), read);
   return /\p{N}/u.test(left) ? null : written;
 }

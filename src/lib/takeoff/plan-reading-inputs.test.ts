@@ -48,7 +48,7 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
 
   // A line of a PDF or of a text cut between a number and its unit: neither half says a quantity alone.
   it("withholds a passage that ends on a number when the next one read opens with a unit of quantity", () => {
-    const admit = (passages: string[]) => {
+    const admit = (passages: (string | null)[]) => {
       const admission = PlanReadingReference.admit(CCTP, { passages });
       return { withheld: admission?.withheld, text: admission?.reference && Buffer.from(admission.reference.file.data, "base64").toString("utf8") };
     };
@@ -57,6 +57,11 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
       .toEqual({ withheld: 1, text: "Pose sur colliers.\nm en vide sanitaire." });
     expect(admit(["Pose sur colliers.", "Tube cuivre Ø 22 x 35", "Mise en œuvre brasée."]))
       .toEqual({ withheld: 0, text: "Pose sur colliers.\nTube cuivre Ø 22 x 35\nMise en œuvre brasée." });
+    // What the reader did not read whole (null) may have opened with the unit: it is no passage, transmitted or withheld.
+    expect(admit(["Pose sur colliers.", "Tube cuivre Ø 22 x 35", "  ", null, "Mise en œuvre brasée."]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers.\nMise en œuvre brasée." });
+    expect(PlanReadingReference.admit(CCTP, { passages: [null, null] }))
+      .toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 0 });
   });
 
   it("names a reference to a reading by its piece's name only if the rule transmits that name whole", () => {

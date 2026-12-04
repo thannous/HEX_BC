@@ -120,6 +120,8 @@ describe("the passages of a CCTP a reading of plans receives (M653-02)", () => {
     ["Robinets d'arrêt PN 16", "— u par colonne."],
   ])("withholds a passage cut before its unit of quantity: %s / %s", (passage, next) => {
     expect(prescriptionPassage(passage, next)).toBeNull();
+    // Before a passage its reader did not read whole, the unit may be in what is missing.
+    expect(prescriptionPassage(passage, null)).toBeNull();
     // The same passage before a line that opens with no unit is a prescription.
     expect(prescriptionPassage(passage, "Mise en œuvre sur colliers.")).toBe(passage);
     expect(prescriptionPassage(passage)).toBe(passage);
@@ -128,6 +130,7 @@ describe("the passages of a CCTP a reading of plans receives (M653-02)", () => {
   it("transmits a passage that ends on no number, whatever opens the next one", () => {
     const passage = "Canalisations en PVC, pose en apparent.";
     expect(prescriptionPassage(passage, "m en vide sanitaire.")).toBe(passage);
+    expect(prescriptionPassage(passage, null)).toBe(passage);
   });
 
   it("transmits a title without the numbering that opens it", () => {

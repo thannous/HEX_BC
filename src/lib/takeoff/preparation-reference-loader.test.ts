@@ -235,6 +235,36 @@ describe("confirmed preparation reference contents", () => {
     expect(attachedText(admission.reference!).split("\n").filter((line) => line.startsWith("Canalisations"))).toHaveLength(2);
   });
 
+  // The unit of a number that ends a line may be in what the reader did not read whole after it: « Tube cuivre Ø 22 x 35 »
+  // before « m en vide sanit… ». Whatever the reason the text is missing, that line is not transmitted.
+  const ENDS_ON_A_NUMBER = "Tube cuivre Ø 22 x 35";
+  const filledToTheBound = (ending: string) => `${"Pose en apparent.\n".repeat(2_500).slice(0, 40_000 - ending.length - 1)}\n${ending}`;
+  it.each([
+    ["the last line of its page, cut where the reader marks the text truncated",
+      [{ ...pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}\nm en vide sanit`), textTruncated: true }, pageRead(2), pageRead(3)]],
+    ["the last line of its page, cut at the text bound exactly",
+      [pageRead(1, filledToTheBound(`${ENDS_ON_A_NUMBER}\nm en vide sanit`)), pageRead(2), pageRead(3)]],
+    ["a line too long to be read whole",
+      [pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}\n${"m en vide sanitaire ".repeat(100)}\nPose sur colliers.`), pageRead(2), pageRead(3)]],
+    ["a page that could not be read", [pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`), { ...pageRead(2, ""), failed: true }, pageRead(3)]],
+    ["a page not read before the delay", [pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`), pageRead(3)]],
+  ])("withholds a PDF line that ends on a number before %s", async (_case, pages) => {
+    vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "partial", timedOut: true, durationMs: 5, pages } as never);
+    const admission = await readCctp(await pdfBytes());
+    const lines = attachedText(admission.reference!).split("\n");
+    expect(lines).not.toContain(ENDS_ON_A_NUMBER);
+    expect(lines.join("\n")).not.toMatch(/35|sanit/);
+    // The lines read whole around it are transmitted.
+    expect(lines.some((line) => line === "Calorifuge en coquilles." || line === "Pose en apparent.")).toBe(true);
+    expect(admission).toMatchObject({ withheld: 1, unreadPages: 1 });
+  });
+
+  it("transmits the PDF line that ends its page on a number when the next page is read whole", async () => {
+    vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "complete", timedOut: false, durationMs: 5,
+      pages: [pageRead(1, ENDS_ON_A_NUMBER), pageRead(2), pageRead(3)] } as never);
+    await expect(readCctp(await pdfBytes())).resolves.toMatchObject({ withheld: 0, unreadPages: 0 });
+  });
+
   // The sealing runs in a member's request: the references of one analysis share the time PDF.js may take.
   it("gives each PDF at most its own delay of what is left of the references' reading time, then reads no more", async () => {
     const reader = vi.mocked(renderPdfPages);

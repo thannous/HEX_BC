@@ -66,12 +66,12 @@ export function planReadingReferenceSources<Source extends Pick<TakeoffPreparati
 
 /**
  * What a reading receives of a passage of a reference of each kind: the passage to transmit, or null to withhold it,
- * read with the passage that follows it in the piece when it has one. A new kind of reference does not compile until
- * its content is decided here.
+ * read with the passage that follows it in the piece when it has one (null: one its reader did not read whole). A new
+ * kind of reference does not compile until its content is decided here.
  */
 const TRANSMITTED_PASSAGE = {
   cctp: prescriptionPassage,
-} as const satisfies Record<PlanReadingReferenceKind, (passage: string, next?: string) => string | null>;
+} as const satisfies Record<PlanReadingReferenceKind, (passage: string, next?: string | null) => string | null>;
 
 /** What a reading is told of the content of a reference of each kind, in its prompt. */
 const REFERENCE_PROVENANCE = {
@@ -80,11 +80,12 @@ const REFERENCE_PROVENANCE = {
 
 /**
  * What the reader of a piece read of it from its verified bytes: its passages in order, the smallest units it isolates
- * (a line of a text or of a PDF page, a row of a table). None for a piece without readable text. `unreadPages`: the
- * pages it did not read whole (not read in the time allowed, unreadable, or cut at a bound), whose missing text is in no
- * passage.
+ * (a line of a text or of a PDF page, a row of a table). None for a piece without readable text. `null` stands where
+ * the reader did not read whole what the piece prints (a line it cut, a page it did not read): it gives none of that
+ * text, and the rule reads the passage before it as one whose continuation is unknown. `unreadPages`: the pages it did
+ * not read whole (not read in the time allowed, unreadable, or cut at a bound).
  */
-export type PlanReadingReferenceContent = { passages: readonly string[]; unreadPages?: number };
+export type PlanReadingReferenceContent = { passages: readonly (string | null)[]; unreadPages?: number };
 
 /**
  * What the rule decided of a reference: the reference a reading attaches, or why it attaches none (`without`: the
@@ -125,11 +126,11 @@ export class PlanReadingReference {
     content: PlanReadingReferenceContent): PlanReadingAdmission | null {
     if (planReadingRole(piece.kind) !== "reference") return null;
     const kind = piece.kind as PlanReadingReferenceKind;
-    const read = content.passages.filter(hasPassageContent);
-    const transmitted = read.flatMap((passage, index) => TRANSMITTED_PASSAGE[kind](passage, read[index + 1]) ?? []);
-    const withheld = read.length - transmitted.length;
+    const read = content.passages.filter((passage) => passage === null || hasPassageContent(passage));
+    const transmitted = read.flatMap((passage, index) => (passage === null ? null : TRANSMITTED_PASSAGE[kind](passage, read[index + 1])) ?? []);
+    const withheld = read.filter((passage) => passage !== null).length - transmitted.length;
     const unreadPages = content.unreadPages ?? 0;
-    if (!transmitted.length) return { reference: null, without: read.length ? "prescription" : "text", withheld, unreadPages };
+    if (!transmitted.length) return { reference: null, without: withheld ? "prescription" : "text", withheld, unreadPages };
     return { withheld, unreadPages, reference: new PlanReadingReference(kind, piece.documentId, piece.name, piece.revision,
       REFERENCE_PROVENANCE[kind], { data: Buffer.from(transmitted.join("\n"), "utf8").toString("base64"), mimeType: "text/plain" }) };
   }

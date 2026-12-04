@@ -163,6 +163,8 @@ function spreadsheetPassages(bytes: Buffer, document: Pick<PreparationIntakeDocu
  * scan), a page PDF.js cannot read or did not read in time, or a document it cannot open. A line PDF.js may have cut is
  * no passage: a cut can end a line on the number that a unit followed (« Ø 22 x 35 » of « Ø 22 x 35 m »). So a page
  * that reached the text bound loses its last line, and a line as long as the bound of one text item is dropped.
+ * Whatever is not read whole (such a line, a page not read) leaves `null` in its place among the passages, none of its
+ * text: the rule then withholds the line before it when that line ends on a number, whose unit may be in what is missing.
  * `unreadPages` counts the pages not read whole for any of those reasons: a page without text is read whole.
  */
 async function pdfPassages(bytes: Buffer, pages: readonly number[], budget: PreparationReferenceBudget) {
@@ -171,16 +173,18 @@ async function pdfPassages(bytes: Buffer, pages: readonly number[], budget: Prep
   const read = await renderPdfPages(bytes, { pages: [...pages], maxTextCharsPerPage: REFERENCE_PDF_TEXT.maxTextCharsPerPage,
     textItemOverflow: "truncate", limits: { timeoutMs } });
   budget.textReadingMs += read.durationMs;
-  const whole = new Set<number>();
-  const passages = read.pages.flatMap((page) => {
-    const lines = textLines(page.text);
-    const cut = page.textTruncated || page.text.length >= REFERENCE_PDF_TEXT.maxTextCharsPerPage;
-    const kept = (cut ? lines.slice(0, -1) : lines).filter((line) => line.length < PDF_TEXT_ITEM_MAX_CHARS);
+  const readPages = new Map(read.pages.map((page) => [page.page, page]));
+  let unreadPages = 0;
+  const passages = pages.flatMap((number) => {
+    const page = readPages.get(number);
+    const lines = page && !page.failed ? textLines(page.text) : [null];
+    const cut = page && (page.textTruncated || page.text.length >= REFERENCE_PDF_TEXT.maxTextCharsPerPage);
+    const kept = lines.map((line, index) => line === null || (cut && index === lines.length - 1) || line.length >= PDF_TEXT_ITEM_MAX_CHARS ? null : line);
     // Whole: read, and none of its lines dropped.
-    if (!page.failed && kept.length === lines.length) whole.add(page.page);
+    if (kept.includes(null)) unreadPages += 1;
     return kept;
   });
-  return { passages, unreadPages: pages.filter((page) => !whole.has(page)).length };
+  return { passages, unreadPages };
 }
 
 export function classifyPreparationReferenceFormat(document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">): "pdf" | "csv" | "spreadsheet" | "text" | null {
@@ -250,7 +254,7 @@ export async function readPreparationReference(input: {
   bytes: Buffer; format: PreparationReferenceFormat; document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">;
   pages: readonly number[];
 }, budget: PreparationReferenceBudget): Promise<PlanReadingAdmission> {
-  let content: { passages: string[]; unreadPages?: number };
+  let content: { passages: (string | null)[]; unreadPages?: number };
   let retained = 0;
   try {
     if (input.format === "pdf") {
