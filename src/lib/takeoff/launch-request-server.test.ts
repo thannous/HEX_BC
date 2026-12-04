@@ -494,7 +494,7 @@ describe("the automatic seal of the dossier's pieces", () => {
   });
 
   // M653-02: no reading receives the DPGF, so the bounds and formats of a reading's references are not its own. It stays
-  // a source of the preparation, sealed with its digest, for the member and the comparison: here 5 pages beside a CCTP
+  // a source of the preparation the member can open, sealed with its digest: here 5 pages beside a CCTP
   // that fills the 200 pages of a reading, and a format no reading attaches.
   it("seals the DPGF as a source of the preparation beside a CCTP of 200 pages, outside the bounds and formats of a reading", async () => {
     const DPGF_ODS = "aaaaaaaa-0000-4000-8000-000000000066";
@@ -510,6 +510,22 @@ describe("the automatic seal of the dossier's pieces", () => {
       .toEqual([[CCTP, "cctp", true], [DPGF, "dpgf", true], [DPGF_ODS, "dpgf", true]]);
     expect(call.p_manifest.coverage.references_omitted).toEqual([]);
     expect(call.p_snapshot.preparation.sources.filter((source) => source.kind === "dpgf").map((source) => source.active)).toEqual([true, true]);
+  });
+
+  // The pieces no reading receives are downloaded for their digest: past their own bound (20 pieces), one is left out
+  // and named, never fetched, and the CCTP beside them keeps its place among the references.
+  it("leaves out, named in its coverage, the DPGF past the 20 pieces kept beside the references, and never fetches it", async () => {
+    const dpgf = (index: number): DossierReference => ({ id: `aaaaaaaa-0000-4000-8000-0000000007${String(index).padStart(2, "0")}`,
+      name: `DPGF ${String(index).padStart(2, "0")}.csv`, kind: "dpgf", mime: "text/csv", bytes: new TextEncoder().encode("Tube;12;ml") });
+    const pieces = Array.from({ length: 21 }, (_, index) => dpgf(index + 1));
+    const { admitted, fake } = dossier({ references: [
+      { id: CCTP, name: "CCTP lot plomberie.pdf", kind: "cctp", mime: "application/pdf", bytes: await pdfOfPages(2) }, ...pieces] });
+    const [result] = await evaluateTakeoffLaunchRequests();
+    expect(result).toMatchObject({ outcome: "admitted" });
+    const call = admitted[0] as Admission;
+    expect(call.p_manifest.coverage.references_omitted).toEqual([{ id: pieces[20].id, name: "DPGF 21.csv", reason: "limit" }]);
+    expect(call.p_manifest.references.map((reference) => reference.kind)).toEqual(["cctp", ...Array.from({ length: 20 }, () => "dpgf")]);
+    expect(fake.storageCalls.filter((entry) => entry.method === "download" && entry.paths[0] === referenceKey(pieces[20]))).toEqual([]);
   });
 
   // The worker reads a plan without its title block: a page the renderer cannot draw leaves the index unread, as a

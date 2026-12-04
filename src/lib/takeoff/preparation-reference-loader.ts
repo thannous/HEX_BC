@@ -9,7 +9,7 @@ import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
-import { PlanReadingReference, planReadingSources } from "@/lib/takeoff/plan-reading-inputs";
+import { PlanReadingReference, planReadingReferenceSources } from "@/lib/takeoff/plan-reading-inputs";
 import type { TakeoffPreparationSnapshot, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { getPreparationIntakeSourceVersion, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
 import { sha256Hex } from "@/lib/takeoff/sha256";
@@ -253,12 +253,12 @@ async function readReferenceDocuments(input: Input, projectId: string, sources: 
 
 /**
  * The references a reading attaches, each read from its verified bytes: the pieces the reading rule retains
- * (`planReadingSources`: the CCTP), whatever else the preparation checked. A piece the rule leaves out (a DPGF, an
+ * (`planReadingReferenceSources`: the CCTP), whatever else the preparation checked. A piece the rule leaves out (a DPGF, an
  * annex) is neither looked up, nor downloaded, nor counted in the bounds, and cannot fail the analysis.
  * Never replaces an unavailable reference with an intake snippet or another document.
  */
 export async function loadPlanReadingReferences(input: Input): Promise<PlanReadingReference[]> {
-  const sources = planReadingSources(input.snapshot.preparation.sources).references;
+  const sources = planReadingReferenceSources(input.snapshot.preparation.sources);
   if (!sources.length) return [];
   if (sources.length > PREPARATION_REFERENCE_LIMITS.files) rejectSize(input.job);
   if (new Set(sources.map((source) => source.document_id)).size !== sources.length) rejectSource(input.job, "Une pièce de référence est sélectionnée plusieurs fois.");

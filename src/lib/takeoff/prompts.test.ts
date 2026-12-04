@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { buildPdfChunks, ownedChunkPages } from "@/lib/takeoff/chunking";
 import { planPosteExchangeCalls, POSTE_EXCHANGE_PROMPT_VERSION, POSTE_EXCHANGE_SCHEMA_VERSION } from "@/lib/takeoff/poste-exchange";
+import { planReadingObjective } from "@/lib/takeoff/plan-reading-inputs";
 import type { Poste } from "@/lib/takeoff/poste-list";
+import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
 import { getTakeoffItemReadingPrompt, getTakeoffPrompt } from "@/lib/takeoff/prompts";
 
@@ -135,7 +137,35 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
     for (const prompt of [extraction, itemReading]) {
       expect(prompt).not.toMatch(/dpgf/iu);
       expect(prompt).toContain('"objective":["extract_quantities","read_plan_quantities"]');
-      expect(prompt).toContain("Relève les quantités imprimées sur les plans (nomenclatures, tableaux, étiquettes)");
+    }
+  });
+
+  // What both prompts say of an objective, beside its key in the framing.
+  const objectivePrompts = (objective: TakeoffPreparationSnapshot["preparation"]["objective"]) => {
+    const snapshot = confirmedPreparationFixture();
+    snapshot.preparation.objective = objective;
+    return [getTakeoffPrompt("C", { preparation: snapshot }),
+      getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Plan RDC.pdf", preparation: snapshot })];
+  };
+
+  it("adds no line to either prompt for an objective chosen alone that the reading rule leaves as it was", () => {
+    // The line a combined objective gives the count is in neither prompt of the count chosen alone.
+    const [countLine] = planReadingObjective(["count", "measure_length"]).instructions;
+    const combined = objectivePrompts(["count", "measure_length"]);
+    for (const [index, prompt] of objectivePrompts("count").entries()) {
+      expect(combined[index].split("\n")).toContain(countLine);
+      expect(prompt.split("\n")).not.toContain(countLine);
+    }
+  });
+
+  it("tells both prompts, for the comparison with the DPGF chosen alone, to read the plans' quantities", () => {
+    const [planLine] = planReadingObjective("compare_dpgf").instructions;
+    const alone = objectivePrompts("count");
+    for (const [index, prompt] of objectivePrompts("compare_dpgf").entries()) {
+      expect(prompt).toContain('"objective":"read_plan_quantities"');
+      expect(prompt.split("\n")).toContain(planLine);
+      expect(prompt.split("\n")).toHaveLength(alone[index].split("\n").length + 1);
+      expect(prompt).not.toMatch(/dpgf/iu);
     }
   });
 

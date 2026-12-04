@@ -45,7 +45,7 @@ function oneCall(items = ITEMS, pageCount = 4): PosteExchangeCall {
 
 function output(call: PosteExchangeCall, responses: PosteExchangeOutput["responses"], extra: Partial<PosteExchangeOutput> = {}): PosteExchangeOutput {
   return PosteExchangeOutputSchema.parse({
-    schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: call.manifest.chunk_id, responses,
+    schema_version: "v4", prompt_version: "takeoff-c-postes-v5", chunk_id: call.manifest.chunk_id, responses,
     unreadable_pages: [], unlisted_findings: [], warnings: [], ...extra,
   });
 }
@@ -239,7 +239,7 @@ describe("PosteExchangeOutputSchema", () => {
     const pages = Array.from({ length: 15 }, (_, index) => L.pages - index);
     let left = L.observationsPerCall;
     const specimen = {
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: "f999-b9999", unreadable_pages: pages,
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v5", chunk_id: "f999-b9999", unreadable_pages: pages,
       responses: Array.from({ length: L.itemsPerCall }, () => {
         const count = Math.min(L.observationsPerAnswer, left);
         left -= count;
@@ -288,7 +288,7 @@ describe("PosteExchangeOutputSchema", () => {
     for (const quantity of [999_999_999.999, 0.0007509328246261776]) {
       let left = L.observationsPerCall;
       const specimen = PosteExchangeOutputSchema.parse({
-        schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: "f999-b9999", unreadable_pages: pages,
+        schema_version: "v4", prompt_version: "takeoff-c-postes-v5", chunk_id: "f999-b9999", unreadable_pages: pages,
         responses: Array.from({ length: L.itemsPerCall }, () => {
           const count = Math.min(L.observationsPerAnswer, left);
           left -= count;
@@ -316,7 +316,7 @@ describe("PosteExchangeOutputSchema", () => {
     const pages = full.manifest.page_scope.pages;
     let left = L.observationsPerCall;
     const answer = PosteExchangeOutputSchema.parse({
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: full.manifest.chunk_id, unreadable_pages: pages,
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v5", chunk_id: full.manifest.chunk_id, unreadable_pages: pages,
       responses: full.manifest.requested_posts.map((entry) => {
         const count = Math.min(L.observationsPerAnswer, left);
         left -= count;

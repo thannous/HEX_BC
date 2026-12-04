@@ -582,10 +582,12 @@ describe("processItemListLevelC", () => {
   });
 
   // M653-02 at the reader's frontier: what each call of the reading by items hands its reader, prompt and decoded files.
-  it.each(["csv", "workbook", "pdf"] as const)("sends its reader the plan, the item, the CCTP and the member's own words, and nothing "
-    + "of a DPGF in %s or of an annex its preparation retained", async (form) => {
+  // The forms of a DPGF (CSV, workbook, PDF) are played once, by the free extraction (processor.test.ts): a DPGF is never
+  // loaded, so its form changes nothing here.
+  it("sends its reader the plan, the item, the CCTP and the member's own words, and nothing of a DPGF or of an annex its "
+    + "preparation retained", async () => {
     const call = controlledPosteCall();
-    await run({ call, sourceFile: await dossierSourceFile(form) });
+    await run({ call, sourceFile: await dossierSourceFile("workbook") });
     expect(call.received).toHaveLength(1);
     const text = await readerRequestText(call.received[0]);
     for (const figure of forbiddenFigures()) expect(text).not.toContain(figure);
@@ -599,9 +601,14 @@ describe("processItemListLevelC", () => {
     expect(text).toContain(MEMBER_RESERVATION.answer);
   });
 
-  it("sends the new measure of one item the same pieces: its plan and the CCTP, nothing of the DPGF", async () => {
+  // A new measure reads the affaire's confirmed preparation, of which it narrows the plans alone
+  // (`planTakeoffItemRemeasure`): its snapshot keeps the DPGF an active source.
+  it("sends the new measure of one item the same pieces: its plan and the CCTP, nothing of the DPGF its snapshot keeps", async () => {
     const call = controlledPosteCall();
-    await run({ call, sourceFile: await dossierSourceFile("csv"), order: askedOrder([VANNE.id]) });
+    const file = await dossierSourceFile("csv");
+    expect(file.preparationSnapshot.preparation.sources.filter((source) => source.active).map((source) => source.kind))
+      .toEqual(["plan", "dpgf", "other", "cctp"]);
+    await run({ call, sourceFile: file, order: askedOrder([VANNE.id]) });
     expect(call.received).toHaveLength(1);
     const text = await readerRequestText(call.received[0]);
     for (const figure of forbiddenFigures()) expect(text).not.toContain(figure);

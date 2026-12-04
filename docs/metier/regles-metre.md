@@ -184,7 +184,9 @@ opaque (`P0001`…), son libellé, son unité attendue, sa base de mesure, ses p
 deux postes n’est jamais coupé, un poste très long est demandé seul. Les synonymes
 viennent du gabarit (« EF » pour l’eau froide) : ils aident à reconnaître l’ouvrage
 dans les légendes, étiquettes et nomenclatures, et ne portent aucune quantité. Le
-contrat d’échange est en version `v4` (`takeoff-c-postes-v4`) depuis qu’il les porte.
+contrat d’échange est en version `v4` depuis qu’il les porte. La consigne est en
+version `takeoff-c-postes-v5` depuis que la lecture suit la règle M653-02 décrite plus
+bas (réserves filtrées par leur origine, objectif « Comparer au DPGF » traduit).
 Le modèle ne reçoit jamais un identifiant, un prix, la quantité de référence de la DPGF
 ni une quantité du devis.
 Du cadrage, il reçoit seulement ce qui dit comment mesurer : l’objectif, le
@@ -210,7 +212,11 @@ chemin construit son appel avec elle.
 - Une pièce écartée de la lecture n’est pas téléchargée pour le lecteur, ne compte
   pas dans ses limites (20 pièces, 20 Mo, 200 pages) et ne peut pas faire échouer
   l’analyse. Elle reste une source active de la préparation, consultable dans
-  l’affaire, et sert à la comparaison.
+  l’affaire. Au scellement, ces pièces ont leur propre borne, de mêmes valeurs :
+  20 pièces et 20 Mo stockés.
+- La comparaison ne lit pas la source scellée dans la préparation. Elle se fait avec
+  la DPGF importée dans une version de devis, ou avec la quantité de référence de
+  la liste de postes.
 - Une réserve du cadrage suit son origine. Née d’une pièce que le lecteur ne reçoit
   pas, ou d’une pièce que la préparation ne connaît plus, elle ne lui est pas
   transmise, ni sa question, ni sa réponse. Écrite par un membre sans pièce, elle
@@ -221,6 +227,9 @@ chemin construit son appel avec elle.
   pièces transmises (plans et CCTP). Une calibration n’est transmise que si elle
   porte sur l’une de ces pièces. Les textes que le brief du dossier a tirés des
   pièces ne sont pas transmis.
+- Un objectif choisi seul est transmis par sa clé, sans phrase ajoutée, sauf les
+  deux objectifs dont cette règle change le sens : « Comparer au DPGF » et « Lire
+  des quantités documentaires ». Des objectifs combinés gardent une phrase chacun.
 - L’objectif « Comparer au DPGF » demande au lecteur les quantités des plans, sans
   nommer la DPGF. L’application calcule l’écart après la lecture : la comparaison
   de l’analyse avec la version de devis qui porte la DPGF, et l’écart du tableau

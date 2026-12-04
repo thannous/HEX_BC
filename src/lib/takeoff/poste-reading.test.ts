@@ -94,8 +94,9 @@ describe("readPlanAgainstItemList", () => {
   // before any call, whatever its caller's types said.
   it("sends nothing when handed a piece the reading rule did not admit", async () => {
     const call = controlledPosteCall();
-    const forged = { ...DPGF_PIECE, provenance: DPGF_CONTENT.provenance,
-      file: { data: DPGF_CONTENT.data.toString("base64"), mimeType: "text/plain" } } as unknown as PlanReadingReference;
+    // @ts-expect-error An object of the same shape is not a reference for the compiler: only `admit` makes one.
+    const forged: PlanReadingReference = { kind: "cctp", documentId: DPGF_PIECE.documentId, name: DPGF_PIECE.name, revision: null,
+      provenance: DPGF_CONTENT.provenance, file: { data: DPGF_CONTENT.data.toString("base64"), mimeType: "text/plain" } };
     await expect(readPlanAgainstItemList({ call, job: JOB, items: ITEMS, listRevision: 5, model: "controlled", config: CONFIG,
       pdf: { fileName: "Plan RDC.pdf", bytes: await plan(2) }, references: [forged] })).rejects.toThrow("did not admit");
     expect(call.received).toEqual([]);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PlanReadingReference, planReadingObjective, planReadingPreparation, planReadingReservations, planReadingRole, planReadingSources,
+  PlanReadingReference, planReadingObjective, planReadingPreparation, planReadingReferenceSources, planReadingReservations, planReadingRole,
 } from "@/lib/takeoff/plan-reading-inputs";
 import { takeoffPreparationSourceSchema, type TakeoffPreparationUnknown } from "@/lib/takeoff/preparation";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
@@ -12,10 +12,9 @@ const SOURCES = [source("plan", "plan"), source("cctp", "cctp"), source("dpgf", 
   source("dpgf-ecartee", "dpgf", false)];
 
 describe("the rule of what a reading of plans receives (M653-02)", () => {
-  it("retains the active plans and CCTP of a preparation, whatever else it checked", () => {
-    const retained = planReadingSources([...SOURCES, source("cctp-ecarte", "cctp", false)]);
-    expect(retained.plans.map(({ document_id }) => document_id)).toEqual(["plan"]);
-    expect(retained.references.map(({ document_id }) => document_id)).toEqual(["cctp"]);
+  it("attaches the active CCTP of a preparation beside its plans, whatever else it checked", () => {
+    const references = planReadingReferenceSources([...SOURCES, source("cctp-ecarte", "cctp", false)]);
+    expect(references.map(({ document_id }) => document_id)).toEqual(["cctp"]);
   });
 
   // A kind added to the dossier later is received by no reading until this rule decides it.
@@ -38,14 +37,25 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
       question: `Question ${id} ?`, answer: `Réponse ${id}.`, status: "answered" })));
   });
 
-  it("asks a reading the plans' quantities where the member chose to compare with the DPGF, and what the plans print for documentary quantities", () => {
-    expect(planReadingObjective("compare_dpgf")).toEqual({ objective: "read_plan_quantities",
-      instructions: ["Relève sur les plans les quantités des ouvrages du périmètre, avec l’unité et la preuve propres à chaque ouvrage."] });
+  it("asks a reading the plans' quantities where the member chose to compare with the DPGF, and points it at no piece", () => {
+    const alone = planReadingObjective("compare_dpgf");
+    expect(alone.objective).toBe("read_plan_quantities");
     const combined = planReadingObjective(["extract_quantities", "compare_dpgf", "count"]);
     expect(combined.objective).toEqual(["extract_quantities", "read_plan_quantities", "count"]);
-    expect(combined.instructions[0]).toBe("Relève les quantités imprimées sur les plans (nomenclatures, tableaux, étiquettes) et conserve leur unité d’origine.");
-    expect(JSON.stringify(combined)).not.toMatch(/dpgf|pièces? écrites?|document/iu);
+    expect(combined.instructions).toHaveLength(3);
+    // No instruction names the DPGF, nor sends the reading to a piece or a document for a quantity.
+    expect(JSON.stringify([alone, combined])).not.toMatch(/dpgf|pièce|document/iu);
     expect(planReadingObjective(null)).toEqual({ objective: null, instructions: [] });
+  });
+
+  // An objective chosen alone is told by its key, as before this rule; the rule adds an instruction only to the two
+  // objectives whose meaning it changes.
+  it("adds an instruction to an objective chosen alone only where the rule changes what it means", () => {
+    for (const objective of ["measure_all", "count", "measure_length", "measure_area", "prepare_purchase", "estimate"] as const) {
+      expect(planReadingObjective(objective)).toEqual({ objective, instructions: [] });
+    }
+    expect(planReadingObjective("extract_quantities").instructions).toHaveLength(1);
+    expect(planReadingObjective("compare_dpgf").instructions).toHaveLength(1);
   });
 
   it("serializes of a preparation the pieces a reading receives, and a calibration only on one of them", () => {
@@ -58,5 +68,8 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
     expect(onPlan.conventions.calibration).toMatchObject({ document_id: "plan", reference_length: 5 });
     snapshot.preparation.conventions.calibration = { ...calibration, document_id: "dpgf" };
     expect(planReadingPreparation(snapshot).conventions.calibration).toBeNull();
+    // A calibration that names no piece is the member's own convention: it is kept.
+    snapshot.preparation.conventions.calibration = { ...calibration, document_id: null };
+    expect(planReadingPreparation(snapshot).conventions.calibration).toMatchObject({ document_id: null, reference_length: 5 });
   });
 });

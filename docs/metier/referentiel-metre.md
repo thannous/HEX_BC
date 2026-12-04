@@ -162,6 +162,13 @@ Les deux valeurs restent visibles ; le relevé reste à 80 m.
     chiffre.
   - Une extraction libre n'est comparée à la DPGF que si une version de devis la
     porte ; sans elle, l'écart n'est pas calculé.
+  - Le périmètre part tel quel. Celui d'un cadrage déduit du dossier vient du
+    brief, lui-même tiré de toutes les pièces. Une valeur de périmètre proposée
+    par l'aide à la préparation puis acceptée par le membre ne garde pas sa
+    pièce d'origine.
+  - Une réserve qu'un membre rattache lui-même à une pièce écartée, ou dont la
+    pièce a été retirée de la préparation, n'est plus transmise au lecteur,
+    réponse comprise. Aucun écran ne le signale encore.
   - Le cas C6 n'est pas rejoué.
 
 #### Observations non validées

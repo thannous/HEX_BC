@@ -9,17 +9,20 @@ import type {
  * A reading measures the plans. It may also receive the written technical pieces (the CCTP), which say what an ouvrage
  * is. It never receives a DPGF, a quote, a price schedule or an unclassified annex: neither their bytes, nor their text,
  * nor their name, identifier or indice, nor a reservation raised from them. Those pieces stay active sources of the
- * preparation, open to the member in the affaire, and the application compares the reading with them afterwards.
+ * preparation, open to the member in the affaire. The comparison with the DPGF comes after the reading and does not read
+ * the sealed source: it reads the DPGF imported in a quote version, or the reference quantity of the list of items.
  *
  * The rule reads the kind of each piece, never what a preparation checked: a preparation sealed before this rule that
  * retained its DPGF is read without it.
  *
- * Every path builds its call from this module: the pieces to load (`planReadingSources`), the only type a reference can
- * be attached as (`PlanReadingReference`, made by `admit` alone), the files of a call (`planReadingReferenceFiles`), and
- * what a prompt may say of the preparation (`planReadingPreparation`, `planReadingReservations`, `planReadingObjective`).
+ * Every reading builds from this module what it adds to the plans it measures: the references to load
+ * (`planReadingReferenceSources`), the only type a reference can be attached as (`PlanReadingReference`, made by `admit`
+ * alone), the files of a call (`planReadingReferenceFiles`), and what a prompt may say of the preparation
+ * (`planReadingPreparation`, `planReadingReservations`, `planReadingObjective`).
  *
- * The file a job measures is its plans. A file uploaded for one analysis (the former direct launch, which no screen
- * starts any more) is that analysis's own subject: it is read as the member submitted it.
+ * The plans a job measures are not loaded from here: `loadPreparedPlanSource` selects the active pieces of kind `plan`
+ * of the job's plan set itself. A file uploaded for one analysis (the former direct launch, which no screen starts any
+ * more) is that analysis's own subject: it is read as the member submitted it.
  */
 
 type SourceKind = TakeoffPreparationSource["kind"];
@@ -46,25 +49,24 @@ export function planReadingRole(kind: string): "measured" | "reference" | null {
 }
 
 /**
- * The active pieces of a preparation a reading receives: the plans it measures and the references it reads beside them.
- * Every other active piece is left where it is, for the comparison and for the member.
+ * The active pieces of a preparation a reading attaches beside its plans. Every other active piece is left where it is,
+ * for the member.
  */
-export function planReadingSources<Source extends Pick<TakeoffPreparationSource, "kind" | "active">>(sources: readonly Source[]) {
-  const active = sources.filter((source) => source.active);
-  return {
-    plans: active.filter((source) => planReadingRole(source.kind) === "measured"),
-    references: active.filter((source) => planReadingRole(source.kind) === "reference"),
-  };
+export function planReadingReferenceSources<Source extends Pick<TakeoffPreparationSource, "kind" | "active">>(sources: readonly Source[]) {
+  return sources.filter((source) => source.active && planReadingRole(source.kind) === "reference");
 }
 
 /** What the worker read of a reference from its verified bytes. */
 export type PlanReadingReferenceContent = { data: Buffer; mimeType: "application/pdf" | "text/plain"; provenance: string };
 
 /**
- * A reference as a reading attaches it. Only `admit` makes one, from the kind of its piece: no other value has this
- * type, and `planReadingReferenceFiles` refuses anything else at the call.
+ * A reference as a reading attaches it. Only `admit` makes one, from the kind of its piece. Its private field makes the
+ * type nominal: an object of the same shape is not one for the compiler, and `planReadingReferenceFiles` refuses at the
+ * call a value that does not carry it.
  */
 export class PlanReadingReference {
+  readonly #admitted = true;
+
   private constructor(
     readonly kind: PlanReadingReferenceKind,
     readonly documentId: string,
@@ -89,12 +91,17 @@ export class PlanReadingReference {
     return new PlanReadingReference(piece.kind as PlanReadingReferenceKind, piece.documentId, piece.name, piece.revision,
       content.provenance, { data: content.data.toString("base64"), mimeType: content.mimeType });
   }
+
+  /** Whether `admit` made this value. */
+  static made(value: unknown): value is PlanReadingReference {
+    return typeof value === "object" && value !== null && #admitted in value && value.#admitted;
+  }
 }
 
 /** The files of a call's references, in their order. A value `admit` did not make stops the call. */
 export function planReadingReferenceFiles(references: readonly PlanReadingReference[] | undefined): StructuredCallFile[] {
   return (references ?? []).map((reference) => {
-    if (!(reference instanceof PlanReadingReference)) {
+    if (!PlanReadingReference.made(reference)) {
       throw new Error("A piece that the reading rule did not admit cannot be attached to a reading.");
     }
     return { data: reference.file.data, mimeType: reference.file.mimeType };
@@ -129,32 +136,38 @@ type SingleObjective = Exclude<TakeoffObjective, null | unknown[]>;
  * Each objective as a reading is asked it. Comparing with the DPGF is the application's work after the reading: the
  * reading is asked the plans' quantities, and the objective's name does not reach it. Reading documentary quantities
  * is, for a reading, what the plans print.
+ *
+ * `alone`: the instruction is given for the objective chosen alone as well, because this rule changes what its key
+ * means. The other objectives chosen alone are told by their key, as before this rule.
  */
 const READING_OBJECTIVES = {
   measure_all: { key: "measure_all", instruction: null },
   count: { key: "count", instruction: "Dénombre les éléments repérables sur les plans, en unités." },
   measure_length: { key: "measure_length", instruction: "Mesure à l’axe les longueurs dessinées à partir de cotes ou d’une échelle vérifiable." },
   measure_area: { key: "measure_area", instruction: "Mesure les surfaces des zones indiquées à partir de cotes ou d’une échelle vérifiable." },
-  extract_quantities: { key: "extract_quantities",
+  extract_quantities: { key: "extract_quantities", alone: true,
     instruction: "Relève les quantités imprimées sur les plans (nomenclatures, tableaux, étiquettes) et conserve leur unité d’origine." },
-  compare_dpgf: { key: "read_plan_quantities",
+  compare_dpgf: { key: "read_plan_quantities", alone: true,
     instruction: "Relève sur les plans les quantités des ouvrages du périmètre, avec l’unité et la preuve propres à chaque ouvrage." },
   prepare_purchase: { key: "prepare_purchase",
     instruction: "Prépare des quantités d’achat à partir des besoins relevés, avec les pertes, arrondis et conditionnements confirmés." },
   estimate: { key: "estimate", instruction: "Produit des quantités indicatives et rend explicites les hypothèses à valider." },
-} as const satisfies Record<SingleObjective, { key: string; instruction: string | null }>;
+} as const satisfies Record<SingleObjective, { key: string; instruction: string | null; alone?: true }>;
 
 /**
  * The objective of a preparation as a reading is told it: its keys (a single one, or the list of a combined objective)
- * and one instruction per objective that has one.
+ * and its instructions: one per objective of a combined objective, and for an objective chosen alone only the
+ * instruction this rule requires (`alone`).
  */
 export function planReadingObjective(objective: TakeoffObjective) {
   if (objective === null) return { objective: null, instructions: [] as string[] };
-  const chosen = (Array.isArray(objective) ? objective : [objective]).map((value) => READING_OBJECTIVES[value]);
+  const combined = Array.isArray(objective);
+  const chosen: ReadonlyArray<{ key: string; instruction: string | null; alone?: true }> =
+    (combined ? objective : [objective]).map((value) => READING_OBJECTIVES[value]);
   const keys = [...new Set(chosen.map((entry) => entry.key))];
   return {
-    objective: Array.isArray(objective) ? keys : keys[0],
-    instructions: chosen.flatMap((entry) => entry.instruction ? [entry.instruction] : []),
+    objective: combined ? keys : keys[0],
+    instructions: chosen.flatMap((entry) => entry.instruction && (combined || entry.alone) ? [entry.instruction] : []),
   };
 }
 

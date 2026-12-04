@@ -652,6 +652,41 @@ describe("the sealing of a member's confirmation", () => {
       .toEqual([["DPGF.pdf", true, true], ["DPGF variante.ods", true, true]]);
   });
 
+  // The pieces no reading receives are still downloaded for their digest: they keep a bound of their own, of the values
+  // of the references' (20 pieces, 20 MB stored), checked from the rows before any download.
+  it("confirms 20 DPGF beside 20 CCTP: the pieces no reading receives take nothing of the references' bound", async () => {
+    const f = fixture();
+    for (let index = 1; index <= 20; index += 1) {
+      const rank = String(index).padStart(2, "0");
+      addReference(f, { name: `CCTP ${rank}.txt`, mime: "text/plain", bytes: Buffer.from(CCTP_TEXT) });
+      addReference(f, { name: `DPGF ${rank}.csv`, kind: "dpgf", mime: "text/csv", bytes: Buffer.from("Tube;12;ml") });
+    }
+    const confirmed = await confirmPlanSet(M3_PLAN_SET_ID);
+    expect(confirmed.confirmedAt).not.toBeNull();
+    expect(confirmed.draft.sources.filter((source) => source.active && source.kind !== "plan" && source.content_hash)).toHaveLength(40);
+  });
+
+  it("names the DPGF past the 20 pieces a preparation keeps beside its references, before any download", async () => {
+    const f = fixture();
+    for (let index = 1; index <= 21; index += 1) {
+      addReference(f, { name: `DPGF ${String(index).padStart(2, "0")}.csv`, kind: "dpgf", mime: "text/csv", bytes: Buffer.from("Tube;12;ml") });
+    }
+    await expect(confirmPlanSet(M3_PLAN_SET_ID)).rejects.toMatchObject({ status: 422, code: "TAKEOFF_FILE_TOO_LARGE",
+      message: expect.stringContaining("« DPGF 21.csv »") });
+    expect(f.user.storageCalls.filter((call) => call.bucket === "affaire-intake")).toEqual([]);
+    expect(f.getRecord()?.confirmed_snapshot).toBeNull();
+  });
+
+  it("names the DPGF whose stored size takes the kept pieces past 20 MB, before any download", async () => {
+    const f = fixture();
+    for (const name of ["DPGF marché.csv", "DPGF variante.csv"]) {
+      addReference(f, { name, kind: "dpgf", mime: "text/csv", bytes: Buffer.from("Tube;12;ml") }).size_bytes = 11 * 1024 * 1024;
+    }
+    await expect(confirmPlanSet(M3_PLAN_SET_ID)).rejects.toMatchObject({ status: 422, code: "TAKEOFF_FILE_TOO_LARGE",
+      message: expect.stringContaining("« DPGF variante.csv »") });
+    expect(f.user.storageCalls.filter((call) => call.bucket === "affaire-intake")).toEqual([]);
+  });
+
   it("confirms the references the worker reads: a PDF of 200 selected pages and a text", async () => {
     const f = fixture();
     addReference(f, { name: "CCTP lot plomberie.pdf", mime: "application/pdf", bytes: await pdfOfPages(200) });

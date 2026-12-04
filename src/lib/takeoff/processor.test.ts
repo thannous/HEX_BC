@@ -3569,7 +3569,7 @@ describe("an attempt of the second measuring order", () => {
     expect(processItemListLevelC).toHaveBeenCalledTimes(1);
     expect(vi.mocked(processItemListLevelC).mock.calls[0][0]).toMatchObject({ order: ORDER, job: expect.objectContaining({ id: JOB_ID,
       status: "processing" }), sourceFile: expect.objectContaining({ mimeType: "application/pdf" }) });
-    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v4" });
+    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v5" });
     // The first order's reading and end are never used for it.
     expect(call).not.toHaveBeenCalled();
     expect(mock.state.takeoffResults).toEqual([]);
@@ -3720,7 +3720,6 @@ describe("what the free extraction hands its reader", () => {
     expect(text).toContain("CCTP plomberie.pdf");
     expect(text).toContain(`Réseaux ${PLAN_PRINT} du RDC`);
     expect(text).toContain(MEMBER_RESERVATION.answer);
-    expect(received[0].prompt).toContain("Relève les quantités imprimées sur les plans");
     // Neither looked up nor downloaded: only the CCTP's row is asked, only the plan and the CCTP are fetched.
     const [cctp] = dossier.documents.filter((document) => document.document_kind === "cctp");
     expect(fake.queries.filter((query) => query.table === "affaire_intake_documents")

@@ -33,12 +33,12 @@ export const takeoffObjectiveSchema = z.union([takeoffSingleObjectiveSchema, tak
 export type TakeoffObjective = z.infer<typeof takeoffObjectiveSchema>;
 
 export const TAKEOFF_OBJECTIVE_DETAILS = {
-  measure_all: "Relève les ouvrages dans les pièces retenues et choisit l’unité d’après les preuves du dossier.",
+  measure_all: "Relève les ouvrages sur les plans retenus et choisit l’unité d’après ce que les plans montrent.",
   count: "Dénombre les éléments repérables sur les plans, en unités.",
   measure_length: "Mesure à l’axe les longueurs dessinées à partir de cotes ou d’une échelle vérifiable.",
   measure_area: "Mesure les surfaces des zones indiquées à partir de cotes ou d’une échelle vérifiable.",
   extract_quantities: "Reprend les quantités imprimées sur les plans (nomenclatures, tableaux, étiquettes) et conserve leur unité d’origine.",
-  compare_dpgf: "Signale les écarts entre les quantités issues des plans et celles du DPGF de référence.",
+  compare_dpgf: "Relève les quantités sur les plans. L’application les compare ensuite à celles de la DPGF : dans le tableau des postes, ou dans la revue d’une analyse rattachée à une version de devis.",
   prepare_purchase: "Prépare des quantités d’achat à partir des besoins relevés, avec les pertes, arrondis et conditionnements confirmés.",
   estimate: "Produit des quantités indicatives et rend explicites les hypothèses à valider.",
 } as const satisfies Record<keyof typeof TAKEOFF_PREPARATION_OBJECTIVES, string>;

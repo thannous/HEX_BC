@@ -548,9 +548,11 @@ confirmée.
 Les copies de contenu identique sont regroupées dans la lecture et toutes
 leurs identités sont conservées dans l’instantané. Le CCTP disponible est joint
 à la lecture dans les limites de format et de volume. La DPGF et les autres
-pièces retenues restent des sources de la préparation, pour la comparaison et
-pour le membre : aucune lecture de plan ne les reçoit
-([ce qu’une lecture de plan reçoit](regles-metre.md)).
+pièces retenues restent des sources de la préparation, que le membre peut
+ouvrir : aucune lecture de plan ne les reçoit
+([ce qu’une lecture de plan reçoit](regles-metre.md)). La comparaison se fait
+avec la DPGF importée dans une version de devis ou avec la quantité de
+référence de la liste de postes, pas avec cette source.
 La préparation signale une pièce retenue que le serveur ne peut pas lire.
 
 Le scellement des sources est le même pour la confirmation d’un membre et pour
@@ -570,7 +572,10 @@ la lira
 dans les mêmes limites : 20 pièces, 20 Mo de fichiers, 200 pages retenues et 20
 Mo joints ; une pièce n’y compte qu’une fois lue et gardée. Une DPGF ou une
 autre pièce retenue n’est pas une pièce de référence : elle est scellée avec son
-empreinte, sans condition de format et hors de ces limites. Une pièce que le
+empreinte, sans condition de format et hors de ces limites. Ces pièces ont leur
+propre borne, de mêmes valeurs (20 pièces, 20 Mo stockés), vérifiée depuis les
+lignes du dossier avant tout téléchargement : au-delà, la confirmation s’arrête
+en nommant la pièce, et le démarrage automatique la laisse de côté. Une pièce que le
 traitement refuserait (un PDF abîmé ou protégé, un classeur invalide, des pages
 retenues au-delà des limites) est montrée au membre avant sa confirmation, qui
 n’a pas lieu ; le démarrage automatique la laisse de côté et la nomme. Chaque
