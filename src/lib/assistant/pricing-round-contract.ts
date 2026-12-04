@@ -89,6 +89,16 @@ export type PricingRoundWorkflow = z.infer<typeof pricingRoundWorkflowSchema>;
 
 /** What the round's tools answer when the member asks to apply: a gesture on the card, never a tool. */
 export const PRICING_ROUND_APPLY_REFUSAL = "Je n’applique rien moi-même : cliquez sur « Appliquer » sur la carte de la proposition.";
+/**
+ * What the round refuses outside engine 3 (review 1): engines 1 and 2 have no pricing status (every line counts as
+ * « Chiffrée »), and the round keeps the K FO to engine 3, whose simulation carries its manual mark.
+ */
+export const PRICING_ROUND_ENGINE_REFUSALS = {
+  kFo: "La tournée ne change le K FO qu’au moteur 3 ; changez-le dans la grille. Rien n’a été préparé.",
+  status: "Aux moteurs 1 et 2, toute ligne compte comme « Chiffrée » : la tournée n’en change pas le statut. Rien n’a été préparé.",
+} as const;
+/** What the line's tools answer once the round moved in the same answer: the line asked about is not the one shown. */
+export const PRICING_ROUND_LINE_CHANGED = "La tournée est passée à une autre ligne dans cette réponse : la ligne a changé, redemandez sur la nouvelle ligne. Rien n’a été lu ni préparé.";
 /** What a dictated price gets: a price comes from an offer read, or from the keyboard (owner's decision 2). */
 export const PRICING_ROUND_FREE_PRICE_REFUSAL = "Un prix dicté n’est pas retenu : un prix vient d’une offre lue ou d’une saisie au clavier dans la ligne. Rien n’a été préparé.";
 

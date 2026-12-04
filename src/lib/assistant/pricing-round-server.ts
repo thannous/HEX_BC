@@ -21,12 +21,16 @@ type Member = Pick<AuthenticatedTenantContext, "supabase" | "tenantId" | "tenant
 /**
  * Whether the pricing round applies to this estimate for this member, and whether the member may prepare changes there:
  * the editor's own read (owner or admin), in the conversation's affaire; a change only on a draft of an affaire still
- * open, by a member who may write estimates. An issued estimate is never changed: its round is read-only.
+ * open, by a member who may write estimates. An issued estimate is never changed: its round is read-only. `isV3`: only
+ * engine 3 has a pricing status and a K FO the round changes.
  */
 export async function readAssistantPricingRight(member: Member, versionId: string, projectId: string) {
   const { version, project } = await getVersionAccessOrThrow(member.supabase, versionId, member);
   if (version.project_id !== projectId) throw new AssistantToolError("Ce devis n’appartient pas à l’affaire de cette conversation.");
-  return canWriteEstimateWorkflows(member.tenantRole) && version.status === "draft" && !project.is_archived;
+  return {
+    canWrite: canWriteEstimateWorkflows(member.tenantRole) && version.status === "draft" && !project.is_archived,
+    isV3: resolveEstimateEngineVersion(version) === 3,
+  };
 }
 
 /**

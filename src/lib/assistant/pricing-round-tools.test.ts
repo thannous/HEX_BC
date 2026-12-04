@@ -30,9 +30,9 @@ const alternative = (id: string, name: string, cents: number, extra: object = {}
   product_designation: "Radiateur fictif", is_selected: false, unit: "u", is_active: true, ...extra,
 });
 
-function access(status = "draft", archived = false, projectId = AFFAIRE) {
+function access(status = "draft", archived = false, projectId = AFFAIRE, engine = 3) {
   vi.mocked(getVersionAccessOrThrow).mockResolvedValue({
-    version: { id: VERSION, project_id: projectId, status, calc_engine_version: 3, currency: "EUR" },
+    version: { id: VERSION, project_id: projectId, status, calc_engine_version: engine, currency: "EUR" },
     project: { id: projectId, is_archived: archived },
   } as never);
 }
@@ -90,18 +90,47 @@ describe("the pricing round's tools of a written or spoken question", () => {
   it("publishes one proposal per answer, on the line selected when the question left", async () => {
     const publish = vi.fn();
     const { tools, instructions } = await roundTools({ publish, question: "Retiens Négoce Alpha sur cette ligne." });
-    await run(tools, "ligne_suivante_a_chiffrer");
     const sent = await run(tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA });
     expect(sent.message).toContain("le chiffreur clique lui-même sur « Appliquer »");
     const again = await run(tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA });
     expect(again.message).toContain("rien de plus n’a été préparé");
     expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([
-      { kind: "pricing_round", versionId: VERSION, action: { type: "next" } },
       { kind: "pricing_round", versionId: VERSION, action: { type: "prepare", lineId: LINE, change: { type: "offer", offerId: ALPHA } } },
     ]);
     // « Appliquer » is never a tool: the model answers that the member clicks.
     expect(names(tools).some((name) => /appliqu/.test(name))).toBe(false);
     expect(instructions).toContain(PRICING_ROUND_APPLY_REFUSAL);
+  });
+
+  // Review 1, findings 6, 12 and 16: once the round moved in an answer, the line selected when the question left is not
+  // the one shown any more; the line's tools wait for the next question.
+  it("reads and prepares nothing on the line left, once the round moved in the same answer", async () => {
+    const publish = vi.fn();
+    const { tools, instructions } = await roundTools({ publish, question: "Passe à la ligne suivante et retiens Négoce Alpha." });
+    await run(tools, "ligne_suivante_a_chiffrer");
+    expect((await run(tools, "lire_offres_ligne")).erreur).toContain("la ligne a changé");
+    expect((await run(tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA })).erreur).toContain("la ligne a changé");
+    expect(getEstimateSupplierComparisons).not.toHaveBeenCalled();
+    expect(publish.mock.calls.map(([event]) => event.workflow.action)).toEqual([{ type: "next" }]);
+    expect(instructions).toContain("redemande");
+  });
+
+  // Review 1, findings 1, 3 and 15: engines 1 and 2 count every line as « Chiffrée », and the round changes the K FO on
+  // engine 3 only; the model is told so, and the tool refuses both.
+  it("prepares neither a status nor a K FO outside engine 3, and still retains an offer read", async () => {
+    access("draft", false, AFFAIRE, 1);
+    const publish = vi.fn();
+    const status = await roundTools({ publish, question: "Passe-la en inclus, c’est compris ailleurs." });
+    expect((await run(status.tools, "preparer_proposition_ligne", { changement: "statut", statut: "inclus", motif: "compris_ailleurs" })).erreur)
+      .toContain("moteurs 1 et 2");
+    expect(status.instructions).toContain("qu’au moteur 3");
+    const kFo = await roundTools({ publish, question: "Mets le K FO à 1,2." });
+    expect((await run(kFo.tools, "preparer_proposition_ligne", { changement: "k_fo", kFo: 1.2 })).erreur)
+      .toBe("La tournée ne change le K FO qu’au moteur 3 ; changez-le dans la grille. Rien n’a été préparé.");
+    expect(publish).not.toHaveBeenCalled();
+    const offer = await roundTools({ publish, question: "Retiens Négoce Alpha." });
+    expect((await run(offer.tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA })).message).toBeDefined();
+    expect(publish).toHaveBeenCalledOnce();
   });
 
   it("publishes no proposal on a price the model made up or the member dictated", async () => {
