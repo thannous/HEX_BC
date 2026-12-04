@@ -662,6 +662,9 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
               <Button size="xs" variant={tab === "history" ? "outline" : "ghost"} role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>Historique</Button>
             </div>
           </header>
+          {/* Between the header and the session bar everything scrolls together: the summary and the notices can never
+              take the whole height and leave the list of marks none (it sat under the session bar at 800 px high). */}
+          <div className="min-h-24 flex-1 overflow-y-auto" data-testid="reperes-defilement">
           <CountSymbolLegendReview key={`${loaded.answerId}:${marks.page}`} returnFocus={heading} />
           <CountSummary marks={marks} sent={sent} symbolReview={symbolReview} confirmationHref={confirmationHref} />
           {loaded.view.coverage && <p className="px-4 py-2 text-xs">{describeMarkCoverage(loaded.view.coverage)}</p>}
@@ -677,7 +680,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
               <Button size="xs" variant="ghost" onClick={marks.dismissNotice}>Fermer</Button>
             </p>
           ) : null}
-          {!guiding ? <div className="min-h-0 flex-1 overflow-y-auto">
+          {!guiding ? <div>
             {tab === "list" ? (
               <>
                 <CountSymbolSearchSummary />
@@ -696,6 +699,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
               </>
             ) : <CountMarksHistory markNumbers={numbers} />}
           </div> : null}
+          </div>
           <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} />
           <p className="shrink-0 border-t border-border px-4 py-2 text-micro text-muted-foreground" data-testid="reperes-touches">
             {marks.canEdit ? (guiding ? "R retenir · Suppr retirer" : `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}`)
