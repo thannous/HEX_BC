@@ -2,6 +2,8 @@ import { createContext } from "react";
 import type { SupplierComparisonResult } from "@/components/estimates/hooks/useEstimateSupplierComparison";
 import type { EstimateItem } from "@/lib/estimates/editor-read-client";
 
+export type ComparableLineRef = { current: ((item: EstimateItem) => boolean) | null };
+
 export type GridOfferCache = Record<string, SupplierComparisonResult>;
 
 export const GridOfferCacheContext = createContext<{ current: GridOfferCache } | null>(null);

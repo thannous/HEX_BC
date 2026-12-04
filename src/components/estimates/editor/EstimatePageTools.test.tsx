@@ -11,6 +11,7 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { EstimateLineFocusContext, GridSelectionContext } from "./estimate-line-focus-context";
 import { useGridNavigation } from "@/hooks/useGridNavigation";
 import { useEstimateAssistantSelection, useEstimateAssistantTools } from "../hooks/useEstimateAssistantTools";
+import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
 import { EstimatePageTools } from "./EstimatePageTools";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -49,7 +50,7 @@ function DuringLayout({ read }: { read?: () => void }) {
 }
 
 function editor(canReadSendControl = true, duringLayout?: () => void) {
-  return <><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools gridSelection={gridSelection} canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+  return <><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools comparableLine={{ current: item => !isPendingCreateEstimateItem(item) }} gridSelection={gridSelection} canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
     showLine={id => lineFocus.current?.(id) ?? false} /><DuringLayout read={duringLayout} /></>;
 }
 
@@ -76,13 +77,102 @@ beforeEach(async () => {
     summaryBarProps: { taxRateBp: 550, currency: "EUR", onOpenSettings: settings, totals: { saleTotalCents: 100, roundedTtcCents: 120, taxCents: 20, appliedMarginMultiplier: 1.25 } },
   } as unknown as ComponentProps<typeof EstimatePageTools>["meta"];
   mount = render(editor());
-  await waitFor(() => expect(tools.size).toBe(12));
+  await waitFor(() => expect(tools.size).toBe(13));
 });
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, "modelContext");
+});
+
+const comparisonTool = "comparer_offres_fournisseurs";
+
+function supplierOffer(name: string, price: number, conditions: object = {}) {
+  return { supplier_price_id: name, supplier_name: name, supplier_reference: name + "-1",
+    unit: "m²", currency: "EUR", adjusted_unit_price_cents: price, unit_price_cents: price, ...conditions };
+}
+
+function comparisonFixture(offers: ReturnType<typeof supplierOffer>[], retained: string | null = null) {
+  Object.assign(meta.editorTableProps.items[0], { quantity: 80, description: "m²", unit_price_ht_cents: 320,
+    selected_supplier_price_id: retained });
+  const reply = () => Response.json({ data: { comparisons: [{ item_id: ligne, quantity: 80, unit: "m²",
+    selected_supplier_price_id: retained, alternatives: offers }] } });
+  const fetcher = vi.fn(async () => reply());
+  vi.stubGlobal("fetch", fetcher);
+  return { fetcher, reply };
+}
+
+it("compare la ligne implicite en lecture seule et chiffre l’économie sur le coût retenu", async () => {
+  meta.editorTableProps.isReadOnly = true;
+  gridColumns.current = new Set();
+  gridSelection.current = { selected: { id: ligne, label: "Sol" }, checked: [ligne] };
+  const { fetcher } = comparisonFixture([
+    supplierOffer("Lot", 50, { min_quantity: 150 }), supplierOffer("Nord", 200), supplierOffer("Sud", 350),
+    supplierOffer("Barres", 40, { unit: "barre" }),
+  ], "Sud");
+  const result = await run(comparisonTool);
+  const eur = (value: string) => value + "\u00a0€";
+  expect(result).toEqual({ ligne, libelle: "Sol", quantite: 80, unite: "m²",
+    offre_retenue: { fournisseur: "Sud", reference: "Sud-1", pu_ht: eur("3,20") },
+    moins_chere: { fournisseur: "Nord", reference: "Nord-1" }, economie_ht: eur("96,00"),
+    lignes: [
+      { fournisseur: "Nord", reference: "Nord-1", pu_ht: eur("2,00"), unite: "m²", montant_ht: eur("160,00"), applicable: true },
+      { fournisseur: "Sud", reference: "Sud-1", pu_ht: eur("3,50"), unite: "m²", montant_ht: eur("280,00"), applicable: true },
+      { fournisseur: "Lot", reference: "Lot-1", pu_ht: eur("0,50"), unite: "m²", montant_ht: null, applicable: false, motif: "Minimum 150 m²" },
+      { fournisseur: "Barres", reference: "Barres-1", pu_ht: eur("0,40"), unite: "barre", montant_ht: null, applicable: false, motif: "Unité différente du devis" },
+    ], autres: 0, indication: "Aucun choix enregistré. Le chiffreur choisit dans le comparateur." });
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(`/api/estimates/${version}/supplier-comparisons`,
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ item_ids: [ligne] }), signal: expect.any(AbortSignal) }));
+});
+
+it("borne les offres et ne chiffre aucune économie sans offre retenue", async () => {
+  comparisonFixture(Array.from({ length: 10 }, (_, index) => supplierOffer(String(index), 200, { updated_at: `2026-01-${String(index + 1).padStart(2, "0")}` })));
+  const result = await run(comparisonTool, { ligne }) as { lignes: object[] };
+  expect(result).toMatchObject({ offre_retenue: null, economie_ht: null, moins_chere: { fournisseur: "9" }, autres: 2 });
+  expect(result.lignes).toHaveLength(8);
+  expect(JSON.stringify(result).length).toBeLessThanOrEqual(1500);
+});
+
+it("refuse une ligne en création avant de demander ses prix", async () => {
+  const { fetcher } = comparisonFixture([supplierOffer("Est", 200)]);
+  Object.assign(meta.editorTableProps.items[0], { _pendingCreate: true });
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ erreur: expect.stringMatching(/enregistrement de la ligne/) });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("refuse la comparaison implicite après un changement de sélection", async () => {
+  const { fetcher, reply } = comparisonFixture([supplierOffer("Est", 200)]);
+  gridSelection.current = { selected: { id: ligne, label: "Sol" }, checked: [] };
+  const deferred = Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(deferred.promise);
+  const reading = run(comparisonTool);
+  gridSelection.current = null;
+  deferred.resolve(reply());
+  expect(await reading).toMatchObject({ erreur: expect.stringMatching(/sélection a changé/) });
+});
+
+it("retire le comparateur et ses prix quand le membre perd l’accès à la version", async () => {
+  const { fetcher, reply } = comparisonFixture([supplierOffer("Est", 200)]);
+  const deferred = Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(deferred.promise);
+  const reading = run(comparisonTool, { ligne });
+  mount.rerender(editor(false));
+  await waitFor(() => expect(tools.has("ouvrir_reglages_devis")).toBe(true));
+  expect(tools.has(comparisonTool)).toBe(false);
+  deferred.resolve(reply());
+  expect(await reading).toMatchObject({ erreur: expect.any(String) });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("refuse une comparaison si la quantité de la grille change pendant la lecture", async () => {
+  const { fetcher, reply } = comparisonFixture([supplierOffer("Est", 200)]);
+  const deferred = Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(deferred.promise);
+  const reading = run(comparisonTool, { ligne });
+  meta.editorTableProps.items[0].quantity = 81;
+  deferred.resolve(reply());
+  expect(await reading).toMatchObject({ erreur: expect.stringMatching(/devis a changé/) });
 });
 
 it("lit les totaux affichés et compte uniquement les lignes", async () => {
@@ -326,7 +416,7 @@ it("retire le journal dès que le membre perd le panneau administrateur", async 
   const previous = tools.get("lire_historique_devis")!;
   meta = { ...meta, drawerProps: { ...meta.drawerProps, isAdmin: false } };
   mount.rerender(editor());
-  await waitFor(() => expect(tools.size).toBe(11));
+  await waitFor(() => expect(tools.size).toBe(12));
   expect(tools.has(previous.name)).toBe(false);
   expect(await previous.execute({}, { signal: new AbortController().signal })).toHaveProperty("erreur");
   expect(mocks.events).not.toHaveBeenCalled();
@@ -341,7 +431,7 @@ it("lit les nouvelles valeurs sans redéclarer les outils puis retire la version
   versionId = autre;
   history.replaceState(null, "", `/dashboard/estimates/${autre}/edit`);
   mount.rerender(editor());
-  await waitFor(() => expect(tools.size).toBe(12));
+  await waitFor(() => expect(tools.size).toBe(13));
   expect(await previous.execute({ ligne }, { signal: new AbortController().signal })).toHaveProperty("erreur");
   expect(await run(previous.name, { ligne })).toMatchObject({ quantite: 9 });
 });

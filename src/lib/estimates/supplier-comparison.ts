@@ -203,12 +203,9 @@ export function buildSuggestedCatalogueAlternatives(input: {
     });
   };
 
-  const bestPrice = [...input.productCandidates].sort((left, right) => {
-    if (left.adjusted_unit_price_cents !== right.adjusted_unit_price_cents) {
-      return left.adjusted_unit_price_cents - right.adjusted_unit_price_cents;
-    }
-    return toTimestamp(right.updated_at) - toTimestamp(left.updated_at);
-  })[0] ?? null;
+  const bestPrice = [...input.productCandidates].sort((left, right) => compareSupplierPrices(
+    left.adjusted_unit_price_cents, right.adjusted_unit_price_cents, left.updated_at, right.updated_at,
+  ))[0] ?? null;
   const mostRecent = getMostRecentRecord(input.productCandidates);
   const preferredSupplier = input.preferredSupplierId
     ? getMostRecentRecord(
@@ -724,6 +721,11 @@ export function buildEstimateSupplierPreselectionReview(input: {
     proposals,
     exceptions,
   };
+}
+
+/** Lowest unit cost, then most recently updated offer at that price. */
+export function compareSupplierPrices(leftCents: number, rightCents: number, leftDate: string | null, rightDate: string | null) {
+  return leftCents - rightCents || toTimestamp(rightDate) - toTimestamp(leftDate);
 }
 
 export function toTimestamp(value: string | null | undefined) {

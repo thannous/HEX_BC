@@ -1,5 +1,6 @@
 "use client";
 
+import { comparisonLineUnit } from "../supplier-comparison-amounts";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
 import { GridOfferCacheContext } from "../editor/selected-grid-offer";
@@ -29,6 +30,8 @@ type SupplierComparisonPatch = {
 
 export type SupplierComparisonResult = {
   item_id: string;
+  quantity?: number;
+  unit?: string | null;
   stale_price_days?: number | null;
   best_supplier_price_id: string | null;
   selected_supplier_price_id: string | null;
@@ -193,7 +196,7 @@ export function useEstimateSupplierComparison({
   // (empty on a v3 line); v1 keeps description. Every offer is judged and priced in that unit.
   const isV3 = useEstimateV3IsActive();
   const activeSupplierComparisonUnit = activeSupplierComparisonItem
-    ? (isV3 ? activeSupplierComparisonItem.unit_code : activeSupplierComparisonItem.description)
+    ? comparisonLineUnit(activeSupplierComparisonItem, isV3)
     : null;
 
   const activeSupplierComparison = useMemo(() => {

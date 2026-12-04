@@ -16,35 +16,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import {
-  bankersRound,
-  formatCurrency,
-  formatEUR,
-  normalizeEstimateCurrency,
-} from "@/lib/money";
+import { comparisonOfferAmounts, formatSupplierPrice } from "./supplier-comparison-amounts";
 import type { SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
-import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
-import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { formatCompactDate } from "@/components/estimates/components/estimate-editor-row/shared";
-
-/**
- * Affiche un prix fournisseur dans SA devise. Auparavant tout passait par
- * formatEUR avec le code devise concaténé, ce qui produisait « 1 000,00 €USD »
- * (et « 95,00 €EUR ») : un acheteur pouvait prendre un montant USD pour des
- * euros.
- */
-function formatSupplierPrice(cents: number, currency: string | null) {
-  const normalized = normalizeEstimateCurrency(currency);
-  if (normalized) {
-    return formatCurrency(cents, normalized);
-  }
-  if (currency?.trim()) {
-    // Devise non supportée : montant brut + code, jamais le symbole €.
-    return `${(cents / 100).toFixed(2)} ${currency.trim()}`;
-  }
-  return formatEUR(cents);
-}
 
 export type SupplierComparisonAlternativeKind =
   | "best_price"
@@ -209,11 +184,9 @@ export function SupplierComparisonPanel({
                   alternative,
                   isBestPrice,
                 });
-                const ineligibility = supplierOfferIneligibility(alternative, {
+                const { ineligibility, linePrice, totalCents } = comparisonOfferAmounts(alternative, {
                   currency: estimateCurrency, quantity, unit: itemUnit,
                 });
-                // 2.9: the price and unit this offer gives the line (per metre, or per bar for a line in bars).
-                const linePrice = alternativePriceForLineUnit(alternative, itemUnit);
                 const retainedWithoutChange = alternative.is_selected && (
                   currentUnitPriceCents === undefined || currentUnitPriceCents === null ||
                   currentUnitPriceCents === linePrice.priceCents
@@ -248,9 +221,9 @@ export function SupplierComparisonPanel({
                           alternative.currency
                         )}
                         {linePrice.unit ? <span className="text-xs"> / {linePrice.unit}</span> : null}
-                        {typeof quantity === "number" && !ineligibility ? (
+                        {totalCents !== null ? (
                           <p className="mt-1 text-xs font-normal text-foreground-secondary">
-                            Total fourniture : {formatSupplierPrice(bankersRound(linePrice.priceCents * quantity), alternative.currency)} HT
+                            Total fourniture : {formatSupplierPrice(totalCents, alternative.currency)} HT
                           </p>
                         ) : null}
                       </div>
