@@ -40,7 +40,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { itemDetailHref, ITEM_TABLE_PARAM_PREFIX, itemTablePageOffset, itemTableReturnHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
-import { ItemDetailPlanError, type ItemDetailReader } from "@/lib/takeoff/item-detail-client";
+import { ItemDetailPlanError, isPassingPlanFailure, type ItemDetailReader } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailPlanRequest } from "@/lib/takeoff/item-detail-contracts";
 import {
   ItemDetailQueue,
@@ -129,6 +129,9 @@ type Props = {
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "missing" } | { state: "error" };
 type Outside = ItemDetailLineRead & { line: ItemDetailLine };
+
+/** The pause before the plan is read once more on its own, after a failure that may pass. */
+const PLAN_READ_AGAIN_AFTER_MS = 1_000;
 
 const readers = new WeakMap<ItemDetailReader, number>();
 const identities = { next: 0 };
@@ -333,29 +336,50 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       return;
     }
     const done = begin({ screen: DETAIL_SCREEN, item: itemId, reading: key });
-    setResolved({ key, resolution: { state: "loading" } });
-    reader.resolvePlan(asked).then((view) => {
-      if (done.current()) setResolved({ key, resolution: { state: "ready", view } });
-    }).catch((error: unknown) => {
-      const failure = error instanceof ItemDetailPlanError ? error : new ItemDetailPlanError(null, null);
-      // A refusal of the member's right is the screen's at once, whatever item or reading is shown now.
-      if (isRightRefusal(failure)) {
-        if (done.ownScreen()) planRefused(failure);
-        return;
-      }
-      if (!done.current()) return;
-      if (failure.code === "TAKEOFF_ITEM_DETAIL_READING_NOT_FOUND") {
-        setRefusedReading(key);
-        setResolved({ key, resolution: { state: "none" } });
-        return;
-      }
-      // The affaire itself gone (its rights and session are refused above): the page withdraws the detail.
-      if (failure.status === 404 && failure.code === "NOT_FOUND") {
-        planRefused(failure);
-        return;
-      }
-      setResolved({ key, resolution: { state: "error", message: itemDetailPlanErrorLabel(failure.code, failure.status) } });
-    });
+    // Another item, plan or reader ends this opening: its late answer is not shown, its next read never starts.
+    let open = true;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    /** One read of the plan at a time: a failure that may pass is read once more on its own, then by the member. */
+    const read = (again: boolean) => {
+      // The item may have changed already: a non-urgent render commits before this effect's cleanup runs.
+      if (!open || !done.current()) return;
+      setResolved({ key, resolution: { state: "loading" } });
+      reader.resolvePlan(asked).then((view) => {
+        if (open && done.current()) setResolved({ key, resolution: { state: "ready", view } });
+      }).catch((error: unknown) => {
+        const failure = error instanceof ItemDetailPlanError ? error : new ItemDetailPlanError(null, null);
+        // A refusal of the member's right is the screen's at once, whatever item or reading is shown now.
+        if (isRightRefusal(failure)) {
+          if (done.ownScreen()) planRefused(failure);
+          return;
+        }
+        if (!open || !done.current()) return;
+        if (failure.code === "TAKEOFF_ITEM_DETAIL_READING_NOT_FOUND") {
+          setRefusedReading(key);
+          setResolved({ key, resolution: { state: "none" } });
+          return;
+        }
+        // The affaire itself gone (its rights and session are refused above): the page withdraws the detail.
+        if (failure.status === 404 && failure.code === "NOT_FOUND") {
+          planRefused(failure);
+          return;
+        }
+        // Only the reader's own failures are classed: an unknown one is not read again.
+        const passing = error instanceof ItemDetailPlanError && isPassingPlanFailure(error);
+        if (passing && !again) {
+          wait = setTimeout(() => read(true), PLAN_READ_AGAIN_AFTER_MS);
+          return;
+        }
+        // The button goes with this error at its first click (the plan shows loading): one read per click.
+        setResolved({ key, resolution: { state: "error", message: itemDetailPlanErrorLabel(failure.code, failure.status, passing),
+          retry: passing ? () => { if (open) read(true); } : undefined } });
+      });
+    };
+    read(false);
+    return () => {
+      open = false;
+      clearTimeout(wait);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `begin` is stable; `itemId` is part of `key`
   }, [key, reader]);
   const resolution: ItemDetailPlanResolution = resolved.key === key ? resolved.resolution

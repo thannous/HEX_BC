@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ItemDetailQueue, chooseItemDetailPlan, itemDetailGestureOffer, itemDetailOpeningPage, itemDetailPagesOfInterest, type ItemDetailQueuePage,
 } from "@/lib/takeoff/item-detail";
-import { ItemDetailPlanError, createItemDetailReader } from "@/lib/takeoff/item-detail-client";
+import { ItemDetailPlanError, createItemDetailReader, isPassingPlanFailure } from "@/lib/takeoff/item-detail-client";
 import { isItemDetailFieldTarget, itemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
+import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
+import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import {
   DETAIL_PROJECT, ITEMS, JOB_EARLIER, JOB_RDC, PLAN_R1, PLAN_RDC, PLAN_SCAN, basinLine, notFoundLine, planViews, toMeasureLine,
 } from "@/lib/takeoff/item-detail.test-fixtures";
@@ -177,5 +179,59 @@ describe("createItemDetailReader", () => {
     const reader = createItemDetailReader({ projectId: DETAIL_PROJECT, table });
     await expect(reader.resolvePlan({ itemId: ITEMS.basin, planKey: PLAN_R1, jobId: null, source: null }))
       .rejects.toEqual(new ItemDetailPlanError("TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND", 404));
+  });
+
+  // TI-777 (written before the fix): the detail reads its plan once more after a failure that may pass, never after one
+  // that would answer the same. Each failure as the browser gives it to the reader, then its class. A body cut while it
+  // is read, after 200 headers, is no answer (review of TI-777): only a body read whole may be unreadable.
+  it("tells a failure that may pass (no answer, a server error) from one that would answer the same", async () => {
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+    /** Headers (200 unless said), then a body that fails after its first bytes. */
+    const cutBody = (reason: unknown, status = 200) => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(status === 200 ? '{"ok":true,"data":' : '{"ok":false,"error":'));
+        controller.error(reason);
+      },
+    }), { status });
+    const failures: Array<[string, () => Promise<Response>, boolean]> = [
+      ["time limit", async () => { throw new DOMException("The operation timed out.", "TimeoutError"); }, true],
+      ["network", async () => { throw new TypeError("Failed to fetch"); }, true],
+      ["server error", async () => json(500, { ok: false, error: { code: "INTERNAL_ERROR" } }), true],
+      ["plan not yet obtained", async () => json(503, { ok: false, error: { code: "TAKEOFF_ITEM_DETAIL_PLAN_RETRY" } }), true],
+      ["gateway page", async () => new Response("<html>Bad gateway</html>", { status: 502 }), true],
+      ["body cut by the time limit", async () => cutBody(new DOMException("The operation timed out.", "TimeoutError")), true],
+      ["body cut by an abort", async () => cutBody(new DOMException("The operation was aborted.", "AbortError")), true],
+      ["body cut by the network", async () => cutBody(new TypeError("network error")), true],
+      ["server error, body cut", async () => cutBody(new TypeError("network error"), 503), true],
+      // A refusal whose body is cut keeps its status: still the member's right refused, or the plan absent.
+      ["no session, body cut", async () => cutBody(new TypeError("network error"), 401), false],
+      ["no right, body cut", async () => cutBody(new TypeError("network error"), 403), false],
+      ["plan absent, body cut", async () => cutBody(new TypeError("network error"), 404), false],
+      ["no session", async () => json(401, { ok: false, error: { code: "UNAUTHORIZED" } }), false],
+      ["no right", async () => json(403, { ok: false, error: { code: "FORBIDDEN" } }), false],
+      ["plan absent", async () => json(404, { ok: false, error: { code: "TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND" } }), false],
+      ["address refused", async () => json(400, { ok: false, error: { code: "TAKEOFF_ITEM_DETAIL_ADDRESS_INVALID" } }), false],
+      ["too many reads", async () => json(429, { ok: false, error: { code: "RATE_LIMITED" } }), false],
+      ["unreadable answer", async () => new Response("pas du JSON", { status: 200 }), false],
+      ["answer off its contract", async () => json(200, { ok: true, data: { plan: "ailleurs" } }), false],
+    ];
+    const reader = createItemDetailReader({ projectId: DETAIL_PROJECT, table });
+    const classes: Array<[string, boolean]> = [];
+    const refusals: Array<[string, number | null]> = [];
+    for (const [name, answer] of failures) {
+      vi.stubGlobal("fetch", vi.fn(answer));
+      const failure = await reader.resolvePlan({ itemId: ITEMS.basin, planKey: PLAN_R1, jobId: null, source: null }).then(
+        () => null, (error: unknown) => error);
+      expect(failure, name).toBeInstanceOf(ItemDetailPlanError);
+      classes.push([name, isPassingPlanFailure(failure as ItemDetailPlanError)]);
+      if (name.endsWith(", body cut") && !name.startsWith("server")) refusals.push([name, (failure as ItemDetailPlanError).status]);
+    }
+    expect(classes).toEqual(failures.map(([name, , passing]) => [name, passing]));
+    // What the detail does with them: withdraws the screen for 401 and 403, says the plan is absent for 404.
+    expect(refusals.map(([name, status]) => [name, isRightRefusal({ status }), itemDetailPlanErrorLabel(null, status, false)])).toEqual([
+      ["no session, body cut", true, "Votre session a expiré : reconnectez-vous."],
+      ["no right, body cut", true, "Vous n’avez pas accès à ce plan."],
+      ["plan absent, body cut", false, "Ce plan est introuvable pour ce poste."],
+    ]);
   });
 });
