@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
 
-import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate-line-focus-context";
+import { EstimateLineFocusContext, GridSelectionContext } from "@/components/estimates/editor/estimate-line-focus-context";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import type { GridNavigationResult } from "@/hooks/useGridNavigation";
 import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
@@ -183,27 +183,38 @@ export function useEstimateAssistantSelection({
   itemByClientKey: ReadonlyMap<string, EstimateItem>;
   visibleLineIds: ReadonlySet<string>;
 }) {
+  const gridSelection = useContext(GridSelectionContext);
   const reportAssistantSelection = useDashboardAssistant()?.setEstimateSelection;
+  useLayoutEffect(() => () => { if (gridSelection) gridSelection.current = null; }, [gridSelection, versionId]);
   const hadCheckedLines = useRef(false);
   useLayoutEffect(() => {
     const hasCheckedLines = selectedLineIdList.length > 0;
     if (hadCheckedLines.current && !hasCheckedLines) navigation.clearCellSelection();
     hadCheckedLines.current = hasCheckedLines;
-    if (!reportAssistantSelection || !versionId) return;
+    if ((!reportAssistantSelection && !gridSelection) || !versionId) return;
     const pathname = window.location.pathname;
     const sync = () => {
       const rowKey = navigation.getActiveRowId();
       const item = selectedLineIdList.length === 1 ? itemById.get(selectedLineIdList[0])
         : selectedLineIdList.length === 0 && rowKey ? itemByClientKey.get(rowKey) : undefined;
       const line = item?.item_type === "line" && visibleLineIds.has(item.id) && !isPendingCreateEstimateItem(item) ? item : null;
-      reportAssistantSelection({
+      const selectedForWebMcp = line !== null && (selectedLineIdList.length === 1 || (rowKey !== null && navigation.getSelectedRowId() === rowKey));
+      if (gridSelection) {
+        const previous = gridSelection.current?.selected;
+        // Keep the identity across ordinary renders, but renew it after deselection (even A → B → A).
+        let selected = previous ?? null;
+        if (!selectedForWebMcp) selected = null;
+        else if (selected?.id !== line.id || selected.label !== line.title) selected = { id: line.id, label: line.title };
+        gridSelection.current = { checked: selectedLineIdList, selected };
+      }
+      reportAssistantSelection?.({
         pathname, versionId, lineId: line?.id ?? null, label: line?.title ?? null,
-        selectedForWebMcp: line !== null && (selectedLineIdList.length === 1 || (rowKey !== null && navigation.getSelectedRowId() === rowKey)),
+        selectedForWebMcp,
       });
     };
     sync();
     return navigation.subscribe(sync);
-  }, [reportAssistantSelection, versionId, navigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds]);
+  }, [gridSelection, reportAssistantSelection, versionId, navigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds]);
   useLayoutEffect(() => {
     if (!reportAssistantSelection || !versionId) return;
     const pathname = window.location.pathname;

@@ -13505,8 +13505,8 @@
           {
             "name": "compare",
             "in": "query",
-            "description": "UUID de la version a comparer.",
-            "required": true,
+            "description": "UUID de la version a comparer. Par defaut, la version precedente de la meme affaire.",
+            "required": false,
             "schema": {
               "$ref": "#/components/schemas/ChangelogCompareQueryParameter"
             }

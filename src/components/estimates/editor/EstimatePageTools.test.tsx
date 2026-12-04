@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEstimateEditorResponseFixture } from "@/test/fixtures/estimate-editor-response";
 import { useEstimateEditorPasteController } from "@/hooks/useEstimateEditorPasteController";
@@ -8,16 +8,19 @@ import { useLayoutEffect, type ComponentProps } from "react";
 import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
 import { EstimateV3SettingsSection } from "@/components/estimates/v3/EstimateV3SettingsSection";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
+import { GridSelectionContext } from "./estimate-line-focus-context";
+import { useGridNavigation } from "@/hooks/useGridNavigation";
+import { useEstimateAssistantSelection } from "../hooks/useEstimateAssistantTools";
 import { EstimatePageTools } from "./EstimatePageTools";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
-const mocks = vi.hoisted(() => ({ push: vi.fn(), plan: vi.fn(), events: vi.fn(), gating: vi.fn(), comparison: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), plan: vi.fn(), events: vi.fn(), gating: vi.fn(), comparison: vi.fn(), jobs: vi.fn() }));
 vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/dashboard/_actions/estimate-takeoff", () => ({ readEstimateLineTakeoffPlan: mocks.plan }));
 vi.mock("@/lib/estimates/version-events-client", () => ({ fetchEstimateVersionEvents: mocks.events }));
 vi.mock("@/lib/estimates/version-lifecycle-client", () => ({ fetchEstimateSendGating: mocks.gating }));
-vi.mock("@/lib/takeoff/client", () => ({ fetchAllTakeoffDpgfComparison: mocks.comparison }));
+vi.mock("@/lib/takeoff/client", () => ({ fetchAllTakeoffDpgfComparison: mocks.comparison, listTakeoffJobs: mocks.jobs }));
 
 const version = "00000000-0000-4000-8000-000000000001";
 const ligne = "00000000-0000-4000-8000-000000000002";
@@ -32,6 +35,7 @@ let mount: ReturnType<typeof render>;
 let versionId = version;
 let token: string;
 let role: Props["role"];
+const gridSelection: Props["gridSelection"] = { current: null };
 const gridColumns: Props["gridColumns"] = { current: new Set() };
 const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 
@@ -44,7 +48,7 @@ function DuringLayout({ read }: { read?: () => void }) {
 }
 
 function editor(canReadSendControl = true, duringLayout?: () => void) {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools gridSelection={gridSelection} canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
     showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /><DuringLayout read={duringLayout} /></>;
 }
 
@@ -59,6 +63,7 @@ beforeEach(async () => {
   role = "engineer";
   versionId = version;
   token = "2026-10-01T10:00:00Z";
+  gridSelection.current = null;
   gridColumns.current = new Set(["supplier", "k_mo", "k_fo", "marque", "ds"]);
   offerCache.current = {};
   meta = {
@@ -70,7 +75,7 @@ beforeEach(async () => {
     summaryBarProps: { taxRateBp: 550, currency: "EUR", onOpenSettings: settings, totals: { saleTotalCents: 100, roundedTtcCents: 120, taxCents: 20, appliedMarginMultiplier: 1.25 } },
   } as unknown as ComponentProps<typeof EstimatePageTools>["meta"];
   mount = render(editor());
-  await waitFor(() => expect(tools.size).toBe(11));
+  await waitFor(() => expect(tools.size).toBe(12));
 });
 afterEach(() => {
   cleanup();
@@ -86,6 +91,71 @@ it("filtre le libellé et exclut une section", async () => {
   expect(await run("filtrer_lignes_devis", { texte: "SOL" })).toEqual({ lignes: [{ ligne, libelle: "Sol", quantite: 3 }], autres: 0 });
   expect(await run("filtrer_lignes_devis", { texte: "Toiture" })).toEqual({ lignes: [], autres: 0 });
 });
+function SelectionGrid({ checked }: { checked: string[] }) {
+  const items = meta.editorTableProps.items.filter(item => item.item_type === "line");
+  const byId = new Map(items.map(item => [item.id, item]));
+  const navigation = useGridNavigation({ rows: items.map(item => ({ rowId: item.id, columnKeys: ["quantity"] })) });
+  useEstimateAssistantSelection({ versionId, navigation, selectedLineIdList: checked, itemById: byId,
+    itemByClientKey: byId, visibleLineIds: new Set(byId.keys()) });
+  return items.map(item => <div key={item.id} {...navigation.getCellProps({ rowId: item.id, columnKey: "quantity" })}>{item.title}</div>);
+}
+const selectionGrid = (checked: string[]) => <GridSelectionContext value={gridSelection}><SelectionGrid checked={checked} /></GridSelectionContext>;
+
+it("lit la cellule choisie sans assistant et refuse un plan devenu périmé même après retour à la première ligne", async () => {
+  meta.editorTableProps.items.push({ ...meta.editorTableProps.items[0], id: version, title: "Mur" });
+  const grid = render(selectionGrid([]));
+  expect(await run("lire_ligne_devis")).toHaveProperty("erreur");
+  const [sol, mur] = grid.getAllByRole("gridcell");
+  fireEvent.mouseDown(sol);
+  expect(await run("lire_source_quantite")).toMatchObject({ ligne, libelle: "Sol", import_dpgf: { ligne: autre } });
+  const plan = Promise.withResolvers<object>();
+  mocks.plan.mockReturnValueOnce(plan.promise);
+  const request = run("ouvrir_metre_ligne");
+  fireEvent.mouseDown(mur);
+  fireEvent.mouseDown(sol);
+  plan.resolve({ ok: true, href: "/plan" });
+  expect(await request).toEqual({ ligne, libelle: "Sol", erreur: expect.stringMatching(/sélection a changé/i) });
+  expect(router.push).not.toHaveBeenCalled();
+  grid.rerender(selectionGrid([version]));
+  expect(await run("lire_ligne_devis")).toMatchObject({ ligne: version, libelle: "Mur" });
+  expect(await run("ouvrir_ligne_devis", { ligne })).toEqual({ ligne, libelle: "Sol" });
+});
+
+it("retrouve les lignes cochées même quand la lecture implicite est ambiguë", async () => {
+  const second = { ...meta.editorTableProps.items[0], id: version, title: "Sol annexe" };
+  meta.editorTableProps.items.push(second, { ...second, id: crypto.randomUUID(), title: "Sol libre" });
+  render(selectionGrid([ligne, version]));
+  expect(await run("lire_ligne_devis")).toHaveProperty("erreur");
+  expect(await run("filtrer_lignes_devis", { cochees: true })).toEqual({ lignes: [
+    { ligne, libelle: "Sol", quantite: 3 }, { ligne: version, libelle: "Sol annexe", quantite: 3 },
+  ], autres: 0 });
+});
+
+it("retrouve une destination numérotée par titre en excluant les kits et leur contenu", async () => {
+  const root = { ...meta.editorTableProps.items[1], parent_id: null, position: 0 };
+  const child = { ...root, id: version, parent_id: root.id, title: "Lot zinc" };
+  const kit = { ...child, id: ligne, position: 1, title: "Lot kit", source_metadata: { kit_metier: true } };
+  meta.editorTableProps.items = [kit, { ...child, id: crypto.randomUUID(), parent_id: kit.id }, child, root];
+  expect(await run("lister_sections_devis", { texte: "LOT" })).toEqual({
+    lignes: [{ section: version, numero: "01.1", titre: "Lot zinc", niveau: 2 }], autres: 0,
+  });
+});
+
+it("compare le seul métré de l’affaire ou rend les choix disponibles", async () => {
+  meta.projectId = autre;
+  const jobs = Array.from({ length: 8 }, (_, i) => ({ id: crypto.randomUUID(), source_file_name: "Plan " + i }));
+  mocks.jobs.mockResolvedValueOnce({ jobs: [], pagination: { total: 0 } })
+    .mockResolvedValueOnce({ jobs, pagination: { total: 10 } })
+    .mockResolvedValueOnce({ jobs: jobs.slice(0, 1), pagination: { total: 1 } });
+  expect(await run("comparer_devis_metre")).toHaveProperty("erreur");
+  expect(await run("comparer_devis_metre")).toEqual({ erreur: expect.stringContaining("metre"), autres: 2,
+    lignes: jobs.map(job => ({ metre: job.id, nom: job.source_file_name })) });
+  expect(mocks.comparison).not.toHaveBeenCalled();
+  mocks.comparison.mockResolvedValueOnce({ rows: [] });
+  expect(await run("comparer_devis_metre")).toEqual({ lignes: [], autres: 0 });
+  expect(mocks.jobs).toHaveBeenCalledWith({ project_id: autre, limit: 8 }, { signal: expect.any(AbortSignal) });
+  expect(mocks.comparison).toHaveBeenCalledWith(jobs[0].id, { version_id: version, mode: "lecture" }, { signal: expect.any(AbortSignal) });
+});
 it("lit les composantes de prix de la ligne", async () => {
   expect(await run("lire_ligne_devis", { ligne })).toMatchObject({ coefficient_fo: 1.2, fourniture_unitaire: expect.stringContaining("1,38") });
 });
@@ -99,7 +169,7 @@ it("compare les quantités de la ligne rapprochée", async () => {
   expect(mocks.comparison).toHaveBeenCalledWith(autre, { version_id: version, mode: "lecture" }, { signal: expect.anything() });
 });
 it("rapporte le changement de section entre les versions demandées", async () => {
-  const fetcher = vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, changelog: {
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, previousVersionLabel: "V3", changelog: {
     summary: { deltaHtCents: 250, deltaTtcCents: 300 }, sections: [{ label: "Sol", deltaHtCents: 250, changes: [{ designation: "Dalle", changeType: "added", entityType: "line" }] }],
   } } }));
   vi.stubGlobal("fetch", fetcher);
@@ -110,7 +180,7 @@ it("retire la déclaration et refuse une ancienne référence après perte du dr
   const prior = tools.get("lire_blocages_envoi")!;
   let reading: Promise<object> | undefined;
   mount.rerender(editor(false, () => { reading = prior.execute({}, { signal: new AbortController().signal }); }));
-  await waitFor(() => expect(tools.size).toBe(10));
+  await waitFor(() => expect(tools.size).toBe(11));
   await act(async () => {});
   expect(tools.has(prior.name)).toBe(false);
   expect(await reading).toHaveProperty("erreur");
@@ -173,7 +243,7 @@ it("protège le brouillon puis focalise la ligne demandée", async () => {
   expect(await run("ouvrir_ligne_devis", { ligne })).toHaveProperty("erreur");
   expect(document.activeElement).toBe(field);
   field.blur();
-  expect(await run("ouvrir_ligne_devis", { ligne })).toEqual({ ligne });
+  expect(await run("ouvrir_ligne_devis", { ligne })).toEqual({ ligne, libelle: "Sol" });
   expect(document.activeElement?.id).toBe(ligne);
 });
 it("amène le champ TVA v3 dans la zone visible du tiroir", async () => {
@@ -195,7 +265,7 @@ it("amène le champ TVA v3 dans la zone visible du tiroir", async () => {
 });
 it("ouvre le plan résolu pour cette ligne", async () => {
   mocks.plan.mockResolvedValue({ ok: true, href: "/plan-exemple" });
-  expect(await run("ouvrir_metre_ligne", { ligne })).toEqual({ ligne });
+  expect(await run("ouvrir_metre_ligne", { ligne })).toEqual({ ligne, libelle: "Sol" });
   expect(mocks.plan).toHaveBeenCalledWith(version, ligne);
   expect(router.push).toHaveBeenCalledWith("/plan-exemple");
 });
@@ -214,7 +284,7 @@ it("retire le journal dès que le membre perd le panneau administrateur", async 
   const previous = tools.get("lire_historique_devis")!;
   meta = { ...meta, drawerProps: { ...meta.drawerProps, isAdmin: false } };
   mount.rerender(editor());
-  await waitFor(() => expect(tools.size).toBe(10));
+  await waitFor(() => expect(tools.size).toBe(11));
   expect(tools.has(previous.name)).toBe(false);
   expect(await previous.execute({}, { signal: new AbortController().signal })).toHaveProperty("erreur");
   expect(mocks.events).not.toHaveBeenCalled();
@@ -229,7 +299,7 @@ it("lit les nouvelles valeurs sans redéclarer les outils puis retire la version
   versionId = autre;
   history.replaceState(null, "", `/dashboard/estimates/${autre}/edit`);
   mount.rerender(editor());
-  await waitFor(() => expect(tools.size).toBe(11));
+  await waitFor(() => expect(tools.size).toBe(12));
   expect(await previous.execute({ ligne }, { signal: new AbortController().signal })).toHaveProperty("erreur");
   expect(await run(previous.name, { ligne })).toMatchObject({ quantite: 9 });
 });
@@ -266,8 +336,10 @@ it("reprend les montants v3, les deux taux et les coefficients et heures de la g
   Object.assign(offerCache.current, { [ligne]: { alternatives: [{ supplier_price_id: autre, supplier_name: "Atelier B", supplier_reference: "B-42" }] } });
   expect(await run("lire_devis")).toMatchObject({ ht: expect.stringContaining("19,99"), montant_tva: expect.stringContaining("1,20"),
     ttc: expect.stringContaining("21,19"), marge: expect.stringContaining("7,99"), taux_tva_pct: [5.5, 20] });
-  const result = await run("lire_ligne_devis", { ligne });
-  expect(result).toMatchObject({ coefficient_fo: 1.32, coefficient_mo_atelier: 1.4, coefficient_mo_chantier: 1.6,
+  render(selectionGrid([ligne]));
+  const offerTool = [...tools.values()].find(tool => /fournisseur.*référence/i.test(tool.description));
+  const result = await run(offerTool!.name);
+  expect(result).toMatchObject({ ligne, libelle: "Sol", coefficient_fo: 1.32, coefficient_mo_atelier: 1.4, coefficient_mo_chantier: 1.6,
     heures_atelier_par_unite: 2, heures_chantier_par_unite: 3, offre_fournisseur: { id: autre, nom: "Atelier B", reference: "B-42" } });
   expect(result).not.toHaveProperty("coefficient_mo");
 });
@@ -275,15 +347,15 @@ it("reprend les montants v3, les deux taux et les coefficients et heures de la g
 it("distingue le fichier importé du poste de métré qui contribue à la quantité", async () => {
   Object.assign(meta.editorTableProps.items[0], { source_metadata: { mapped_row_id: autre, takeoff_item_id: ligne },
     source_file_name: "Devis.xlsx", source_page: 4, source_job_id: version });
-  expect(await run("lire_source_quantite", { ligne })).toEqual({ origine: "métré", metre: version, plan: null,
+  expect(await run("lire_source_quantite", { ligne })).toEqual({ ligne, libelle: "Sol", origine: "métré", metre: version, plan: null,
     import_dpgf: { ligne: autre, fichier: "Devis.xlsx", page: 4 }, lignes: [{ poste: ligne }], autres: 0 });
 });
 
 it("conserve l’écart TTC d’arrondi sans ligne modifiée", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre,
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, previousVersionLabel: "V3",
     changelog: { sections: [], summary: { deltaHtCents: 0, deltaTtcCents: -12 } } } })));
-  expect(await run("expliquer_ecart_versions", { version_precedente: autre })).toMatchObject({
-    lignes: [], ecart_ht: expect.stringContaining("0,00"), ecart_ttc: expect.stringContaining("-0,12"),
+  expect(await run("expliquer_ecart_versions")).toMatchObject({
+    version_precedente: autre, libelle_version: "V3", lignes: [], ecart_ht: expect.stringContaining("0,00"), ecart_ttc: expect.stringContaining("-0,12"),
   });
 });
 
@@ -398,7 +470,8 @@ it("consulte le catalogue pour une ligne sans prix sans écrire dans le devis", 
     { product_designation: "Sol fictif", unit: "kg", supplier_name: "Atelier fictif", product_catalogue_status: "draft", alternatives: [{ supplier_price_id: autre }] },
   ] } }));
   vi.stubGlobal("fetch", fetcher);
-  expect(await run("proposer_articles_catalogue", { ligne })).toMatchObject({
+  render(selectionGrid([ligne]));
+  expect(await run("proposer_articles_catalogue")).toMatchObject({ ligne, libelle: "Sol",
     lignes: [{ article: "Sol fictif", fournisseur: "Atelier fictif", brouillon: true, refus: expect.stringContaining("offre en kg, ligne en m²") }],
   });
   expect(fetcher.mock.calls).toEqual([[expect.stringContaining("/suggest-prices?q=Sol&include_drafts=1"), expect.objectContaining({ method: "GET" })]]);

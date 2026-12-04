@@ -11,6 +11,10 @@ import { readEstimateLineTakeoffPlan } from "@/app/dashboard/_actions/estimate-t
 import { estimateLineTakeoffItemIds } from "@/lib/takeoff/page-contributions";
 import { settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { quoteLineDetail, type ReadyEstimateEditor } from "./quote-line-detail";
+import { computeEstimateItemNumbering } from "@/lib/estimates/numbering";
+import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
+import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
+import type { GridSelection } from "./estimate-line-focus-context";
 import type { GridOfferCache } from "./selected-grid-offer";
 import { computeEstimateLineMargin } from "@/lib/estimates/line-margin";
 import { estimateLinesInOrder, presentClientSendBlockerFlags, sendBlockerForcingLabel, sendControlLineIds } from "@/lib/estimates/send-blockers";
@@ -19,7 +23,7 @@ import { fetchEstimateSendGating } from "@/lib/estimates/version-lifecycle-clien
 import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-presentation";
 import { z } from "zod";
 import { fetchEstimateVersionEvents } from "@/lib/estimates/version-events-client";
-import { fetchAllTakeoffDpgfComparison } from "@/lib/takeoff/client";
+import { fetchAllTakeoffDpgfComparison, listTakeoffJobs } from "@/lib/takeoff/client";
 import { dpgfRowRetainedQuantity } from "@/lib/takeoff/dpgf-quantity-policy";
 import { resolveEstimateArticleSheetUnit, readEstimateV3LineMargin, readEstimateV3SummaryMargin } from "@/lib/estimates/v3-editor";
 import { formatCurrency } from "@/lib/money";
@@ -39,19 +43,20 @@ type Props = {
   proposeExclusions?(proposal: ExclusionsProposal): void;
   meta: ReadyEstimateEditor;
   versionId: string;
+  gridSelection: { current: GridSelection | null };
   gridColumns: { current: ReadonlySet<ColumnKey> };
   offerCache?: { current: GridOfferCache };
   showLine(id: string): boolean;
 };
 
 const empty = z.strictObject({});
-const line = z.strictObject({ ligne: z.uuid() });
+const line = z.strictObject({ ligne: z.uuid().optional() });
 const settings = { marge: "margin", remise: "discount", tva: "tax", arrondi: "rounding" } as const;
 
-function list(rows: object[], summary: object = {}) {
+function list(rows: object[], summary: object = {}, total = rows.length) {
   const lignes = rows.slice(0, 8);
-  while (JSON.stringify({ ...summary, lignes, autres: rows.length - lignes.length }).length > 1500) lignes.pop();
-  return { ...summary, lignes, autres: rows.length - lignes.length };
+  while (JSON.stringify({ ...summary, lignes, autres: total - lignes.length }).length > 1500) lignes.pop();
+  return { ...summary, lignes, autres: total - lignes.length };
 }
 
 function editing() {
@@ -180,6 +185,26 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
   }
   const lines = () => read().meta.editorTableProps.items.filter(item => item.item_type === "line");
   const missing = { erreur: "Ligne inconnue." };
+  type Line = ReturnType<typeof lines>[number];
+  function lineTool(name: string, description: string, readOnly: boolean,
+    run: (item: Line, signal: AbortSignal, stillSelected: () => boolean) => object | Promise<object>) {
+    return tool(name, description + " Sans ligne, utilise la ligne sélectionnée.", line, readOnly, async ({ ligne }, signal) => {
+      const selection = read().gridSelection.current?.selected;
+      const id = ligne ?? selection?.id;
+      if (!id) return { erreur: "Sélectionnez une seule ligne dans le devis ou passez ligne." };
+      const item = lines().find(row => row.id === id);
+      if (!item) return missing;
+      const identity = { ligne: item.id, libelle: item.title.slice(0, 80) };
+      const stillSelected = () => ligne !== undefined || read().gridSelection.current?.selected === selection;
+      let result: object;
+      try {
+        result = await run(item, signal, stillSelected);
+      } catch {
+        result = { erreur: "Consultation impossible." };
+      }
+      return stillSelected() ? { ...identity, ...result } : { ...identity, erreur: "La sélection a changé. Relisez la ligne sélectionnée." };
+    });
+  }
   const money = (value: number | null | undefined) => value == null ? null : formatCurrency(value, read().meta.summaryBarProps.currency);
   const text = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u).trim().min(1).regex(/^[^=+@-]/u);
   function ready() {
@@ -227,11 +252,11 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
           return { indication: "Texte proposé dans les réglages. Le chiffreur doit cliquer sur Ajouter aux précisions pour le conserver." };
         }, true),
     ] : []),
-    ...(editable ? [tool("proposer_articles_catalogue", "Consulter les articles et offres pour une ligne sans prix. Le chiffreur choisit dans la grille.", line, false, async ({ ligne }, signal) => {
+    ...(editable ? [lineTool("proposer_articles_catalogue", "Consulter les articles et offres pour une ligne sans prix. Le chiffreur choisit dans la grille.", false, async (item, signal) => {
+      if (active.current) return { erreur: "Une proposition est en cours." };
       const token = read().meta.getVersionToken();
       if (!token || !ready()) return awaitingSave;
-      const item = lines().find(row => row.id === ligne);
-      if (!item || !read().meta.editorTableProps.qualityFlagsByItemId[ligne]?.includes("missing_price")) {
+      if (!read().meta.editorTableProps.qualityFlagsByItemId[item.id]?.includes("missing_price")) {
         return { erreur: "Choisissez une ligne sans prix." };
       }
       const suggestions = await searchWhileIdle(versionId, item.title, signal, lookup);
@@ -242,8 +267,8 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         return { ...candidate, refus: suggestionRefusal?.(suggestion) ?? null, article: candidate.article.slice(0, 100), reference: candidate.reference?.slice(0, 50),
           fournisseur: candidate.fournisseur?.slice(0, 80) };
       });
-      return list(candidates, { ligne, indication: "Aucun choix enregistré. Le chiffreur choisit l’article ou l’offre dans la grille." });
-    }, true)] : []),
+      return list(candidates, { ligne: item.id, libelle: item.title.slice(0, 80), indication: "Aucun choix enregistré. Le chiffreur choisit l’article ou l’offre dans la grille." });
+    })] : []),
     tool("lire_devis", "Consulter les montants du devis affiché sans changer l’écran.", empty, true, (_, _signal, { meta }) => {
       const { totals, v3Summary } = meta.summaryBarProps;
       const margin = v3Summary && readEstimateV3SummaryMargin(v3Summary);
@@ -304,14 +329,30 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
       }
       return { erreur: "Le devis a changé pendant trois lectures. Relancez le contrôle après enregistrement." };
     }),
-    tool("filtrer_lignes_devis", "Rechercher des lignes par section parente, texte, prix manquant, quantité nulle ou taux de marque inférieur au pourcentage indiqué, sans changer l’écran.",
+    tool("lister_sections_devis", "Retrouver les sections du devis par numéro ou titre, hors kits.", z.strictObject({
+      texte: z.string().trim().min(1).max(120).optional(),
+    }), true, ({ texte }, _signal, { meta }) => {
+      const items = meta.editorTableProps.items;
+      const numbers = computeEstimateItemNumbering(items);
+      const hidden = kitComponentIds(items);
+      const term = texte?.toLocaleLowerCase("fr");
+      return list(items.flatMap(item => {
+        if (item.item_type !== "section" || isKitSection(item) || hidden.has(item.id) || isPendingCreateEstimateItem(item)) return [];
+        const numero = numbers[item.id];
+        if (term && ![numero, item.title].join(" ").toLocaleLowerCase("fr").includes(term)) return [];
+        return [{ section: item.id, numero, titre: item.title.slice(0, 80), niveau: numero.split(".").length }];
+      }).sort((a, b) => a.numero.localeCompare(b.numero, "fr", { numeric: true })));
+    }),
+    tool("filtrer_lignes_devis", "Rechercher des lignes par cases cochées, section parente, texte, prix manquant, quantité nulle ou taux de marque inférieur au pourcentage indiqué, sans changer l’écran.",
       z.strictObject({ section: z.uuid().optional(), texte: z.string().trim().min(1).max(120).optional(), sans_prix: z.boolean().optional(),
-        quantite_zero: z.boolean().optional(), marge_sous: z.number().optional() }), true, (filters, _signal, { meta }) => {
+        cochees: z.boolean().optional(), quantite_zero: z.boolean().optional(), marge_sous: z.number().optional() }), true, (filters, _signal, { meta }) => {
         const table = meta.editorTableProps;
         if (filters.marge_sous !== undefined && !read().gridColumns.current.has("marque")) {
           return { erreur: "La colonne Marque % est masquée." };
         }
+        const checked = filters.cochees ? new Set(read().gridSelection.current?.checked) : null;
         const matches = lines().filter(item => {
+          if (checked && !checked.has(item.id)) return false;
           if (filters.section && filters.section !== item.parent_id) return false;
           if (filters.texte && !item.title.toLocaleLowerCase("fr").includes(filters.texte.toLocaleLowerCase("fr"))) return false;
           if (filters.sans_prix && !table.qualityFlagsByItemId[item.id]?.includes("missing_price")) return false;
@@ -322,22 +363,27 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         });
         return list(matches.map(item => ({ ligne: item.id, libelle: item.title.slice(0, 80), quantite: item.quantity })));
       }),
-    tool("lire_ligne_devis", "Consulter les fournitures, la main-d’œuvre et les coefficients enregistrés sur une ligne.", line, true, ({ ligne }) => {
-      const item = lines().find(row => row.id === ligne);
-      if (!item) return missing;
-      return quoteLineDetail(item, read().meta, read().gridColumns.current, read().offerCache?.current[ligne]);
-    }),
-    tool("lire_source_quantite", "Lire la provenance documentée de la quantité sans changer l’écran.", line, true, ({ ligne }) => {
-      const item = lines().find(row => row.id === ligne);
-      if (!item) return missing;
+    lineTool("lire_ligne_devis", "Lire la quantité, la fourniture, les heures et l’offre fournisseur retenue (fournisseur et référence) dans les colonnes affichées.", true, item =>
+      quoteLineDetail(item, read().meta, read().gridColumns.current, read().offerCache?.current[item.id])),
+    lineTool("lire_source_quantite", "Lire la provenance documentée de la quantité sans changer l’écran.", true, item => {
       const ids = estimateLineTakeoffItemIds(item.source_metadata, item.source_job_id);
       const origin = z.object({ mapped_row_id: z.uuid() }).safeParse(item.source_metadata);
       return { origine: ids.length ? "métré" : item.source_provider?.slice(0, 50) ?? "inconnue", metre: item.source_job_id ?? null, import_dpgf: item.source_provider === "dpgf" ? { ligne: origin.success ? origin.data.mapped_row_id : null,
           fichier: item.source_file_name?.slice(0, 80) ?? null, page: item.source_page } : null,
         plan: item.source_provider === "takeoff" ? { fichier: item.source_file_name?.slice(0, 80) ?? null, page: item.source_page } : null, ...list(ids.map(poste => ({ poste }))) };
     }),
-    tool("comparer_devis_metre", "Comparer les quantités du devis aux quantités retenues du rapprochement DPGF du métré indiqué.",
-      z.strictObject({ metre: z.uuid() }), true, async ({ metre }, signal) => {
+    tool("comparer_devis_metre", "Comparer les quantités du devis aux quantités retenues du rapprochement DPGF du métré indiqué ou de l’unique métré de l’affaire.",
+      z.strictObject({ metre: z.uuid().optional() }), true, async ({ metre }, signal) => {
+        if (!metre) {
+          const projectId = read().meta.projectId;
+          if (!projectId) return { erreur: "Affaire indisponible." };
+          const { jobs, pagination } = await listTakeoffJobs({ project_id: projectId, limit: 8 }, { signal });
+          if (!jobs.length) return { erreur: "Aucun métré dans cette affaire." };
+          if (pagination.total !== 1) return list(jobs.map(job => ({
+            metre: job.id, nom: job.source_file_name?.slice(0, 80) ?? "Fichier inconnu",
+          })), { erreur: "Plusieurs métrés dans cette affaire. Précisez metre." }, pagination.total);
+          metre = jobs[0].id;
+        }
         const { rows } = await fetchAllTakeoffDpgfComparison(metre, { version_id: versionId, mode: "lecture" }, { signal });
         const items = new Map(lines().map(item => [item.id, item]));
         return list(rows.flatMap(row => {
@@ -347,32 +393,31 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
           return retenue !== null && retenue !== item.quantity ? [{ ligne: item.id, libelle: item.title.slice(0, 80), devis: item.quantity, retenue }] : [];
         }));
       }),
-    tool("expliquer_ecart_versions", "Comparer la version affichée à une version de la même affaire et lire les changements par section.",
-      z.strictObject({ version_precedente: z.uuid() }), true, async ({ version_precedente }, signal) => {
-        const response = await fetch(`/api/estimates/${versionId}/changelog?compare=${version_precedente}`, { signal });
-        if (!response.ok) return { erreur: "Impossible de comparer ces versions." };
+    tool("expliquer_ecart_versions", "Comparer la version affichée à une version de la même affaire (par défaut la précédente) et lire les changements par section.",
+      z.strictObject({ version_precedente: z.uuid().optional() }), true, async ({ version_precedente }, signal) => {
+        const response = await fetch(`/api/estimates/${versionId}/changelog${version_precedente ? `?compare=${version_precedente}` : ""}`, { signal });
+        if (!response.ok) return { erreur: !version_precedente && response.status === 404 ? "Aucune version précédente accessible dans cette affaire." : "Impossible de comparer ces versions." };
         const section = z.object({ label: z.string(), deltaHtCents: z.number(), changes: z.array(z.object({
           designation: z.string(), changeType: z.string(), entityType: z.string(),
         })) });
-        const payload = z.object({ data: z.object({ currentVersionId: z.literal(versionId), previousVersionId: z.literal(version_precedente),
+        const payload = z.object({ data: z.object({ currentVersionId: z.literal(versionId), previousVersionId: version_precedente ? z.literal(version_precedente) : z.uuid(), previousVersionLabel: z.string(),
           changelog: z.object({ sections: z.array(section), summary: z.object({ deltaHtCents: z.number(), deltaTtcCents: z.number() }) }) }) }).parse(await response.json());
         return list(payload.data.changelog.sections.flatMap(group => group.changes.map(change => ({
           section: group.label.slice(0, 60), ecart_ht_section: money(group.deltaHtCents), libelle: change.designation.slice(0, 80),
           changement: change.changeType.slice(0, 30), type: change.entityType.slice(0, 20),
-        }))), { ecart_ht: money(payload.data.changelog.summary.deltaHtCents), ecart_ttc: money(payload.data.changelog.summary.deltaTtcCents) });
+        }))), { version_precedente: payload.data.previousVersionId, libelle_version: payload.data.previousVersionLabel.slice(0, 100), ecart_ht: money(payload.data.changelog.summary.deltaHtCents), ecart_ttc: money(payload.data.changelog.summary.deltaTtcCents) });
       }),
-    tool("ouvrir_metre_ligne", "Ouvrir le plan du poste rapproché de cette ligne DPGF.", line, false, async ({ ligne }, signal) => {
-      if (!lines().some(item => item.id === ligne)) return missing;
+    lineTool("ouvrir_metre_ligne", "Ouvrir le plan du poste rapproché de cette ligne DPGF.", false, async ({ id: ligne }, signal, stillSelected) => {
       if (pending(read().meta)) return awaitingSave;
       const result = await untilAbort(readEstimateLineTakeoffPlan(versionId, ligne), signal);
       if (pending(read().meta)) return awaitingSave;
       if (!result.ok) return { erreur: result.error.slice(0, 200) };
-      if (signal.aborted || editing() || location.pathname !== `/dashboard/estimates/${versionId}/edit`) return { erreur: "Navigation interrompue." };
+      if (!stillSelected() || signal.aborted || editing() || location.pathname !== `/dashboard/estimates/${versionId}/edit`) return { erreur: "Navigation interrompue." };
       navigate(result.href);
       return { ligne };
     }),
-    tool("ouvrir_ligne_devis", "Centrer et focaliser une ligne du devis pour la consulter.", line, false, ({ ligne }) =>
-      lines().some(item => item.id === ligne) && read().showLine(ligne) ? { ligne } : missing),
+    lineTool("ouvrir_ligne_devis", "Centrer et focaliser une ligne du devis pour la consulter.", false, item =>
+      read().showLine(item.id) ? {} : missing),
     tool("ouvrir_reglages_devis", "Afficher la rubrique demandée des réglages sans modifier ses valeurs.",
       z.strictObject({ rubrique: z.enum(["marge", "remise", "tva", "arrondi"]) }), false, ({ rubrique }) => {
         if (!settingsAnchor(settings[rubrique], Boolean(read().meta.drawerProps.v3Settings))) return { erreur: "Ce moteur utilise des coefficients de vente." };

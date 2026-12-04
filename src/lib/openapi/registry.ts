@@ -2459,10 +2459,10 @@ const suggestPricesIncludeDraftsQueryParameter = queryParameter({
 
 const changelogCompareQueryParameter = queryParameter({
   name: "compare",
-  description: "UUID de la version a comparer.",
+  description: "UUID de la version a comparer. Par defaut, la version precedente de la meme affaire.",
   schemaName: "ChangelogCompareQueryParameter",
   schema: uuidSchema,
-  required: true,
+  required: false,
 });
 
 const changelogFormatQueryParameter = queryParameter({

@@ -9,7 +9,7 @@ import { EstimateChecklist } from "@/components/estimates/EstimateChecklist";
 import { EstimateEditorSkeleton } from "@/components/estimates/EstimateEditorSkeleton";
 import { EstimateEditorTable } from "@/components/estimates/EstimateEditorTable";
 import { EstimateSettingsSummaryBar } from "@/components/estimates/EstimateSettingsSummaryBar";
-import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate-line-focus-context";
+import { EstimateLineFocusContext, GridSelectionContext, type GridSelection } from "@/components/estimates/editor/estimate-line-focus-context";
 import { EstimateEditorAlerts } from "@/components/estimates/editor/EstimateEditorAlerts";
 import { EstimateEditorHistoryFeedback } from "@/components/estimates/editor/EstimateEditorHistoryFeedback";
 import { EstimateEditorToolbar } from "@/components/estimates/editor/EstimateEditorToolbar";
@@ -187,6 +187,7 @@ export function EstimateEditorPage({
   const [exclusions, setExclusions] = useState<ExclusionsProposal | null>(null);
   const gridColumns = useRef(essentialColumns);
   const offerCache = useRef<GridOfferCache>({});
+  const gridSelection = useRef<GridSelection | null>(null);
   const lineFocus = useRef<((itemId: string) => boolean) | null>(null);
   const [scrollFocusTarget, setScrollFocusTarget] = useState<{ versionId: string; itemId: string } | null>(null);
   const scrollFocusItemId = scrollFocusTarget?.versionId === versionId ? scrollFocusTarget.itemId : null;
@@ -418,11 +419,13 @@ export function EstimateEditorPage({
 
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
-      {(webMcpEnabled || (assistant && canReadSendControl)) && <EstimatePageTools onlySendControl={!webMcpEnabled} canReadSendControl={canReadSendControl} role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
+      {(webMcpEnabled || (assistant && canReadSendControl)) && <EstimatePageTools gridSelection={gridSelection} onlySendControl={!webMcpEnabled} canReadSendControl={canReadSendControl} role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
       <EstimateLineFocusContext value={lineFocus}>
-        <GridColumnContext value={webMcpEnabled ? gridColumns : null}>
-          <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><PasteProposalContext value={pasteProposal}>{tableRegion}</PasteProposalContext></GridOfferCacheContext>
-        </GridColumnContext>
+        <GridSelectionContext value={webMcpEnabled ? gridSelection : null}>
+          <GridColumnContext value={webMcpEnabled ? gridColumns : null}>
+            <GridOfferCacheContext value={webMcpEnabled ? offerCache : null}><PasteProposalContext value={pasteProposal}>{tableRegion}</PasteProposalContext></GridOfferCacheContext>
+          </GridColumnContext>
+        </GridSelectionContext>
       </EstimateLineFocusContext>
       <EstimateEditorHistoryFeedback
         feedback={historyFeedback}
