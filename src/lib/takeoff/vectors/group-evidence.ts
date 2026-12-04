@@ -556,16 +556,30 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
         if (length <= 0) continue;
         total += length;
         const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
-        // Under the band's smallest distance the two strokes are one line (the band itself leaves them out).
-        const under = namedIndex.near(mid, GROUP_EVIDENCE.band.minDistancePt).map((local) => namedIds[local]).find((other) => {
-          const on = model.segments[other];
-          const ox = on.x1 - on.x0, oy = on.y1 - on.y0;
-          const onLength = Math.hypot(ox, oy);
-          if (onLength <= 0 || Math.abs(dx * oy - dy * ox) / (length * onLength) > parallel) return false;
-          const t = ((mid.x - on.x0) * ox + (mid.y - on.y0) * oy) / (onLength * onLength);
-          return t >= 0 && t <= 1 && distanceToSegment(mid, on) < GROUP_EVIDENCE.band.minDistancePt;
-        });
-        if (under !== undefined) covered.set(model.segmentGroup[under], (covered.get(model.segmentGroup[under]) ?? 0) + length);
+        const ux = dx / length, uy = dy / length;
+        // Under the band's smallest distance off its line the two strokes are one line (the band itself leaves them
+        // out). Only the length they share counts, however the PDF cuts either stroke into segments.
+        const off = (x: number, y: number) => Math.abs((y - segment.y0) * ux - (x - segment.x0) * uy);
+        const along = (x: number, y: number) => (x - segment.x0) * ux + (y - segment.y0) * uy;
+        const spans = new Map<number, Array<[number, number]>>();
+        for (const local of namedIndex.near(mid, length / 2 + GROUP_EVIDENCE.band.minDistancePt)) {
+          const on = model.segments[namedIds[local]];
+          if (off(on.x0, on.y0) >= GROUP_EVIDENCE.band.minDistancePt || off(on.x1, on.y1) >= GROUP_EVIDENCE.band.minDistancePt) continue;
+          const a0 = along(on.x0, on.y0), a1 = along(on.x1, on.y1);
+          const from = Math.max(0, Math.min(a0, a1)), to = Math.min(length, Math.max(a0, a1));
+          if (to <= from) continue;
+          const owner = model.segmentGroup[namedIds[local]];
+          spans.set(owner, [...(spans.get(owner) ?? []), [from, to]]);
+        }
+        for (const [owner, list] of spans) {
+          let shared = 0, reached = 0;
+          for (const [from, to] of list.sort((left, right) => left[0] - right[0])) {
+            if (to <= reached) continue;
+            shared += to - Math.max(from, reached);
+            reached = to;
+          }
+          covered.set(owner, (covered.get(owner) ?? 0) + shared);
+        }
       }
       const [most] = [...covered.entries()].sort((left, right) => right[1] - left[1]);
       const texts = most && total > 0 && most[1] / total >= GROUP_EVIDENCE.band.minShare ? named.find((other) => other.group === most[0])?.otherLegendRow : undefined;

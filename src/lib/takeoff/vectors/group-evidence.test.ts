@@ -310,6 +310,16 @@ describe("a band along a network and the legend's own row for the group (group-r
     const rowed = read([["QRS-A", LIGHT], ["Eau glacée sous dalle", ORANGE]], [cover, line(ORANGE, 300, 397, 900, 397, { width: 1.5 })]).of(ORANGE, 1.5);
     expect(rowed.otherLegendRow).toBeUndefined();
     expect(ruleClassOf(rowed)).toEqual(BAND);
+    // The cover in two pieces that leave the middle of the stroke bare, or twice over the same length: the length they
+    // share counts, once (review of the PR: a hit at the middle of a segment credited the whole segment).
+    const pieces = read([["QRS-A", LIGHT]], [line(LIGHT, 300, 397, 590, 397), line(LIGHT, 610, 397, 900, 397), line(ORANGE, 300, 397, 900, 397, { width: 1.5 })]).of(ORANGE, 1.5);
+    expect(pieces.otherLegendRow).toEqual(["QRS-A"]);
+    const middle = read([["QRS-A", LIGHT]], [line(LIGHT, 550, 397, 650, 397), line(ORANGE, 300, 397, 900, 397, { width: 1.5 })]).of(ORANGE, 1.5);
+    expect(middle.otherLegendRow).toBeUndefined();
+    expect(ruleClassOf(middle)).toEqual(BAND);
+    const twice = read([["QRS-A", LIGHT]], [line(LIGHT, 300, 397, 500, 397), line(LIGHT, 300, 397, 500, 397), line(LIGHT, 350, 397, 500, 397),
+      line(ORANGE, 300, 397, 900, 397, { width: 1.5 })]).of(ORANGE, 1.5);
+    expect(twice.otherLegendRow).toBeUndefined();
     // On the cover's axis for less than half of its length, it keeps the band too.
     const partly = read([["QRS-A", LIGHT]], [line(LIGHT, 300, 397, 500, 397),
       ...[300, 500, 700].map((x) => line(ORANGE, x, 397, x + 200, 397, { width: 1.5 }))]).of(ORANGE, 1.5);
