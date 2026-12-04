@@ -1631,6 +1631,20 @@
         "Les deux tables privées, le déclencheur de validation, les 21 déclencheurs de génération et le déclencheur de déplacement d’import sont présents. Le scellement vérifie la génération DPGF des listes actuelles et historiques.",
         "Le projet a indiqué ACTIVE_HEALTHY et le conseiller de sécurité a retourné les quatre mêmes catégories avec les mêmes effectifs avant et après. Les huit parcours Chromium de qualification ont utilisé des affaires fictives sur une pile locale."
       ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Devis et achats · unité de ligne pour les prix fournisseurs (PR #957)",
+      "migrations": [
+        "20261204124149_estimate_supplier_line_unit"
+      ],
+      "checks": [
+        "La PR #957 a été fusionnée dans main au commit e4feff7854ceb5059b16dd39be2a2bb511c6b74f. Les 44 526 octets du SQL correspondent au manifeste (SHA-256 aefbf748e18d311b8e6eaf34ef936278f82e2189098f4f8fe0f4ef11f61e59e6). https://github.com/thannous/HEX_BC/pull/957",
+        "Le registre partagé est passé de 518 à 519 entrées. La version 20261204142245, enregistrée à 14:22:45 UTC, contient un seul bloc SQL de même longueur et de même empreinte. Les 518 couples version et nom précédents sont présents.",
+        "Le corps de private.estimate_supplier_line_unit correspond au fichier fusionné. Les rôles public, anon et authenticated n’ont pas le droit de l’exécuter. Les appels sur des valeurs littérales renvoient la description pour les moteurs 1 et 2, et la valeur de unit_code pour le moteur 3, y compris si elle est nulle ou vide.",
+        "Les quatre fonctions remplacées appellent le nouvel auxiliaire. Leur définition correspond au fichier fusionné, sans repli de unit_code sur description. Le propriétaire, SECURITY DEFINER, search_path, les autres paramètres de configuration et les droits d’exécution sont identiques au relevé préalable.",
+        "Le projet a indiqué ACTIVE_HEALTHY avant et après et le conseiller de sécurité a retourné les mêmes résultats. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
     }
   ]
 }
