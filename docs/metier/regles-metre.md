@@ -14,6 +14,10 @@ L’application d’un gabarit sert à compléter le périmètre à mesurer tout
 
 Le plan fournit la mesure et le CCTP précise les caractéristiques des ouvrages. La quantité importée de la DPGF sert de référence pour la comparaison après lecture. La lecture de quantités documentaires porte sur ce que le plan imprime. Les synonymes aident à reconnaître un ouvrage sur le plan.
 
+Du CCTP, la lecture reçoit la prescription technique en texte, passage par passage : une ligne de texte, de page ou de tableau part en entier ou reste dans le dossier. Partent le matériau, la règle de pose et les nombres reconnus comme des caractéristiques : diamètre, cote en mm ou en cm, pente, pression, température, norme, article, date. Reste tout passage qui porte un prix, un forfait, une quantité ou un nombre non reconnu. Le mètre compte comme une unité de quantité, sauf pour une hauteur de pose, un pas ou un entraxe.
+
+Dans le doute le passage reste : une cote en mètres, un code comme M1 ou une liste de diamètres sont perdus pour le lecteur. À l’inverse, « un » et « une » passent comme des articles, et un nombre placé après « lot », « article » ou « page » passe comme une référence. Un CCTP numérisé ou protégé n’a pas de texte à transmettre : l’analyse lit ses plans sans lui. Une réserve née du CCTP suit la même règle que ses passages.
+
 Le chiffreur vérifie que les observations déclarées distinctes décrivent bien plusieurs objets et que leur base de mesure correspond à celle du poste. Une page illisible laisse l’absence et le total indéterminés. Le contour du sol d’une pièce peut éclairer la revue d’un poste de surface. Une prestation de faïence murale peut porter sur un autre périmètre. La proposition vectorielle reste une preuve à juger à côté de la mesure du poste.
 
 Quand la lecture dépasse les limites d’admission, réduire le nombre de plans ou de pages à lire. La durée annoncée reste une estimation.

@@ -45,6 +45,14 @@ Examiner un brouillon supplémentaire laissé sans analyse après une
 interruption ou des lancements simultanés. Le garder protège une éventuelle
 édition concurrente.
 
+## CCTP sans texte
+
+Un CCTP numérisé, protégé ou sans passage de prescription ne bloque pas la
+confirmation : le lecteur de plans n’en reçoit rien. Le démarrage automatique
+le nomme parmi les pièces non lues et compte, pour les autres CCTP, les
+passages chiffrés restés au dossier. Après la confirmation d’un membre, ce
+constat n’est pas encore affiché.
+
 ## Qualification
 
 Un appel simulé ne qualifie pas un appel réel au forfait ou à Decisions.
