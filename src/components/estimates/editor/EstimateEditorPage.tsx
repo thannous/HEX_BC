@@ -21,7 +21,7 @@ import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
 import { useEstimateEditorActivityController } from "@/hooks/useEstimateEditorActivityController";
 import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
 import { essentialColumns, GridColumnContext } from "./grid-column-context";
-import { GridOfferCacheContext, type GridOfferCache } from "./selected-grid-offer";
+import { GridOfferCacheContext, type GridOfferCache, type ComparableLineRef } from "./selected-grid-offer";
 import { useEstimateEditorState } from "@/hooks/useEstimateEditorState";
 import { useDashboardAssistant, useAssistantScreen } from "@/components/assistant/dock-context";
 import { CircleXIcon, FileSearchIcon } from "lucide-react";
@@ -186,6 +186,7 @@ export function EstimateEditorPage({
   const pasteProposal = useRef<PasteProposal | null>(null);
   const [exclusions, setExclusions] = useState<ExclusionsProposal | null>(null);
   const gridColumns = useRef(essentialColumns);
+  const comparableLine = useRef<ComparableLineRef["current"]>(null);
   const offerCache = useRef<GridOfferCache>({});
   const gridSelection = useRef<GridSelection | null>(null);
   const lineFocus = useRef<((itemId: string) => boolean) | null>(null);
@@ -330,6 +331,7 @@ export function EstimateEditorPage({
           <div data-testid="estimate-editor-table-region">
             <MemoizedEstimateEditorTable
               {...editorTableProps}
+              comparableLine={comparableLine}
               headerRight={checklist}
               onUndo={undoHistory}
               onRedo={redoHistory}
@@ -419,7 +421,7 @@ export function EstimateEditorPage({
 
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
-      {(webMcpEnabled || (assistant && canReadSendControl)) && <EstimatePageTools gridSelection={gridSelection} onlySendControl={!webMcpEnabled} canReadSendControl={canReadSendControl} role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
+      {(webMcpEnabled || (assistant && canReadSendControl)) && <EstimatePageTools comparableLine={comparableLine} gridSelection={gridSelection} onlySendControl={!webMcpEnabled} canReadSendControl={canReadSendControl} role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
       <EstimateLineFocusContext value={lineFocus}>
         <GridSelectionContext value={webMcpEnabled ? gridSelection : null}>
           <GridColumnContext value={webMcpEnabled ? gridColumns : null}>

@@ -12,6 +12,7 @@ export function supplierOfferIneligibility(
   offer: SupplierOfferConditions & SupplierOfferPrice & { currency?: string | null },
   input: { currency: string; quantity?: number | null; unit?: string | null; today?: string },
 ): string | null {
+  if (offer.is_withdrawn) return "Fournisseur retiré de l’article";
   if (!isSupplierAlternativeCurrencyCompatible(offer, input.currency)) return "Conversion de devise requise";
   if (offer.is_active === false) return "Offre archivée";
   if (typeof offer.unit_price_cents !== "number" || !Number.isFinite(offer.unit_price_cents)) return "Prix de l'offre à vérifier";

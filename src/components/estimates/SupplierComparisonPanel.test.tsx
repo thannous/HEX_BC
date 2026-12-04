@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -74,6 +74,32 @@ describe("SupplierComparisonPanel", () => {
     cleanup();
   });
 
+  it.each([[false, "4,48"], [true, "4,49"]])("arrondit le total d’une offre comme le moteur du devis (v3 : %s)", (isV3, total) => {
+    render(<SupplierComparisonPanel isOpen itemTitle="Sol" isLoading={false} error={null} isReadOnly={false}
+      estimateCurrency="EUR" quantity={1.5} itemUnit="m²" isV3={isV3} onClose={vi.fn()} onSelectAlternative={vi.fn()}
+      alternatives={[{ ...alternatives[1], unit: "m²", adjusted_unit_price_cents: 299, unit_price_cents: 299 }]} />);
+    expect(screen.getByText(`Total fourniture : ${total} € HT`)).toBeVisible();
+  });
+
+  it("attribue le badge au meilleur prix applicable sans déplacer le minimum de 150 m²", () => {
+    render(<SupplierComparisonPanel isOpen itemTitle="Sol" isLoading={false} error={null} isReadOnly={false}
+      estimateCurrency="EUR" quantity={80} itemUnit="m²" onClose={vi.fn()} onSelectAlternative={vi.fn()}
+      alternatives={[
+        { ...alternatives[0], unit: "m²", min_quantity: 150 },
+        { ...alternatives[1], unit: "m²" },
+        { ...alternatives[2], unit: "m²", is_withdrawn: true },
+      ]} />);
+    const [belowMinimum, applicable, withdrawn] = screen.getAllByRole("article");
+    expect(within(belowMinimum).getByText("Minimum 150 m²")).toBeVisible();
+    expect(within(belowMinimum).queryByText("Meilleur prix")).toBeNull();
+    expect(within(applicable).getByText("Meilleur prix")).toBeVisible();
+    expect(applicable).toHaveClass("ring-1");
+    expect(belowMinimum).not.toHaveClass("ring-1");
+    expect(withdrawn).not.toHaveClass("ring-1");
+    expect(within(applicable).getByRole("button", { name: "Retenir cette offre" })).toBeEnabled();
+    expect(within(withdrawn).getByRole("button", { name: "Retenir cette offre" })).toBeDisabled();
+  });
+
   it("affiche un prix fournisseur dans sa devise, jamais en euros", () => {
     render(
       <SupplierComparisonPanel
@@ -87,7 +113,6 @@ describe("SupplierComparisonPanel", () => {
             unit_price_cents: 100000,
           },
         ]}
-        bestSupplierPriceId="price-best"
         isLoading={false}
         error={null}
         isReadOnly={false}
@@ -117,7 +142,6 @@ describe("SupplierComparisonPanel", () => {
           { ...alternatives[0]!, currency: "USD" },
           { ...alternatives[1]!, currency: "EUR" },
         ]}
-        bestSupplierPriceId="price-best"
         isLoading={false}
         error={null}
         isReadOnly={false}
@@ -141,7 +165,6 @@ describe("SupplierComparisonPanel", () => {
         isOpen
         itemTitle="Faux plafond acoustique"
         alternatives={[{ ...alternatives[0]!, currency: null }]}
-        bestSupplierPriceId="price-best"
         isLoading={false}
         error={null}
         isReadOnly={false}

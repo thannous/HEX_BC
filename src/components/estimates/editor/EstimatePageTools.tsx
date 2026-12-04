@@ -15,7 +15,11 @@ import { computeEstimateItemNumbering } from "@/lib/estimates/numbering";
 import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
 import type { GridSelection } from "./estimate-line-focus-context";
-import type { GridOfferCache } from "./selected-grid-offer";
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
+import { comparisonLineUnit } from "../supplier-comparison-amounts";
+import { fetchSupplierComparisons } from "./supplier-comparison-client";
+import { quoteSupplierComparison } from "./quote-supplier-comparison";
+import type { ComparableLineRef, GridOfferCache } from "./selected-grid-offer";
 import { computeEstimateLineMargin } from "@/lib/estimates/line-margin";
 import { estimateLinesInOrder, presentClientSendBlockerFlags, sendBlockerForcingLabel, sendControlLineIds } from "@/lib/estimates/send-blockers";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
@@ -39,6 +43,7 @@ import { sectionDestinationAllowed, sectionPlacement } from "@/lib/estimates/str
 
 type Props = {
   canReadSendControl?: boolean;
+  comparableLine?: ComparableLineRef;
   onlySendControl?: boolean;
   pasteProposal?: { current: PasteProposal | null };
   role?: EstimateTenantRole | null;
@@ -366,6 +371,39 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         });
         return list(matches.map(item => ({ ligne: item.id, libelle: item.title.slice(0, 80), quantite: item.quantity })));
       }),
+    lineTool("comparer_offres_fournisseurs", "Comparer les offres fournisseurs pour cette ligne, trouver la moins chère applicable et l’économie HT sur la quantité du devis.", true, async (item, signal) => {
+      const unavailable = { erreur: "Comparaison fournisseurs indisponible." };
+      if (!read().canReadSendControl || !read().comparableLine?.current?.(item)) return { erreur: "Comparaison indisponible : vérifiez l’accès au devis, l’enregistrement de la ligne ou une conversion en cours." };
+      if (pending(read().meta) || editing()) return awaitingSave;
+      const meta = read().meta;
+      const token = meta.getVersionToken();
+      if (!token) return unavailable;
+      const unit = comparisonLineUnit(item, Boolean(meta.v3Grid));
+      const { quantity, title, selected_supplier_price_id: retained, unit_price_ht_cents: price } = item;
+      const currency = meta.summaryBarProps.currency;
+      let comparison;
+      try {
+        comparison = await untilAbort(fetchSupplierComparisons(versionId, item.id, signal), signal);
+      } catch {
+        return unavailable;
+      }
+      const latest = read().meta;
+      if (!read().canReadSendControl || comparison.item_id !== item.id) return unavailable;
+      if (pending(latest) || editing()) return awaitingSave;
+      const current = lines().find(row => row.id === item.id);
+      if (!current || !read().comparableLine?.current?.(current) || latest.getVersionToken() !== token ||
+        current.quantity !== quantity || current.title !== title || current.selected_supplier_price_id !== retained ||
+        current.unit_price_ht_cents !== price || latest.summaryBarProps.currency !== currency ||
+        comparisonLineUnit(current, Boolean(latest.v3Grid)) !== unit) {
+        return { erreur: "Le devis a changé. Relisez la ligne après enregistrement." };
+      }
+      if (!comparison.versionUpdatedAt || !sameEstimateVersionToken(comparison.versionUpdatedAt, token) ||
+        comparison.quantity !== quantity || comparison.unit !== estimateLineUnit(current) ||
+        comparison.selected_supplier_price_id !== (retained ?? null) || comparison.unit_price_ht_cents !== price) {
+        return { erreur: "Rechargez le devis pour consulter la version enregistrée." };
+      }
+      return quoteSupplierComparison(current, comparison, unit, currency, Boolean(latest.v3Grid));
+    }),
     lineTool("lire_ligne_devis", "Lire le détail d’une ligne dans les colonnes affichées : quantité, fourniture, heures, déboursé sec, coefficients et offre fournisseur retenue (fournisseur et référence).", true, item =>
       quoteLineDetail(item, read().meta, read().gridColumns.current, read().offerCache?.current[item.id])),
     lineTool("lire_source_quantite", "Lire la provenance documentée de la quantité sans changer l’écran.", true, item => {
@@ -456,7 +494,8 @@ export function EstimatePageTools(props: Props) {
   });
   useLayoutEffect(() => () => active.current?.finish(), []);
   const tools = useMemo(() => build(setStructure, lookup, active, versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
-  const declared = useMemo(() => tools.filter(tool => tool.name === "lire_blocages_envoi" ? props.canReadSendControl : !props.onlySendControl), [tools, props.canReadSendControl, props.onlySendControl]);
+  const declared = useMemo(() => tools.filter(tool => tool.name === "lire_blocages_envoi" ? props.canReadSendControl : !props.onlySendControl &&
+    (tool.name !== "comparer_offres_fournisseurs" || props.canReadSendControl)), [tools, props.canReadSendControl, props.onlySendControl]);
   useWebMcpTools(true, declared);
   return structure && meta.editorTableProps.appendSections ? <StructureProposalDialog proposal={structure} append={meta.editorTableProps.appendSections} key={structure.id} close={closeStructure} /> : null;
 }

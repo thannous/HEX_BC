@@ -14,7 +14,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { type ReactNode, useEffect, useState } from "react";
+import userEvent from "@testing-library/user-event";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserProvider } from "@/lib/auth/user-context";
@@ -34,10 +35,6 @@ vi.mock("@/components/estimates/AssemblyPicker", () => ({
   AssemblyPicker: () => null,
 }));
 
-vi.mock("@/components/estimates/SupplierComparisonPanel", () => ({
-  SupplierComparisonPanel: () => null,
-}));
-
 vi.mock("@/components/estimates/components/EstimateSuggestionRow", () => ({
   EstimateSuggestionRow: () => null,
 }));
@@ -48,16 +45,15 @@ vi.mock("@/components/estimates/components/EstimateEditorBody", () => ({
   ),
 }));
 
-vi.mock("@/components/estimates/components/EstimateEditorRow", () => ({
-  getSpreadsheetColumnKeys: () => ["title"],
-  EstimateEditorRow: ({
-    item,
-    unitValue,
-  }: {
-    item: EstimateItem;
-    unitValue?: string;
-  }) => <MockRow item={item} unitValue={unitValue} />,
-}));
+const rowMode = vi.hoisted(() => ({ real: false }));
+vi.mock("@/components/estimates/components/EstimateEditorRow", async importOriginal => {
+  const { EstimateEditorRow } = await importOriginal<typeof import("@/components/estimates/components/EstimateEditorRow")>();
+  return {
+    getSpreadsheetColumnKeys: () => ["title"],
+    EstimateEditorRow: (props: ComponentProps<typeof EstimateEditorRow>) => rowMode.real
+      ? <EstimateEditorRow {...props} /> : <MockRow item={props.item} unitValue={props.unitValue} />,
+  };
+});
 
 function MockRow({
   item,
@@ -249,6 +245,38 @@ describe("EstimateEditorTable integration", () => {
 
   afterEach(() => {
     cleanup();
+    rowMode.real = false;
+    vi.unstubAllGlobals();
+  });
+
+  it("signale dans les détails de la ligne uniquement une offre applicable qui coûte moins cher", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const line = createItem({ id: "sol", title: "Sol", quantity: 80, description: "m²",
+      unit_price_ht_cents: 300, selected_supplier_price_id: "retenue" });
+    const offer = (id: string, price: number, min_quantity: number) => ({
+      supplier_name: id, supplier_price_id: id, unit: "m²", currency: "EUR", min_quantity,
+      unit_price_cents: price, adjusted_unit_price_cents: price,
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { comparisons: [{
+      item_id: line.id, best_supplier_price_id: "Lot", selected_supplier_price_id: "retenue",
+      alternatives: [offer("Lot", 200, 150), offer("retenue", 300, 1)],
+    }] } })));
+    const { rerenderItems } = renderEstimateEditorTable({ items: [line] });
+    await user.click(screen.getByRole("button", { name: "Plus d'actions pour Sol" }));
+    await user.click(await screen.findByText("Comparer les fournisseurs"));
+    expect(await screen.findByText("Minimum 150 m²")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Details de la ligne Sol" }));
+    const hint = "Meilleur prix fournisseur disponible";
+    expect(screen.queryByText(hint)).toBeNull();
+    rerenderItems([{ ...line, quantity: 150 }]);
+    expect(await screen.findByText(hint)).toBeVisible();
+    rerenderItems([{ ...line, quantity: 150, unit_price_ht_cents: 200 }]);
+    expect(screen.queryByText(hint)).toBeNull();
+    // Same cost, but typed by hand: no offer is retained, so the applicable one is signalled.
+    rerenderItems([{ ...line, quantity: 150, unit_price_ht_cents: 200, selected_supplier_price_id: null }]);
+    expect(await screen.findByText(hint)).toBeVisible();
   });
 
   it("keeps the focused row mounted when an optimistic id is reconciled", () => {
