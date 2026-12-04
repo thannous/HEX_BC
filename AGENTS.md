@@ -56,28 +56,6 @@ Before using a UI SDK part or prop, read
 `src/components/ui` (disclosures, layout, CSS animations, scrollbars,
 performance, platform APIs), follow Modern Web Guidance.
 
-## Verification
-
-`npm run verify:fast` is the inner loop. Run `npm run verify:pr` before pushing
-a cross-cutting or high-risk change or to diagnose CI, with `-- --with-build`
-when routes, Next.js config or bundling change. For behavior a user sees,
-reuse the development server or an owned TesterArmy loop on the affected
-journeys. Never push a speculative commit to test in CI.
-
-In a new worktree, get dependencies with Storage Guard's `clone_deps.sh` and
-copy `.next/cache/{eslint,verify-pr-node-compile,audit}` from an up-to-date
-checkout.
-
-## Tests
-
-A test must turn red when the behavior it names breaks: before committing a new
-test, break the production line it protects and watch it fail.
-Assert the outcome (returned value, persisted row, request sent with its arguments),
-not a constant, a static sentence, or what a mock was told to return. A fake
-database must check the table and the filters it receives.
-Add no second test of a branch another test already covers with the same input.
-An e2e file that no suite runs is deleted or wired in the same PR.
-
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

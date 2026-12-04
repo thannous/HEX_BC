@@ -15,7 +15,7 @@ Le [démarrage local](../README.md#démarrer) guide la première connexion et [A
 | Consulter les écarts de métré avec un agent dans le navigateur | [Outils WebMCP](domaines/webmcp-metre.md) |
 | Déléguer la lecture et la préparation dans l’éditeur de devis | [Outils WebMCP du devis](domaines/webmcp-devis.md) |
 | Authentification, tenants, RLS et accès privilégiés | [Sécurité](domaines/securite-multi-tenant.md) |
-| Lancer les tests et choisir une recette | [Guide de tests](../e2e/README.md) |
+| Lancer un parcours TesterArmy en local | [Pile locale jetable](testing/tester-army-local-development.md) |
 | Migrations, types, sauvegarde et reprise des tâches | [Exploitation](../supabase/README.md) |
 | Importer les prix Sofinther | [Automatisation fournisseur](sofinther-automation.md) |
 

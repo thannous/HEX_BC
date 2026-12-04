@@ -1,6 +1,6 @@
 # TesterArmy en CI
 
-Pour exécuter un parcours, commencer par [le guide des tests](../../e2e/README.md).
+Pour exécuter un parcours, commencer par la [pile locale jetable](tester-army-local-development.md).
 
 ## Mettre à jour e2e
 

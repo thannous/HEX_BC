@@ -2,9 +2,7 @@
   "_comment": "Budget = taille au 4 décembre 2026 + 20 % (200 octets au moins), arrondie à la centaine supérieure. Un document qui dépasse son budget a grossi : retirer ce qui redit le code ou ce qu'un contrôle vérifie déjà, sinon relever la valeur dans la pull request qui en a besoin. Un nouveau document reçoit son budget dans la pull request qui l'ajoute. CHANGELOG.md est généré.",
   "maxBytes": {
     ".agents/skills/mergeone-database/SKILL.md": 1000,
-    ".agents/skills/mergeone-delivery/SKILL.md": 800,
     ".agents/skills/mergeone-estimates/SKILL.md": 1100,
-    ".agents/skills/mergeone-verification/SKILL.md": 1000,
     ".github/pull_request_template.md": 1900,
     "AGENTS.md": 5700,
     "CLAUDE.md": 300,
@@ -55,7 +53,6 @@
     "docs/testing/tiered-bulk-aid.md": 500,
     "docs/testing/tiered-bulk-mosplit.md": 600,
     "docs/typographie-atelier.md": 1100,
-    "e2e/README.md": 4600,
     "e2e/army/takeoff/generated-review-contract.md": 500,
     "e2e/army/takeoff/team-b-fixture-contract.md": 600,
     "e2e/fixtures/business/README.md": 1800,
