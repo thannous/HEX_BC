@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
-import { CountMarksScope, type CountMarksAnswer, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountMarksScope, useCountMarks, type CountMarksAnswer, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksTools } from "@/components/takeoff/count-marks/CountMarksTools";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
@@ -247,6 +247,117 @@ describe("review of #485", () => {
     expect(screen.queryByTestId("reperes-liste")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Relire" }));
     expect(await screen.findByTestId("reperes-liste")).toBeInTheDocument();
+  });
+
+  // TI-777, written before the fix: marks that could not be read said so, with no way to read them again but another item.
+  it("reads the marks again with « Réessayer » after a failed read, and gives the keyboard to the list", async () => {
+    const served = double(view([mark(1), mark(2, { x: 0.1 })]));
+    const steady = served.reader.readPage;
+    let failed = false;
+    served.reader.readPage = vi.fn(async (input) => {
+      if (failed) return steady(input);
+      failed = true;
+      throw new TakeoffApiError("Erreur du serveur", 500, null, "INTERNAL_ERROR");
+    }) as typeof steady;
+    mount(served.reader);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Les repères de ce poste n’ont pas pu être lus.");
+    expect(served.reads).toEqual([]);
+    const button = within(alert).getByRole("button", { name: "Réessayer" });
+    act(() => button.focus());
+    fireEvent.click(button);
+    expect(await screen.findByTestId("reperes-liste")).toBeInTheDocument();
+    expect(served.reads.map(({ answerId, page }) => [answerId, page])).toEqual([[ANSWER, 7]]);
+    expect(screen.getAllByTestId("repere")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(list()));
+  });
+
+  // Review of TI-777: the keyboard after a « Réessayer » that does not end on the list.
+  it("gives the keyboard back to « Réessayer » when the marks fail again", async () => {
+    const served = double(view([mark(1)]), { readError: new TakeoffApiError("Erreur du serveur", 500, null, "INTERNAL_ERROR") });
+    mount(served.reader);
+    const button = within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" });
+    act(() => button.focus());
+    fireEvent.click(button);
+    await waitFor(() => expect(served.reads).toHaveLength(2));
+    const again = within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" });
+    await waitFor(() => expect(document.activeElement).toBe(again));
+  });
+
+  it("gives the keyboard to « Relire » when the marks read again are still changing", async () => {
+    const served = double(view([]));
+    let failed = false;
+    let n = 0;
+    served.reader.readPage = vi.fn(async () => {
+      if (!failed) {
+        failed = true;
+        throw new TakeoffApiError("Erreur du serveur", 500, null, "INTERNAL_ERROR");
+      }
+      // Each lot at another revision: the page never holds still (as in « never shows a page read at two revisions »).
+      n += 1;
+      return view([mark(n)], { revision: n, nextAfter: n % 2 ? id(n) : null });
+    }) as CountMarksReader["readPage"];
+    mount(served.reader);
+    const button = within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" });
+    act(() => button.focus());
+    fireEvent.click(button);
+    expect(await screen.findByTestId("reperes-changent")).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Relire" })));
+  });
+
+  it("gives the keyboard to what the panel says when the marks read again were corrected after the send", async () => {
+    let failed = false;
+    const served = double(view([mark(1, { state: "retained" })], { revision: 5 }));
+    const steady = served.reader.readPage;
+    served.reader.readPage = vi.fn(async (input) => {
+      if (!failed) {
+        failed = true;
+        throw new TakeoffApiError("Erreur du serveur", 500, null, "INTERNAL_ERROR");
+      }
+      return steady(input);
+    }) as typeof steady;
+    render(
+      <CountMarksScope projectId={PROJECT} answer={answer} page={7} itemLabels={{}} reader={served.reader} sentRevision={3}>
+        <div><CountMarksPanel sent /></div>
+      </CountMarksScope>,
+    );
+    const button = within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" });
+    act(() => button.focus());
+    fireEvent.click(button);
+    const line = await screen.findByText("Repères corrigés après l’envoi.");
+    await waitFor(() => expect(document.activeElement).toBe(line));
+  });
+
+  it("holds « Réessayer » while the marks are already read again (the window regained): one read at a time", async () => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const served = double(view([mark(1)]));
+    const steady = served.reader.readPage;
+    served.reader.readPage = vi.fn(async (input) => {
+      calls += 1;
+      if (calls === 1) throw new TakeoffApiError("Erreur du serveur", 500, null, "INTERNAL_ERROR");
+      await held;
+      return steady(input);
+    }) as typeof steady;
+    /** What the window's return does (CountSymbolSearch): the marks shown read again. */
+    function WindowReturn() {
+      const marks = useCountMarks();
+      return <button type="button" onClick={() => marks?.readAgain()}>Retour sur la fenêtre</button>;
+    }
+    render(
+      <CountMarksScope projectId={PROJECT} answer={answer} page={7} itemLabels={{}} reader={served.reader}>
+        <div><CountMarksPanel /><WindowReturn /></div>
+      </CountMarksScope>,
+    );
+    const button = within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" });
+    fireEvent.click(screen.getByRole("button", { name: "Retour sur la fenêtre" }));
+    await waitFor(() => expect(calls).toBe(2));
+    fireEvent.click(button);
+    await act(async () => { release(); await held; });
+    expect(await screen.findByTestId("reperes-liste")).toBeInTheDocument();
+    expect(calls).toBe(2);
   });
 
   it("asks « same object » or « distinct » about each retained mark the database names when it refuses a gesture", async () => {
