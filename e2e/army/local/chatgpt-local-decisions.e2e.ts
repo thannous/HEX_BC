@@ -154,6 +154,8 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     // The launch finds two indices of one plan: it asks which one to keep, in the plans, and launches nothing.
     await launch.click();
     await expect(dialog.getByText("Quelle version retenir ?", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    // Until a version is kept, nothing can be launched.
+    await expect(launch).toBeDisabled();
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);
     const screenshot = await app.screenshot("localrev01-plan-choice");

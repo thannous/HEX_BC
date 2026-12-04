@@ -26,7 +26,7 @@ import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "@/lib/takeoff/preparation-from-
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
 /** Where a missing piece is set: the launch bar leads there, opening what holds it. */
-export type TakeoffPageTarget = "plans" | "quantities" | "scope" | "unit" | "scale" | "questions" | "pages" | "purchase" | "destination" | "ai";
+export type TakeoffPageTarget = "plans" | "quantities" | "scope" | "unit" | "scale" | "questions" | "pages" | "purchase" | "destination" | "ai" | "payment";
 export type TakeoffPageMissing = { key: string; message: string; target: TakeoffPageTarget };
 
 const MEASURES = ["count", "measure_length", "measure_area", "extract_quantities"] as const satisfies readonly TakeoffSpecificObjective[];
@@ -98,18 +98,26 @@ export type TakeoffPreparationPageProps = {
   triage: ReactNode;
   aiSettings: ReactNode;
   newAnalysis: ReactNode;
-  launch: { summary: string; payer: ReactNode; button: ReactNode; notices: ReactNode; errors: ReactNode };
+  /** How many launches the server refused: each brings the focus back to the plans. */
+  refusals?: number;
+  launch: {
+    summary: string; payer: ReactNode; button: ReactNode; notices: ReactNode; errors: ReactNode;
+    /** Where the results go when it is an estimate version: never only inside the collapsed settings. */
+    destination?: ReactNode;
+    /** The AI settings a spending launch must show before its click (API key ceiling, payment to connect). */
+    payment?: ReactNode;
+  };
 };
 
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, briefPlans,
   documentControls, destinationControls, planChoice, blockers, extraMissing, launchDisabled, aiAttention, plansNotices, assistance, profiles,
-  triage, aiSettings, newAnalysis, launch,
+  triage, aiSettings, newAnalysis, launch, refusals = 0,
 }: TakeoffPreparationPageProps) {
   const id = useId();
   const ids = {
     plans: `${id}-plans`, quantities: `${id}-quantities`, scope: `${id}-scope`, unit: `${id}-unit`, scale: `${id}-scale`,
-    questions: `${id}-questions`, pages: `${id}-pages`, purchase: `${id}-purchase`, destination: `${id}-destination`, ai: `${id}-ai`,
+    questions: `${id}-questions`, pages: `${id}-pages`, purchase: `${id}-purchase`, destination: `${id}-destination`, ai: `${id}-ai`, payment: `${id}-payment`,
   } satisfies Record<TakeoffPageTarget, string>;
   const objectives = getTakeoffObjectives(draft.objective);
   const estimate = draft.objective === "estimate";
@@ -141,6 +149,11 @@ export function TakeoffPreparationPage({
   const [scopeOpen, setScopeOpen] = useState(filtered);
 
   const [focus, setFocus] = useState<{ id: string; count: number } | null>(null);
+  const [seenRefusals, setSeenRefusals] = useState(refusals);
+  if (refusals !== seenRefusals) {
+    setSeenRefusals(refusals);
+    setFocus((previous) => ({ id: ids.plans, count: (previous?.count ?? 0) + 1 }));
+  }
   useEffect(() => {
     if (!focus) return;
     const element = document.getElementById(focus.id) ?? document.getElementById(ids.quantities);
@@ -248,7 +261,11 @@ export function TakeoffPreparationPage({
                   aria-label={choice ? [source.document_name, choice.describe(source.document_id)].filter(Boolean).join(" ") : `Utiliser ${source.document_name}`}
                   onChange={(event) => {
                     if (choice) choice.onChoose(source.document_id, event.target.checked);
-                    else changeSource(source.document_id, { active: event.target.checked });
+                    else {
+                      changeSource(source.document_id, { active: event.target.checked });
+                      // A plan made active joins the plans to choose: it is chosen by the same click.
+                      if (planChoice && source.kind === "plan") planChoice.onChoose(source.document_id, event.target.checked);
+                    }
                   }} />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium wrap-anywhere">{source.document_name}</span>
@@ -453,10 +470,12 @@ export function TakeoffPreparationPage({
         </div>}
       </div>
       {launch.notices}
+      {launch.payment && <div id={ids.payment} tabIndex={-1} className="space-y-3 outline-none">{launch.payment}</div>}
       {launch.errors}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 text-sm">
           <p className="font-medium">{launch.summary}</p>
+          {launch.destination && <div className="text-muted-foreground">{launch.destination}</div>}
           {launch.payer && <div className="text-muted-foreground">{launch.payer}</div>}
         </div>
         <div className="max-sm:w-full [&>button]:min-h-11 [&>button]:max-sm:w-full">{launch.button}</div>

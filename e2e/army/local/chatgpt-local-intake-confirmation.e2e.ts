@@ -577,7 +577,8 @@ for (const scenario of copyScenarios) {
         await screen.getByRole("button", "Modifier – Périmètre", { exact: true }).click();
         await screen.getByLabel("Périmètre 1", { exact: true }).fill("Périmètre du dossier mis à jour.");
         await screen.getByRole("button", "Enregistrer", { exact: true }).click();
-        await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+        // Both identical files carry the previous analysis. Go straight to the brief review.
+        await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
         const selection = (await ownedPlanChoices(projectId)).filter(plan => plan.id === id);
         expect(selection).toHaveLength(1);
         // An already-open client can still submit B, with the genuine notice for this payer.
@@ -591,7 +592,7 @@ for (const scenario of copyScenarios) {
         expect(await readOwnedAffaireJobs(projectId)).toHaveLength(1);
         expect(await planReads() - before).toBe(1);
         expect((await bucket.update(filePath, changed, { contentType: "application/pdf" })).error).toBeNull();
-        await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+        await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
         await expect(twin).toBeEnabled();
         return;
       } else if (scenario.startsWith("AUTO11")) {
@@ -945,8 +946,9 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
       .toEqual([[1, 4]]);
     const [recorded] = (await revisions()).data!;
     expect(recorded.sources).toMatchObject({ kind: "dossier", cctp: [], plans: [{ name, pages: [1] }] });
+    // The consumer checks a blocked list again after two minutes, on its next polling pass.
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(({ state, outcome }) => [state, outcome]),
-      { timeout: 180_000 }).toEqual([["closed", "success"]]);
+      { timeout: 220_000 }).toEqual([["closed", "success"]]);
     const [job] = await readOwnedAffaireJobs(projectId);
     const measurement = await owner.client.from("takeoff_items").select("designation, quantity").eq("job_id", job.id);
     expect(measurement.data?.find(({ designation }) => designation === "Cassette intérieure quatre voies")?.quantity).toBe(1);

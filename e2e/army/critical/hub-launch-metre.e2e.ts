@@ -118,7 +118,7 @@ armyTest("PRE06 long inclusions and exclusions remain readable and survive a rel
     boundary: "Fictional long scope, persisted without launching or applying an estimate." });
 });
 
-armyTest("PRE05 dossier defaults launch in one click and stay unsaved on reopening, without creating an analysis", options, async ({ app, screen, browser, army }) => {
+armyTest("PRE05 dossier defaults are ready to launch in one click and stay unsaved on reopening, without creating an analysis", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { estimate, file, jobs, dialog, client } = await setup(ui, "PRE05");
   const stored = async () => {
@@ -137,6 +137,8 @@ armyTest("PRE05 dossier defaults launch in one click and stay unsaved on reopeni
   await expect(dialog.getByRole("list", "Pour lancer le métré", { exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel("Fournisseur IA", { exact: true })).toHaveCount(0);
+  // What the click saves and confirms (level C, ChatGPT, analysis only, every page) is checked by TakeoffPreparationPage.test.tsx;
+  // the click itself by HUB launches. Here: the defaults alone write nothing.
   const before = await stored();
   await ui.browser.reload();
   const reopened = await openTakeoffPreparation(ui);

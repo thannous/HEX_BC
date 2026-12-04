@@ -124,7 +124,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 6, requireExplicitConfirmations: true });
     const saved = actions.save.mock.lastCall![0].draft as TakeoffPreparation;
     expect(saved).toMatchObject({ objective: "measure_all", objective_confirmed: true, scope: { confirmed: true },
-      conventions: { confirmed: true }, destination: { kind: "analysis_only", confirmed: true }, sources: [{ document_id: SOURCE.document_id, confirmed: true }] });
+      conventions: { confirmed: true, unit_mode: "per_item", unit: null }, destination: { kind: "analysis_only", estimate_version_id: null, confirmed: true },
+      processing: { level: "C", provider: "chatgpt" }, sources: [{ document_id: SOURCE.document_id, confirmed: true }] });
     expect(serverAccepts(saved).can_launch).toBe(true);
   });
 
@@ -320,16 +321,29 @@ describe("TakeoffPreparationPanel as a page", () => {
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(storedRevision, "measure_all", [{ id: plan.id, version: plan.version }], keyNotice.digest, paymentChoice));
   });
 
-  it("shows the target version among the advanced settings of a launch on a version", async () => {
+  it("shows the target version among the advanced settings of a launch on a version, and names it beside the launch", async () => {
     stored.destination = { kind: "estimate_review", estimate_version_id: VERSION_ID, reviewer: null, confirmed: false };
     render(<TakeoffPreparationPanel {...props} analysisOnly={false} estimateVersionId={VERSION_ID} onLaunch={vi.fn()}
+      destinationSummary="Un nouveau brouillon sera créé depuis V1 avant lancement."
       destinationControls={<label>Version cible<select defaultValue={VERSION_ID}><option value={VERSION_ID}>V2</option></select></label>} />);
     await screen.findByRole("heading", { name: "Plans à lire" });
     expect(screen.getByRole("combobox", { name: "Version cible", hidden: true })).not.toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("Un nouveau brouillon sera créé depuis V1 avant lancement.")).toBeVisible();
     fireEvent.click(screen.getByText("Réglages avancés"));
     expect(screen.getByRole("combobox", { name: "Version cible" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Destination des résultats" })).toHaveValue("estimate_review");
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+  });
+});
+
+describe("TakeoffPreparationPanel as a page, paying with the member's API key", () => {
+  it("shows the key's ceiling above the launch without opening the advanced settings", async () => {
+    readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    const launchBar = within(await screen.findByRole("region", { name: "Lancement" }));
+    expect(await launchBar.findByText(/Plafond pour cette demande avec votre clé API OpenAI/)).toBeVisible();
+    expect(advanced()).not.toHaveAttribute("open");
+    expect(launchBar.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
   });
 });
 
@@ -363,6 +377,20 @@ describe("TakeoffPreparationPanel as a page, for a relaunch", () => {
     await user.click(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" }));
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(expect.any(Number), 1, [SECOND_PLAN.document_id]));
     expect(actions.confirm).toHaveBeenCalledWith(expect.objectContaining({ planFileIds: [SECOND_PLAN.document_id], requireExplicitConfirmations: true }));
+  });
+
+  it("chooses, in one click, a plan the preparation had left aside", async () => {
+    stored = buildDeducedTakeoffPreparation({ sources: [SOURCE, SECOND_PLAN], planSetId: PLAN_SET_ID });
+    stored.sources = stored.sources.map((source) => source.document_id === SECOND_PLAN.document_id ? { ...source, active: false } : source);
+    availableSources = [SOURCE, SECOND_PLAN];
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={{ ...relaunchPlans, defaultIds: [SOURCE.document_id] }}
+      onRefreshRelaunchPlans={vi.fn().mockResolvedValue(relaunchPlans)} onLaunch={vi.fn()} />);
+    const second = await screen.findByRole("checkbox", { name: `Utiliser ${SECOND_PLAN.document_name}` });
+    expect(second).not.toBeChecked();
+    await user.click(second);
+    expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+2\.pdf/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Relancer 2 plans avec mon forfait" })).toBeEnabled();
   });
 
   it("asks for at least one plan when every plan is unticked", async () => {

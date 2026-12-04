@@ -65,6 +65,8 @@ export type TakeoffPreparationPanelProps = {
   launchNotice?: string | null;
   /** The analysis has no version until its send: the destination is the analysis and its review only. */
   analysisOnly?: boolean;
+  /** The estimate version the results go to, said beside the page's launch button. */
+  destinationSummary?: string | null;
 } & (
   | { onLaunch: (revision: number, planFileCount: number, planIds?: string[], paymentChoice?: TakeoffPaymentChoice) => Promise<void>; briefConfirmation?: never }
   | { briefConfirmation: BriefConfirmation; onLaunch?: never }
@@ -75,10 +77,12 @@ export function TakeoffPreparationPanel(props: TakeoffPreparationPanelProps) {
   return <TakeoffPreparationPanelContent key={`${user?.tenantId ?? "unknown"}:${user?.profile?.id ?? "unknown"}:${props.projectId}`} {...props} />;
 }
 
-function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps) {
+function TakeoffPreparationPanelContent({ projectId, asPage = false, destinationSummary = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps) {
   const stepsId = useId();
   const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
   const [planChoices, setPlanChoices] = useState<Record<string, boolean>>({});
+  // Each refusal of a launch on the page (a revision conflict, a duplicate) brings the member back to the plans.
+  const [refusals, setRefusals] = useState(0);
   const [triaging, setTriaging] = useState(false);
   const [step, setStep] = useState(3);
   const [showOptions, setShowOptions] = useState(false);
@@ -228,7 +232,8 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
       confirmForLaunch();
       const confirmed = await confirm(choosePlans ? chosen : undefined, choice, asPage);
       if (confirmed === null) {
-        if (!asPage) openStep(0);
+        if (asPage) setRefusals((count) => count + 1);
+        else openStep(0);
         return;
       }
       if (isRelaunch && (confirmed.planFileIds.length !== chosen.length || chosen.some((id) => !confirmed.planFileIds.includes(id)))) {
@@ -375,7 +380,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
   const relaunchWithoutCopy = relaunchPlans?.withoutCopy.length ? <Alert variant="warning"><AlertDescription>
     {describeTakeoffRelaunchChoice({ withoutCopy: relaunchPlans.withoutCopy, remaining: [] })}
   </AlertDescription></Alert> : null;
-  const changedSources = record && record.changedSourceIds.length > 0 && <Alert variant="warning"><AlertDescription>Des documents ont changé depuis la dernière préparation. Vérifiez les sources concernées et les confirmations rouvertes ; les analyses précédentes sont conservées.</AlertDescription></Alert>;
+  const changedSources = record && record.changedSourceIds.length > 0 && <Alert variant="warning"><AlertDescription>Des documents ont changé depuis la dernière préparation. Vérifiez les sources concernées{asPage ? "" : " et les confirmations rouvertes"} ; les analyses précédentes sont conservées.</AlertDescription></Alert>;
   const legacyNotice = draft.provenance?.converted_from_legacy && <p className="text-sm text-muted-foreground">Préparation précédente adaptée à l’analyse détaillée. Vérifiez les sources et le périmètre avant le lancement.</p>;
 
   if (asPage) {
@@ -384,21 +389,28 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
         : isRelaunch ? "Cochez au moins un plan à relancer." : "Cochez au moins un plan à lire." }] : []),
       ...(briefPlanCountInvalid ? [{ key: "brief-plans", target: "plans" as const, message: briefPlans.length ? "Choisissez au maximum 20 plans." : "Retenez au moins un plan disponible." }] : []),
       ...(needsAnalysisDestination ? [{ key: "analysis-destination", target: "destination" as const, message: "Cette préparation visait une version de devis : choisissez « Analyser sans devis »." }] : []),
-      ...(paymentShown && !payment.loading && (!paymentReady || stale || paymentQuote?.error) ? [{ key: "ai-settings", target: "ai" as const, message: "Rechargez les réglages IA." }] : []),
     ];
     const payer = !launchDisabled && (briefConfirmation ? briefPayer : <p>{keyPayment ? "Avec votre clé API OpenAI" : "Avec votre forfait ChatGPT"}</p>);
+    // A launch that spends on the member's key, follows a changed default or needs a plan connected shows its AI settings
+    // (the ceiling, the change, the link) above its button, never only inside the collapsed settings.
+    const paymentAtLaunch = Boolean(paymentShown && !briefConfirmation && (keyPayment || payment.defaultSourceChanged || !support.chatGpt));
+    if (paymentShown && !payment.loading && (!paymentReady || stale || paymentQuote?.error)) {
+      extraMissing.push({ key: "ai-settings", target: paymentAtLaunch ? "payment" : "ai",
+        message: stale || paymentQuote?.error ? "Rechargez les réglages IA." : "Choisissez qui paie le métré dans les réglages IA." });
+    }
     return <TakeoffPreparationPage projectId={projectId} draft={draft} sources={displayedSources} availableSources={availableSources}
       onChange={updateDraft} locked={locked} analysisOnly={analysisOnly} estimateVersionId={estimateVersionId} orderedQuestionIds={orderedQuestionIds}
       saveState={saveState === "saved" && !persistedRevision ? "pending" : saveState} briefPlans={briefConfirmation?.plans}
       documentControls={documentControls} destinationControls={destinationControls}
       planChoice={choosePlans ? { relaunch: isRelaunch, planIds: availablePlans.map((plan) => plan.document_id), chosen, describe: describeRelaunchPlan,
         unavailable: (id) => Boolean(relaunchPlans && !relaunchPlans.currentIds.includes(id)), onChoose: choosePlan } : undefined}
-      blockers={readiness?.blockers ?? []} extraMissing={extraMissing} launchDisabled={launchDisabled}
-      aiAttention={Boolean(paymentShown && (stale || payment.error || paymentQuote?.error))}
+      blockers={readiness?.blockers ?? []} extraMissing={extraMissing} launchDisabled={launchDisabled} refusals={refusals}
+      aiAttention={!paymentAtLaunch && Boolean(paymentShown && (stale || payment.error || paymentQuote?.error))}
       plansNotices={<>{relaunchWithoutCopy}{changedSources}{legacyNotice}</>}
       assistance={assistance} profiles={profiles} triage={triage(true)}
       aiSettings={<>
-        {paymentShown ? <>{!briefConfirmation && paymentSummary}{paymentFields}</>
+        {paymentAtLaunch ? <p className="text-sm text-muted-foreground">Les réglages IA de cette demande figurent au-dessus du bouton de lancement.</p>
+          : paymentShown ? <>{!briefConfirmation && paymentSummary}{paymentFields}</>
           : <p className="text-sm text-muted-foreground">Les réglages IA se choisissent au lancement.</p>}
       </>}
       newAnalysis={record?.confirmedAt && !briefConfirmation ? <div className="space-y-1">
@@ -409,6 +421,8 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
       launch={{
         summary: describeTakeoffPageLaunch(selectedPlanCount, effective.objective),
         payer, button: launchButton,
+        destination: !analysisOnly && destinationSummary ? <p>{destinationSummary}</p> : null,
+        payment: paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null,
         notices: <>{pagesNotice}{statusNotices}{reservations}</>,
         errors: errorNotice,
       }} />;

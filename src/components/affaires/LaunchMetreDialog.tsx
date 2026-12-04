@@ -138,7 +138,7 @@ function buildVersionOptions(input: {
       versionNumber: input.currentVersion.versionNumber,
       mode: "existing_draft",
       label: `Utiliser ${versionBusinessLabel(input.currentVersion.versionNumber)} (brouillon courant)`,
-      helper: "Le métré sera rattaché directement à ce brouillon.",
+      helper: `Le métré sera rattaché directement au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`,
     });
     seen.add(input.currentVersion.id);
   }
@@ -172,7 +172,7 @@ function buildVersionOptions(input: {
           : `Créer un brouillon depuis ${versionBusinessLabel(input.currentVersion.versionNumber)}`,
       helper:
         input.currentVersion.status === "draft"
-          ? "Le métré sera rattaché directement à ce brouillon."
+          ? `Le métré sera rattaché directement au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`
           : `Un nouveau brouillon sera créé depuis ${versionBusinessLabel(input.currentVersion.versionNumber)} avant lancement.`,
     });
   }
@@ -624,6 +624,7 @@ function LaunchMetreDialogContent({
                   planSetId={selectedPlanSet.id}
                   estimateVersionId={versionMode ? selectedVersionOption?.id ?? null : null}
                   analysisOnly={!versionMode}
+                  destinationSummary={versionMode ? selectedVersionOption?.helper ?? null : null}
                   disabled={pageNavigating || isSubmitting}
                   launchDisabled={!hasTargetVersion || launchMode.kind === "save_only"}
                   launchNotice={launchMode.kind === "save_only" ? launchMode.reason : null}

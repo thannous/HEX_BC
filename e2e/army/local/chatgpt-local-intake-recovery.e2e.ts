@@ -329,8 +329,14 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     } else {
       for (const width of [1440, 390]) {
         await browser.setViewport({ width, height: 844 });
-        // The page fits the width: no horizontal scroll.
-        expect(await browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        // The page and the preparation's own frame fit the width: no horizontal scroll, nothing clipped inside the section.
+        expect(await browser.evaluate(() => {
+          const frame = document.getElementById("affaire-takeoff-preparation-title")?.closest("section");
+          if (!frame) return false;
+          const bounds = frame.getBoundingClientRect();
+          return document.documentElement.scrollWidth <= document.documentElement.clientWidth
+            && bounds.left >= 0 && bounds.right <= window.innerWidth && frame.scrollWidth <= frame.clientWidth;
+        })).toBe(true);
         screenshots.push(await app.screenshot(`relance-plans-${width}`));
       }
     }
