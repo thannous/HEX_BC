@@ -1645,6 +1645,21 @@
         "Les quatre fonctions remplacées appellent le nouvel auxiliaire. Leur définition correspond au fichier fusionné, sans repli de unit_code sur description. Le propriétaire, SECURITY DEFINER, search_path, les autres paramètres de configuration et les droits d’exécution sont identiques au relevé préalable.",
         "Le projet a indiqué ACTIVE_HEALTHY avant et après et le conseiller de sécurité a retourné les mêmes résultats. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Devis · annulation d’une demande de verrou en attente (PR #958)",
+      "migrations": [
+        "20261204124702_retire_pending_draft_lock_session"
+      ],
+      "checks": [
+        "La PR #958 a été fusionnée dans main au commit 1fbd3f2ee. Les 3 683 octets du SQL correspondent au manifeste (SHA-256 5464c750aeb46327ca628e2ba355a4ab762fdb3c2a540051e80656001642b964). https://github.com/thannous/HEX_BC/pull/958",
+        "Le registre partagé est passé de 519 à 520 entrées. La version 20261204170212, enregistrée à 17 h 02 min 12 s UTC, contient un seul bloc SQL de même longueur et de même empreinte. Les 519 entrées précédentes sont présentes.",
+        "La table private.retired_draft_lock_sessions est vide, avec RLS activée et des droits réservés à son propriétaire. Les deux clés étrangères en cascade, la clé primaire et l’index sur user_id correspondent au SQL fusionné.",
+        "La définition de public.assign_draft_lock_tenant_id correspond au SQL fusionné et contient le contrôle DRAFT_LOCK_SESSION_RETIRED. Le propriétaire, SECURITY DEFINER, search_path et les droits sont identiques au relevé préalable. Les sept déclencheurs de public.draft_locks et leurs définitions sont identiques avant et après.",
+        "Le corps de public.retire_estimate_draft_lock_session correspond au fichier fusionné. La fonction est SECURITY DEFINER avec un search_path vide. authenticated et service_role ont EXECUTE. PUBLIC et anon en sont privés. Le corps refuse un auth.uid() nul avant toute écriture. Les vérifications se sont limitées à des lectures.",
+        "Le projet a indiqué ACTIVE_HEALTHY avant et après. Le conseiller de sécurité a ajouté un avis pour la nouvelle table privée avec RLS sans politique et un avis pour la nouvelle fonction SECURITY DEFINER exécutable par authenticated. Les résultats précédents sont toujours présents. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
     }
   ]
 }
