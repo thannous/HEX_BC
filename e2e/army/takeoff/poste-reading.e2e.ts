@@ -254,10 +254,12 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
       const columns = Array.from(table.tHead!.rows[0].cells).map((cell) => cell.textContent?.trim());
       return itemIds.map((id) => {
         const line = document.querySelector<HTMLTableRowElement>(`[data-testid="poste-${id}"]`)!;
-        return ["Observé", "Retenu"].map((column) => line.cells[columns.indexOf(column)].textContent?.trim());
+        return ["Mesuré sur plan", "Retenu au devis"].map((column) => line.cells[columns.indexOf(column)].textContent?.trim());
       });
     }, [ids[LAVABO], ids[WC]]);
-    expect(totals).toEqual([["2 u", ""], ["", ""]]);
+    // Uncertain on one plan, the item's measure is « À vérifier »: a provisional hint never adds to a total (neither 6 u nor 9 u).
+    expect(totals).toEqual([["À vérifier", "À décider"], ["À vérifier", "À décider"]]);
+    await expect(row(LAVABO).getByText("6 u", { exact: true })).toHaveCount(0);
 
     await ui.browser.setViewport({ width: 390, height: 844 });
     await ui.app.open(`${href}?postePlan=${planA}`);
@@ -412,7 +414,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       await ui.browser.reload();
       await waitForHydration(ui.browser);
       await expect(row(WC)).toContainText("Mesuré");
-      await expect(row(WC)).toContainText("À vérifier");
+      await expect(row(WC)).toContainText("À décider");
       expect(Number((await querySql(`select count(*) from public.takeoff_item_answer_decisions where answer_id in
         (${added.map(({ id }) => `'${id}'`).join(", ")});`)).find((line) => /^\s*\d+\s*$/.test(line)))).toBe(0);
       await expect(row(LAVABO)).toContainText("Mesuré");

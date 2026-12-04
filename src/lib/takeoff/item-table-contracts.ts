@@ -13,6 +13,7 @@ import {
   ITEM_SET_ASIDE_REASONS,
   type ItemTableLine,
 } from "@/lib/takeoff/item-table";
+import { ITEM_LIST_ORIGINS } from "@/lib/takeoff/item-comparison";
 import { TAKEOFF_UNIT_STATES } from "@/lib/takeoff/launch-request-coverage";
 import { QUANTITY_ENTRY_CATEGORIES, quantityEntrySchema, type QuantityEntryCategory } from "@/lib/takeoff/quantity-entry";
 import {
@@ -47,6 +48,9 @@ export const itemTableScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("affaire") }).strict(),
   z.object({ kind: z.literal("plan"), planKey }).strict(),
 ]).describe("affaire : tous les plans où le poste a été demandé ; plan : la réponse du poste sur ce plan.");
+
+export const itemListOriginSchema = z.enum(ITEM_LIST_ORIGINS).describe(
+  "Ce dont la dernière révision de la liste est issue : dpgf, gabarit, plans du dossier, ou autre ; nulle sans liste. Présent seulement si la demande porte listOrigin=1.");
 
 export const itemTableSectionTitleSchema = z.string().min(1).max(4000);
 export const itemTableGapSchema = z.literal("review");
@@ -187,6 +191,7 @@ export const itemTableResponseSchema = z.object({
   list: z.object({ revisionId: uuid, revision: count, itemCount: count }).strict().nullable()
     .describe("La révision enregistrée de la liste des postes ; nulle tant qu’aucune n’est enregistrée."),
   hasDpgfReference: z.boolean().optional().describe("Présence d’une quantité de référence dans la révision, dans toute l’affaire, si demandée."),
+  listOrigin: itemListOriginSchema.nullable().optional(),
   scope: itemTableScopeSchema,
   filter: itemTableFilterSchema,
   plans: z.array(z.object({ key: planKey, name: z.string(), location: z.object({ key: z.string(), label: z.string() }).strict().nullable() }).strict()),
@@ -210,6 +215,7 @@ export type ItemTableResponse = z.infer<typeof itemTableResponseSchema>;
 /** One item of the list on its own, outside any filter (a link of the radar, the detail): null when the list does not hold it. */
 export const itemTableLineResponseSchema = z.object({
   listRevisionId: uuid.nullable().optional(),
+  listOrigin: itemListOriginSchema.nullable().optional(),
   projectId: uuid,
   canReview: z.boolean(),
   line: lineSchema,

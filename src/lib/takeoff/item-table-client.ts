@@ -41,6 +41,7 @@ export function fetchItemTable(projectId: string, address: ItemTableAddress, det
   if (detail) params.set("detail", "1");
   // Asked for by name: a tab still running the client from before the section filter refuses a facet it does not know.
   params.set("sectionFacet", "1");
+  params.set("listOrigin", "1");
   if (options?.includeDpgfReference) params.set("includeDpgfReference", "1");
   if (options?.includeProofPlanNames) params.set("proofPlanNames", "1");
   return call(`${base(projectId)}?${params.toString()}`, { method: "GET",
@@ -70,7 +71,8 @@ export function fetchItemHistory(projectId: string, itemId: string, page: { offs
 
 /** One item of the list outside any filter (a link of the radar, the detail of an item). */
 export function fetchItemLine(projectId: string, itemId: string, detail = false, options?: { signal?: AbortSignal }) {
-  return call(`${base(projectId)}/${encodeURIComponent(itemId)}${detail ? "?detail=1" : ""}`, { method: "GET", signal: options?.signal }, itemTableLineResponseSchema, READ_FAILURE,
+  // The list's origin is asked for by name: a tab still running the client from before it refuses a property it does not know.
+  return call(`${base(projectId)}/${encodeURIComponent(itemId)}?${detail ? "detail=1&" : ""}listOrigin=1`, { method: "GET", signal: options?.signal }, itemTableLineResponseSchema, READ_FAILURE,
     TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 

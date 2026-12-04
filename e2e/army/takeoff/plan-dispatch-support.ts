@@ -199,7 +199,9 @@ export async function runOwnedTakeoffCommand(owner: WorkerOwner, args: string[])
 export type DispatchAnswer = { event: "result"; pass: { ran: string[]; closed: string[]; nextDueAt: string | null };
   calls: Array<{ jobId: string; startedAt: number; endedAt: number; files: Array<{ mimeType: string; bytes: number; sha256: string }>; mode: string;
     /** The items a reading against the list asked, as the dispatcher intercepted its prompt's manifest. */
-    requested?: Array<Record<string, unknown>> }>;
+    requested?: Array<Record<string, unknown>>;
+    /** The texts of `promptMarkers` the call's prompt contained. */
+    promptMarkers?: string[] }>;
   maxInFlight: number };
 
 export type OwnedPlanLine = { designation: string; quantity: number; unit: string; source_page: number };
@@ -218,6 +220,8 @@ type OwnedItemAnswer = { quantity: number; unit: string; page: number } | "omit"
 export async function runOwnedPlanDispatch(ui: WorkerUi, owner: WorkerOwner, projectId: string,
   options: { modes?: Record<string, "success" | "terminal" | "timeout" | "hold" | "release">; delayMs?: number; mailCollector?: string;
     items?: Record<string, OwnedPlanLine[]>; releaseFile?: string;
+    /** Texts looked for in each reading's prompt against the list (`DispatchAnswer.calls[].promptMarkers`). */
+    promptMarkers?: string[];
     /** Scripted item answers and out-of-list findings. Their pages are local to the copied PDF. */
     itemAnswers?: Record<string, {
       items?: Record<string, OwnedItemAnswer>;
@@ -232,6 +236,7 @@ export async function runOwnedPlanDispatch(ui: WorkerUi, owner: WorkerOwner, pro
     "scripts/tester-army/takeoff-plan-dispatch.mjs", projectId, ui.army.runPrefix], { timeout: 120_000, env: childEnv(owner, {
     ARMY_TAKEOFF_PLAN_MODES: JSON.stringify(options.modes ?? {}), ARMY_TAKEOFF_PROVIDER_DELAY_MS: String(options.delayMs ?? 0),
     ARMY_TAKEOFF_PLAN_ITEMS: JSON.stringify(options.items ?? {}), ARMY_TAKEOFF_ITEM_ANSWERS: JSON.stringify(options.itemAnswers ?? {}),
+    ARMY_TAKEOFF_PROMPT_MARKERS: JSON.stringify(options.promptMarkers ?? []),
     ...(options.releaseFile ? { ARMY_TAKEOFF_HOLD_RELEASE_FILE: options.releaseFile } : {}),
     ...(options.mailCollector ? {
       E2E_TAKEOFF_MAIL_COLLECTOR_ORIGIN: options.mailCollector,

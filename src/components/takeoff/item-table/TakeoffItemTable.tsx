@@ -17,6 +17,13 @@ import { ChevronDown, CircleHelp } from "lucide-react";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { atelierProofHref, atelierProofs } from "@/lib/takeoff/atelier-proof";
 import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
+import {
+  describeItemGap,
+  describeItemGapPercent,
+  describeItemReference,
+  ITEM_COMPARISON_LABELS,
+  itemComparison,
+} from "@/lib/takeoff/item-comparison";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
 import { useTakeoffPaymentSettings } from "../useTakeoffPaymentSettings";
@@ -43,7 +50,6 @@ import {
 } from "@/lib/takeoff/item-table-contracts";
 import {
   formatItemCount,
-  formatItemPercent,
   formatItemQuantity,
   ITEM_DECISION_LABELS,
   ITEM_INELIGIBILITY_LABELS,
@@ -585,7 +591,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const sends = planScope ? planSends(pageLines, planScope.planKey) : [];
   const allOnPage = pageLines.length > 0 && pageLines.every(({ itemId }) => itemId in selection.items);
   const hasFilter = Object.keys(address.filter).length > 0 || address.scope.kind === "plan";
-  const columns = canReview ? 14 : 11;
+  const columns = canReview ? 15 : 12;
 
   // An access removed: the table, its detail, its history and its dialogs are withdrawn, whatever was read before.
   const refused = [error, revisions.error].find(isTakeoffReadRefusal) ?? refusal;
@@ -786,11 +792,20 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                       <th scope="col" className="w-36">État</th>
                       <th scope="col">Plans</th>
                       <th scope="col">
-                        <QuantityColumnHelp label="Observé" description="Quantité relevée par l’analyse avant revue." />
+                        <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.measured}
+                          description="Quantité relevée sur les plans par l’analyse, avant revue, avec la page de sa preuve. La DPGF n’intervient pas dans cette mesure." />
                       </th>
                       <th scope="col">
-                        <QuantityColumnHelp label="Retenu"
-                          description="Quantité prise en compte après revue. Elle peut venir d’une mesure acceptée, d’un comptage vérifié ou d’une saisie manuelle." />
+                        <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.reference}
+                          description="Quantité prévue par la DPGF pour ce poste. Elle sert après la mesure, pour comparer." />
+                      </th>
+                      <th scope="col">
+                        <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.gap}
+                          description="Mesuré sur plan moins prévu à la DPGF, pour le même poste, dans la même unité, une fois tous ses plans lus. Il ne change pas avec votre décision." />
+                      </th>
+                      <th scope="col">
+                        <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.retained}
+                          description="Quantité prise en compte après revue : une mesure acceptée, un comptage vérifié ou une saisie manuelle. Les quantités déjà envoyées au devis s’affichent en dessous, par version." />
                       </th>
                       {/* The value and its unit are typed apart, each a cell, under one heading. */}
                       {canReview ? (
@@ -799,10 +814,6 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                             description="Quantité et unité à renseigner manuellement. Une fois la saisie prise en compte, la quantité apparaît dans « Retenu »." />
                         </th>
                       ) : null}
-                      <th scope="col">
-                        <QuantityColumnHelp label="DPGF"
-                          description="Quantité de référence indiquée dans le DPGF pour ce poste. L’écart s’affiche en pourcentage lorsqu’il peut être calculé." />
-                      </th>
                       <th scope="col" className="w-[16%] min-w-40">Motifs</th>
                       <th scope="col">Décision</th>
                       <th scope="col"><span className="sr-only">Détail</span></th>
@@ -820,6 +831,9 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                       const proof = proofs.find(({ hasVectorReference }) => hasVectorReference) ?? proofs[0];
                       const counted = proof?.hasVectorReference ? null : line.readings.find(({ planKey, verifiedMarks }) =>
                         (!planScope || planKey === planScope.planKey) && verifiedMarks?.pages.length);
+                      const proofPage = counted?.answer ? counted.verifiedMarks?.pages[0] ?? null : proof?.page ?? null;
+                      const comparison = itemComparison(line, { listOrigin: data.listOrigin, wholeAffaire: !planScope });
+                      const reference = describeItemReference(comparison.reference);
                       const proofHref = counted?.answer ? takeoffItemDetailHref({ projectId, itemId: line.itemId, planKey: counted.planKey,
                         jobId: counted.answer.jobId, answerId: counted.answer.answerId, page: counted.verifiedMarks?.pages[0], from: searchParams })
                         : proof ? atelierProofHref(projectId, proof, searchParams.toString()) : detailHref;
@@ -869,10 +883,44 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                               {line.coverage.expected > 0 ? `${line.coverage.answered}/${line.coverage.expected}` : null}
                             </td>
                             <td className="tabular-nums">
-                              {line.observed ? (
-                                <>{formatItemQuantity(line.observed.quantity, line.observed.unit)}
-                                  {line.observed.partial ? <span className="text-muted-foreground"> partiel</span> : null}</>
+                              {comparison.measured.kind === "value" ? (
+                                <>{formatItemQuantity(comparison.measured.quantity, comparison.measured.unit)}
+                                  {comparison.measured.partial ? <span className="text-muted-foreground"> partiel</span> : null}
+                                  {proofPage !== null ? (
+                                    <Link href={proofHref} prefetch={false} className="block text-xs underline underline-offset-2"
+                                      aria-label={`Voir page ${proofPage} : « ${line.label} »`}
+                                      onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId, "label")}>
+                                      Voir page {proofPage}
+                                    </Link>
+                                  ) : null}</>
+                              ) : comparison.measured.kind === "to_verify" ? (
+                                <span className="font-medium text-warning">{ITEM_COMPARISON_LABELS.toVerify}</span>
                               ) : line.state === "not_found" ? "—" : null}
+                            </td>
+                            <td className="tabular-nums">
+                              {comparison.reference.kind === "value" ? (
+                                <>{comparison.reference.dpgfReference
+                                  ? <span className="text-muted-foreground">{comparison.reference.dpgfReference} · </span> : null}
+                                  {reference}</>
+                              ) : reference ? <span className="whitespace-normal text-muted-foreground">{reference}</span> : null}
+                            </td>
+                            <td className="tabular-nums">
+                              {comparison.gap ? (
+                                <>
+                                  <span className={comparison.gap.requiresReview ? "font-medium text-warning" : undefined}>
+                                    {describeItemGap(comparison.gap)}
+                                  </span>
+                                  {describeItemGapPercent(comparison.gap)
+                                    ? <span className="text-muted-foreground"> · {describeItemGapPercent(comparison.gap)}</span> : null}
+                                  {comparison.gap.quantity !== 0 ? (
+                                    <Link href={detailHref} prefetch={false} className="block text-xs underline underline-offset-2"
+                                      aria-label={`${ITEM_COMPARISON_LABELS.examine} de « ${line.label} »`}
+                                      onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId)}>
+                                      {ITEM_COMPARISON_LABELS.examine}
+                                    </Link>
+                                  ) : null}
+                                </>
+                              ) : null}
                             </td>
                             <td className="tabular-nums">
                               {line.retained ? (
@@ -885,7 +933,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                                       {line.retained.partial ? " partiel" : ""}
                                     </span>
                                   ) : null}</>
-                              ) : null}
+                              ) : line.decision === "pending" ? ITEM_COMPARISON_LABELS.toDecide : null}
                               {line.readings.filter(r=>r.sent && r.answer).flatMap(r=>revisions.data?.[r.answer!.jobId]?.flatMap(v=>{
                                 const item=v.items.find(i=>i.item_id===line.itemId);
                                 return item?[<RevisionQuantities key={`${r.answer!.jobId}/${v.version_id}`} item={item} version={v.version_number}/>]:[];
@@ -910,19 +958,6 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                                 ) : null}
                               </td>
                             ) : null}
-                            <td className="tabular-nums">
-                              {line.reference ? (
-                                <>{line.reference.dpgfReference ? `${line.reference.dpgfReference} · ` : ""}
-                                  {formatItemQuantity(line.reference.quantity, line.expectedUnit)}
-                                  {line.gap?.percent !== null && line.gap?.percent !== undefined ? (
-                                    <><span className="text-muted-foreground"> · </span>
-                                      <span className={line.gap.requiresReview ? "font-medium text-warning" : "text-muted-foreground"}
-                                        title={line.gap.requiresReview ? "Écart à la DPGF à vérifier" : "Écart à la DPGF"}>
-                                        {formatItemPercent(line.gap.percent)}
-                                      </span></>
-                                  ) : null}</>
-                              ) : null}
-                            </td>
                             <td>
                               <span className="block whitespace-normal [overflow-wrap:anywhere]">
                                 {reasons.map(([text, blocks], index) => (

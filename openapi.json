@@ -7545,6 +7545,15 @@
             }
           },
           {
+            "name": "listOrigin",
+            "in": "query",
+            "description": "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsListOriginParameter"
+            }
+          },
+          {
             "name": "location",
             "in": "query",
             "description": "Localisations de plans à garder (répétable).",
@@ -7707,6 +7716,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemDetailParameter"
+            }
+          },
+          {
+            "name": "listOrigin",
+            "in": "query",
+            "description": "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemListOriginParameter"
             }
           }
         ],
@@ -55251,6 +55269,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemsListOriginParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsLocationParameter": {
         "type": "string",
         "maxLength": 200
@@ -55336,6 +55358,23 @@
               "hasDpgfReference": {
                 "description": "Présence d’une quantité de référence dans la révision, dans toute l’affaire, si demandée.",
                 "type": "boolean"
+              },
+              "listOrigin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "dpgf",
+                      "template",
+                      "dossier",
+                      "other"
+                    ],
+                    "description": "Ce dont la dernière révision de la liste est issue : dpgf, gabarit, plans du dossier, ou autre ; nulle sans liste. Présent seulement si la demande porte listOrigin=1."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "scope": {
                 "oneOf": [
@@ -57276,6 +57315,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemListOriginParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "ApiTakeoffItemLineResponse": {
         "type": "object",
         "properties": {
@@ -57292,6 +57335,23 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "listOrigin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "dpgf",
+                      "template",
+                      "dossier",
+                      "other"
+                    ],
+                    "description": "Ce dont la dernière révision de la liste est issue : dpgf, gabarit, plans du dossier, ou autre ; nulle sans liste. Présent seulement si la demande porte listOrigin=1."
                   },
                   {
                     "type": "null"

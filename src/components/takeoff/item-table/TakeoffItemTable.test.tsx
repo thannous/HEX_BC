@@ -599,10 +599,68 @@ describe("TakeoffItemTable", () => {
 
     // The gap above 1 % and the anomaly keep the line out of the acceptance: orange; a remark stays quiet.
     const eu = row("Évacuation EU");
-    expect(within(eu).getByText("+20 %")).toHaveClass("text-warning");
+    expect(within(eu).getByText("6 ml de plus")).toHaveClass("text-warning");
     expect(within(eu).getByText("Écart à la DPGF à vérifier")).toHaveClass("text-warning");
     expect(within(row("Évier")).getByText("Hypothèse")).toHaveClass("text-warning");
     expect(within(row("Vanne DN32")).getByText("Réseau, matière ou diamètre illisible.")).not.toHaveClass("text-warning");
+  });
+
+  // TI-775: the plan measures, the DPGF compares after. The gap is the reading minus the DPGF, the same before and after the
+  // member's decision; an unreadable reading stays « À vérifier » whatever the DPGF holds.
+  it("sets the plan's measure, its page, the DPGF's quantity and the gap side by side, and keeps the gap after the decision", async () => {
+    const measured = (accepted: boolean) => fixtureAnswer("measured", 20, { quantity: { quantity: 20, unit: "m" },
+      observations: [{ observationId: "pvc", role: "contribution", quantity: 20, unit: "m", page: 2, evidence: "tracé fictif",
+        confidence: 0.95, method: "vector_reading", takeoffItemId: null,
+        // Decided, the member corrected the row to 12 m before accepting it: what is retained, never the reading.
+        row: { quantity: accepted ? 12 : 20, unit: "m", isVerified: accepted, isExcluded: false } }] });
+    const items = [
+      fixturePoste(10, "Canalisation PVC DN 40", { origin: "dpgf", expectedUnit: "m", referenceQuantity: 10, dpgfReference: "C6.1" }),
+      fixturePoste(11, "Robinet de puisage", { origin: "dpgf", referenceQuantity: 4 }),
+      fixturePoste(12, "Regard de visite", { origin: "dpgf" }),
+      fixturePoste(13, "Siphon de sol", { origin: "manual" }),
+    ];
+    const accepted = { kind: "accepted" as const, revision: 1, actorId: "22222222-2222-4222-8222-222222222222", at: "2026-12-04T08:00:00.000Z" };
+    const read = (decided: boolean) => fixtureItemTable({ items, listOrigin: "dpgf", readings: [
+      fixtureReading(10, RDC, measured(decided), decided ? accepted : null),
+      fixtureReading(11, RDC, fixtureAnswer("uncertain", null, { reasonCode: "QUALIFIER_UNREADABLE", reasonText: "Page illisible.",
+        unreadablePages: [1] })),
+      fixtureReading(11, R1, fixtureAnswer("not_found", null)),
+      fixtureReading(12, RDC, fixtureAnswer("not_found", null)), fixtureReading(13, RDC, fixtureAnswer("not_found", null)),
+    ] });
+    client.fetchItemTable.mockResolvedValue(read(false));
+    renderTable();
+    const sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    const headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
+    const cell = (label: string, header: string) => row(label).querySelectorAll("th, td")[headers.indexOf(header)] as HTMLElement;
+    await waitFor(() => expect(cell("Canalisation", "Mesuré sur plan")).toHaveTextContent(/^20 mVoir page 2$/));
+    expect(within(cell("Canalisation", "Mesuré sur plan")).getByRole("link", { name: "Voir page 2 : « Canalisation PVC DN 40 »" }).getAttribute("href"))
+      .toMatch(/[?&]feuille=2(&|$)/);
+    expect(cell("Canalisation", "Prévu à la DPGF")).toHaveTextContent(/^C6\.1 · 10 m$/);
+    expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
+    expect(within(cell("Canalisation", "Écart")).getByRole("link", { name: "Examiner l’écart de « Canalisation PVC DN 40 »" }).getAttribute("href"))
+      .toContain(`poste=${fixtureItemId(10)}`);
+    expect(cell("Canalisation", "Retenu au devis")).toHaveTextContent(/^À décider$/);
+    expect(cell("Robinet", "Mesuré sur plan")).toHaveTextContent(/^À vérifier$/);
+    expect(cell("Robinet", "Prévu à la DPGF")).toHaveTextContent(/^4 u$/);
+    expect(cell("Robinet", "Écart")).toHaveTextContent(/^$/);
+    expect(cell("Regard", "Prévu à la DPGF")).toHaveTextContent(/^Quantité DPGF non renseignée$/);
+    expect(cell("Siphon", "Prévu à la DPGF")).toHaveTextContent(/^Poste absent de la DPGF$/);
+
+    // Corrected to 12 m and accepted: 12 m is retained; the plan's measure and the gap stay as they were.
+    client.fetchItemTable.mockResolvedValue(read(true));
+    cleanup();
+    renderTable();
+    await waitFor(() => expect(cell("Canalisation", "Retenu au devis")).toHaveTextContent(/^12 m$/));
+    expect(cell("Canalisation", "Mesuré sur plan")).toHaveTextContent(/^20 mVoir page 2$/);
+    expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
+  });
+
+  it("never says an item of a template's list is absent from the DPGF", async () => {
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(13, "Siphon de sol", { origin: "manual" })],
+      listOrigin: "template", readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null))] }));
+    renderTable();
+    await screen.findByRole("row", { name: /Siphon de sol/ });
+    expect(screen.queryByText("Poste absent de la DPGF")).not.toBeInTheDocument();
   });
 
   // TI-749: an observation's confidence reads as a level, never as a share. Ways it fails: « confiance 90 % ».

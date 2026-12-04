@@ -39,6 +39,12 @@ const OPERATIONS: Record<TakeoffSpecificObjective, { label: string; unit: string
 };
 const MEASUREMENT_UNITS: Partial<Record<TakeoffSpecificObjective, string>> = { count: "u", measure_length: "m", measure_area: "m²" };
 
+/** What each kind of piece is for in the takeoff: the plan is measured, the DPGF compared with after (TI-775). */
+const SOURCE_ROLES: Partial<Record<TakeoffPreparation["sources"][number]["kind"], string>> = {
+  plan: "Utilisé pour mesurer",
+  dpgf: "Utilisée après la mesure pour comparer",
+};
+
 type PreparationSourceOption = TakeoffPreparation["sources"][number] & {
   plan_set_id?: string | null;
   file_path?: string | null;
@@ -231,6 +237,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
       </label>
       {plan && <p className="text-xs text-muted-foreground">{PLAN_READING_LABELS[plan.state]}</p>}
       {unavailable && !plan && <p className="text-xs text-muted-foreground">Indisponible pour le lancement depuis le brief.</p>}
+      {active && SOURCE_ROLES[source.kind] && <p className="pl-6 text-xs text-muted-foreground">{SOURCE_ROLES[source.kind]}</p>}
       {draft.provenance && getUnresolvedRevisionReading(source) && <div className="space-y-1 rounded-lg border border-warning p-2 text-sm">
         <p>Le cartouche indique l’indice {source.plan_identity?.revision}, la préparation retient l’indice {source.revision}.</p>
         <div className="flex flex-wrap gap-3">
@@ -457,7 +464,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
           ) : <p className="font-medium">À préciser</p>}
         </dd>
       </div>
-      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${source.pages.join(", ")}` : " · toutes les pages"}`).join(" ; ") || "Aucune"}</dd></div>
+      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${source.pages.join(", ")}` : " · toutes les pages"}${SOURCE_ROLES[source.kind] ? ` · ${SOURCE_ROLES[source.kind]}` : ""}`).join(" ; ") || "Aucune"}</dd></div>
       <div><dt className="text-muted-foreground">Périmètre</dt><dd className="mt-1">{scopeSummary}</dd></div>
       <div><dt className="text-muted-foreground">Exclusions</dt><dd className="mt-1">{draft.scope.exclusions.join(" · ") || "Aucune exclusion déclarée"}</dd></div>
       <div><dt className="text-muted-foreground">Conventions</dt><dd className="mt-1">{({ unknown: "Base inconnue", documented: "Comptage ou quantités documentaires", dimensioned: "Cotes explicites", calibrated: "Échelle par calibration", documentary_evidence: "Cotes et preuves du dossier" })[draft.conventions.measurement_basis]} · {draft.conventions.unit_mode === "per_item" ? "Unité par ouvrage" : draft.conventions.unit ?? "unité inconnue"}</dd></div>

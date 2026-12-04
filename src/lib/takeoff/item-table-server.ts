@@ -49,6 +49,7 @@ import { QUANTITY_ENTRY_CATEGORIES, type QuantityEntryCategory } from "./quantit
 import { isTakeoffUnitState, type TakeoffUnitState } from "./launch-request-coverage";
 import { toPublicFailureCode } from "./request-activity";
 import { describeTakeoffJobFailure } from "./visible-status";
+import { itemListOriginOf } from "./item-comparison";
 
 /**
  * The one reader of the table of items (lot 4). The database pages, filters, orders and counts the table under the
@@ -457,12 +458,17 @@ async function readRows(access: AffaireAccess, input: { scope: ItemTableScope; f
   return (data ?? []) as TableRow[];
 }
 
-async function latestList(access: AffaireAccess) {
-  const { data, error } = await access.context.supabase.from("takeoff_list_revisions").select("id, revision, item_count")
+async function latestListRow(access: AffaireAccess) {
+  const { data, error } = await access.context.supabase.from("takeoff_list_revisions").select("id, revision, item_count, sources")
     .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).order("revision", { ascending: false }).limit(1);
   if (error) readFailure(error);
-  const [row] = (data ?? []) as Array<{ id: string; revision: number; item_count: number }>;
-  return row ? { revisionId: row.id, revision: row.revision, itemCount: row.item_count } : null;
+  const [row] = (data ?? []) as Array<{ id: string; revision: number; item_count: number; sources: unknown }>;
+  return row ? { list: { revisionId: row.id, revision: row.revision, itemCount: row.item_count }, origin: itemListOriginOf(row.sources) }
+    : { list: null, origin: null };
+}
+
+async function latestList(access: AffaireAccess) {
+  return (await latestListRow(access)).list;
 }
 
 type ItemList = Awaited<ReturnType<typeof latestList>>;
@@ -601,10 +607,11 @@ export async function loadItemLines(access: AffaireAccess, input: { scope: ItemT
   const [rows, facets, list] = await Promise.all([
     readRows(access, { scope: input.scope, itemIds: input.itemIds, offset: 0, limit: ITEM_REVIEW_LIMITS.items }),
     input.withPlans ? readFacets(access, { kind: "affaire" }) : Promise.resolve(emptyFacets()),
-    input.withPlans ? latestList(access) : Promise.resolve(null),
+    input.withPlans ? latestListRow(access) : Promise.resolve({ list: null, origin: null }),
   ]);
   const plans = plansOf(facets);
-  return { lines: buildItemLines(await tableRows(access, rows, input.scope), { plans, scope: input.scope }), plans, list };
+  return { lines: buildItemLines(await tableRows(access, rows, input.scope), { plans, scope: input.scope }), plans,
+    list: list.list, listOrigin: list.origin };
 }
 
 /** A page of named postes on a proven plan, using the table's review rights and line facts. */
@@ -618,9 +625,11 @@ export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: st
 
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
-  sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean }): Promise<ItemTableResponse> {
+  sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeListOrigin?: boolean }):
+  Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
-  const [list, facets, canReview] = await Promise.all([latestList(access), readFacets(access, query.scope), reviewerRight(access)]);
+  const [{ list, origin: listOrigin }, facets, canReview] = await Promise.all([latestListRow(access), readFacets(access, query.scope),
+    reviewerRight(access)]);
   const [{ filter, itemIds, checkRevision }, referencePresent] = await Promise.all([
     sectionFilter(access, query.scope, list, facets, query.filter, sectionFacet),
     options?.includeDpgfReference ? hasDpgfReference(access, list) : undefined,
@@ -655,6 +664,8 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
     canReview,
     list,
     ...(referencePresent !== undefined && { hasDpgfReference: referencePresent }),
+    // Asked for by name: a tab still running the client from before it refuses a property it does not know.
+    ...(options?.includeListOrigin && { listOrigin }),
     scope: query.scope,
     filter: query.filter,
     plans: detailPlans,
@@ -673,9 +684,10 @@ export async function readItemReviewRight(projectId: string) {
 }
 
 /** One item of the list on its own, outside any filter (a link of the radar, the detail of an item); null when absent. */
-export async function readAffaireItemLine(projectId: string, itemId: string, detail = false): Promise<ItemTableLineResponse | null> {
+export async function readAffaireItemLine(projectId: string, itemId: string, detail = false, includeListOrigin = false):
+  Promise<ItemTableLineResponse | null> {
   const access = await requireAffaireAccess(projectId, "read");
-  const [{ lines, plans, list }, canReview] = await Promise.all([
+  const [{ lines, plans, list, listOrigin }, canReview] = await Promise.all([
     loadItemLines(access, { scope: { kind: "affaire" }, itemIds: [itemId], withPlans: true }),
     reviewerRight(access),
   ]);
@@ -683,6 +695,8 @@ export async function readAffaireItemLine(projectId: string, itemId: string, det
   if (!line) return null;
   const detailPlans = detail && canReview && list && line.coverage.answered === 0 ? await readFirstMeasurePlans(access.context, access.project.id) : plans;
   return { projectId: access.project.id, canReview, line, plans: detailPlans, ...(detail && { listRevisionId: list?.revisionId ?? null }),
+    // Asked for by name: a tab still running the client from before it refuses a property it does not know.
+    ...(includeListOrigin && { listOrigin }),
     names: await memberNames(access.context.supabase as unknown as Client, lines) };
 }
 

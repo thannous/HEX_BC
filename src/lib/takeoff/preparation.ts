@@ -376,8 +376,10 @@ export function evaluateTakeoffPreparation(
   if (objectives.some((value) => ["measure_all", "count", "measure_length", "measure_area", "compare_dpgf"].includes(value)) && !activeSources.some((source) => source.kind === "plan")) {
     block("plan_required", "sources", "Ajoutez un plan actif pour ce résultat.");
   }
+  // The plan is read without the DPGF: the comparison follows the reading, so a missing DPGF only defers it.
   if (objectives.includes("compare_dpgf") && !activeSources.some((source) => source.kind === "dpgf")) {
-    block("dpgf_required", "sources", "La comparaison nécessite le DPGF de référence.");
+    reservations.push({ code: "dpgf_missing", path: "sources",
+      message: "Aucune DPGF dans la préparation : la lecture mesure les plans, la comparaison apparaîtra quand la DPGF sera ajoutée." });
   }
 
   const conventions = preparation.conventions;

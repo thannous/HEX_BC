@@ -171,7 +171,7 @@ describe("takeoff preparation business admission", () => {
       objective: ["measure_length", "compare_dpgf", "prepare_purchase"],
     });
     expect(blockerCodes(preparation)).toEqual(expect.arrayContaining([
-      "unit_per_item_required", "calibration_required", "dpgf_required", "purchase_conventions_required",
+      "unit_per_item_required", "calibration_required", "purchase_conventions_required",
     ]));
   });
 
@@ -304,15 +304,19 @@ describe("takeoff preparation business admission", () => {
     } }).success).toBe(false);
   });
 
-  it("requires a DPGF for comparison and preserves independent counting eligibility", () => {
+  it("launches a comparison without a DPGF under a reservation, and preserves independent counting eligibility", () => {
     const preparation = countingPreparation();
     preparation.objective = "compare_dpgf";
-    expect(blockerCodes(preparation)).toContain("dpgf_required");
+    const deferred = evaluateTakeoffPreparation(preparation);
+    expect(deferred).toMatchObject({ can_launch: true, status: "ready_with_reservations",
+      reservations: [{ code: "dpgf_missing", path: "sources",
+        message: "Aucune DPGF dans la préparation : la lecture mesure les plans, la comparaison apparaîtra quand la DPGF sera ajoutée." }] });
+    expect(deferred.blockers).toEqual([]);
     preparation.sources.push({
       ...preparation.sources[0], document_id: "dpgf-a", logical_document_id: "DPGF",
       document_name: "DPGF.xlsx", kind: "dpgf", source_version: "dpgf:hash",
     });
-    expect(evaluateTakeoffPreparation(preparation).can_launch).toBe(true);
+    expect(evaluateTakeoffPreparation(preparation)).toMatchObject({ can_launch: true, status: "ready", reservations: [] });
   });
 
   it("retains an unknown source revision until a named person accepts the reservation", () => {

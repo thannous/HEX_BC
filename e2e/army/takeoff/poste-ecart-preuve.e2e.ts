@@ -51,10 +51,10 @@ describe("Preuve d’un écart DPGF", () => {
       await detail.click();
 
       const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
-      await expect(evidence.getByText("Référence DPGF : 1 u (réf. 3.1.2)", { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Observé : 3 u", { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Retenu : —", { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Écart : +2 u (+200 %) · à vérifier", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Mesuré sur plan : 3 u", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Prévu à la DPGF : 1 u (réf. 3.1.2)", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Écart : 2 u de plus (+200 %)", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Retenu au devis : À décider", { exact: true })).toBeVisible();
       await expect(screen.getByRole("img", "sanitaires.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
       const query = async () => new URL(await browser.url()).searchParams;
       expect((await query()).get("poste")).toBe(seeded.items[label]);

@@ -11,7 +11,7 @@ export const ITEM_STATE_LABELS = Object.fromEntries(ITEM_AGGREGATE_STATES.map((s
   Record<ItemAggregateState, string>;
 
 export const ITEM_DECISION_LABELS: Record<ItemLineDecision, string> = {
-  pending: "À vérifier",
+  pending: "À décider",
   accepted: "Accepté",
   set_aside: "Écarté",
   entered: "Saisi",

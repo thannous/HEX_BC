@@ -6,7 +6,8 @@ import { readAffaireItemLine } from "@/lib/takeoff/item-table-server";
 export async function GET(request: Request, { params }: { params: Promise<{ projectId: string; itemId: string }> }) {
   try {
     const { projectId, itemId } = await uuidRouteParamsOr404(params, "Poste introuvable.", "projectId", "itemId");
-    const line = await readAffaireItemLine(projectId, itemId.toLowerCase(), new URL(request.url).searchParams.get("detail") === "1");
+    const query = new URL(request.url).searchParams;
+    const line = await readAffaireItemLine(projectId, itemId.toLowerCase(), query.get("detail") === "1", query.get("listOrigin") === "1");
     if (!line) throw notFound("Ce poste n’est pas dans la liste de l’affaire.");
     return ok(line);
   } catch (error) {

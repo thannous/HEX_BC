@@ -905,6 +905,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       <Button size="xs" variant="outline" onClick={() => void measure.mutate()}>Relire la mesure</Button></>)}
                 analysisReview={analysis ? { evidence: historical, detailsHref: itemDetailHref(projectId, address, tableQuery) } : undefined}
                 documentState={documentState} names={names} planNames={planNames} outsideFilter={!found && outside !== null}
+                listOrigin={fresh[itemId]?.listOrigin ?? (outside?.line.itemId === itemId ? outside.listOrigin : context?.listOrigin) ?? null}
+                wholeAffaire={!analysis && tableScope.kind === "affaire"}
                 historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
                 proof={chosen.kind === "reading" && !chosen.current ? resolution.state === "ready" ? "proven"
                   : resolution.state === "loading" ? "pending" : "unproven" : null}

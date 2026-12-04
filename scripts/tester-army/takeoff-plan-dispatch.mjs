@@ -17,7 +17,8 @@ import { createClient } from "@supabase/supabase-js";
 // second measuring order) is answered item by item from the manifest of each call, as the model would
 // (poste-reading.test-fixtures.ts): « not found » on every page the call owns unless ARMY_TAKEOFF_ITEM_ANSWERS gives the
 // job, by item label, a measure, an uncertain answer or « omit » (no answer for the item). Pages are local to the copied PDF;
-// its `truncate` cuts the answer in half, as a reading cut short.
+// its `truncate` cuts the answer in half, as a reading cut short. ARMY_TAKEOFF_PROMPT_MARKERS lists texts a journey looks
+// for in each call's prompt: the call records the ones the prompt contains (`promptMarkers`), never the prompt itself.
 const [projectId, prefix] = process.argv.slice(2);
 assert(/^[0-9a-f-]{36}$/.test(projectId ?? ""));
 assert(/^ARMY-[A-Za-z0-9-]+$/.test(prefix ?? ""));
@@ -50,6 +51,8 @@ const isItemAnswer = (answer) => {
     : answer.uncertain === "QUALIFIER_UNREADABLE" && (answer.figure === undefined || hasFigure(answer.figure)));
 };
 assert(Object.values(itemAnswers).every((spec) => spec && typeof spec === "object" && Object.values(spec.items ?? {}).every(isItemAnswer)));
+const promptMarkers = JSON.parse(process.env.ARMY_TAKEOFF_PROMPT_MARKERS ?? "[]");
+assert(Array.isArray(promptMarkers) && promptMarkers.every((marker) => typeof marker === "string" && marker.length > 0));
 const delayMs = Number(process.env.ARMY_TAKEOFF_PROVIDER_DELAY_MS ?? "0");
 assert(Number.isInteger(delayMs) && delayMs >= 0 && delayMs <= 5_000);
 
@@ -127,6 +130,7 @@ const resolveProvider = async (_supabase, job, hooks) => {
       const manifest = readPosteManifest(options.prompt);
       // What the reader was asked, as intercepted: each item as the model reads it (TI-741: its synonyms, never a quantity).
       record.requested = manifest.requested_posts;
+      record.promptMarkers = promptMarkers.filter((marker) => options.prompt.includes(marker));
       const spec = itemAnswers[job.id] ?? {};
       const unreadable = manifest.page_scope.owned_pages.filter(page => spec.unreadablePages?.includes(page));
       const searched = manifest.page_scope.owned_pages.filter(page => !unreadable.includes(page));
