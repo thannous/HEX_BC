@@ -6,7 +6,7 @@ import type { TakeoffReviewController } from "@/components/takeoff/takeoff-revie
 import { TAKEOFF_TOOL_GESTURES, type TakeoffToolGesture } from "@/components/takeoff/takeoff-tool-view";
 import { Button } from "@/components/ui/button";
 import { TAKEOFF_REVIEW_GESTURE_LABELS } from "@/lib/assistant/takeoff-review-contract";
-import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemPercent, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, describeItemRetainedGap, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 
 import { AssistantCard, AssistantCardButton } from "./AssistantCard";
 
@@ -69,9 +69,8 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
   const lot = line.sectionPath[0] ?? null;
   const unit = line.expectedUnit;
   const count = queue ? `${queue.index + 1} / ${queue.total}` : null;
-  const gap = line.gap && decision.shown
-    ? `${line.gap.quantity > 0 ? "+" : ""}${formatItemQuantity(line.gap.quantity, unit)}${line.gap.percent === null ? "" : ` · ${formatItemPercent(line.gap.percent)}`}`
-    : "—";
+  // The figure the reason says (describeItemRetainedGap): none between two units the referential codes otherwise.
+  const gap = (line.gap && decision.shown ? describeItemRetainedGap(line.gap, unit) : null) ?? "—";
   const gestures = canDecide ? TAKEOFF_TOOL_GESTURES.filter((gesture) => offered.includes(gesture)) : [];
   return (
     <AssistantCard label={`Poste à vérifier${count ? ` ${count}` : ""}`} titleRef={title} title={line.label} details={lot}
@@ -85,9 +84,9 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
           : <AssistantCardButton type="button" push onClick={() => void controller.run({ type: "next" })}>Poste suivant →</AssistantCardButton>}
       </>}>
       <dl className="mb-2 grid grid-cols-1 gap-2 min-[520px]:grid-cols-3">
-        <Fact label="DPGF" value={line.reference ? formatItemQuantity(line.reference.quantity, unit) : "—"} />
-        <Fact label="Mesuré" value={line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—"} />
-        <Fact label="Écart" value={gap} />
+        <Fact label="Prévu à la DPGF" value={line.reference ? formatItemQuantity(line.reference.quantity, unit) : "—"} />
+        <Fact label="Mesuré sur plan" value={line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—"} />
+        <Fact label="Quantité à retenir : écart DPGF" value={gap} />
       </dl>
       <p className={MUTED}>
         {ITEM_STATE_LABELS[line.state]} · {decision.shown ? ITEM_DECISION_LABELS[line.decision] : decision.message}

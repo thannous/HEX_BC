@@ -197,7 +197,7 @@ armyTest("PRE07 visiting the steps sends nothing the save or the assistance woul
   }
 });
 
-armyTest("PRE01 geometry requires a usable measurement basis and DPGF is required only for comparison", options, async ({ app, screen, browser, army }) => {
+armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the comparison is a reservation, not a block", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const bytes = await buildVectorPlanPdf({ printedScale: false, calibrationDimensions: true });
   const dir = await mkdtemp(join(tmpdir(), "army-calibration-plan-"));
@@ -305,8 +305,9 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   await dialog.getByRole("button", /Conventions et échelle$/).click();
   await dialog.getByLabel("Je confirme les conventions de mesure", { exact: true }).check();
   await dialog.getByRole("button", /Revue et lancement$/).click();
-  await expect(launch).toBeDisabled();
-  await expect(dialog.getByText("La comparaison nécessite le DPGF de référence.", { exact: true })).toBeVisible();
+  // TI-775: the plan is read without the DPGF, so a missing one only defers the comparison and leaves the launch open.
+  await expect(launch).toBeEnabled();
+  await expect(dialog.getByText("Aucune DPGF dans la préparation : la lecture démarre et mesure les plans. La comparaison vient ensuite d’une DPGF importée : dans le tableau des postes, une fois sa liste de postes acceptée ; dans la revue d’une analyse, par la version de devis qui la porte.", { exact: true })).toBeVisible();
   expect(await jobs.list()).toEqual([]);
   await saveTakeoffPreparation(ui);
   const saved = await read();
@@ -316,7 +317,7 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   });
   await recordEvidence(ui.army, "PRE01-conditional-prerequisites", {
     estimate, noJobCreated: true, geometricWithoutCalibrationBlocked: true, primaryCalibration, anchoredCalibration, dimensionedGeometryReady: true,
-    comparisonWithoutDpgfBlocked: true, savedObjectives: saved.draft.objective, objectiveQualifications,
+    comparisonWithoutDpgfReserved: true, savedObjectives: saved.draft.objective, objectiveQualifications,
   });
 });
 

@@ -13,6 +13,7 @@ import {
   type ItemTableRow,
   type ItemTableScope,
 } from "./item-table";
+import type { ItemListOrigin } from "./item-comparison";
 import type { ItemRemeasurePreview, ItemTableResponse } from "./item-table-contracts";
 
 /**
@@ -95,6 +96,7 @@ export function fixtureItemTable(input: {
   focusItemId?: string | null;
   canReview?: boolean;
   listed?: boolean;
+  listOrigin?: ItemListOrigin | null;
 }): ItemTableResponse {
   const plans = input.plans ?? FIXTURE_PLANS;
   const scope = input.scope ?? { kind: "affaire" };
@@ -143,6 +145,7 @@ export function fixtureItemTable(input: {
     canReview: input.canReview ?? true,
     list: input.listed === false ? null
       : { revisionId: "44444444-4444-4444-8444-444444444444", revision: 3, itemCount: input.items.length },
+    ...(input.listOrigin !== undefined && { listOrigin: input.listOrigin }),
     scope,
     filter,
     plans,

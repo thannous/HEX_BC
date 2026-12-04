@@ -27,7 +27,7 @@ export async function TakeoffLinkNotice({ projectId, query, pathname = `/dashboa
       + (onPlan ? "filtré sur son plan." : "qui montre les postes de l’affaire (elle n’a publié aucune réponse).")
     : notice.kind === "ecarts"
       ? `Ce lien ouvrait les écarts à trancher de ${named}, lue contre la liste des postes : le tableau des postes est filtré sur `
-        + (onPlan ? "son plan et sur les postes à vérifier." : "les postes à vérifier.")
+        + (onPlan ? "son plan et sur les postes « À décider »." : "les postes « À décider ».")
       : notice.kind === "retire"
         // The table and the detail read the latest list: the item withdrawn since its send is in neither.
         ? `La ligne que nommait ce lien vers ${named} a été alimentée par un poste retiré depuis de la liste des postes : `

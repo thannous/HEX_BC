@@ -17,7 +17,7 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolViewStore, type TakeoffToolViews } from "./takeoff-tool-view";
 
 const VIEW_TIMEOUT = 15_000;
-export const TAKEOFF_REVIEW_NO_GAP = "Aucun écart à la DPGF à vérifier dans cette vue.";
+export const TAKEOFF_REVIEW_NO_GAP = "Aucune quantité à retenir en écart à la DPGF à vérifier dans cette vue.";
 const NO_DETAIL = "Ouvrez la fiche d’un poste de la revue des écarts.";
 const LAST = "Aucun autre poste à vérifier dans cette liste.";
 const OUTSIDE = "Ouvrez le métré de cette affaire pour lancer la revue des écarts.";

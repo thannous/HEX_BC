@@ -1,4 +1,4 @@
-import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
+import { normalizeTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-unit";
 import { canRetainDpgfQuantity } from "@/lib/takeoff/dpgf-review-guards";
 import { earlierDpgfParts, type DpgfComposedLinePlace, type DpgfContribution } from "@/lib/takeoff/dpgf-composition";
 import { dpgfQuantityPolicy } from "@/lib/takeoff/dpgf-quantity-policy";
@@ -163,15 +163,7 @@ function decodeCursor(cursor: string | null | undefined) {
   }
 }
 
-export function normalizeTakeoffDpgfUnit(value: string | null | undefined): string | null {
-  if (typeof value !== "string") return null;
-
-  const known = normalizeMeasurementUnit(value).unitCode;
-  if (known) return known;
-  const token = measurementUnitToken(value);
-  const takeoffAliases: Record<string, string> = { un: "u", unit: "u", mlt: "ml", lm: "ml", sqm: "m2", for: "fft" };
-  return token ? takeoffAliases[token] ?? token : null;
-}
+export { normalizeTakeoffDpgfUnit };
 
 function areUnitsCompatible(left: string | null, right: string | null) {
   if (!left || !right) return true;

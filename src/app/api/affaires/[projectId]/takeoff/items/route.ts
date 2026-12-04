@@ -12,8 +12,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
     const includeDpgfReference = query.get("includeDpgfReference") === "1"
       && (process.env.MERGEONE_WEBMCP === "1" || atelierPilotMode() === "sdk");
     const includeProofPlanNames = query.get("proofPlanNames") === "1";
+    const includeListOrigin = query.get("listOrigin") === "1";
+    const includeGapUnit = query.get("gapUnit") === "1";
     return ok(await readAffaireItemTable(projectId, readItemTableAddress(query), query.get("detail") === "1",
-      query.get("sectionFacet") === "1", { includeDpgfReference, ...(includeProofPlanNames && { includeProofPlanNames }) }));
+      query.get("sectionFacet") === "1", { includeDpgfReference, ...(includeProofPlanNames && { includeProofPlanNames }),
+        ...(includeListOrigin && { includeListOrigin }), ...(includeGapUnit && { includeGapUnit }) }));
   } catch (error) {
     return toErrorResponse(error);
   }

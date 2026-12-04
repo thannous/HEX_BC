@@ -275,7 +275,7 @@ describe("Outils WebMCP du métré", () => {
     const line = {
       ...lavabo,
       retained: { quantity: 2, unit: "u", source: "entered" as const, partial: false },
-      gap: { quantity: 1, percent: 100, requiresReview: false },
+      gap: { quantity: 1, unit: "u", percent: 100, requiresReview: false },
     };
     const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
     const decision = { shown: true } as const;

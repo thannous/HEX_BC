@@ -20,6 +20,7 @@ import { checkBriefTakeoffScale, type BriefTakeoffCalibration } from "@/lib/take
 import { changeTakeoffObjective, getTakeoffObjectives, getUnresolvedRevisionReading,
   TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS, TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES,
   TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffObjective, type TakeoffPreparation, type TakeoffSpecificObjective } from "@/lib/takeoff/preparation";
+import { planReadingReservationReach, planReadingRole, type PlanReadingReservationReach } from "@/lib/takeoff/plan-reading-inputs";
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
 const PLAN_READING_LABELS: Record<BriefPlanOption["state"], string> = {
@@ -38,6 +39,22 @@ const OPERATIONS: Record<TakeoffSpecificObjective, { label: string; unit: string
   prepare_purchase: { label: "Préparer les quantités d’achat", unit: "Unité d’achat" },
 };
 const MEASUREMENT_UNITS: Partial<Record<TakeoffSpecificObjective, string>> = { count: "u", measure_length: "m", measure_area: "m²" };
+
+/**
+ * What a piece is for in the takeoff (TI-775), from the reading rule (M653-02): a piece a reading measures is used to
+ * measure; the DPGF, which no reading receives, is compared with after once imported (the piece alone promises nothing).
+ */
+function sourceRole(kind: TakeoffPreparation["sources"][number]["kind"]) {
+  const role = planReadingRole(kind);
+  if (role === "measured") return "Utilisé pour mesurer";
+  return role === null && kind === "dpgf" ? "Utilisée après la mesure pour comparer, une fois importée. Non transmise au lecteur de plans." : null;
+}
+
+/** Under a reservation the reader of plans is not told (`planReadingReservationReach`), why. */
+const RESERVATION_NOT_TOLD: Record<Exclude<PlanReadingReservationReach, "told">, string> = {
+  piece_not_read: "Non transmise au lecteur de plans, réponse comprise : elle est rattachée à une pièce qu’aucune lecture ne reçoit (DPGF ou annexe), réservée à la comparaison ou au membre.",
+  piece_missing: "Non transmise au lecteur de plans, réponse comprise : la pièce à laquelle elle est rattachée n’est plus dans la préparation.",
+};
 
 type PreparationSourceOption = TakeoffPreparation["sources"][number] & {
   plan_set_id?: string | null;
@@ -231,6 +248,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
       </label>
       {plan && <p className="text-xs text-muted-foreground">{PLAN_READING_LABELS[plan.state]}</p>}
       {unavailable && !plan && <p className="text-xs text-muted-foreground">Indisponible pour le lancement depuis le brief.</p>}
+      {active && sourceRole(source.kind) && <p className="pl-6 text-xs text-muted-foreground">{sourceRole(source.kind)}</p>}
       {draft.provenance && getUnresolvedRevisionReading(source) && <div className="space-y-1 rounded-lg border border-warning p-2 text-sm">
         <p>Le cartouche indique l’indice {source.plan_identity?.revision}, la préparation retient l’indice {source.revision}.</p>
         <div className="flex flex-wrap gap-3">
@@ -420,6 +438,11 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
     <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
     {orderTakeoffPreparationQuestions(draft.unknowns, orderedQuestionIds).map((unknown) => <fieldset key={unknown.id} className="space-y-2 rounded-lg border border-border p-3"><legend className="px-1 text-sm font-medium">{unknown.question}</legend>
       <p className="text-xs text-muted-foreground">{unknown.impact === "blocking" ? "Réponse requise pour l'objectif choisi." : "Une réserve motivée et attribuée peut être conservée."}{unknown.source_document_id ? ` Source : ${draft.sources.find((source) => source.document_id === unknown.source_document_id)?.document_name ?? unknown.source_document_id}${unknown.page ? `, page ${unknown.page}` : ""}.` : ""}</p>
+      {(() => {
+        // The sources the launch sends (`effectiveSources`): a piece kept out of it tells the reader nothing.
+        const reach = planReadingReservationReach(effectiveSources, unknown);
+        return reach === "told" ? null : <p className="text-xs text-warning">{RESERVATION_NOT_TOLD[reach]}</p>;
+      })()}
       <label className="block space-y-1 text-sm"><span>Réponse à {unknown.question}</span><Textarea value={unknown.answer ?? ""} onChange={(event) => onChange({ ...draft, unknowns: draft.unknowns.map((item) => item.id === unknown.id ? { ...item, answer: event.target.value || null, status: "open" } : item) })} /></label>
       <label className="block space-y-1 text-sm"><span>Responsable de {unknown.question}</span><Input value={unknown.responsible ?? ""} onChange={(event) => onChange({ ...draft, unknowns: draft.unknowns.map((item) => item.id === unknown.id ? { ...item, responsible: event.target.value || null, status: "open" } : item) })} /></label>
       <label className="block space-y-1 text-sm"><span>Décision pour {unknown.question}</span><NativeSelect value={unknown.status} onChange={(event) => onChange({ ...draft, unknowns: draft.unknowns.map((item) => item.id === unknown.id ? { ...item, status: event.target.value as typeof item.status } : item) })}><option value="open">À préciser</option><option value="answered">Réponse confirmée</option>{unknown.impact === "reservation" && <option value="accepted">Réserve acceptée</option>}<option value="excluded">Exclu explicitement du périmètre</option></NativeSelect></label>
@@ -457,7 +480,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
           ) : <p className="font-medium">À préciser</p>}
         </dd>
       </div>
-      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${source.pages.join(", ")}` : " · toutes les pages"}`).join(" ; ") || "Aucune"}</dd></div>
+      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${source.pages.join(", ")}` : " · toutes les pages"}${sourceRole(source.kind) ? ` · ${sourceRole(source.kind)}` : ""}`).join(" ; ") || "Aucune"}</dd></div>
       <div><dt className="text-muted-foreground">Périmètre</dt><dd className="mt-1">{scopeSummary}</dd></div>
       <div><dt className="text-muted-foreground">Exclusions</dt><dd className="mt-1">{draft.scope.exclusions.join(" · ") || "Aucune exclusion déclarée"}</dd></div>
       <div><dt className="text-muted-foreground">Conventions</dt><dd className="mt-1">{({ unknown: "Base inconnue", documented: "Comptage ou quantités documentaires", dimensioned: "Cotes explicites", calibrated: "Échelle par calibration", documentary_evidence: "Cotes et preuves du dossier" })[draft.conventions.measurement_basis]} · {draft.conventions.unit_mode === "per_item" ? "Unité par ouvrage" : draft.conventions.unit ?? "unité inconnue"}</dd></div>
