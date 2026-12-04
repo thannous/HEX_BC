@@ -50,8 +50,8 @@ function setup() {
     previewItemPatch: vi.fn((id: string, patch: object) => ({ data: { ...itemOf(id), ...patch } })),
     patchItem: vi.fn(),
     retainOffer: vi.fn(() => true),
-    showLine: vi.fn((_lineId: string, _options: { focus: boolean }) => true),
-    showLinesToPrice: vi.fn((_options: { focus: boolean }) => undefined),
+    showLine: vi.fn<(lineId: string, options: { focus: boolean }) => boolean>(() => true),
+    showLinesToPrice: vi.fn<(options: { focus: boolean }) => void>(),
     lineUnit: () => "u",
     openPreselection: vi.fn(),
     simulate: vi.fn(async (_token: string, lineId: string) => preview(lineId, 601_380)),
@@ -214,8 +214,9 @@ describe("the pricing round", () => {
     state.isV3 = true;
     // A write that does not carry the status (a payload without it) is refused before anything is shown.
     editor.previewItemPatch.mockImplementation((id: string, patch: object) => {
-      const { pricing_status: _dropped, ...data } = { ...itemOf(id), ...patch };
-      return { data: data as typeof data & EstimateItem };
+      const data: Record<string, unknown> = { ...itemOf(id), ...patch };
+      delete data.pricing_status;
+      return { data: data as unknown as EstimateItem };
     });
     expect(await controller.prepare(NOT_PRICED, { type: "status", status: "included", reason: "included_elsewhere" }))
       .toBe(PRICING_ROUND_REFUSALS.notWritten);

@@ -31,7 +31,7 @@ function meta(status: "draft" | "sent" = "draft", archived = false): Props["meta
     linePatch: { previewItemPatch: (id: string, patch: object) => ({ data: { ...items.find((item) => item.id === id), ...patch } }), patchItem: vi.fn() },
   } as unknown as Props["meta"];
 }
-const showLine = vi.fn((_lineId: string, _options?: { focus?: boolean }) => true);
+const showLine = vi.fn<(lineId: string, options?: { focus?: boolean }) => boolean>(() => true);
 const view = (props: Partial<Props> = {}) => (
   <EstimatePricingRound meta={meta()} versionId={VERSION} role="engineer" retainOffer={{ current: null }} showLine={showLine} webMcpEnabled {...props} />
 );
