@@ -463,9 +463,15 @@ describe("the finish line after the approval projection, in one server request",
 
     expect(harness.writes()[0]?.to).toBe("PATCH estimate_versions");
     // No VERSION_CONFLICT: the order readiness compares the stored row with one read after the write.
-    expect(orderItems).toEqual({ items: [] });
+    expect(orderItems).toEqual({ items: [], engine: 1 });
     expect(vi.mocked(evaluateEstimateSendGating).mock.calls.map(([input]) => input.version.updated_at))
       .toEqual(["2026-03-01T09:00:00.000Z", PROJECTED_AT]);
     expect(approvalAccess.version.updated_at).toBe(PROJECTED_AT);
+  });
+
+  it("hands the purchase preparation the engine of the version it read", async () => {
+    const harness = setup();
+    harness.storedVersion.calc_engine_version = 3;
+    expect(await runInRequestScope(() => listEstimateItemRows(VERSION_ID))).toEqual({ items: [], engine: 3 });
   });
 });

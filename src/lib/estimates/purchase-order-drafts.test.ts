@@ -53,7 +53,7 @@ function coveredSnapshot() {
     unit: "u", min_quantity: 1, currency: "EUR", is_active: true,
     valid_from: "2000-01-01", valid_to: "2099-12-31", unit_price_cents: 1800,
   };
-  vi.mocked(listEstimateItemRows).mockResolvedValue({ items: [line] } as never);
+  vi.mocked(listEstimateItemRows).mockResolvedValue({ items: [line], engine: 1 } as never);
   vi.mocked(getEstimateSupplierComparisons).mockResolvedValue({
     stale_price_days: 90,
     comparisons: [{ item_id: LINE_ID, coverage_status: "covered", risk_flags: [],
@@ -138,6 +138,18 @@ describe("purchase preparation coherent review", () => {
     });
   });
 
+  it("bloque une ligne v3 sans unité malgré le prix et la description importés", async () => {
+    const snapshot = coveredSnapshot();
+    Object.assign(snapshot.line, { description: "barre", unit_code: null, unit_price_ht_cents: 900 });
+    Object.assign(snapshot.offer, { unit: "barre", unit_price_cents: 2700, estimate_unit_code: "ml",
+      estimate_units_per_purchase_unit: 3, purchase_rounding: "ceil" });
+    vi.mocked(listEstimateItemRows).mockResolvedValue({ items: [snapshot.line], engine: 3 } as never);
+    installDatabase(snapshot);
+    const result = await getEstimatePurchaseOrderDraftPreparation(VERSION_ID);
+    expect(result.groups).toEqual([]);
+    expect(result.blocked_lines).toMatchObject([{ item_id: LINE_ID, reason_detail: "Unité du devis à préciser" }]);
+  });
+
   it("rejects a prepared line missing from the canonical review", async () => {
     const snapshot = coveredSnapshot();
     installDatabase(snapshot, { reviewLines: [] });
@@ -181,7 +193,7 @@ describe("purchase preparation coherent review", () => {
   it("counts the hub readiness without comparing the lines that have no selected offer", async () => {
     const snapshot = coveredSnapshot();
     const unselected = { ...snapshot.line, id: UNSELECTED_LINE_ID, title: "Ligne sans offre", selected_supplier_price_id: null };
-    vi.mocked(listEstimateItemRows).mockResolvedValue({ items: [snapshot.line, unselected] } as never);
+    vi.mocked(listEstimateItemRows).mockResolvedValue({ items: [snapshot.line, unselected], engine: 1 } as never);
     installDatabase(snapshot);
 
     const preparation = await getEstimatePurchaseOrderDraftPreparation(VERSION_ID);

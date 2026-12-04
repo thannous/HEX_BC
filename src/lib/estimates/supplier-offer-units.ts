@@ -1,3 +1,4 @@
+import type { EstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 // Sub-lot 2.9 (D9, point 30 of estimate-engine-v3-2.4.md): units resolve through the shared referential
@@ -12,10 +13,13 @@ export function areSupplierUnitsCompatible(lineUnit: string | null | undefined, 
   return !lineUnit?.trim() || !offerUnit?.trim() || normalizedUnit(lineUnit) === normalizedUnit(offerUnit);
 }
 
-/**
- * The unit of an estimate line: unit_code on an engine 3 line (M4, a referential code), description on
- * engines 1 and 2, whose unit_code is always null. SQL twin: coalesce(unit_code, btrim(description)).
- */
-export function estimateLineUnit(line: { unit_code?: string | null; description?: string | null }): string | null {
-  return line.unit_code?.trim() || line.description?.trim() || null;
+/** Unit to which a supplier price applies. SQL twin: private.estimate_supplier_line_unit. */
+export function estimateLineUnit(
+  line: { unit_code?: string | null; description?: string | null },
+  engine: EstimateEngineVersion,
+): string | null {
+  switch (engine) {
+    case 1: return line.description ?? null;
+    case 3: return line.unit_code ?? null;
+  }
 }

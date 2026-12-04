@@ -390,6 +390,36 @@ select is(pg_temp.row_of(current_setting('test.answer')::jsonb, 'unclassified'),
 select is(current_setting('test.answer')::jsonb #>> '{totals,pending_cents}', '0', '7 the pending total follows');
 
 -- ---------------------------------------------------------------------------
+-- Read a historical v3 budget whose imported unit survives only in description.
+savepoint forecast_unit;
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, title,
+  sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents)
+values ('a9340000-0000-4000-8000-000000000299', 'a9340000-0000-4000-8000-000000000101',
+  'a9340000-0000-4000-8000-000000000202', 1, 'accepted', 3, 'Budget importé', 1, 1, 0, 0, 0);
+alter table public.estimate_items disable trigger ae_track_estimate_item_status_reason;
+alter table public.estimate_items disable trigger bump_estimate_content_revision_from_item;
+select set_config('miaouffrage.estimate_v3_writer', 'a9340000-0000-4000-8000-000000000299', true);
+insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
+values ('a9340000-0000-4000-8000-000000002990', 'a9340000-0000-4000-8000-000000000101',
+  'a9340000-0000-4000-8000-000000000299', 'section', 1, 'Lot importé');
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, quantity,
+  unit_price_ht_cents, tax_rate_bp, k_fo, fo_provision, h_mo_majoration, k_mo, unit_code, description,
+  pricing_status, h_mo_per_unit, pu_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents, product_id)
+values ('a9340000-0000-4000-8000-000000002129', 'a9340000-0000-4000-8000-000000000101',
+  'a9340000-0000-4000-8000-000000000299', 'a9340000-0000-4000-8000-000000002990', 'line', 9,
+  'Tube importé', 282, 900, 2000, 1, 1, 1, 1, null, 'barre', 'priced', 0, 900, 253800, 50760, 304560,
+  'a9340000-0000-4000-8000-000000000501');
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000002', $$select public.create_supplier_catalog_price(jsonb_build_object(
+  'supplier_id','a9340000-0000-4000-8000-000000000301','product_id','a9340000-0000-4000-8000-000000000501',
+  'supplier_sku','FORECAST-BAR','price', jsonb_build_object('unit','barre','min_quantity',1,'unit_price_cents',2700,
+  'currency','EUR','valid_from',current_date,'valid_to',current_date+10,'is_active',true)))$$), 'ok 1', 'current bar offer');
+select results_eq(
+  $$select r->>'unit', r->>'price_cents', r->>'reason' from jsonb_array_elements(
+      pg_temp.cost('a9340000-0000-4000-8000-000000000001', 'a9340000-0000-4000-8000-000000000202', p_forecast => true) #> '{forecast,rows}') r
+    where r->>'item_id' = 'a9340000-0000-4000-8000-000000002129'$$,
+  $$values (null::text, null::text, 'Prix ou unité du devis à vérifier'::text)$$, 'the forecast cannot value a v3 line from its imported description');
+rollback to forecast_unit;
+
 -- 4, 5. A second accepted version, numbered 3, on engine 1: it is the budget, without the FO provision.
 -- ---------------------------------------------------------------------------
 -- Its tube line: 1 × 1,00 € × K FO 1,5 = 1,50 €. An engine 1 or 2 line cannot carry a FO provision

@@ -566,9 +566,7 @@ export async function listEstimateItemRows(versionId: string) {
     version: { ...version, tenant_id: tenantId },
   });
 
-  return {
-    items,
-  };
+  return { items, engine: resolveEstimateEngineVersion(version) };
 }
 
 export async function listEstimateItems(versionId: string) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import { renderLineDetailsTrigger } from "@/components/estimates/components/estimate-editor-row/LineDetailsTrigger";
 
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
@@ -715,7 +716,7 @@ export function LineRow({
                   anchor={catalogueSuggestionsAnchor}
                   itemId={item.id}
                   query={titleValue}
-                  lineUnit={isV3 ? item.unit_code : item.description}
+                  lineUnit={estimateLineUnit(item, isV3 ? 3 : 1)}
                   estimateCurrency={estimateCurrency}
                   catalogueListboxId={catalogueListboxId}
                   isCatalogueLoading={isCatalogueLoading}

@@ -1,5 +1,5 @@
 -- Lot 2, sub-lot 2.9 (P-18): purchase unit and packaging of a supplier offer, and the shared unit
--- referential in purchase preparation (D9). Contract: docs/testing/estimate-engine-v3-2.9.md.
+-- referential in purchase preparation (D9). Contract: docs/testing/purchase-preparation.md.
 -- Isolation is justified there: the conversion arithmetic of create_estimate_purchase_order_drafts
 -- and the integrity of the three conversion columns are not all observable from a journey.
 -- Statements that need the new columns run inside lives_ok/throws_ok so that, before the
@@ -147,9 +147,9 @@ select lives_ok(
       selected_supplier_price_id, product_id, pu_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents)
     values ('29000000-0000-4000-8000-000000000069', current_setting('test.tenant_id')::uuid,
       '29000000-0000-4000-8000-000000000054', '29000000-0000-4000-8000-000000000055', 'line', 'supply_only', 1,
-      'PU29 L9 v3 en ml', null, 'ml', 282, 8748, 2000, 1, 0, 0, 1, '29000000-0000-4000-8000-000000000041',
-      '29000000-0000-4000-8000-000000000021', 8748, 2466936, 493387, 2960323)$$,
-  'fixture: its line L9 in ml (unit_code, no description) on the converted bar'
+      'PU29 L9 v3 importée', 'barre', null, 282, 900, 2000, 1, 0, 0, 1, '29000000-0000-4000-8000-000000000042',
+      '29000000-0000-4000-8000-000000000021', 900, 253800, 50760, 304560)$$,
+  'fixture: L9 has an imported description and a saved estimate cost of 9 EUR per metre'
 );
 select set_config('miaouffrage.estimate_v3_writer', '', true);
 
@@ -251,7 +251,7 @@ select results_eq(
 );
 
 -- After 2.5 (M4): purchase preparation reads the unit of a v3 line in unit_code.
-do $v3_purchase$
+create function pg_temp.order_l9() returns text language plpgsql as $v3_purchase$
 declare
   review jsonb;
   reviewed jsonb;
@@ -272,18 +272,52 @@ begin
   exception when others then
     outcome := sqlstate || ' ' || sqlerrm;
   end;
-  insert into pu29_purchase values ('L9', outcome);
+  return outcome;
 end
 $v3_purchase$;
+
+-- Old clients require a string and compare it with their local "barre" before taking a fingerprint.
+select is(public.get_estimate_purchase_order_review('29000000-0000-4000-8000-000000000054',
+  array['29000000-0000-4000-8000-000000000069'::uuid]) #>> '{lines,0,unit}', '',
+  'the SQL review exposes the absent unit to old and new clients');
+select is(pg_temp.order_l9(), '40001 ORDER_DRAFT_PREPARATION_STALE',
+  'even the current fingerprint cannot order a v3 line without unit_code');
+select is((select count(*) from public.purchase_orders where source_estimate_version_id =
+  '29000000-0000-4000-8000-000000000054'), 0::bigint, 'the refusal leaves no draft order');
+
+reset role;
+select set_config('miaouffrage.estimate_v3_writer', '29000000-0000-4000-8000-000000000054', true);
+update public.estimate_items set unit_code = 'ml' where id = '29000000-0000-4000-8000-000000000069';
+select set_config('miaouffrage.estimate_v3_writer', '', true);
+set local role authenticated;
+insert into pu29_purchase values ('L9', pg_temp.order_l9());
 
 select results_eq(
   $$select p.outcome, item.quantity, item.unit, item.price_unit, item.unit_price_ht_cents, item.line_total_ht_cents
     from pu29_purchase p
     left join public.purchase_order_items item on item.source_estimate_item_id = '29000000-0000-4000-8000-000000000069'
     where p.case_name = 'L9'$$,
-  $$values ('created'::text, 94::numeric, 'barre'::text, 'barre'::text, 26245, 2467030)$$,
-  'a v3 line in ml (unit_code, no description) is ordered as 94 bars of the converted offer'
+  $$values ('created'::text, 94::numeric, 'barre'::text, 'barre'::text, 2700, 253800)$$,
+  'setting ml on the same line orders 94 bars at 27 EUR despite its description'
 );
+
+-- An accepted budget of the retired engine 2 is still read by the forecast: its unit stays its description.
+reset role;
+select is(private.estimate_supplier_line_unit(2::smallint, 'ml', 'barre'), 'barre',
+  'a line of the retired engine 2 keeps its description as unit');
+
+-- A source-linked insert also rechecks the unit, independently of draft creation.
+reset role;
+select set_config('miaouffrage.estimate_v3_writer', '29000000-0000-4000-8000-000000000054', true);
+update public.estimate_items set unit_code = null where id = '29000000-0000-4000-8000-000000000069';
+select set_config('miaouffrage.estimate_v3_writer', '', true);
+select throws_ok(
+  $$insert into public.purchase_order_items (tenant_id, purchase_order_id, position, designation,
+      quantity, unit, unit_price_ht_cents, tax_rate_bp, source_estimate_item_id, source_selected_supplier_price_id)
+    select tenant_id, purchase_order_id, position + 1, designation, 282, 'barre', 900, tax_rate_bp,
+      source_estimate_item_id, source_selected_supplier_price_id
+    from public.purchase_order_items where source_estimate_item_id = '29000000-0000-4000-8000-000000000069'$$,
+  '22023', 'PURCHASE_ORDER_UNIT_REQUIRED', 'the order item writer rejects the cleared code even for a bar offer');
 
 -- Second review of 2.9: a conversion whose price per estimate unit exceeds an integer of cents is
 -- refused (27,00 € for 0.000001 ml would be 27 000 000 € per metre) and never breaks the catalogue.
