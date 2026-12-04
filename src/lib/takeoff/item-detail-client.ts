@@ -38,6 +38,15 @@ export class ItemDetailPlanError extends Error {
   }
 }
 
+/**
+ * A failure that may pass: no answer (the read's time limit, the network) or the server's own error (5xx). The detail
+ * reads the plan once more on its own after such a failure (TakeoffItemDetail); a refusal (401, 403, 404, another 4xx) or
+ * an answer off its contract would answer the same again.
+ */
+export function isPassingPlanFailure(failure: ItemDetailPlanError) {
+  return failure.status === null || failure.status >= 500;
+}
+
 const READ_TIMEOUT_MS = 10_000;
 
 const planQuery = (request: ItemDetailPlanRequest) => {
@@ -53,7 +62,17 @@ const planQuery = (request: ItemDetailPlanRequest) => {
   return query;
 };
 
-async function readEnvelope(path: string): Promise<{ data: unknown } | { code: string | null; status: number | null }> {
+type Envelope = { ok?: boolean; data?: unknown; error?: { code?: unknown } };
+
+function parseEnvelope(text: string): Envelope | null {
+  try {
+    return JSON.parse(text) as Envelope | null;
+  } catch {
+    return null;
+  }
+}
+
+async function readEnvelope(path: string): Promise<{ data: unknown; status: number } | { code: string | null; status: number | null }> {
   let response: Response;
   try {
     response = await fetch(path, { credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" },
@@ -61,18 +80,27 @@ async function readEnvelope(path: string): Promise<{ data: unknown } | { code: s
   } catch {
     return { code: null, status: null };
   }
-  const body = await response.json().catch(() => null) as { ok?: boolean; data?: unknown; error?: { code?: unknown } } | null;
+  // A body cut while it is read (the time limit, the network) is no answer, but for a refusal: its status still says
+  // why (401, 403, 404). Only a body read whole may be unreadable.
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return { code: null, status: response.ok || response.status >= 500 ? null : response.status };
+  }
+  const body = parseEnvelope(text);
   if (!response.ok || body?.ok !== true) {
     return { code: typeof body?.error?.code === "string" ? body.error.code : null, status: response.status };
   }
-  return { data: body.data };
+  return { data: body.data, status: response.status };
 }
 
 export async function fetchItemDetailPlan(projectId: string, request: ItemDetailPlanRequest): Promise<ItemDetailPlanView> {
   const answer = await readEnvelope(`/api/affaires/${encodeURIComponent(projectId)}/takeoff/item-detail/plan?${planQuery(request)}`);
   if (!("data" in answer)) throw new ItemDetailPlanError(answer.code, answer.status);
   const parsed = itemDetailPlanViewSchema.safeParse(answer.data);
-  if (!parsed.success) throw new ItemDetailPlanError(null, null);
+  // An answer off its contract keeps its status: it is not a failure to reach the server.
+  if (!parsed.success) throw new ItemDetailPlanError(null, answer.status);
   return parsed.data;
 }
 

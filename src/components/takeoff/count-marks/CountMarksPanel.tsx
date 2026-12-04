@@ -552,6 +552,17 @@ function DraftBar({ marks, numbers, bar, onSave, compact }: { marks: CountMarksC
   );
 }
 
+/** Whether the keyboard was left on nothing: the element that held it went away. */
+function focusLost() {
+  const focused = document.activeElement;
+  return !focused || focused === document.body || !focused.isConnected;
+}
+
+/** Where the member continues in the panel: the list's current row (the grid holds it), else the panel's heading. */
+function continueInPanel(panel: HTMLElement | null, heading: HTMLElement | null) {
+  (panel?.querySelector<HTMLElement>("[data-testid='reperes-liste']") ?? heading)?.focus({ preventScroll: true });
+}
+
 export function CountMarksPanel({ sent = false, confirmationHref = null, className }: {
   sent?: boolean; confirmationHref?: string | null; className?: string;
 } = {}) {
@@ -573,21 +584,31 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
   const saveFromBar = useCallback(() => {
     if (!save) return;
     void save().then(() => {
-      const focused = document.activeElement;
-      const lost = !focused || focused === document.body || !focused.isConnected || Boolean(bar.current?.contains(focused));
-      if (!lost) return;
-      const grid = panel.current?.querySelector<HTMLElement>("[data-testid='reperes-liste']");
-      (grid ?? heading.current)?.focus({ preventScroll: true });
+      if (focusLost() || bar.current?.contains(document.activeElement)) continueInPanel(panel.current, heading.current);
     });
   }, [save]);
   const status = marks?.status;
   useEffect(() => {
     if (status === "refused") refusal.current?.focus();
   }, [status]);
+  // « Réessayer » goes with the error it answers: once the marks are read, a keyboard left on nothing goes where the member
+  // continues (as after a save), back to « Réessayer » when the read failed again, else to what the panel says instead.
+  const retried = useRef(false);
+  const retry = useRef<HTMLButtonElement>(null);
+  const readAgain = useRef<HTMLButtonElement>(null);
+  const stateLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!retried.current || status === "loading") return;
+    retried.current = false;
+    if (!focusLost()) return;
+    if (status === "error") retry.current?.focus({ preventScroll: true });
+    else if (status === "ready") continueInPanel(panel.current, heading.current);
+    else (readAgain.current ?? stateLine.current)?.focus({ preventScroll: true });
+  }, [status]);
   const numbers = useMemo(() => Object.fromEntries((marks?.shown ?? []).map((mark, index) => [mark.markId, index + 1])), [marks?.shown]);
   if (!marks || marks.status === "none") return null;
   if (marks.status === "sent-changed") {
-    return <p role="status" className="border-t border-border px-3 py-2 text-sm">Repères corrigés après l’envoi.</p>;
+    return <p ref={stateLine} tabIndex={-1} role="status" className="border-t border-border px-3 py-2 text-sm">Repères corrigés après l’envoi.</p>;
   }
   const dialogMark = marks.dialog ? marks.shown.find((mark) => mark.markId === marks.dialog!.markId) ?? null : null;
   const loaded = marks.loaded;
@@ -606,18 +627,24 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
         </p>
       ) : marks.status === "outside" ? (
         <div className="overflow-y-auto">
-        <p className="px-3 py-2 text-xs text-muted-foreground">
+        <p ref={stateLine} tabIndex={-1} className="px-3 py-2 text-xs text-muted-foreground">
           La page {marks.page} n’a pas été lue pour ce poste : elle n’a pas de repères.
           {marks.answer?.scopePages.length ? ` Pages lues : ${marks.answer.scopePages.join(", ")}.` : ""}
         </p>
         <CountSymbolSearchSummary />
         </div>
       ) : marks.status === "error" ? (
-        <div className="px-3 py-2"><Alert variant="danger">Les repères de ce poste n’ont pas pu être lus.</Alert></div>
+        <div className="px-3 py-2"><Alert variant="danger">
+          <span className="flex flex-wrap items-center gap-2">Les repères de ce poste n’ont pas pu être lus.
+            {/* A read already under way (the window regained) holds the button: never two reads at once. */}
+            <Button ref={retry} size="xs" variant="outline" loading={marks.reloading} focusableWhenDisabled
+              onClick={() => { retried.current = true; marks.retry(); }}>Réessayer</Button>
+          </span>
+        </Alert></div>
       ) : marks.status === "changing" ? (
         <p className="flex items-center gap-2 px-3 py-2 text-xs text-foreground" data-testid="reperes-changent">
           {TAKEOFF_COUNT_MARKS_READ_CHANGING_MESSAGE}
-          <Button size="xs" variant="outline" onClick={marks.retry}>Relire</Button>
+          <Button ref={readAgain} size="xs" variant="outline" onClick={marks.retry}>Relire</Button>
         </p>
       ) : marks.status === "loading" || !loaded ? (
         <p className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des repères…</p>

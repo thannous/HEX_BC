@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,7 +27,7 @@ import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components
 import { TakeoffItemDetail, type ItemDetailGestureRequest } from "@/components/takeoff/item-detail/TakeoffItemDetail";
 import { readItemDetailAddress, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import type { ItemDetailReader } from "@/lib/takeoff/item-detail-client";
-import { ItemDetailPlanError } from "@/lib/takeoff/item-detail-client";
+import { ItemDetailPlanError, fetchItemDetailPlan } from "@/lib/takeoff/item-detail-client";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import {
   COPY_RDC, DETAIL_ITEMS, DETAIL_PROJECT, DETAIL_READINGS, ITEMS, JOB_EARLIER, JOB_R1, JOB_RDC, JOB_SCAN, MEMBER, MEMBER_NAME, PLAN_R1,
@@ -72,6 +72,9 @@ function address(overrides: Partial<ItemDetailAddress>): ItemDetailAddress {
     versionId: null, ...overrides };
 }
 
+/** Called once an address is committed, before the detail's passive effects (and their cleanups) run. */
+let addressCommitted: ((address: ItemDetailAddress) => void) | null = null;
+
 /** The page around the detail: it follows the address the detail replaces in place, as the router's search parameters do. */
 function Page({ initial, reader, onBack, onGesture, onRefused, setter }: {
   initial: ItemDetailAddress; reader: ItemDetailReader; onBack: (href: string) => void;
@@ -81,6 +84,7 @@ function Page({ initial, reader, onBack, onGesture, onRefused, setter }: {
 }) {
   const [shown, setShown] = useState(initial);
   setter?.(setShown);
+  useLayoutEffect(() => addressCommitted?.(shown), [shown]);
   return (
     <TakeoffItemDetail projectId={DETAIL_PROJECT} address={shown} reader={reader} tableQuery={TABLE} onBack={onBack} onGesture={onGesture}
       onRefused={onRefused}
@@ -1151,4 +1155,146 @@ it("offers the other confirmed plan when the only attempt failed before publishi
   await settle();
   expect(other.getAttribute("aria-current")).toBe("true");
   expect(screen.getByRole("button", { name: "Mesurer ce poste" })).toBeTruthy();
+});
+
+// TI-777, written before the fix: a plan whose read failed for a reason that may pass (its time limit, the network, a
+// server error) stayed in error, « Réessayez. » with no way to do so but another item or a reload of the page.
+describe("TakeoffItemDetail, a plan read again", () => {
+  /** What the plan's route answers, in order, before the fixture's views: through the real reader's fetch. */
+  const answers: Array<() => Promise<Response>> = [];
+  const json = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status });
+  const timeLimit = async (): Promise<Response> => { throw new DOMException("The operation timed out.", "TimeoutError"); };
+  const offline = async (): Promise<Response> => { throw new TypeError("Failed to fetch"); };
+  const serverError = json(500, { ok: false, error: { code: "INTERNAL_ERROR" } });
+  const failFirst = (...failures: Array<() => Promise<Response>>) => (reader: ItemDetailReader) => {
+    answers.push(...failures);
+    const fixture = reader.resolvePlan.bind(reader);
+    reader.resolvePlan = async (request) => answers.length ? fetchItemDetailPlan(DETAIL_PROJECT, request) : fixture(request);
+  };
+  /** Every read of a plan the screen asked, the failed ones included. */
+  const planReads: string[] = [];
+  /** Lets the promises and the timers due now run, the clock held. */
+  const flush = async () => {
+    for (let index = 0; index < 6; index += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  };
+  /** Time passes: well beyond the short pause before a plan is read once more on its own. */
+  const later = async () => {
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    await flush();
+  };
+  const planPane = () => screen.getByRole("region", { name: "Plan du poste" });
+  const retry = () => within(planPane()).queryByRole("button", { name: "Réessayer" });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const regular = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (!String(input).includes("/takeoff/item-detail/plan?")) return regular(input, init);
+      planReads.push(new URL(String(input), "https://app.test").searchParams.get("poste")!);
+      return answers.shift()!();
+    }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    answers.length = 0;
+    planReads.length = 0;
+    addressCommitted = null;
+  });
+
+  it("reads the plan once more after its time limit, showing it loading meanwhile, then shows it", async () => {
+    const { calls } = open(address({}), {}, failFirst(timeLimit));
+    await flush();
+    expect(planReads).toEqual([ITEMS.basin]);
+    expect(within(planPane()).getByText("Chargement du plan…")).toBeTruthy();
+    expect(within(planPane()).queryByText(/n’a pas pu être chargé/)).toBeNull();
+    await later();
+    expect(calls.plans).toEqual([{ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC, source: null }]);
+    expect(screen.getByRole("img", { name: "Plan RDC, page 2" })).toBeTruthy();
+    expect(rendered.at(-1)).toEqual({ url: attested(JOB_RDC, COPY_RDC), page: 2 });
+    expect(planReads.length + calls.plans.length).toBe(2);
+  });
+
+  it("offers « Réessayer » after a second failure; a click reads the plan once and leaves the keyboard on its name", async () => {
+    const { calls } = open(address({}), {}, failFirst(offline, serverError));
+    await flush();
+    await later();
+    expect(planReads).toEqual([ITEMS.basin, ITEMS.basin]);
+    expect(within(planPane()).getByText("Le plan n’a pas pu être chargé. Réessayez.")).toBeTruthy();
+    const button = retry()!;
+    act(() => button.focus());
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await flush();
+    expect(calls.plans).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "Plan RDC, page 2" })).toBeTruthy();
+    expect(retry()).toBeNull();
+    expect(within(planPane()).queryByText(/n’a pas pu être chargé/)).toBeNull();
+    expect(document.activeElement).toHaveTextContent("Plan RDC");
+    expect(planPane()).toContainElement(document.activeElement as HTMLElement);
+    await later();
+    expect(planReads.length + calls.plans.length).toBe(3);
+  });
+
+  // Review of TI-777: the clicked read was not checked failing again; a second read on its own would follow each click.
+  it("reads the plan once per click when the clicked read fails again, offering « Réessayer » once more", async () => {
+    const { calls } = open(address({}), {}, failFirst(offline, serverError, serverError));
+    await flush();
+    await later();
+    expect(planReads).toHaveLength(2);
+    const button = retry()!;
+    act(() => button.focus());
+    fireEvent.click(button);
+    await flush();
+    await later();
+    expect(planReads).toEqual([ITEMS.basin, ITEMS.basin, ITEMS.basin]);
+    expect(calls.plans).toEqual([]);
+    expect(within(planPane()).getByText("Le plan n’a pas pu être chargé. Réessayez.")).toBeTruthy();
+    expect(retry()).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Plan");
+    expect(planPane()).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  // Review of TI-777: a non-urgent render (the router's) commits another item before this effect's cleanup runs; a pause
+  // ending in between sent a read for the item left.
+  it("reads nothing for an item left when the pause ends between the next item's commit and the cleanup", async () => {
+    const { calls, setAddress } = open(address({}), {}, failFirst(timeLimit));
+    await flush();
+    expect(planReads).toEqual([ITEMS.basin]);
+    addressCommitted = (shown) => {
+      if (shown.itemId === ITEMS.notFound) vi.advanceTimersByTime(30_000);
+    };
+    await setAddress(address({ itemId: ITEMS.notFound }));
+    await flush();
+    await later();
+    expect(planReads).toEqual([ITEMS.basin]);
+    expect(calls.plans.map(({ itemId }) => itemId)).toEqual([ITEMS.notFound]);
+    expect(evidence().getByTestId("poste-detail-not-found")).toBeTruthy();
+  });
+
+  it.each([
+    { answer: json(404, { ok: false, error: { code: "TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND" } }), message: "Ce plan est introuvable pour ce poste." },
+    { answer: async () => new Response("pas du JSON", { status: 200 }), message: "Le plan n’a pas pu être chargé." },
+  ])("never reads again a plan the server would refuse the same way: $message", async ({ answer, message }) => {
+    const { calls } = open(address({}), {}, failFirst(answer));
+    await flush();
+    await later();
+    expect(within(planPane()).getByText(message)).toBeTruthy();
+    expect(retry()).toBeNull();
+    expect(planReads).toEqual([ITEMS.basin]);
+    expect(calls.plans).toEqual([]);
+  });
+
+  it("reads nothing more for an item left during the pause, and the next item's plan stays shown", async () => {
+    const { calls } = open(address({}), {}, failFirst(timeLimit));
+    await flush();
+    expect(planReads).toEqual([ITEMS.basin]);
+    fireEvent.click(within(list()).getByRole("option", { name: /Siphon de sol/ }));
+    await flush();
+    await later();
+    expect(planReads).toEqual([ITEMS.basin]);
+    expect(calls.plans.map(({ itemId }) => itemId)).toEqual([ITEMS.notFound]);
+    expect(evidence().getByTestId("poste-detail-not-found")).toBeTruthy();
+    expect(screen.getByRole("img", { name: /, page 1$/ })).toBeTruthy();
+    expect(within(planPane()).queryByText(/Chargement du plan|n’a pas pu être chargé/)).toBeNull();
+  });
 });

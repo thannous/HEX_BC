@@ -30,7 +30,8 @@ import { cn } from "@/lib/utils";
 export type ItemDetailPlanResolution =
   | { state: "none" }
   | { state: "loading" }
-  | { state: "error"; message: string }
+  /** `retry`: read the plan again, offered after a failure that may pass. */
+  | { state: "error"; message: string; retry?: () => void }
   | { state: "ready"; view: ItemDetailPlanView };
 
 type View = { zoom: number; offset: { x: number; y: number } };
@@ -99,6 +100,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const bytesKey = bytes?.key ?? null;
   const source = useMemo<PdfPageSource | null>(() => (bytesKey ? { key: bytesKey, url: async () => href.current } : null), [bytesKey]);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const title = useRef<HTMLSpanElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -216,7 +218,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   return (
     <section aria-label="Plan du poste" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-subtle">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
-        <span className="min-w-0 truncate text-sm font-medium text-foreground" title={view?.plan.name}>
+        <span ref={title} tabIndex={-1} className="min-w-0 truncate text-sm font-medium text-foreground" title={view?.plan.name}>
           {view?.plan.name ?? (resolution.state === "loading" ? "Plan…" : "Plan")}
         </span>
         {view && onPage ? (
@@ -272,6 +274,13 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
               <p className="font-medium text-foreground">
                 {message}
               </p>
+              {resolution.state === "error" && resolution.retry ? (
+                // The button goes with the error: the keyboard waits on the plan's name, read when the plan is.
+                <Button size="xs" variant="outline" className="mt-2" onClick={() => {
+                  title.current?.focus({ preventScroll: true });
+                  resolution.retry?.();
+                }}>Réessayer</Button>
+              ) : null}
               {view && unavailable ? (
                 <p className="text-xs text-muted-foreground">
                   {view.plan.name}{view.plan.generation ? ` · génération ${view.plan.generation}` : ""}

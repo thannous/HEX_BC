@@ -53,8 +53,11 @@ export const ITEM_DETAIL_PAGE_FAILURE_LABELS: Record<PdfPageFailure, string> = {
   render_failed: "La page n’a pas pu être affichée.",
 };
 
-/** A refusal of the plan's resolution, by its code: never the server's text. */
-export function itemDetailPlanErrorLabel(code: string | null, status: number | null): string {
+/**
+ * A refusal of the plan's resolution, by its code: never the server's text. « Réessayez. » only where the screen offers
+ * to read it again (`retry`).
+ */
+export function itemDetailPlanErrorLabel(code: string | null, status: number | null, retry: boolean): string {
   switch (code) {
     case "TAKEOFF_ITEM_DETAIL_READING_NOT_FOUND": return "Cette lecture est introuvable sur cette affaire.";
     case "TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND": return "Ce plan est introuvable pour ce poste.";
@@ -64,7 +67,7 @@ export function itemDetailPlanErrorLabel(code: string | null, status: number | n
       if (status === 401) return "Votre session a expiré : reconnectez-vous.";
       if (status === 403) return "Vous n’avez pas accès à ce plan.";
       if (status === 404) return "Ce plan est introuvable pour ce poste.";
-      return "Le plan n’a pas pu être chargé. Réessayez.";
+      return retry ? "Le plan n’a pas pu être chargé. Réessayez." : "Le plan n’a pas pu être chargé.";
   }
 }
 
