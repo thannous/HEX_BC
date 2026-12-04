@@ -123,7 +123,7 @@ function SuggestionMeter({ suggestion }: { suggestion: Extract<CctpSuggestion, {
           const line = position === 0 && CCTP_LINE_TREATMENTS.includes(treatment) ? suggestion.line : null;
           return (
             <div key={treatment} className="contents">
-              <dt className={cn("min-w-0 break-words", position === 0 && lead && "font-[650]")}>
+              <dt className={cn("min-w-0 break-words", position === 0 && lead && "font-semibold")}>
                 {cctpTreatmentLabels[treatment]}{line ? <> · ligne « {line.title} » <span className="sr-only">({percent.format(line.probability)})</span></> : null}
               </dt>
               <dd aria-hidden="true" className="h-1.5 overflow-hidden rounded-tag bg-(--workbook-composer-control)">

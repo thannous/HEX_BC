@@ -55,7 +55,7 @@ export function DpgfStepper({ importId }: { importId?: string | null }) {
                   className={cn(
                     "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold",
                     isActive
-                      ? "bg-white/20 text-primary-foreground"
+                      ? "bg-on-dark/20 text-primary-foreground"
                       : isDone
                         ? "bg-success text-success-foreground"
                         : "bg-surface text-muted-foreground ring-1 ring-border-strong"

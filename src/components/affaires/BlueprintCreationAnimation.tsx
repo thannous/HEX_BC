@@ -78,12 +78,12 @@ export function BlueprintCreationAnimation({
       <div
         className="absolute inset-0"
         style={{
-          backgroundColor: "#f0f9ff",
+          backgroundColor: "var(--info-subtle)",
           backgroundImage: [
-            "linear-gradient(rgba(186,230,253,0.6) 1px, transparent 1px)",
-            "linear-gradient(90deg, rgba(186,230,253,0.6) 1px, transparent 1px)",
-            "linear-gradient(rgba(125,211,252,0.5) 2px, transparent 2px)",
-            "linear-gradient(90deg, rgba(125,211,252,0.5) 2px, transparent 2px)",
+            "linear-gradient(color-mix(in oklab, var(--info-border) 60%, transparent) 1px, transparent 1px)",
+            "linear-gradient(90deg, color-mix(in oklab, var(--info-border) 60%, transparent) 1px, transparent 1px)",
+            "linear-gradient(var(--info-border) 2px, transparent 2px)",
+            "linear-gradient(90deg, var(--info-border) 2px, transparent 2px)",
           ].join(","),
           backgroundSize:
             "20px 20px, 20px 20px, 100px 100px, 100px 100px",
@@ -170,9 +170,8 @@ export function BlueprintCreationAnimation({
                         height="40"
                         viewBox="0 0 24 24"
                         fill="currentColor"
-                        stroke="white"
+                        className="stroke-surface -scale-x-100 -rotate-45 origin-bottom-left"
                         strokeWidth="1"
-                        className="-scale-x-100 -rotate-45 origin-bottom-left"
                       >
                         <path d="M21.17 3.25q.33.33.33.8t-.33.8l-1.5 1.5-3.34-3.34 1.5-1.5q.33-.33.8-.33t.8.33l1.74 1.74zM3 17.25v3.34h3.34l10.8-10.8-3.34-3.34L3 17.25z" />
                       </svg>
@@ -197,7 +196,7 @@ export function BlueprintCreationAnimation({
               initial={{ scale: 0.5 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", bounce: 0.5 }}
-              className="rounded-full bg-surface p-8 shadow-2xl border-4 border-green-50"
+              className="rounded-full bg-surface p-8 shadow-xl border-4 border-success-subtle"
             >
               <svg
                 width="120"

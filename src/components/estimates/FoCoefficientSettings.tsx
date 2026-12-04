@@ -316,7 +316,7 @@ export function FoCoefficientSettings() {
           </table>
         )}
         {unsaved > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-info/25 bg-info-light/50 px-4 py-2 text-sm sm:px-6">
+          <div className="flex flex-wrap items-center gap-2 border-t border-info/30 bg-info-light/50 px-4 py-2 text-sm sm:px-6">
             <span
               aria-hidden="true"
               className="size-2 shrink-0 rounded-full bg-info"

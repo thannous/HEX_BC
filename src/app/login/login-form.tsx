@@ -165,21 +165,21 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
           variants={brandPanelVariants}
           initial="hidden"
           animate="visible"
-          className="relative flex w-full flex-col justify-center overflow-hidden bg-gradient-to-br from-brand-blue to-brand-blue-dark px-6 py-12 text-white sm:px-12 sm:py-12 lg:min-h-screen lg:w-[45%] lg:px-12 lg:py-12"
+          className="relative flex w-full flex-col justify-center overflow-hidden bg-gradient-to-br from-brand-blue to-brand-blue-dark px-6 py-12 text-on-dark sm:px-12 sm:py-12 lg:min-h-screen lg:w-[45%] lg:px-12 lg:py-12"
         >
           <LoginPipeNetwork />
 
           {/* Dark scrim — improves text legibility over pipes */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-[1] bg-gradient-to-r from-brand-blue-dark/85 via-brand-blue-dark/60 to-brand-blue-dark/30"
+            className="absolute inset-0 z-0 bg-gradient-to-r from-brand-blue-dark/90 via-brand-blue-dark/60 to-brand-blue-dark/30"
           />
 
           <motion.div
             variants={brandContentVariants}
             initial="hidden"
             animate="visible"
-            className="relative z-10 [text-shadow:0_1px_6px_rgb(0_0_0/0.4)]"
+            className="relative z-10 text-shadow-lg text-shadow-slate-950/40"
           >
             {/* Brand — the page keeps a single h1: the form heading. */}
             <motion.p
@@ -192,7 +192,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
 
             <motion.p
               variants={brandItemVariants}
-              className="mt-4 text-sm font-medium text-white/85 sm:text-base lg:text-lg"
+              className="mt-4 text-sm font-medium text-on-dark/90 sm:text-base lg:text-lg"
             >
               Chiffrage BTP : affaires, métrés, devis et bons de commande
             </motion.p>
@@ -208,9 +208,9 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
                 <motion.li
                   key={text}
                   variants={brandItemVariants}
-                  className="flex items-center gap-4 text-sm text-white/90"
+                  className="flex items-center gap-4 text-sm text-on-dark/90"
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-card bg-white/10">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-card bg-on-dark/10">
                     <Icon aria-hidden="true" className="size-5" />
                   </span>
                   <span>{text}</span>

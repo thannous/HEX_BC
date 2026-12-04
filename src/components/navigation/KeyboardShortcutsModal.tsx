@@ -112,7 +112,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
         "inline-flex h-6 min-w-6 items-center justify-center rounded-control",
         "border border-border bg-muted",
         "px-2 font-mono text-micro font-medium text-foreground-secondary",
-        "shadow-[0_1px_0_1px_var(--border)]"
+        "shadow-xs"
       )}
     >
       {children}
@@ -165,7 +165,7 @@ export function KeyboardShortcutsModal({
                 className={cn(
                   "rounded-card border p-4 transition-colors",
                   isHighlighted
-                    ? "border-brand-accent/30 bg-brand-accent/[0.04]"
+                    ? "border-brand-accent/30 bg-brand-accent/5"
                     : "border-border bg-transparent"
                 )}
               >

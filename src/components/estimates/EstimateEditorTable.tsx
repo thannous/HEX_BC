@@ -2381,7 +2381,7 @@ export function EstimateEditorTable({
                   const breadcrumb = resolveActiveLineBreadcrumb(activeClientKey, itemByClientKey, itemById);
                   return (
                     <div
-                      className="mt-2 h-4 truncate text-xs leading-snug text-[var(--slate-500)]"
+                      className="mt-2 h-4 truncate text-xs leading-snug text-slate-500"
                       aria-hidden={!breadcrumb}
                       title={breadcrumb ? `Chemin actif: ${breadcrumb}` : undefined}
                     >

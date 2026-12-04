@@ -752,7 +752,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             ) : null}
             {visibleLines.length > 0 || !analysis ? <ul ref={list} role="listbox" aria-label="Postes" tabIndex={0} onKeyDown={onListKey}
               aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I F2" aria-activedescendant={line && visibleLines.some((entry) => entry.itemId === line.itemId) ? `poste-detail-${line.itemId}` : undefined}
-              className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-lg:max-h-64">
+              className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-lg:max-h-64">
               {visibleLines.map((entry) => {
                 const earlier = analysis && !entry.readings.some(({ answer }) => answer?.jobId === analysis.jobId);
                 const historicalEntry = fresh[entry.itemId]?.evidence?.[entry.itemId] ?? context?.evidence?.[entry.itemId];

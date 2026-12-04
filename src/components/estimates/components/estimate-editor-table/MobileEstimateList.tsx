@@ -293,7 +293,7 @@ export function MobileEstimateList({
           {!showFullTable && !isReadOnly ? (
             <button
               type="button"
-              className="btn btn-primary min-h-11 px-4 text-white"
+              className="btn btn-primary min-h-11 px-4 text-on-dark"
               onClick={openRootQuickAdd}
               data-testid="estimate-mobile-quick-add-button"
             >
@@ -439,7 +439,7 @@ export function MobileEstimateList({
             <button
               type="button"
               className={`btn min-h-12 w-full justify-between px-4 text-base ${
-                !showFullTable ? "btn-primary text-white" : "btn-secondary"
+                !showFullTable ? "btn-primary text-on-dark" : "btn-secondary"
               }`}
               aria-pressed={!showFullTable}
               onClick={() => {
@@ -453,7 +453,7 @@ export function MobileEstimateList({
             <button
               type="button"
               className={`btn min-h-12 w-full justify-between px-4 text-base ${
-                showFullTable ? "btn-primary text-white" : "btn-secondary"
+                showFullTable ? "btn-primary text-on-dark" : "btn-secondary"
               }`}
               aria-pressed={showFullTable}
               onClick={() => {
@@ -481,7 +481,7 @@ export function MobileEstimateList({
                   key={preset}
                   type="button"
                   className={`btn min-h-12 w-full justify-between px-4 ${
-                    columnPreset === preset ? "btn-primary text-white" : "btn-secondary"
+                    columnPreset === preset ? "btn-primary text-on-dark" : "btn-secondary"
                   }`}
                   aria-pressed={columnPreset === preset}
                   onClick={() => onColumnPresetChange(preset)}

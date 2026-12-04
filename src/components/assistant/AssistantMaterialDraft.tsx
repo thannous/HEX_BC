@@ -397,7 +397,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
               </p>
             ) : null}
             <div className="tabular-nums">
-              <div aria-hidden="true" className={cn(columns, "pb-1 text-xs font-[550] text-(--workbook-composer-muted)")}>
+              <div aria-hidden="true" className={cn(columns, "pb-1 text-xs font-medium text-(--workbook-composer-muted)")}>
                 <span>Article</span><span className="max-[519px]:hidden">Dimension</span><span className="text-end">Qté</span><span>U</span>
               </div>
               <ol aria-label="Lignes de la demande" className="max-h-[min(26dvh,14rem)] overflow-y-auto overscroll-contain">

@@ -11,7 +11,7 @@ import { PopupScope, usePopupContainer } from "@/components/ui/popup-container"
 
 /** Backdrop shared by Dialog, AlertDialog and Sheet (legacy Modal tint). */
 const overlayClass =
-  "fixed inset-0 bg-[rgb(2_6_23/0.45)] duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
+  "fixed inset-0 bg-slate-950/50 duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
 
 const DIALOG_SIZES = {
   sm: "sm:max-w-md",

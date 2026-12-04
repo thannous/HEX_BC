@@ -283,7 +283,7 @@ export function SectionRow({
       ref={setNodeRef}
       style={style}
       className={`estimate-row ${isOuvrage ? "estimate-row--line estimate-row--ouvrage" : "estimate-row--section"}${
-        isHighlighted ? " animate-pulse ring-2 ring-emerald-400 rounded-tag" : ""
+        isHighlighted ? " animate-pulse ring-2 ring-success rounded-tag" : ""
       }`}
       data-estimate-item-id={item.id}
       data-testid={isOuvrage ? "estimate-ouvrage-row" : "estimate-section-row"}
@@ -342,9 +342,9 @@ export function SectionRow({
               </button>
             ) : null}
             <div className="estimate-designation-meta">
-              {isOuvrage ? <span className="text-xs text-[var(--slate-500)]">Ouvrage</span> : null}
+              {isOuvrage ? <span className="text-xs text-slate-500">Ouvrage</span> : null}
               {itemNumber ? (
-                <span className="font-mono text-micro font-semibold text-[var(--slate-500)]">
+                <span className="font-mono text-micro font-semibold text-slate-500">
                   {itemNumber}
                 </span>
               ) : null}

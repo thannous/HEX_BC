@@ -199,7 +199,7 @@ export function EstimateTypeCombobox({
           id={listId}
           role="listbox"
           aria-label={label}
-          className="fixed z-[100] overflow-y-auto rounded-control border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
+          className="fixed z-(--z-popover) overflow-y-auto rounded-control border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
           style={position}
           onMouseDown={(event) => {
             event.preventDefault();

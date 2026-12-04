@@ -5,6 +5,8 @@ import { pathToFileURL } from "node:url";
 
 import postcss from "postcss";
 
+import { designTokenProblems, offScaleClassValues, offScaleDeclarations } from "./design-token-check.mjs";
+
 // Conventions that ESLint cannot see (SQL, CSS, Markdown). Each one was a sentence of AGENTS.md or of a
 // guide; it is a check here, so the sentence is gone. Every message names what to do instead.
 
@@ -171,6 +173,39 @@ export function staleBaselineEntries(baselines, files) {
     Object.keys(entries).filter((file) => !known.has(file)).map((file) => `${rule}: ${file}`));
 }
 
+/** Lines of legacy.css kept on the business-document theme: from the A4 page rule to the table filter bar. */
+function documentRegion(css) {
+  const lines = css.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("/* A4 Document page dimensions */"));
+  const end = lines.findIndex((line, index) => index > start && line.startsWith(".table-filter-bar {"));
+  return start < 0 || end < 0 ? null : [start + 1, end + 1];
+}
+
+/** Values outside the design tokens in the interface sources (src/, tests and token definitions apart). */
+export function designTokenChecks(files, read, baseline) {
+  const problems = [];
+  for (const file of files) {
+    if (!file.startsWith("src/") || /\.test(?:-utils)?\.[jt]sx?$/u.test(file) || DESIGN_TOKEN_SOURCES.has(file)) continue;
+    let found;
+    if (/\.(?:tsx?|jsx?)$/u.test(file)) {
+      found = offScaleClassValues(read(file));
+    } else if (file.endsWith(".css")) {
+      const css = read(file);
+      const region = file === "src/styles/legacy.css" ? documentRegion(css) : null;
+      found = offScaleDeclarations(postcss.parse(css), (decl) => {
+        const line = decl.source?.start?.line ?? 0;
+        return region !== null && line >= region[0] && line < region[1];
+      });
+    } else {
+      continue;
+    }
+    problems.push(...designTokenProblems(file, found, baseline[file]));
+  }
+  return problems;
+}
+
+// Where the values are defined, so where literals belong.
+const DESIGN_TOKEN_SOURCES = new Set(["src/styles/tokens.css", "src/styles/shadcn-bridge.css", "src/lib/design-tokens.ts", "src/lib/documents/document-theme.ts"]);
 const BRIDGE_OWN_VALUES = ["--sidebar-foreground", "--sidebar-primary-foreground", "--sidebar-accent-foreground"];
 const MARKDOWN_WITHOUT_LINK_CHECK = /^CHANGELOG\.md$|^docs\/audit-independant-[^/]+\/reproductions\//u;
 
@@ -212,6 +247,8 @@ export function runConventionChecks(root = process.cwd()) {
     );
   }
 
+  problems.push(...designTokenChecks(files, read, baselines["conventions/design-tokens"] ?? {}));
+
   const include = JSON.parse(read("config/vitest-include.json"));
   for (const file of unrunTestFiles(files, include)) {
     problems.push(`${file}: no command runs this test. Vitest collects ${include.join(" and ")}: rename it, move it or delete it.`);
@@ -236,6 +273,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(`Conventions failed (${problems.length}):\n${problems.join("\n")}`);
     process.exitCode = 1;
   } else {
-    console.log(`Conventions passed (SQL tests, frozen stylesheet, token bridge, ${markdownFiles} Markdown files).`);
+    console.log(`Conventions passed (SQL tests, frozen stylesheet, token bridge, design tokens, ${markdownFiles} Markdown files).`);
   }
 }

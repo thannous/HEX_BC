@@ -1,3 +1,4 @@
+import postcss from "postcss";
 import { describe, expect, it } from "vitest";
 
 import vitestInclude from "../../config/vitest-include.json";
@@ -108,5 +109,36 @@ describe("repository conventions check", () => {
       "scripts/tool.test.mjs", "e2e/d.spec.ts", "src/lib/e.spec.ts", "src/lib/f.test.js",
     ];
     expect(unrunTestFiles(files, vitestInclude)).toEqual(["scripts/tool.test.mjs", "e2e/d.spec.ts", "src/lib/e.spec.ts", "src/lib/f.test.js"]);
+  });
+});
+
+describe("design token check", () => {
+  it("refuses classes outside the spacing, radius, type, colour and stacking scales", async () => {
+    const { offScaleClassValues } = await import("../../scripts/design-token-check.mjs");
+    const source = [
+      'const a = "flex gap-3 p-4 px-2.5 -mt-1 rounded-lg rounded-card text-[11px] leading-5 font-[650]";',
+      'const b = "bg-red-500 text-white bg-slate-100 text-on-dark z-[100] z-[2] shadow-[0_1px_2px_rgba(0,0,0,0.1)]";',
+      'const c = { color: "#1e3a5f" }; // gap-3 in a comment is prose',
+      'const d = "pb-[max(var(--space-4),env(safe-area-inset-bottom))] gap-[inherit] mx-auto m-px";',
+    ].join("\n");
+    expect(offScaleClassValues(source).map(({ line, value }) => `${line} ${value}`)).toEqual([
+      "1 gap-3", "1 px-2.5", "1 rounded-lg", "1 text-[11px]", "1 leading-5", "1 font-[650]",
+      "2 bg-red-500", "2 text-white", "2 shadow-[0_1px_2px_rgba(0,0,0,0.1)]", "2 z-[100]",
+      "3 \"#1e3a5f\"",
+    ]);
+  });
+
+  it("refuses literal lengths, colours and page layers in stylesheets, tokens and masks apart", async () => {
+    const { offScaleDeclarations } = await import("../../scripts/design-token-check.mjs");
+    const css = [
+      ".a { padding: 12px var(--space-4); border-radius: var(--radius-card); color: var(--foreground); }",
+      ".b { font-size: 13px; line-height: 1.5; background: rgba(0, 0, 0, 0.1); border-color: white; }",
+      ".c { z-index: 3; mask-image: linear-gradient(#000, transparent); gap: calc(-1 * var(--space-2)); }",
+      ".d { z-index: 60; --local: 12px; }",
+    ].join("\n");
+    expect(offScaleDeclarations(postcss.parse(css)).map(({ line, value }) => `${line} ${value}`)).toEqual([
+      "1 padding: 12px var(--space-4)", "2 font-size: 13px", "2 line-height: 1.5", "2 background: rgba(0, 0, 0, 0.1)",
+      "2 border-color: white", "4 z-index: 60",
+    ]);
   });
 });

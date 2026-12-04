@@ -15,11 +15,11 @@ const TONE_SEVERITY: Record<Tone, number> = {
 function getToneClassName(tone: Tone) {
   switch (tone) {
     case "success":
-      return "border-emerald-200 bg-emerald-50 text-emerald-800";
+      return "border-success-border bg-success-subtle text-success";
     case "warning":
-      return "border-amber-200 bg-amber-50 text-amber-800";
+      return "border-warning-border bg-warning-subtle text-warning";
     case "danger":
-      return "border-rose-200 bg-rose-50 text-rose-800";
+      return "border-danger-border bg-danger-subtle text-danger";
     default:
       return "border-slate-200 bg-slate-50 text-slate-700";
   }

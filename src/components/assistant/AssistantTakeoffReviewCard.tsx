@@ -20,7 +20,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 rounded-control border border-(--workbook-composer-border) px-2 py-2">
       <dt className={MUTED}>{label}</dt>
-      <dd className="text-md font-[650] tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+      <dd className="text-md font-semibold tabular-nums [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 }

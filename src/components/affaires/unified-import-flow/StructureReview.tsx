@@ -156,7 +156,7 @@ export function StructureReview({
               <div
                 key={candidate.row_index}
                 className={`grid gap-4 rounded-card border border-border bg-surface p-4 md:grid-cols-[minmax(0,1fr)_9rem_8rem] md:items-center ${
-                  isIndented ? "ml-4 border-l-4 border-l-blue-300" : ""
+                  isIndented ? "ml-4 border-l-4 border-l-info-border" : ""
                 }`}
               >
                 <div className="min-w-0">

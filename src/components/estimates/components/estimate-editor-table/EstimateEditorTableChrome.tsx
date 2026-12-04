@@ -625,7 +625,7 @@ export function EstimateEditorTableChrome({
                 data-testid="estimate-editor-table-footer"
               >
                 <EstimateOrderedCells>
-                <div data-estimate-column="designation" className="font-semibold text-[var(--slate-800)]">Total</div>
+                <div data-estimate-column="designation" className="font-semibold text-slate-800">Total</div>
                 <div data-estimate-column="quantity" />
                 <div data-estimate-column="unit" />
                 <div data-estimate-column="supply_price" className="text-right font-medium" title="Total Fournitures">

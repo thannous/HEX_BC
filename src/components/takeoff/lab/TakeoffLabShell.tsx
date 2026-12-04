@@ -64,7 +64,7 @@ export function TakeoffLabShell({ initialState, children }: Readonly<{ initialSt
                 const active = pathname === view.href;
                 return (
                   <Link key={view.href} href={view.href} prefetch={false} aria-current={active ? "page" : undefined}
-                    className={cn("flex items-center border-b-2 px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+                    className={cn("flex items-center border-b-2 px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       active ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
                     {view.label}
                   </Link>

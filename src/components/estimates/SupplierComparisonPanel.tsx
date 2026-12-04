@@ -196,7 +196,7 @@ export function SupplierComparisonPanel({
                     key={alternative.supplier_price_id}
                     className={cn(
                       "flex flex-col gap-4 rounded-control border bg-surface p-4 sm:p-4",
-                      isBestPrice ? "border-primary/40 bg-primary/[0.03] ring-1 ring-primary/10" : "border-border"
+                      isBestPrice ? "border-primary/40 bg-primary/5 ring-1 ring-primary/10" : "border-border"
                     )}
                   >
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">

@@ -462,7 +462,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
             if (open) collapse();
             else openAssistant();
           }}
-          className="relative size-9 rounded-full border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) focus-visible:ring-white xl:w-auto xl:px-4"
+          className="relative size-9 rounded-full border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) focus-visible:ring-on-dark xl:w-auto xl:px-4"
         >
           <Sparkles aria-hidden="true" className="size-4 text-(--workbook-composer-send)" />
           <span className="hidden xl:inline">Assistant MergeOne</span>
@@ -483,7 +483,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
             className="overflow-hidden rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-sm leading-reading text-(--workbook-composer-text) shadow-xl"
             onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) collapse(); }}>
             <header hidden={voiceActive} className="flex min-w-0 flex-wrap items-center gap-2 border-b border-(--workbook-composer-border) px-4 py-2 text-(--workbook-composer-text)">
-              <p className="me-auto flex items-center gap-2 font-[650]">
+              <p className="me-auto flex items-center gap-2 font-semibold">
                 <Sparkles aria-hidden="true" className="size-[15px] text-(--workbook-composer-send)" />
                 {/* On a phone the icon alone leaves the tabs and the fold button on one row. */}
                 <span className="max-sm:sr-only">Assistant MergeOne</span>

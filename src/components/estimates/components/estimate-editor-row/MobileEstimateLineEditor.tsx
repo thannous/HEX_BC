@@ -73,7 +73,7 @@ function Field({
 
 function SectionTitle({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <h3 className="text-xs font-bold uppercase tracking-widest text-[var(--slate-500)]">
+    <h3 className="text-xs font-bold uppercase tracking-widest text-slate-500">
       {children}
     </h3>
   );
@@ -131,9 +131,9 @@ export function MobileEstimateLineEditor({
         className="flex max-h-[92dvh] flex-col overflow-hidden rounded-b-none rounded-t-card border-x-0 border-b-0 p-0"
         data-testid="estimate-mobile-line-editor"
       >
-        <Modal.Header className="mb-0 shrink-0 border-b border-[var(--slate-200)] px-4 py-4">
+        <Modal.Header className="mb-0 shrink-0 border-b border-slate-200 px-4 py-4">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand-blue)]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-brand-blue">
               {itemNumber ? `Ligne ${itemNumber}` : "Ligne de chiffrage"}
             </p>
             <Modal.Title className="mt-1 truncate text-lg">
@@ -238,7 +238,7 @@ export function MobileEstimateLineEditor({
             </div>
           </section>
 
-          <section className="space-y-4 rounded-card border border-blue-100 bg-blue-50/60 p-4" aria-label="Fournitures">
+          <section className="space-y-4 rounded-card border border-info-border bg-info-subtle/60 p-4" aria-label="Fournitures">
             <SectionTitle>Fournitures</SectionTitle>
             <Field label="Prix d’achat unitaire HT">
               <DecimalDraftInput
@@ -265,7 +265,7 @@ export function MobileEstimateLineEditor({
             </Field>
           </section>
 
-          <section className="space-y-4 rounded-card border border-amber-100 bg-amber-50/70 p-4" aria-label="Main d’œuvre">
+          <section className="space-y-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4" aria-label="Main d’œuvre">
             <SectionTitle>Main d’œuvre</SectionTitle>
             {isV3 ? (
               <>
@@ -283,7 +283,7 @@ export function MobileEstimateLineEditor({
                     {v3HoursPerUnit("h_mo_per_unit", `Heures de main-d’œuvre par unité pour ${lineLabel}`)}
                   </Field>
                 )}
-                <p className="text-xs text-[var(--slate-600)]">
+                <p className="text-xs text-slate-600">
                   {"Total de la ligne (Qté × h/u) : "}
                   <output aria-label={`Heures de main-d’œuvre totales pour ${lineLabel}`} className="font-semibold tabular-nums">
                     {formatEstimateV3Hours(v3TotalHours)}
@@ -343,11 +343,11 @@ export function MobileEstimateLineEditor({
             )}
           </section>
 
-          <details className="rounded-card border border-[var(--slate-200)] bg-surface">
-            <summary className="flex min-h-12 cursor-pointer items-center px-4 text-sm font-semibold text-[var(--slate-700)]">
+          <details className="rounded-card border border-slate-200 bg-surface">
+            <summary className="flex min-h-12 cursor-pointer items-center px-4 text-sm font-semibold text-slate-700">
               Paramètres avancés
             </summary>
-            <div className="space-y-4 border-t border-[var(--slate-200)] p-4">
+            <div className="space-y-4 border-t border-slate-200 p-4">
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Famille FO">
                   <EstimateTypeCombobox
@@ -496,17 +496,17 @@ export function MobileEstimateLineEditor({
           </details>
         </Modal.Body>
 
-        <Modal.Footer className="mt-0 shrink-0 border-t border-[var(--slate-200)] bg-surface px-4 pb-[calc(var(--space-4)+env(safe-area-inset-bottom))] pt-4">
+        <Modal.Footer className="mt-0 shrink-0 border-t border-slate-200 bg-surface px-4 pb-[calc(var(--space-4)+env(safe-area-inset-bottom))] pt-4">
           <div className="mr-auto grid grid-cols-2 gap-4 text-sm">
             <div>
-              <span className="block text-xs text-[var(--slate-500)]">P.U. HT</span>
-              <strong className="tabular-nums text-[var(--slate-800)]">
+              <span className="block text-xs text-slate-500">P.U. HT</span>
+              <strong className="tabular-nums text-slate-800">
                 {formatCurrency(item.pu_ht_cents ?? 0, estimateCurrency)}
               </strong>
             </div>
             <div>
-              <span className="block text-xs text-[var(--slate-500)]">Total HT</span>
-              <strong className="tabular-nums text-[var(--slate-900)]">
+              <span className="block text-xs text-slate-500">Total HT</span>
+              <strong className="tabular-nums text-slate-900">
                 {formatCurrency(item.line_total_ht_cents ?? 0, estimateCurrency)}
               </strong>
             </div>
@@ -528,7 +528,7 @@ export function MobileEstimateLineEditor({
             >
               Suivante
             </button>
-            <Modal.Close className="btn btn-primary min-h-11 flex-1 text-white">
+            <Modal.Close className="btn btn-primary min-h-11 flex-1 text-on-dark">
               Terminer
             </Modal.Close>
           </div>

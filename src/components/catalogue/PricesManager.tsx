@@ -304,7 +304,7 @@ export function PricesManager({
         <h2 id="price-csv-import-title" className="m-0">
           <button
             type="button"
-            className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-6"
+            className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6"
             aria-expanded={isCsvOpen}
             aria-controls="price-csv-import-panel"
             onClick={() => setIsCsvOpen((prev) => !prev)}

@@ -53,7 +53,7 @@ export function EstimateStatusChips({ counts, selected, onChange }: EstimateStat
             <span
               className={cn(
                 "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-micro font-bold leading-none tabular-nums",
-                isActive ? "bg-white/20" : "bg-muted text-foreground-secondary"
+                isActive ? "bg-on-dark/20" : "bg-muted text-foreground-secondary"
               )}
             >
               {count}

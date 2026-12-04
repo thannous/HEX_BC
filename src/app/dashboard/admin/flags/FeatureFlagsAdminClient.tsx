@@ -428,7 +428,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
                 role="region"
                 aria-label="Liste des fonctionnalités"
                 tabIndex={0}
-                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
                 <table className="data-table table-fixed">
                   <thead>

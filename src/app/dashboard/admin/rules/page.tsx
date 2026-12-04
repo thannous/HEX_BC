@@ -357,7 +357,7 @@ export default async function AdminRulesPage() {
             role="region"
             aria-label="Règles configurées"
             tabIndex={0}
-            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <table className="data-table">
               <thead>

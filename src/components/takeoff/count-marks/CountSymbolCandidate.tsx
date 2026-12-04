@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef } from "react";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import type { TakeoffCountMark } from "@/lib/takeoff/count-marks";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 
@@ -32,7 +33,7 @@ function paintExcerpt(sheet: HTMLCanvasElement, preview: HTMLCanvasElement, box:
   if (!context) return;
   const scale = Math.min(preview.width / width, preview.height / height);
   const w = width * scale, h = height * scale;
-  context.fillStyle = "#fff";
+  context.fillStyle = DESIGN_TOKENS.paper;
   context.fillRect(0, 0, preview.width, preview.height);
   context.drawImage(sheet, left, top, width, height, (preview.width - w) / 2, (preview.height - h) / 2, w, h);
 }
@@ -61,7 +62,7 @@ export function CountSymbolCandidate({ markId, proposal, name, large = false }: 
       }}>
       {box ? <canvas ref={preview} width={large ? PREVIEW_WIDTH * 2 : PREVIEW_WIDTH}
         height={large ? PREVIEW_HEIGHT * 2 : PREVIEW_HEIGHT} aria-hidden="true"
-        className={large ? "block h-[5.25rem] w-[7.875rem] rounded-tag bg-white" : "block h-[2.625rem] w-[3.9375rem] rounded-tag bg-white"} /> : null}
+        className={large ? "block h-[5.25rem] w-[7.875rem] rounded-tag bg-paper" : "block h-[2.625rem] w-[3.9375rem] rounded-tag bg-paper"} /> : null}
       <span>Voir sur le plan</span>
     </Button>
   );
@@ -113,7 +114,7 @@ export function CountSymbolEvidence({ proposal }: { proposal: Proposal }) {
           <span>{reference?.planName ? `${reference.planName}, ` : ""}page {example.page}
             {reference?.revision ? ` · indice ${reference.revision}` : null}</span>
           {sheet ? <canvas ref={preview} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden="true"
-            className="h-[2.625rem] w-[3.9375rem] rounded-tag bg-white" /> : null}
+            className="h-[2.625rem] w-[3.9375rem] rounded-tag bg-paper" /> : null}
           {canOpenHere ? <Button size="xs" variant="ghost" onClick={openExample}>
             {reference?.inLegend ? "Voir la légende" : "Voir l’exemple"}
           </Button> : null}

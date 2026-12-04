@@ -73,10 +73,10 @@ function EstimateDocumentSectionRow({
     depth === 0
       ? "bg-brand-blue text-white"
       : depth === 1
-        ? "bg-[var(--slate-200)] text-[var(--slate-800)]"
+        ? "bg-slate-200 text-slate-800"
         : depth === 2
-          ? "bg-white text-[var(--slate-800)]"
-          : "bg-[var(--slate-50)] text-[var(--slate-700)]",
+          ? "bg-white text-slate-800"
+          : "bg-slate-50 text-slate-700",
   ].join(" ");
   const cellPadding =
     layout.density === "compact"
@@ -94,7 +94,7 @@ function EstimateDocumentSectionRow({
         <div style={{ paddingLeft: `${depth * 14}px` }}>
           <div className={`${depth === 0 ? "text-micro" : "text-xs"} font-bold uppercase tracking-wide`}>
             {layout.showNumbering && numberingById[item.id] ? (
-              <span className={`mr-2 ${depth === 0 ? "text-white/80" : "text-[var(--slate-500)]"}`}>
+              <span className={`mr-2 ${depth === 0 ? "text-white/80" : "text-slate-500"}`}>
                 {numberingById[item.id]}
               </span>
             ) : null}

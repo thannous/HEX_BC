@@ -357,13 +357,13 @@ export function LineRow({
   const siteCostLabel = isV3 ? siteCostLabelOf(item) : null; // TI-541 : un coût chantier tient la place de l'offre du catalogue, avec sa source.
   const supplierOfferContent = (
     <div className="flex min-w-0 items-center gap-2 text-xs" data-testid={item.selected_supplier_price_id ? "estimate-line-selected-supplier" : "estimate-line-supplier-empty"}>
-      <span className="min-w-0 flex-1 truncate text-[var(--slate-600)]" aria-label={item.selected_supplier_price_id ? selectedSupplierLabel : siteCostLabel ?? "Aucune offre retenue"} title={item.selected_supplier_price_id ? selectedSupplierLabel : siteCostLabel ?? "Aucune offre retenue"}>
+      <span className="min-w-0 flex-1 truncate text-slate-600" aria-label={item.selected_supplier_price_id ? selectedSupplierLabel : siteCostLabel ?? "Aucune offre retenue"} title={item.selected_supplier_price_id ? selectedSupplierLabel : siteCostLabel ?? "Aucune offre retenue"}>
         {item.selected_supplier_price_id ? selectedSupplierText : siteCostLabel ?? "Aucune offre retenue"}
       </span>
       {!hideEditingActions ? (
         <button
           type="button"
-          className="shrink-0 font-medium text-[var(--brand-blue)] underline underline-offset-2"
+          className="shrink-0 font-medium text-brand-blue underline underline-offset-2"
           aria-label={`${item.selected_supplier_price_id ? "Changer d’offre" : "Choisir une offre"} pour ${item.title || "sans titre"}`}
           disabled={isReadOnly || isPendingCreate}
           onMouseDown={(event) => {
@@ -520,8 +520,8 @@ export function LineRow({
   const lineStateNodes = (
     <>
       <EstimateLineTruthBadges item={item} />
-      {siteCostLabel ? <span className="text-xs text-[var(--slate-600)]" data-testid="estimate-line-site-cost-badge" title={siteCostLabel}>Coût chantier</span> : null}
-      {isV3 && item.pricing_status === "priced" && !item.supply_type_id && Number(item.unit_price_ht_cents) > 0 ? <span role="status" className="text-xs text-amber-700">Famille FO à préciser</span> : null}
+      {siteCostLabel ? <span className="text-xs text-slate-600" data-testid="estimate-line-site-cost-badge" title={siteCostLabel}>Coût chantier</span> : null}
+      {isV3 && item.pricing_status === "priced" && !item.supply_type_id && Number(item.unit_price_ht_cents) > 0 ? <span role="status" className="text-xs text-warning">Famille FO à préciser</span> : null}
       {qualityFlags.length > 0 || dismissedOutlierBadges.length > 0 ? (
         <div className="estimate-quality-dots">
           {qualityFlags.slice(0, 3).map((flag) => {
@@ -606,7 +606,7 @@ export function LineRow({
       style={style}
       className={`estimate-row${
         isLineSelected ? " estimate-row--selected" : ""
-      }${isHighlighted ? " animate-pulse ring-2 ring-emerald-400 rounded-tag" : ""}${isSearchMatch ? " ring-2 ring-yellow-300 rounded-tag" : ""}`}
+      }${isHighlighted ? " animate-pulse ring-2 ring-success rounded-tag" : ""}${isSearchMatch ? " ring-2 ring-highlight rounded-tag" : ""}`}
       data-estimate-item-id={item.id}
       data-testid="estimate-line-row"
       data-highlighted={isHighlighted ? "true" : undefined}
@@ -808,7 +808,7 @@ export function LineRow({
           quantityCell,
           `estimate-cell estimate-editable-cell estimate-cell--number${
             quantityOutlierActive
-              ? " bg-orange-50 ring-1 ring-inset ring-orange-300"
+              ? " bg-warning-subtle ring-1 ring-inset ring-warning-border"
               : ""
           }${!item.quantity ? " estimate-cell--required-empty" : ""}`,
         )}
@@ -873,7 +873,7 @@ export function LineRow({
           unitPriceCell,
           `estimate-cell estimate-editable-cell estimate-cell--number estimate-col--fo${
             priceOutlierActive
-              ? " bg-orange-50 ring-1 ring-inset ring-orange-300"
+              ? " bg-warning-subtle ring-1 ring-inset ring-warning-border"
               : ""
           }${!item.unit_price_ht_cents && !isPoseOnlyLine(item) ? " estimate-cell--required-empty" : ""}`,
         )}

@@ -377,7 +377,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
                 >
                   {isSubmitting ? (
                     <span className="flex items-center gap-2">
-                      <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                      <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-on-dark/30 border-t-on-dark" />
                       Import…
                     </span>
                   ) : (

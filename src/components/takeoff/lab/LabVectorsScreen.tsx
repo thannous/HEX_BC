@@ -455,7 +455,7 @@ export function LabVectorsScreen() {
         </div>
         <section aria-label="Historique et comparaison" className={cn("flex shrink-0 flex-col border-t border-border bg-surface", historyOpen ? "h-48" : "h-10")}>
           <button type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}
-            className="flex h-10 shrink-0 items-center gap-2 px-4 text-left text-sm font-medium text-foreground hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring">
+            className="flex h-10 shrink-0 items-center gap-2 px-4 text-left text-sm font-medium text-foreground hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             {historyOpen ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}
             Historique et comparaison · {documentHistory.length} rapport{documentHistory.length > 1 ? "s" : ""}
           </button>

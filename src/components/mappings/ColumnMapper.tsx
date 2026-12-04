@@ -244,7 +244,7 @@ export function ColumnMapper({
                 type="button"
                 aria-pressed={filterMode === filter.mode}
                 className={cn(
-                  "min-h-9 px-2 py-2 font-medium transition-colors focus-visible:relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+                  "min-h-9 px-2 py-2 font-medium transition-colors focus-visible:relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                   index > 0 && "border-l border-border",
                   filterMode === filter.mode
                     ? "bg-foreground text-surface"

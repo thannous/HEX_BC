@@ -184,7 +184,7 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
       <div ref={viewport} role="region" aria-label={label} tabIndex={0}
-        className={cn("relative min-h-0 flex-1 overflow-auto bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+        className={cn("relative min-h-0 flex-1 overflow-auto bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           cropMode ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing")}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onKeyDown={(event) => {
@@ -193,7 +193,7 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
         }}>
         <div className="flex min-h-full min-w-full items-center justify-center p-4" style={{ width: rendered.width + 24 || undefined }}>
           <div className="relative shadow-sm">
-            <canvas ref={canvas} className="block bg-white" aria-hidden="true" />
+            <canvas ref={canvas} className="block bg-paper" aria-hidden="true" />
             {overlay && !region && rendered.width > 0 && status !== "error" ? (
               <div className="pointer-events-none absolute inset-0">{overlay}</div>
             ) : null}

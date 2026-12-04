@@ -1,4 +1,6 @@
 .workshop {
+  /* A dense workbench: its titles keep the interface sans, like the estimate grid. */
+  --font-display-family: var(--font-geist), sans-serif;
   font-family: var(--font-geist), sans-serif;
   font-size: var(--type-body);
   line-height: var(--line-height-normal);

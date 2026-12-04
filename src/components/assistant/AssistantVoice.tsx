@@ -228,7 +228,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   const bar = active ? (
     <div className="flex min-w-0 items-center gap-2 px-4 py-2 text-sm leading-reading text-(--workbook-composer-text)">
       <span aria-hidden="true"
-        className="grid size-[34px] shrink-0 place-items-center rounded-full bg-(--workbook-composer-send) text-(--workbook-composer-send-text) shadow-[0_0_0_4px_color-mix(in_oklab,var(--workbook-composer-send)_30%,transparent)]">
+        className="grid size-[34px] shrink-0 place-items-center rounded-full bg-(--workbook-composer-send) text-(--workbook-composer-send-text) ring-4 ring-(--workbook-composer-send)/30">
         <span className="flex h-4 items-center gap-1">
           {WAVE.map((height, index) => (
             <i key={index} style={{ height, animationDelay: `${index * 120}ms` }}
@@ -238,7 +238,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
         </span>
       </span>
       <div className="min-w-0 flex-1">
-        <p role="status" className="text-xs font-[550] text-(--workbook-composer-muted)">{voiceStatusLabel(view)}</p>
+        <p role="status" className="text-xs font-medium text-(--workbook-composer-muted)">{voiceStatusLabel(view)}</p>
         {subtitle ? <p aria-hidden="true" className="truncate">« {subtitle} »</p> : null}
       </div>
       <p className="whitespace-nowrap text-end text-xs tabular-nums text-(--workbook-composer-muted)">

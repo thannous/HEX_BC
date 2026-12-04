@@ -467,7 +467,7 @@ export default function TakeoffDiffView({
               type="button"
               className={`px-4 py-2 text-xs font-semibold ${
                 mode === "inline"
-                  ? "bg-info text-white"
+                  ? "bg-info text-info-foreground"
                   : "text-muted-foreground hover:bg-muted"
               }`}
               onClick={() => setMode("inline")}
@@ -478,7 +478,7 @@ export default function TakeoffDiffView({
               type="button"
               className={`border-l border-border px-4 py-2 text-xs font-semibold ${
                 mode === "side-by-side"
-                  ? "bg-info text-white"
+                  ? "bg-info text-info-foreground"
                   : "text-muted-foreground hover:bg-muted"
               }`}
               onClick={() => setMode("side-by-side")}

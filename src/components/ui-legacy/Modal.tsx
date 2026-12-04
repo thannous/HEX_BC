@@ -176,7 +176,7 @@ function Content({
       {open ? (
         <div
           data-ui-modal-root="true"
-          className="fixed inset-0 z-[100] flex items-center justify-center overscroll-contain bg-[rgb(2_6_23_/_0.45)] p-4"
+          className="fixed inset-0 z-(--z-dialog) flex items-center justify-center overscroll-contain bg-slate-950/50 p-4"
         >
           <button
             aria-hidden="true"

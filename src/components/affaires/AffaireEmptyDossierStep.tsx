@@ -57,7 +57,7 @@ function DimensionDivider() {
       <span className={cn(segment, "h-2.5 border-l sm:h-auto sm:w-2.5 sm:border-l-0 sm:border-t")}>
         <span className={line} />
       </span>
-      <span className="rounded-full border border-primary/25 bg-surface px-2 py-1 font-mono text-micro font-medium uppercase tracking-widest text-primary">
+      <span className="rounded-full border border-primary/30 bg-surface px-2 py-1 font-mono text-micro font-medium uppercase tracking-widest text-primary">
         ou
       </span>
       <span className={cn(segment, "h-2.5 border-r sm:h-auto sm:w-2.5 sm:border-b sm:border-r-0")}>

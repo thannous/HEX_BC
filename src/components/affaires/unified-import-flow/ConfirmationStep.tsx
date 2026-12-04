@@ -160,7 +160,7 @@ export function ConfirmationStep({
 
     return (
       <div
-        className="rounded-control border border-border bg-surface shadow-card border border-success/25 p-6"
+        className="rounded-control border border-border bg-surface shadow-card border border-success/30 p-6"
         role="status"
       >
         <div className={cn("flex items-start gap-4", flowMotion.successHeader)}>
@@ -194,11 +194,11 @@ export function ConfirmationStep({
               {rejectedCount}
             </p>
           </div>
-          <div className="rounded-card border border-orange-200 bg-orange-50 px-4 py-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-orange-700">
+          <div className="rounded-card border border-border bg-surface-subtle px-4 py-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Lignes ignorées
             </p>
-            <p className="mt-1 text-2xl font-semibold text-orange-800">
+            <p className="mt-1 text-2xl font-semibold text-foreground-secondary">
               {ignoredCount}
             </p>
           </div>
@@ -290,7 +290,7 @@ export function ConfirmationStep({
 
       <div className="mt-4">
         {structurePreview && (
-          <div className="mt-4 rounded-card border border-blue-100 bg-info-subtle/60 px-4 py-4">
+          <div className="mt-4 rounded-card border border-info-border bg-info-subtle/60 px-4 py-4">
             <p className="text-micro font-medium uppercase tracking-wide text-info">
               Structure source
             </p>
@@ -339,7 +339,7 @@ export function ConfirmationStep({
               {carryOverPreviewCopy?.description}
             </p>
             <div className="mt-4 grid gap-2 sm:grid-cols-3">
-              <div className="rounded-control border border-white/60 bg-surface/70 px-4 py-2">
+              <div className="rounded-control border border-surface/60 bg-surface/70 px-4 py-2">
                 <p className="text-micro uppercase tracking-wide text-muted-foreground">
                   Acquis
                 </p>
@@ -347,7 +347,7 @@ export function ConfirmationStep({
                   {carryOverPreview.acquiredJobs}
                 </p>
               </div>
-              <div className="rounded-control border border-white/60 bg-surface/70 px-4 py-2">
+              <div className="rounded-control border border-surface/60 bg-surface/70 px-4 py-2">
                 <p className="text-micro uppercase tracking-wide text-muted-foreground">
                   En cours
                 </p>
@@ -355,7 +355,7 @@ export function ConfirmationStep({
                   {carryOverPreview.inProgressJobs}
                 </p>
               </div>
-              <div className="rounded-control border border-white/60 bg-surface/70 px-4 py-2">
+              <div className="rounded-control border border-surface/60 bg-surface/70 px-4 py-2">
                 <p className="text-micro uppercase tracking-wide text-muted-foreground">
                   À relancer
                 </p>
@@ -412,7 +412,7 @@ export function ConfirmationStep({
           >
             {isConfirming ? (
               <span className="flex items-center gap-2">
-                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-on-dark/30 border-t-on-dark" />
                 Création…
               </span>
             ) : isCarryOverPreviewLoading ? (

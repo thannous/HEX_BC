@@ -149,6 +149,8 @@
   --shadow-dropdown:   0 0 0 1px rgb(20 20 19 / 0.08), var(--shadow-lg);
   --shadow-modal:      0 0 0 1px rgb(20 20 19 / 0.1), var(--shadow-xl);
   --shadow-primary-glow: 0 1px 2px rgb(20 20 19 / 0.18);
+  /* Sticky bars pinned to the bottom edge cast upward. */
+  --shadow-up: 0 -4px 12px -2px rgb(20 20 19 / 0.08);
 
   /* Compatibility aliases for existing screens */
   --brand-blue: #1e3a5f;
@@ -397,6 +399,7 @@
   --shadow-dropdown: var(--shadow-dropdown);
   --shadow-modal: var(--shadow-modal);
   --shadow-primary-glow: var(--shadow-primary-glow);
+  --shadow-up: var(--shadow-up);
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -453,6 +456,11 @@
 }
 
 @layer base {
+  /* The page title is the brand Display: editorial serif. Section headings stay in the interface sans. */
+  h1 {
+    font-family: var(--font-display-family);
+  }
+
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

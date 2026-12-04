@@ -25,7 +25,7 @@ export function AssistantCard({ title, details, meta, label, children, footer, t
     <article aria-label={label}
       className="rounded-control border border-(--workbook-composer-border) bg-(--workbook-composer-card) text-sm leading-reading text-(--workbook-composer-text)">
       <header className="flex flex-wrap items-baseline gap-x-2 gap-y-2 border-b border-(--workbook-composer-border) px-4 py-2">
-        <h3 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="min-w-0 break-words font-[650] outline-none">{title}</h3>
+        <h3 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="min-w-0 break-words font-semibold outline-none">{title}</h3>
         {details ? <span className="tabular-nums">{details}</span> : null}
         {meta ? <small className="ms-auto text-xs text-(--workbook-composer-muted)">{meta}</small> : null}
       </header>
@@ -45,10 +45,10 @@ export function AssistantCardRows({ rows }: { rows: readonly AssistantCardRowPro
         {rows.map(({ label, detail, value, total }, index) => {
           // The first total row opens the total block with its rule.
           const opens = total && !rows[index - 1]?.total;
-          const cell = cn("py-1", total && "font-[650]", opens && "border-t border-(--workbook-composer-border) pt-2");
+          const cell = cn("py-1", total && "font-semibold", opens && "border-t border-(--workbook-composer-border) pt-2");
           return (
             <tr key={label}>
-              <th scope="row" className={cn(cell, "text-start font-normal", total && "font-[650]")}>
+              <th scope="row" className={cn(cell, "text-start font-normal", total && "font-semibold")}>
                 {label}
                 {detail ? <span className="block text-xs font-normal text-(--workbook-composer-muted) min-[520px]:hidden">{detail}</span> : null}
               </th>
@@ -66,7 +66,7 @@ const pill = "h-auto rounded-full border px-2 py-1 text-sm leading-reading font-
 
 function pillClass(primary: boolean, push: boolean) {
   return cn(pill, primary
-    ? "border-(--workbook-composer-send) bg-(--workbook-composer-send) font-[650] text-(--workbook-composer-send-text) hover:bg-(--workbook-composer-send-hover) hover:text-(--workbook-composer-send-text)"
+    ? "border-(--workbook-composer-send) bg-(--workbook-composer-send) font-semibold text-(--workbook-composer-send-text) hover:bg-(--workbook-composer-send-hover) hover:text-(--workbook-composer-send-text)"
     : "border-(--workbook-composer-border) bg-transparent text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)",
   push && "min-[520px]:ms-auto");
 }

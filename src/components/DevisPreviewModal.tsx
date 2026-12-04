@@ -6,6 +6,7 @@ import { DownloadIcon, XIcon } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
 import { Button } from "@/components/ui/button";
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import {
   Dialog,
   DialogClose,
@@ -99,7 +100,7 @@ function formatAddressList(value?: EmailAddress | EmailAddress[] | null) {
 function buildEmailHtmlDocument(html: string) {
   return `<!doctype html><html><head><meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:;" />
-<style>body{margin:0;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;background:#fff;}img{max-width:100%;height:auto;}</style>
+<style>body{margin:0;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:${DESIGN_TOKENS.foreground};background:${DESIGN_TOKENS.paper};}img{max-width:100%;height:auto;}</style>
 </head><body>${html}</body></html>`;
 }
 

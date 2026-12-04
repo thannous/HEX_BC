@@ -476,7 +476,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                   role="region"
                   aria-label="Liste des anomalies courantes"
                   tabIndex={0}
-                  className="hidden overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring md:block"
+                  className="hidden overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:block"
                 >
                   <table className="sheet-table w-full text-left text-sm">
                     <thead className="border-b border-border bg-surface-subtle">
@@ -619,7 +619,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
         {trendData?.avgResolution.length ? (
           <PageSection id="resolution-title" title="Temps moyen de résolution" flush>
             <div
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               role="region"
               aria-label="Temps moyen de résolution par type d'anomalie"
               tabIndex={0}

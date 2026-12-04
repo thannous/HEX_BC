@@ -281,7 +281,7 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
       <div hidden={reviewing || !currentPage}>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
           <div className="min-w-0 rounded-control border border-border bg-surface-subtle p-2">
-            <div className="relative mx-auto max-w-full touch-none cursor-crosshair select-none overflow-hidden bg-white"
+            <div className="relative mx-auto max-w-full touch-none cursor-crosshair select-none overflow-hidden bg-paper"
               data-testid="dpgf-zone-selection" style={currentPage ? {
                 width: currentPage.displayWidth, aspectRatio: `${currentPage.width} / ${currentPage.height}`,
               } : undefined}

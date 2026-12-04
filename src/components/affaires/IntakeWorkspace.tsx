@@ -486,7 +486,7 @@ export function IntakeWorkspace({
       )}
 
       {focusedDocument && (
-        <div className="mb-4 rounded-card border border-primary/20 bg-primary/6 px-4 py-4">
+        <div className="mb-4 rounded-card border border-primary/20 bg-primary/5 px-4 py-4">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-foreground">
               Source du brief

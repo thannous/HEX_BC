@@ -6,7 +6,7 @@ type StickySummaryBarProps = {
 
 export function StickySummaryBar({ counts }: StickySummaryBarProps) {
   return (
-    <div className="sticky top-0 z-10 -mx-6 -mt-6 mb-4 border-b border-border bg-surface/95 px-6 py-4 backdrop-blur-sm">
+    <div className="sticky top-0 z-10 -mx-6 -mt-6 mb-4 border-b border-border bg-surface/90 px-6 py-4 backdrop-blur-sm">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
         <span className="font-medium text-foreground-secondary">
           {counts.selectedLots} lot(s)

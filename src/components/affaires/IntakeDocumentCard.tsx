@@ -66,7 +66,7 @@ function getFileTypeIcon(fileName: string) {
   if (ext === "pdf") return { label: "PDF", color: "text-danger" };
   if (["xlsx", "xls", "csv"].includes(ext)) return { label: "XLS", color: "text-success" };
   if (["doc", "docx"].includes(ext)) return { label: "DOC", color: "text-info" };
-  if (["png", "jpg", "jpeg", "gif", "svg", "webp"].includes(ext)) return { label: "IMG", color: "text-purple-600" };
+  if (["png", "jpg", "jpeg", "gif", "svg", "webp"].includes(ext)) return { label: "IMG", color: "text-violet" };
   if (["eml", "msg"].includes(ext)) return { label: "MSG", color: "text-muted-foreground" };
   return { label: "FILE", color: "text-muted-foreground" };
 }
@@ -236,7 +236,7 @@ export function IntakeDocumentCard({
     <div
       className={`rounded-card border px-4 py-4 transition-colors ${
         isEmphasized
-          ? "border-primary/40 bg-primary/6 ring-2 ring-primary/15"
+          ? "border-primary/40 bg-primary/5 ring-2 ring-primary/15"
           : isAmbiguous && !isProcessing
           ? "border-warning/40 bg-warning-subtle"
           : "border-border bg-surface"

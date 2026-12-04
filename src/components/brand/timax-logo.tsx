@@ -6,7 +6,7 @@ export function TimaxMark({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex size-9 shrink-0 items-center justify-center rounded-control bg-brand-ink font-display text-base font-bold text-brand-canvas shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]",
+        "inline-flex size-9 shrink-0 items-center justify-center rounded-control bg-brand-ink font-display text-base font-bold text-brand-canvas shadow-[inset_0_-2px_0_var(--slate-950)]",
         className
       )}
     >

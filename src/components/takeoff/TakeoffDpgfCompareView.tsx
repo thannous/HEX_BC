@@ -427,7 +427,7 @@ export default function TakeoffDpgfCompareView({
 
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-card border border-border bg-[linear-gradient(140deg,rgba(248,250,252,0.95),rgba(239,246,255,0.9))] p-6 shadow-sm">
+      <section className="overflow-hidden rounded-card border border-border bg-linear-140 from-surface-subtle to-info-subtle p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
             <p className="text-xs uppercase tracking-widest text-muted-foreground">

@@ -45,7 +45,7 @@ export function getTakeoffCarryOverPreviewCopy(
 
   if (summary.state === "unavailable") {
     return {
-      toneClassName: "border-amber-200 bg-amber-50",
+      toneClassName: "border-warning-border bg-warning-subtle",
       title: "État de reprise takeoff indisponible",
       description:
         "Le carry-over n'est pas prouve ici. La version reste creable, mais la reprise devra être vérifiée après création.",
@@ -54,7 +54,7 @@ export function getTakeoffCarryOverPreviewCopy(
 
   if (summary.state === "ready") {
     return {
-      toneClassName: "border-emerald-200 bg-emerald-50",
+      toneClassName: "border-success-border bg-success-subtle",
       title: sourceLabel
         ? `Carry-over takeoff prêt depuis ${sourceLabel}`
         : "Carry-over takeoff prêt",
@@ -64,7 +64,7 @@ export function getTakeoffCarryOverPreviewCopy(
   }
 
   return {
-    toneClassName: "border-amber-200 bg-amber-50",
+    toneClassName: "border-warning-border bg-warning-subtle",
     title: sourceLabel
       ? `Carry-over takeoff à surveiller depuis ${sourceLabel}`
       : "Carry-over takeoff à surveiller",

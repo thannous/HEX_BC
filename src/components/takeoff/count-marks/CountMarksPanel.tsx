@@ -403,7 +403,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
         <table ref={grid} role="grid" tabIndex={0} aria-label="Repères du poste sur la page" aria-rowcount={listed.length + 1}
           aria-activedescendant={marks.activeId && activeIndex >= 0 ? `repere-${marks.activeId}` : undefined}
           aria-keyshortcuts="ArrowUp ArrowDown Home End R Delete T D A N P" data-testid="reperes-liste"
-          className="data-table w-full whitespace-nowrap text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&_td]:px-2 [&_th]:px-2"
+          className="data-table w-full whitespace-nowrap text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_td]:px-2 [&_th]:px-2"
           onKeyDown={onKeyDown}>
           <thead>
             <tr role="row">

@@ -169,7 +169,7 @@ export function QuickInsertPicker({
               key={item.id}
               type="button"
               className={cn(
-                "flex w-full items-center gap-4 rounded-control px-4 py-2 text-left text-foreground transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
+                "flex w-full items-center gap-4 rounded-control px-4 py-2 text-left text-foreground transition-colors outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
                 index === clampedHighlightedIndex
                   ? "bg-muted"
                   : "hover:bg-surface-subtle",

@@ -89,7 +89,7 @@ export function PortalActions({
         visible en bas de l'écran pendant tout le défilement du devis.
       */}
       <div
-        className="sticky bottom-0 z-10 -mx-4 grid grid-cols-2 gap-2 border-t border-border bg-surface px-4 pt-4 pb-[max(var(--space-4),env(safe-area-inset-bottom))] shadow-[0_-4px_12px_-6px_rgb(15_23_42/0.15)] print:hidden sm:static sm:mx-0 sm:flex sm:justify-end sm:gap-4 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none"
+        className="sticky bottom-0 z-10 -mx-4 grid grid-cols-2 gap-2 border-t border-border bg-surface px-4 pt-4 pb-[max(var(--space-4),env(safe-area-inset-bottom))] shadow-up print:hidden sm:static sm:mx-0 sm:flex sm:justify-end sm:gap-4 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none"
       >
         <PortalPrintButton className="hidden sm:mr-auto sm:inline-flex" disabled={!isHydrated} />
         <Button

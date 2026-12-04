@@ -20,6 +20,7 @@ import {
   requireHistoricalEngine,
   usesSaleCoefficients,
 } from "@/lib/estimates/engine/capabilities";
+import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
 import { resolveRenderMarginMode } from "@/lib/estimates/margin-tiers-loader";
 import {
   buildLegacyDocumentBreakdown,
@@ -222,6 +223,8 @@ type PdfIssuer = {
 
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
+const documentColors = BUSINESS_DOCUMENT_THEME.colors;
+
 const changelogStyles = StyleSheet.create({
   page: {
     paddingTop: 24,
@@ -252,15 +255,15 @@ const changelogStyles = StyleSheet.create({
   summaryCard: {
     width: "31%",
     minHeight: 44,
-    border: "1px solid #cbd5e1",
+    border: `1px solid ${documentColors.border}`,
     borderRadius: 6,
     paddingVertical: 6,
     paddingHorizontal: 8,
-    backgroundColor: "#f8fafc",
+    backgroundColor: documentColors.surface,
   },
   summaryLabel: {
     fontSize: 8,
-    color: "#64748b",
+    color: documentColors.muted,
     marginBottom: 2,
   },
   summaryValue: {
@@ -269,7 +272,7 @@ const changelogStyles = StyleSheet.create({
     color: "#0f172a",
   },
   sectionCard: {
-    border: "1px solid #cbd5e1",
+    border: `1px solid ${documentColors.border}`,
     borderRadius: 6,
     marginBottom: 10,
     overflow: "hidden",
@@ -282,7 +285,7 @@ const changelogStyles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    borderBottom: "1px solid #cbd5e1",
+    borderBottom: `1px solid ${documentColors.border}`,
   },
   sectionTitle: {
     fontSize: 10,
@@ -301,10 +304,10 @@ const changelogStyles = StyleSheet.create({
     rowGap: 8,
   },
   changeCard: {
-    border: "1px solid #e2e8f0",
+    border: `1px solid ${documentColors.surfaceStrong}`,
     borderRadius: 6,
     padding: 6,
-    backgroundColor: "#ffffff",
+    backgroundColor: documentColors.white,
   },
   changeHeader: {
     display: "flex",
@@ -331,31 +334,31 @@ const changelogStyles = StyleSheet.create({
     textAlign: "right",
   },
   fieldTable: {
-    border: "1px solid #e2e8f0",
+    border: `1px solid ${documentColors.surfaceStrong}`,
     borderRadius: 4,
     overflow: "hidden",
   },
   fieldRow: {
     display: "flex",
     flexDirection: "row",
-    borderTop: "1px solid #e2e8f0",
+    borderTop: `1px solid ${documentColors.surfaceStrong}`,
   },
   fieldHeadRow: {
     borderTop: "none",
-    backgroundColor: "#f8fafc",
+    backgroundColor: documentColors.surface,
     fontWeight: 700,
   },
   fieldColLabel: {
     width: "32%",
     paddingVertical: 4,
     paddingHorizontal: 6,
-    borderRight: "1px solid #e2e8f0",
+    borderRight: `1px solid ${documentColors.surfaceStrong}`,
   },
   fieldColBefore: {
     width: "34%",
     paddingVertical: 4,
     paddingHorizontal: 6,
-    borderRight: "1px solid #e2e8f0",
+    borderRight: `1px solid ${documentColors.surfaceStrong}`,
   },
   fieldColAfter: {
     width: "34%",
@@ -373,7 +376,7 @@ const changelogStyles = StyleSheet.create({
   },
   emptyState: {
     fontSize: 8.5,
-    color: "#64748b",
+    color: documentColors.muted,
   },
 });
 

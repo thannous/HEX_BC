@@ -47,7 +47,7 @@ function Section({ title, blockers, versionId, showLine }: {
   const heading = `${title} (${blockers.length})`;
   return (
     <section aria-label={heading} className="not-first:mt-2 not-first:border-t not-first:border-(--workbook-composer-border) not-first:pt-2">
-      <h4 className="font-[650]">{heading}</h4>
+      <h4 className="font-semibold">{heading}</h4>
       <ul>{blockers.map((blocker, index) => <Flag key={`${blocker.key}-${index}`} blocker={blocker} versionId={versionId} showLine={showLine} />)}</ul>
     </section>
   );

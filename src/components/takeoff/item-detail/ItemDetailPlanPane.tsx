@@ -264,7 +264,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }}
         onPointerLeave={() => { drag.current = null; }}>
         <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
-          <canvas ref={canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-white shadow-sm" />
+          <canvas ref={canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-paper shadow-sm" />
           <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
           {layer && pageFrame ? layer(pageFrame) : null}
         </div>

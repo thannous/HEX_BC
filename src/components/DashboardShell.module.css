@@ -13,7 +13,7 @@
   min-block-size: 3.125rem;
   padding-inline: var(--space-4);
   background: var(--dashboard-header-background);
-  color: white;
+  color: var(--on-dark);
   font-family: var(--font-geist), sans-serif;
   font-size: var(--type-body);
 }
@@ -68,11 +68,11 @@
 }
 .header .compactMenu span { position: relative; }
 .header :is(.navItem, .compactMenu, .action):is(:hover, [aria-expanded="true"], [data-active="true"].action) {
-  background: rgb(255 255 255 / 0.12);
-  color: white;
+  background: color-mix(in oklab, var(--on-dark) 10%, transparent);
+  color: var(--on-dark);
 }
 .header :is(.brand, .navItem, .compactMenu, .action):focus-visible {
-  outline: 2px solid white;
+  outline: 2px solid var(--on-dark);
   outline-offset: -2px;
 }
 .actions { flex: none; margin-inline-start: auto; }

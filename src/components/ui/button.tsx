@@ -18,7 +18,7 @@ const buttonCva = cva(
       variant: {
         primary:
           "bg-action-primary text-action-primary-foreground shadow-primary-glow hover:bg-action-primary-hover",
-        secondary: "border-primary/25 bg-transparent text-primary hover:bg-primary/5",
+        secondary: "border-primary/30 bg-transparent text-primary hover:bg-primary/5",
         outline:
           "border-border bg-surface text-foreground-secondary hover:border-border-strong hover:bg-surface-subtle hover:text-foreground aria-expanded:bg-surface-subtle",
         ghost:

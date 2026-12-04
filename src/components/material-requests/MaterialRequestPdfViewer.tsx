@@ -199,7 +199,7 @@ export function MaterialRequestPdfViewer({
           ref={canvas}
           role="img"
           aria-label={`${name} — page ${page}`}
-          className="mx-auto block bg-white shadow-xs"
+          className="mx-auto block bg-paper shadow-xs"
           style={{ visibility: loading || error ? "hidden" : "visible" }}
         />
       </div>

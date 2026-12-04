@@ -77,7 +77,7 @@ function PastePreviewRowView({
   return (
     <tr
       ref={rowRef}
-      className={row.include ? undefined : "opacity-75"}
+      className={row.include ? undefined : "opacity-80"}
       data-index={index}
       aria-rowindex={index + 2}
     >

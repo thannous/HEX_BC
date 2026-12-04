@@ -47,11 +47,11 @@ export function V3SiteCostControl({ item, saleCoefficientFo, isReadOnly, onEditS
   const lineLabel = item.title || "sans titre";
   const action = saved ? "Modifier le coût chantier" : "Saisir un coût chantier";
   return (
-    <div role="group" aria-label={`Coût de fourniture de ${lineLabel}`} className="flex max-w-md flex-col gap-1 text-xs text-[var(--slate-700)]" data-testid="estimate-line-fo-cost">
+    <div role="group" aria-label={`Coût de fourniture de ${lineLabel}`} className="flex max-w-md flex-col gap-1 text-xs text-slate-700" data-testid="estimate-line-fo-cost">
       <p data-testid="estimate-line-fo-cost-detail">{detail.text}</p>
       {saved ? <p data-testid="estimate-line-site-cost-source">Source du coût chantier : {detail.source}</p> : null}
       {!isReadOnly ? (
-        <button type="button" className="self-start font-medium text-[var(--brand-blue)] underline underline-offset-2"
+        <button type="button" className="self-start font-medium text-brand-blue underline underline-offset-2"
           aria-label={`${action} pour ${lineLabel}`} onClick={onEditSiteCost}>
           {action}
         </button>
@@ -150,7 +150,7 @@ function SiteCostForm({ item, onClose, onPatchItem }: { item: EstimateItem; onCl
                 <option value="excluded">Hors transport</option>
               </NativeSelect>
             </label>
-            {error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p> : null}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" size="lg" onClick={onClose}>Annuler</Button>

@@ -12,7 +12,7 @@ function plan(id: string, name: string, title?: string) {
 describe("plan revisions", () => {
   it("does not assert shared identity for an isolated plan with a generic filename", () => {
     expect(inferPlanLogicalReference(plan("a", "Plan"))).toBeNull();
-    expect(inferPlanLogicalReference(plan("a", "Plan", "N° de plan : P-101\nBâtiment : A"))).toBe("plan:p-12:batiment=a");
+    expect(inferPlanLogicalReference(plan("a", "Plan", "N° de plan : P-101\nBâtiment : A"))).toBe("plan:p-101:batiment=a");
   });
 
   it("names each part of an inferred identity so a building and a level never collide", () => {

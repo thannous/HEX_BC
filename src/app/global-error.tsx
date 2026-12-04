@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { reportError } from "@/lib/observability/error-reporter";
 
 export default function GlobalError({
@@ -40,7 +41,7 @@ export default function GlobalError({
             <h1 style={{ fontSize: "1.5rem", marginBottom: 8 }}>
               L&apos;application a rencontré une erreur
             </h1>
-            <p style={{ color: "#475569", lineHeight: 1.5 }}>
+            <p style={{ color: DESIGN_TOKENS.mutedForeground, lineHeight: 1.5 }}>
               Réessayez. Si le problème continue, contactez un administrateur.
             </p>
             {retryAction ? (
@@ -53,8 +54,8 @@ export default function GlobalError({
                   padding: "0 16px",
                   borderRadius: 8,
                   border: 0,
-                  background: "#0f172a",
-                  color: "white",
+                  background: DESIGN_TOKENS.brandInk,
+                  color: DESIGN_TOKENS.brandCanvas,
                   fontWeight: 600,
                 }}
               >

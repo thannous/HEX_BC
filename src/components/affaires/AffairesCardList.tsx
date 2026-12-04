@@ -81,7 +81,7 @@ export function AffairesCardList({
                 <Link
                   href={`/dashboard/affaires/${item.projectId}`}
                   prefetch={false}
-                  className="block flex-1 rounded-t-control p-4 pb-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                  className="block flex-1 rounded-t-control p-4 pb-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                 >
                   <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                     <div className="min-w-0 flex-1 basis-48">

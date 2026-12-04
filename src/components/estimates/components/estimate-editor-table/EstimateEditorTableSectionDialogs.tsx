@@ -230,7 +230,7 @@ export function EstimateEditorTableSectionDialogs({
 
       {duplicateSectionDialogSectionId ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(2,6,23,0.45)] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
           data-testid="estimate-duplicate-section-dialog-backdrop"
         >
           <div
@@ -244,11 +244,11 @@ export function EstimateEditorTableSectionDialogs({
               <div>
                 <h2
                   id="duplicate-section-dialog-title"
-                  className="text-lg font-semibold text-[var(--slate-800)]"
+                  className="text-lg font-semibold text-slate-800"
                 >
                   Dupliquer vers un autre devis
                 </h2>
-                <p className="mt-1 text-sm text-[var(--slate-500)]">
+                <p className="mt-1 text-sm text-slate-500">
                   Choisissez une version en brouillon.
                 </p>
               </div>
@@ -314,7 +314,7 @@ export function EstimateEditorTableSectionDialogs({
 
       {saveAsAssemblyDialogSectionId ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(2,6,23,0.45)] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
           data-testid="estimate-save-as-assembly-dialog-backdrop"
         >
           <div
@@ -328,11 +328,11 @@ export function EstimateEditorTableSectionDialogs({
               <div>
                 <h2
                   id="save-as-assembly-dialog-title"
-                  className="text-lg font-semibold text-[var(--slate-800)]"
+                  className="text-lg font-semibold text-slate-800"
                 >
                   Enregistrer comme ouvrage
                 </h2>
-                <p className="mt-1 text-sm text-[var(--slate-500)]">
+                <p className="mt-1 text-sm text-slate-500">
                   Les lignes de cette section seront enregistrées comme ouvrage réutilisable.
                 </p>
               </div>

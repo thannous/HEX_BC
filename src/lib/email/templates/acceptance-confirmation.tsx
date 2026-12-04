@@ -9,6 +9,7 @@ import {
   Section,
   Text,
 } from "@react-email/components";
+import { DESIGN_TOKENS, withAlpha } from "@/lib/design-tokens";
 
 export type AcceptanceConfirmationEmailProps = {
   projectName: string;
@@ -18,8 +19,6 @@ export type AcceptanceConfirmationEmailProps = {
   companyName: string;
 };
 
-const BRAND_BLUE = "#1e3a5f";
-const BRAND_ORANGE = "#e8732f";
 
 export function AcceptanceConfirmationEmailTemplate({
   projectName,
@@ -83,7 +82,7 @@ export function AcceptanceConfirmationEmailTemplate({
 // ---------------------------------------------------------------------------
 
 const bodyStyle: React.CSSProperties = {
-  backgroundColor: "#f4f4f5",
+  backgroundColor: DESIGN_TOKENS.background,
   fontFamily:
     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   margin: 0,
@@ -91,21 +90,21 @@ const bodyStyle: React.CSSProperties = {
 };
 
 const containerStyle: React.CSSProperties = {
-  backgroundColor: "#ffffff",
+  backgroundColor: DESIGN_TOKENS.surface,
   maxWidth: "600px",
   margin: "40px auto",
   borderRadius: "8px",
   overflow: "hidden",
-  border: "1px solid #e4e4e7",
+  border: `1px solid ${DESIGN_TOKENS.border}`,
 };
 
 const headerStyle: React.CSSProperties = {
-  backgroundColor: BRAND_BLUE,
+  backgroundColor: DESIGN_TOKENS.brandBlue,
   padding: "24px 32px",
 };
 
 const logoTextStyle: React.CSSProperties = {
-  color: "#ffffff",
+  color: DESIGN_TOKENS.onDark,
   fontSize: "18px",
   fontWeight: 700,
   margin: 0,
@@ -116,7 +115,7 @@ const contentStyle: React.CSSProperties = {
 };
 
 const titleStyle: React.CSSProperties = {
-  color: BRAND_BLUE,
+  color: DESIGN_TOKENS.brandBlue,
   fontSize: "22px",
   fontWeight: 700,
   marginTop: "28px",
@@ -125,8 +124,8 @@ const titleStyle: React.CSSProperties = {
 
 const versionBadgeStyle: React.CSSProperties = {
   display: "inline-block",
-  backgroundColor: `${BRAND_ORANGE}1a`,
-  color: BRAND_ORANGE,
+  backgroundColor: withAlpha(DESIGN_TOKENS.brandBlue, 0.1),
+  color: DESIGN_TOKENS.brandBlue,
   fontSize: "13px",
   fontWeight: 700,
   fontFamily: "monospace",
@@ -137,14 +136,14 @@ const versionBadgeStyle: React.CSSProperties = {
 };
 
 const confirmationBoxStyle: React.CSSProperties = {
-  backgroundColor: "#d1fae5",
-  border: "1px solid #a7f3d0",
+  backgroundColor: DESIGN_TOKENS.successLight,
+  border: `1px solid ${DESIGN_TOKENS.successBorder}`,
   borderRadius: "8px",
   padding: "16px 20px",
 };
 
 const confirmationTextStyle: React.CSSProperties = {
-  color: "#065f46",
+  color: DESIGN_TOKENS.success,
   fontSize: "15px",
   fontWeight: 600,
   lineHeight: "1.5",
@@ -152,12 +151,12 @@ const confirmationTextStyle: React.CSSProperties = {
 };
 
 const hrStyle: React.CSSProperties = {
-  borderColor: "#e4e4e7",
+  borderColor: DESIGN_TOKENS.border,
   margin: "24px 32px",
 };
 
 const totalLabelStyle: React.CSSProperties = {
-  color: "#71717a",
+  color: DESIGN_TOKENS.mutedForeground,
   fontSize: "13px",
   textTransform: "uppercase",
   letterSpacing: "0.05em",
@@ -165,7 +164,7 @@ const totalLabelStyle: React.CSSProperties = {
 };
 
 const totalValueStyle: React.CSSProperties = {
-  color: BRAND_BLUE,
+  color: DESIGN_TOKENS.brandBlue,
   fontSize: "28px",
   fontWeight: 700,
   marginTop: "0",
@@ -173,7 +172,7 @@ const totalValueStyle: React.CSSProperties = {
 };
 
 const footerStyle: React.CSSProperties = {
-  color: "#a1a1aa",
+  color: DESIGN_TOKENS.subtleForeground,
   fontSize: "12px",
   lineHeight: "1.5",
   marginBottom: "8px",

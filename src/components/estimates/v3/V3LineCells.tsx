@@ -513,7 +513,7 @@ export function V3UnitField({
         aria-label={`Unité pour ${lineLabel(item)}`}
         disabled={isReadOnly}
       />
-      {error ? <span id={errorId} role="alert" className="mt-1 block text-xs text-red-700">{error}</span> : null}
+      {error ? <span id={errorId} role="alert" className="mt-1 block text-xs text-danger">{error}</span> : null}
     </>
   );
 }

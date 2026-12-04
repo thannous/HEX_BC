@@ -81,7 +81,7 @@ export function BulkJsonPanel({ onCompleted }: Readonly<BulkJsonPanelProps>) {
       <h2 id="prices-bulk-json-title" className="m-0">
         <button
           type="button"
-          className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-6"
+          className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6"
           aria-expanded={showBulkJson}
           aria-controls="prices-bulk-json-panel"
           onClick={() => setShowBulkJson((previous) => !previous)}

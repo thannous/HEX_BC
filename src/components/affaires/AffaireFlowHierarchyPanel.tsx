@@ -58,7 +58,7 @@ type IllustrationItem = {
 };
 
 const WHY_TRIGGER_CLASS =
-  "inline-flex size-6 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  "inline-flex size-6 cursor-pointer items-center justify-center rounded-full bg-on-dark/10 text-on-dark/80 transition-colors hover:bg-on-dark/20 hover:text-on-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-dark";
 
 const MAX_HERO_VALIDATED_ITEMS = 2;
 const MAX_HERO_MISSING_ITEMS = 2;
@@ -292,7 +292,7 @@ function ActionButton({
 
 function ResultFactPill({ label }: { label: string }) {
   return (
-    <span className="rounded-full border border-white/70 bg-surface/88 px-4 py-1 text-xs font-medium text-foreground-secondary">
+    <span className="rounded-full border border-surface/70 bg-surface/90 px-4 py-1 text-xs font-medium text-foreground-secondary">
       {label}
     </span>
   );
@@ -671,19 +671,19 @@ function ResultCard({
 
   return (
     <div className="mt-4">
-      <div className="relative overflow-hidden rounded-card border border-[#d5c6af] bg-[#e8dcc9] p-4 sm:p-6">
-        <div className="relative overflow-hidden rounded-card border-2 border-dashed border-white/45 bg-foreground shadow-[0_24px_60px_rgba(15,23,42,0.28)]">
+      <div className="relative overflow-hidden rounded-card border border-border-strong bg-brand-sand p-4 sm:p-6">
+        <div className="relative overflow-hidden rounded-card border-2 border-dashed border-on-dark/50 bg-foreground shadow-xl">
           <div
-            className="absolute inset-0 opacity-45"
+            className="absolute inset-0 opacity-50"
             style={{
               backgroundImage:
-                "linear-gradient(rgba(255,255,255,0.24) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.24) 1px, transparent 1px)",
+                "linear-gradient(color-mix(in oklab, var(--on-dark) 20%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--on-dark) 20%, transparent) 1px, transparent 1px)",
               backgroundSize: "24px 24px",
             }}
           />
           <svg
             viewBox="0 0 800 600"
-            className={`absolute inset-0 h-full w-full ${card.kind === "review" ? "text-white/7" : "text-white/12"}`}
+            className={`absolute inset-0 h-full w-full ${card.kind === "review" ? "text-on-dark/5" : "text-on-dark/10"}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="6"
@@ -711,7 +711,7 @@ function ResultCard({
                   {reviewValidatedIllustrationItems.map((item) => (
                     <div
                       key={item.key}
-                      className={`relative mt-1 w-[9rem] rounded-card border px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
+                      className={`relative mt-1 w-[9rem] rounded-card border px-4 py-4 shadow-lg backdrop-blur-sm transition-transform ${item.frame}`}
                       style={{ transform: "rotate(-2deg)" }}
                     >
                       <div className={`text-micro font-bold uppercase tracking-widest ${item.accent}`}>
@@ -729,7 +729,7 @@ function ResultCard({
                     {(reviewPrimaryIllustrationItem ? [reviewPrimaryIllustrationItem] : []).map((item) => (
                       <div
                         key={item.key}
-                        className={`relative w-[9rem] rounded-card border px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
+                        className={`relative w-[9rem] rounded-card border px-4 py-4 shadow-lg backdrop-blur-sm transition-transform ${item.frame}`}
                         style={{ transform: "rotate(-2deg)" }}
                       >
                         <div className={`text-micro font-bold uppercase tracking-widest ${item.accent}`}>
@@ -752,11 +752,11 @@ function ResultCard({
                         )}
                       </div>
                     ))}
-                    <div className="mt-4 flex h-8 w-px flex-col items-center justify-center bg-white/30">
+                    <div className="mt-4 flex h-8 w-px flex-col items-center justify-center bg-on-dark/30">
                       <span className="inline-flex h-2 w-2 rounded-full bg-surface/60" />
                     </div>
                     <div className="mt-1 flex w-full justify-center">
-                      <div className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-white/12 px-4 py-2 text-center text-sm font-medium text-white/92 backdrop-blur-sm">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-on-dark/40 bg-on-dark/10 px-4 py-2 text-center text-sm font-medium text-on-dark/90 backdrop-blur-sm">
                         <span>TIMAX hésite entre</span>
                         <Popover openOnHover>
                           <PopoverTrigger
@@ -807,11 +807,11 @@ function ResultCard({
                             disabled={isReviewActionPending}
                             className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm transition-all ${
                               selectedReviewCategory === category
-                                ? "border-primary bg-primary text-white"
-                                : "border-white/35 bg-surface/92 text-foreground-secondary hover:-translate-y-0.5 hover:bg-surface"
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-on-dark/40 bg-surface/90 text-foreground-secondary hover:-translate-y-0.5 hover:bg-surface"
                             } ${isReviewActionPending ? "cursor-progress opacity-80" : ""}`}
                           >
-                            <span className={selectedReviewCategory === category ? "text-white" : "text-primary"}>
+                            <span className={selectedReviewCategory === category ? "text-primary-foreground" : "text-primary"}>
                               {getCategoryStoryIcon(category)}
                             </span>
                             <span>{getReviewChoiceLabel(category)}</span>
@@ -824,7 +824,7 @@ function ResultCard({
                               <span
                                 className={`rounded-full px-2 py-1 text-micro font-semibold ${
                                   selectedReviewCategory === category
-                                    ? "bg-white/18 text-white"
+                                    ? "bg-on-dark/20 text-on-dark"
                                     : "bg-muted text-muted-foreground"
                                 }`}
                               >
@@ -841,7 +841,7 @@ function ResultCard({
                       }`}
                     >
                       {activeReviewCategory ? (
-                        <div className="pointer-events-none absolute left-1/2 top-0 z-10 w-max max-w-[min(90vw,42rem)] -translate-x-1/2 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-center text-sm font-medium text-sky-50/96 backdrop-blur-sm">
+                        <div className="pointer-events-none absolute left-1/2 top-0 z-10 w-max max-w-[min(90vw,42rem)] -translate-x-1/2 rounded-full border border-on-dark/30 bg-on-dark/10 px-4 py-2 text-center text-sm font-medium text-on-dark backdrop-blur-sm">
                           {getReviewChoiceConsequence({
                             category: activeReviewCategory,
                             hasPrimaryDpgf,
@@ -863,13 +863,13 @@ function ResultCard({
                       </div>
                     ) : null}
                     {reviewActionError ? (
-                      <p className="mt-4 text-sm font-medium text-amber-100">{reviewActionError}</p>
+                      <p className="mt-4 text-sm font-medium text-warning-light">{reviewActionError}</p>
                     ) : null}
                   </div>
                   {reviewOverflowItem ? (
                     <div
                       key={reviewOverflowItem.key}
-                      className={`relative mt-1 w-[9rem] rounded-card border px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${reviewOverflowItem.frame}`}
+                      className={`relative mt-1 w-[9rem] rounded-card border px-4 py-4 shadow-lg backdrop-blur-sm transition-transform ${reviewOverflowItem.frame}`}
                       style={{ transform: "rotate(2deg)" }}
                     >
                       <div className={`text-micro font-bold uppercase tracking-widest ${reviewOverflowItem.accent}`}>
@@ -884,7 +884,7 @@ function ResultCard({
                   {reviewMissingIllustrationItems.map((item) => (
                     <div
                       key={item.key}
-                      className={`relative mt-2 w-[8rem] rounded-card border px-4 py-2 opacity-90 shadow-[0_12px_28px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-transform ${item.frame}`}
+                      className={`relative mt-2 w-[8rem] rounded-card border px-4 py-2 opacity-90 shadow-lg backdrop-blur-sm transition-transform ${item.frame}`}
                       style={{ transform: "rotate(2deg)" }}
                     >
                       <div className={`text-micro font-bold uppercase tracking-widest ${item.accent}`}>
@@ -902,7 +902,7 @@ function ResultCard({
                   {reviewMissingOverflowItem ? (
                     <div
                       key={reviewMissingOverflowItem.key}
-                      className={`relative mt-2 w-[8rem] rounded-card border px-4 py-2 opacity-90 shadow-[0_12px_28px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-transform ${reviewMissingOverflowItem.frame}`}
+                      className={`relative mt-2 w-[8rem] rounded-card border px-4 py-2 opacity-90 shadow-lg backdrop-blur-sm transition-transform ${reviewMissingOverflowItem.frame}`}
                       style={{ transform: "rotate(2deg)" }}
                     >
                       <div className={`text-micro font-bold uppercase tracking-widest ${reviewMissingOverflowItem.accent}`}>
@@ -922,7 +922,7 @@ function ResultCard({
                   {illustrationItems.map((item, index) => (
                     <div
                       key={item.key}
-                      className={`relative w-[8.5rem] rounded-card border px-4 py-4 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-sm transition-transform ${item.frame}`}
+                      className={`relative w-[8.5rem] rounded-card border px-4 py-4 shadow-lg backdrop-blur-sm transition-transform ${item.frame}`}
                       style={{ transform: `rotate(${index % 2 === 0 ? "-2deg" : "2deg"})` }}
                     >
                       <div className={`text-micro font-bold uppercase tracking-widest ${item.accent}`}>
@@ -949,7 +949,7 @@ function ResultCard({
                         <button
                           type="button"
                           onClick={onOpenIntakeUpload}
-                          className="mt-4 inline-flex cursor-pointer items-center rounded-control border border-primary/18 bg-primary/8 px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/14"
+                          className="mt-4 inline-flex cursor-pointer items-center rounded-control border border-primary/20 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
                           aria-label={`Ajouter ${item.title}`}
                         >
                           Ajouter
@@ -964,7 +964,7 @@ function ResultCard({
                 ) : (
                   <>
                     <div className="mt-1 flex w-full justify-center">
-                      <div className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-white/12 px-4 py-2 text-center text-sm font-medium text-white/92 backdrop-blur-sm">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-on-dark/40 bg-on-dark/10 px-4 py-2 text-center text-sm font-medium text-on-dark/90 backdrop-blur-sm">
                         <span>{getStateHeroBadgeLabel(card)}</span>
                         {stateWhyContent ? (
                           <Popover openOnHover>
@@ -1004,7 +1004,7 @@ function ResultCard({
                         ))}
                       </div>
                     ) : null}
-                    <div className="mt-4 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-center text-sm font-medium text-sky-50/96 backdrop-blur-sm">
+                    <div className="mt-4 rounded-full border border-on-dark/30 bg-on-dark/10 px-4 py-2 text-center text-sm font-medium text-on-dark backdrop-blur-sm">
                       {card.message}
                     </div>
                     {card.action && !hidePrimaryAction ? (
@@ -1018,7 +1018,7 @@ function ResultCard({
             ) : null}
 
             {showLowerPanel ? (
-            <div className="rounded-card border border-white/55 bg-surface/96 p-6 shadow-[0_20px_50px_rgba(15,23,42,0.14)] backdrop-blur-md">
+            <div className="rounded-card border border-surface/60 bg-surface p-6 shadow-xl backdrop-blur-md">
               <div className="mb-4 flex items-start justify-between gap-4">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">
@@ -1236,21 +1236,21 @@ function ResultCard({
           </div>
         </div>
 
-        <div className="pointer-events-none absolute right-1 top-5 z-20 h-6 w-28 rotate-45 rounded-tag border border-orange-500 bg-orange-400 px-1 py-1 opacity-90 shadow-lg sm:right-5 sm:top-10 sm:h-8 sm:w-44">
-          <div className="h-px w-full bg-orange-200 sm:h-[2px]" />
+        <div className="pointer-events-none absolute right-1 top-5 z-20 h-6 w-28 rotate-45 rounded-tag border border-brand-orange bg-brand-orange px-1 py-1 opacity-90 shadow-lg sm:right-5 sm:top-10 sm:h-8 sm:w-44">
+          <div className="h-px w-full bg-warning-light sm:h-[2px]" />
           <div className="mt-1 flex justify-between px-2">
             {Array.from({ length: 8 }).map((_, index) => (
-              <div key={`ruler-result-${index}`} className="h-2 w-px bg-orange-200 sm:h-3 sm:w-[2px]" />
+              <div key={`ruler-result-${index}`} className="h-2 w-px bg-warning-light sm:h-3 sm:w-[2px]" />
             ))}
           </div>
-          <div className="mt-1 h-px w-full bg-orange-200 sm:h-[2px]" />
+          <div className="mt-1 h-px w-full bg-warning-light sm:h-[2px]" />
         </div>
 
-        <div className="pointer-events-none absolute bottom-7 left-2 z-20 flex h-4 w-24 -rotate-12 items-center rounded-full border border-yellow-500 bg-yellow-400 shadow-lg sm:bottom-10 sm:left-6 sm:h-5 sm:w-40">
+        <div className="pointer-events-none absolute bottom-7 left-2 z-20 flex h-4 w-24 -rotate-12 items-center rounded-full border border-warning-border bg-highlight shadow-lg sm:bottom-10 sm:left-6 sm:h-5 sm:w-40">
           <div className="h-full w-4 rounded-l-full bg-slate-800 sm:w-6" />
-          <div className="absolute top-[1px] h-px w-full bg-yellow-600/50 sm:top-[2px] sm:h-[2px]" />
-          <div className="absolute bottom-[1px] h-px w-full bg-yellow-600/50 sm:bottom-[2px] sm:h-[2px]" />
-          <div className="ml-auto h-full w-4 rounded-r-full border-l border-yellow-500 bg-pink-400 sm:w-6" />
+          <div className="absolute top-[1px] h-px w-full bg-warning/50 sm:top-[2px] sm:h-[2px]" />
+          <div className="absolute bottom-[1px] h-px w-full bg-warning/50 sm:bottom-[2px] sm:h-[2px]" />
+          <div className="ml-auto h-full w-4 rounded-r-full border-l border-warning-border bg-danger-border sm:w-6" />
         </div>
       </div>
     </div>
@@ -1301,13 +1301,13 @@ export function AffaireFlowHierarchyPanel(
       ) : null}
 
       {model.blockers.length > 0 ? (
-        <div className="mt-4 rounded-card border border-warning/20 bg-warning/6 p-4">
+        <div className="mt-4 rounded-card border border-warning/20 bg-warning/5 p-4">
           <h3 className="text-sm font-semibold text-foreground">Blocages à traiter</h3>
           <ul className="mt-4 grid gap-2 md:grid-cols-2">
             {model.blockers.map((blocker) => (
               <li
                 key={blocker}
-                className="rounded-card border border-white/80 bg-surface/85 px-4 py-2 text-sm text-muted-foreground"
+                className="rounded-card border border-surface/80 bg-surface/90 px-4 py-2 text-sm text-muted-foreground"
               >
                 {blocker}
               </li>
@@ -1353,7 +1353,7 @@ export function AffaireFlowHierarchyPanel(
   }
 
   return (
-    <section className="rounded-card border border-border bg-[linear-gradient(180deg,rgba(248,250,252,0.98),rgba(255,255,255,0.96))] p-4">
+    <section className="rounded-card border border-border bg-linear-to-b from-surface-subtle to-surface p-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">

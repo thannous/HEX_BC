@@ -39,10 +39,10 @@ const SIGNS: Record<CountMarkShown["state"], string> = {
 function markClass(mark: CountMarkShown, active: boolean, claimed: boolean) {
   return cn(
     "pointer-events-auto absolute flex size-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-micro font-bold leading-none shadow-sm",
-    mark.state === "retained" && "rounded-full border-2 border-success bg-success text-white",
-    mark.state === "proposed" && "rounded-full border-2 border-dashed border-warning bg-white/90 text-foreground",
-    mark.state === "to_attribute" && "rounded-tag border-2 border-dashed border-danger bg-white/90 text-danger",
-    mark.state === "pending" && "rounded-full border-2 border-dotted border-primary bg-white/90 text-primary",
+    mark.state === "retained" && "rounded-full border-2 border-success bg-success text-success-foreground",
+    mark.state === "proposed" && "rounded-full border-2 border-dashed border-warning bg-paper/90 text-foreground",
+    mark.state === "to_attribute" && "rounded-tag border-2 border-dashed border-danger bg-paper/90 text-danger",
+    mark.state === "pending" && "rounded-full border-2 border-dotted border-primary bg-paper/90 text-primary",
     claimed && "outline outline-2 outline-offset-1 outline-foreground-secondary",
     mark.unsaved && "ring-2 ring-primary ring-offset-1",
     active && "z-10 size-5 ring-2 ring-foreground ring-offset-2",

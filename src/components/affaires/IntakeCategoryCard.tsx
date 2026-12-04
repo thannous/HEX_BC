@@ -51,7 +51,7 @@ const CATEGORY_ICONS: Record<AffaireIntakeDocumentKind, React.ReactNode> = {
 
 const CATEGORY_COLORS: Record<AffaireIntakeDocumentKind, string> = {
   dpgf: "text-info",
-  plans: "text-violet-600",
+  plans: "text-violet",
   cctp: "text-warning",
   bpu_dqe: "text-success",
   annexes: "text-muted-foreground",

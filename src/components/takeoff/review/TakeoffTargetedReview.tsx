@@ -757,7 +757,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             ) : null}
             <ul ref={listRef} role="listbox" aria-label="Lignes à trancher" tabIndex={0} aria-keyshortcuts="ArrowUp ArrowDown E V F2 I"
               aria-activedescendant={current && !pricingPending ? `targeted-line-${current.item.id}` : undefined}
-              className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-xl:max-h-72">
+              className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-xl:max-h-72">
               {visible.map((line) => {
                 const selected = line.item.id === selectedId;
                 const first = line.rule_failures[0];

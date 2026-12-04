@@ -48,7 +48,7 @@ export function DashboardAffaires({ data, query }: Readonly<{
           <Link key={view.value} href={dashboardHref(view.value)} prefetch={false} scroll={false}
             aria-current={query.view === view.value ? "page" : undefined}
             onNavigate={event => { event.preventDefault(); navigate(dashboardHref(view.value)); }}
-            className={cn("inline-flex min-h-11 items-center gap-2 border-b-2 px-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring",
+            className={cn("inline-flex min-h-11 items-center gap-2 border-b-2 px-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
               query.view === view.value ? "border-brand-accent text-primary" : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground")}
           >
             {view.label}

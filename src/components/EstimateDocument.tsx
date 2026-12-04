@@ -464,7 +464,7 @@ export function EstimateDocument({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--slate-300)] text-sm print:text-foreground">
+            <tbody className="divide-y divide-slate-300 text-sm print:text-foreground">
               <EstimateDocumentTableRows
                 rows={rows}
                 numberingById={numberingById}

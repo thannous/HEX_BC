@@ -142,7 +142,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
           <span className="truncate">{children ?? (model ? model.name + (effort ? " · " + CHATGPT_REASONING_EFFORT_LABELS[effort] : "") : "Réglages IA")}</span>
         </PopoverTrigger>
       )}
-      <PopoverContent side="top" align="end" sideOffset={8} className="z-[100] max-h-[var(--available-height)] w-[min(29rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4">
+      <PopoverContent side="top" align="end" sideOffset={8} className="z-(--z-popover) max-h-(--available-height) w-[min(29rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4">
         <PopoverTitle>Réglages IA</PopoverTitle>
         {sources && defaultSource !== undefined && onChange ? (
           <AiRequestSettings sources={sources} defaultSource={defaultSource} value={invalid && (!docked || !source?.available) ? NO_CHOICE : value}

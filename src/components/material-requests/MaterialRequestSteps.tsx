@@ -30,7 +30,7 @@ export function MaterialRequestSteps({ steps, active, idBase }: Readonly<{
           >
             <span aria-hidden="true" className={cn(
               "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-              step.state === "done" && active !== step.key ? "bg-success text-white" : active === step.key ? "bg-brand-accent text-white" : "bg-muted text-muted-foreground",
+              step.state === "done" && active !== step.key ? "bg-success text-success-foreground" : active === step.key ? "bg-brand-accent text-on-dark" : "bg-muted text-muted-foreground",
             )}>
               {step.state === "done" ? <Check className="size-3.5" /> : index + 1}
             </span>
