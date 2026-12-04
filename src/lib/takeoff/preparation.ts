@@ -336,13 +336,13 @@ export function evaluateTakeoffPreparation(
     if (!source.source_version.trim() && deduced && source.document_id.startsWith("upload:")) {
       block("source_unavailable", path, `Le fichier téléversé « ${source.document_name} » est indisponible dans le dossier. Retirez-le des sources actives ou ajoutez-le au jeu de plans et vérifiez les pages retenues.`, source.document_id);
     } else if (!source.source_version.trim() && deduced) {
-      block("source_unavailable", path, `La pièce « ${source.document_name} » n’est plus dans le dossier. Retirez-la de la préparation dans « Mes documents ».`, source.document_id);
+      block("source_unavailable", path, `La pièce « ${source.document_name} » n’est plus dans le dossier. Retirez-la de la préparation.`, source.document_id);
     } else if (!source.source_version.trim()) {
       block("source_version_required", path, `L'identité du fichier « ${source.document_name} » doit être vérifiée.`, source.document_id);
     }
     const reading = deduced ? getUnresolvedRevisionReading(source) : null;
     if (reading) {
-      block("source_revision_mismatch", path, `Le cartouche de « ${source.document_name} » indique l’indice ${reading}, la préparation retient l’indice ${source.revision}. Choisissez l’indice à garder dans « Mes documents ».`, source.document_id);
+      block("source_revision_mismatch", path, `Le cartouche de « ${source.document_name} » indique l’indice ${reading}, la préparation retient l’indice ${source.revision}. Choisissez l’indice à garder.`, source.document_id);
     }
     if (new Set(source.pages).size !== source.pages.length || source.pages.some((page) => page < 1 || (source.page_count !== null && page > source.page_count))) {
       block("source_pages_invalid", `${path}.pages`, `Vérifiez les pages retenues de « ${source.document_name} ».`, source.document_id);
@@ -474,6 +474,27 @@ export function evaluateTakeoffPreparation(
     can_launch: blockers.length === 0,
     blockers,
     reservations,
+  };
+}
+
+/**
+ * The preparation as the confirmation checkboxes leave it once all are ticked: the given sources (those retained for the
+ * launch), the objective, the scope, the conventions and the destination. The page launches with this draft: its launch
+ * button stands for those confirmations, and the server still checks every one of them. Unchanged when all are set.
+ */
+export function confirmTakeoffPreparationForLaunch(preparation: TakeoffPreparation, sourceIds: Iterable<string>): TakeoffPreparation {
+  const ids = new Set(sourceIds);
+  const sourcesConfirmed = preparation.sources.every((source) => source.confirmed || !ids.has(source.document_id));
+  if (sourcesConfirmed && preparation.objective_confirmed && preparation.scope.confirmed && preparation.conventions.confirmed
+    && preparation.destination.confirmed) return preparation;
+  return {
+    ...preparation,
+    sources: sourcesConfirmed ? preparation.sources
+      : preparation.sources.map((source) => ids.has(source.document_id) ? { ...source, confirmed: true } : source),
+    objective_confirmed: true,
+    scope: { ...preparation.scope, confirmed: true },
+    conventions: { ...preparation.conventions, confirmed: true },
+    destination: { ...preparation.destination, confirmed: true },
   };
 }
 

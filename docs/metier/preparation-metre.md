@@ -12,10 +12,13 @@ déploiement. [Consignes du dépôt](../../AGENTS.md)
 ## Cadrage avant le lancement
 
 Depuis **Dossier → Confirmer le brief** ou **Métrés → Paramètres du métré**,
-confirmer sur la même page les documents, les mesures et le périmètre, les
-conventions et la destination. Le brouillon peut être enregistré en cours
-de préparation. Le pointage de l’échelle ouvre en plein écran la page du
-plan retenu. **Confirmer le brief seul** enregistre le brief sans analyse.
+une seule page présente les plans à lire, les quantités à relever et des
+réglages avancés. **Lancer le métré** confirme les plans retenus, les
+mesures, le périmètre, les conventions et la destination, enregistre la
+préparation puis la lance ; le serveur vérifie chaque confirmation. Le
+brouillon s’enregistre en cours de préparation. Le pointage de l’échelle
+ouvre en plein écran la page du plan retenu. **Confirmer le brief sans
+lancer** enregistre le brief sans analyse.
 
 ## Inconnues et états
 

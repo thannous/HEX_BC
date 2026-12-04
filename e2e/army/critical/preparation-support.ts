@@ -14,6 +14,26 @@ export function takeoffPreparationPage(ui: Pick<Ui, "screen">) {
   return ui.screen.getByRole("region", "Préparer le métré", { exact: true });
 }
 
+/** The launch of the page (« Lancer le métré ») or of the dialog, which still asks for its confirmations. */
+export const LAUNCH_TAKEOFF = /^(?:Confirmer et lancer|Lancer) le métré$/;
+
+type Container = Awaited<ReturnType<typeof openTakeoffOptions>>;
+
+/** Opens the page's closed « Réglages avancés »; they may already be open, by the member or by themselves. */
+export async function openAdvancedSettings(page: Container) {
+  if (!(await page.getByRole("heading", "Réglages IA", { exact: true }).isVisible())) {
+    await page.getByText("Réglages avancés", { exact: true }).click();
+  }
+  await expect(page.getByRole("heading", "Réglages IA", { exact: true })).toBeVisible();
+}
+
+/** Opens the scope filters of the page under « Périmètre : … Restreindre ». */
+export async function openScopeFilters(page: Container) {
+  const lots = page.getByLabel("Lots", { exact: true });
+  if (!(await lots.isVisible())) await page.getByText("Restreindre", { exact: true }).click();
+  await expect(lots).toBeVisible();
+}
+
 /** Opens the preparation from the affaire's Métrés zone. */
 export async function openTakeoffPreparation(ui: Ui) {
   await waitForHydration(ui.browser);
@@ -29,7 +49,7 @@ export async function openTakeoffOptions(ui: Ui) {
   const legacyDialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
   await expect.poll(async () => await page.isVisible() || await legacyDialog.isVisible()).toBe(true);
   if (await page.isVisible()) {
-    await expect(page.getByRole("heading", "Documents", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", /^Plans à (?:lire|relancer)$/)).toBeVisible();
     return page;
   }
   const options = legacyDialog.getByRole("button", "Options du métré", { exact: true });
@@ -38,50 +58,79 @@ export async function openTakeoffOptions(ui: Ui) {
   return legacyDialog;
 }
 
-export async function confirmTakeoffSections(preparation: ReturnType<Ui["screen"]["getByRole"]>) {
-  for (const label of [
-    "Je confirme les documents et les pages à analyser", /^Je confirme (cet objectif|ces objectifs)$/,
-    "Je confirme ce périmètre", "Je confirme les conventions de mesure", "Je confirme la destination et la revue des résultats",
-  ]) {
-    await preparation.getByLabel(label, { exact: true }).check({ timeout: 60_000 });
+type PreparationInput = {
+  sources: string[];
+  /** Dialog only: the page has no confirmation; its launch confirms the preparation. */
+  confirm?: boolean;
+  objective?: "count" | "measure_length" | "compare_dpgf" | "prepare_purchase" | "extract_quantities";
+  unit?: string;
+  exclusions?: string;
+  inclusions?: string;
+  levels?: string;
+  zones?: string;
+};
+
+const PAGE_MEASURES = {
+  count: "Compter les équipements",
+  measure_length: "Mesurer les longueurs",
+  measure_area: "Mesurer les surfaces",
+  extract_quantities: "Reprendre les quantités écrites",
+} as const;
+const PAGE_USAGES = { compare_dpgf: "Comparer les quantités à la DPGF", prepare_purchase: "Préparer les quantités d’achat" } as const;
+
+export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
+  const dialog = await openTakeoffOptions(ui);
+  if (!(await takeoffPreparationPage(ui).isVisible())) return fillLegacyTakeoffPreparation(dialog, input);
+  for (const source of input.sources) {
+    await dialog.getByLabel(`Utiliser ${source}`, { exact: true }).check();
   }
+  // Only the chosen measure or usage, as the dialog's single objective.
+  const objective = input.objective ?? "count";
+  await dialog.getByRole("radio", /^Choisir les mesures/).check();
+  if (objective in PAGE_MEASURES) {
+    const selected = PAGE_MEASURES[objective as keyof typeof PAGE_MEASURES];
+    await dialog.getByRole("checkbox", { name: selected, exact: true }).check();
+    for (const label of Object.values(PAGE_MEASURES)) {
+      if (label !== selected) await dialog.getByRole("checkbox", { name: label, exact: true }).uncheck();
+    }
+  } else {
+    for (const label of Object.values(PAGE_MEASURES)) await dialog.getByRole("checkbox", { name: label, exact: true }).uncheck();
+    await openAdvancedSettings(dialog);
+    await dialog.getByRole("checkbox", { name: PAGE_USAGES[objective as keyof typeof PAGE_USAGES], exact: true }).check();
+  }
+  for (const [value, label] of Object.entries(PAGE_USAGES)) {
+    const usage = dialog.getByRole("checkbox", { name: label, exact: true });
+    if (value !== objective && await usage.isVisible()) await usage.uncheck();
+  }
+  await openScopeFilters(dialog);
+  await dialog.getByLabel("Lots", { exact: true }).fill("Plomberie");
+  await dialog.getByLabel("Niveaux", { exact: true }).fill(input.levels ?? "R+1");
+  await dialog.getByLabel("Zones", { exact: true }).fill(input.zones ?? "Zone 1");
+  await dialog.getByLabel("Éléments à relever", { exact: true }).fill(input.inclusions ?? "Vannes repérées");
+  await dialog.getByLabel("Exclusions", { exact: true }).fill(input.exclusions ?? "RDC, Zone 2");
+  // The choice of a measure sets its unit; a launch on a version names its reviewer among the advanced settings.
+  await openAdvancedSettings(dialog);
+  const unit = dialog.getByLabel("Unité de restitution", { exact: true });
+  if (input.unit && await unit.isVisible()) await unit.fill(input.unit);
+  const reviewer = dialog.getByLabel("Responsable de la revue", { exact: true });
+  if (await reviewer.isVisible()) await reviewer.fill("Réviseur ARMY");
+  return dialog;
 }
 
-export async function fillTakeoffPreparation(
-  ui: Ui,
-  input: {
-    sources: string[];
-    confirm?: boolean;
-    objective?: "count" | "measure_length" | "compare_dpgf" | "prepare_purchase" | "extract_quantities";
-    unit?: string;
-    exclusions?: string;
-    inclusions?: string;
-    levels?: string;
-    zones?: string;
-  }
-) {
-  const dialog = await openTakeoffOptions(ui);
-  const legacy = !(await takeoffPreparationPage(ui).isVisible());
-  if (legacy) await dialog.getByRole("button", /Mes documents$/).click();
+async function fillLegacyTakeoffPreparation(dialog: Container, input: PreparationInput) {
+  await dialog.getByRole("button", /Mes documents$/).click();
   for (const source of input.sources) {
     await dialog.getByLabel(`Utiliser ${source}`, { exact: true }).check();
   }
   if (input.confirm !== false) await dialog.getByLabel("Je confirme les documents et les pages à analyser", { exact: true }).check();
-  if (legacy) await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
-  const labels = legacy ? {
+  await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
+  const labels = {
     count: "Compter sur les plans",
     measure_length: "Mesurer des longueurs",
     measure_area: "Mesurer des surfaces",
     compare_dpgf: "Comparer au DPGF",
     prepare_purchase: "Préparer les achats",
     extract_quantities: "Lire des quantités documentaires",
-  } : {
-    count: "Compter les équipements",
-    measure_length: "Mesurer les longueurs",
-    measure_area: "Mesurer les surfaces",
-    compare_dpgf: "Comparer les quantités à la DPGF",
-    prepare_purchase: "Préparer les quantités d’achat",
-    extract_quantities: "Reprendre les quantités écrites",
   };
   const selectedLabel = labels[input.objective ?? "count"];
   for (const label of Object.values(labels)) {
@@ -97,19 +146,27 @@ export async function fillTakeoffPreparation(
   await dialog.getByLabel("Éléments à relever", { exact: true }).fill(input.inclusions ?? "Vannes repérées");
   await dialog.getByLabel("Exclusions", { exact: true }).fill(input.exclusions ?? "RDC, Zone 2");
   if (input.confirm !== false) await dialog.getByLabel("Je confirme ce périmètre", { exact: true }).check();
-  if (legacy) await dialog.getByRole("button", /Points à préciser$/).click();
+  await dialog.getByRole("button", /Points à préciser$/).click();
   const unit = dialog.getByLabel("Unité de restitution", { exact: true });
   if (await unit.isVisible()) await unit.fill(input.unit ?? "u");
   await dialog.getByLabel("Base de mesure", { exact: true }).selectOption({ value: "documented" });
   if (input.confirm !== false) await dialog.getByLabel("Je confirme les conventions de mesure", { exact: true }).check();
-  if (legacy) await dialog.getByRole("button", /Vérifier et lancer$/).click();
+  await dialog.getByRole("button", /Vérifier et lancer$/).click();
   await dialog.getByLabel("Responsable de la revue", { exact: true }).fill("Réviseur ARMY");
   if (input.confirm !== false) await dialog.getByLabel("Je confirme la destination et la revue des résultats", { exact: true }).check();
   return dialog;
 }
 
+/**
+ * Waits for the preparation to be saved. The page saves by itself after each change and shows no save status, only
+ * its failure: its saved state is read from its `data-save-state`. The dialog keeps « Enregistrer maintenant ».
+ */
 export async function saveTakeoffPreparation(ui: Ui) {
   const dialog = await openTakeoffOptions(ui);
+  if (await takeoffPreparationPage(ui).isVisible()) {
+    await expect(ui.browser.locator("[data-save-state]")).toHaveAttribute("data-save-state", "saved", { timeout: 30_000 });
+    return;
+  }
   await dialog.getByRole("button", "Enregistrer maintenant", { exact: true }).click();
   await expect(dialog.getByText(/^Préparation enregistrée · révision \d+$/)).toBeVisible();
 }

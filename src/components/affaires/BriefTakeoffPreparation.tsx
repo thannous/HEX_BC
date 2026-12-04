@@ -80,25 +80,20 @@ export function BriefTakeoffPreparation({
     setError(cause instanceof TakeoffActionError ? cause.message : "Impossible de confirmer le brief. Actualisez le dossier et réessayez.");
   });
 
-  return <div className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4">
-      <div>
-        <p className="text-sm font-semibold">Brief à confirmer</p>
-        <p className="text-sm text-muted-foreground">{canConfirm
-          ? "Vous pouvez confirmer le brief seul ou le confirmer en lançant le métré ci-dessous."
-          : "Validez les quatre rubriques du brief avant de lancer le métré."}</p>
-        <details className="mt-2 text-sm text-muted-foreground">
-          <summary className="cursor-pointer">Points ouverts du brief</summary>
-          <p className="mt-1">Hypothèses ouvertes ({brief.assumptions.length}), éléments manquants ({missingCount}), points de vigilance ({brief.vigilancePoints.length}).</p>
-          <p>Ces points restent à traiter après confirmation.</p>
-        </details>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant={canConfirm ? "ghost" : "outline"} disabled={pageNavigating || confirming || preparing} onClick={onReviewBrief}>
-          {canConfirm ? "Retour au brief" : "Revoir le brief"}
-        </Button>
-        {canConfirm && <Button type="button" variant="outline" loading={confirming && !preparing} disabled={pageNavigating || confirming || preparing} onClick={confirmOnly}>Confirmer le brief seul</Button>}
-      </div>
+  const busy = pageNavigating || confirming || preparing;
+  const launchable = analysisAvailable && Boolean(eligiblePlans) && !choicesError;
+  const linkClass = "h-auto! min-h-11 sm:min-h-0";
+  return <div className="space-y-8">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-dashed border-border px-4 py-2 text-sm text-muted-foreground">
+      <p className="min-w-0 flex-1 basis-56">{!canConfirm ? "Validez les quatre rubriques du brief avant de lancer le métré."
+        : launchable ? "Le brief sera confirmé au lancement." : "Le brief peut être confirmé sans lancer le métré."}</p>
+      {canConfirm && <Button type="button" variant="link" className={linkClass} loading={confirming && !preparing} disabled={busy} onClick={confirmOnly}>Confirmer le brief sans lancer</Button>}
+      <Button type="button" variant="link" className={linkClass} disabled={busy} onClick={onReviewBrief}>{canConfirm ? "Retour au brief" : "Revoir le brief"}</Button>
+      <details className="basis-full text-sm">
+        <summary className="min-h-11 cursor-pointer py-2 sm:min-h-0 sm:py-0">Points ouverts du brief</summary>
+        <p className="mt-1">Hypothèses ouvertes ({brief.assumptions.length}), éléments manquants ({missingCount}), points de vigilance ({brief.vigilancePoints.length}).</p>
+        <p>Ces points restent à traiter après confirmation.</p>
+      </details>
     </div>
     {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
     {choicesError && <Alert variant="warning"><AlertDescription>

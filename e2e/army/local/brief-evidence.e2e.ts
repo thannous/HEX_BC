@@ -116,7 +116,7 @@ test("brief document associations remain distinct from proof after edit and relo
   await expect(brief.getByText("À confirmer", { exact: true })).toBeVisible();
   await reviewBriefSections(screen);
   await brief.getByRole("button", "Confirmer le brief", { exact: true }).tap();
-  await confirmation.getByRole("button", "Confirmer le brief seul", { exact: true }).tap();
+  await confirmation.getByRole("button", "Confirmer le brief sans lancer", { exact: true }).tap();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();
   await browser.reload();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();

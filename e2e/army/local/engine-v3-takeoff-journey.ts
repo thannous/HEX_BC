@@ -5,7 +5,7 @@ import { expect } from "e2e";
 import { ownEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
-import { fillTakeoffPreparation, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, LAUNCH_TAKEOFF, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, captureScreen, confirmTakeoffPreparationViaAction, seedLegacyAffaire, createV3Version,
   openPolicy3, policySnapshot, seedSupplyLine, serverActionId, storedVersions, TAKEOFF_V3_REASON, versionInsertsLogged, type Ui,
@@ -73,7 +73,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [plan.file_name] });
       const target = await dialog.getByLabel("Version cible", { exact: true }).inputValue();
       const reasonShown = (await dialog.getByText(TAKEOFF_V3_REASON, { exact: true }).count()) > 0;
-      const launchEnabled = await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).isEnabled();
+      const launchEnabled = await dialog.getByRole("button", LAUNCH_TAKEOFF).isEnabled();
       await captureScreen(ui, army, "v3c08-takeoff-dialog");
       await saveTakeoffPreparation({ ...ui, army });
       await dialog.getByRole("button", "Retour aux métrés", { exact: true }).click();
@@ -149,8 +149,8 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       const reopenedTarget = await reopenedDialog.getByLabel("Version cible", { exact: true }).inputValue();
       await expect(reopenedDialog.getByText("Analyse détaillée avec votre forfait ChatGPT", { exact: true })).toBeVisible();
       expect(await preparationProcessing()).toEqual(savedProcessing);
-      await expect(reopenedDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeEnabled();
-      await reopenedDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+      await expect(reopenedDialog.getByRole("button", LAUNCH_TAKEOFF)).toBeEnabled();
+      await reopenedDialog.getByRole("button", LAUNCH_TAKEOFF).click();
       await expect(reopenedDialog.getByRole("link", /Centre d'activit/i)).toBeVisible();
       const replayedForkJobs = await copyJobs.list();
       const reopen = { targetIsCopy: reopenedTarget === copy.id,

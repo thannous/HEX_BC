@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
-import { BellIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ArrowLeftIcon, BellIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import {
   readAffaireTakeoffZoneAction,
@@ -179,16 +179,14 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
     : { kind: "save_only", reason: options.reason };
   if (optionsOpen) return (
-    <section id={AFFAIRE_TAKEOFF_ZONE_ID} aria-labelledby="affaire-takeoff-preparation-title" className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="affaire-takeoff-preparation-title" ref={preparationTitle} tabIndex={-1}
-            className="scroll-mt-24 text-2xl font-semibold tracking-tight outline-none sm:text-3xl">Préparer le métré</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Choisissez les documents, les mesures et leur périmètre, puis vérifiez la demande.</p>
-        </div>
-        <Button type="button" variant="outline" disabled={preparing} loading={leaving} onClick={() => void leavePreparation(props.onOptionsClose)}>
-          Retour aux métrés
+    <section id={AFFAIRE_TAKEOFF_ZONE_ID} aria-labelledby="affaire-takeoff-preparation-title" className="mx-auto w-full max-w-2xl space-y-5">
+      <header className="space-y-1">
+        <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0" disabled={preparing} loading={leaving}
+          onClick={() => void leavePreparation(props.onOptionsClose)}>
+          <ArrowLeftIcon aria-hidden="true" />Retour aux métrés
         </Button>
+        <h2 id="affaire-takeoff-preparation-title" ref={preparationTitle} tabIndex={-1}
+          className="scroll-mt-24 text-2xl font-semibold tracking-tight outline-none sm:text-3xl">Préparer le métré</h2>
       </header>
       {leaveError && <Alert variant="danger"><AlertDescription>{leaveError}</AlertDescription></Alert>}
       {props.briefDraft?.status === "a_confirmer" ? <BriefTakeoffPreparation
