@@ -1125,7 +1125,7 @@
           }
         ],
         "requestBody": {
-          "description": "Prévisualisation PDF ou import après sélection des tableaux.",
+          "description": "Prévisualisation PDF, import des tableaux sélectionnés ou import des zones transcrites et validées sur la même version du document.",
           "required": true,
           "content": {
             "application/json": {
@@ -10487,6 +10487,108 @@
         }
       }
     },
+    "/api/catalogue/supplier-base/pdf-preview": {
+      "post": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Prévisualiser les tarifs d’un PDF fournisseur",
+        "description": "Rapproche des cellules PDF vérifiées par le membre avec les articles et ouvrages de son entreprise. Les propositions citent le document et sa page. Le catalogue est consulté en lecture seule.",
+        "requestBody": {
+          "description": "Zones relues sur le PDF, nom du fournisseur et indications du document.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewPdfSupplierPricesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tarifs candidats, correspondances et données à vérifier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiSupplierBasePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Sélection ou aperçu trop volumineux.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/catalogue/supplier-base/preview": {
       "post": {
         "tags": [
@@ -13608,8 +13710,8 @@
           {
             "name": "compare",
             "in": "query",
-            "description": "UUID de la version a comparer.",
-            "required": true,
+            "description": "UUID de la version à comparer. Par défaut, la version précédente accessible au membre dans la même affaire.",
+            "required": false,
             "schema": {
               "$ref": "#/components/schemas/ChangelogCompareQueryParameter"
             }
@@ -13672,7 +13774,7 @@
             }
           },
           "404": {
-            "description": "Ressource introuvable.",
+            "description": "Version introuvable ou aucune version précédente accessible dans cette affaire.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39739,6 +39841,155 @@
               "action"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sourceSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "approvedTables": {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sourcePage": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "tableIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "sourcePage",
+                    "tableIndex"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "reviewedZones": {
+                "minItems": 1,
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200
+                    },
+                    "box": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "minimum": 0,
+                          "exclusiveMaximum": 1
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": 0,
+                          "exclusiveMaximum": 1
+                        },
+                        "width": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1
+                        },
+                        "height": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ]
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "ocr"
+                      ]
+                    },
+                    "headers": {
+                      "minItems": 2,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 2000
+                      }
+                    },
+                    "rows": {
+                      "minItems": 1,
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "minItems": 2,
+                        "maxItems": 64,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 2000
+                        }
+                      }
+                    },
+                    "nativePlacement": {
+                      "type": "object",
+                      "properties": {
+                        "tableIndex": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "before",
+                            "after"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "tableIndex",
+                        "side"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "page",
+                    "box",
+                    "method",
+                    "headers",
+                    "rows"
+                  ]
+                }
+              },
+              "action": {
+                "type": "string",
+                "const": "import_zones"
+              }
+            },
+            "required": [
+              "sourceSha256",
+              "approvedTables",
+              "reviewedZones",
+              "action"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -51082,6 +51333,136 @@
                           },
                           "qualified": {
                             "type": "boolean"
+                          },
+                          "symbolProof": {
+                            "type": "object",
+                            "properties": {
+                              "example": {
+                                "type": "object",
+                                "properties": {
+                                  "answerId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 100000
+                                  },
+                                  "box": {
+                                    "type": "object",
+                                    "properties": {
+                                      "x0": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      "y0": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      "x1": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      "y1": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      }
+                                    },
+                                    "required": [
+                                      "x0",
+                                      "y0",
+                                      "x1",
+                                      "y1"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "isEquipment": {
+                                    "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                                    "type": "boolean",
+                                    "const": true
+                                  }
+                                },
+                                "required": [
+                                  "answerId",
+                                  "page",
+                                  "box"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "reference": {
+                                "type": "object",
+                                "properties": {
+                                  "planKey": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "jobId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "fileId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "planName": {
+                                    "type": "string"
+                                  },
+                                  "revision": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "itemLabel": {
+                                    "type": "string"
+                                  },
+                                  "inLegend": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "planKey",
+                                  "jobId",
+                                  "planName",
+                                  "revision",
+                                  "itemLabel",
+                                  "inLegend"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "target": {
+                                "type": "object",
+                                "properties": {
+                                  "planName": {
+                                    "type": "string"
+                                  },
+                                  "revision": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "planName",
+                                  "revision"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "example"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -51374,6 +51755,39 @@
                             "type": "string",
                             "pattern": "^[0-9a-f]{64}$"
                           },
+                          "scopeStamp": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "proofTargets": {
+                            "maxItems": 12,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "planName": {
+                                  "type": "string"
+                                },
+                                "revision": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "answerId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                }
+                              },
+                              "required": [
+                                "planName",
+                                "revision",
+                                "answerId"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "example": {
                             "type": "object",
                             "properties": {
@@ -51429,6 +51843,50 @@
                               "answerId",
                               "page",
                               "box"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "reference": {
+                            "type": "object",
+                            "properties": {
+                              "planKey": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "jobId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "fileId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "planName": {
+                                "type": "string"
+                              },
+                              "revision": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "itemLabel": {
+                                "type": "string"
+                              },
+                              "inLegend": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "planKey",
+                              "jobId",
+                              "planName",
+                              "revision",
+                              "itemLabel",
+                              "inLegend"
                             ],
                             "additionalProperties": false
                           },
@@ -52889,6 +53347,39 @@
                         "type": "string",
                         "pattern": "^[0-9a-f]{64}$"
                       },
+                      "scopeStamp": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "proofTargets": {
+                        "maxItems": 12,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "planName": {
+                              "type": "string"
+                            },
+                            "revision": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "answerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          },
+                          "required": [
+                            "planName",
+                            "revision",
+                            "answerId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
                       "example": {
                         "type": "object",
                         "properties": {
@@ -52944,6 +53435,50 @@
                           "answerId",
                           "page",
                           "box"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "reference": {
+                        "type": "object",
+                        "properties": {
+                          "planKey": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "jobId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "fileId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "planName": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "itemLabel": {
+                            "type": "string"
+                          },
+                          "inLegend": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "planKey",
+                          "jobId",
+                          "planName",
+                          "revision",
+                          "itemLabel",
+                          "inLegend"
                         ],
                         "additionalProperties": false
                       },
@@ -53387,6 +53922,39 @@
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
                   },
+                  "scopeStamp": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "proofTargets": {
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "planName": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "answerId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "required": [
+                        "planName",
+                        "revision",
+                        "answerId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "example": {
                     "type": "object",
                     "properties": {
@@ -53442,6 +54010,50 @@
                       "answerId",
                       "page",
                       "box"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "reference": {
+                    "type": "object",
+                    "properties": {
+                      "planKey": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "jobId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "fileId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "planName": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "itemLabel": {
+                        "type": "string"
+                      },
+                      "inLegend": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "planKey",
+                      "jobId",
+                      "planName",
+                      "revision",
+                      "itemLabel",
+                      "inLegend"
                     ],
                     "additionalProperties": false
                   },
@@ -59310,6 +59922,7 @@
                     "enum": [
                       "plan_revision_changed",
                       "answer_changed",
+                      "count_scope_changed",
                       "sent",
                       "coverage_incomplete",
                       "not_measured",
@@ -59343,6 +59956,54 @@
               },
               "proof_required": {
                 "type": "boolean"
+              },
+              "verified_count": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "gap": {
+                    "type": "number"
+                  },
+                  "gap_required": {
+                    "type": "boolean"
+                  },
+                  "rules_required": {
+                    "type": "boolean"
+                  },
+                  "proof_required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "quantity",
+                  "unit",
+                  "pages",
+                  "gap",
+                  "gap_required",
+                  "rules_required",
+                  "proof_required"
+                ],
+                "additionalProperties": false
               },
               "decision_revision": {
                 "type": "integer",
@@ -59553,6 +60214,10 @@
               },
               "proof_checked": {
                 "type": "boolean"
+              },
+              "quantity_source": {
+                "type": "string",
+                "const": "verified_count"
               }
             },
             "required": [
@@ -64004,20 +64669,141 @@
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "PreviewSupplierArticleBaseRequest": {
+      "PreviewPdfSupplierPricesRequest": {
         "type": "object",
         "properties": {
-          "file": {
+          "file_name": {
             "type": "string",
-            "format": "binary",
-            "contentEncoding": "binary",
+            "minLength": 5,
+            "maxLength": 255,
+            "pattern": "\\.pdf$"
+          },
+          "supplier_name": {
+            "type": "string",
             "minLength": 1,
-            "maxLength": 4194304
+            "maxLength": 200
+          },
+          "effective_date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "zones": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 200
+                },
+                "box": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMaximum": 1
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMaximum": 1
+                    },
+                    "width": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 1
+                    },
+                    "height": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "width",
+                    "height"
+                  ]
+                },
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "ocr"
+                  ]
+                },
+                "headers": {
+                  "minItems": 2,
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                },
+                "rows": {
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "minItems": 2,
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "nativePlacement": {
+                  "type": "object",
+                  "properties": {
+                    "tableIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "before",
+                        "after"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "tableIndex",
+                    "side"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "page",
+                "box",
+                "method",
+                "headers",
+                "rows"
+              ]
+            }
           }
         },
         "required": [
-          "file"
-        ]
+          "file_name",
+          "supplier_name",
+          "zones"
+        ],
+        "additionalProperties": false
       },
       "ApiSupplierBasePreview": {
         "type": "object",
@@ -64268,6 +65054,17 @@
                                 "description": "Texte de la cellule de prix à vérifier.",
                                 "type": "string"
                               },
+                              "currency": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[A-Z]{3}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "price_unit": {
                                 "type": [
                                   "string",
@@ -64397,7 +65194,10 @@
                                     "unknown_price_unit",
                                     "invalid_packaging_quantity",
                                     "invalid_packaging_price",
-                                    "packaging_price_mismatch"
+                                    "packaging_price_mismatch",
+                                    "missing_currency",
+                                    "currency_conflict",
+                                    "unsupported_currency"
                                   ]
                                 }
                               }
@@ -64598,6 +65398,38 @@
                                   "additionalProperties": false
                                 }
                               ]
+                            }
+                          },
+                          "assembly_matches": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "unit_mismatch": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "unit",
+                                "unit_mismatch"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "gaps": {
@@ -64730,6 +65562,17 @@
                                 "description": "Texte de la cellule de prix à vérifier.",
                                 "type": "string"
                               },
+                              "currency": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[A-Z]{3}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "price_unit": {
                                 "type": [
                                   "string",
@@ -64859,7 +65702,10 @@
                                     "unknown_price_unit",
                                     "invalid_packaging_quantity",
                                     "invalid_packaging_price",
-                                    "packaging_price_mismatch"
+                                    "packaging_price_mismatch",
+                                    "missing_currency",
+                                    "currency_conflict",
+                                    "unsupported_currency"
                                   ]
                                 }
                               }
@@ -65060,6 +65906,38 @@
                                   "additionalProperties": false
                                 }
                               ]
+                            }
+                          },
+                          "assembly_matches": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "unit_mismatch": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "unit",
+                                "unit_mismatch"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "gaps": {
@@ -65192,6 +66070,17 @@
                                 "description": "Texte de la cellule de prix à vérifier.",
                                 "type": "string"
                               },
+                              "currency": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[A-Z]{3}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "price_unit": {
                                 "type": [
                                   "string",
@@ -65321,7 +66210,10 @@
                                     "unknown_price_unit",
                                     "invalid_packaging_quantity",
                                     "invalid_packaging_price",
-                                    "packaging_price_mismatch"
+                                    "packaging_price_mismatch",
+                                    "missing_currency",
+                                    "currency_conflict",
+                                    "unsupported_currency"
                                   ]
                                 }
                               }
@@ -65524,6 +66416,38 @@
                               ]
                             }
                           },
+                          "assembly_matches": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "unit_mismatch": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "unit",
+                                "unit_mismatch"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "gaps": {
                             "type": "array",
                             "items": {
@@ -65590,6 +66514,21 @@
           "data"
         ],
         "additionalProperties": false
+      },
+      "PreviewSupplierArticleBaseRequest": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentEncoding": "binary",
+            "minLength": 1,
+            "maxLength": 4194304
+          }
+        },
+        "required": [
+          "file"
+        ]
       },
       "ListPendingSupplierReferencesPageParameter": {
         "type": "integer",
@@ -79045,6 +79984,12 @@
               "gating": {
                 "type": "object",
                 "properties": {
+                  "draft": {
+                    "type": "boolean"
+                  },
+                  "versionUpdatedAt": {
+                    "type": "string"
+                  },
                   "canSend": {
                     "type": "boolean"
                   },
@@ -79164,6 +80109,8 @@
                   }
                 },
                 "required": [
+                  "draft",
+                  "versionUpdatedAt",
                   "canSend",
                   "blockingFlags",
                   "warningFlags",
@@ -88241,6 +89188,10 @@
                                 "is_active": {
                                   "type": "boolean"
                                 },
+                                "is_withdrawn": {
+                                  "description": "Le fournisseur a été retiré de cet article.",
+                                  "type": "boolean"
+                                },
                                 "unit_price_cents": {
                                   "description": "Prix brut de l'offre en centimes, lu avec ses conditions ; absent, l'offre n'est pas éligible.",
                                   "anyOf": [
@@ -88417,6 +89368,10 @@
                                 ]
                               },
                               "is_active": {
+                                "type": "boolean"
+                              },
+                              "is_withdrawn": {
+                                "description": "Le fournisseur a été retiré de cet article.",
                                 "type": "boolean"
                               },
                               "unit_price_cents": {
@@ -102286,6 +103241,23 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
+                    "unit_price_ht_cents": {
+                      "description": "Coût unitaire HT enregistré sur la ligne, en centimes.",
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "versionUpdatedAt": {
+                      "description": "Révision du devis relue après le calcul de la comparaison.",
+                      "type": "string"
+                    },
                     "quantity": {
                       "type": "number"
                     },
@@ -102370,6 +103342,10 @@
                               ]
                             },
                             "is_active": {
+                              "type": "boolean"
+                            },
+                            "is_withdrawn": {
+                              "description": "Le fournisseur a été retiré de cet article.",
                               "type": "boolean"
                             },
                             "unit_price_cents": {
@@ -102548,6 +103524,10 @@
                             ]
                           },
                           "is_active": {
+                            "type": "boolean"
+                          },
+                          "is_withdrawn": {
+                            "description": "Le fournisseur a été retiré de cet article.",
                             "type": "boolean"
                           },
                           "unit_price_cents": {
@@ -102816,6 +103796,10 @@
                                 "is_active": {
                                   "type": "boolean"
                                 },
+                                "is_withdrawn": {
+                                  "description": "Le fournisseur a été retiré de cet article.",
+                                  "type": "boolean"
+                                },
                                 "unit_price_cents": {
                                   "description": "Prix brut de l'offre en centimes, lu avec ses conditions ; absent, l'offre n'est pas éligible.",
                                   "anyOf": [
@@ -102990,6 +103974,10 @@
                               ]
                             },
                             "is_active": {
+                              "type": "boolean"
+                            },
+                            "is_withdrawn": {
+                              "description": "Le fournisseur a été retiré de cet article.",
                               "type": "boolean"
                             },
                             "unit_price_cents": {
@@ -103262,6 +104250,10 @@
                                 "is_active": {
                                   "type": "boolean"
                                 },
+                                "is_withdrawn": {
+                                  "description": "Le fournisseur a été retiré de cet article.",
+                                  "type": "boolean"
+                                },
                                 "unit_price_cents": {
                                   "description": "Prix brut de l'offre en centimes, lu avec ses conditions ; absent, l'offre n'est pas éligible.",
                                   "anyOf": [
@@ -103438,6 +104430,10 @@
                                 ]
                               },
                               "is_active": {
+                                "type": "boolean"
+                              },
+                              "is_withdrawn": {
+                                "description": "Le fournisseur a été retiré de cet article.",
                                 "type": "boolean"
                               },
                               "unit_price_cents": {
@@ -107080,11 +108076,15 @@
                         "maximum": 9007199254740991
                       },
                       "cells": {
-                        "type": "object",
-                        "propertyNames": {
+                        "type": "array",
+                        "items": {
                           "type": "string"
-                        },
-                        "additionalProperties": {}
+                        }
+                      },
+                      "position_uncertain": {
+                        "description": "La mise en page ne permet pas d’attribuer les cellules à leurs colonnes. Le tableau doit être relu.",
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [
@@ -107110,7 +108110,8 @@
             "enum": [
               "json",
               "csv",
-              "xlsx"
+              "xlsx",
+              "pdf"
             ]
           },
           "sourceKind": {
@@ -107176,6 +108177,10 @@
         "type": "object",
         "properties": {
           "file": {},
+          "reviewedPdfSelection": {
+            "type": "string",
+            "description": "Sélection JSON des tableaux et zones relues avec l’empreinte SHA-256 du PDF joint."
+          },
           "headerRowNumber": {
             "type": "integer",
             "exclusiveMinimum": 0,
@@ -107248,11 +108253,15 @@
                         "maximum": 9007199254740991
                       },
                       "cells": {
-                        "type": "object",
-                        "propertyNames": {
+                        "type": "array",
+                        "items": {
                           "type": "string"
-                        },
-                        "additionalProperties": {}
+                        }
+                      },
+                      "position_uncertain": {
+                        "description": "La mise en page ne permet pas d’attribuer les cellules à leurs colonnes. Le tableau doit être relu.",
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [

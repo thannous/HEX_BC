@@ -30,7 +30,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { isTakeoffApiError, TakeoffApiError } from "@/lib/takeoff/client-http";
-import { ITEM_TABLE_PARAM_PREFIX, itemTableReturnHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
+import { ITEM_TABLE_PARAM_PREFIX, itemDetailCountProofKey, itemTableReturnHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import { ItemDetailPlanError, createItemDetailReader, itemTableDetailSource, type ItemDetailQueueRequest } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
@@ -155,6 +155,7 @@ type Props = {
   /** The member and their tenant: the detail's reads belong to them alone; another member starts from nothing. */
   viewerKey: string;
   analysis?: AnalysisReview;
+  sentCountProofKey?: string | null;
 };
 
 export function TakeoffItemDetailScreen(props: Props) {
@@ -167,7 +168,7 @@ export function TakeoffItemDetailScreen(props: Props) {
   );
 }
 
-function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindings }: Props & { reviewFindings?: ReactNode }) {
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindings, sentCountProofKey }: Props & { reviewFindings?: ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialItemId = analysis?.initial.page.lines[0]?.itemId;
@@ -341,10 +342,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       </div>
     );
   }
-  if (detail.kind !== "detail") {
+  const requestedProof = detail.kind === "detail" ? itemDetailCountProofKey(detail.address) : null;
+  if (detail.kind !== "detail" || (requestedProof && requestedProof !== sentCountProofKey)) {
     return (
       <div className="space-y-3">
-        <Alert variant="danger">Ce lien ne désigne pas un poste de cette affaire.</Alert>
+        <Alert variant="danger">{requestedProof ? "La preuve du comptage envoyé est indisponible."
+          : "Ce lien ne désigne pas un poste de cette affaire."}</Alert>
         <Button variant="outline" size="sm" onClick={() => back(tableHref)}>Revenir aux postes</Button>
       </div>
     );

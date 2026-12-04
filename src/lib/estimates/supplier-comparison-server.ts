@@ -29,7 +29,7 @@ import {
 
 import type { Database } from "@/types/database";
 
-import { badRequest, mapSupabaseError } from "@/lib/http/api-response";
+import { badRequest, mapSupabaseError, notFound } from "@/lib/http/api-response";
 
 import { getAuthenticatedContext, getVersionAccessOrThrow } from "./server-context";
 
@@ -679,7 +679,7 @@ export async function getEstimateSupplierComparisons(
 
   let itemsQuery = supabase
     .from("estimate_items")
-    .select("id, item_type, title, quantity, description, unit_code, selected_supplier_price_id, fo_price_origin")
+    .select("id, item_type, title, quantity, description, unit_code, unit_price_ht_cents, selected_supplier_price_id, fo_price_origin")
     .eq("tenant_id", tenantId)
     .eq("version_id", versionId);
 
@@ -700,6 +700,7 @@ export async function getEstimateSupplierComparisons(
     item_type: Database["public"]["Enums"]["estimate_item_type"];
     title: string;
     quantity: number;
+    unit_price_ht_cents: number | null;
     description: string | null;
     unit_code?: string | null;
     selected_supplier_price_id: string | null;
@@ -868,7 +869,9 @@ export async function getEstimateSupplierComparisons(
   comparisons.forEach((comparison) => {
     const item = itemById.get(comparison.item_id);
     // The unit of the line: unit_code on an engine 3 line (M4), description otherwise.
-    Object.assign(comparison, { quantity: item?.quantity, unit: item ? estimateLineUnit(item) : undefined });
+    if (item) Object.assign(comparison, {
+      quantity: item.quantity, unit: estimateLineUnit(item), unit_price_ht_cents: item.unit_price_ht_cents,
+    });
     comparison.alternatives.forEach((alternative) => {
       Object.assign(alternative, conditions.get(alternative.supplier_price_id) ?? { is_active: false });
     });
@@ -881,7 +884,7 @@ export async function getEstimateSupplierComparisons(
 
   const itemTitleById = new Map(lineItems.map((item) => [item.id, item.title]));
 
-  return {
+  const result = {
     stale_price_days: stalePriceDays,
     coverage_summary: summarizeEstimateSupplierComparisonCoverage(comparisons),
     comparisons,
@@ -892,4 +895,12 @@ export async function getEstimateSupplierComparisons(
       siteCostItemIds: new Set(lineItems.filter((item) => readSiteCostSource(item.fo_price_origin)).map((item) => item.id)),
     }),
   };
+
+  // A line save during the catalogue and conditions reads must invalidate the quote.
+  const { data: revision, error: revisionError } = await supabase.from("estimate_versions")
+    .select("updated_at").eq("tenant_id", tenantId).eq("id", versionId).maybeSingle();
+  if (revisionError) throw mapSupabaseError(revisionError, "Impossible de vérifier la version du chiffrage.");
+  if (!revision) throw notFound("Version de chiffrage introuvable.");
+  for (const comparison of comparisons) comparison.versionUpdatedAt = revision.updated_at;
+  return result;
 }

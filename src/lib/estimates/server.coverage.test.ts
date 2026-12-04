@@ -55,6 +55,7 @@ type QueryResult<T = unknown> = {
 function chainResult<T>(result: QueryResult<T>) {
   const builder = {
     ...result,
+    abortSignal: vi.fn(),
     eq: vi.fn(),
     in: vi.fn(),
     is: vi.fn(),
@@ -69,6 +70,7 @@ function chainResult<T>(result: QueryResult<T>) {
     select: vi.fn(),
   };
 
+  builder.abortSignal.mockReturnValue(builder);
   builder.eq.mockReturnValue(builder);
   builder.in.mockReturnValue(builder);
   builder.is.mockReturnValue(builder);
@@ -459,7 +461,8 @@ describe("estimate server coverage additions", () => {
         }
         if (table === "estimate_versions") {
           return {
-            select: vi.fn(() => versionAccessBuilder),
+            select: vi.fn((columns: string) => columns === "updated_at"
+              ? chainResult({ data: { updated_at: "2026-03-05T00:00:00Z" }, error: null }) : versionAccessBuilder),
           };
         }
         if (table === "estimate_items") {

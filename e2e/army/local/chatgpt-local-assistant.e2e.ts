@@ -808,6 +808,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     Object.defineProperty(window, "__assistantWorkflowTool", {
       value: (name: string, input: object) => tools.get(name)?.execute(input, { signal: new AbortController().signal }),
     });
+    Object.defineProperty(window, "__assistantWorkflowToolNames", { value: () => [...tools.keys()] });
   });
   const call = async (name: string, input: object = {}) => JSON.parse(await browser.evaluate(async (serialized) => {
     const args = JSON.parse(String(serialized)) as { name: string; input: object };
@@ -831,9 +832,14 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
 
   await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
   const lineTool = () => call("lire_ligne_selectionnee");
-  await expect.poll(lineTool, DEV_SERVER_WORK).toEqual({ erreur: "Sélectionnez une seule ligne dans le devis." });
+  // Wait for this estimate's tools to be registered before checking that the line tool is absent.
+  await expect.poll(() => browser.evaluate(() => {
+    const names = (window as Window & { __assistantWorkflowToolNames?: () => string[] }).__assistantWorkflowToolNames;
+    return (names?.() ?? []).filter((name) => name === "lire_ligne_selectionnee" || name === "revoir_exigences_cctp");
+  }), DEV_SERVER_WORK).toEqual(["revoir_exigences_cctp"]);
   for (const [line, amount] of [[first, "37,50"], [second, "40,00"]] as const) {
-    await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
+    // The grid renders before its draft lease enables cell selection.
+    await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
     await expect.poll(lineTool, DEV_SERVER_WORK).toMatchObject({
       id: line.id, designation: line.title, quantite: line.quantity, calcul: { total_ht: expect.stringContaining(amount) },
     });
@@ -842,12 +848,12 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   const gating = await apiRequest<{ data: { gating: { blockingFlags: { label: string }[]; warningFlags: { label: string }[] } } }>(
     browser, "GET", `/api/estimates/${versionId}/gating`);
   expect(gating.status).toBe(200);
-  const blockers = await call("lire_blocages_envoi") as { brouillon: boolean; bloquants: { libelle: string; porte_sur: string }[];
+  const blockers = await call("lire_blocages_envoi") as { brouillon: boolean; bloquants: { libelle: string; nombre: number }[];
     avertissements: { libelle: string }[] };
   expect(blockers.brouillon).toBe(true);
   expect(blockers.bloquants.map(({ libelle }) => libelle)).toEqual(gating.body.data.gating.blockingFlags.map(({ label }) => label));
   expect(blockers.avertissements.map(({ libelle }) => libelle)).toEqual(gating.body.data.gating.warningFlags.map(({ label }) => label));
-  expect(blockers.bloquants.find(({ libelle }) => libelle === "PDF absent")?.porte_sur).toBe("devis entier");
+  expect(blockers.bloquants.find(({ libelle }) => libelle === "PDF absent")?.nombre).toBeGreaterThan(0);
   const beforeReview = await readEstimate(browser, versionId);
   const report = await call("revoir_exigences_cctp", { ouvrirPremiere: true });
   const cited = { copyId: copy.copyId, page: 2, excerpt: "Calfeutrer les réservations.", fileName: "CCTP-assistant.pdf" };
@@ -947,13 +953,13 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   await ui.browser.keyboard.press("Control+j");
   await expect(screen.getByRole("region", "Assistant MergeOne", { exact: true })).toBeVisible(DEV_SERVER_WORK);
 
-  // The same three usages answer a written question in the chatbox, under the same conditions: the line its chip
+  // The same three usages answer a written question in the chatbox: the line its chip
   // names, the CCTP review of the open estimate, and a material draft whose source is the member's question.
   if (!await preparePlanFixture()) throw new Error("ASSIST07 requires its own temporary ChatGPT fixture for its written questions.");
   try {
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
     const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
-    const chip = assistant.getByTestId("assistant-context-chip");
+    const chip = assistant.getByTestId("assistant-context-chip", { visible: true });
     const write = async (question: string) => {
       const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
       await field.fill(question);
@@ -967,7 +973,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     const lineQuestion = "ASSIST07-LIGNE Pourquoi ce prix pour cette ligne ?";
     await write(lineQuestion);
     await expect(conversation).toContainText("Refus : Sélectionnez une seule ligne dans le devis.", DEV_SERVER_WORK);
-    await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${second.title}"])`).click(DEV_SERVER_WORK);
+    await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${second.title}"])`).click(DEV_SERVER_WORK);
     await expect(chip).toHaveText(`Ligne · ${second.title}`, DEV_SERVER_WORK);
     await write(lineQuestion);
     await expect(conversation).toContainText(new RegExp(`La ligne ${second.title} vaut [^.]*40,00`), DEV_SERVER_WORK);

@@ -25,9 +25,11 @@ import {
 import { CircleAlertIcon, CircleIcon, HardDriveIcon, Trash2Icon } from "lucide-react";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import type { DriveProvenance } from "@/lib/affaires/google-drive/contracts";
+import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
+import { IntakePlanRevision } from "./IntakePlanRevision";
 
 export type IntakeDocumentData = {
   documentId: string;
@@ -40,6 +42,8 @@ export type IntakeDocumentData = {
   documentPriority?: AffaireIntakeDocumentPriority | null;
   confidence: number;
   extractedMetadata: AffaireIntakeExtractedMetadata;
+  planRevisionNotice?: IntakePlanRevisionNotice;
+  planRevisionImpacts?: IntakePlanRevisionImpact[];
   issues: string[];
 };
 
@@ -184,6 +188,8 @@ export function IntakeDocumentCard({
   }, [doc.documentId, onReclassified, projectId]);
 
   const meta = doc.extractedMetadata;
+  const revision = doc.planRevisionNotice;
+  const revisionNotice = revision ? <IntakePlanRevision projectId={projectId} notice={revision} impacts={doc.planRevisionImpacts} /> : null;
   const proposal = meta.aiCategoryProposal;
   const applyProposal = () => {
     if (!proposal || !canManage || !canClassify || isPending || proposal.category === doc.detectedCategory) return;
@@ -210,9 +216,10 @@ export function IntakeDocumentCard({
         data-highlighted={isEmphasized ? "true" : undefined}
       >
         <span className={`text-micro font-bold uppercase leading-none ${fileType.color}`}>{fileType.label}</span>
-        <p className="min-w-0 flex-1 truncate text-sm text-foreground-secondary" title={doc.fileName}>
-          {doc.fileName}
-        </p>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm text-foreground-secondary" title={doc.fileName}>{doc.fileName}</p>
+          {revisionNotice}
+        </div>
         <Badge variant={getCategoryBadgeVariant(doc.detectedCategory)}>
           {waiting ? AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL : CATEGORY_LABELS[doc.detectedCategory]}
         </Badge>
@@ -245,6 +252,7 @@ export function IntakeDocumentCard({
             <p className="truncate text-sm font-medium text-foreground" title={doc.fileName}>
               {doc.fileName}
             </p>
+            {revisionNotice}
 
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {waiting ? <Badge variant="neutral">{AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL}</Badge> : isProcessing ? (

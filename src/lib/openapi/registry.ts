@@ -547,6 +547,7 @@ const estimateSupplierComparisonAlternativeSchema = z.object({
   valid_from: z.string().nullable().optional(),
   valid_to: z.string().nullable().optional(),
   is_active: z.boolean().optional(),
+  is_withdrawn: z.boolean().optional().describe("Le fournisseur a été retiré de cet article."),
   unit_price_cents: z.number().int().nullable().optional().describe(
     "Prix brut de l'offre en centimes, lu avec ses conditions ; absent, l'offre n'est pas éligible."
   ),
@@ -572,6 +573,8 @@ const estimateSupplierComparisonAlternativeSchema = z.object({
 
 const estimateSupplierComparisonSchema = z.object({
   item_id: uuidSchema,
+  unit_price_ht_cents: z.number().int().nullable().optional().describe("Coût unitaire HT enregistré sur la ligne, en centimes."),
+  versionUpdatedAt: z.string().optional().describe("Révision du devis relue après le calcul de la comparaison."),
   quantity: z.number().optional(),
   unit: z.string().nullable().optional(),
   selected_supplier_price_id: uuidSchema.nullable(),
@@ -739,6 +742,8 @@ const estimateGatingFlagSchema = z.object({
 });
 
 const estimateGatingSchema = z.object({
+  draft: z.boolean(),
+  versionUpdatedAt: z.string(),
   canSend: z.boolean(),
   blockingFlags: z.array(estimateGatingFlagSchema),
   warningFlags: z.array(estimateGatingFlagSchema),
@@ -2457,10 +2462,10 @@ const suggestPricesIncludeDraftsQueryParameter = queryParameter({
 
 const changelogCompareQueryParameter = queryParameter({
   name: "compare",
-  description: "UUID de la version a comparer.",
+  description: "UUID de la version à comparer. Par défaut, la version précédente accessible au membre dans la même affaire.",
   schemaName: "ChangelogCompareQueryParameter",
   schema: uuidSchema,
-  required: true,
+  required: false,
 });
 
 const changelogFormatQueryParameter = queryParameter({
@@ -4692,6 +4697,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
           },
         ],
       },
+      "404": jsonResponse("Version introuvable ou aucune version précédente accessible dans cette affaire.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {

@@ -18,6 +18,26 @@ const symbolExampleSchema = symbolAreaSchema.safeExtend({
 });
 export type SymbolExample = z.infer<typeof symbolExampleSchema>;
 
+const symbolReferenceSchema = z.strictObject({
+  planKey: uuid,
+  jobId: uuid,
+  fileId: uuid.optional(),
+  planName: z.string(),
+  revision: z.string().nullable(),
+  itemLabel: z.string(),
+  inLegend: z.boolean(),
+});
+
+const symbolProofTargetSchema = z.strictObject({ planName: z.string(), revision: z.string().nullable() });
+export const symbolSearchProofTargetsSchema = z.array(symbolProofTargetSchema.extend({ answerId: uuid })).max(SYMBOL_SEARCH_LIMITS.plans);
+
+export const symbolProofSchema = z.strictObject({
+  example: symbolExampleSchema,
+  reference: symbolReferenceSchema.optional(),
+  target: symbolProofTargetSchema.optional(),
+});
+export type SymbolProof = z.infer<typeof symbolProofSchema>;
+
 export const symbolSearchQuerySchema = z.strictObject({ poste: uuid });
 export const symbolSearchRequestSchema = z.strictObject({
   itemId: uuid,
@@ -34,7 +54,10 @@ export type SymbolSearchPageStatus = z.infer<typeof symbolSearchPageStatusSchema
 
 export const symbolSearchReportSchema = z.strictObject({
   scopeKey: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  scopeStamp: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  proofTargets: symbolSearchProofTargetsSchema.optional(),
   example: symbolExampleSchema,
+  reference: symbolReferenceSchema.optional(),
   exclusions: z.array(symbolAreaSchema),
   elapsedMs: z.number().int().nonnegative(),
   plans: z.array(z.strictObject({

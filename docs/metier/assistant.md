@@ -235,7 +235,7 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `lister_pieces` | Les pièces du dossier que l'on peut ouvrir : nom, type donné par le classement (CCTP, DPGF, BPU / DQE, Plans, Annexes…), pièce principale ou non, taille, et si l'assistant sait la lire. Le nombre de pages est connu à la lecture |
 | `lire_piece` | Une pièce, ou une plage de pages d'un PDF (`pageDebut`, `pageFin`) : au plus 10 pages et 8 Mo par lecture ; une lecture coupée dit à quelle page reprendre |
 | `lire_brief_registre` | Le brief de l'affaire et les 25 dernières entrées de son registre (questions, hypothèses, pièces manquantes, avec gravité, statut et pièce source) |
-| `lire_ligne_selectionnee` | Outil de page, quand un devis est ouvert : le calcul enregistré de la ligne sélectionnée, celle que nomme la puce, par `lire_ligne_devis` dans l'affaire de la conversation. Sans une seule ligne sélectionnée, il répond « Sélectionnez une seule ligne dans le devis. » |
+| `lire_ligne_selectionnee` | Dans WebMCP, le calcul enregistré d'une ligne, avec son identifiant, sa désignation, son total de vente HT et, selon les droits du membre, son déboursé. L'éditeur du devis ouvert déclare l'outil avec une seule ligne cochée ou, si aucune ligne n'est cochée, avec une cellule choisie par le membre et une sélection qui tient sur une seule rangée. Le focus automatique et les déplacements clavier qui restent dans la même cellule ne créent pas de sélection. Quand la dernière ligne est décochée, l'outil disparaît jusqu'à une nouvelle sélection. Si la sélection change pendant la lecture, l'outil signale la ligne demandée et invite à relire la sélection. À l'écrit et à l'oral, l'outil vise la ligne de la puce au moment de la question et répond « Sélectionnez une seule ligne dans le devis. » si la puce ne désigne aucune ligne. |
 | `revoir_exigences_cctp` | Outil de page, quand un devis est ouvert : les exigences du CCTP encore à arbitrer pour ce devis (traitement « Non arbitré », avec ou sans lien), 10 par page, une fois le devis trouvé dans l'affaire de la conversation. La revue s'ouvre à l'écran ; la première citation seulement si le membre le demande. L'outil n'arbitre rien |
 | `lire_ecarts_metre` | Outil de page, sur la page Métrés de l'affaire de la conversation, module Métré activé : les écarts DPGF encore à vérifier tels que le tableau des postes les montre à ce membre (sa lecture et ses droits, sa limite de 1 000 postes) : leur nombre, et pour les dix premiers leur lot, la référence et la quantité DPGF, le mesuré, l'écart et l'état ; `section` limite la lecture à un lot. Ne change pas l'écran |
 | `revoir_ecarts_metre` | Outil de page, aux mêmes conditions : la page filtre les écarts à vérifier (de l'affaire, ou du lot nommé) et ouvre la fiche du premier poste ; la carte du poste s'affiche dans la chatbox. Ne décide rien |
@@ -805,8 +805,7 @@ emploie la source par défaut de **Mon profil**. Il envoie la question seule,
 et la conversation reste visible dans la chatbox. Quand le navigateur prend
 en charge Web MCP, l’outil apparaît dans **Outils du site**.
 
-Sur un devis ouvert, `lire_blocages_envoi` rend la même lecture que l'outil du
-modèle pour ce devis, en lecture seule, par une action serveur de la page.
+Dans l’éditeur, `lire_blocages_envoi` indique si le devis peut être envoyé et énumère les blocages et avertissements. Avec `inclure_lignes: true`, chaque contrôle de lignes indique les trois premières lignes au maximum et le nombre restant dans `autres_lignes`. Pour un devis déjà émis, l’outil répond `brouillon: false` et `envoi_possible: false`. L’éditeur déclare cet outil une seule fois pour le propriétaire de l’affaire ou un administrateur quand ses outils ou l’assistant sont actifs. Il recommence automatiquement si une sauvegarde locale aboutit pendant la lecture (trois lectures au maximum).
 
 Sur la page d'une affaire ou de ses demandes de matériel, `preparer_demande_materiel`
 ouvre un brouillon ; tant qu'un brouillon est ouvert et modifiable,
@@ -920,8 +919,9 @@ sont ceux de la grille, la pastille des lignes sans prix qui filtre la
 grille, puis la carte du contrôle d'envoi avec un bloquant réel du devis et le
 titre de ligne qui place le focus dans la grille ; `ASSIST06` prouve la barre
 vocale et le fil unique avec un pair WebRTC simulé ; `ASSIST07` prouve les
-outils de page par Web MCP puis par des questions écrites : la ligne que nomme
-la puce (et le refus sans ligne), la revue du CCTP ouverte à l'écran (une exigence liée mais non arbitrée y
+outils de page par WebMCP puis par des questions écrites : la lecture de la
+ligne sélectionnée (sans sélection, l'outil WebMCP est absent et la réponse
+écrite explique qu'il faut sélectionner une ligne), la revue du CCTP ouverte à l'écran (une exigence liée mais non arbitrée y
 reste), et un
 brouillon de matériel enregistré par le membre puis retrouvé : par Web MCP, le
 refus de 51 lignes ; par une question écrite simulée, trois lignes dont une à

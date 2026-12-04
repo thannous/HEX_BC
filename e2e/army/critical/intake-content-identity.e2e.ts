@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { buildAffaireIntakeStoragePath } from "@/lib/affaires/intake";
 import { nativeTest as test, expect, localClient, loginWithUi } from "../takeoff/native-ui";
+import { querySql } from "../local/calculation-gate-support";
 import { recordEvidence } from "./fixtures";
 
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {
@@ -106,4 +108,107 @@ test("Intake content identity prevents batch, repeated, legacy and concurrent du
   expect((await documents()).filter(row => row.content_sha256 === interruptedHash && row.upload_status === "uploaded")).toHaveLength(1);
   await recordEvidence(page.army, "intake-content-identity", { projectId, batch: true, renamed: true, differentBytesSameName: true,
     repeated: true, legacy: true, concurrent: true, interruptedTransfer: true, uploadedDocumentCount: 5, scope: "Owned local stack; real multipart, RLS, Storage and UI feedback." });
+});
+
+test("PLAN-INDICE the intake presents a new index and a same-index re-export of the same drawing", {
+  session: "army", tags: ["critical", "local"], timeout: 180_000,
+}, async ({ ui: page }) => {
+  await loginWithUi(page);
+  const created = await page.request.post("/api/estimates", { data: {
+    project: { name: `${page.army.runPrefix}-Révisions` }, version: { title: "Révisions du plan", expected_calc_engine_version: 3 },
+  } });
+  expect(created.status()).toBe(201);
+  const { data: { project: { id: projectId } } } = await created.json() as { data: { project: { id: string } } };
+  const { client, userId } = await localClient();
+  const directory = path.resolve(".e2e/army/critical/artifacts/content-identity", page.army.runPrefix, "indices");
+  await mkdir(directory, { recursive: true });
+  const fixtures = [
+    { name: "Installation initiale.pdf", drawing: "VP 125", revision: "A" },
+    { name: "Plan corrigé.pdf", drawing: "VP-125", revision: "B" },
+    { name: "Impression corrigée.pdf", drawing: "VP-125", revision: "B" },
+    { name: "Autre installation.pdf", drawing: "VP 126", revision: "B" },
+  ];
+  for (const fixture of fixtures) {
+    const pdf = await PDFDocument.create();
+    const sheet = pdf.addPage([600, 450]);
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const upperTitle = fixture.name === "Autre installation.pdf";
+    sheet.drawText(`N° de plan : ${fixture.drawing}`, { x: upperTitle ? 42 : 485, y: upperTitle ? 408 : 66, size: 10, font });
+    sheet.drawText(`Niveau : RDC\nIndice : ${fixture.revision}`, { x: upperTitle ? 42 : 420, y: upperTitle ? 385 : 43, size: 10, font });
+    sheet.drawText(fixture.name, { x: 72, y: 250, size: 12, font });
+    await writeFile(path.join(directory, fixture.name), await pdf.save());
+  }
+
+  const url = `/dashboard/affaires/${projectId}?view=dossier`;
+  await page.app.open(url);
+  await page.getByRole("button", { name: "Modifier la fiche", exact: true }).click();
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  let originalVersion: string | null = null;
+  for (const [index, fixture] of fixtures.entries()) {
+    const inputLabel = "Ajouter des pièces à l'affaire";
+    if (index === 0) {
+      await page.getByLabel(inputLabel, { exact: true }).setInputFiles(path.join(directory, fixture.name));
+    } else {
+      await page.getByRole("button", { name: "Ajouter des pièces", exact: true }).click();
+      await page.getByRole("dialog", { name: "Ajouter des documents", exact: true })
+        .getByLabel(inputLabel, { exact: true }).setInputFiles(path.join(directory, fixture.name));
+    }
+    await expect.poll(async () => {
+      const { data, error } = await client.from("affaire_intake_documents").select("upload_status,extracted_metadata")
+        .eq("project_id", projectId).eq("file_name", fixture.name).maybeSingle();
+      expect(error).toBeNull();
+      return data;
+    }, { timeout: 15_000 }).toMatchObject({ upload_status: "uploaded", extracted_metadata: {
+      planRevisionProof: { source: "title_block", identity: { number: fixture.drawing.toLowerCase(), revision: fixture.revision, level: "rdc" } },
+    } });
+    if (index === 0) {
+      // Simulate an existing document deposited before plan identity was stored.
+      await querySql(`update public.affaire_intake_documents set extracted_metadata = '{}'::jsonb
+        where project_id = '${projectId}' and file_name = 'Installation initiale.pdf';`);
+      const { data: initial } = await client.from("affaire_intake_documents").select("upload_id,tenant_id,created_at,updated_at")
+        .eq("project_id", projectId).eq("file_name", fixture.name).single();
+      expect(initial).not.toBeNull();
+      originalVersion = initial!.updated_at;
+      const note = await PDFDocument.create();
+      const sheet = note.addPage([600, 450]);
+      sheet.drawText("Référence du plan : VP-125\nIndice : C", { x: 45, y: 180, size: 12 });
+      const bytes = await note.save();
+      for (const ordinal of [1, 2, 3, 4]) {
+        const id = randomUUID();
+        const fileName = `Notice historique ${ordinal}.pdf`;
+        const storagePath = buildAffaireIntakeStoragePath({ tenantId: initial!.tenant_id, projectId, uploadId: initial!.upload_id, documentId: id, fileName });
+        expect((await client.from("affaire_intake_documents").insert({ id, upload_id: initial!.upload_id, created_by: userId,
+          file_name: fileName, upload_status: "uploaded", mime_type: "application/pdf", size_bytes: bytes.byteLength, storage_path: storagePath,
+          created_at: new Date(Date.parse(initial!.created_at) + ordinal).toISOString(),
+        })).error).toBeNull();
+        expect((await client.storage.from("affaire-intake").upload(storagePath, bytes, { contentType: "application/pdf" })).error).toBeNull();
+      }
+    }
+    if (index === 1) {
+      const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+      await expect(desk.getByText("Indice B au dépôt · « Installation initiale.pdf » est à l’indice A", { exact: true }))
+        .toBeVisible({ timeout: 20_000 });
+      const { data } = await client.from("affaire_intake_documents").select("extracted_metadata,updated_at")
+        .eq("project_id", projectId).eq("file_name", fixtures[0].name).single();
+      expect(data).toEqual({ extracted_metadata: {}, updated_at: originalVersion });
+    }
+    await page.app.open(url);
+  }
+
+  const table = page.getByRole("table", { name: "Documents reçus", exact: true });
+  const corrected = table.getByRole("row").filter({ hasText: "Plan corrigé.pdf" }).filter({ hasText: "Indice B au dépôt" });
+  await expect(corrected).toContainText("Indice B au dépôt · « Installation initiale.pdf » est à l’indice A");
+  await expect(table.getByRole("row").filter({ hasText: "Impression corrigée.pdf" }))
+    .toContainText("Même plan et même indice que « Plan corrigé.pdf » · réexport probable");
+  const distinct = table.getByRole("row").filter({ hasText: "Autre installation.pdf" });
+  await expect(distinct).toBeVisible();
+  await expect(distinct).not.toContainText(/Indice B au dépôt|réexport probable/);
+  const duplicate = await page.request.post(`/api/affaires/${projectId}/intake/files`, { multipart: { files: {
+    name: "Photocopie du plan.pdf", mimeType: "application/pdf", buffer: await readFile(path.join(directory, fixtures[1].name)),
+  } } });
+  expect(duplicate.status()).toBe(201);
+  expect(await duplicate.json()).toMatchObject({ data: { files: [{ status: "rejected",
+    rejectionReason: expect.stringContaining("contenu identique"),
+  }] } });
+  await recordEvidence(page.army, "intake-plan-revisions", { projectId, initial: "A", newer: "B", reexport: "B", distinct: "VP-126", exactDuplicateRejected: true });
 });

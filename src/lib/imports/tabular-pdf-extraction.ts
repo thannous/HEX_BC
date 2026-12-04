@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import type { Worker } from "node:worker_threads";
+import { dpgfColumnRole } from "./dpgf-column-role";
 
 import type {
   TabularPdfDetectedRow,
@@ -19,6 +20,10 @@ type PdfTextItem = {
   height: number;
   hasEOL: boolean;
 };
+
+type CellBounds = [left: number, right: number];
+type NativePdfLayout = { text: string; positions: (CellBounds[] | null)[][] };
+type PdfLayout = string | NativePdfLayout;
 
 type PdfTextContent = {
   items: unknown[];
@@ -107,7 +112,7 @@ function asPdfTextItem(value) {
   }
 
   return {
-    str: value.str,
+    str: value.str.replace(/[\t\r\n\f\v]/gu, " "),
     transform,
     width: value.width,
     height: value.height,
@@ -195,26 +200,25 @@ function renderLayoutLine(line, outputBudget) {
 
   const charUnit = estimateCharacterUnit(positionedItems);
   const baseX = getItemX(firstTextItem);
-  let renderedCursor = 0;
+  let rightmostX = baseX;
   let output = "";
 
   for (const item of positionedItems) {
-    const targetColumn = Math.max(
-      0,
-      Math.round((getItemX(item) - baseX) / charUnit)
-    );
+    const itemX = getItemX(item);
+    const targetColumn = Math.max(0, Math.round((itemX - baseX) / charUnit));
     if (targetColumn > limits.maxRenderedLineChars) {
       throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
     }
 
-    if (targetColumn > renderedCursor) {
-      const gap = targetColumn - renderedCursor;
+    // Round the measured gap once. Rounding both positions can add a second
+    // space beside a single printed space and turn it into a column break.
+    const gap = Math.max(0, Math.round((itemX - rightmostX) / charUnit));
+    if (gap > 0) {
       if (output.length + gap > limits.maxRenderedLineChars) {
         throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
       }
       outputBudget.reserveAscii(gap);
       output += " ".repeat(gap);
-      renderedCursor += gap;
     }
 
     const renderedSpan = item.width > 0
@@ -237,7 +241,8 @@ function renderLayoutLine(line, outputBudget) {
       output += item.str;
     }
 
-    renderedCursor = Math.max(renderedCursor, targetColumn + renderedSpan);
+    const measuredWidth = item.width > 0 ? item.width : renderedSpan * charUnit;
+    rightmostX = Math.max(rightmostX, itemX + measuredWidth);
   }
 
   return output.trimEnd();
@@ -265,7 +270,33 @@ function estimateLineUnit(lines) {
   return 14;
 }
 
-function buildPageLayoutText(content, outputBudget) {
+// Keep geometry apart from source text. A tab or pipe printed in a PDF is never a position receipt.
+function physicalCells(line, rendered) {
+  const cells = rendered.trim().split(/\s{2,}/);
+  if (cells.length < 2 || cells.length > 128 || rendered.includes("|")) return null;
+  const tokens = line.items.filter(item => item.str.trim());
+  let tokenIndex = 0;
+  const bounds = [];
+  for (const cell of cells) {
+    const expected = cell.replace(/\s+/g, "");
+    let offset = 0;
+    let left = Infinity;
+    let right = -Infinity;
+    while (offset < expected.length && tokenIndex < tokens.length) {
+      const token = tokens[tokenIndex++];
+      const value = token.str.replace(/\s+/g, "");
+      if (!expected.startsWith(value, offset) || token.width <= 0) return null;
+      offset += value.length;
+      left = Math.min(left, getItemX(token));
+      right = Math.max(right, getItemX(token) + token.width);
+    }
+    if (offset !== expected.length || !Number.isFinite(left) || !Number.isFinite(right)) return null;
+    bounds.push([left, right]);
+  }
+  return tokenIndex === tokens.length ? bounds : null;
+}
+
+function buildPageLayoutText(content, outputBudget, pagePositions) {
   if (content.items.length > limits.maxItemsPerPage) {
     throw budgetError(
       "Le PDF depasse " + limits.maxItemsPerPage + " éléments texte sur une page."
@@ -279,9 +310,9 @@ function buildPageLayoutText(content, outputBudget) {
   const layoutLines = buildLayoutLines(textItems);
   const lineUnit = estimateLineUnit(layoutLines);
   let pageOutput = "";
-
   layoutLines.forEach((line, index) => {
     const renderedLine = renderLayoutLine(line, outputBudget);
+    pagePositions.push(physicalCells(line, renderedLine));
     pageOutput += renderedLine;
     const nextLine = layoutLines[index + 1];
     if (!nextLine) {
@@ -293,6 +324,7 @@ function buildPageLayoutText(content, outputBudget) {
       0,
       Math.min(1, Math.round(yGap / lineUnit) - 1)
     );
+    if (blankLineCount) pagePositions.push(null);
     const separatorLength = 1 + blankLineCount;
     outputBudget.reserveAscii(separatorLength);
     pageOutput += "\n".repeat(separatorLength);
@@ -320,6 +352,7 @@ async function extractLayoutText() {
     }
 
     let layoutText = "";
+    const positions = [];
     let totalItemCount = 0;
     const outputBudget = new PdfExtractionOutputBudget(limits.maxLayoutBytes);
 
@@ -337,18 +370,20 @@ async function extractLayoutText() {
         outputBudget.reserveAscii(1);
         layoutText += "\f";
       }
-      layoutText += buildPageLayoutText(content, outputBudget);
+      const pagePositions = [];
+      layoutText += buildPageLayoutText(content, outputBudget, pagePositions);
+      positions.push(pagePositions);
     }
 
-    return layoutText;
+    return { text: layoutText, positions };
   } finally {
     await loadingTask.destroy();
   }
 }
 
 extractLayoutText()
-  .then((layoutText) => {
-    parentPort.postMessage({ ok: true, layoutText });
+  .then((layout) => {
+    parentPort.postMessage({ ok: true, layout });
   })
   .catch((error) => {
     parentPort.postMessage({
@@ -423,8 +458,7 @@ async function waitWithinDeadline<T>(
 function splitLayoutPages(layoutText: string) {
   return layoutText
     .split("\f")
-    .map((page) => page.replace(/\r/g, "").replace(/\s+$/u, ""))
-    .filter((page) => page.trim().length > 0);
+    .map((page) => page.replace(/\r/g, "").trimEnd());
 }
 
 function splitColumns(rawLine: string) {
@@ -447,95 +481,100 @@ function splitColumns(rawLine: string) {
     .filter((column) => column.length > 0);
 }
 
-function isLikelyTabularLine(rawLine: string) {
-  return splitColumns(rawLine).length >= 2;
+type DetectedLayoutLine = { text: string; bounds?: CellBounds[] | null };
+
+function isDpgfHeader(cells: string[]) {
+  const roles = cells.map(dpgfColumnRole);
+  return roles.includes("description") && roles.some(role =>
+    role === "quantity" || role === "unit-price" || role === "total");
 }
 
-function toDetectedRows(lines: string[]): TabularPdfDetectedRow[] {
-  return lines.map((line, rowIndex) => ({
-    row_index: rowIndex,
-    cells: splitColumns(line),
-  }));
+function readPositionedRows(lines: DetectedLayoutLine[], headers: string[]): TabularPdfDetectedRow[] {
+  const header = lines[0];
+  const roles = headers.map(dpgfColumnRole);
+  const financial = roles.flatMap((role, i) =>
+    role === "quantity" || role === "unit-price" || role === "total" ? [i] : []);
+  const bounds = header.bounds;
+  const boundaries = bounds?.slice(1).map(([start], i) => (bounds[i][1] + start) / 2);
+  const description = roles.indexOf("description");
+  const total = roles.indexOf("total");
+  return lines.slice(1).map(({ text, bounds: rowBounds }, row_index) => {
+    const cells = splitColumns(text);
+    const row = { row_index, cells };
+    if (header.bounds === undefined || (!financial.length && !cells.some(cell => /\d/u.test(cell)))) return row;
+    if (!bounds || !rowBounds || !boundaries || bounds.length !== headers.length || rowBounds.length !== cells.length) {
+      return { ...row, position_uncertain: true };
+    }
+
+    // Only a labelled subtotal directly under the actual description and total headings
+    // can restore otherwise lost empty slots. Other short rows still go to manual review.
+    if (cells.length === 2 && headers.length > 2 && description >= 0 && total > description &&
+        roles.lastIndexOf("total") === total && roles.lastIndexOf("description") === description &&
+        /^(?:sous[- ]?total|total)(?:\s+(?:HT|TTC|général))?\s*:?$/iu.test(cells[0]) &&
+        /^-?\d[\d .,\u00a0\u202f]*(?:\s*€)?$/u.test(cells[1])) {
+      const printedSlots = [description, total];
+      const matches = printedSlots.every((slot, index) => bounds.every(([x], i) =>
+        (Math.abs(x - rowBounds[index][0]) <= 2) === (i === slot)));
+      if (matches) {
+        const aligned: string[] = Array(headers.length).fill("");
+        aligned[description] = cells[0];
+        aligned[total] = cells[1];
+        return { row_index, cells: aligned };
+      }
+    }
+
+    if (cells.length === headers.length && rowBounds.every(([left, right], i) =>
+      left >= (boundaries[i - 1] ?? -Infinity) && right <= (boundaries[i] ?? Infinity))) return row;
+    return { ...row, position_uncertain: true };
+  });
 }
 
 function buildDetectedTable(input: {
   pageNumber: number;
   tableIndex: number;
   title: string | null;
-  lines: string[];
+  lines: DetectedLayoutLine[];
 }): TabularPdfDetectedTable | null {
-  if (input.lines.length < 2) {
-    return null;
-  }
-
-  const rows = toDetectedRows(input.lines);
-  const headerRow = rows[0];
-  const dataRows = rows
-    .slice(1)
-    .filter((row) => row.cells.some((cell) => cell.trim().length > 0))
-    .map((row, index) => ({
-      ...row,
-      row_index: index,
-    }));
-
-  if (!headerRow || headerRow.cells.length < 2 || dataRows.length === 0) {
-    return null;
-  }
-
+  if (input.lines.length < 2) return null;
+  const headers = splitColumns(input.lines[0].text);
+  if (headers.length < 2) return null;
   return {
     source_page: input.pageNumber,
     table_index: input.tableIndex,
     title: input.title,
-    headers: headerRow.cells,
-    rows: dataRows,
+    headers,
+    rows: readPositionedRows(input.lines, headers),
   };
 }
 
-function detectTablesOnPage(pageText: string, pageNumber: number) {
-  const lines = pageText
-    .split("\n")
-    .map((line) => line.replace(/\s+$/u, ""))
-    .filter((line, index, source) => !(line.trim().length === 0 && source[index - 1]?.trim().length === 0));
-
+function detectTablesOnPage(pageText: string, pageNumber: number, positions?: (CellBounds[] | null)[]) {
   const detectedTables: TabularPdfDetectedTable[] = [];
-  let currentLines: string[] = [];
+  let currentLines: DetectedLayoutLine[] = [];
   let lastNonEmptyLine: string | null = null;
 
   const flush = () => {
-    if (currentLines.length === 0) {
-      return;
-    }
-
-    const titleCandidate =
-      lastNonEmptyLine && !isLikelyTabularLine(lastNonEmptyLine)
-        ? lastNonEmptyLine.trim()
-        : null;
-    const nextTable = buildDetectedTable({
-      pageNumber,
-      tableIndex: detectedTables.length,
-      title: titleCandidate,
-      lines: currentLines,
+    const table = buildDetectedTable({
+      pageNumber, tableIndex: detectedTables.length, title: lastNonEmptyLine, lines: currentLines,
     });
-    if (nextTable) {
-      detectedTables.push(nextTable);
-    }
+    if (table) detectedTables.push(table);
     currentLines = [];
   };
 
-  for (const line of lines) {
-    if (isLikelyTabularLine(line)) {
-      currentLines.push(line);
-      continue;
+  pageText.split("\n").forEach((raw, index) => {
+    const text = raw.trimEnd();
+    const cells = splitColumns(text);
+    if (cells.length < 2) {
+      flush();
+      if (text.trim()) lastNonEmptyLine = text.trim();
+      return;
     }
-
-    flush();
-    if (line.trim().length > 0) {
-      lastNonEmptyLine = line;
+    if (currentLines.length >= 2 && isDpgfHeader(cells)) {
+      flush();
+      lastNonEmptyLine = null;
     }
-  }
-
+    currentLines.push({ text, bounds: positions && (positions[index] ?? null) });
+  });
   flush();
-
   return detectedTables;
 }
 
@@ -572,7 +611,7 @@ function asPdfTextItem(value: unknown): PdfTextItem | null {
   }
 
   return {
-    str: candidate.str,
+    str: candidate.str.replace(/[\t\r\n\f\v]/gu, " "),
     transform,
     width: candidate.width,
     height: candidate.height,
@@ -668,26 +707,25 @@ function renderLayoutLine(
 
   const charUnit = estimateCharacterUnit(positionedItems);
   const baseX = getItemX(firstTextItem);
-  let renderedCursor = 0;
+  let rightmostX = baseX;
   let output = "";
 
   for (const item of positionedItems) {
-    const targetColumn = Math.max(
-      0,
-      Math.round((getItemX(item) - baseX) / charUnit)
-    );
+    const itemX = getItemX(item);
+    const targetColumn = Math.max(0, Math.round((itemX - baseX) / charUnit));
     if (targetColumn > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS) {
       throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
     }
 
-    if (targetColumn > renderedCursor) {
-      const gap = targetColumn - renderedCursor;
+    // Round the measured gap once. Rounding both positions can add a second
+    // space beside a single printed space and turn it into a column break.
+    const gap = Math.max(0, Math.round((itemX - rightmostX) / charUnit));
+    if (gap > 0) {
       if (output.length + gap > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS) {
         throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
       }
       outputBudget.reserveAscii(gap);
       output += " ".repeat(gap);
-      renderedCursor += gap;
     }
 
     const renderedSpan = item.width > 0
@@ -710,7 +748,8 @@ function renderLayoutLine(
       output += item.str;
     }
 
-    renderedCursor = Math.max(renderedCursor, targetColumn + renderedSpan);
+    const measuredWidth = item.width > 0 ? item.width : renderedSpan * charUnit;
+    rightmostX = Math.max(rightmostX, itemX + measuredWidth);
   }
 
   return output.trimEnd();
@@ -837,7 +876,7 @@ async function runPdfJsWorkerWithDeadline(
   fileBytes: ArrayBuffer,
   timeoutMs = PDF_EXTRACTION_TIMEOUT_MS,
   workerFactory: PdfJsWorkerFactory = createPdfJsWorker
-): Promise<string> {
+): Promise<NativePdfLayout> {
   const effectiveTimeoutMs =
     Number.isFinite(timeoutMs) && timeoutMs > 0
       ? Math.trunc(timeoutMs)
@@ -873,8 +912,9 @@ async function runPdfJsWorkerWithDeadline(
         }
 
         const record = message as Record<string, unknown>;
-        if (record.ok === true && typeof record.layoutText === "string") {
-          resolve(record.layoutText);
+        const layout = record.layout as NativePdfLayout | undefined;
+        if (record.ok === true && layout && typeof layout.text === "string" && Array.isArray(layout.positions)) {
+          resolve(layout);
           return;
         }
 
@@ -986,13 +1026,29 @@ async function extractLayoutTextFromPdfWithPdftotext(
     if (Buffer.byteLength(layoutText, "utf8") > PDF_EXTRACTION_MAX_LAYOUT_BYTES) {
       throw budgetError("Le texte extrait du PDF depasse la limite autorisee.");
     }
-    return layoutText;
+    // Poppler terminates the last physical page with a form feed; PDF.js only separates pages.
+    const text = layoutText.replace(/\f$/u, "");
+    let breaks = 0;
+    for (const char of text) {
+      if ((char === "\n" || char === "\f") && ++breaks > PDF_EXTRACTION_MAX_TOTAL_ITEMS) {
+        throw budgetError("Le PDF dépasse le nombre maximal de lignes de mise en page.");
+      }
+    }
+    const positions = splitLayoutPages(text).map(page => page.split("\n").map(line => {
+      // Poppler's -layout columns share one fixed-width ruler on the page. Tab/pipe
+      // output has no independent ruler from which to prove an amount's position.
+      if (line.length > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS || line.includes("\t") || line.includes("|")) return null;
+      const cells = Array.from(line.matchAll(/\S+(?: \S+)*/gu), match =>
+        [match.index, match.index + match[0].length] as CellBounds);
+      return cells.length >= 2 && cells.length <= 128 ? cells : null;
+    }));
+    return { text, positions };
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
 }
 
-type PdfLayoutExtractor = (file: File) => Promise<string>;
+type PdfLayoutExtractor = (file: File) => Promise<PdfLayout>;
 
 async function extractLayoutTextFromPdf(
   file: File,
@@ -1017,16 +1073,22 @@ async function extractLayoutTextFromPdf(
   }
 }
 
-export function detectTabularPdfTablesFromLayout(layoutText: string) {
-  return splitLayoutPages(layoutText).flatMap((pageText, index) =>
-    detectTablesOnPage(pageText, index + 1)
-  );
+function detectLayout(layout: PdfLayout) {
+  const pages = splitLayoutPages(typeof layout === "string" ? layout : layout.text);
+  return {
+    pageCount: pages.length,
+    tables: pages.flatMap((page, index) => detectTablesOnPage(page, index + 1,
+      typeof layout === "string" ? undefined : layout.positions[index])),
+  };
 }
 
-export async function extractTabularPdfTablesFromFile(file: File) {
+export function detectTabularPdfTablesFromLayout(layout: PdfLayout) {
+  return detectLayout(layout).tables;
+}
+
+export async function extractTabularPdfLayoutFromFile(file: File) {
   try {
-    const layoutText = await extractLayoutTextFromPdf(file);
-    return detectTabularPdfTablesFromLayout(layoutText);
+    return detectLayout(await extractLayoutTextFromPdf(file));
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Extraction PDF tabulaire indisponible.";
@@ -1035,6 +1097,10 @@ export async function extractTabularPdfTablesFromFile(file: File) {
       { cause: error },
     );
   }
+}
+
+export async function extractTabularPdfTablesFromFile(file: File) {
+  return (await extractTabularPdfLayoutFromFile(file)).tables;
 }
 
 export const __testing__ = {

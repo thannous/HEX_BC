@@ -1,7 +1,10 @@
 import {
   attachImportRowProvenance,
+  isImportReservedKey,
   type ImportRowProvenance,
 } from "@/lib/imports/payload";
+import { dpgfColumnRole } from "./dpgf-column-role";
+import type { ReviewedDpgfZone } from "./pdf-zone-contract";
 import type { NormalizedImportRow } from "@/lib/imports/parser";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 
@@ -19,7 +22,8 @@ export type TabularPdfTableIssueCode =
   | "duplicate_headers"
   | "empty_table"
   | "sparse_rows"
-  | "row_width_mismatch";
+  | "row_width_mismatch"
+  | "unlocated_price";
 
 export type TabularPdfTableIssue = {
   code: TabularPdfTableIssueCode;
@@ -60,6 +64,7 @@ export type TabularPdfImportReview = {
 export type TabularPdfDetectedRow = {
   row_index: number;
   cells: string[];
+  position_uncertain?: true;
 };
 
 export type TabularPdfDetectedTable = {
@@ -121,14 +126,21 @@ function normalizeCell(value: unknown): string {
 }
 
 function dedupeHeaders(headers: string[]) {
-  const counts = new Map<string, number>();
-
-  return headers.map((header, index) => {
-    const base =
-      header.trim().length > 0 ? header.trim() : `column_${index + 1}`;
-    const currentCount = counts.get(base) ?? 0;
-    counts.set(base, currentCount + 1);
-    return currentCount === 0 ? base : `${base}_${currentCount + 1}`;
+  const names = headers.map((header, index) => header.trim() || `column_${index + 1}`);
+  const originalNames = new Set(names);
+  const used = new Set<string>();
+  const nextSuffix = new Map<string, number>();
+  return names.map(base => {
+    let name = base;
+    if (used.has(name) || isImportReservedKey(name)) {
+      let suffix = nextSuffix.get(base) ?? 2;
+      do {
+        name = `${base}_${suffix++}`;
+      } while (used.has(name) || originalNames.has(name));
+      nextSuffix.set(base, suffix);
+    }
+    used.add(name);
+    return name;
   });
 }
 
@@ -201,6 +213,7 @@ function parseTableRows(rows: unknown[], tableIndex: number): TabularPdfDetected
         0
       ),
       cells,
+      ...(record.position_uncertain === true && { position_uncertain: true as const }),
     };
   });
 }
@@ -312,7 +325,22 @@ function summarizeTableIssues(table: TabularPdfDetectedTable): TabularPdfTableIs
     });
   }
 
-  if (mismatchedWidthCount > 0) {
+  if (mismatchedWidthCount > 0 || table.rows.some(row => row.position_uncertain)) {
+    const hasQuantityOrPrice = table.headers.some(header => {
+      const role = dpgfColumnRole(header);
+      return role === "quantity" || role === "unit-price" || role === "total";
+    });
+    const lostPosition = table.rows.some(({ cells, position_uncertain }) =>
+      position_uncertain || (cells.length < table.headers.length && cells.some(cell =>
+        cell.trim().length > 0 && (hasQuantityOrPrice || /\d/.test(cell)))));
+    if (lostPosition) {
+      issues.push({
+        code: "unlocated_price",
+        severity: "error",
+        message: "La position de certaines cellules chiffrées est incertaine. Utilisez « Lire une zone du PDF » pour vérifier la position des quantités et des montants.",
+      });
+      return issues;
+    }
     issues.push({
       code: "row_width_mismatch",
       severity: "warning",
@@ -355,7 +383,8 @@ export function buildTabularPdfImportReview(
       title: table.title,
       headers: table.headers,
       row_count: table.rows.length,
-      sample_rows: table.rows.slice(0, 3).map((row) => row.cells),
+      sample_rows: issues.some(issue => issue.code === "unlocated_price")
+        ? [] : table.rows.slice(0, 3).map((row) => row.cells),
       decision: decisionFromIssues(issues),
       issues,
     };
@@ -405,7 +434,7 @@ function buildRowObjectFromTableRow(
   const columnCount = Math.max(headers.length, cells.length);
   const normalizedHeaders = Array.from({ length: columnCount }, (_, index) => headers[index] ?? "");
   const dedupedHeaders = dedupeHeaders(normalizedHeaders);
-  const record: NormalizedImportRow = {};
+  const record: NormalizedImportRow = Object.create(null);
 
   dedupedHeaders.forEach((header, index) => {
     record[header] = normalizeRowCellValue(cells[index]);
@@ -417,6 +446,10 @@ function buildRowObjectFromTableRow(
 export function buildApprovedTabularPdfRows(input: {
   body: JsonRecord;
   approvedTables: Set<string>;
+  reviewedRegions?: {
+    byTable: ReadonlyMap<string, ReviewedDpgfZone>;
+    sourceSha256: string;
+  };
 }): NormalizedImportRow[] {
   const defaults = parseProvenanceDefaults(input.body);
   const tables = parseDetectedTables(input.body.tables);
@@ -456,12 +489,14 @@ export function buildApprovedTabularPdfRows(input: {
         source_document_id: defaults.source_document_id,
       };
 
-      normalizedRows.push(
-        attachImportRowProvenance(
-          normalizedRow,
-          provenance
-        )
-      );
+      const zone = input.reviewedRegions?.byTable.get(key);
+      const review = zone && input.reviewedRegions ? {
+        origin: "user_reviewed_region",
+        reading_method: zone.method,
+        box: zone.box,
+        source_sha256: input.reviewedRegions.sourceSha256,
+      } : {};
+      normalizedRows.push(attachImportRowProvenance(normalizedRow, { ...provenance, ...review }));
     });
   });
 

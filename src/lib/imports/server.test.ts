@@ -569,6 +569,21 @@ describe("createImportFromMultipartFormData", () => {
     expect(state.storageUploads).toHaveLength(0);
   });
 
+  it("refuses a zone transcribed against different PDF bytes before persistence", async () => {
+    const { supabase, state } = createImportCreationSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    const formData = new FormData();
+    formData.append("file", new File(["%PDF-1.7 changed"], "fictif.pdf", { type: "application/pdf" }));
+    formData.append("reviewedPdfSelection", JSON.stringify({
+      sourceSha256: "a".repeat(64), approvedTables: [],
+      reviewedZones: [{ page: 1, box: { x: 0, y: 0, width: 1, height: 1 },
+        method: "ocr", headers: ["Quantité", "PU HT"], rows: [["11", "7,77"]] }],
+    }));
+    await expect(createImportFromMultipartFormData(formData)).rejects.toMatchObject({ status: 409 });
+    expect(state.storageUploads).toHaveLength(0);
+    expect(state.rawRowBatches).toHaveLength(0);
+  });
+
   it("imports a lot DPGF PDF with a summary page into canonical raw rows", async () => {
     const { supabase, state } = createImportCreationSupabaseMock();
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);

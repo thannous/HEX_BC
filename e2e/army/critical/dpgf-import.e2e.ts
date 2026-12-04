@@ -14,6 +14,8 @@ import {
   type ArmyEstimate,
   type ArmyItem,
 } from "./fixtures";
+import { dpgfZonePdf, ZONE_HEADERS, ZONE_PAGE } from "../takeoff/dpgf-pdf-zone-fixture";
+import { approvePdfImport, namePdfColumns, projectDpgfImports, readPdfZone } from "../takeoff/dpgf-pdf-zone-support";
 
 type Envelope<T> = { ok: boolean; data: T };
 type ImportRecord = {
@@ -397,4 +399,139 @@ armyTest("DPGF03 generic mapping keeps catalogue linking a two-row dry run", {
   } finally {
     await recordEvidence(army, "catalogue-dry-run-identities", { stage, importId, filename, fixturePath, retained: true });
   }
+});
+
+armyTest("DPGFZONE01 lit, corrige et approuve une zone scannée depuis le fichier joint", {
+  session: "army", trace: "off", tags: ["critical", "import-formats", "local"], timeout: 240_000,
+}, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  await browser.setViewport({ width: 1600, height: 940 });
+  const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-DPGFZONE01`, title: "Zone scannée fictive" }, army);
+  const before = await readEstimate(browser, ids.versionId);
+  const filename = "dpgf-fictive-scan.pdf";
+  const bytes = await dpgfZonePdf("scan");
+  const sourceSha256 = createHash("sha256").update(bytes).digest("hex");
+  await app.open(`/dashboard/affaires/${ids.projectId}?created=1`);
+  const exact = { exact: true } as const;
+  await screen.getByRole("button", "Importer la DPGF", exact).click();
+  await browser.locator('input[type="file"]').setInputFiles({ name: filename, mimeType: "application/pdf", buffer: bytes });
+  const approve = screen.getByRole("button", approvePdfImport, exact);
+  await expect(approve).toBeDisabled({ timeout: 30_000 });
+  expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
+
+  const canceled = await readPdfZone(ui, "ocr");
+  await canceled.cells(0).nth(1).fill("Saisie abandonnée");
+  await canceled.dialog.getByRole("button", "Annuler", exact).click();
+  await expect(canceled.dialog).toBeHidden();
+  await expect(approve).toBeDisabled();
+  expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
+  expect((await readEstimate(browser, ids.versionId)).items).toEqual(before.items);
+
+  const review = await readPdfZone(ui, "ocr");
+  const readScreenshot = await app.screenshot("dpgf-zone-scan-original-et-cellules");
+  await namePdfColumns(review);
+  await review.table.getByRole("textbox", "Désignation, ligne 1", exact).fill("Tube cuivre corrigé");
+  await review.table.getByRole("textbox", "Prix unitaire HT, ligne 1", exact).fill("13,40");
+  await review.table.getByRole("textbox", "Total HT, ligne 1", exact).fill("33,50");
+  // The committed spelling and unit come from the human review as well.
+  await review.table.getByRole("textbox", "Désignation, ligne 2", exact).fill("Réserve chantier");
+  await review.table.getByRole("textbox", "Unité, ligne 2", exact).fill("m²");
+  await expect(review.table.getByRole("textbox", "Quantité, ligne 2", exact)).toHaveValue("");
+  expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
+  await review.dialog.getByRole("button", "Valider cette zone", exact).click();
+  await expect(review.dialog).toBeHidden();
+  await expect(screen.getByText(`Zone validée · page ${ZONE_PAGE} · scan`, exact)).toBeVisible();
+  await expect(approve).toBeEnabled();
+  expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
+  await approve.click();
+
+  const next = screen.getByRole("button", "Suivant : Aperçu", exact);
+  const edit = screen.getByRole("button", "Modifier le mapping", exact);
+  await expect.poll(async () => await next.isVisible() || await edit.isVisible(), { timeout: 45_000 }).toBe(true);
+  if (await edit.isVisible()) await edit.click();
+  const fields = ["hex_code", "designation", "unit", "quantity", "unit_price_ht", "total_ht"];
+  for (const [index, column] of ZONE_HEADERS.entries()) {
+    await screen.getByRole("combobox", `Champ cible pour ${column}`, exact).selectOption({ value: fields[index] });
+  }
+  await next.click();
+  const imported = await projectDpgfImports(ui, ids.projectId);
+  expect(imported).toEqual([expect.objectContaining({ id: expect.any(String), filename, row_count: 3 })]);
+  await screen.getByRole("button", "Suivant : Confirmation", exact).click();
+  await screen.getByRole("button", "Créer le chiffrage", exact).click();
+  await expect(screen.getByRole("heading", "Devis créé", exact)).toBeVisible({ timeout: 45_000 });
+  await screen.getByRole("button", "Continuer", exact).click();
+  const estimateEdit = /\/estimates\/([0-9a-f-]{36})\/edit/;
+  const skipPlans = screen.getByRole("button", "Continuer sans ajouter de plans", exact);
+  await expect.poll(async () => estimateEdit.test(await browser.url()) || await skipPlans.isVisible()).toBe(true);
+  if (await skipPlans.isVisible()) await skipPlans.click();
+  await expect(browser).toHaveURL(estimateEdit);
+  const versionId = (await browser.url()).match(estimateEdit)![1];
+  ownEstimate(army, { projectId: ids.projectId, versionId });
+  expect(versionId).not.toBe(ids.versionId);
+
+  const saved = await readEstimate(browser, versionId);
+  const lines = saved.items.filter(item => item.item_type === "line");
+  const expected = [
+    { title: "Tube cuivre corrigé", quantity: 2.5, unit_code: "ml", unit_price_ht_cents: 1340 },
+    { title: "Réserve chantier", quantity: 0, unit_code: "m2", unit_price_ht_cents: 725, line_total_ht_cents: 0 },
+    { title: "Vanne laiton", quantity: 1, unit_code: "u", unit_price_ht_cents: 123456 },
+  ];
+  expect(lines).toHaveLength(expected.length);
+  for (const expectedLine of expected) {
+    expect(lines.find(line => line.title === expectedLine.title)).toMatchObject({
+      ...expectedLine, source_provider: "dpgf", source_file_name: filename, source_page: ZONE_PAGE,
+      source_metadata: { import_id: imported[0].id, _timax_provenance: {
+        origin: "user_reviewed_region", reading_method: "ocr", source_sha256: sourceSha256,
+      } },
+    });
+  }
+  await browser.reload();
+  await expect(screen.getByLabel("Quantité pour Tube cuivre corrigé", exact)).toBeVisible({ timeout: 30_000 });
+  expect((await readEstimate(browser, versionId)).items).toEqual(saved.items);
+  expect((await readEstimate(browser, ids.versionId)).items).toEqual(before.items);
+  await recordEvidence(army, "DPGFZONE01", { filename, sourceSha256, versionId, input: { headers: review.headers, rows: review.rows },
+    lines, totals: saved.version.total_ht_cents, screenshot: readScreenshot, cancellationUnchanged: true });
+});
+
+armyTest("DPGFZONE03 approuve une zone scannée depuis Imports sans l’associer à une affaire", {
+  session: "army", trace: "off", tags: ["critical", "dpgf", "pdf", "local"], timeout: 180_000,
+}, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  const exact = { exact: true } as const;
+  await browser.setViewport({ width: 1600, height: 940 });
+  await app.open("/dashboard/imports");
+  await expect(screen.getByRole("heading", /Import DPGF/i)).toBeVisible();
+  const filename = `${army.runPrefix}-import-zone-fictive.pdf`;
+  const bytes = await dpgfZonePdf("scan");
+  const sourceSha256 = createHash("sha256").update(bytes).digest("hex");
+  const matchingImports = async () => {
+    const reply = await apiRequest<Envelope<ImportRecord[]>>(browser, "GET", "/api/imports");
+    expect(reply.status).toBe(200);
+    return reply.body.data.filter(row => row.filename === filename);
+  };
+  const file = screen.getByLabel("Fichier DPGF à importer", { ...exact, visible: true });
+  await expect(file).toHaveCount(1);
+  await file.setInputFiles({ name: filename, mimeType: "application/pdf", buffer: bytes });
+  const approve = screen.getByRole("button", approvePdfImport, exact);
+  await expect(approve).toBeDisabled({ timeout: 30_000 });
+  const review = await readPdfZone(ui, "ocr");
+  await namePdfColumns(review);
+  await review.table.getByRole("textbox", "Désignation, ligne 1", exact).fill("Tube cuivre relu dans Imports");
+  const screenshot = await app.screenshot("dpgf-zone-imports-generique");
+  await review.dialog.getByRole("button", "Valider cette zone", exact).click();
+  await expect(review.dialog).toBeHidden();
+  await expect(screen.getByText(`Zone validée · page ${ZONE_PAGE} · scan`, exact)).toBeVisible();
+  expect(await matchingImports()).toEqual([]);
+  await approve.click();
+
+  const mapping = screen.getByRole("link", /Mapper les colonnes/i);
+  await expect(mapping).toBeVisible({ timeout: 45_000 });
+  const href = await mapping.getAttribute("href");
+  const importId = new URL(href!, app.baseUrl).searchParams.get("import_id");
+  expect(importId).toMatch(UUID);
+  expect(await matchingImports()).toEqual([expect.objectContaining({ id: importId, project_id: null,
+    source_format: "pdf", status: "completed", row_count: 3 })]);
+  await mapping.click();
+  await expect(screen.getByRole("heading", /Mapping DPGF/i)).toBeVisible();
+  await recordEvidence(army, "DPGFZONE03", { filename, id: importId, sourceSha256, screenshot });
 });

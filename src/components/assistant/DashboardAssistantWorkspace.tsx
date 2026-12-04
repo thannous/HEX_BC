@@ -62,11 +62,20 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const [mode, setMode] = useState<ConversationMode>("page");
   const [registration, setRegistration] = useState<Registration | null>(null);
   const [estimateSelection, setSelection] = useState<RegisteredEstimateSelection | null>(null);
+  // A WebMCP read can finish after the grid reports a selection, before React renders it.
+  const latestEstimateSelection = useRef<RegisteredEstimateSelection | null>(null);
   const setEstimateSelection = useCallback((value: RegisteredEstimateSelection) => {
-    setSelection((current) => current?.pathname === value.pathname && current.versionId === value.versionId &&
-      current.lineId === value.lineId && current.label === value.label ? current : value);
+    const current = latestEstimateSelection.current;
+    if (current?.pathname === value.pathname && current.versionId === value.versionId &&
+      current.lineId === value.lineId && current.label === value.label && current.selectedForWebMcp === value.selectedForWebMcp) return;
+    latestEstimateSelection.current = value;
+    setSelection(value);
   }, []);
   const selection = estimateSelection?.pathname === pathname ? estimateSelection : null;
+  const getSelectedLine = useCallback(() => {
+    const current = latestEstimateSelection.current;
+    return current?.pathname === pathname && current.selectedForWebMcp ? current : null;
+  }, [pathname]);
   const [estimateTools, setEstimateTools] = useState<RegisteredEstimateTools | null>(null);
   const registerEstimateTools = useCallback((value: RegisteredEstimateTools) => {
     setEstimateTools(value);
@@ -104,7 +113,6 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const workbookAvailable = onWorkbook && workbookStatus !== null;
   const canShow = !pathname.endsWith("/print") && pathname.startsWith("/dashboard");
   useWebMcpTools(canShow, assistantPageWebMcpTools);
-  const registeredVersion = registered?.screen.screen === "estimate_editor" ? registered.screen.versionId : undefined;
   // The same rule as the server's: the open estimate, and the affaire whose material draft this page can open.
   const { versionId, materialProjectId } = assistantWorkflowScope(registered ? { kind: "project", ...registered } : routeContext, routePage);
   const workflowScope = useMemo(() => ({ pathname, userId, tenantId, versionId, materialProjectId }),
@@ -298,7 +306,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const materialCorrectable = useSyncExternalStore(subscribeMaterialDraft, () => Boolean(materialDraftView()), () => false);
   useAssistantWorkflowWebMcpTools({
     enabled: canShow, pathname, userId, tenantId, versionId,
-    canSelectLine: Boolean(registeredVersion) || routePage === "estimate", materialProjectId, selection, showWorkflow,
+    hasSelectedLine: Boolean(selection?.selectedForWebMcp && selection.versionId === versionId),
+    materialProjectId, getSelectedLine, showWorkflow,
     materialDraftView: materialCorrectable ? materialDraftView : undefined,
   });
   const showProject = mode === "project" && currentProject?.projectId === projectPanel?.projectId && projectPanel !== null;

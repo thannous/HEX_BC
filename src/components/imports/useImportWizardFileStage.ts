@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
+import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type {
   ApprovedPdfTable,
   ImportFileOptions,
@@ -52,7 +53,7 @@ type UseImportWizardFileStageResult = {
   handleFileSelection: (file: File | null) => void;
   handleFormSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   handleHeaderRowInputChange: (value: string) => void;
-  handlePdfReviewSubmit: () => Promise<void>;
+  handlePdfReviewSubmit: (zones?: ReviewedDpgfZone[]) => Promise<void>;
   handleTogglePdfTable: (table: ApprovedPdfTable) => void;
   headerRowError: string | null;
   headerRowInput: string;
@@ -232,7 +233,7 @@ export function useImportWizardFileStage({
     ]
   );
 
-  const handlePdfReviewSubmit = useCallback(async () => {
+  const handlePdfReviewSubmit = useCallback(async (zones?: ReviewedDpgfZone[]) => {
     if (!selectedFile || isSubmitting) return;
 
     if (!pdfReview) {
@@ -240,7 +241,7 @@ export function useImportWizardFileStage({
       return;
     }
 
-    if (approvedPdfTables.length === 0) {
+    if (approvedPdfTables.length === 0 && !zones?.length) {
       setPdfReviewError("Retenez au moins un tableau avant de rejoindre le mapping standard.");
       return;
     }
@@ -248,7 +249,7 @@ export function useImportWizardFileStage({
     onImportStart();
     const success = await importReviewedPdfFile({
       file: selectedFile,
-      pdfReview,
+      pdfReview: zones?.length ? { ...pdfReview, reviewedZones: zones } : pdfReview,
       approvedTables: approvedPdfTables,
     });
     if (!success) return;

@@ -51,6 +51,7 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IntakeDocumentPreview } from "./IntakeDocumentPreview";
 import { IntakeDocumentCard } from "./IntakeDocumentCard";
+import { IntakePlanRevision } from "./IntakePlanRevision";
 import { IntakeDropzone } from "./IntakeDropzone";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 import { useIntakeUploadFeedback, type IntakeUploadFeedbackState } from "./IntakeUploadFeedback";
@@ -672,6 +673,8 @@ export function AffaireDocumentDesk({
                             Mo
                           </small>
                         )}
+                        {document.planRevisionNotice && <IntakePlanRevision projectId={projectId} notice={document.planRevisionNotice}
+                          impacts={document.planRevisionImpacts} className="mt-1" />}
                       </td>
                       <td>
                         {eligible && (state !== "valid" || category !== document.detectedCategory) ? (

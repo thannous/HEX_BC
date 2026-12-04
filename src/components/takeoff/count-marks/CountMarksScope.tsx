@@ -35,6 +35,7 @@ import {
 import {
   COUNT_MARK_SHOWN_STATE_LABELS,
   canRemoveRecordedCountMark,
+  changesPendingCountMarkSave,
   countMarksChange,
   countMarksChangeSentence,
   countPageGeometry,
@@ -147,7 +148,7 @@ export type CountMarksRefusedQuestion = { entryId: string; op: TakeoffCountMarkG
 /** A retained mark a refusal named, read for its question: where it is, on which page. */
 export type CountMarkNeighbour = CountMarkPoint & { page: number };
 
-export type CountMarksStatus = "none" | "outside" | "loading" | "ready" | "refused" | "error" | "changing";
+export type CountMarksStatus = "none" | "outside" | "loading" | "ready" | "refused" | "error" | "changing" | "sent-changed";
 
 /** The dialog a gesture opens, from the list or the plan: the reason of a removal, the item a mark is given to. */
 export type CountMarksDialog = { kind: "remove" | "reattribute"; markId: string } | null;
@@ -158,11 +159,6 @@ type Session = { viewerId: string; draft: CountMarkDraft };
 type Removed = { marks: TakeoffCountMark[]; total: number; nextAfter: string | null; revision: number };
 const removedOf = (read: CountMarksView): Removed => ({ marks: read.marks, total: read.total, nextAfter: read.nextAfter,
   revision: read.revision });
-
-/** Whether a change of the session would change a gesture being sent (one of `sent`, as it stands in `before`). */
-function changesSent(before: CountMarkDraft, after: CountMarkDraft, sent: ReadonlySet<string>) {
-  return before.entries.some((entry) => sent.has(entry.id) && after.entries.find(({ id }) => id === entry.id) !== entry);
-}
 
 export type CountMarksContextValue = {
   status: CountMarksStatus;
@@ -245,7 +241,7 @@ export function useCountMarks() {
 
 const newKey = () => crypto.randomUUID();
 
-export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion,
+export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion, sentRevision,
   onRefused, showPage, symbolSearchItemId, children }: {
   projectId: string;
   answer: CountMarksAnswer | null;
@@ -254,6 +250,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   /** The readers to use; by default the affaire's routes. */
   reader?: CountMarksReader;
   revisionVersion?: string;
+  /** Show the submitted mark positions only while the page is read at the receipt's revision. */
+  sentRevision?: number;
   /**
    * Called once a save changed answers' marks, with every answer its command named (the one saved, maybe no longer the
    * one shown, and the others a move or a reattribution changed), and the item of each when the screen knows it: what
@@ -378,7 +376,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   }, [withdraw, withdrawForRight]);
 
   const readLots = useCallback((target: { answerId: string; page: number }, from: Loaded | null) =>
-    readCountMarkLots(reader, target, from, symbolSearchItemId), [reader, symbolSearchItemId]);
+    readCountMarkLots(reader, target, from, symbolSearchItemId, sentRevision === undefined ? undefined : ["retained"]), [reader, sentRevision, symbolSearchItemId]);
 
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
@@ -498,7 +496,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     const base = value.draft.entries.length || !read || read.answerId !== value.draft.answerId ? value.draft
       : { ...value.draft, revision: read.view.revision };
     const next = change(base);
-    if (!options.bySave && changesSent(base, next, inFlightRef.current)) {
+    if (!options.bySave && changesPendingCountMarkSave(base, next, inFlightRef.current)) {
       setNotice(IN_FLIGHT_NOTICE);
       return false;
     }
@@ -1250,7 +1248,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const itemLabels = useMemo(() => ({ ...labelsGiven, ...Object.fromEntries(shownTargets.map(({ itemId, label }) => [itemId, label])) }),
     [labelsGiven, shownTargets]);
 
-  const status: CountMarksStatus = !answer ? "none" : refused ? "refused" : !inScope ? "outside"
+  const sentRevisionChanged = current && sentRevision !== undefined && current.view.revision !== sentRevision;
+  const status: CountMarksStatus = !answer ? "none" : refused ? "refused" : !inScope ? "outside" : sentRevisionChanged ? "sent-changed"
     : current ? "ready" : failure === "error" ? "error" : failure === "changing" ? "changing" : "loading";
 
   const value: CountMarksContextValue = {

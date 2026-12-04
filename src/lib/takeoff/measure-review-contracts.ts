@@ -3,6 +3,7 @@ import { z } from "zod";
 export const measureRefusals = {
   plan_revision_changed: "La surface reportée est à revoir. Vérifiez la feuille retenue, puis reportez de nouveau sa surface.",
   answer_changed: "La lecture de ce poste a changé. Rouvrez son détail.",
+  count_scope_changed: "Les feuilles retenues ont changé. Vérifiez le comptage sur les feuilles actuelles.",
   sent: "Ce plan a déjà été envoyé. Ouvrez le reçu pour réviser son apport.",
   coverage_incomplete: "Attendez la fin de la lecture ou reprenez la lecture incomplète.",
   not_measured: "Relisez le plan ou renseignez une saisie justifiée pour un poste incertain ou non trouvé.",
@@ -29,13 +30,16 @@ const uuid = z.string().uuid();
 
 export const retainCommandSchema = z.object({
   intent_key: uuid,
-  acknowledgement: z.object({ revision, gap_checked: z.boolean(), rules_checked: z.boolean(), proof_checked: z.boolean() }).strict(),
+  acknowledgement: z.object({ revision, gap_checked: z.boolean(), rules_checked: z.boolean(), proof_checked: z.boolean(),
+    quantity_source: z.literal("verified_count").optional() }).strict(),
 }).strict();
 
 export const measureReviewSchema = z.object({
   answer_id: uuid, item_id: uuid, plan_id: uuid, revision, quantity: z.number().nullable(), unit: z.string().nullable(),
   reference: z.number().nullable(), expected_unit: z.string().nullable(), gap: z.number().nullable(), confidence_threshold: z.number(),
   reason: measureReasonSchema.nullable(), gap_required: z.boolean(), rules_required: z.boolean(), proof_required: z.boolean(),
+  verified_count: z.object({ revision, quantity: z.number().int().positive(), unit: z.string(), pages: z.array(z.number().int().positive()),
+    gap: z.number(), gap_required: z.boolean(), rules_required: z.boolean(), proof_required: z.boolean() }).strict().optional(),
   decision_revision: z.number().int().nonnegative(),
   effective_decision: z.enum(["accepted", "set_aside"]).nullable(),
   previously_retained: z.boolean(),

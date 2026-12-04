@@ -22,6 +22,8 @@ export type EstimateSendGatingFlag = {
 };
 
 export type EstimateSendGatingResponse = {
+  versionUpdatedAt?: string;
+  draft?: boolean;
   canSend: boolean;
   blockingFlags: EstimateSendGatingFlag[];
   warningFlags: EstimateSendGatingFlag[];
@@ -96,6 +98,8 @@ function parseEstimateSendGatingResponse(
   }
 
   return {
+    ...(typeof root.versionUpdatedAt === "string" && { versionUpdatedAt: root.versionUpdatedAt }),
+    ...(typeof root.draft === "boolean" && { draft: root.draft }),
     canSend,
     stalePriceDays,
     checkedAt,

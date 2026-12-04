@@ -135,6 +135,7 @@ export function waitForAtelierPlan(store: TakeoffToolViewStore, source: AtelierR
 }
 
 export const TakeoffToolViewContext = createContext<TakeoffToolViewStore | null>(null);
+export const TakeoffBrowserToolsEnabledContext = createContext(false);
 
 export function useTakeoffToolView<K extends keyof TakeoffToolViews>(key: K, view: TakeoffToolViews[K] | null) {
   const store = useContext(TakeoffToolViewContext);

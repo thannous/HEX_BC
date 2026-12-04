@@ -995,6 +995,19 @@
       ]
     },
     {
+      "id": "intake-plan-revision-impact",
+      "paths": [
+        "src/lib/affaires/intake-plan-*.ts",
+        "src/lib/affaires/intake-workspace-server.ts",
+        "src/components/affaires/IntakePlanRevision.tsx",
+        "src/lib/takeoff/item-detail*.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/plan-revision-impact.e2e.ts"
+      ]
+    },
+    {
       "id": "chatgpt-local-intake",
       "note": "Parcours ChatGPT local du dossier d'affaire (classification, brief, OCR/Word, lancement automatique, reprise) : sélectionnés seulement quand le dossier/intake IA change.",
       "paths": [
@@ -1154,6 +1167,30 @@
       "journeys": [
         "e2e/army/takeoff/poste-verified-count.e2e.ts"
       ]
+    },
+    {
+      "id": "estimate-variant-plan",
+      "note": "VARIANTE-PLAN compare deux équipements remplacés avec la version de référence et rouvre leurs repères sur le plan.",
+      "paths": [
+        "src/app/dashboard/estimates/[versionId]/diff/**",
+        "src/app/dashboard/affaires/[projectId]/takeoff/page.tsx",
+        "src/components/estimates/EstimateDiffView.tsx",
+        "src/components/takeoff/count-marks/CountMarksLayer.tsx",
+        "src/components/takeoff/count-marks/CountMarksPanel.tsx",
+        "src/components/takeoff/count-marks/CountMarksScope.tsx",
+        "src/components/takeoff/count-marks/CountMarksTools.tsx",
+        "src/components/takeoff/count-marks/countMarksReads.ts",
+        "src/components/takeoff/item-detail/TakeoffItemDetail.tsx",
+        "src/components/takeoff/item-detail/TakeoffItemDetailScreen.tsx",
+        "src/lib/estimates/variant-plan-evidence-server.ts",
+        "src/lib/takeoff/attested-plan-source.ts",
+        "src/lib/takeoff/item-detail-address.ts",
+        "src/lib/takeoff/review-href.ts",
+        "src/lib/takeoff/sent-count-proof-server.ts",
+        "src/lib/takeoff/vectors/read-server.ts",
+        "e2e/army/takeoff/variant-plan.e2e.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/variant-plan.e2e.ts"]
     },
     {
       "id": "takeoff-count-marks",
@@ -1702,6 +1739,21 @@
       ],
       "journeys": [
         "e2e/army/critical/catalogue-draft-status.e2e.ts"
+      ]
+    },
+    {
+      "id": "catalogue-supplier-pdf",
+      "paths": [
+        "src/lib/catalogue/supplier-pdf-*.ts",
+        "src/lib/catalogue/supplier-base-*.ts",
+        "src/app/api/catalogue/supplier-base/**",
+        "src/app/dashboard/products/import-supplier-base/**",
+        "src/components/imports/TabularPdfRegion*.tsx",
+        "src/lib/imports/pdf-zone-reader*.ts",
+        "src/lib/imports/supplier-pdf-columns.ts"
+      ],
+      "journeys": [
+        "e2e/army/critical/catalogue-supplier-pdf.e2e.ts"
       ]
     },
     {

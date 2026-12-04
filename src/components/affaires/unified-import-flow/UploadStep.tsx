@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { TabularPdfReviewPanel } from "@/components/imports/TabularPdfReviewPanel";
-import { useImportFlow, type TabularPdfReviewPayload } from "@/hooks/useImportFlow";
+import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
+import { loadPdfForRegion, useImportFlow, type TabularPdfReviewPayload } from "@/hooks/useImportFlow";
 
 import {
   ACCEPTED_FILE_TYPES,
@@ -203,7 +204,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
     [selectLocalFile],
   );
 
-  const handleSubmit = useCallback(async () => {
+  const handleSubmit = useCallback(async (zones?: ReviewedDpgfZone[]) => {
     if (!selectedFile || isSubmitting) {
       return;
     }
@@ -216,14 +217,14 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
         setFileError("Analyse PDF indisponible. Rechargez le fichier avant de continuer.");
         return;
       }
-      if (approvedPdfTables.length === 0) {
+      if (approvedPdfTables.length === 0 && !zones?.length) {
         setFileError("Retenez au moins un tableau avant de rejoindre le mapping standard.");
         return;
       }
 
       success = await importReviewedPdfFile({
         file: selectedFile,
-        pdfReview,
+        pdfReview: zones?.length ? { ...pdfReview, reviewedZones: zones } : pdfReview,
         approvedTables: approvedPdfTables,
         ...(sourceDocumentId ? { sourceDocumentId } : {}),
       });
@@ -435,7 +436,11 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
                       fileInputRef.current.value = "";
                     }
                   }}
-                  onSubmit={() => void handleSubmit()}
+                  loadFile={() => loadPdfForRegion(selectedFile, sourceDocumentId ? {
+                    url: `/api/affaires/${encodeURIComponent(projectId)}/intake/files/${encodeURIComponent(sourceDocumentId)}/preview`,
+                    sha256: pdfReview.source_sha256,
+                  } : undefined)}
+                  onSubmit={(zones) => void handleSubmit(zones)}
                   isSubmitting={isSubmitting}
                 />
               </div>

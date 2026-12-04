@@ -1,18 +1,37 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ComponentProps } from "react";
+import { createEstimateEditorResponseFixture } from "@/test/fixtures/estimate-editor-response";
+import { useEstimateEditorPasteController } from "@/hooks/useEstimateEditorPasteController";
+import { registerEstimateEditorMutations, runEstimateEditorMutation } from "@/lib/estimates/editor-mutations";
+import type { EstimateVersionRow, EditorEstimateItem } from "@/lib/estimates/editor-items";
+import { createRef, useLayoutEffect, type ComponentProps } from "react";
 import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
 import { EstimateV3SettingsSection } from "@/components/estimates/v3/EstimateV3SettingsSection";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
+import { EstimateLineFocusContext, GridSelectionContext } from "./estimate-line-focus-context";
+import { useGridNavigation } from "@/hooks/useGridNavigation";
+import { useEstimateAssistantSelection, useEstimateAssistantTools } from "../hooks/useEstimateAssistantTools";
+import { isComparableSupplierLine } from "./selected-grid-offer";
+import { supplierComparisonDatabase, VERSION, savedLine, revision, KEPT_PRICE } from "@/test/fixtures/supplier-comparison";
+import { getEstimateSupplierComparisons } from "@/lib/estimates/supplier-comparison-server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { EstimatePageTools } from "./EstimatePageTools";
 
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
+vi.mock("@/lib/feature-flags", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/feature-flags")>(),
+  getFeatureFlagValueForTenant: vi.fn().mockResolvedValue(null),
+  getStalePriceDaysForTenant: vi.fn().mockResolvedValue(90),
+}));
+
 const router = vi.hoisted(() => ({ push: vi.fn() }));
-const mocks = vi.hoisted(() => ({ push: vi.fn(), plan: vi.fn(), events: vi.fn(), gating: vi.fn(), comparison: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), plan: vi.fn(), events: vi.fn(), gating: vi.fn(), comparison: vi.fn(), jobs: vi.fn() }));
+vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/dashboard/_actions/estimate-takeoff", () => ({ readEstimateLineTakeoffPlan: mocks.plan }));
 vi.mock("@/lib/estimates/version-events-client", () => ({ fetchEstimateVersionEvents: mocks.events }));
 vi.mock("@/lib/estimates/version-lifecycle-client", () => ({ fetchEstimateSendGating: mocks.gating }));
-vi.mock("@/lib/takeoff/client", () => ({ fetchAllTakeoffDpgfComparison: mocks.comparison }));
+vi.mock("@/lib/takeoff/client", () => ({ fetchAllTakeoffDpgfComparison: mocks.comparison, listTakeoffJobs: mocks.jobs }));
 
 const version = "00000000-0000-4000-8000-000000000001";
 const ligne = "00000000-0000-4000-8000-000000000002";
@@ -27,15 +46,22 @@ let mount: ReturnType<typeof render>;
 let versionId = version;
 let token: string;
 let role: Props["role"];
+const gridSelection: Props["gridSelection"] = { current: null };
+const lineFocus = createRef<Props["showLine"]>();
 const gridColumns: Props["gridColumns"] = { current: new Set() };
 const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 
 const pasteProposal = { current: vi.fn() };
 const proposeExclusions = vi.fn();
 
-function editor() {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
-    showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /></>;
+function DuringLayout({ read }: { read?: () => void }) {
+  useLayoutEffect(() => { read?.(); }, [read]);
+  return null;
+}
+
+function editor(canReadSendControl = true, duringLayout?: () => void, conversionPending = false) {
+  return <><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools comparableLine={{ current: item => isComparableSupplierLine(item, conversionPending) }} gridSelection={gridSelection} canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+    showLine={id => lineFocus.current?.(id) ?? false} /><DuringLayout read={duringLayout} /></>;
 }
 
 beforeEach(async () => {
@@ -49,6 +75,7 @@ beforeEach(async () => {
   role = "engineer";
   versionId = version;
   token = "2026-10-01T10:00:00Z";
+  gridSelection.current = null;
   gridColumns.current = new Set(["supplier", "k_mo", "k_fo", "marque", "ds"]);
   offerCache.current = {};
   meta = {
@@ -60,7 +87,7 @@ beforeEach(async () => {
     summaryBarProps: { taxRateBp: 550, currency: "EUR", onOpenSettings: settings, totals: { saleTotalCents: 100, roundedTtcCents: 120, taxCents: 20, appliedMarginMultiplier: 1.25 } },
   } as unknown as ComponentProps<typeof EstimatePageTools>["meta"];
   mount = render(editor());
-  await waitFor(() => expect(tools.size).toBe(11));
+  await waitFor(() => expect(tools.size).toBe(13));
 });
 afterEach(() => {
   cleanup();
@@ -69,12 +96,275 @@ afterEach(() => {
   Reflect.deleteProperty(document, "modelContext");
 });
 
+const comparisonTool = "comparer_offres_fournisseurs";
+
+function supplierOffer(name: string, price: number, conditions: object = {}) {
+  return { supplier_price_id: name, supplier_name: name, supplier_reference: name + "-1",
+    unit: "m²", currency: "EUR", adjusted_unit_price_cents: price, unit_price_cents: price, ...conditions };
+}
+
+function comparisonFixture(offers: ReturnType<typeof supplierOffer>[], retained: string | null = null, savedCost = 320, revision = token, quantity = 80) {
+  Object.assign(meta.editorTableProps.items[0], { quantity, description: "m²", unit_price_ht_cents: 320,
+    selected_supplier_price_id: retained });
+  const reply = () => Response.json({ data: { comparisons: [{ item_id: ligne, quantity, unit: "m²",
+    selected_supplier_price_id: retained, unit_price_ht_cents: savedCost, versionUpdatedAt: revision, alternatives: offers }] } });
+  const fetcher = vi.fn(async () => reply());
+  vi.stubGlobal("fetch", fetcher);
+  return { fetcher, reply };
+}
+
+it("compare la ligne implicite en lecture seule et chiffre l’économie sur le coût retenu", async () => {
+  meta.editorTableProps.isReadOnly = true;
+  gridColumns.current = new Set();
+  gridSelection.current = { selected: { id: ligne, label: "Sol" }, checked: [ligne] };
+  const { fetcher } = comparisonFixture([
+    supplierOffer("Lot", 50, { min_quantity: 150 }), supplierOffer("Nord", 200), supplierOffer("Sud", 350),
+    supplierOffer("Barres", 40, { unit: "barre" }),
+  ], "Sud");
+  const result = await run(comparisonTool);
+  const eur = (value: string) => value + "\u00a0€";
+  expect(result).toEqual({ ligne, libelle: "Sol", quantite: 80, unite: "m²",
+    offre_retenue: { fournisseur: "Sud", reference: "Sud-1", pu_ht: eur("3,20") },
+    moins_chere: { fournisseur: "Nord", reference: "Nord-1" }, economie_ht: eur("96,00"),
+    lignes: [
+      { fournisseur: "Nord", reference: "Nord-1", pu_ht: eur("2,00"), unite: "m²", montant_ht: eur("160,00"), applicable: true },
+      { fournisseur: "Sud", reference: "Sud-1", pu_ht: eur("3,50"), unite: "m²", montant_ht: eur("280,00"), applicable: true },
+      { fournisseur: "Lot", reference: "Lot-1", pu_ht: eur("0,50"), unite: "m²", montant_ht: null, applicable: false, motif: "Minimum 150 m²" },
+      { fournisseur: "Barres", reference: "Barres-1", pu_ht: eur("0,40"), unite: "barre", montant_ht: null, applicable: false, motif: "Unité différente du devis" },
+    ], autres: 0, indication: "Aucun choix enregistré. Le chiffreur choisit dans le comparateur." });
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(`/api/estimates/${version}/supplier-comparisons`,
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ item_ids: [ligne] }), signal: expect.any(AbortSignal) }));
+});
+
+it("borne les offres et ne chiffre aucune économie sans offre retenue", async () => {
+  comparisonFixture(Array.from({ length: 10 }, (_, index) => supplierOffer(String(index), 200, { updated_at: `2026-01-${String(index + 1).padStart(2, "0")}` })));
+  const result = await run(comparisonTool, { ligne }) as { lignes: object[] };
+  expect(result).toMatchObject({ offre_retenue: null, economie_ht: null, moins_chere: { fournisseur: "9" }, autres: 2 });
+  expect(result.lignes).toHaveLength(8);
+  expect(JSON.stringify(result).length).toBeLessThanOrEqual(1500);
+});
+
+it("refuse une ligne en création avant de demander ses prix", async () => {
+  const { fetcher } = comparisonFixture([supplierOffer("Est", 200)]);
+  Object.assign(meta.editorTableProps.items[0], { _pendingCreate: true });
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ erreur: expect.stringMatching(/enregistrement de la ligne/) });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("demande de recharger si le coût enregistré diffère des 3,20 € affichés", async () => {
+  comparisonFixture([supplierOffer("Nord", 200), supplierOffer("Sud", 320)], "Sud", 250);
+  expect(await run(comparisonTool, { ligne })).toEqual({ ligne, libelle: "Sol", erreur: expect.stringMatching(/rechargez/i) });
+});
+
+it("refuse de chiffrer quand une sauvegarde arrive pendant la lecture des conditions", async () => {
+  const updated = "2026-11-10T08:00:00.000001Z";
+  const fake = supplierComparisonDatabase(false, (query, tables) => {
+    if (query.table === "supplier_pricebook" && query.columns?.includes("min_quantity")) {
+      tables.estimate_items[0].unit_price_ht_cents = 250;
+      tables.estimate_versions[0].updated_at = updated;
+    }
+  });
+  const line = { ...savedLine, quantity: 80, description: "m²", unit_price_ht_cents: 320 };
+  Object.assign(fake.tables.estimate_items[0], line);
+  for (const offer of fake.tables.supplier_pricebook) {
+    Object.assign(offer, { unit: "m²", unit_price_cents: offer.id === KEPT_PRICE ? 200 : 320 });
+  }
+  vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const data = await getEstimateSupplierComparisons(VERSION, JSON.parse(String(init.body)).item_ids);
+    expect(data.comparisons[0].unit_price_ht_cents).toBe(320);
+    return Response.json({ data });
+  });
+  Object.assign(meta.editorTableProps.items[0], line);
+  versionId = VERSION;
+  token = revision;
+  history.replaceState(null, "", `/dashboard/estimates/${VERSION}/edit`);
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has(comparisonTool)).toBe(true));
+  expect(await run(comparisonTool, { ligne: line.id })).toEqual({
+    ligne: line.id, libelle: line.title, erreur: expect.stringMatching(/rechargez/i),
+  });
+});
+
+it("compare une ligne v3 sans unit_code dans l’unité vide du panneau", async () => {
+  comparisonFixture([supplierOffer("Barres", 40, { unit: "barre" })]);
+  Object.assign(meta, { v3Grid: { lines: new Map() } });
+  meta.editorTableProps.items[0].unit_code = null;
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ unite: "u",
+    moins_chere: { fournisseur: "Barres" }, lignes: [{ unite: "barre", applicable: true, montant_ht: "32,00\u00a0€" }] });
+});
+
+it("arrondit montant et économie comme le moteur du devis : au pair avant la v3, au demi supérieur en v3", async () => {
+  comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], "Sud", 320, token, 1.5);
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,32\u00a0€", lignes: [{ montant_ht: "4,48\u00a0€" }, {}] });
+  Object.assign(meta, { v3Grid: { lines: new Map() } });
+  meta.editorTableProps.items[0].unit_code = null;
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,31\u00a0€", lignes: [{ montant_ht: "4,49\u00a0€" }, {}] });
+});
+
+it("raccourcit la liste des huit noms longs et compte les offres au-delà de 1 500 caractères", async () => {
+  const names = Array.from({ length: 8 }, (_, i) => String(i) + "a".repeat(59));
+  comparisonFixture(names.map(name => supplierOffer(name, 100)));
+  const result = await run(comparisonTool, { ligne }) as { lignes: { fournisseur: string }[]; autres: number };
+  expect(result.lignes.length).toBeGreaterThan(0);
+  expect(result.lignes.length).toBeLessThan(8);
+  expect(result.lignes.map(row => row.fournisseur)).toEqual(names.slice(0, result.lignes.length));
+  expect(result.autres).toBe(8 - result.lignes.length);
+  expect(JSON.stringify(result).length).toBeLessThanOrEqual(1500);
+});
+
+it("refuse de charger les prix pendant la conversion de la grille", async () => {
+  const { fetcher } = comparisonFixture([supplierOffer("Est", 200)]);
+  mount.rerender(editor(true, undefined, true));
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ erreur: expect.stringMatching(/conversion en cours/) });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("rend un prix nul et son motif quand le fournisseur n’a communiqué aucun prix", async () => {
+  comparisonFixture([supplierOffer("Est", 0, { unit_price_cents: null })]);
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ moins_chere: null,
+    lignes: [{ fournisseur: "Est", pu_ht: null, applicable: false, motif: "Prix de l'offre à vérifier" }] });
+});
+
+it("refuse la comparaison implicite après un changement de sélection", async () => {
+  const { fetcher, reply } = comparisonFixture([supplierOffer("Est", 200)]);
+  gridSelection.current = { selected: { id: ligne, label: "Sol" }, checked: [] };
+  const deferred = Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(deferred.promise);
+  const reading = run(comparisonTool);
+  gridSelection.current = null;
+  deferred.resolve(reply());
+  expect(await reading).toMatchObject({ erreur: expect.stringMatching(/sélection a changé/) });
+});
+
+it("retire le comparateur et ses prix quand le membre perd l’accès à la version", async () => {
+  const { fetcher, reply } = comparisonFixture([supplierOffer("Est", 200)]);
+  const deferred = Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(deferred.promise);
+  const reading = run(comparisonTool, { ligne });
+  mount.rerender(editor(false));
+  await waitFor(() => expect(tools.has("ouvrir_reglages_devis")).toBe(true));
+  expect(tools.has(comparisonTool)).toBe(false);
+  deferred.resolve(reply());
+  expect(await reading).toMatchObject({ erreur: expect.any(String) });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("refuse une comparaison si la quantité de la grille change pendant la lecture", async () => {
+  const { fetcher, reply } = comparisonFixture([supplierOffer("Est", 200)]);
+  const deferred = Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(deferred.promise);
+  const reading = run(comparisonTool, { ligne });
+  meta.editorTableProps.items[0].quantity = 81;
+  deferred.resolve(reply());
+  expect(await reading).toMatchObject({ erreur: expect.stringMatching(/devis a changé/) });
+});
+
 it("lit les totaux affichés et compte uniquement les lignes", async () => {
   expect(await run("lire_devis")).toMatchObject({ affaire: "Atelier", version: 4, marge: "25%", ht: expect.stringContaining("1,00"), lignes: 1 });
 });
 it("filtre le libellé et exclut une section", async () => {
   expect(await run("filtrer_lignes_devis", { texte: "SOL" })).toEqual({ lignes: [{ ligne, libelle: "Sol", quantite: 3 }], autres: 0 });
   expect(await run("filtrer_lignes_devis", { texte: "Toiture" })).toEqual({ lignes: [], autres: 0 });
+});
+function SelectionGrid({ checked }: { checked: string[] }) {
+  const items = meta.editorTableProps.items.filter(item => item.item_type === "line");
+  const byId = new Map(items.map(item => [item.id, item]));
+  const rows = items.map(item => ({ rowId: item.id, columnKeys: ["title", "quantity"] }));
+  const navigation = useGridNavigation({ rows });
+  useEstimateAssistantSelection({ versionId, navigation, selectedLineIdList: checked, itemById: byId,
+    itemByClientKey: byId, visibleLineIds: new Set(byId.keys()) });
+  useEstimateAssistantTools({ versionId, rows, navigation, itemById: byId, itemByClientKey: byId, isReadOnly: false,
+    quickFilteredItems: items, qualityFilter: "all_lines", missingPrices: 0, qualityFlagsByItemId: {}, collapsedSectionIds: new Set(),
+    itemsByParent: new Map(), isComparable: () => false, compareSuppliers: vi.fn(), onQualityFilterChange: vi.fn(),
+    onSearchChange: vi.fn(), expandSection: vi.fn() });
+  return items.map(item => <div key={item.id} role="row">
+    <div {...navigation.getCellProps({ rowId: item.id, columnKey: "title" })}>{item.title}</div>
+    <div {...navigation.getCellProps({ rowId: item.id, columnKey: "quantity" })}>{item.quantity}</div>
+  </div>);
+}
+const selectionGrid = (checked: string[]) => <GridSelectionContext value={gridSelection}>
+  <EstimateLineFocusContext value={lineFocus}><SelectionGrid checked={checked} /></EstimateLineFocusContext>
+</GridSelectionContext>;
+
+it("lit la cellule choisie sans assistant et refuse un plan devenu périmé même après retour à la première ligne", async () => {
+  meta.editorTableProps.items.push({ ...meta.editorTableProps.items[0], id: version, title: "Mur" });
+  const grid = render(selectionGrid([]));
+  expect(await run("lire_ligne_devis")).toHaveProperty("erreur");
+  const sol = grid.getByRole("gridcell", { name: "Sol" });
+  const mur = grid.getByRole("gridcell", { name: "Mur" });
+  fireEvent.mouseDown(sol);
+  expect(await run("lire_source_quantite")).toMatchObject({ ligne, libelle: "Sol", import_dpgf: { ligne: autre } });
+  const plan = Promise.withResolvers<object>();
+  mocks.plan.mockReturnValueOnce(plan.promise);
+  const request = run("ouvrir_metre_ligne");
+  fireEvent.mouseDown(mur);
+  fireEvent.mouseDown(sol);
+  plan.resolve({ ok: true, href: "/plan" });
+  expect(await request).toEqual({ ligne, libelle: "Sol", erreur: expect.stringMatching(/sélection a changé/i) });
+  expect(router.push).not.toHaveBeenCalled();
+  grid.rerender(selectionGrid([version]));
+  expect(await run("lire_ligne_devis")).toMatchObject({ ligne: version, libelle: "Mur" });
+  expect(await run("ouvrir_ligne_devis", { ligne })).toEqual({ ligne, libelle: "Sol" });
+});
+
+it("retrouve les lignes cochées même quand la lecture implicite est ambiguë", async () => {
+  const second = { ...meta.editorTableProps.items[0], id: version, title: "Sol annexe" };
+  const pendingLine = { ...second, id: "tmp:" + crypto.randomUUID(), _pendingCreate: true, title: "Sol provisoire" };
+  meta.editorTableProps.items.push(second, { ...second, id: crypto.randomUUID(), title: "Sol libre" }, pendingLine);
+  render(selectionGrid([ligne, version, pendingLine.id]));
+  expect(await run("lire_ligne_devis")).toHaveProperty("erreur");
+  expect(await run("filtrer_lignes_devis", { cochees: true })).toEqual({ lignes: [
+    { ligne, libelle: "Sol", quantite: 3 }, { ligne: version, libelle: "Sol annexe", quantite: 3 },
+  ], autres: 0 });
+  expect(await run("filtrer_lignes_devis", { texte: "provisoire" })).toEqual({ lignes: [], autres: 0 });
+});
+
+it("retrouve une destination par numéro ou titre et compte les sections restantes hors kits", async () => {
+  const root = { ...meta.editorTableProps.items[1], parent_id: null, position: 0 };
+  const child = { ...root, id: version, parent_id: root.id, title: "Lot zinc" };
+  const kit = { ...child, id: ligne, position: 1, title: "Lot kit", source_metadata: { kit_metier: true } };
+  const others = Array.from({ length: 8 }, (_, i) => ({ ...child, id: crypto.randomUUID(), position: 2 + i, title: "Travaux" }));
+  meta.editorTableProps.items = [kit, { ...child, id: crypto.randomUUID(), parent_id: kit.id }, child, root, ...others];
+  expect(await run("lister_sections_devis", { texte: "LOT" })).toEqual({
+    lignes: [{ section: version, numero: "01.1", titre: "Lot zinc", niveau: 2 }], autres: 0,
+  });
+  expect(await run("lister_sections_devis", { texte: "01.10" })).toEqual({
+    lignes: [{ section: others[7].id, numero: "01.10", titre: "Travaux", niveau: 2 }], autres: 0,
+  });
+  const page = await run("lister_sections_devis") as { lignes: { section: string }[]; autres: number };
+  expect(page.lignes.map(row => row.section)).toEqual([root.id, child.id, ...others.slice(0, 6).map(item => item.id)]);
+  expect(page.autres).toBe(2);
+});
+
+it("compare le seul métré de l’affaire ou rend les choix disponibles", async () => {
+  meta.projectId = autre;
+  const jobs = ["pending", "processing", "completed", "failed", "canceled", "applied", "applied", "completed"]
+    .map((status, i) => ({ id: crypto.randomUUID(), source_file_name: "Plan " + i, status, estimate_version_id: autre }));
+  mocks.jobs.mockResolvedValueOnce({ jobs: [], pagination: { total: 0 } })
+    .mockResolvedValueOnce({ jobs, pagination: { total: 10 } })
+    .mockResolvedValueOnce({ jobs: [jobs[2]], pagination: { total: 1 } });
+  expect(await run("comparer_devis_metre")).toHaveProperty("erreur");
+  expect(await run("comparer_devis_metre")).toEqual({ erreur: expect.stringContaining("metre"), autres: 2,
+    lignes: jobs.map(job => ({ metre: job.id, nom: job.source_file_name, statut: job.status })) });
+  expect(mocks.comparison).not.toHaveBeenCalled();
+  mocks.comparison.mockResolvedValueOnce({ rows: [] });
+  expect(await run("comparer_devis_metre")).toEqual({ lignes: [], autres: 0 });
+  expect(mocks.jobs).toHaveBeenCalledWith({ project_id: autre, limit: 8 }, { signal: expect.any(AbortSignal) });
+  expect(mocks.comparison).toHaveBeenCalledWith(jobs[2].id, { version_id: version, mode: "lecture" }, { signal: expect.any(AbortSignal) });
+});
+it("explique le refus du rapprochement quand le seul métré n’est pas rattaché à la version affichée", async () => {
+  meta.projectId = autre;
+  mocks.jobs.mockResolvedValueOnce({ jobs: [{ id: ligne, estimate_version_id: autre }], pagination: { total: 1 } });
+  const client = await vi.importActual<typeof import("@/lib/takeoff/client")>("@/lib/takeoff/client");
+  mocks.comparison.mockImplementationOnce(client.fetchAllTakeoffDpgfComparison);
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ ok: false, error: {
+    code: "CONFLICT", details: { version_id: version, job_id: ligne },
+  } }, { status: 409 }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await run("comparer_devis_metre")).toEqual({ erreur: expect.stringMatching(/pas rattaché à la version affichée/) });
+  expect(fetcher).toHaveBeenCalledWith(`/api/takeoff/jobs/${ligne}/dpgf-compare?version_id=${version}&mode=lecture`,
+    expect.objectContaining({ method: "GET" }));
 });
 it("lit les composantes de prix de la ligne", async () => {
   expect(await run("lire_ligne_devis", { ligne })).toMatchObject({ coefficient_fo: 1.2, fourniture_unitaire: expect.stringContaining("1,38") });
@@ -89,18 +379,67 @@ it("compare les quantités de la ligne rapprochée", async () => {
   expect(mocks.comparison).toHaveBeenCalledWith(autre, { version_id: version, mode: "lecture" }, { signal: expect.anything() });
 });
 it("rapporte le changement de section entre les versions demandées", async () => {
-  const fetcher = vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, changelog: {
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, previousVersionLabel: "V3", changelog: {
     summary: { deltaHtCents: 250, deltaTtcCents: 300 }, sections: [{ label: "Sol", deltaHtCents: 250, changes: [{ designation: "Dalle", changeType: "added", entityType: "line" }] }],
   } } }));
   vi.stubGlobal("fetch", fetcher);
   expect(await run("expliquer_ecart_versions", { version_precedente: autre })).toMatchObject({ lignes: [{ libelle: "Dalle", changement: "added", ecart_ht_section: expect.stringContaining("2,50") }] });
   expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/changelog?compare=${autre}`, { signal: expect.anything() });
 });
+it("retire la déclaration et refuse une ancienne référence après perte du droit", async () => {
+  const prior = tools.get("lire_blocages_envoi")!;
+  let reading: Promise<object> | undefined;
+  mount.rerender(editor(false, () => { reading = prior.execute({}, { signal: new AbortController().signal }); }));
+  await waitFor(() => expect(tools.size).toBe(11));
+  await act(async () => {});
+  expect(tools.has(prior.name)).toBe(false);
+  expect(await reading).toHaveProperty("erreur");
+  expect(mocks.gating).not.toHaveBeenCalled();
+});
+
 it("rapporte les contrôles du devis demandé", async () => {
-  mocks.gating.mockResolvedValue({ blockingFlags: [{ severity: "blocking", label: "PDF", count: 2 }], warningFlags: [] });
-  expect(await run("lister_controles_avant_envoi")).toEqual({ lignes: [{ niveau: "blocking", controle: "PDF", nombre: 2 }], autres: 0 });
+  const block = { itemIds: [ligne], key: "missing_price", category: "estimate_quality", severity: "blocking", label: "Prix absent", count: 1 };
+  const warning = { itemIds: [], key: "missing_pdf", severity: "warning", label: "PDF absent", count: 1 };
+  const neverForced = { itemIds: [], key: "excluded_without_reason", severity: "blocking", label: "Exclusion sans motif", count: 2 };
+  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token.replace("Z", "+00:00"), blockingFlags: [block, neverForced], warningFlags: [warning] });
+  expect(await run("lire_blocages_envoi")).toEqual({ envoi_possible: false, brouillon: true, bloquants: [
+    { libelle: "Prix absent", nombre: 1, forcage: "Peut être forcé par un administrateur" },
+    { libelle: "Exclusion sans motif", nombre: 2, forcage: "Ne peut pas être forcé" },
+  ], avertissements: [{ libelle: "PDF absent", nombre: 1 }], autres: 0 });
+  expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toMatchObject({
+    bloquants: [{ lignes: [{ ligne, libelle: "Sol" }], autres_lignes: 0 }, { libelle: "Exclusion sans motif" }],
+  });
   expect(mocks.gating).toHaveBeenCalledWith(version, expect.any(AbortSignal));
 });
+it("tient compte des modifications enregistrées dans un autre onglet", async () => {
+  const client = await vi.importActual<typeof import("@/lib/estimates/version-lifecycle-client")>("@/lib/estimates/version-lifecycle-client");
+  const remote = { canSend: false, draft: true, versionUpdatedAt: token, checkedAt: token, stalePriceDays: 30,
+    blockingFlags: [{ item_ids: ["00000000-0000-4000-8000-000000000004"], key: "missing_price", category: "estimate_quality", severity: "blocking",
+      label: "Prix absent", description: "Renseigner le prix.", count: 1 }], warningFlags: [] };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    expect([url, init.method]).toEqual([`/api/estimates/${version}/gating`, "GET"]);
+    return Response.json({ data: { gating: remote } });
+  });
+  mocks.gating.mockImplementation(client.fetchEstimateSendGating);
+  expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  expect(await run("lire_blocages_envoi")).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  remote.blockingFlags = [];
+  remote.versionUpdatedAt = "2026-10-01T10:01:00Z";
+  expect(await run("lire_blocages_envoi")).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  remote.draft = false;
+  expect(await run("lire_blocages_envoi")).toEqual({ brouillon: false, envoi_possible: false });
+});
+
+it("lit le contrôle quand la case cochée garde le focus", async () => {
+  const checkbox = mount.getByRole("checkbox");
+  checkbox.click();
+  checkbox.focus();
+  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token, blockingFlags: [], warningFlags: [] });
+  expect(await run("lire_blocages_envoi")).toMatchObject({ brouillon: true, envoi_possible: true });
+  expect(checkbox).toBeChecked();
+  expect(checkbox).toHaveFocus();
+});
+
 it("borne les événements du plus récent au plus ancien", async () => {
   mocks.events.mockResolvedValue(Array.from({ length: 10 }, (_, i) => ({ occurredAt: `2026-01-${String(i+1).padStart(2, "0")}`, eventType: "sent" })));
   const result = await run("lire_historique_devis") as { lignes: { date: string }[]; autres: number };
@@ -108,14 +447,21 @@ it("borne les événements du plus récent au plus ancien", async () => {
   expect(result.autres).toBe(2);
   expect(mocks.events).toHaveBeenCalledWith(version, { signal: expect.anything() });
 });
-it("protège le brouillon puis focalise la ligne demandée", async () => {
+it("protège la saisie et conserve la cellule de quantité choisie après ouverture de sa ligne", async () => {
+  const grid = render(selectionGrid([]));
   const field = document.querySelector("input")!;
   field.focus();
   expect(await run("ouvrir_ligne_devis", { ligne })).toHaveProperty("erreur");
   expect(document.activeElement).toBe(field);
   field.blur();
-  expect(await run("ouvrir_ligne_devis", { ligne })).toEqual({ ligne });
-  expect(document.activeElement?.id).toBe(ligne);
+  expect(await run("ouvrir_ligne_devis", { ligne })).toEqual({ ligne, libelle: "Sol" });
+  expect(grid.getByRole("gridcell", { name: "Sol" })).toHaveFocus();
+  expect(await run("lire_ligne_devis")).toHaveProperty("erreur");
+  const quantity = grid.getByRole("gridcell", { name: "3" });
+  fireEvent.mouseDown(quantity);
+  expect(await run("ouvrir_ligne_devis")).toEqual({ ligne, libelle: "Sol" });
+  expect(quantity).toHaveFocus();
+  expect(await run("lire_ligne_devis")).toMatchObject({ ligne, libelle: "Sol", quantite: 3 });
 });
 it("amène le champ TVA v3 dans la zone visible du tiroir", async () => {
   const controller = { errors: {}, texts: {}, draft: null, taxPropagation: null } as unknown as ComponentProps<typeof EstimateV3SettingsSection>["controller"];
@@ -136,7 +482,7 @@ it("amène le champ TVA v3 dans la zone visible du tiroir", async () => {
 });
 it("ouvre le plan résolu pour cette ligne", async () => {
   mocks.plan.mockResolvedValue({ ok: true, href: "/plan-exemple" });
-  expect(await run("ouvrir_metre_ligne", { ligne })).toEqual({ ligne });
+  expect(await run("ouvrir_metre_ligne", { ligne })).toEqual({ ligne, libelle: "Sol" });
   expect(mocks.plan).toHaveBeenCalledWith(version, ligne);
   expect(router.push).toHaveBeenCalledWith("/plan-exemple");
 });
@@ -155,7 +501,7 @@ it("retire le journal dès que le membre perd le panneau administrateur", async 
   const previous = tools.get("lire_historique_devis")!;
   meta = { ...meta, drawerProps: { ...meta.drawerProps, isAdmin: false } };
   mount.rerender(editor());
-  await waitFor(() => expect(tools.size).toBe(10));
+  await waitFor(() => expect(tools.size).toBe(12));
   expect(tools.has(previous.name)).toBe(false);
   expect(await previous.execute({}, { signal: new AbortController().signal })).toHaveProperty("erreur");
   expect(mocks.events).not.toHaveBeenCalled();
@@ -170,7 +516,7 @@ it("lit les nouvelles valeurs sans redéclarer les outils puis retire la version
   versionId = autre;
   history.replaceState(null, "", `/dashboard/estimates/${autre}/edit`);
   mount.rerender(editor());
-  await waitFor(() => expect(tools.size).toBe(11));
+  await waitFor(() => expect(tools.size).toBe(13));
   expect(await previous.execute({ ligne }, { signal: new AbortController().signal })).toHaveProperty("erreur");
   expect(await run(previous.name, { ligne })).toMatchObject({ quantite: 9 });
 });
@@ -207,8 +553,10 @@ it("reprend les montants v3, les deux taux et les coefficients et heures de la g
   Object.assign(offerCache.current, { [ligne]: { alternatives: [{ supplier_price_id: autre, supplier_name: "Atelier B", supplier_reference: "B-42" }] } });
   expect(await run("lire_devis")).toMatchObject({ ht: expect.stringContaining("19,99"), montant_tva: expect.stringContaining("1,20"),
     ttc: expect.stringContaining("21,19"), marge: expect.stringContaining("7,99"), taux_tva_pct: [5.5, 20] });
-  const result = await run("lire_ligne_devis", { ligne });
-  expect(result).toMatchObject({ coefficient_fo: 1.32, coefficient_mo_atelier: 1.4, coefficient_mo_chantier: 1.6,
+  render(selectionGrid([ligne]));
+  const offerTool = [...tools.values()].find(tool => /fournisseur.*référence/i.test(tool.description));
+  const result = await run(offerTool!.name);
+  expect(result).toMatchObject({ ligne, libelle: "Sol", coefficient_fo: 1.32, coefficient_mo_atelier: 1.4, coefficient_mo_chantier: 1.6,
     heures_atelier_par_unite: 2, heures_chantier_par_unite: 3, offre_fournisseur: { id: autre, nom: "Atelier B", reference: "B-42" } });
   expect(result).not.toHaveProperty("coefficient_mo");
 });
@@ -216,21 +564,22 @@ it("reprend les montants v3, les deux taux et les coefficients et heures de la g
 it("distingue le fichier importé du poste de métré qui contribue à la quantité", async () => {
   Object.assign(meta.editorTableProps.items[0], { source_metadata: { mapped_row_id: autre, takeoff_item_id: ligne },
     source_file_name: "Devis.xlsx", source_page: 4, source_job_id: version });
-  expect(await run("lire_source_quantite", { ligne })).toEqual({ origine: "métré", metre: version, plan: null,
+  expect(await run("lire_source_quantite", { ligne })).toEqual({ ligne, libelle: "Sol", origine: "métré", metre: version, plan: null,
     import_dpgf: { ligne: autre, fichier: "Devis.xlsx", page: 4 }, lignes: [{ poste: ligne }], autres: 0 });
 });
 
 it("conserve l’écart TTC d’arrondi sans ligne modifiée", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre,
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, previousVersionLabel: "V3",
     changelog: { sections: [], summary: { deltaHtCents: 0, deltaTtcCents: -12 } } } })));
-  expect(await run("expliquer_ecart_versions", { version_precedente: autre })).toMatchObject({
-    lignes: [], ecart_ht: expect.stringContaining("0,00"), ecart_ttc: expect.stringContaining("-0,12"),
+  expect(await run("expliquer_ecart_versions")).toMatchObject({
+    version_precedente: autre, libelle_version: "V3", lignes: [], ecart_ht: expect.stringContaining("0,00"), ecart_ttc: expect.stringContaining("-0,12"),
   });
+  expect(fetch).toHaveBeenCalledWith(`/api/estimates/${version}/changelog`, { signal: expect.any(AbortSignal) });
 });
 
 it.each(["pending", "saving"] as const)("protège les contrôles et la sortie du devis %s", async status => {
   Object.assign(meta.toolbarProps, { hasPendingChanges: status === "pending", autoSaveStatus: status === "saving" ? "saving" : "idle" });
-  expect(await run("lister_controles_avant_envoi")).toHaveProperty("erreur");
+  expect(await run("lire_blocages_envoi")).toHaveProperty("erreur");
   expect(await run("ouvrir_metre_ligne", { ligne })).toHaveProperty("erreur");
   expect(mocks.gating).not.toHaveBeenCalled();
   expect(mocks.plan).not.toHaveBeenCalled();
@@ -247,10 +596,10 @@ it("reste sur le devis modifié pendant la recherche du plan", async () => {
   expect(router.push).not.toHaveBeenCalled();
 });
 
-it.each(["ouvrir_metre_ligne", "lister_controles_avant_envoi"])("libère la consultation annulée de %s", async name => {
+it.each(["ouvrir_metre_ligne", "lire_blocages_envoi"])("libère la consultation annulée de %s", async name => {
   mocks.plan.mockReturnValue(new Promise(() => {}));
   const fetcher = vi.fn<(url: string, init: RequestInit) => Promise<Response>>().mockReturnValue(new Promise(() => {}));
-  if (name === "lister_controles_avant_envoi") {
+  if (name === "lire_blocages_envoi") {
     const client = await vi.importActual<typeof import("@/lib/estimates/version-lifecycle-client")>("@/lib/estimates/version-lifecycle-client");
     mocks.gating.mockImplementationOnce(client.fetchEstimateSendGating);
     vi.stubGlobal("fetch", fetcher);
@@ -259,7 +608,7 @@ it.each(["ouvrir_metre_ligne", "lister_controles_avant_envoi"])("libère la cons
   const first = tools.get(name)!.execute(name === "ouvrir_metre_ligne" ? { ligne } : {}, { signal: caller.signal });
   caller.abort();
   expect(await first).toHaveProperty("erreur");
-  if (name === "lister_controles_avant_envoi") {
+  if (name === "lire_blocages_envoi") {
     expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/gating`, expect.objectContaining({ method: "GET" }));
     expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(true);
   }
@@ -287,12 +636,21 @@ it("combine les critères de section, prix, quantité et marque", async () => {
 
 it("écarte les contrôles d’une révision dont la sauvegarde suivante a déjà abouti", async () => {
   let answer!: (result: object) => void;
-  mocks.gating.mockReturnValue(new Promise(resolve => { answer = resolve; }));
-  const pending = run("lister_controles_avant_envoi");
+  mocks.gating.mockReturnValueOnce(new Promise(resolve => { answer = resolve; })).mockImplementation(async () => ({ draft: true, versionUpdatedAt: token, blockingFlags: [], warningFlags: [] }));
+  const pending = run("lire_blocages_envoi");
   expect(mocks.gating).toHaveBeenCalledOnce();
   token = "2026-10-01T10:00:02Z";
   answer({ blockingFlags: [{ severity: "blocking", label: "Ancien prix", count: 1 }], warningFlags: [] });
-  expect(await pending).toHaveProperty("erreur");
+  expect(await pending).toMatchObject({ envoi_possible: true, bloquants: [] });
+});
+
+it("refuse après trois lectures périmées", async () => {
+  mocks.gating.mockImplementation(async () => {
+    token += "x";
+    return { blockingFlags: [], warningFlags: [] };
+  });
+  expect(await run("lire_blocages_envoi")).toHaveProperty("erreur");
+  expect(mocks.gating).toHaveBeenCalledTimes(3);
 });
 
 it("vérifie le droit de lire le journal au retour du serveur", async () => {
@@ -330,7 +688,8 @@ it("consulte le catalogue pour une ligne sans prix sans écrire dans le devis", 
     { product_designation: "Sol fictif", unit: "kg", supplier_name: "Atelier fictif", product_catalogue_status: "draft", alternatives: [{ supplier_price_id: autre }] },
   ] } }));
   vi.stubGlobal("fetch", fetcher);
-  expect(await run("proposer_articles_catalogue", { ligne })).toMatchObject({
+  render(selectionGrid([ligne]));
+  expect(await run("proposer_articles_catalogue")).toMatchObject({ ligne, libelle: "Sol",
     lignes: [{ article: "Sol fictif", fournisseur: "Atelier fictif", brouillon: true, refus: expect.stringContaining("offre en kg, ligne en m²") }],
   });
   expect(fetcher.mock.calls).toEqual([[expect.stringContaining("/suggest-prices?q=Sol&include_drafts=1"), expect.objectContaining({ method: "GET" })]]);
@@ -490,4 +849,271 @@ it("conserve la réservation d’un collage envoyé jusqu’au résultat", async
   session.settled();
   await run("preparer_exclusions", { texte: "Option" });
   expect(proposeExclusions).toHaveBeenCalledOnce();
+});
+
+const structureTool = "preparer_structure_devis";
+const structureInput = { section: null, titres: ["Atelier", "Sol"] };
+async function enableStructure(append: NonNullable<Props["meta"]["editorTableProps"]["appendSections"]>) {
+  meta.editorTableProps.isReadOnly = false;
+  meta.editorTableProps.appendSections = append;
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has(structureTool)).toBe(true));
+}
+
+
+async function structureEditor() {
+  const tenantId = crypto.randomUUID();
+  const actorId = crypto.randomUUID();
+  let items: EditorEstimateItem[] = [];
+  const setItems = (update: React.SetStateAction<EditorEstimateItem[]>) => {
+    items = typeof update === "function" ? update(items) : update;
+    meta.editorTableProps.items = items;
+  };
+  setItems([]);
+  const reportError = vi.fn();
+  const { result } = renderHook(() => useEstimateEditorPasteController({
+    getItemsSnapshot: () => items, getVersionSnapshot: () => ({ id: version, updated_at: token, max_section_depth: meta.editorTableProps.maxSectionDepth ?? 3 } as EstimateVersionRow),
+    setItems, settings: { margin_multiplier: 1, tax_rate_bp: 0 }, isLaborSplitEnabled: false, isMutationBlocked: false,
+    mutationBlockedMessage: "", reportError, resolveErrorMessage: message => message, applyVersionToken: value => { token = value; },
+    setTotalsOutOfSync: vi.fn(), pushHistoryCommand: vi.fn(), reloadItems: vi.fn(), recreateItemsFromSnapshots: vi.fn(),
+    supplyTypeIdByLowerName: new Map(), ensureGroupedActionCanProceed: async () => true, handleVersionConflict: () => false, triggerVersionReload: vi.fn(),
+  }));
+  await enableStructure(result.current.actions.appendSections);
+  const unregister = registerEstimateEditorMutations(version, { getToken: () => token, getIdentity: () => ({ versionId: version, tenantId, actorId }),
+    onPendingChange: vi.fn(), onCommit: receipt => { token = receipt.version.updated_at; } });
+  const writes: EditorEstimateItem[] = [];
+  const server = { refusal: "" };
+  const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+    if (url !== `/api/estimates/${version}/batch` || init.method !== "POST") throw Error("Requête inattendue");
+    const body = JSON.parse(String(init.body));
+    const operations = body.operations as { op: string; data: EditorEstimateItem }[];
+    if (body.concurrency_token !== token || operations.some(({op, data}) => op !== "create" || data.item_type !== "section" ||
+      (data.parent_id && !items.some(row => row.id === data.parent_id && row.item_type === "section")))) throw Error("Lot inattendu");
+    writes.push(...operations.map(op => op.data));
+    if (server.refusal === "verrou") return Response.json({ error: { code: "LOCK_REQUIRED", message: "Reprenez le verrou." } }, { status: 409 });
+    if (server.refusal === "métier") return Response.json({ ok: true, data: { committed: false, version: { id: version, updated_at: token },
+      results: [{ index: 0, op: "create", status: "error", code: "SECTION_REFUSED", message: "Lot refusé" }] } });
+    if (server.refusal === "HTTP") return Response.json({ error: { code: "SECTION_REFUSED", message: "Lot refusé" } }, { status: 422 });
+    const results = operations.map(({ data }, index) => ({ index, op: "create", status: "ok", data: { item: {
+      ...createEstimateEditorResponseFixture().items[0], ...data, id: crypto.randomUUID(), tenant_id: tenantId, version_id: version,
+    } } }));
+    const saved = { id: version, updated_at: new Date(Date.parse(token) + 1000).toISOString(), content_revision: 2 };
+    return Response.json({ ok: true, data: { committed: true, results, version: saved, current_version: { ...saved, status: "draft" },
+      totals: { total_ht_cents: 0, total_tax_cents: 0, total_ttc_cents: 0 }, replayed: false,
+      receipt: { operation_key: body.operation_key, actor_id: actorId, version_id: version, expected_updated_at: body.concurrency_token,
+        committed_at: saved.updated_at, operations } } });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  return { fetcher, writes, unregister, setItems, server, reportError };
+}
+const proposeStructure = async (section: string | null = null) => { await act(async () => { await run(structureTool, { ...structureInput, section }); }); };
+const clickStructure = async (name: string) => { await act(async () => mount.getByRole("button", { name }).click()); };
+const sectionRow = (id: string, parent_id: string | null = null): EditorEstimateItem => ({
+  ...createEstimateEditorResponseFixture().items[0], id, parent_id, title: "Destination", item_type: "section", position: 1,
+});
+
+it("affiche les titres puis envoie un seul lot ordonné sous la destination validée", async () => {
+  const h = await structureEditor();
+  try {
+    h.setItems([sectionRow(autre), sectionRow(ligne, autre)]);
+    await proposeStructure(autre);
+    // Drain queued writes so a request started on opening cannot escape the assertion.
+    await act(async () => { await runEstimateEditorMutation(version, token, async () => ({ value: null, version: { id: version, updated_at: token }, structural: false })); });
+    expect(h.fetcher).not.toHaveBeenCalled();
+    expect(mount.getByText("01.2 Atelier")).toBeTruthy();
+    expect(mount.getByText("01.3 Sol")).toBeTruthy();
+    const confirm = mount.getByRole("button", { name: "Créer les sections" });
+    for (const [target, key, allowed] of [[confirm, "Enter", false], [confirm, "s", false],
+      [mount.getByRole("button", { name: "Annuler" }), "Enter", true]] as const) {
+      expect(target.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: key === "s", cancelable: true, bubbles: true }))).toBe(allowed);
+    }
+    expect(h.fetcher).not.toHaveBeenCalled();
+    expect(await run(structureTool, structureInput)).toEqual({ erreur: "Une consultation est en cours." });
+    await clickStructure("Créer les sections");
+    await waitFor(() => expect(mount.queryByRole("dialog")).toBeNull());
+    expect(h.fetcher).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(h.fetcher.mock.calls[0][1].body)).operations).toEqual(["Atelier", "Sol"].map((title, index) => ({
+      op: "create", data: { item_type: "section", parent_id: autre, position: 2 + index, title,
+        aid: null, source_provider: null, source_job_id: null, source_file_name: null, source_page: null },
+    })));
+  } finally { h.unregister(); }
+});
+
+it.each(["HTTP", "métier"])("affiche le motif du refus %s puis accepte une nouvelle validation", async refusal => {
+  const h = await structureEditor();
+  try {
+    h.server.refusal = refusal;
+    const titres = Array.from({ length: 8 }, (_, i) => String(i).repeat(200));
+    await act(async () => { await run(structureTool, { section: null, titres }); });
+    await clickStructure("Créer les sections");
+    await waitFor(() => expect(mount.getByRole("alert").textContent).toContain("Aucune section créée. Lot refusé"));
+    expect(mount.getByRole("list").parentElement?.contains(mount.getByRole("alert"))).toBe(false);
+    expect(meta.editorTableProps.items).toEqual([]);
+    h.server.refusal = "";
+    await clickStructure("Créer les sections");
+    await waitFor(() => expect(mount.queryByRole("dialog")).toBeNull());
+    expect(meta.editorTableProps.items.map(row => row.title)).toEqual(titres);
+  } finally { h.unregister(); }
+});
+
+it("refuse neuf titres, les objets imbriqués et les titres non admissibles", async () => {
+  const h = await structureEditor();
+  try {
+    for (const titres of [[], Array(9).fill("Sol"), [{ titre: "Lot", sous_sections: [] }],
+      ...["  =prix", "+x", "@x", "-x", "a\tb", "a\rb", "x".repeat(201)].map(title => [title])]) {
+      expect(await run(structureTool, { section: null, titres })).toHaveProperty("erreur");
+    }
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("refuse une destination trop profonde, absente, kit ou descendante de kit", async () => {
+  const h = await structureEditor();
+  try {
+    const parent = sectionRow(autre);
+    h.setItems([parent]);
+    meta.editorTableProps.maxSectionDepth = 1;
+    const refusal = (section: string) => run(structureTool, { section, titres: ["Sol"] });
+    expect(await refusal(autre)).toEqual({ erreur: expect.stringContaining("Profondeur") });
+    expect(await refusal(ligne)).toEqual({ erreur: expect.stringContaining("inconnue") });
+    meta.editorTableProps.maxSectionDepth = 4;
+    h.setItems([{ ...parent, source_metadata: { kit_metier: true } }, sectionRow(ligne, autre)]);
+    for (const id of [autre, ligne]) expect(await refusal(id)).toEqual({ erreur: expect.stringContaining("inconnue") });
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+it.each(["révision", "verrou", "archivage", "directeur"])("abandonne la structure au changement de %s", async change => {
+  const h = await structureEditor();
+  try {
+    await act(async () => { await run(structureTool, structureInput); });
+    expect(mount.getByRole("dialog")).toBeTruthy();
+    if (change === "révision") token += "2";
+    if (change === "verrou") meta.editorTableProps.isReadOnly = true;
+    if (change === "archivage") meta.editorTableProps.projectIsArchived = true;
+    if (change === "directeur") role = "director";
+    mount.rerender(editor());
+    expect(mount.queryByRole("button", { name: "Créer les sections" })).toBeNull();
+    if (change !== "révision") expect(tools.has(structureTool)).toBe(false);
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("ferme la proposition annulée avant le montage", async () => {
+  const h = await structureEditor();
+  try {
+    const abort = new AbortController();
+    await act(async () => {
+      await tools.get(structureTool)!.execute(structureInput, { signal: abort.signal });
+      abort.abort();
+    });
+    expect(mount.queryByRole("dialog")).toBeNull();
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("revalide le placement après une modification locale à révision identique", async () => {
+  const h = await structureEditor();
+  try {
+    await proposeStructure();
+    h.setItems([sectionRow(autre)]);
+    await clickStructure("Créer les sections");
+    expect(h.fetcher).not.toHaveBeenCalled();
+    expect(mount.getByText("02 Atelier")).toBeTruthy();
+    await clickStructure("Créer les sections");
+    expect(h.writes.map(row => row.title)).toEqual(["Atelier", "Sol"]);
+  } finally { h.unregister(); }
+});
+
+it.each(["fermeture", "révision"])("bloque le départ du batch en file après %s", async change => {
+  const h = await structureEditor();
+  const gate = Promise.withResolvers<void>();
+  try {
+    await proposeStructure();
+    const queued = runEstimateEditorMutation(version, token, async () => {
+      await gate.promise;
+      return { value: null, version: { id: version, updated_at: token }, structural: false };
+    });
+    await clickStructure("Créer les sections");
+    expect(await run(structureTool, structureInput)).toEqual({ erreur: "Une consultation est en cours." });
+    if (change === "fermeture") await clickStructure("Annuler");
+    else token = "2026-10-02T00:00:00.000Z";
+    await act(async () => {
+      gate.resolve();
+      await queued;
+      await runEstimateEditorMutation(version, token, async () => ({ value: null, version: { id: version, updated_at: token }, structural: false }));
+    });
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("vérifie de nouveau le kit au départ de la requête mise en file", async () => {
+  const h = await structureEditor();
+  try {
+    const parent = { ...createEstimateEditorResponseFixture().items[0], id: autre, parent_id: ligne, item_type: "section" } as EditorEstimateItem;
+    const ancestor = { ...parent, id: ligne, parent_id: null };
+    h.setItems([parent, ancestor]);
+    await act(async () => { await run(structureTool, { section: autre, titres: ["Sol"] }); });
+    const gate = Promise.withResolvers<void>();
+    const queued = runEstimateEditorMutation(version, token, async () => {
+      await gate.promise;
+      return { value: null, version: { id: version, updated_at: token }, structural: false };
+    });
+    await clickStructure("Créer les sections");
+    h.setItems([parent, { ...ancestor, source_metadata: { kit_metier: true } }]);
+    meta.editorTableProps.items = [parent, ancestor]; // La grille affiche encore le dernier rendu.
+    await act(async () => { gate.resolve(); await queued; });
+    await waitFor(() => expect(mount.getByRole("alert").textContent).toContain("Section de destination inconnue"));
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("conserve le dialogue si Annuler arrive pendant le départ du POST", async () => {
+  const h = await structureEditor();
+  try {
+    await proposeStructure();
+    const cancel = mount.getByRole("button", { name: "Annuler" });
+    let cancelled = false;
+    // La réponse reste en attente pendant que React traite la demande de fermeture.
+    const response = Promise.withResolvers<Response>();
+    h.fetcher.mockImplementationOnce(async () => { cancel.click(); cancelled = !cancel.hasAttribute("disabled"); return response.promise; });
+    await clickStructure("Créer les sections");
+    expect(cancelled).toBe(true);
+    expect(mount.getByRole("dialog")).toBeTruthy();
+    response.resolve(Response.json({ error: { code: "SECTION_REFUSED", message: "Lot refusé" } }, { status: 422 }));
+    await waitFor(() => expect(mount.getByRole("alert")).toBeTruthy());
+  } finally { h.unregister(); }
+});
+
+it("abandonne la proposition quand le serveur réclame le verrou", async () => {
+  const h = await structureEditor();
+  try {
+    h.server.refusal = "verrou";
+    await proposeStructure();
+    await clickStructure("Créer les sections");
+    await waitFor(() => expect(mount.queryByRole("dialog")).toBeNull());
+    expect(h.reportError).toHaveBeenCalledWith(expect.stringContaining("Aucune section créée. Reprenez le verrou."));
+    expect(meta.editorTableProps.items).toEqual([]);
+  } finally { h.unregister(); }
+});
+
+it("redemande la validation si une section sœur arrive pendant l’attente en file", async () => {
+  const h = await structureEditor();
+  const gate = Promise.withResolvers<void>();
+  try {
+    const parent = sectionRow(autre);
+    h.setItems([parent]);
+    await proposeStructure(autre);
+    expect(mount.getByText("01.1 Atelier")).toBeTruthy();
+    const queued = runEstimateEditorMutation(version, token, async () => {
+      await gate.promise;
+      return { value: null, version: { id: version, updated_at: token }, structural: false };
+    });
+    await clickStructure("Créer les sections");
+    h.setItems([parent, sectionRow(ligne, autre)]);
+    await act(async () => { gate.resolve(); await queued; });
+    expect(h.fetcher).not.toHaveBeenCalled();
+    expect(mount.getByText("01.2 Atelier")).toBeTruthy();
+    await clickStructure("Créer les sections");
+    expect(h.writes.map(row => [row.parent_id, row.position])).toEqual([[autre, 2], [autre, 3]]);
+  } finally { h.unregister(); }
 });

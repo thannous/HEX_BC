@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/http/api-error";
-import { mapSupabaseError } from "@/lib/http/api-response";
+import { internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 import { countMarkPageFrames } from "./count-mark-geometry-server";
@@ -24,6 +24,7 @@ import { readPreparationRecord, type PreparationRecordRow } from "./preparation-
 import { parsePreparationSnapshot } from "./preparation-source-loader";
 import { readPlanRevisionSelection } from "./rules/plan-revisions-server";
 import { isTakeoffCountUnit } from "./units";
+import { boxContains } from "./vectors/geometry";
 import { readAttestedTakeoffPlan } from "./vectors/read-server";
 
 const FAILURE = "La recherche de symboles n’a pas pu être enregistrée.";
@@ -127,6 +128,15 @@ async function currentSearchPlans(access: AffaireAccess, plans: readonly Plan[],
   return (await Promise.all(counted.map((plan) => isCurrentSearchCopy(access, plan)))).every(Boolean);
 }
 
+async function readSymbolScopeStamp({ context, project }: AffaireAccess) {
+  const { data, error } = await createServiceRoleClient().rpc("read_takeoff_symbol_scope_stamp", {
+    p_tenant_id: context.tenantId, p_project_id: project.id,
+  });
+  if (error) throw mapSupabaseError(error, FAILURE);
+  if (!data) throw internalError(FAILURE);
+  return data;
+}
+
 async function currentSearchResult(access: AffaireAccess, result: SymbolSearchResult, preparation: PreparationRecordRow | null) {
   // Other readers can consult attested plans but may not see a competing index just filed in the dossier.
   const { data: fullVisibility, error } = await access.context.supabase.rpc("can_access_takeoff_project", {
@@ -134,7 +144,9 @@ async function currentSearchResult(access: AffaireAccess, result: SymbolSearchRe
   });
   if (error) throw mapSupabaseError(error, FAILURE);
   if (fullVisibility !== true) return { ...result, stale: null, verifiedTotal: null };
-  const stale = result.report.scopeKey !== currentSymbolSelection(preparation).scopeKey
+  const { scopeKey, scopeStamp } = result.report;
+  const stale = scopeKey !== currentSymbolSelection(preparation).scopeKey
+    || (scopeStamp !== undefined && scopeStamp !== await readSymbolScopeStamp(access))
     || !await currentSearchPlans(access, result.report.plans, preparation);
   return { ...result, stale, verifiedTotal: stale ? null : await verifiedSearchTotal(access, result) };
 }
@@ -159,8 +171,8 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   const context = await getAuthenticatedTakeoffContext();
   const { supabase, tenantId, userId } = context;
   const access = await requireAffaireAccess(projectId, "write");
-  const [detail, preparation] = await Promise.all([
-    readAffaireItemLine(projectId, command.itemId), readPreparationRecord(context, projectId),
+  const [detail, preparation, scopeStamp] = await Promise.all([
+    readAffaireItemLine(projectId, command.itemId), readPreparationRecord(context, projectId), readSymbolScopeStamp(access),
   ]);
   if (!detail) throw notFound("Poste de métré introuvable.");
   if (!detail.canReview) throw forbidden("Votre rôle ne permet pas de proposer des repères sur ce poste.");
@@ -245,7 +257,14 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
     return { fileId: source.document_id, planName: source.document_name, revision: source.revision,
       pages: pages?.slice(0, MAX_REPORTED_PAGES) ?? null, ...(total > MAX_REPORTED_PAGES && { omitted: total - MAX_REPORTED_PAGES }) };
   });
-  const report: SymbolSearchReport = { scopeKey: current.scopeKey, example: command.example, exclusions: command.exclusions, elapsedMs: 0,
+  const { planKey, jobId, fileId, planName, revision } = first.plan;
+  const { example, exclusions } = command;
+  const centre = { x: (example.box.x0 + example.box.x1) / 2, y: (example.box.y0 + example.box.y1) / 2 };
+  const inLegend = !example.isEquipment && exclusions.some(({ answerId, page, box }) =>
+    answerId === example.answerId && page === example.page && boxContains(box, centre));
+  const report: SymbolSearchReport = { scopeKey: current.scopeKey, scopeStamp, example, exclusions, elapsedMs: 0,
+    reference: { planKey, jobId, fileId, planName, revision, itemLabel: detail.line.label, inLegend },
+    proofTargets: entries.map(({ plan: { answerId, planName, revision } }) => ({ answerId, planName, revision })),
     plans: entries.map(({ plan }) => plan), ...(unreadPlans.length && { unreadPlans }),
     omittedPlans: omittedAnswers.length + unreadSources.length - unreadPlans.length };
   // Results sharing the same bytes and page are the same drawing, including copies stored in another set.

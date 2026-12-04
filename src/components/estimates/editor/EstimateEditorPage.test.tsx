@@ -1,14 +1,17 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { useAssistantWorkflowWebMcpTools } from "@/components/assistant/assistant-workflow-webmcp";
+import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { EstimateEditorPage } from "@/components/estimates/editor/EstimateEditorPage";
 import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate-line-focus-context";
 
+const assistantDock = vi.hoisted(() => vi.fn());
 const { useEditorState, showLineCalled } = vi.hoisted(() => ({ useEditorState: vi.fn(), showLineCalled: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ profile: null }) }));
-vi.mock("@/components/assistant/dock-context", () => ({ useAssistantScreen: () => {} }));
+vi.mock("@/components/assistant/dock-context", () => ({ useDashboardAssistant: assistantDock, useAssistantScreen: () => {} }));
 vi.mock("@/hooks/useEstimateEditorActivityController", () => ({ useEstimateEditorActivityController: () => ({}) }));
 vi.mock("@/hooks/useEstimateEditorHistoryController", () => ({
   useEstimateEditorHistoryController: () => ({ actions: {}, state: { isExecuting: false } }),
@@ -99,6 +102,30 @@ it("déclare les outils quand l’éditeur devient prêt et que le paramètre se
     page.rerender(<EstimateEditorPage versionId="version" webMcpEnabled={false} />);
     expect(signals.every(signal => signal.aborted)).toBe(true);
     expect(registerTool).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(document, "modelContext");
+  }
+});
+
+function AssistantDeclarations({ enabled }: { enabled: boolean }) {
+  useAssistantWorkflowWebMcpTools({ enabled, pathname: location.pathname, userId: "owner", tenantId: "tenant", versionId: "version",
+    hasSelectedLine: false, getSelectedLine: () => null, showWorkflow: () => false });
+  return null;
+}
+
+it.each([[true, false], [false, true], [true, true]])("déclare un seul contrôle (éditeur %s, assistant %s)", async (page, assistant) => {
+  history.replaceState(null, "", "/dashboard/estimates/version/edit");
+  assistantDock.mockReturnValue(assistant ? {} : null);
+  useEditorState.mockImplementation(function useTestEditorState() { return useReadyEditor(); });
+  const names: string[] = [];
+  Object.defineProperty(document, "modelContext", { configurable: true, value: {
+    registerTool(tool: WebMcpTool) { names.push(tool.name); },
+  } });
+  try {
+    render(<><EstimateEditorPage versionId="version" webMcpEnabled={page} canReadSendControl /><AssistantDeclarations enabled={assistant} /></>);
+    await waitFor(() => expect(names).toContain("lire_blocages_envoi"));
+    await act(async () => {});
+    expect(names.filter(name => /envoi/.test(name))).toEqual(["lire_blocages_envoi"]);
   } finally {
     Reflect.deleteProperty(document, "modelContext");
   }

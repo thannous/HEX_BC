@@ -1,5 +1,5 @@
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { TAKEOFF_COUNT_MARK_EDIT_REFUSALS, takeoffCountMarkEditRefusal, type TakeoffCountMark } from "@/lib/takeoff/count-marks";
+import { TAKEOFF_COUNT_MARK_EDIT_REFUSALS, takeoffCountMarkEditRefusal, type TakeoffCountMark, type TakeoffCountMarkState } from "@/lib/takeoff/count-marks";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import {
   TAKEOFF_COUNT_MARKS_PLAN_SENT,
@@ -35,12 +35,12 @@ export type Loaded = {
  * the first are read again from the start once: the marks shown are of one revision.
  */
 export async function readCountMarkLots(reader: CountMarksReader, target: { answerId: string; page: number },
-  from: Loaded | null, symbolSearchItemId?: string): Promise<Loaded> {
+  from: Loaded | null, symbolSearchItemId?: string, states: readonly TakeoffCountMarkState[] = REVIEWED_STATES): Promise<Loaded> {
   for (let attempt = 0; ; attempt += 1) {
     const start = attempt === 0 ? from : null;
     const bound = start ? start.lots + 1 : PAGE_LOTS_WITHOUT_ASKING;
     let view = await reader.readPage({ answerId: target.answerId, page: target.page, after: start?.nextAfter ?? null,
-      states: REVIEWED_STATES, ...(!start && symbolSearchItemId ? { symbolSearchItemId } : {}) });
+      states, ...(!start && symbolSearchItemId ? { symbolSearchItemId } : {}) });
     const symbolSearch = start ? start.view.symbolSearch : view.symbolSearch;
     const revision = start?.view.revision ?? view.revision;
     const marks = [...(start?.marks ?? []), ...view.marks];
@@ -48,7 +48,7 @@ export async function readCountMarkLots(reader: CountMarksReader, target: { answ
     let lots = (start?.lots ?? 0) + 1;
     let mixed = view.revision !== revision;
     while (!mixed && view.nextAfter && lots < bound) {
-      view = await reader.readPage({ answerId: target.answerId, page: target.page, after: view.nextAfter, states: REVIEWED_STATES });
+      view = await reader.readPage({ answerId: target.answerId, page: target.page, after: view.nextAfter, states });
       marks.push(...view.marks);
       Object.assign(names, view.names);
       lots += 1;

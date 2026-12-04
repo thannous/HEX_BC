@@ -14,22 +14,26 @@ import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quant
 type Props = {
   projectId: string; jobId: string; label: string; planName: string;
   review: MeasureReview; canReview: boolean; onRefresh: () => void; onRefused: (error: unknown) => boolean;
+  canRetainVerifiedCount?: boolean;
 };
 
-export function MeasureRetention({ projectId, jobId, label, planName, review, canReview, onRefresh, onRefused }: Props) {
-  const [intent, setIntent] = useState<string | null>(null);
+export function MeasureRetention({ projectId, jobId, label, planName, review, canReview, onRefresh, onRefused, canRetainVerifiedCount }: Props) {
+  const [intent, setIntent] = useState<{ id: string; useCount: boolean } | null>(null);
   const [checks, setChecks] = useState({ gap_checked: false, rules_checked: false, proof_checked: false });
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const expired = review.previously_retained && review.effective_decision === null;
   const settledAcceptance = review.effective_decision === "accepted" && (review.reason === "already_decided" || review.reason === "quantity_choice");
+  const offeredCount = canReview && canRetainVerifiedCount ? review.verified_count : undefined;
+  const selectedCount = intent?.useCount ? offeredCount : undefined;
+  const selected = selectedCount ?? review;
   const requirements = [
-    { key: "gap_checked", needed: review.gap_required, text: "J’ai vérifié l’écart à la DPGF." },
-    { key: "rules_checked", needed: review.rules_required, text: "J’ai vérifié les justifications des contrôles en échec." },
-    { key: "proof_checked", needed: review.proof_required, text: "J’ai vérifié la preuve de la mesure." },
+    { key: "gap_checked", needed: selected.gap_required, text: "J’ai vérifié l’écart à la DPGF." },
+    { key: "rules_checked", needed: selected.rules_required, text: "J’ai vérifié les justifications des contrôles en échec." },
+    { key: "proof_checked", needed: selected.proof_required, text: "J’ai vérifié la preuve de la mesure." },
   ] as const;
-  const ready = !review.reason && requirements.every(({ key, needed }) => !needed || checks[key]);
+  const ready = (intent?.useCount ? Boolean(selectedCount) : !review.reason) && requirements.every(({ key, needed }) => !needed || checks[key]);
   const actionable = canReview && (review.reason === null || review.reason === "justification_required");
   const location = (page: number | null) => page === null ? "" : ` · page ${page}`;
   const links = review.rows.filter(row => row.needs_justification && row.id).map(row => {
@@ -40,9 +44,11 @@ export function MeasureRetention({ projectId, jobId, label, planName, review, ca
   const amount = (value: number | null, unit = review.unit) => value === null ? "Aucune" : formatItemQuantity(value, unit);
   const facts = <div className="space-y-2">
     <p>Quantité observée · {amount(review.quantity)}</p>
+    {selectedCount && <><p>Comptage vérifié · {amount(selectedCount.quantity, selectedCount.unit)}</p>
+      <p>Pages avec repères retenus · {selectedCount.pages.join(", ")}</p></>}
     <p>Référence DPGF · {amount(review.reference, review.expected_unit)}</p>
-    {review.gap !== null && <p>Écart à la DPGF · {amount(review.gap)}</p>}
-    {review.proof_required && <p>Confiance sous le seuil qui demande de vérifier la preuve.</p>}
+    {selected.gap !== null && <p>Écart à la DPGF · {amount(selected.gap, selected.unit)}</p>}
+    {selected.proof_required && <p>Confiance sous le seuil qui demande de vérifier la preuve.</p>}
     {review.rows.map(row => <div key={row.observation_id}>
       <p className="font-medium">Contribution{location(row.page)}</p>
       <p>Quantité de la contribution · {amount(row.quantity, row.unit)}</p>
@@ -53,13 +59,20 @@ export function MeasureRetention({ projectId, jobId, label, planName, review, ca
       {row.justification.length > 0 && <p>Justification de {row.author ?? "l’auteur"} · {row.justification.join(" · ")}</p>}
     </div>)}
   </div>;
+  function open(useCount: boolean) {
+    setChecks({ gap_checked: false, rules_checked: false, proof_checked: false });
+    setError("");
+    setIntent({ id: crypto.randomUUID(), useCount });
+  }
   async function submit() {
     if (!intent || !ready || sending.current) return;
     sending.current = true;
     setBusy(true);
     setError("");
     try {
-      await sendMeasureRetention(projectId, review.answer_id, { intent_key: intent, acknowledgement: { revision: review.revision, ...checks } });
+      await sendMeasureRetention(projectId, review.answer_id, { intent_key: intent.id, acknowledgement: {
+        revision: selected.revision, ...checks, ...(selectedCount && { quantity_source: "verified_count" as const }),
+      } });
       setIntent(null);
       onRefresh();
     } catch (caught) {
@@ -71,16 +84,17 @@ export function MeasureRetention({ projectId, jobId, label, planName, review, ca
   return <div className="space-y-2">
     {expired && <><p role="status">Les éléments sur lesquels vous aviez retenu cette mesure ont changé. Vérifiez la mesure à nouveau.</p>{facts}</>}
     {review.retained && <p>Retenu sur ce plan · {amount(review.retained.quantity, review.retained.unit)}</p>}
-    {review.reason && !settledAcceptance && <p>{measureRefusals[review.reason]}</p>}
+    {review.reason && !settledAcceptance && !offeredCount && <p>{measureRefusals[review.reason]}</p>}
     {canReview && review.reason === "justification_required" && links}
-    {actionable && <Button variant="outline" size="sm" onClick={() => {
-      setChecks({ gap_checked: false, rules_checked: false, proof_checked: false }); setError(""); setIntent(crypto.randomUUID());
-    }}>Retenir cette mesure</Button>}
+    {actionable && <Button variant="outline" size="sm" onClick={() => open(false)}>Retenir cette mesure</Button>}
+    {offeredCount && <Button variant="outline" size="sm" onClick={() => open(true)}>
+      Retenir le comptage vérifié ({amount(offeredCount.quantity, offeredCount.unit)})
+    </Button>}
     {!intent && error && <p role="alert">{error}</p>}
     {intent && <Dialog open onOpenChange={open => { if (!open && !busy) setIntent(null); }}>
       <DialogContent><DialogHeader><DialogTitle>Retenir cette mesure</DialogTitle><DialogDescription>{label} · {planName}</DialogDescription></DialogHeader>
         {facts}
-        {review.reason && <p>{measureRefusals[review.reason]}</p>}
+        {review.reason && !selectedCount && <p>{measureRefusals[review.reason]}</p>}
         {links}
         {requirements.filter(check => check.needed).map(({ key, text }) => <label key={key} className="flex items-start gap-2">
           <input type="checkbox" checked={checks[key]} disabled={busy} onChange={event => setChecks({ ...checks, [key]: event.target.checked })} />{text}

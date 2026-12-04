@@ -1,0 +1,150 @@
+import { isSamePlanIdentity, readIndexedPlanFilename, type PlanIdentity } from "@/lib/takeoff/plan-revision-identity";
+import type { IntakePlanRevisionProof } from "./intake";
+
+export type IntakePlanRevisionNotice = {
+  kind: "new_revision" | "probable_reexport";
+  previousDocumentId: string;
+  previousName: string;
+  previousRevision: string;
+  currentRevision: string;
+  inferredFromName?: true;
+};
+
+export type IntakePlanRevisionImpact = {
+  itemId: string;
+  label: string;
+  answerId: string;
+  jobId: string;
+  documentId: string;
+  revision: string;
+  page: number;
+};
+
+export function formatIntakePlanRevisionNotice(notice: IntakePlanRevisionNotice) {
+  const filename = notice.inferredFromName ? " · d’après le nom du fichier" : "";
+  return notice.kind === "new_revision"
+    ? `Indice ${notice.currentRevision} au dépôt · « ${notice.previousName} » est à l’indice ${notice.previousRevision}${filename}`
+    : `Même plan et même indice que « ${notice.previousName} » · réexport probable${filename}. Vérifiez avant de chiffrer.`;
+}
+
+type PlanDocument = { id: string; created_at: string; file_name: string; document_kind: string; upload_status: string;
+  storage_path: string | null; deletion_token: string | null; drive_file_id: string | null; content_sha256?: string | null;
+  extracted_metadata: { planRevisionProof?: IntakePlanRevisionProof } };
+
+/** Punctuation around an otherwise identical drawing number varies between names and cartouches. */
+export const intakeDrawingNumber = (number: string) => number.toLowerCase().trim().replace(/[\s._/-]+/g, "-")
+  .replace(/^([a-z]{1,14})-([0-9]+[a-z]?)$/, "$1$2");
+
+export function isIntakePlanCandidate(document: PlanDocument) {
+  return document.upload_status === "uploaded" && Boolean(document.storage_path) && !document.deletion_token && !document.drive_file_id
+    && /\.pdf$/i.test(document.file_name.trim()) && ["plans", "a_classer"].includes(document.document_kind);
+}
+
+const scopeFields = ["building", "level", "discipline"] as const;
+function exactScope(left: PlanIdentity, right: PlanIdentity) {
+  return scopeFields.some((key) => left[key]) && scopeFields.every((key) => left[key] === right[key]);
+}
+
+function comparableScope(left: PlanIdentity, right: PlanIdentity) {
+  return scopeFields.some((key) => left[key] && right[key]) || !scopeFields.some((key) => left[key]) || !scopeFields.some((key) => right[key]);
+}
+
+function readsIndexFromTitleBlock(document: PlanDocument) {
+  const proof = document.extracted_metadata.planRevisionProof;
+  return proof?.source === "title_block" && proof.indexSource !== "filename";
+}
+
+function contradictsScope(left: PlanIdentity, right: PlanIdentity) {
+  return scopeFields.some((key) => left[key] && right[key] && left[key] !== right[key]);
+}
+
+function conflictsOnKnownScope(identities: PlanIdentity[]) {
+  return scopeFields.some((key) => new Set(identities.map((identity) => identity[key]).filter(Boolean)).size > 1);
+}
+
+function disjointPlanScopes(identities: PlanIdentity[]) {
+  const combinations = new Set(identities.map((identity) => scopeFields.reduce((mask, key, index) => mask | (identity[key] ? 1 << index : 0), 0)));
+  combinations.delete(0);
+  return [...combinations].some((left) => [...combinations].some((right) => (left & right) === 0));
+}
+
+/** Compare only earlier, locally deposited PDF versions that are active in the same dossier. */
+export function intakePlanRevisionHistory(documents: readonly PlanDocument[]) {
+  const notices = new Map<string, IntakePlanRevisionNotice>();
+  type IndexedPlan = PlanIdentity & { number: string; revision: string };
+  const byNumber = new Map<string, Array<{ document: PlanDocument; identity: IndexedPlan; confirmed: boolean }>>();
+  const ordered = [...documents].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  for (const document of ordered) {
+    if (!isIntakePlanCandidate(document)) continue;
+    const proof = document.extracted_metadata.planRevisionProof;
+    const confirmed = document.document_kind === "plans" || proof?.source === "title_block";
+    const plan = proof === undefined ? readIndexedPlanFilename(document.file_name) : proof?.identity;
+    if (!plan?.number || !plan.revision) continue;
+    const number = intakeDrawingNumber(plan.number);
+    const identity = { ...plan, number, revision: plan.revision };
+    const earlier = byNumber.get(number) ?? [];
+    const source = (piece: PlanDocument, plan_identity: PlanIdentity) => ({ document_id: piece.id, document_name: piece.file_name,
+      logical_document_id: null, content_hash: piece.content_sha256 ?? null, plan_identity });
+    const current = source(document, identity);
+    const compatible = earlier.filter((entry) => comparableScope(identity, entry.identity) && isSamePlanIdentity(current, source(entry.document, entry.identity)));
+    earlier.push({ document, identity, confirmed });
+    byNumber.set(number, earlier);
+    const comparable = confirmed ? compatible : compatible.filter((entry) => entry.confirmed);
+    const exact = comparable.filter((entry) => exactScope(identity, entry.identity));
+    const scopes = compatible.map((entry) => entry.identity);
+    if (conflictsOnKnownScope(scopes) || (!exact.length && disjointPlanScopes(scopes))) continue;
+    const sameScope = exact.length ? exact : comparable;
+    const verified = sameScope.filter((entry) => readsIndexFromTitleBlock(entry.document));
+    const candidates = verified.length ? verified : sameScope;
+    // If an older index is deposited again, compare it to its own earlier copy.
+    const namedReexport = confirmed && !readsIndexFromTitleBlock(document) ? sameScope.findLast((entry) =>
+      entry.confirmed && entry.identity.revision === plan.revision) : undefined;
+    const previous = namedReexport ?? candidates.findLast((entry) => entry.identity.revision === plan.revision) ?? candidates.at(-1);
+    if (previous?.identity.revision) {
+      const previousHash = previous.document.content_sha256;
+      const currentHash = document.content_sha256;
+      const comparableBytes = previousHash && currentHash;
+      const indexChanged = previous.identity.revision !== plan.revision;
+      if ((indexChanged || comparableBytes) && (!comparableBytes || previousHash !== currentHash)) {
+        const fromName = !readsIndexFromTitleBlock(document) || !readsIndexFromTitleBlock(previous.document);
+        notices.set(document.id, { kind: indexChanged ? "new_revision" : "probable_reexport",
+          previousDocumentId: previous.document.id, previousName: previous.document.file_name,
+          previousRevision: previous.identity.revision, currentRevision: plan.revision,
+          ...(fromName && { inferredFromName: true }) });
+      }
+    }
+  }
+  // Start with the deposited sheet's scope. An unambiguous older copy can confirm a missing scope field. Ambiguous
+  // copies add neither evidence nor scope, but do not prevent an older sheet from matching what we already know.
+  const earlierCopies = new Map<string, Map<string, string>>();
+  for (const sheets of byNumber.values()) {
+    if (!sheets.some(({ document }) => notices.get(document.id)?.kind === "new_revision")) continue;
+    const knownScopes = sheets.map(({ identity }) => identity);
+    const unambiguousScopes = new Map<string, boolean>();
+    const isUnambiguous = (identity: IndexedPlan) => {
+      const key = JSON.stringify(scopeFields.map((field) => identity[field]));
+      const cached = unambiguousScopes.get(key);
+      if (cached !== undefined) return cached;
+      const plausible = knownScopes.filter((other) => comparableScope(identity, other) && !contradictsScope(identity, other));
+      const hasKnownScope = scopeFields.some((field) => identity[field]);
+      const unambiguous = !conflictsOnKnownScope(plausible) && (hasKnownScope || !disjointPlanScopes(plausible));
+      unambiguousScopes.set(key, unambiguous);
+      return unambiguous;
+    };
+    for (const [index, current] of sheets.entries()) {
+      if (notices.get(current.document.id)?.kind !== "new_revision" || !isUnambiguous(current.identity)) continue;
+      const copies = new Map<string, string>();
+      const verifiedScope = { ...current.identity };
+      for (let olderIndex = index - 1; olderIndex >= 0; olderIndex--) {
+        const older = sheets[olderIndex];
+        if (older.identity.revision === current.identity.revision || (!older.confirmed && !current.confirmed)
+          || !comparableScope(verifiedScope, older.identity) || contradictsScope(verifiedScope, older.identity)
+          || !isUnambiguous(older.identity)) continue;
+        if (older.confirmed) for (const field of scopeFields) verifiedScope[field] ??= older.identity[field];
+        copies.set(older.document.id, older.identity.revision);
+      }
+      if (copies.size > 0) earlierCopies.set(current.document.id, copies);
+    }
+  }
+  return { notices, earlierCopies };
+}

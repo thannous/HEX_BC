@@ -8,7 +8,7 @@ export async function GET(
 ) {
   try {
     const versionId = await uuidRouteParam(params, "versionId");
-    const data = await getEstimateSendGating(versionId);
+    const data = await getEstimateSendGating(versionId, { rereadRevision: true });
     return ok(data);
   } catch (error) {
     return toErrorResponse(error);

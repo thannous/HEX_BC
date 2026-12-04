@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { PLAN_FILES_BUCKET, TAKEOFF_FILES_BUCKET } from "@/lib/storage/buckets";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { matchesAttestedPlanFile, sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import {
   getAuthenticatedTakeoffContext,
@@ -12,12 +13,10 @@ import {
   type AuthenticatedTakeoffContext,
   type TakeoffJobDetailRow,
 } from "@/lib/takeoff/job-read-server";
-import { buildPlanFileStoragePath, sanitizePlanPdfFilename } from "@/lib/takeoff/plan-file-display-name";
 import { PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
 import { readPreparationRecord } from "@/lib/takeoff/preparation-repository";
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
 import { ambiguousOldTraceItems, pipeTraceExcluded, pipeTraceSheet } from "@/lib/takeoff/pipe-trace-sheet-server";
-import { parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
@@ -77,16 +76,12 @@ export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffCon
     return { ok: false, reason: "not_attested" };
   }
 
-  const snapshot = parsePreparationSnapshot(job.preparation_snapshot);
-  const source = snapshot?.preparation.sources.find(candidate => candidate.document_id === fileId
-    && candidate.plan_set_id === job.plan_set_id && candidate.kind === "plan" && candidate.active && candidate.confirmed);
+  const source = sealedTakeoffPlanSources(job.plan_set_id, job.preparation_snapshot).find(candidate => candidate.document_id === fileId);
   if (!source?.content_hash || !source.file_path) return { ok: false, reason: "not_attested" };
   const { data: file, error: fileError } = await supabase.from("plan_files").select("file_path,file_name,metadata")
     .eq("id", fileId).eq("tenant_id", tenantId).eq("plan_set_id", job.plan_set_id).maybeSingle();
   if (fileError) readError(jobId, "Impossible de lire le plan du métré.", fileError);
-  if (!file || file.file_path !== source.file_path || file.file_path !== buildPlanFileStoragePath({
-    tenantId, setId: job.plan_set_id, fileId, fileName: sanitizePlanPdfFilename(file.file_name),
-  })) return { ok: false, reason: "copy_unreadable" };
+  if (!file || !matchesAttestedPlanFile(tenantId, job.plan_set_id, fileId, source, file)) return { ok: false, reason: "copy_unreadable" };
   // The copy's own generation, as the member reads its row: never a date, nothing for a copy they may not read.
   const generation = (file.metadata && typeof file.metadata === "object" ? file.metadata as Record<string, unknown> : {}).intake_generation;
   return { ok: true, filePath: file.file_path, contentHash: source.content_hash,

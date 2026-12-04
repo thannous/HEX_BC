@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { Worker as NodeWorker } from "node:worker_threads";
@@ -7,13 +9,31 @@ import {
   detectTabularPdfTablesFromLayout,
 } from "@/lib/imports/tabular-pdf-extraction";
 
+import { buildApprovedTabularPdfRows } from "@/lib/imports/tabular-pdf";
+
+const headings = ["N", "Désignation", "Unité", "Qté", "PU HT", "Total HT"];
+const article = ["B01", "Lavabo en céramique", "u", "3", "11,15", "33,45"];
+
+async function extractPositionedTables(rows: string[][]) {
+  const { PDFDocument, StandardFonts } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const page = pdf.addPage([595, 842]);
+  const positions = [35, 95, 305, 355, 410, 496, 540];
+  rows.forEach((cells, row) => cells.forEach((value, i) => {
+    if (value) page.drawText(value, { x: positions[i], y: 740 - row * 22, font, size: 9 });
+  }));
+  const layout = await __testing__.runPdfJsWorkerWithDeadline(Uint8Array.from(await pdf.save()).buffer);
+  return detectTabularPdfTablesFromLayout(layout);
+}
+
 describe("detectTabularPdfTablesFromLayout", () => {
   it("splits tables per page when layout output contains form feeds", () => {
     const result = detectTabularPdfTablesFromLayout(
       [
         "Code     Description",
         "A-001    Cable",
-        "\f",
+        "\f\f", // The scanned middle page contains no native text.
         "Code     Description",
         "A-002    Gaine",
       ].join("\n")
@@ -21,7 +41,70 @@ describe("detectTabularPdfTablesFromLayout", () => {
 
     expect(result).toHaveLength(2);
     expect(result[0]?.source_page).toBe(1);
-    expect(result[1]?.source_page).toBe(2);
+    expect(result[1]?.source_page).toBe(3);
+  });
+
+  it("keeps a sparse subtotal in the two columns at its printed coordinates", async () => {
+    const [table] = await extractPositionedTables([
+      headings, article, ["", "Sous-total", "", "", "", "55,75"],
+      ["", "Sous-total", "", "", "44,60", ""],
+    ]);
+    expect(table.rows[1]).toEqual({ row_index: 1, cells: ["", "Sous-total", "", "", "", "55,75"] });
+    expect(table.rows[2].position_uncertain).toBe(true);
+  });
+
+  it.each(["€", "234,56"])("refuses a missing quantity even when a separate %s fills the fragment count", async extra => {
+    const tables = await extractPositionedTables([
+      headings, article, ["A02", "Réserve", "ml", "", "7,25", "120,00", extra],
+      ["", "Sous-total", "", "", "", "55,75"],
+    ]);
+    expect(tables[0].rows[1].cells).toHaveLength(6);
+    expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
+  });
+
+  it("rejects a shifted amount under a free-form price heading", async () => {
+    const tables = await extractPositionedTables([
+      ["N", "Désignation", "Unité", "Qté", "Prix fourniture", "Total HT"],
+      article, ["A02", "Réserve", "ml", "3", "", "120,00", "€"],
+      ["", "Sous-total", "", "", "", "55,75"],
+    ]);
+    expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
+  });
+
+  it("binds a printed subtotal to its own table when two headings touch", async () => {
+    const tables = await extractPositionedTables([
+      ["N", "Désignation", "Unité", "Qté", "Remise", "PU HT"], article,
+      headings, article, ["", "Sous-total", "", "", "", "16,00"],
+    ]);
+    expect(tables).toHaveLength(2);
+    const rows = buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:1"]) });
+    expect(rows.at(-1)).toMatchObject({ "Désignation": "Sous-total", "PU HT": null, "Total HT": "16,00" });
+  });
+
+  it("treats a tabbed Poppler footer as unlocated when the last column is a unit price", async () => {
+    const layout = await __testing__.extractLayoutTextFromPdfWithPdftotext(
+      new File(["%PDF-1.7"], "source.pdf"),
+      async () => ({ stdout: "N  Désignation  Quantité  Prix unitaire\nA  Tube         3         11,15\nSous-total\t\t\t55,75\f" })
+    );
+    const tables = detectTabularPdfTablesFromLayout(layout);
+    expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
+  });
+
+  it("keeps the fixed-width Code article heading and the four actual PDF columns", async () => {
+    const source = await readFile(new URL("../../../e2e/fixtures/us22_live_tabular.pdf", import.meta.url));
+    const layout = await __testing__.runPdfJsWorkerWithDeadline(Uint8Array.from(source).buffer);
+
+    expect(detectTabularPdfTablesFromLayout(layout)).toEqual([{
+      source_page: 1,
+      table_index: 0,
+      title: "DPGF Lot CVC",
+      headers: ["Code article", "Description", "Qt", "PU HT"],
+      rows: [
+        { row_index: 0, cells: ["A-001", "Cable cuivre", "12", "450.00"] },
+        { row_index: 1, cells: ["A-002", "Disjoncteur", "4", "90.00"] },
+        { row_index: 2, cells: ["A-003", "Gaine technique", "18", "120.50"] },
+      ],
+    }]);
   });
 
   it("keeps narrow rendered cells separated when rebuilding layout text", () => {

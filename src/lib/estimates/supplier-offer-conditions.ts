@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 
 export type SelectedSupplierDetails = {
@@ -39,6 +40,7 @@ export type SupplierOfferConditions = {
   valid_from?: string | null;
   valid_to?: string | null;
   is_active?: boolean;
+  is_withdrawn?: boolean;
   /** Raw offer price and A7 marking, read with the conditions (sub-lot 2.2). */
   unit_price_cents?: number | null;
   zero_price_kind?: string | null;
@@ -56,7 +58,7 @@ export async function readSupplierOfferConditions(
 ): Promise<Map<string, SupplierOfferConditions>> {
   if (priceIds.length === 0) return new Map<string, SupplierOfferConditions>();
   const { data, error } = await supabase.from("supplier_pricebook")
-    .select("id, unit, min_quantity, valid_from, valid_to, is_active, unit_price_cents, zero_price_kind, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding")
+    .select("id, unit, min_quantity, valid_from, valid_to, is_active, unit_price_cents, zero_price_kind, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding, supplier_catalog_items!supplier_pricebook_supplier_catalog_item_id_fkey(is_active)")
     .eq("tenant_id", tenantId)
     .in("id", Array.from(new Set(priceIds)));
   if (error) throw mapSupabaseError(error, "Impossible de vérifier les conditions fournisseurs.");
@@ -66,6 +68,7 @@ export async function readSupplierOfferConditions(
     valid_from: row.valid_from,
     valid_to: row.valid_to,
     is_active: row.is_active,
+    ...(resolveEmbeddedOne(row.supplier_catalog_items)?.is_active === false && { is_active: false, is_withdrawn: true }),
     unit_price_cents: row.unit_price_cents,
     zero_price_kind: row.zero_price_kind,
     estimate_unit_code: row.estimate_unit_code,

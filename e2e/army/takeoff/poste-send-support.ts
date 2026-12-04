@@ -4,10 +4,12 @@ import type { Browser } from "@e2e-dev/web";
 import { createClient } from "@supabase/supabase-js";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
-import type { VectorItemRecord, VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
+import { buildAffaireIntakeStoragePath } from "@/lib/affaires/intake";
+import { buildPlanFileStoragePath, sanitizePlanPdfFilename } from "@/lib/takeoff/plan-file-display-name";
 import { PLUMBING_TEMPLATE, templatePosteDrafts } from "@/lib/takeoff/plumbing-template";
 import { posteOriginKey, posteSourceId, type PosteOrigin } from "@/lib/takeoff/poste-list";
 import { createEmptyTakeoffPreparation } from "@/lib/takeoff/preparation";
+import type { VectorItemRecord, VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
 import { querySql } from "../local/calculation-gate-support";
 import type { DedicatedOwner } from "../local/dedicated-owner";
@@ -30,6 +32,8 @@ export type SendSeedPlan = {
   /** The bytes of the plan, stored where the dossier stores them (a location is attested on them). */
   pdf?: Buffer;
   revision?: string;
+  pageCount?: number;
+  intakePiece?: true;
   /** The plan whose bytes this one is a copy of: the same document, page for page, for the page guard. */
   copyOf?: string;
 };
@@ -38,7 +42,7 @@ export type SeededSend = {
   projectId: string;
   planSetId: string;
   items: Record<string, string>;
-  plans: Array<{ name: string; fileId: string; jobId: string; digest: string }>;
+  plans: Array<{ name: string; fileId: string; jobId: string; digest: string; documentId?: string }>;
 };
 
 /** A fictional plan of `pages` pages, each saying its number. */
@@ -57,7 +61,7 @@ const PAGES = [2, 7];
 export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: string; labels: string[]; plans: SendSeedPlan[];
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
-  sectionPaths?: Record<string, string[]>; unit?: "u" | "m" | "m2"; itemUnits?: Record<string, "u" | "m" | "m2">; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
+  sectionPaths?: Record<string, string[]>; unit?: "u" | "m" | "m2"; itemUnits?: Record<string, "u" | "ens" | "m" | "m2">; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
   shippedTemplateEntries?: boolean;
   pages?: number[];
   calibration?: { planName: string; page: number; referenceMetres: number; paperMillimetres: number };
@@ -86,19 +90,25 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
     : templateEntries.get(label)?.origin ??
       { kind: "manual", intentId: intent, addedBy: owner.userId, addedAt: new Date().toISOString(), addedInRevision: 1 } as const;
   const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
-  const storage = createClient(backend.origin, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
-    .storage.from("plan-files");
-  const plans: Array<SeededSend["plans"][number] & { token: string; path: string; size: number; spec: SendSeedPlan }> = [];
+  const { storage } = createClient(backend.origin, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const plans: Array<SeededSend["plans"][number] & { token: string; path: string; storedName: string; size: number; spec: SendSeedPlan; intakePath?: string }> = [];
   for (const spec of input.plans) {
     const fileId = randomUUID();
     const original = spec.copyOf ? plans.find((plan) => plan.name === spec.copyOf) : undefined;
     if (spec.copyOf && !original) throw new Error("A copy names a plan seeded before it.");
     const digest = original?.digest ?? createHash("sha256").update(spec.pdf ?? fileId).digest("hex");
-    const path = [owner.tenantId, ids.planSet, fileId, spec.name].join("/");
-    if (spec.pdf && (await storage.upload(path, spec.pdf, { contentType: "application/pdf" })).error) {
+    const storedName = spec.intakePiece ? sanitizePlanPdfFilename(spec.name) : spec.name;
+    const path = buildPlanFileStoragePath({ tenantId: owner.tenantId, setId: ids.planSet, fileId, fileName: storedName });
+    if (spec.pdf && (await storage.from("plan-files").upload(path, spec.pdf, { contentType: "application/pdf" })).error) {
       throw new Error("The plan's bytes were not stored.");
     }
-    plans.push({ name: spec.name, fileId, jobId: randomUUID(), digest, token: randomUUID(), path, size: spec.pdf?.length ?? 8, spec });
+    const documentId = spec.intakePiece ? randomUUID() : undefined;
+    const intakePath = documentId ? buildAffaireIntakeStoragePath({ tenantId: owner.tenantId, projectId: ids.project,
+      uploadId: ids.upload, documentId, fileName: spec.name }) : undefined;
+    if (intakePath && (!spec.pdf || (await storage.from("affaire-intake").upload(intakePath, spec.pdf, { contentType: "application/pdf" })).error)) {
+      throw new Error("The dossier piece's bytes were not stored.");
+    }
+    plans.push({ name: spec.name, fileId, jobId: randomUUID(), digest, token: randomUUID(), path, storedName, size: spec.pdf?.length ?? 8, spec, documentId, intakePath });
   }
   const selection = { profileId: "profil-fictif", model: "modele-fictif", reasoningEffort: null, hostId: host,
     authorizationId: "autorisation-fictive" };
@@ -120,7 +130,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   preparation.processing = { level: "C", provider: "chatgpt" };
   preparation.sources = plans.map((plan) => ({ document_id: plan.fileId, document_name: plan.name, kind: "plan" as const, revision: plan.spec.revision ?? "A",
     source_version: "version-fictive-1", pages, active: true, confirmed: true, plan_set_id: ids.planSet, file_path: plan.path,
-    page_count: 9, logical_document_id: null, content_hash: plan.digest, source_updated_at: null, mime_type: "application/pdf",
+    page_count: plan.spec.pageCount ?? 9, logical_document_id: null, content_hash: plan.digest, source_updated_at: null, mime_type: "application/pdf",
     page_triage: null }));
   if (input.initiallyDistinct) {
     const [left, right] = input.initiallyDistinct.map((name) => {
@@ -136,10 +146,10 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
     order: { kind: "item_list", version: 2, list: { revision_id: ids.revision, revision: 1, content_sha256: "1".repeat(64),
       item_count: input.labels.length } },
     dispatch: { order: "display_name", version: 1 },
-    units: plans.map((plan, index) => ({ key: `plan:${plan.fileId}`, ordinal: index + 1, plans: [plan.fileId], pages, page_count: 9,
+    units: plans.map((plan, index) => ({ key: `plan:${plan.fileId}`, ordinal: index + 1, plans: [plan.fileId], pages, page_count: plan.spec.pageCount ?? 9,
       vector_pages: new Set(plan.spec.vectorSurfaces?.map(({ pageId }) => pageId)).size, budget: unitBudget })),
-    plans: plans.map((plan) => ({ entry_key: plan.fileId, plan_file_id: plan.fileId, name: plan.name, logical_id: plan.fileId,
-      intake_document_id: null, generation: "generation-fictive-1", content_sha256: plan.digest, pages, page_count: 9 })),
+    plans: plans.map((plan) => ({ entry_key: plan.fileId, plan_file_id: plan.fileId, name: plan.name, logical_id: plan.documentId ?? plan.fileId,
+      intake_document_id: plan.documentId ?? null, generation: "generation-fictive-1", content_sha256: plan.digest, pages, page_count: plan.spec.pageCount ?? 9 })),
     // The request's budget is its plans' (the seal compares the sum of the units' budgets with it).
     coverage: { plans_retained: plans.length, plans_omitted: [] }, references: [],
     budget: { tokens: unitBudget.tokens * plans.length, cost_cents: unitBudget.cost_cents * plans.length },
@@ -210,12 +220,24 @@ insert into public.feature_flags (tenant_id, flag_key, enabled) values ('${owner
 on conflict (tenant_id, flag_key) do update set enabled = true;
 insert into public.estimate_projects (id, tenant_id, user_id, name) values ('${ids.project}', '${owner.tenantId}', '${owner.userId}', ${text(input.name)});
 insert into public.affaire_intake_uploads (id, project_id, created_by, status) values ('${ids.upload}', '${ids.project}', '${owner.userId}', 'ready');
+insert into public.affaire_intake_documents (id, upload_id, created_by, file_name, mime_type, size_bytes, storage_path, content_sha256,
+  upload_status, classification_status, document_kind, classification_source, classified_at, classified_by)
+select (p->>'id')::uuid, '${ids.upload}', '${owner.userId}', p->>'name', 'application/pdf', (p->>'size')::integer,
+  p->>'path', p->>'hash', 'uploaded', 'classified', 'plans', 'manual', now(), '${owner.userId}'
+from jsonb_array_elements(${literal(plans.filter((plan) => plan.documentId).map((plan) => ({
+  id: plan.documentId, name: plan.name, size: plan.size, path: plan.intakePath, hash: plan.digest,
+})))}) as x(p);
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 values ('${ids.brief}', '${ids.project}', '${ids.upload}', 'confirme', 'Résumé fictif', 'Objet fictif', now(), '${owner.userId}');
 insert into public.plan_sets (id, tenant_id, project_id, name) values ('${ids.planSet}', '${owner.tenantId}', '${ids.project}', 'Plans du dossier');
-insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash)
-select (p ->> 'id')::uuid, '${owner.tenantId}', '${ids.planSet}', p ->> 'name', p ->> 'path', 'application/pdf', (p ->> 'size')::integer, 9, p ->> 'hash'
-from jsonb_array_elements(${literal(plans.map((plan) => ({ id: plan.fileId, name: plan.name, path: plan.path, size: plan.size, hash: plan.spec.pdf ? plan.digest : null })))}) as x(p);
+insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash, metadata)
+select (p->>'id')::uuid, '${owner.tenantId}', '${ids.planSet}', p->>'name', p->>'path', 'application/pdf', (p->>'size')::integer,
+  (p->>'pageCount')::integer, p->>'hash', case when d.id is null then '{}'::jsonb else jsonb_build_object(
+    'source','affaire-intake','intake_document_id',d.id,'intake_storage_path',d.storage_path,'intake_generation',d.plan_copy_generation,
+    'original_file_name',d.file_name) end
+from jsonb_array_elements(${literal(plans.map((plan) => ({ id: plan.fileId, name: plan.storedName, path: plan.path, size: plan.size,
+  hash: plan.spec.pdf ? plan.digest : null, pageCount: plan.spec.pageCount ?? 9, documentId: plan.documentId,
+})))}) as x(p) left join public.affaire_intake_documents d on d.id=(p->>'documentId')::uuid;
 -- The list as its write function stores it (its digest is fictional: the seal compares it with itself).
 set local session_replication_role = replica;
 insert into public.takeoff_list_items (id, tenant_id, project_id, origin_kind, created_in_revision, created_by)
@@ -269,7 +291,11 @@ with added as (insert into private.takeoff_item_list_order_activation (active_fr
   returning 1) insert into seed_activations_added select 'item_list' from added;
 
 select outcome from public.launch_manual_takeoff_plan_request('${owner.tenantId}', '${ids.project}', '${owner.userId}', '${ids.intent}',
-  'initial', null, ${text(host)}, ${literal(selection)}, ${literal(manifest)},
+  'initial', null, ${text(host)}, ${literal(selection)}, jsonb_set(${literal(manifest)},'{plans}',(
+    select jsonb_agg(case when d.id is null then p else p || jsonb_build_object('generation',d.plan_copy_generation) end order by n)
+    from jsonb_array_elements(${literal(manifest.plans)}) with ordinality as x(p,n)
+    left join public.affaire_intake_documents d on d.id=(p->>'intake_document_id')::uuid
+  )),
   (select confirmed_snapshot from public.takeoff_preparations where project_id = '${ids.project}'), ${literal(jobs)},
   '${ids.planSet}', 1, array[${plans.map((plan) => `'${plan.fileId}'::uuid`).join(", ")}]);
 ${publications.join("\n")}
@@ -284,7 +310,7 @@ select 'ITEM_SEND_SEEDED';
   const output = await querySql(sql);
   if (!output.includes("ITEM_SEND_SEEDED")) throw new Error("The item send seed did not commit.");
   return { projectId: ids.project, planSetId: ids.planSet, items,
-    plans: plans.map(({ name, fileId, jobId, digest }) => ({ name, fileId, jobId, digest })) };
+    plans: plans.map(({ name, fileId, jobId, digest, documentId }) => ({ name, fileId, jobId, digest, ...(documentId && { documentId }) })) };
 }
 
 /** A newer request for the same logical plan, without a published answer. */
@@ -335,7 +361,7 @@ commit;`);
  * The member accepts the measured items of one plan, in that plan's scope, through the table's own command in their
  * session (its claims), as « Accepter les mesurés sans anomalie » does: what is retained, and only that, is sent.
  */
-export async function acceptOnPlan(owner: DedicatedOwner, projectId: string, plan: { fileId: string; jobId: string }, itemIds: string[]) {
+export async function acceptOnPlan(owner: DedicatedOwner, projectId: string, plan: { fileId: string; jobId: string; documentId?: string }, itemIds: string[]) {
   const targets = itemIds.map((itemId) => `jsonb_build_object('item_id', '${itemId}', 'entry_revision', 0,
     'answers', (select jsonb_agg(jsonb_build_object('answer_id', a.id, 'decision_revision', 0, 'entry_revision', 0))
       from public.takeoff_item_answers a where a.item_id = '${itemId}' and a.job_id = '${plan.jobId}'))`);
@@ -344,7 +370,7 @@ select set_config('request.jwt.claims', ${text(JSON.stringify({ role: "authentic
 select set_config('request.jwt.claim.sub', '${owner.userId}', true);
 set local role authenticated;
 select public.review_takeoff_items('${owner.tenantId}', '${projectId}', jsonb_build_object('command_version', 1,
-  'intent_key', '${randomUUID()}', 'gesture', 'accept_measured', 'scope', jsonb_build_object('kind', 'plan', 'plan_logical_id', '${plan.fileId}'),
+  'intent_key', '${randomUUID()}', 'gesture', 'accept_measured', 'scope', jsonb_build_object('kind', 'plan', 'plan_logical_id', '${plan.documentId ?? plan.fileId}'),
   'targets', jsonb_build_array(${targets.join(", ")}), 'apply', ${literal(itemIds)}, 'skipped', '[]'::jsonb)) ->> 'outcome';
 commit;`);
   if (!output.includes("applied")) throw new Error(`The acceptance on plan ${plan.fileId} was not applied: ${output.slice(-400)}`);

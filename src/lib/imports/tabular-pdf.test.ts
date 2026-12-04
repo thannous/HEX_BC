@@ -6,6 +6,24 @@ import {
 } from "@/lib/imports/tabular-pdf";
 
 describe("tabular pdf import review", () => {
+  it("withholds a compressed row whose missing quantity would put its unit price in the quantity column", () => {
+    const body = { tables: [{ page: 2, headers: ["Libellé", "Unité", "Quantité", "PU HT", "Total HT"],
+      rows: [{ cells: ["Poste fictif", "m²", "7,25", "9,40"] }] }] };
+    const review = buildTabularPdfImportReview(body);
+    expect(review.suggested_approved_tables).toEqual([]);
+    expect(review.tables[0]).toMatchObject({ decision: "reject", sample_rows: [] });
+    expect(() => buildApprovedTabularPdfRows({ body, approvedTables: new Set(["2:0"]) })).toThrow();
+  });
+
+  it.each(["Prix fourniture", "Prix HT", "PUHT", "Tarif négocié"])(
+    "requires a zone review of a compressed DPGF row below %s", priceHeader => {
+      const body = { tables: [{ page: 1, headers: ["Désignation", "Unité", "Quantité", priceHeader],
+        rows: [{ cells: ["Tube", "ml", "7,25"] }] }] };
+      expect(buildTabularPdfImportReview(body).suggested_approved_tables).toEqual([]);
+      expect(() => buildApprovedTabularPdfRows({ body, approvedTables: new Set(["1:0"]) })).toThrow();
+    },
+  );
+
   it("marks degraded tables as manual_required and blocks rejected approvals", () => {
     const review = buildTabularPdfImportReview({
       sourceFileName: "lot-cfo.pdf",

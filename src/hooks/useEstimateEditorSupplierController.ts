@@ -159,6 +159,7 @@ function normalizeAlternative(
     min_quantity: typeof value.min_quantity === "number" ? value.min_quantity : undefined,
     valid_from: toNonEmptyString(value.valid_from),
     valid_to: toNonEmptyString(value.valid_to),
+    is_withdrawn: value.is_withdrawn === true,
     is_active: typeof value.is_active === "boolean" ? value.is_active : undefined,
     // Raw price and A7 marking, needed by the eligibility check and the "Inclus"/"Gratuit" labels.
     unit_price_cents: typeof value.unit_price_cents === "number" && Number.isFinite(value.unit_price_cents)

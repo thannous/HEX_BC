@@ -8,7 +8,7 @@ import type { AssistantSessionContext } from "./session-context";
 
 export const selectedEstimateLineTool = {
   name: "lire_ligne_selectionnee",
-  description: "Lit le calcul enregistré de la seule ligne actuellement sélectionnée dans le devis ouvert.",
+  description: "Lit le calcul enregistré de la ligne sélectionnée : total de vente HT et déboursé selon les droits du membre.",
   input: z.strictObject({}),
 };
 

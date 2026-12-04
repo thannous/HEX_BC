@@ -40,7 +40,9 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
         classified_at: input.now,
       } : {}),
       issues,
-      extracted_metadata: analysisSucceeded ? withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata : document.extracted_metadata,
+      extracted_metadata: analysisSucceeded ? { ...withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata,
+        ...(document.extracted_metadata.planRevisionProof !== undefined && { planRevisionProof: document.extracted_metadata.planRevisionProof }) }
+        : document.extracted_metadata,
     },
   };
 }

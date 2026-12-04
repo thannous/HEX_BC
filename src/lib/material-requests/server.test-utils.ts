@@ -60,6 +60,7 @@ export type FakeSupabaseOptions = {
    * body does once it has been read to its end.
    */
   stallStreamCancel?: boolean;
+  beforeRead?: (query: { table: string; columns?: string; equalities: Record<string, unknown> }, tables: FakeTables) => void;
   /** Called just before an update runs: what another session did in the meantime. */
   beforeUpdate?: (table: string, values: FakeRow, tables: FakeTables) => void;
   /** Called just before a delete runs: what another session did in the meantime. */
@@ -220,6 +221,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions) {
 
   function from(table: string) {
     const filters: Filter[] = [];
+    const equalities: Record<string, unknown> = {};
     const orders: Array<{ column: string; ascending: boolean }> = [];
     let operation: "select" | "insert" | "update" | "delete" = "select";
     let payload: unknown;
@@ -251,6 +253,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions) {
         writes.push({ table, operation, values: payload, ids: inserted.map((row) => String(row.id)) });
         return { data: inserted.map((row) => project(row, columns)), error: null };
       }
+      if (operation === "select") options.beforeRead?.({ table, columns, equalities }, tables);
       if (operation === "update") options.beforeUpdate?.(table, payload as FakeRow, tables);
       if (operation === "delete") options.beforeDelete?.(table, tables);
       const matching = tables[table].filter((row) => filters.every((filter) => filter(row)));
@@ -341,7 +344,9 @@ export function createFakeSupabase(options: FakeSupabaseOptions) {
         returning = false;
         return builder;
       },
+      abortSignal() { return builder; },
       eq(column: string, value: unknown) {
+        equalities[column] = value;
         filters.push((row) => readPath(row, column) === value);
         return builder;
       },

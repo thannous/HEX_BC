@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
 import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
+import { IntakePlanRevision } from "./IntakePlanRevision";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { AffaireRegisterEntry, AffaireRegisterSummary } from "@/lib/affaires/register";
 import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
@@ -251,6 +252,8 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
                         <span>{document.fileName}</span>
                       </button></div>
                       <div role="cell" className="affaire-file-classification">
+                        {workspace && document.planRevisionNotice && <IntakePlanRevision projectId={workspace.projectId} notice={document.planRevisionNotice}
+                          impacts={document.planRevisionImpacts} className="basis-full" />}
                         {editable ? <select
                           aria-label={`Catégorie de ${document.fileName}`}
                           value={category}

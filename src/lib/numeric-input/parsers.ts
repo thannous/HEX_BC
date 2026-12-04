@@ -75,6 +75,12 @@ function readDecimalText(input: string, options: DecimalOptions): DecimalDigits 
   return { negative: sign < 0, integer, fraction };
 }
 
+/** Decimal text whose digits stay exact after validating the input and its grouping. */
+export function normalizeDecimalInputText(input: string): string | null {
+  const digits = readDecimalText(input, {});
+  return digits ? `${digits.negative ? "-" : ""}${digits.integer || "0"}${digits.fraction ? `.${digits.fraction}` : ""}` : null;
+}
+
 export function parseDecimalInput(input: unknown, options: DecimalOptions = {}): number | null {
   if (typeof input === "number") return Number.isFinite(input) ? input : null;
   if (typeof input !== "string") return null;

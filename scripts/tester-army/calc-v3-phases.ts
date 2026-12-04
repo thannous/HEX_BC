@@ -74,7 +74,7 @@ export const CALC_V3_PHASE_DEFINITIONS: Readonly<Record<CalcV3Phase, CalcV3Phase
     expected: {
       [LOGIN_SETUP]: 1,
       "e2e/army/critical/commercial-rounding.e2e.ts": 2,
-      "e2e/army/critical/dpgf-import.e2e.ts": 3,
+      "e2e/army/critical/dpgf-import.e2e.ts": 5,
       "e2e/army/local/estimate-totals-order.e2e.ts": 1,
       "e2e/army/local/estimate-create-atomic.e2e.ts": 3,
       "e2e/army/local/estimate-batch-atomic.e2e.ts": 1,

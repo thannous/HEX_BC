@@ -13,7 +13,7 @@ export const COUNT_MARKS_PANEL_ID = "poste-detail-reperes";
 
 export function CountMarksTools() {
   const marks = useCountMarks();
-  if (!marks || marks.status === "none" || marks.status === "refused") return null;
+  if (!marks || marks.status === "none" || marks.status === "refused" || marks.status === "sent-changed") return null;
   const adding = marks.mode.kind === "add";
   return (
     <>
