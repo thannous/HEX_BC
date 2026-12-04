@@ -12,12 +12,14 @@ import { activateOwnedItemListOrder, deactivateOwnedItemListOrder, readOwnedItem
 import { signUpWorkerOwner, type WorkerUi } from "./worker-support";
 
 // C6 of the takeoff's reference cases (docs/metier/referentiel-metre.md, TI-775): the plan measures, the DPGF compares
-// after. An affaire whose list comes from a fictional DPGF (a network planned at 10 m, a tap at 4 u), its one plan read
-// against that list on the owned worker stack: the reader is never sent the DPGF's quantity, and measures the network at
-// 20 m on page 2; the tap's mark on page 1 is unreadable, so the tap stays « À vérifier » although the DPGF plans 4 u.
-// The table sets the plan's 20 ml (the reader's metres, in the list's linear unit) and its page beside the DPGF's 10 ml
-// and the gap « 10 ml de plus »; « Voir page 2 » opens the proof. A reload shows the same; a new DPGF import, accepted as
-// the list's next revision, moves the gap and leaves the reading and its proof as they were; the member's decision leaves
+// after. An affaire whose list comes from a fictional DPGF (a network planned at 13,7 m, a tap at 4 u), its one plan read
+// against that list on the owned worker stack: nothing the reader is sent (prompt, pieces and their text) carries the
+// DPGF's quantity, under either writing; the reader measures the network at 27,4 m on page 2; the tap's mark on page 1 is
+// unreadable, so the tap stays « À vérifier » although the DPGF plans 4 u. The quantities are chosen so that none can
+// appear by chance. The table sets the plan's 27,4 ml (the reader's metres, in the list's linear unit) and its page beside
+// the DPGF's 13,7 ml and the gap « 13,7 ml de plus »; « Voir page 2 » opens the proof. A reload shows the same. The
+// estimator then maps the same import's other quantity column (15,3 m, the DPGF's index B), as « Modifier le mapping »
+// does, and accepts the list's next revision: the gap moves, the reading and its proof stay; the member's decision leaves
 // the reading and the gap on screen.
 
 const PVC = "Canalisation PVC DN 40";
@@ -26,19 +28,25 @@ const PVC_CODE = "C6.1";
 const options = { session: "army" as const, trace: "off" as const, tags: ["critical", "takeoff-worker", "local"], timeout: 300_000 };
 const COLUMNS = ["Mesuré sur plan", "Prévu à la DPGF", "Écart", "Retenu au devis"] as const;
 
-/** A fictional DPGF of the affaire, imported and mapped as the import screen records it: the network and the tap. */
-async function importDpgf(ui: WorkerUi, projectId: string, filename: string, networkQuantity: number) {
+/** A fictional DPGF of the affaire, imported as the import screen records it: the network and the tap, two quantity columns. */
+async function importDpgf(ui: WorkerUi, projectId: string) {
   const created = await apiRequest<{ data: { id: string } }>(ui.browser, "POST", "/api/imports", {
-    filename, sourceFormat: "csv", projectId,
-    rows: [{ N: PVC_CODE, Designation: PVC, Unite: "m", Qte: String(networkQuantity) },
-      { N: "C6.2", Designation: ROBINET, Unite: "u", Qte: "4" }],
+    filename: "dpgf-c6-fictive.csv", sourceFormat: "csv", projectId,
+    rows: [{ N: PVC_CODE, Designation: PVC, Unite: "m", Qte: "13,7", "Qte indice B": "15,3" },
+      { N: "C6.2", Designation: ROBINET, Unite: "u", Qte: "4", "Qte indice B": "4" }],
   });
   expect(created.status).toBe(201);
-  const importId = created.body.data.id;
+  return created.body.data.id;
+}
+
+/**
+ * The import's mapping, as « Modifier le mapping » records it: its quantity read from `quantityColumn`, named as the import
+ * stored it (« Qte indice B » is stored `Qte_indice_B`).
+ */
+async function mapDpgf(ui: WorkerUi, importId: string, quantityColumn: "Qte" | "Qte_indice_B") {
   const mapped = await apiRequest(ui.browser, "POST", "/api/mappings", { action: "create", import_id: importId,
-    mapping: { N: "hex_code", Designation: "designation", Unite: "unit", Qte: "quantity" } });
+    mapping: { N: "hex_code", Designation: "designation", Unite: "unit", [quantityColumn]: "quantity" } });
   expect(mapped.status).toBe(201);
-  return importId;
 }
 
 type ListView = { data: { current: { revision: number } | null;
@@ -84,7 +92,7 @@ async function comparisonCells(ui: WorkerUi, itemIds: string[]) {
   }, { ids: itemIds, names: [...COLUMNS] });
 }
 
-armyTest("C6 le plan mesure 20 ml, la DPGF prévoit 10 ml : l’écart s’affiche à côté du relevé et de sa page, sans réécrire le relevé",
+armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’affiche à côté du relevé et de sa page, sans réécrire le relevé",
   options, async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     await ui.app.open("/dashboard/affaires");
@@ -94,7 +102,8 @@ armyTest("C6 le plan mesure 20 ml, la DPGF prévoit 10 ml : l’écart s’affic
     try {
       const dossier = await seedPlanDossier(ui, owner, [{ name: "reseau.pdf", pages: 2 }]);
       const { projectId } = dossier;
-      const firstImport = await importDpgf(ui, projectId, "dpgf-c6-fictive.csv", 10);
+      const importId = await importDpgf(ui, projectId);
+      await mapDpgf(ui, importId, "Qte");
       expect(await acceptDpgfList(ui, projectId)).toEqual([]);
       const ids = await itemIdsByLabel(projectId);
       expect(Object.keys(ids).sort()).toEqual([PVC, ROBINET].sort());
@@ -106,35 +115,38 @@ armyTest("C6 le plan mesure 20 ml, la DPGF prévoit 10 ml : l’écart s’affic
       const [job] = await readOwnedPlanJobs(projectId);
       // The reader measures the network on page 2; the tap's mark on page 1 is unreadable, so the tap is left uncertain.
       const dispatch = await runOwnedPlanDispatch(ui, owner, projectId, {
-        itemAnswers: { [job.id]: { items: { [PVC]: { quantity: 20, unit: "m", page: 2 },
+        itemAnswers: { [job.id]: { items: { [PVC]: { quantity: 27.4, unit: "m", page: 2 },
           [ROBINET]: { uncertain: "QUALIFIER_UNREADABLE", text: "Repère du robinet illisible sur la page 1.", page: 1 } } } },
-        promptMarkers: [PVC, PVC_CODE, "reference_quantity", "referenceQuantity", "\"quantity\":10", "10 ml", "dpgf-c6-fictive"],
+        // The DPGF's quantities under both writings, its code and its file; the item's label and the plans' own text, found.
+        promptMarkers: [PVC, "(fictif)", "13.7", "13,7", "15.3", "15,3", PVC_CODE, "dpgf-c6"],
       });
       expect(dispatch.calls.map((call) => call.jobId)).toEqual([job.id]);
-      // What the reader was sent: the two items, never the DPGF's quantity, its code or its file. The item's label is
-      // found in the prompt, so a marker the prompt carried would be found too.
+      // What the reader was sent: the two items, never the DPGF's quantity, its code or its file, in the prompt or in a
+      // piece. The label is found in the prompt and the plan's own text in its pieces, so a marker sent would be found too.
       const [call] = dispatch.calls;
+      expect(call.pieceError).toBeUndefined();
       expect(call.requested?.map((item) => item.label)).toEqual([PVC, ROBINET]);
       expect(JSON.stringify(call.requested)).not.toMatch(/quantit|reference|C6\.1/i);
       expect(call.promptMarkers).toEqual([PVC]);
+      expect(call.pieceMarkers).toEqual(["(fictif)"]);
       // The plan and the dossier's CCTP, both PDF: the DPGF is never a file of the reading.
       expect(call.files.map((file) => file.mimeType)).toEqual(["application/pdf", "application/pdf"]);
       const readings = await readOwnedItemReadings(owner, projectId);
       expect(readings.map(({ label, state }) => [label, state]).sort()).toEqual([[PVC, "measured"], [ROBINET, "uncertain"]].sort());
       const observation = readings.find(({ label }) => label === PVC)!.readings[0].answer?.observations;
-      expect(observation).toEqual([expect.objectContaining({ page: 2, quantity: 20, unit: "m" })]);
+      expect(observation).toEqual([expect.objectContaining({ page: 2, quantity: 27.4, unit: "m" })]);
 
       const address = `/dashboard/affaires/${projectId}/takeoff`;
       const row = (label: string) => ui.screen.getByTestId(`poste-${ids[label]}`);
       await ui.browser.setViewport({ width: 1440, height: 900 });
       await ui.app.open(address);
       await waitForHydration(ui.browser);
-      await expect(row(PVC)).toContainText("10 ml de plus");
+      await expect(row(PVC)).toContainText("13,7 ml de plus");
       const compared = (gap: string, planned: string) => [
-        { [COLUMNS[0]]: { text: "20 ml", links: ["Voir page 2"] }, [COLUMNS[1]]: { text: `${PVC_CODE} · ${planned}`, links: [] },
+        { [COLUMNS[0]]: { text: "27,4 ml", links: ["Voir page 2"] }, [COLUMNS[1]]: { text: `${PVC_CODE} · ${planned}`, links: [] },
           [COLUMNS[2]]: { text: gap, links: ["Examiner l’écart"] }, [COLUMNS[3]]: { text: "À décider", links: [] } },
         { [COLUMNS[0]]: { text: "À vérifier", links: [] }, [COLUMNS[1]]: { text: "C6.2 · 4 u", links: [] },
-          [COLUMNS[2]]: { text: "", links: [] }, [COLUMNS[3]]: { text: "À décider", links: [] } },
+          [COLUMNS[2]]: { text: "—", links: [] }, [COLUMNS[3]]: { text: "À décider", links: [] } },
       ];
       const openProof = async () => {
         await row(PVC).getByRole("link", `Voir page 2 : « ${PVC} »`, { exact: true }).click();
@@ -143,12 +155,14 @@ armyTest("C6 le plan mesure 20 ml, la DPGF prévoit 10 ml : l’écart s’affic
         await expect(ui.screen.getByLabel("reseau.pdf · page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
       };
       const first = await comparisonCells(ui, [ids[PVC], ids[ROBINET]]);
-      expect(first).toEqual(compared("10 ml de plus · +100 %", "10 ml"));
+      expect(first).toEqual(compared("13,7 ml de plus · +100 %", "13,7 ml"));
+      // The quantity an acceptance would retain is out of line with the DPGF too: said apart, under its own name.
+      await expect(row(PVC)).toContainText("Quantité à retenir : écart à la DPGF à vérifier (+13,7 ml, +100 %)");
 
       // A reload shows the same values.
       await ui.browser.reload();
       await waitForHydration(ui.browser);
-      await expect(row(PVC)).toContainText("10 ml de plus");
+      await expect(row(PVC)).toContainText("13,7 ml de plus");
       expect(await comparisonCells(ui, [ids[PVC], ids[ROBINET]])).toEqual(first);
 
       // « Voir page 2 » opens the proof of the reading on its page, in the workshop.
@@ -158,49 +172,46 @@ armyTest("C6 le plan mesure 20 ml, la DPGF prévoit 10 ml : l’écart s’affic
       await waitForHydration(ui.browser);
       await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
       const evidence = ui.screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
-      await expect(evidence.getByText("Mesuré sur plan : 20 ml", { exact: true })).toBeVisible();
-      await expect(evidence.getByText(`Prévu à la DPGF : 10 ml (réf. ${PVC_CODE})`, { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Écart : 10 ml de plus (+100 %)", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Mesuré sur plan : 27,4 ml", { exact: true })).toBeVisible();
+      await expect(evidence.getByText(`Prévu à la DPGF : 13,7 ml (réf. ${PVC_CODE})`, { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Écart : 13,7 ml de plus (+100 %)", { exact: true })).toBeVisible();
 
-      // A new DPGF import (15 m), accepted as the list's next revision with the same items: the gap moves, the reading and
-      // its proof stay. The first import is withdrawn first (the application has no gesture for it yet; owned stack only).
+      // The estimator maps the import's index B column (15,3 m) and accepts the list's next revision: the same items, the
+      // gap moves, the reading and its proof stay.
       const answersBefore = await querySql(`select string_agg(id::text || ':' || outcome, ',' order by id)
         from public.takeoff_item_answers where project_id = '${projectId}';`);
-      await querySql(`delete from public.dpgf_imports where id = '${firstImport}';`);
-      await importDpgf(ui, projectId, "dpgf-c6-fictive-indice-b.csv", 15);
-      const continuities = await acceptDpgfList(ui, projectId);
-      expect(continuities.map(({ previousItemId, ambiguous }) => [previousItemId, ambiguous]).sort())
-        .toEqual([[ids[PVC], false], [ids[ROBINET], false]].sort());
+      await mapDpgf(ui, importId, "Qte_indice_B");
+      expect(await acceptDpgfList(ui, projectId)).toEqual([]);
       expect(await itemIdsByLabel(projectId)).toEqual(ids);
       expect(await querySql(`select string_agg(id::text || ':' || outcome, ',' order by id)
         from public.takeoff_item_answers where project_id = '${projectId}';`)).toEqual(answersBefore);
       await ui.app.open(address);
       await waitForHydration(ui.browser);
-      await expect(row(PVC)).toContainText("5 ml de plus");
-      expect(await comparisonCells(ui, [ids[PVC], ids[ROBINET]])).toEqual(compared("5 ml de plus · +33,33 %", "15 ml"));
+      await expect(row(PVC)).toContainText("12,1 ml de plus");
+      expect(await comparisonCells(ui, [ids[PVC], ids[ROBINET]])).toEqual(compared("12,1 ml de plus · +79,08 %", "15,3 ml"));
       await openProof();
 
       // The member retains the reading despite the gap: the reading and the gap stay on screen, beside what is retained.
       await ui.app.open(address);
       await waitForHydration(ui.browser);
       await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
-      await expect(evidence.getByText("Écart : 5 ml de plus (+33,33 %)", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Écart : 12,1 ml de plus (+79,08 %)", { exact: true })).toBeVisible();
       await ui.screen.getByRole("button", "Retenir cette mesure", { exact: true }).click();
       const dialog = ui.screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
       await dialog.getByRole("checkbox", /écart/).check();
       for (const required of await dialog.getByRole("checkbox").all()) await required.check();
       await dialog.getByRole("button", "Retenir cette mesure", { exact: true }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(evidence.getByText("Retenu au devis : 20 ml", { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Mesuré sur plan : 20 ml", { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Écart : 5 ml de plus (+33,33 %)", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Retenu au devis : 27,4 ml", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Mesuré sur plan : 27,4 ml", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("Écart : 12,1 ml de plus (+79,08 %)", { exact: true })).toBeVisible();
       await ui.app.open(address);
       await waitForHydration(ui.browser);
       await expect(row(PVC)).toContainText("Accepté");
       const decided = await comparisonCells(ui, [ids[PVC]]);
-      expect(decided).toEqual([{ ...compared("5 ml de plus · +33,33 %", "15 ml")[0], [COLUMNS[3]]: { text: "20 ml", links: [] } }]);
+      expect(decided).toEqual([{ ...compared("12,1 ml de plus · +79,08 %", "15,3 ml")[0], [COLUMNS[3]]: { text: "27,4 ml", links: [] } }]);
       await recordEvidence(ui.army, "C6-mesurer-puis-comparer", { projectId, job: job.id, promptMarkers: call.promptMarkers,
-        first, decided });
+        pieceMarkers: call.pieceMarkers, first, decided });
     } finally {
       await deactivateOwnedItemListOrder();
       await deactivateOwnedPlanDispatch();

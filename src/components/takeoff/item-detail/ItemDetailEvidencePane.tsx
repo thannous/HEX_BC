@@ -34,9 +34,10 @@ import {
   ITEM_SET_ASIDE_REASON_LABELS,
   ITEM_STATE_LABELS,
   ITEM_UNIT_STATE_LABELS,
-  formatItemPercent,
+  describeItemRetainedGap,
   formatItemQuantity,
-  itemReasonLabel,
+  ITEM_RETAINED_GAP_LABEL,
+  itemLineReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 import {
@@ -45,6 +46,7 @@ import {
   describeItemReference,
   ITEM_COMPARISON_LABELS as COMPARED,
   itemComparison,
+  itemProofObservation,
   type ItemListOrigin,
 } from "@/lib/takeoff/item-comparison";
 
@@ -219,7 +221,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const reference = earlier ? historical?.reference : line.reference && { value: line.reference.quantity, unit: line.expectedUnit };
   const retained = !earlier && showPosteDecision && line.retained
     ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
-    : !earlier && showPosteDecision && line.decision === "pending" ? "À décider" : "—";
+    : !earlier && showPosteDecision && line.decision === "pending" ? COMPARED.toDecide : "—";
   const methods = methodLabels(historical?.observations ?? answer?.observations ?? []);
   const comparison = itemComparison(line, { listOrigin, wholeAffaire });
   const measuredText = comparison.measured.kind === "value"
@@ -230,8 +232,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
     : describeItemReference(comparison.reference);
   const gapPercent = comparison.gap ? describeItemGapPercent(comparison.gap) : null;
   const gapText = comparison.gap ? `${describeItemGap(comparison.gap)}${gapPercent ? ` (${gapPercent})` : ""}` : "—";
-  // The page of the reading's proof on the plan shown: it opens the observation there.
-  const proofObservation = comparison.measured.kind === "value" ? answer?.observations.find(({ page }) => page !== null) ?? null : null;
+  // The page of the reading's proof on the plan shown, chosen as the table chooses it: it opens the observation there.
+  const proofObservation = comparison.measured.kind === "value" && reading && answer
+    ? itemProofObservation([{ answer, decision: reading.decision }])?.observation ?? null : null;
 
   const wholeEntry = line.wholeEntry ?? (line.entry?.scope === "affaire" ? line.entry : null);
   const canEnter = decide.offer("enter_quantity");
@@ -273,8 +276,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           <dt className="text-muted-foreground">{COMPARED.retained}</dt><dd className="text-right font-semibold tabular-nums">{retained}</dd>
         </dl>
         {!earlier && line.gap?.requiresReview ? <p className="text-xs font-medium text-warning">
-          Écart DPGF · {line.gap.quantity > 0 ? "+" : ""}{formatItemQuantity(line.gap.quantity, line.expectedUnit)}
-          {line.gap.percent === null ? "" : ` (${formatItemPercent(line.gap.percent)})`}
+          {ITEM_RETAINED_GAP_LABEL} · {describeItemRetainedGap(line.gap, line.expectedUnit)}
         </p> : null}
         {!earlier && wholeEntry ? <p className="text-xs text-muted-foreground">
           Saisie à l’échelle de l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}
@@ -406,7 +408,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         ) : null}
         {referenceText ? <p>{COMPARED.reference} : {referenceText}</p> : null}
         {comparison.reference.kind === "value" ? (
-          <p className={comparison.gap?.requiresReview ? "font-medium text-warning" : undefined}>{COMPARED.gap} : {gapText}</p>
+          <p>{COMPARED.gap} : {gapText}</p>
         ) : null}
         {reading?.verifiedMarks?.verified ? <p>{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
           : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
@@ -417,7 +419,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           : <p>{retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained} : {line.retained
             ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
             : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "—"}</p>)}
-        {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map(itemReasonLabel))].join(" · ")}</p> : null}
+        {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" · ")}</p> : null}
       </Section> : null}
 
       <Section title="Source" folded={showSummary}>

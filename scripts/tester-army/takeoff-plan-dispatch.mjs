@@ -18,7 +18,9 @@ import { createClient } from "@supabase/supabase-js";
 // (poste-reading.test-fixtures.ts): « not found » on every page the call owns unless ARMY_TAKEOFF_ITEM_ANSWERS gives the
 // job, by item label, a measure, an uncertain answer or « omit » (no answer for the item). Pages are local to the copied PDF;
 // its `truncate` cuts the answer in half, as a reading cut short. ARMY_TAKEOFF_PROMPT_MARKERS lists texts a journey looks
-// for in each call's prompt: the call records the ones the prompt contains (`promptMarkers`), never the prompt itself.
+// for in what each call sends the reader: the call records the ones its prompt contains (`promptMarkers`) and the ones its
+// pieces contain, their names and metadata, their raw bytes and the text of each PDF page (`pieceMarkers`), never the
+// prompt or the pieces themselves.
 const [projectId, prefix] = process.argv.slice(2);
 assert(/^[0-9a-f-]{36}$/.test(projectId ?? ""));
 assert(/^ARMY-[A-Za-z0-9-]+$/.test(prefix ?? ""));
@@ -82,6 +84,28 @@ const calls = [];
 let inFlight = 0;
 let maxInFlight = 0;
 
+/** The markers found in the pieces of a call: their metadata, their raw bytes and, for a PDF, the text of every page. */
+async function markersInPieces(files) {
+  const texts = [];
+  for (const file of files) {
+    const bytes = Buffer.from(file.data, "base64");
+    texts.push(JSON.stringify({ ...file, data: undefined }), bytes.toString("latin1"));
+    if (file.mimeType !== "application/pdf") continue;
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
+    try {
+      const pdf = await loading.promise;
+      for (let page = 1; page <= pdf.numPages; page += 1) {
+        const content = await (await pdf.getPage(page)).getTextContent();
+        texts.push(content.items.map((item) => item.str ?? "").join(" "));
+      }
+    } finally {
+      await loading.destroy();
+    }
+  }
+  return promptMarkers.filter((marker) => texts.some((text) => text.includes(marker)));
+}
+
 const resolveProvider = async (_supabase, job, hooks) => {
   assert.equal(job.tenant_id, tenantId);
   assert.equal(job.execution_provider, "chatgpt_local");
@@ -125,6 +149,14 @@ const resolveProvider = async (_supabase, job, hooks) => {
     if (mode === "terminal") {
       throw new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, message: "ARMY controlled terminal provider failure", retryable: false,
         jobId: job.id, level: "C" });
+    }
+    if (promptMarkers.length) {
+      // A piece that cannot be decoded is said, never taken for a piece without the markers.
+      try {
+        record.pieceMarkers = await markersInPieces(options.files ?? []);
+      } catch (error) {
+        record.pieceError = String(error?.stack ?? error).slice(0, 1500);
+      }
     }
     if (options.context.promptVersion === POSTE_EXCHANGE_PROMPT_VERSION) {
       const manifest = readPosteManifest(options.prompt);

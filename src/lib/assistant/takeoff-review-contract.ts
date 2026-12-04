@@ -35,7 +35,7 @@ const sectionInput = z.string().trim().min(1).max(200);
 
 export const takeoffReviewStartTool = {
   name: "revoir_ecarts_metre",
-  description: "Lance à l’écran la revue guidée des écarts du métré de l’affaire ouverte : la page filtre les postes dont l’écart entre la quantité DPGF et la quantité mesurée dépasse 1 % et ouvre la fiche du premier. Ne décide rien.",
+  description: "Lance à l’écran la revue guidée des écarts du métré de l’affaire ouverte : la page filtre les postes dont la quantité à retenir (ce qu’une acceptation retiendrait) s’écarte de plus de 1 % de la quantité DPGF et ouvre la fiche du premier. Ne décide rien.",
   input: z.strictObject({
     section: sectionInput.optional().describe("Nom du lot ou de la section, seulement si l’utilisateur en nomme un."),
   }),
@@ -64,7 +64,7 @@ export const TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION = "Ouvre sur la fiche du 
 
 export const takeoffReviewReadTool = {
   name: "lire_ecarts_metre",
-  description: "Lit les écarts du métré encore à vérifier dans l’affaire ouverte, tels que le tableau des postes les montre : nombre total, et pour les premiers postes leur lot, la référence et la quantité DPGF, la quantité mesurée, l’écart et l’état. Ne change pas l’écran.",
+  description: "Lit les écarts du métré encore à vérifier dans l’affaire ouverte, tels que le tableau des postes les montre : nombre total, et pour les premiers postes leur lot, la référence et la quantité DPGF, la quantité mesurée sur plan (mesure), l’écart de la quantité à retenir à la DPGF (ecart, ecartPct) et l’état. Ne change pas l’écran.",
   input: z.strictObject({
     section: sectionInput.optional().describe("Nom du lot ou de la section, pour s’y limiter."),
   }),

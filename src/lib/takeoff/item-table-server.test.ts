@@ -15,6 +15,7 @@ import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemRevi
 import { describeItemUncertainty } from "./item-uncertainty";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
+const OTHER_PROJECT = "88888888-8888-4888-8888-888888888888";
 const TENANT = "77777777-7777-4777-8777-777777777777";
 const MEMBER = "22222222-2222-4222-8222-222222222222";
 const PLAN = "55555555-5555-4555-8555-555555555555";
@@ -63,6 +64,8 @@ let jobRows: Array<Record<string, unknown>> = [];
 let visiblePlanFiles: string[] | null = null;
 /** The answers' counted marks states (lot 5), as a member reads them. */
 let marksStates: Array<{ answer_id: string; revision: number }> = [];
+/** The recorded sources of the affaire's latest list revision; another affaire's revision of a DPGF list stands beside it. */
+let listSources: unknown = { kind: "template" };
 const ranges: Array<[number, number]> = [];
 
 function memberClient() {
@@ -71,7 +74,10 @@ function memberClient() {
     const data = table === "plan_files" ? (visiblePlanFiles ?? []).map((id) => ({ id }))
       : table === "affaire_intake_documents" ? []
       : table === "takeoff_items" ? takeoffRows
-      : table === "takeoff_list_revisions" ? [{ id: "44444444-4444-4444-8444-444444444444", revision: 2, item_count: sectionRows?.length ?? 2 }]
+      : table === "takeoff_list_revisions" ? [
+        { id: "55555555-5555-4555-8555-555555555555", revision: 9, item_count: 1, sources: { kind: "dpgf" }, tenant_id: TENANT, project_id: OTHER_PROJECT },
+        { id: "44444444-4444-4444-8444-444444444444", revision: 2, item_count: sectionRows?.length ?? 2, sources: listSources, tenant_id: TENANT,
+          project_id: PROJECT }]
         : table === "takeoff_list_revision_entries" ? sectionRows ?? []
         : table === "takeoff_item_review_events" ? events
           : table === "takeoff_jobs" ? jobRows
@@ -84,7 +90,12 @@ function memberClient() {
     let referenceOnly = false;
     let order: { column: string; ascending: boolean } | null = null;
     let range: [number, number] | null = null;
-    for (const method of ["select", "in", "limit", "is"]) builder[method] = () => builder;
+    let columns: string[] | null = null;
+    for (const method of ["in", "limit", "is"]) builder[method] = () => builder;
+    builder.select = (selected: string) => {
+      columns = selected.split(",").map((column) => column.trim());
+      return builder;
+    };
     builder.not = (column: string, operator: string, value: unknown) => {
       if (column === "reference_quantity" && operator === "is" && value === null) referenceOnly = true;
       return builder;
@@ -104,6 +115,12 @@ function memberClient() {
     };
     const result = () => {
       if (referenceOnly) return data.filter((row) => "reference_quantity" in row && row.reference_quantity !== null);
+      // A revision is read by its tenant and affaire, with the columns selected only.
+      if (table === "takeoff_list_revisions") {
+        const picked = columns;
+        return (data as Array<Record<string, unknown>>).filter((row) => filters.every(([column, value]) => row[column] === value))
+          .map((row) => picked ? Object.fromEntries(picked.map((column) => [column, row[column]])) : row);
+      }
       if (table !== "takeoff_item_review_events") return data;
       const sorted = data.filter((row) => filters.every(([column, value]) => row[column] === value));
       const by = order;
@@ -170,6 +187,7 @@ beforeEach(() => {
   jobRows = [];
   visiblePlanFiles = null;
   marksStates = [];
+  listSources = { kind: "template" };
   sectionRows = null;
   tableRows = [tableRow(0), tableRow(1)];
   takeoffRows = [{ id: rowId(0), quantity: 3, unit: "u", is_verified: false, is_excluded: false, rules_stale: false, rule_results: [], confidence: 0.4, evidence: "Symboles",
@@ -213,6 +231,17 @@ describe("readAffaireItemTable", () => {
     expect(result.facets.families).toHaveLength(501);
     expect(result.facets.sections).toEqual([{ value: "Plomberie", count: 501 }]);
     expect(result.page.total).toBe(501);
+  });
+
+  it("gives the origin of the affaire's list, read from its latest revision's sources, only when asked", async () => {
+    listSources = { kind: "dpgf", importId: "66666666-6666-4666-8666-666666666666" };
+    expect(await readAffaireItemTable(PROJECT, affaireQuery)).not.toHaveProperty("listOrigin");
+    expect(await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeListOrigin: true })).toMatchObject({ listOrigin: "dpgf" });
+    expect(await readAffaireItemLine(PROJECT, itemId(0), false, true)).toMatchObject({ listOrigin: "dpgf" });
+    expect(await readAffaireItemLine(PROJECT, itemId(0))).not.toHaveProperty("listOrigin");
+    listSources = { kind: "template", templateKey: "plomberie" };
+    expect(await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeListOrigin: true })).toMatchObject({ listOrigin: "template" });
+    expect(await readAffaireItemLine(PROJECT, itemId(0), false, true)).toMatchObject({ listOrigin: "template" });
   });
 
   it("checks for a DPGF quantity across the revision only when requested, including a zero reference", async () => {

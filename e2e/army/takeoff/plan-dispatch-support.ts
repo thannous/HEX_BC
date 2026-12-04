@@ -201,7 +201,9 @@ export type DispatchAnswer = { event: "result"; pass: { ran: string[]; closed: s
     /** The items a reading against the list asked, as the dispatcher intercepted its prompt's manifest. */
     requested?: Array<Record<string, unknown>>;
     /** The texts of `promptMarkers` the call's prompt contained. */
-    promptMarkers?: string[] }>;
+    promptMarkers?: string[];
+    /** The texts of `promptMarkers` its pieces contained: metadata, raw bytes, the text of each PDF page. */
+    pieceMarkers?: string[]; pieceError?: string }>;
   maxInFlight: number };
 
 export type OwnedPlanLine = { designation: string; quantity: number; unit: string; source_page: number };
@@ -220,7 +222,7 @@ type OwnedItemAnswer = { quantity: number; unit: string; page: number } | "omit"
 export async function runOwnedPlanDispatch(ui: WorkerUi, owner: WorkerOwner, projectId: string,
   options: { modes?: Record<string, "success" | "terminal" | "timeout" | "hold" | "release">; delayMs?: number; mailCollector?: string;
     items?: Record<string, OwnedPlanLine[]>; releaseFile?: string;
-    /** Texts looked for in each reading's prompt against the list (`DispatchAnswer.calls[].promptMarkers`). */
+    /** Texts looked for in what each reading sends (`DispatchAnswer.calls[].promptMarkers` and `pieceMarkers`). */
     promptMarkers?: string[];
     /** Scripted item answers and out-of-list findings. Their pages are local to the copied PDF. */
     itemAnswers?: Record<string, {

@@ -151,8 +151,8 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
     {
       name: "filtrer_ecarts_metre",
       description: atelierMode
-        ? "Filtre les postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité mesurée qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. Dans la revue de l’affaire, omettre la section conserve le lot. Change la vue sans modifier les données."
-        : "Filtre le tableau des postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité mesurée qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. À utiliser pour les écarts de métré de toute l’affaire ou d’un lot. Change la vue sans modifier les données.",
+        ? "Filtre les postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité à retenir (ce qu’une acceptation retiendrait) qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. Dans la revue de l’affaire, omettre la section conserve le lot. Change la vue sans modifier les données."
+        : "Filtre le tableau des postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité à retenir (ce qu’une acceptation retiendrait) qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. À utiliser pour les écarts de métré de toute l’affaire ou d’un lot. Change la vue sans modifier les données.",
       inputSchema: {
         type: "object", additionalProperties: false,
         properties: { section: { type: "string", description: "Nom du lot ou de la section, par exemple « plomberie ». Omettre pour toute l’affaire." } },
@@ -215,8 +215,8 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
     {
       name: "ouvrir_preuve_ecart",
       description: atelierMode
-        ? "Ouvre la preuve d’un poste de métré sur la feuille où il a été mesuré et renvoie ses quantités DPGF, mesurée et retenue. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Dans la revue de l’affaire, ouvre la feuille dans l’Atelier. Change la vue sans modifier les données."
-        : "Ouvre le détail d’un poste de métré sur la page du plan où il a été mesuré et renvoie ses quantités DPGF, mesurée et retenue. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Change la vue sans modifier les données.",
+        ? "Ouvre la preuve d’un poste de métré sur la feuille où il a été mesuré et renvoie ses quantités DPGF, mesurée sur plan et retenue, et l’écart de la quantité à retenir à la DPGF. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Dans la revue de l’affaire, ouvre la feuille dans l’Atelier. Change la vue sans modifier les données."
+        : "Ouvre le détail d’un poste de métré sur la page du plan où il a été mesuré et renvoie ses quantités DPGF, mesurée sur plan et retenue, et l’écart de la quantité à retenir à la DPGF. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Change la vue sans modifier les données.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["poste"],
         properties: { poste: { type: "string", description: "Identifiant du poste renvoyé par filtrer_ecarts_metre." } },

@@ -379,7 +379,7 @@ export function evaluateTakeoffPreparation(
   // The plan is read without the DPGF: the comparison follows the reading, so a missing DPGF only defers it.
   if (objectives.includes("compare_dpgf") && !activeSources.some((source) => source.kind === "dpgf")) {
     reservations.push({ code: "dpgf_missing", path: "sources",
-      message: "Aucune DPGF dans la préparation : la lecture mesure les plans, la comparaison apparaîtra quand la DPGF sera ajoutée." });
+      message: "Aucune DPGF dans la préparation : la lecture démarre et mesure les plans. La comparaison demande une DPGF importée dont la liste de postes est acceptée." });
   }
 
   const conventions = preparation.conventions;

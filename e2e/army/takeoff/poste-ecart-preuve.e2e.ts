@@ -28,7 +28,7 @@ describe("Preuve d’un écart DPGF", () => {
       await waitForHydration(browser);
       const filters = screen.getByRole("group", "Filtres des postes", { exact: true });
       const section = filters.getByRole("combobox", "Section", { exact: true });
-      const gap = filters.getByRole("combobox", "Écart DPGF", { exact: true });
+      const gap = filters.getByRole("combobox", "Quantité à retenir : écart DPGF", { exact: true });
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       const detail = screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true });
       await expect(table).toBeVisible();

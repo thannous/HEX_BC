@@ -85,9 +85,9 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
           : <AssistantCardButton type="button" push onClick={() => void controller.run({ type: "next" })}>Poste suivant →</AssistantCardButton>}
       </>}>
       <dl className="mb-2 grid grid-cols-1 gap-2 min-[520px]:grid-cols-3">
-        <Fact label="DPGF" value={line.reference ? formatItemQuantity(line.reference.quantity, unit) : "—"} />
-        <Fact label="Mesuré" value={line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—"} />
-        <Fact label="Écart" value={gap} />
+        <Fact label="Prévu à la DPGF" value={line.reference ? formatItemQuantity(line.reference.quantity, unit) : "—"} />
+        <Fact label="Mesuré sur plan" value={line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—"} />
+        <Fact label="Quantité à retenir : écart DPGF" value={gap} />
       </dl>
       <p className={MUTED}>
         {ITEM_STATE_LABELS[line.state]} · {decision.shown ? ITEM_DECISION_LABELS[line.decision] : decision.message}

@@ -1,13 +1,13 @@
-import { compareQuantityPairs } from "./quantity-policy";
-import { isTakeoffCountUnit, toUnitToken } from "./units";
+import { normalizeTakeoffDpgfUnit } from "./dpgf-unit";
 import type { ItemTableLine } from "./item-table";
 import { formatItemPercent, formatItemQuantity } from "./item-table-labels";
 
 /**
  * What the takeoff measured on the plans, set beside what the DPGF planned, in Affaire → Métrés (TI-775): the plan
  * measures, the DPGF compares after. The gap shown is the reading minus the DPGF, on the reading (`observed`), never on
- * what an acceptance would retain: it stays the same before and after the member's decision. The gap that keeps a line
- * out of the bulk acceptance (`line.gap`, on what an acceptance would retain, and its SQL twin) is another rule.
+ * what an acceptance would retain: it stays the same before and after the member's decision, and it alerts nobody. The
+ * gap that keeps a line out of the bulk acceptance (`line.gap`, on the quantity an acceptance would retain, and its SQL
+ * twin) is another rule, said under another name (ITEM_RETAINED_GAP_LABEL).
  */
 
 /** What the affaire's list was made from, as its latest revision records it (`takeoff_list_revisions.sources.kind`). */
@@ -30,6 +30,8 @@ export const ITEM_COMPARISON_LABELS = {
   referenceMissing: "Quantité DPGF non renseignée",
   referenceAbsent: "Poste absent de la DPGF",
   examine: "Examiner l’écart",
+  /** When the list has no DPGF quantity to compare with, said once above the table. */
+  noDpgfList: "Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer.",
 } as const;
 
 type ComparedLine = Pick<ItemTableLine, "state" | "observed" | "coverage" | "reference" | "expectedUnit" | "origin">;
@@ -40,20 +42,18 @@ export type ItemComparison = {
   /** value: the DPGF's quantity; missing: an item of the DPGF without one; absent: an item of a DPGF list not in it. */
   reference: { kind: "value"; quantity: number; unit: string | null; dpgfReference: string | null }
     | { kind: "missing" } | { kind: "absent" } | { kind: "none" };
-  /** The reading minus the DPGF, in the reading's unit; null when the two cannot be compared. */
-  gap: { quantity: number; unit: string; percent: number | null; requiresReview: boolean } | null;
+  /** The reading minus the DPGF, in the reading's unit, at the precision shown; null when the two cannot be compared. */
+  gap: { quantity: number; unit: string; percent: number | null } | null;
 };
 
-const SCALE = 1e6;
+/** The precision quantities are shown at (QUANTITY_FORMAT): a gap below it is no gap. */
+const SHOWN = 1e3;
+const shown = (quantity: number) => Math.round(quantity * SHOWN) / SHOWN;
 
-/** Two units that measure the same thing the same way (« m » and « ml », « u » and « pce »). */
-export function sameMeasureUnit(left: string | null, right: string | null) {
-  if (!left?.trim() || !right?.trim()) return false;
-  const token = (unit: string) => {
-    const value = toUnitToken(unit);
-    return value === "ml" ? "m" : isTakeoffCountUnit(unit) ? "u" : value;
-  };
-  return token(left) === token(right);
+/** Two units the units referential codes alike (normalizeTakeoffDpgfUnit): never a count against a set or a lot. */
+function sameUnit(left: string | null, right: string | null) {
+  const code = normalizeTakeoffDpgfUnit(left);
+  return code !== null && code === normalizeTakeoffDpgfUnit(right);
 }
 
 /**
@@ -69,14 +69,21 @@ export function itemComparison(line: ComparedLine, options: { listOrigin?: ItemL
       : options.listOrigin === "dpgf" ? { kind: "absent" } : { kind: "none" };
   const complete = line.coverage.expected > 0 && line.coverage.answered === line.coverage.expected;
   if (!options.wholeAffaire || measured.kind !== "value" || measured.partial || !complete || reference.kind !== "value"
-    || reference.quantity < 0 || !sameMeasureUnit(measured.unit, reference.unit)) {
+    || !Number.isFinite(measured.quantity) || !Number.isFinite(reference.quantity) || measured.quantity < 0 || reference.quantity < 0
+    || !sameUnit(measured.unit, reference.unit)) {
     return { measured, reference, gap: null };
   }
-  const quantity = (Math.round(measured.quantity * SCALE) - Math.round(reference.quantity * SCALE)) / SCALE;
-  const pair = compareQuantityPairs([{ reference: reference.quantity, measured: measured.quantity }])!;
+  const quantity = shown(measured.quantity - reference.quantity);
   return { measured, reference, gap: { quantity, unit: measured.unit,
-    percent: reference.quantity > 0 ? Math.round(quantity / reference.quantity * 100 * 100) / 100 : null,
-    requiresReview: pair.requiresReview } };
+    percent: reference.quantity > 0 && quantity !== 0 ? Math.round(quantity / reference.quantity * 100 * 100) / 100 : null } };
+}
+
+/**
+ * « Examiner l’écart » is offered when either gap is there and not nil at the precision shown: the reading's gap to the
+ * DPGF, or the gap of the quantity to retain (`line.gap`).
+ */
+export function hasItemGapToExamine(line: Pick<ItemTableLine, "gap">, comparison: ItemComparison) {
+  return (comparison.gap !== null && comparison.gap.quantity !== 0) || (line.gap !== null && shown(line.gap.quantity) !== 0);
 }
 
 /** « 10 m de plus », « 20 m de moins », « Aucun écart »: the quantity first. */
@@ -98,4 +105,23 @@ export function describeItemReference(reference: ItemComparison["reference"]) {
     case "absent": return ITEM_COMPARISON_LABELS.referenceAbsent;
     case "none": return null;
   }
+}
+
+type ProofReading = { answer: { observations: ReadonlyArray<{ role: string; page: number | null; row: { isExcluded: boolean } | null }> } | null;
+  decision: { kind: string } | null };
+
+/**
+ * The observation « Voir page N » opens, the same in the table and in the detail: on an answer that is not set aside, a
+ * paginated contribution that counts (its row not excluded) first, otherwise the first paginated observation.
+ */
+export function itemProofObservation<R extends ProofReading>(readings: readonly R[]) {
+  const kept = readings.filter(({ answer, decision }) => answer && decision?.kind !== "set_aside");
+  const find = (keep: (observation: NonNullable<R["answer"]>["observations"][number]) => boolean) => {
+    for (const reading of kept) {
+      const observation = reading.answer!.observations.find((entry) => entry.page !== null && keep(entry));
+      if (observation) return { reading, observation: observation as NonNullable<R["answer"]>["observations"][number] & { page: number } };
+    }
+    return null;
+  };
+  return find(({ role, row }) => role === "contribution" && !row?.isExcluded) ?? find(() => true);
 }

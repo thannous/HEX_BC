@@ -21,8 +21,10 @@ import {
   describeItemGap,
   describeItemGapPercent,
   describeItemReference,
+  hasItemGapToExamine,
   ITEM_COMPARISON_LABELS,
   itemComparison,
+  itemProofObservation,
 } from "@/lib/takeoff/item-comparison";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
@@ -53,9 +55,10 @@ import {
   formatItemQuantity,
   ITEM_DECISION_LABELS,
   ITEM_INELIGIBILITY_LABELS,
+  ITEM_RETAINED_GAP_FILTER,
   ITEM_STATE_LABELS,
+  itemLineReasonLabel,
   itemReasonBlocks,
-  itemReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams, type ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import {
@@ -671,8 +674,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                 [{ value: "all", label: "Toutes les décisions" }, ...ITEM_LINE_DECISIONS.map((decision) =>
                   ({ value: decision, label: `${ITEM_DECISION_LABELS[decision]} (${data.facets.decisions[decision] ?? 0})` }))],
                 (value) => navigate({ filter: { ...address.filter, decisions: value === "all" ? undefined : [value as typeof ITEM_LINE_DECISIONS[number]] }, offset: 0 }))}
-              {filterSelect("poste-filtre-ecart", "Écart DPGF", address.filter.gap ?? "",
-                [{ value: "", label: "Tous" }, { value: "review", label: "À vérifier (> 1 %)" }],
+              {filterSelect("poste-filtre-ecart", ITEM_RETAINED_GAP_FILTER.label, address.filter.gap ?? "",
+                [{ value: "", label: "Tous" }, { value: "review", label: ITEM_RETAINED_GAP_FILTER.review }],
                 (value) => navigate({ filter: { ...address.filter, gap: value === "review" ? value : undefined }, offset: 0 }))}
               {hasFilter ? (
                 <div className="flex items-end">
@@ -766,10 +769,14 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
 
             {data.page.total === 0 ? (
               <p className="text-sm">
-                {address.filter.gap === "review" ? "Aucun écart à la DPGF à vérifier dans cette vue."
+                {address.filter.gap === "review" ? "Aucune quantité à retenir en écart à la DPGF à vérifier dans cette vue."
                   : hasFilter ? "Aucun poste ne correspond à ces filtres." : "La liste des postes est vide."}
               </p>
             ) : (
+              <>
+              {data.listOrigin && data.listOrigin !== "dpgf" && !data.page.lines.some(({ reference }) => reference) ? (
+                <p className="text-sm text-muted-foreground">{ITEM_COMPARISON_LABELS.noDpgfList}</p>
+              ) : null}
               <div className="table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
                 {/* A sheet of cells (the shared `data-table` rules): one line per item, one value per cell, a field alone
                     in its cell is the cell, a missing value is a yellow cell, orange only for what blocks. */}
@@ -831,12 +838,18 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                       const proof = proofs.find(({ hasVectorReference }) => hasVectorReference) ?? proofs[0];
                       const counted = proof?.hasVectorReference ? null : line.readings.find(({ planKey, verifiedMarks }) =>
                         (!planScope || planKey === planScope.planKey) && verifiedMarks?.pages.length);
-                      const proofPage = counted?.answer ? counted.verifiedMarks?.pages[0] ?? null : proof?.page ?? null;
+                      // « Voir page N »: a verified count's page, otherwise the observation the detail opens too (itemProofObservation).
+                      const shownProof = counted?.answer ? null
+                        : itemProofObservation(line.readings.filter(({ planKey }) => !planScope || planKey === planScope.planKey));
+                      const proofPage = counted?.answer ? counted.verifiedMarks?.pages[0] ?? null : shownProof?.observation.page ?? null;
                       const comparison = itemComparison(line, { listOrigin: data.listOrigin, wholeAffaire: !planScope });
                       const reference = describeItemReference(comparison.reference);
                       const proofHref = counted?.answer ? takeoffItemDetailHref({ projectId, itemId: line.itemId, planKey: counted.planKey,
                         jobId: counted.answer.jobId, answerId: counted.answer.answerId, page: counted.verifiedMarks?.pages[0], from: searchParams })
                         : proof ? atelierProofHref(projectId, proof, searchParams.toString()) : detailHref;
+                      const pageHref = shownProof?.reading.answer ? atelierProofHref(projectId, { itemId: line.itemId,
+                        answerId: shownProof.reading.answer.answerId, page: shownProof.observation.page,
+                        hasVectorReference: Boolean(shownProof.observation.vectorItemId) }, searchParams.toString()) : proofHref;
                       const open = expanded[line.itemId] === true;
                       const entryOpen = canReview && canChooseEntryScope(line);
                       const typedQuantity = draft?.quantity ?? "";
@@ -844,7 +857,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                       const quantityUnreadable = typedQuantity.trim() !== "" && parseDecimal(typedQuantity) === null;
                       // The item's expected unit is the entry's unit unless another is typed: a cell without either is missing.
                       const unitMissing = typedQuantity.trim() !== "" && !typedUnit.trim() && !line.expectedUnit;
-                      const reasons = [...new Map(line.reasons.map((reason) => [itemReasonLabel(reason), itemReasonBlocks(reason)]))];
+                      const reasons = [...new Map(line.reasons.map((reason) => [itemLineReasonLabel(reason, line), itemReasonBlocks(reason)]))];
                       return (
                         <Fragment key={line.itemId}>
                           <tr id={`poste-ligne-${line.itemId}`} data-testid={`poste-${line.itemId}`} aria-current={focused ? "true" : undefined}
@@ -887,7 +900,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                                 <>{formatItemQuantity(comparison.measured.quantity, comparison.measured.unit)}
                                   {comparison.measured.partial ? <span className="text-muted-foreground"> partiel</span> : null}
                                   {proofPage !== null ? (
-                                    <Link href={proofHref} prefetch={false} className="block text-xs underline underline-offset-2"
+                                    <Link href={pageHref} prefetch={false} className="block text-xs underline underline-offset-2"
                                       aria-label={`Voir page ${proofPage} : « ${line.label} »`}
                                       onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId, "label")}>
                                       Voir page {proofPage}
@@ -905,21 +918,20 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                               ) : reference ? <span className="whitespace-normal text-muted-foreground">{reference}</span> : null}
                             </td>
                             <td className="tabular-nums">
+                              {/* The reading's gap, said neutrally: what alerts is the quantity to retain, in the reasons. */}
                               {comparison.gap ? (
                                 <>
-                                  <span className={comparison.gap.requiresReview ? "font-medium text-warning" : undefined}>
-                                    {describeItemGap(comparison.gap)}
-                                  </span>
+                                  {describeItemGap(comparison.gap)}
                                   {describeItemGapPercent(comparison.gap)
                                     ? <span className="text-muted-foreground"> · {describeItemGapPercent(comparison.gap)}</span> : null}
-                                  {comparison.gap.quantity !== 0 ? (
-                                    <Link href={detailHref} prefetch={false} className="block text-xs underline underline-offset-2"
-                                      aria-label={`${ITEM_COMPARISON_LABELS.examine} de « ${line.label} »`}
-                                      onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId)}>
-                                      {ITEM_COMPARISON_LABELS.examine}
-                                    </Link>
-                                  ) : null}
                                 </>
+                              ) : comparison.reference.kind === "value" ? "—" : null}
+                              {hasItemGapToExamine(line, comparison) ? (
+                                <Link href={detailHref} prefetch={false} className="block text-xs underline underline-offset-2"
+                                  aria-label={`${ITEM_COMPARISON_LABELS.examine} de « ${line.label} »`}
+                                  onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId)}>
+                                  {ITEM_COMPARISON_LABELS.examine}
+                                </Link>
                               ) : null}
                             </td>
                             <td className="tabular-nums">
@@ -1006,6 +1018,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
 
             {finds && <UnlistedFinds key={screenKey} view={finds} projectId={projectId}

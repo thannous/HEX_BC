@@ -310,7 +310,7 @@ describe("takeoff preparation business admission", () => {
     const deferred = evaluateTakeoffPreparation(preparation);
     expect(deferred).toMatchObject({ can_launch: true, status: "ready_with_reservations",
       reservations: [{ code: "dpgf_missing", path: "sources",
-        message: "Aucune DPGF dans la préparation : la lecture mesure les plans, la comparaison apparaîtra quand la DPGF sera ajoutée." }] });
+        message: "Aucune DPGF dans la préparation : la lecture démarre et mesure les plans. La comparaison demande une DPGF importée dont la liste de postes est acceptée." }] });
     expect(deferred.blockers).toEqual([]);
     preparation.sources.push({
       ...preparation.sources[0], document_id: "dpgf-a", logical_document_id: "DPGF",

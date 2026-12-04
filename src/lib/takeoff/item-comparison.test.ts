@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { describeItemGap, describeItemGapPercent, describeItemReference, itemComparison, itemListOriginOf } from "./item-comparison";
+import {
+  describeItemGap, describeItemGapPercent, describeItemReference, hasItemGapToExamine, itemComparison, itemListOriginOf, itemProofObservation,
+} from "./item-comparison";
 
 type Line = Parameters<typeof itemComparison>[0];
 
@@ -14,7 +16,7 @@ const affaire = { wholeAffaire: true, listOrigin: "dpgf" as const };
 describe("itemComparison", () => {
   it("gives the reading minus the DPGF, in quantity first and in percent after", () => {
     const comparison = itemComparison(pvc(), affaire);
-    expect(comparison.gap).toEqual({ quantity: 10, unit: "m", percent: 100, requiresReview: true });
+    expect(comparison.gap).toEqual({ quantity: 10, unit: "m", percent: 100 });
     expect(describeItemGap(comparison.gap!)).toBe("10 m de plus");
     expect(describeItemGapPercent(comparison.gap!)).toBe("+100 %");
     const less = itemComparison(pvc({ observed: { quantity: 80, unit: "m", partial: false }, reference: { quantity: 100, dpgfReference: null } }), affaire);
@@ -28,6 +30,26 @@ describe("itemComparison", () => {
     expect(itemComparison(pvc({ expectedUnit: "ml" }), affaire).gap?.quantity).toBe(10);
   });
 
+  it("compares the units the units referential codes alike, and only those", () => {
+    // « mètre », « mètres linéaires » and « lm » are « m » in the referential: one gap.
+    for (const unit of ["mètre", "mètres linéaires", "lm"]) expect(itemComparison(pvc({ expectedUnit: unit }), affaire).gap?.quantity).toBe(10);
+    // A set or a lot is never a count: twelve units against one set is no « 11 u de plus ».
+    const counted = (expectedUnit: string) => pvc({ observed: { quantity: 12, unit: "u", partial: false }, reference: { quantity: 1, dpgfReference: null }, expectedUnit });
+    expect(itemComparison(counted("ens"), affaire).gap).toBeNull();
+    expect(itemComparison(counted("lot"), affaire).gap).toBeNull();
+    expect(itemComparison(counted("pce"), affaire).gap?.quantity).toBe(11);
+  });
+
+  it("says no gap below the precision shown, and never throws on a negative reading", () => {
+    const tiny = itemComparison(pvc({ observed: { quantity: 10, unit: "m", partial: false }, reference: { quantity: 10.0004, dpgfReference: null } }), affaire);
+    expect(describeItemGap(tiny.gap!)).toBe("Aucun écart");
+    expect(describeItemGapPercent(tiny.gap!)).toBeNull();
+    expect(hasItemGapToExamine({ gap: null }, tiny)).toBe(false);
+    expect(hasItemGapToExamine({ gap: { quantity: 0.0004, percent: 0, requiresReview: false } }, tiny)).toBe(false);
+    expect(hasItemGapToExamine({ gap: { quantity: 10, percent: 100, requiresReview: true } }, tiny)).toBe(true);
+    expect(itemComparison(pvc({ observed: { quantity: -1, unit: "m", partial: false } }), affaire).gap).toBeNull();
+  });
+
   it("compares nothing on a partial coverage, an uncertain reading or a single plan's perimeter", () => {
     expect(itemComparison(pvc({ coverage: { expected: 2, answered: 1, inFlight: 1, ended: 0 } }), affaire).gap).toBeNull();
     expect(itemComparison(pvc({ observed: { quantity: 20, unit: "m", partial: true } }), affaire).gap).toBeNull();
@@ -36,12 +58,26 @@ describe("itemComparison", () => {
     expect(uncertain).toMatchObject({ measured: { kind: "to_verify" }, gap: null });
   });
 
+
   it("says why the DPGF has no quantity: missing on its own row, absent from a DPGF list, nothing for a template", () => {
     expect(describeItemReference(itemComparison(pvc({ reference: null }), affaire).reference)).toBe("Quantité DPGF non renseignée");
     expect(describeItemReference(itemComparison(pvc({ reference: null, origin: "manual" }), affaire).reference)).toBe("Poste absent de la DPGF");
     expect(itemComparison(pvc({ reference: null, origin: "template" }), { wholeAffaire: true, listOrigin: "template" }).reference)
       .toEqual({ kind: "none" });
     expect(itemComparison(pvc({ reference: null, origin: "template" }), { wholeAffaire: true }).reference).toEqual({ kind: "none" });
+  });
+
+  it("opens the page of a counted contribution of an answer kept, the same for the table and the detail", () => {
+    const observation = (page: number | null, role: string, isExcluded = false) => ({ role, page, row: { isExcluded } });
+    const answer = (...observations: ReturnType<typeof observation>[]) => ({ observations });
+    const proof = itemProofObservation([
+      { answer: answer(observation(9, "contribution")), decision: { kind: "set_aside" } },
+      { answer: answer(observation(null, "contribution"), observation(3, "candidate"), observation(5, "contribution", true),
+        observation(7, "contribution")), decision: null },
+    ]);
+    expect(proof?.observation.page).toBe(7);
+    expect(itemProofObservation([{ answer: answer(observation(3, "candidate")), decision: null }])?.observation.page).toBe(3);
+    expect(itemProofObservation([{ answer: answer(observation(9, "contribution")), decision: { kind: "set_aside" } }])).toBeNull();
   });
 
   it("reads the list's origin from its revision's recorded sources", () => {

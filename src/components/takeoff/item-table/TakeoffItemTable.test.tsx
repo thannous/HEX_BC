@@ -151,7 +151,7 @@ describe("TakeoffItemTable", () => {
     expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?tab=jobs&posteSection=Plomberie", { scroll: false });
     searchParams = new URLSearchParams("posteSection=Plomberie&posteOffset=50&tab=jobs");
     view.rerenderWith({});
-    const gap = screen.getByRole("combobox", { name: "Écart DPGF" });
+    const gap = screen.getByRole("combobox", { name: "Quantité à retenir : écart DPGF" });
     expect(within(gap).getByRole("option", { name: "Tous" })).toBeInTheDocument();
     expect(within(gap).getByRole("option", { name: "À vérifier (> 1 %)" })).toBeInTheDocument();
     fireEvent.change(gap, { target: { value: "review" } });
@@ -168,7 +168,7 @@ describe("TakeoffItemTable", () => {
     searchParams = new URLSearchParams("posteGap=review");
     client.fetchItemTable.mockResolvedValue(table({ filter: { gap: "review" } }));
     renderTable();
-    expect(await screen.findByText("Aucun écart à la DPGF à vérifier dans cette vue.")).toBeInTheDocument();
+    expect(await screen.findByText("Aucune quantité à retenir en écart à la DPGF à vérifier dans cette vue.")).toBeInTheDocument();
   });
 
   it("offers sections after opening an oversized gap search directly, without exposing the unfiltered rows", async () => {
@@ -597,10 +597,11 @@ describe("TakeoffItemTable", () => {
     expect(unit.closest("td")).not.toHaveClass("bg-warning-light");
     expect(screen.getByRole("button", { name: "Enregistrer les saisies (2)" })).toBeInTheDocument();
 
-    // The gap above 1 % and the anomaly keep the line out of the acceptance: orange; a remark stays quiet.
+    // The quantity to retain above 1 % of the DPGF and the anomaly keep the line out of the acceptance: orange, with the
+    // gap's figure; the reading's gap stays quiet; a remark stays quiet.
     const eu = row("Évacuation EU");
-    expect(within(eu).getByText("6 ml de plus")).toHaveClass("text-warning");
-    expect(within(eu).getByText("Écart à la DPGF à vérifier")).toHaveClass("text-warning");
+    expect(within(eu).getByText("6 ml de plus")).not.toHaveClass("text-warning");
+    expect(within(eu).getByText(/^Quantité à retenir : écart à la DPGF à vérifier \(\+6 ml, \+\d/)).toHaveClass("text-warning");
     expect(within(row("Évier")).getByText("Hypothèse")).toHaveClass("text-warning");
     expect(within(row("Vanne DN32")).getByText("Réseau, matière ou diamètre illisible.")).not.toHaveClass("text-warning");
   });
@@ -642,7 +643,7 @@ describe("TakeoffItemTable", () => {
     expect(cell("Canalisation", "Retenu au devis")).toHaveTextContent(/^À décider$/);
     expect(cell("Robinet", "Mesuré sur plan")).toHaveTextContent(/^À vérifier$/);
     expect(cell("Robinet", "Prévu à la DPGF")).toHaveTextContent(/^4 u$/);
-    expect(cell("Robinet", "Écart")).toHaveTextContent(/^$/);
+    expect(cell("Robinet", "Écart")).toHaveTextContent(/^—$/);
     expect(cell("Regard", "Prévu à la DPGF")).toHaveTextContent(/^Quantité DPGF non renseignée$/);
     expect(cell("Siphon", "Prévu à la DPGF")).toHaveTextContent(/^Poste absent de la DPGF$/);
 
@@ -653,6 +654,58 @@ describe("TakeoffItemTable", () => {
     await waitFor(() => expect(cell("Canalisation", "Retenu au devis")).toHaveTextContent(/^12 m$/));
     expect(cell("Canalisation", "Mesuré sur plan")).toHaveTextContent(/^20 mVoir page 2$/);
     expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
+  });
+
+  // Two gaps, two names: the reading's gap in « Écart », neutral; the gap of the quantity an acceptance would retain in the
+  // reasons, in orange with its figure. Either one offers « Examiner l’écart ».
+  it("says the reading's gap and the gap of the quantity to retain apart, each with its own figure", async () => {
+    const pipe = (observed: number, corrected: number) => fixtureAnswer("measured", observed, { quantity: { quantity: observed, unit: "m" },
+      observations: [{ observationId: `pipe-${observed}`, role: "contribution", quantity: observed, unit: "m", page: 1, evidence: "tracé fictif",
+        confidence: 0.95, method: "vector_reading", takeoffItemId: null,
+        row: { quantity: corrected, unit: "m", isVerified: false, isExcluded: false } }] });
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ listOrigin: "dpgf", items: [
+      fixturePoste(20, "Conduite corrigée en hausse", { origin: "dpgf", expectedUnit: "m", referenceQuantity: 10 }),
+      fixturePoste(21, "Conduite corrigée en baisse", { origin: "dpgf", expectedUnit: "m", referenceQuantity: 10 }),
+    ], readings: [fixtureReading(20, RDC, pipe(10, 20)), fixtureReading(21, RDC, pipe(20, 10))] }));
+    renderTable();
+    const sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    const headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
+    const cell = (label: string, header: string) => row(label).querySelectorAll("th, td")[headers.indexOf(header)] as HTMLElement;
+    const retainedGap = /Quantité à retenir : écart à la DPGF à vérifier/;
+    // Read 10 m, corrected to 20 m: no gap on the reading, but the quantity to retain is 10 m over the DPGF.
+    await waitFor(() => expect(cell("en hausse", "Écart")).toHaveTextContent(/^Aucun écartExaminer l’écart$/));
+    expect(within(row("en hausse")).getByText("Quantité à retenir : écart à la DPGF à vérifier (+10 m, +100 %)")).toHaveClass("text-warning");
+    // Read 20 m, corrected to 10 m: the reading is 10 m over the DPGF, said neutrally; nothing to retain is out of line.
+    expect(cell("en baisse", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
+    expect(within(cell("en baisse", "Écart")).getByText("10 m de plus", { exact: false }).closest(".text-warning")).toBeNull();
+    expect(row("en baisse")).not.toHaveTextContent(retainedGap);
+  });
+
+  it("keeps an uncertain reading « À vérifier » when a quantity is entered for the estimate", async () => {
+    const entry = { itemId: fixtureItemId(30), scope: "affaire" as const, planKey: null, revision: 1, quantity: 18, unit: "u",
+      category: "site_survey" as const, note: null, included: true, actorId: "22222222-2222-4222-8222-222222222222",
+      at: "2026-12-04T08:00:00Z", previous: null };
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ listOrigin: "dpgf", entries: [entry],
+      items: [fixturePoste(30, "Robinet de puisage", { origin: "dpgf", referenceQuantity: 4 })],
+      // Measured on one plan, uncertain on the other: the measure read is never shown as the item's.
+      readings: [fixtureReading(30, RDC, fixtureAnswer("measured", 6)),
+        fixtureReading(30, R1, fixtureAnswer("uncertain", null, { reasonCode: "QUALIFIER_UNREADABLE", reasonText: "Page illisible." }))] }));
+    renderTable();
+    const sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    const headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
+    const cell = (header: string) => row("Robinet").querySelectorAll("th, td")[headers.indexOf(header)] as HTMLElement;
+    await waitFor(() => expect(cell("Retenu au devis")).toHaveTextContent(/^18 u saisi$/));
+    expect(cell("Mesuré sur plan")).toHaveTextContent(/^À vérifier$/);
+    // No gap on a reading to verify; the quantity entered, 18 u against 4 u, is the one to examine.
+    expect(cell("Écart")).toHaveTextContent(/^—Examiner l’écart$/);
+    expect(within(row("Robinet")).getByText("Quantité à retenir : écart à la DPGF à vérifier (+14 u, +350 %)")).toBeInTheDocument();
+  });
+
+  it("says once that a list made from no DPGF has no quantity to compare", async () => {
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(13, "Siphon de sol", { origin: "manual" })],
+      listOrigin: "template", readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null))] }));
+    renderTable();
+    expect(await screen.findByText("Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer.")).toBeInTheDocument();
   });
 
   it("never says an item of a template's list is absent from the DPGF", async () => {
