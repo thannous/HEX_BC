@@ -154,3 +154,37 @@ describe("vector reader permissions on a version-linked project", () => {
     expect(pages[0].surface_sheet).toMatchObject({ can_edit: true });
   });
 });
+
+it.each([undefined, "local_quota", "local_access", "local_model_unavailable"] as const)(
+  "returns stored classes and geometry in the review with stop %s",
+  async (reason) => {
+    const pageId = "cccccccc-3333-4333-8333-cccccccccccc";
+    const scope = { tenant_id: M3_TENANT_ID, job_id: JOB_ID };
+    const group = { id: "fixture-ef", colors: ["#0000ff"], candidates: [], near_white: false,
+      length_pt: 200, class: "EF", source: "keyword", confidence: null };
+    const stop = reason ? { reason, message: "Arrêt fictif", from_earlier_page: false } : undefined;
+    const reading = {
+      schema_version: 1, reading_version: 19, mode: "layers", size_pt: [1190, 842], rotate: 0,
+      location: { zone: null, level: null, source: null },
+      scale: { status: "format", reason: null, denominator: 50, cartouche: null, format: { cartouche: "Format A3", page_mm: [420, 297], matches: true }, cotes: [], calibration: null },
+      legend: [], detection: 1, groups: [group], groups_total: 1, labels: null, surfaces: [],
+      ...(stop && { decisions: {
+        prompt_version: "takeoff-vector-groups-v2-local", candidates: 1, eligible: 1, left_out: 0, dedicated_left_out: 0,
+        calls: { batch: 1, dedicated: 0, failed: 1 }, answered: 0, total_tokens: 0, latency_ms: 10, stop,
+      } }),
+    };
+    const geometry = { schema_version: 1, kind: "network", network: "EF", material: "per", dn: 16,
+      zone: null, level: null, groups: [group.id], segments_m: [[0, 0, 5, 0]], polygon_m: null, length_m: 5, area_m2: null, transform: null };
+    const session = createSupabaseFake({ tables: {
+      takeoff_vector_pages: query => servedRows([{ ...scope, id: pageId, plan_file_id: null, source_page: 1,
+        source_file_name: "plan-fictif.pdf", reading }], query),
+      takeoff_item_geometries: query => servedRows([{ ...scope, vector_page_id: pageId, takeoff_item_id: M3_ITEM_ID, geometry }], query),
+    } });
+    vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({ supabase: session.client, tenantId: M3_TENANT_ID } as never);
+    vi.mocked(getTakeoffJobDetailByIdOrThrow).mockResolvedValue({ id: JOB_ID, plan_set_id: null, estimate_version_id: null } as never);
+    const { pages } = await getTakeoffVectorReading(JOB_ID);
+    expect(pages[0].reading.groups).toEqual([group]);
+    expect(pages[0].reading.decisions?.stop).toEqual(stop);
+    expect(pages[0].items).toEqual([{ takeoff_item_id: M3_ITEM_ID, geometry }]);
+  },
+);

@@ -7,6 +7,7 @@ import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { resolveTakeoffPayment, sealTakeoffPayment, takeoffSelectionFingerprint } from "@/lib/takeoff/payment-server";
 import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
+import { applyTakeoffPreparationProposal, attachTakeoffPreparationAssistanceProvenance, type TakeoffPreparationAssistance, type TakeoffPreparationProposal } from "@/lib/takeoff/preparation-assistance";
 import { confirmedPreparationFixture, fictionalPlanPdf } from "@/lib/takeoff/preparation.test-utils";
 import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, confirmTakeoffPreparation, loadTakeoffExecutionPreview, loadTakeoffPreparation, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
 import type { PreparationRecordRow } from "@/lib/takeoff/preparation-repository";
@@ -134,6 +135,40 @@ beforeEach(() => {
 });
 
 describe("persisted preparation server boundary", () => {
+  it("persists an accepted suggestion's provenance without keeping credentials or reference text", async () => {
+    const f = fixture();
+    const { ready } = f;
+    ready.scope.confirmed = false;
+    const sentinels = ["connexion-de-test", "jeton-de-test", "contenu-de-référence-fictif"];
+    const accepted: TakeoffPreparationProposal = {
+      id: "suggestion-fictive", field: "scope.levels", values: ["R+1"], status: "proposed",
+      source_document_ids: [f.file.id], explanation: sentinels.join(" "),
+    };
+    const assistance = {
+      status: "available", message: sentinels[0],
+      capabilities: {
+        writing: { status: "available", provider: "chatgpt", billing: "chatgpt_plan", message: sentinels[1] },
+        decisions: { status: "disabled", billing: "separate_api", model: "modèle-fictif", message: "" },
+      },
+      proposals: [accepted], questions: [],
+      provenance: { tenant_id: M3_TENANT_ID, project_id: M3_PROJECT_ID, revision: null, source_fingerprint: "sources-fictives",
+        preparation_fingerprint: "préparation-fictive", generated_at: "2026-10-29T00:00:00Z", provider: "chatgpt",
+        model: "modèle-fictif", prompt_version: "v1", token_count: 7 },
+      decisions: { status: "unavailable", message: sentinels[2], document_classifications: [], ordered_question_ids: [],
+        next_action: null, request_fingerprint: null, model: null, usage: null },
+    } satisfies TakeoffPreparationAssistance;
+    const draft = attachTakeoffPreparationAssistanceProvenance(applyTakeoffPreparationProposal(ready, accepted), assistance, accepted.id);
+    draft.scope.confirmed = true;
+    await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft, expectedRevision: null });
+    const saved = f.getRecord()?.draft;
+    await confirmTakeoffPreparation(confirmation);
+    const snapshot = f.getRecord()?.confirmed_snapshot;
+    const expected = { scope: { levels: ["R+1"] }, assistance: { accepted_proposal_ids: [accepted.id] } };
+    expect(saved).toMatchObject(expected);
+    expect(snapshot).toMatchObject({ preparation: expected });
+    for (const sentinel of sentinels) expect(JSON.stringify({ saved, snapshot })).not.toContain(sentinel);
+  });
+
   it("requires a new click when the ChatGPT model changes after the recap", async () => {
     const f = fixture();
     const { draft } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);

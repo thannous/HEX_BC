@@ -194,7 +194,7 @@ export function preparationDocumentId(document: TakeoffSourceDocumentRef, bytes:
   return document.kind === "plan_file" ? document.plan_file_id : `upload:${createHash("sha256").update(Buffer.from(bytes)).digest("hex")}`;
 }
 
-/** conventions.calibration of a confirmed preparation, when complete and on this document's page (docs/metier/preparation-metre.md). */
+/** conventions.calibration of a confirmed preparation, when complete and on this document's page. */
 export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | undefined, documentId: string | null, page: number): PageCalibration | null {
   const conventions = snapshot?.preparation.conventions;
   const calibration = conventions?.calibration;
