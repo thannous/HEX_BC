@@ -563,7 +563,7 @@ describe("TesterArmy full and calc-v3 aggregation", () => {
       return aggregateEvidence({ ...calc([["journeys"]]), sharing: { runId } });
     };
     const receipt = produce(producer).sharedReceipt;
-    expect(receipt?.scenarios).toHaveLength(5);
+    expect(receipt?.scenarios).toHaveLength(7);
     expect(produce({ ...producer, results: producer.results.slice(1) }).sharedReceipt).toBeUndefined();
     expect(produce({ ...producer, vcs: { commit: "b".repeat(40), dirty: false } }).sharedReceipt).toBeUndefined();
     expect(produce({ ...producer, results: producer.results.map((r) => ({ ...r, attempts: [attempted, attempted] })) }).sharedReceipt).toBeUndefined();
