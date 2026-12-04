@@ -97,7 +97,8 @@ export const ITEM_RETAINED_GAP_FILTER = { label: "Quantité à retenir : écart 
  * screen says no figure between two units.
  */
 export function describeItemRetainedGap(gap: NonNullable<ItemTableLine["gap"]>, expectedUnit: string | null) {
-  if (gap.unit !== null && !sameTakeoffDpgfUnit(gap.unit, expectedUnit)) return null;
+  const unit = gap.unit ?? null;
+  if (unit !== null && !sameTakeoffDpgfUnit(unit, expectedUnit)) return null;
   return `${gap.quantity > 0 ? "+" : ""}${formatItemQuantity(gap.quantity, expectedUnit)}${gap.percent === null ? "" : `, ${formatItemPercent(gap.percent)}`}`;
 }
 

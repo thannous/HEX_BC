@@ -826,6 +826,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "gap", schema: itemTableGapSchema, description: "Ne garder que les postes dont la quantité à retenir (ce qu’une acceptation retiendrait) s’écarte de la quantité DPGF de strictement plus de 1 %, et non l’écart du relevé." },
       { name: "sectionFacet", schema: z.literal("1"), description: "Joindre facets.sections à la réponse : les sections racines de la portée et leur nombre de postes." },
       { name: "listOrigin", schema: z.literal("1"), description: "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other)." },
+      { name: "gapUnit", schema: z.literal("1"), description: "Joindre unit à l’écart de chaque ligne (gap) : l’unité de la quantité à retenir. Sans ce paramètre, gap garde ses trois propriétés." },
       { name: "location", schema: z.string().max(200), description: "Localisations de plans à garder (répétable)." },
       { name: "decision", schema: z.enum(ITEM_LINE_DECISIONS), description: "Décisions à garder (répétable)." },
       { name: "offset", schema: z.number().int().min(0), description: "Décalage de la page." },
@@ -849,6 +850,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     queryParameters: [
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
       { name: "listOrigin", schema: z.literal("1"), description: "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other)." },
+      { name: "gapUnit", schema: z.literal("1"), description: "Joindre unit à l’écart de la ligne (gap) : l’unité de la quantité à retenir. Sans ce paramètre, gap garde ses trois propriétés." },
     ],
     success: [{ status: "200", description: "Le poste.", schema: {
       schemaName: "ApiTakeoffItemLineResponse", schema: z.object({ ok: z.literal(true), data: itemTableLineResponseSchema }), io: "output",

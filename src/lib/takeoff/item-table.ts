@@ -242,8 +242,11 @@ export type ItemTableLine = {
   observed: { quantity: number; unit: string; partial: boolean } | null;
   retained: { quantity: number; unit: string; source: ItemQuantitySource | "mixed"; partial: boolean } | null;
   entry: ItemEntryView | null;
-  /** `unit`: that of the quantity to retain, which the guard does not read; its figure is said only in a unit like the DPGF's. */
-  gap: { quantity: number; unit: string | null; percent: number | null; requiresReview: boolean } | null;
+  /**
+   * `unit`: that of the quantity to retain, which the guard does not read; its figure is said only in a unit like the DPGF's.
+   * Absent from an answer to a client that did not ask for it (`gapUnit=1`): an earlier one refuses a property it does not know.
+   */
+  gap: { quantity: number; unit?: string | null; percent: number | null; requiresReview: boolean } | null;
   reasons: string[];
   planCount: number;
   decision: ItemLineDecision;

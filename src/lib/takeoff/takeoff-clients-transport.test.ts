@@ -56,21 +56,21 @@ const never = <T,>(value: unknown) => value as T;
 const cases: Case[] = [
   {
     name: "fetchItemTable", run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams("plan=P1&offset=50")), true),
-    path: `${ITEMS}?plan=P1&offset=50&detail=1&sectionFacet=1&listOrigin=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?plan=P1&offset=50&detail=1&sectionFacet=1&listOrigin=1&gapUnit=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchItemTable with gap and sections",
     run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams("posteGap=review&posteSection=A&posteSection=B"), "poste")),
-    path: `${ITEMS}?section=A&section=B&gap=review&sectionFacet=1&listOrigin=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?section=A&section=B&gap=review&sectionFacet=1&listOrigin=1&gapUnit=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchItemTable without parameters", run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams(""))),
-    path: `${ITEMS}?sectionFacet=1&listOrigin=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?sectionFacet=1&listOrigin=1&gapUnit=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchItemTable with both section and DPGF reference metadata",
     run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true }),
-    path: `${ITEMS}?sectionFacet=1&listOrigin=1&includeDpgfReference=1`, init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?sectionFacet=1&listOrigin=1&gapUnit=1&includeDpgfReference=1`, init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchMeasureReview", run: () => fetchMeasureReview(PROJECT, "a/3"),
@@ -86,7 +86,7 @@ const cases: Case[] = [
   },
   {
     name: "fetchItemLine", run: () => fetchItemLine(PROJECT, ITEM, true),
-    path: `${ITEMS}/i%202?detail=1&listOrigin=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}/i%202?detail=1&listOrigin=1&gapUnit=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchFrozenItemSelection by items",

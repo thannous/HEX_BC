@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
@@ -256,6 +257,22 @@ describe("readAffaireItemTable", () => {
     listSources = { kind: "template", templateKey: "plomberie" };
     expect(await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeListOrigin: true })).toMatchObject({ listOrigin: "template" });
     expect(await readAffaireItemLine(PROJECT, itemId(0), false, true)).toMatchObject({ listOrigin: "template" });
+  });
+
+  // TI-775: a tab opened before `gap.unit` checks a gap with a strict object of three properties and refuses the whole answer
+  // when it carries a fourth; the unit goes only to a client that asks for it, as the list's origin does.
+  it("gives the gap of the quantity to retain its unit only when asked, in the shape an earlier client accepts otherwise", async () => {
+    seedGapRows();
+    const earlierGap = z.object({ quantity: z.number(), percent: z.number().nullable(), requiresReview: z.boolean() }).strict();
+    const gaps = (lines: readonly { gap: unknown }[]) => lines.flatMap(({ gap }) => gap ? [gap] : []);
+    const earlier = gaps((await readAffaireItemTable(PROJECT, affaireQuery)).page.lines);
+    expect(earlier.length).toBeGreaterThan(0);
+    for (const gap of earlier) expect(earlierGap.safeParse(gap).success).toBe(true);
+    const asked = gaps((await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeGapUnit: true })).page.lines);
+    expect(asked).toHaveLength(earlier.length);
+    for (const gap of asked) expect(gap).toHaveProperty("unit", "u");
+    expect(earlierGap.safeParse((await readAffaireItemLine(PROJECT, itemId(0)))?.line.gap).success).toBe(true);
+    expect((await readAffaireItemLine(PROJECT, itemId(0), false, false, true))?.line.gap).toHaveProperty("unit", "u");
   });
 
   it("checks for a DPGF quantity across the revision only when requested, including a zero reference", async () => {

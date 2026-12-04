@@ -7554,6 +7554,15 @@
             }
           },
           {
+            "name": "gapUnit",
+            "in": "query",
+            "description": "Joindre unit à l’écart de chaque ligne (gap) : l’unité de la quantité à retenir. Sans ce paramètre, gap garde ses trois propriétés.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsGapUnitParameter"
+            }
+          },
+          {
             "name": "location",
             "in": "query",
             "description": "Localisations de plans à garder (répétable).",
@@ -7725,6 +7734,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemListOriginParameter"
+            }
+          },
+          {
+            "name": "gapUnit",
+            "in": "query",
+            "description": "Joindre unit à l’écart de la ligne (gap) : l’unité de la quantité à retenir. Sans ce paramètre, gap garde ses trois propriétés.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemGapUnitParameter"
             }
           }
         ],
@@ -55273,6 +55291,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemsGapUnitParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsLocationParameter": {
         "type": "string",
         "maxLength": 200
@@ -56085,6 +56107,7 @@
                                   "type": "number"
                                 },
                                 "unit": {
+                                  "description": "Unité de la quantité à retenir. Présente seulement si la demande porte gapUnit=1.",
                                   "anyOf": [
                                     {
                                       "type": "string",
@@ -56108,7 +56131,6 @@
                               },
                               "required": [
                                 "quantity",
-                                "unit",
                                 "percent",
                                 "requiresReview"
                               ],
@@ -57332,6 +57354,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemGapUnitParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "ApiTakeoffItemLineResponse": {
         "type": "object",
         "properties": {
@@ -57769,6 +57795,7 @@
                             "type": "number"
                           },
                           "unit": {
+                            "description": "Unité de la quantité à retenir. Présente seulement si la demande porte gapUnit=1.",
                             "anyOf": [
                               {
                                 "type": "string",
@@ -57792,7 +57819,6 @@
                         },
                         "required": [
                           "quantity",
-                          "unit",
                           "percent",
                           "requiresReview"
                         ],

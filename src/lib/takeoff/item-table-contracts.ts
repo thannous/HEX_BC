@@ -158,7 +158,9 @@ const lineSchema = z.object({
   wholeEntry: z.object({ quantity, unit, included: z.boolean() }).strict().optional(),
   retained: z.object({ quantity, unit, source: z.enum(["measured", "entered", "verified_count", "mixed"]), partial: z.boolean() }).strict().nullable(),
   entry: entrySchema.nullable(),
-  gap: z.object({ quantity, unit: unit.nullable(), percent: quantity.nullable(), requiresReview: z.boolean() }).strict().nullable(),
+  gap: z.object({ quantity, unit: unit.nullable().optional()
+    .describe("Unité de la quantité à retenir. Présente seulement si la demande porte gapUnit=1."),
+  percent: quantity.nullable(), requiresReview: z.boolean() }).strict().nullable(),
   reasons: z.array(z.string()),
   planCount: count,
   decision: z.enum(ITEM_LINE_DECISIONS),

@@ -625,7 +625,8 @@ export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: st
 
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
-  sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeListOrigin?: boolean }):
+  sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeListOrigin?: boolean;
+    includeGapUnit?: boolean }):
   Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ list, origin: listOrigin }, facets, canReview] = await Promise.all([latestListRow(access), readFacets(access, query.scope),
@@ -670,12 +671,21 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
     filter: query.filter,
     plans: detailPlans,
     facets: sectionFacet ? facets : knownFacets,
-    page: { lines, total: byGap ? matching.length : rows[0]?.matching_items ?? 0, offset, limit: query.limit,
+    page: { lines: options?.includeGapUnit ? lines : lines.map(withoutGapUnit),
+      total: byGap ? matching.length : rows[0]?.matching_items ?? 0, offset, limit: query.limit,
       focusFound: byGap ? focusIndex >= 0 : rows[0]?.focus_found ?? false },
     names,
     ...(proofPlanNames && { proofPlanNames }),
     observedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * A line in the shape a client from before `gap.unit` reads: its gap is a strict object of three properties, and one more
+ * makes it refuse the whole answer. The unit goes only to a client that asks for it (`gapUnit=1`).
+ */
+function withoutGapUnit(line: ItemTableLine): ItemTableLine {
+  return line.gap ? { ...line, gap: { quantity: line.gap.quantity, percent: line.gap.percent, requiresReview: line.gap.requiresReview } } : line;
 }
 
 /** Whether the member may decide on the affaire's items (the table's `canReview`), asked by a reader of the affaire. */
@@ -684,7 +694,8 @@ export async function readItemReviewRight(projectId: string) {
 }
 
 /** One item of the list on its own, outside any filter (a link of the radar, the detail of an item); null when absent. */
-export async function readAffaireItemLine(projectId: string, itemId: string, detail = false, includeListOrigin = false):
+export async function readAffaireItemLine(projectId: string, itemId: string, detail = false, includeListOrigin = false,
+  includeGapUnit = false):
   Promise<ItemTableLineResponse | null> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ lines, plans, list, listOrigin }, canReview] = await Promise.all([
@@ -694,7 +705,8 @@ export async function readAffaireItemLine(projectId: string, itemId: string, det
   const [line] = lines;
   if (!line) return null;
   const detailPlans = detail && canReview && list && line.coverage.answered === 0 ? await readFirstMeasurePlans(access.context, access.project.id) : plans;
-  return { projectId: access.project.id, canReview, line, plans: detailPlans, ...(detail && { listRevisionId: list?.revisionId ?? null }),
+  return { projectId: access.project.id, canReview, line: includeGapUnit ? line : withoutGapUnit(line), plans: detailPlans,
+    ...(detail && { listRevisionId: list?.revisionId ?? null }),
     // Asked for by name: a tab still running the client from before it refuses a property it does not know.
     ...(includeListOrigin && { listOrigin }),
     names: await memberNames(access.context.supabase as unknown as Client, lines) };

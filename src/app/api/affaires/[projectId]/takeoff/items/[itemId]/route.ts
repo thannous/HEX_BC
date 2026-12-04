@@ -7,7 +7,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
   try {
     const { projectId, itemId } = await uuidRouteParamsOr404(params, "Poste introuvable.", "projectId", "itemId");
     const query = new URL(request.url).searchParams;
-    const line = await readAffaireItemLine(projectId, itemId.toLowerCase(), query.get("detail") === "1", query.get("listOrigin") === "1");
+    const line = await readAffaireItemLine(projectId, itemId.toLowerCase(), query.get("detail") === "1", query.get("listOrigin") === "1",
+      query.get("gapUnit") === "1");
     if (!line) throw notFound("Ce poste n’est pas dans la liste de l’affaire.");
     return ok(line);
   } catch (error) {
