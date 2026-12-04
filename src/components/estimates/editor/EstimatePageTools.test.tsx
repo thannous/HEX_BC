@@ -1,5 +1,9 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createEstimateEditorResponseFixture } from "@/test/fixtures/estimate-editor-response";
+import { useEstimateEditorPasteController } from "@/hooks/useEstimateEditorPasteController";
+import { registerEstimateEditorMutations, runEstimateEditorMutation } from "@/lib/estimates/editor-mutations";
+import type { EstimateVersionRow, EditorEstimateItem } from "@/lib/estimates/editor-items";
 import { useLayoutEffect, type ComponentProps } from "react";
 import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
 import { EstimateV3SettingsSection } from "@/components/estimates/v3/EstimateV3SettingsSection";
@@ -551,4 +555,271 @@ it("conserve la réservation d’un collage envoyé jusqu’au résultat", async
   session.settled();
   await run("preparer_exclusions", { texte: "Option" });
   expect(proposeExclusions).toHaveBeenCalledOnce();
+});
+
+const structureTool = "preparer_structure_devis";
+const structureInput = { section: null, titres: ["Atelier", "Sol"] };
+async function enableStructure(append: NonNullable<Props["meta"]["editorTableProps"]["appendSections"]>) {
+  meta.editorTableProps.isReadOnly = false;
+  meta.editorTableProps.appendSections = append;
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has(structureTool)).toBe(true));
+}
+
+
+async function structureEditor() {
+  const tenantId = crypto.randomUUID();
+  const actorId = crypto.randomUUID();
+  let items: EditorEstimateItem[] = [];
+  const setItems = (update: React.SetStateAction<EditorEstimateItem[]>) => {
+    items = typeof update === "function" ? update(items) : update;
+    meta.editorTableProps.items = items;
+  };
+  setItems([]);
+  const reportError = vi.fn();
+  const { result } = renderHook(() => useEstimateEditorPasteController({
+    getItemsSnapshot: () => items, getVersionSnapshot: () => ({ id: version, updated_at: token, max_section_depth: meta.editorTableProps.maxSectionDepth ?? 3 } as EstimateVersionRow),
+    setItems, settings: { margin_multiplier: 1, tax_rate_bp: 0 }, isLaborSplitEnabled: false, isMutationBlocked: false,
+    mutationBlockedMessage: "", reportError, resolveErrorMessage: message => message, applyVersionToken: value => { token = value; },
+    setTotalsOutOfSync: vi.fn(), pushHistoryCommand: vi.fn(), reloadItems: vi.fn(), recreateItemsFromSnapshots: vi.fn(),
+    supplyTypeIdByLowerName: new Map(), ensureGroupedActionCanProceed: async () => true, handleVersionConflict: () => false, triggerVersionReload: vi.fn(),
+  }));
+  await enableStructure(result.current.actions.appendSections);
+  const unregister = registerEstimateEditorMutations(version, { getToken: () => token, getIdentity: () => ({ versionId: version, tenantId, actorId }),
+    onPendingChange: vi.fn(), onCommit: receipt => { token = receipt.version.updated_at; } });
+  const writes: EditorEstimateItem[] = [];
+  const server = { refusal: "" };
+  const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+    if (url !== `/api/estimates/${version}/batch` || init.method !== "POST") throw Error("Requête inattendue");
+    const body = JSON.parse(String(init.body));
+    const operations = body.operations as { op: string; data: EditorEstimateItem }[];
+    if (body.concurrency_token !== token || operations.some(({op, data}) => op !== "create" || data.item_type !== "section" ||
+      (data.parent_id && !items.some(row => row.id === data.parent_id && row.item_type === "section")))) throw Error("Lot inattendu");
+    writes.push(...operations.map(op => op.data));
+    if (server.refusal === "verrou") return Response.json({ error: { code: "LOCK_REQUIRED", message: "Reprenez le verrou." } }, { status: 409 });
+    if (server.refusal === "métier") return Response.json({ ok: true, data: { committed: false, version: { id: version, updated_at: token },
+      results: [{ index: 0, op: "create", status: "error", code: "SECTION_REFUSED", message: "Lot refusé" }] } });
+    if (server.refusal === "HTTP") return Response.json({ error: { code: "SECTION_REFUSED", message: "Lot refusé" } }, { status: 422 });
+    const results = operations.map(({ data }, index) => ({ index, op: "create", status: "ok", data: { item: {
+      ...createEstimateEditorResponseFixture().items[0], ...data, id: crypto.randomUUID(), tenant_id: tenantId, version_id: version,
+    } } }));
+    const saved = { id: version, updated_at: new Date(Date.parse(token) + 1000).toISOString(), content_revision: 2 };
+    return Response.json({ ok: true, data: { committed: true, results, version: saved, current_version: { ...saved, status: "draft" },
+      totals: { total_ht_cents: 0, total_tax_cents: 0, total_ttc_cents: 0 }, replayed: false,
+      receipt: { operation_key: body.operation_key, actor_id: actorId, version_id: version, expected_updated_at: body.concurrency_token,
+        committed_at: saved.updated_at, operations } } });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  return { fetcher, writes, unregister, setItems, server, reportError };
+}
+const proposeStructure = async (section: string | null = null) => { await act(async () => { await run(structureTool, { ...structureInput, section }); }); };
+const clickStructure = async (name: string) => { await act(async () => mount.getByRole("button", { name }).click()); };
+const sectionRow = (id: string, parent_id: string | null = null): EditorEstimateItem => ({
+  ...createEstimateEditorResponseFixture().items[0], id, parent_id, title: "Destination", item_type: "section", position: 1,
+});
+
+it("affiche les titres puis envoie un seul lot ordonné sous la destination validée", async () => {
+  const h = await structureEditor();
+  try {
+    h.setItems([sectionRow(autre), sectionRow(ligne, autre)]);
+    await proposeStructure(autre);
+    // Drain queued writes so a request started on opening cannot escape the assertion.
+    await act(async () => { await runEstimateEditorMutation(version, token, async () => ({ value: null, version: { id: version, updated_at: token }, structural: false })); });
+    expect(h.fetcher).not.toHaveBeenCalled();
+    expect(mount.getByText("01.2 Atelier")).toBeTruthy();
+    expect(mount.getByText("01.3 Sol")).toBeTruthy();
+    const confirm = mount.getByRole("button", { name: "Créer les sections" });
+    for (const [target, key, allowed] of [[confirm, "Enter", false], [confirm, "s", false],
+      [mount.getByRole("button", { name: "Annuler" }), "Enter", true]] as const) {
+      expect(target.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: key === "s", cancelable: true, bubbles: true }))).toBe(allowed);
+    }
+    expect(h.fetcher).not.toHaveBeenCalled();
+    expect(await run(structureTool, structureInput)).toEqual({ erreur: "Une consultation est en cours." });
+    await clickStructure("Créer les sections");
+    await waitFor(() => expect(mount.queryByRole("dialog")).toBeNull());
+    expect(h.fetcher).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(h.fetcher.mock.calls[0][1].body)).operations).toEqual(["Atelier", "Sol"].map((title, index) => ({
+      op: "create", data: { item_type: "section", parent_id: autre, position: 2 + index, title,
+        aid: null, source_provider: null, source_job_id: null, source_file_name: null, source_page: null },
+    })));
+  } finally { h.unregister(); }
+});
+
+it.each(["HTTP", "métier"])("affiche le motif du refus %s puis accepte une nouvelle validation", async refusal => {
+  const h = await structureEditor();
+  try {
+    h.server.refusal = refusal;
+    const titres = Array.from({ length: 8 }, (_, i) => String(i).repeat(200));
+    await act(async () => { await run(structureTool, { section: null, titres }); });
+    await clickStructure("Créer les sections");
+    await waitFor(() => expect(mount.getByRole("alert").textContent).toContain("Aucune section créée. Lot refusé"));
+    expect(mount.getByRole("list").parentElement?.contains(mount.getByRole("alert"))).toBe(false);
+    expect(meta.editorTableProps.items).toEqual([]);
+    h.server.refusal = "";
+    await clickStructure("Créer les sections");
+    await waitFor(() => expect(mount.queryByRole("dialog")).toBeNull());
+    expect(meta.editorTableProps.items.map(row => row.title)).toEqual(titres);
+  } finally { h.unregister(); }
+});
+
+it("refuse neuf titres, les objets imbriqués et les titres non admissibles", async () => {
+  const h = await structureEditor();
+  try {
+    for (const titres of [[], Array(9).fill("Sol"), [{ titre: "Lot", sous_sections: [] }],
+      ...["  =prix", "+x", "@x", "-x", "a\tb", "a\rb", "x".repeat(201)].map(title => [title])]) {
+      expect(await run(structureTool, { section: null, titres })).toHaveProperty("erreur");
+    }
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("refuse une destination trop profonde, absente, kit ou descendante de kit", async () => {
+  const h = await structureEditor();
+  try {
+    const parent = sectionRow(autre);
+    h.setItems([parent]);
+    meta.editorTableProps.maxSectionDepth = 1;
+    const refusal = (section: string) => run(structureTool, { section, titres: ["Sol"] });
+    expect(await refusal(autre)).toEqual({ erreur: expect.stringContaining("Profondeur") });
+    expect(await refusal(ligne)).toEqual({ erreur: expect.stringContaining("inconnue") });
+    meta.editorTableProps.maxSectionDepth = 4;
+    h.setItems([{ ...parent, source_metadata: { kit_metier: true } }, sectionRow(ligne, autre)]);
+    for (const id of [autre, ligne]) expect(await refusal(id)).toEqual({ erreur: expect.stringContaining("inconnue") });
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+it.each(["révision", "verrou", "archivage", "directeur"])("abandonne la structure au changement de %s", async change => {
+  const h = await structureEditor();
+  try {
+    await act(async () => { await run(structureTool, structureInput); });
+    expect(mount.getByRole("dialog")).toBeTruthy();
+    if (change === "révision") token += "2";
+    if (change === "verrou") meta.editorTableProps.isReadOnly = true;
+    if (change === "archivage") meta.editorTableProps.projectIsArchived = true;
+    if (change === "directeur") role = "director";
+    mount.rerender(editor());
+    expect(mount.queryByRole("button", { name: "Créer les sections" })).toBeNull();
+    if (change !== "révision") expect(tools.has(structureTool)).toBe(false);
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("ferme la proposition annulée avant le montage", async () => {
+  const h = await structureEditor();
+  try {
+    const abort = new AbortController();
+    await act(async () => {
+      await tools.get(structureTool)!.execute(structureInput, { signal: abort.signal });
+      abort.abort();
+    });
+    expect(mount.queryByRole("dialog")).toBeNull();
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("revalide le placement après une modification locale à révision identique", async () => {
+  const h = await structureEditor();
+  try {
+    await proposeStructure();
+    h.setItems([sectionRow(autre)]);
+    await clickStructure("Créer les sections");
+    expect(h.fetcher).not.toHaveBeenCalled();
+    expect(mount.getByText("02 Atelier")).toBeTruthy();
+    await clickStructure("Créer les sections");
+    expect(h.writes.map(row => row.title)).toEqual(["Atelier", "Sol"]);
+  } finally { h.unregister(); }
+});
+
+it.each(["fermeture", "révision"])("bloque le départ du batch en file après %s", async change => {
+  const h = await structureEditor();
+  const gate = Promise.withResolvers<void>();
+  try {
+    await proposeStructure();
+    const queued = runEstimateEditorMutation(version, token, async () => {
+      await gate.promise;
+      return { value: null, version: { id: version, updated_at: token }, structural: false };
+    });
+    await clickStructure("Créer les sections");
+    expect(await run(structureTool, structureInput)).toEqual({ erreur: "Une consultation est en cours." });
+    if (change === "fermeture") await clickStructure("Annuler");
+    else token = "2026-10-02T00:00:00.000Z";
+    await act(async () => {
+      gate.resolve();
+      await queued;
+      await runEstimateEditorMutation(version, token, async () => ({ value: null, version: { id: version, updated_at: token }, structural: false }));
+    });
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("vérifie de nouveau le kit au départ de la requête mise en file", async () => {
+  const h = await structureEditor();
+  try {
+    const parent = { ...createEstimateEditorResponseFixture().items[0], id: autre, parent_id: ligne, item_type: "section" } as EditorEstimateItem;
+    const ancestor = { ...parent, id: ligne, parent_id: null };
+    h.setItems([parent, ancestor]);
+    await act(async () => { await run(structureTool, { section: autre, titres: ["Sol"] }); });
+    const gate = Promise.withResolvers<void>();
+    const queued = runEstimateEditorMutation(version, token, async () => {
+      await gate.promise;
+      return { value: null, version: { id: version, updated_at: token }, structural: false };
+    });
+    await clickStructure("Créer les sections");
+    h.setItems([parent, { ...ancestor, source_metadata: { kit_metier: true } }]);
+    meta.editorTableProps.items = [parent, ancestor]; // La grille affiche encore le dernier rendu.
+    await act(async () => { gate.resolve(); await queued; });
+    await waitFor(() => expect(mount.getByRole("alert").textContent).toContain("Section de destination inconnue"));
+    expect(h.fetcher).not.toHaveBeenCalled();
+  } finally { h.unregister(); }
+});
+
+it("conserve le dialogue si Annuler arrive pendant le départ du POST", async () => {
+  const h = await structureEditor();
+  try {
+    await proposeStructure();
+    const cancel = mount.getByRole("button", { name: "Annuler" });
+    let cancelled = false;
+    // La réponse reste en attente pendant que React traite la demande de fermeture.
+    const response = Promise.withResolvers<Response>();
+    h.fetcher.mockImplementationOnce(async () => { cancel.click(); cancelled = !cancel.hasAttribute("disabled"); return response.promise; });
+    await clickStructure("Créer les sections");
+    expect(cancelled).toBe(true);
+    expect(mount.getByRole("dialog")).toBeTruthy();
+    response.resolve(Response.json({ error: { code: "SECTION_REFUSED", message: "Lot refusé" } }, { status: 422 }));
+    await waitFor(() => expect(mount.getByRole("alert")).toBeTruthy());
+  } finally { h.unregister(); }
+});
+
+it("abandonne la proposition quand le serveur réclame le verrou", async () => {
+  const h = await structureEditor();
+  try {
+    h.server.refusal = "verrou";
+    await proposeStructure();
+    await clickStructure("Créer les sections");
+    await waitFor(() => expect(mount.queryByRole("dialog")).toBeNull());
+    expect(h.reportError).toHaveBeenCalledWith(expect.stringContaining("Aucune section créée. Reprenez le verrou."));
+    expect(meta.editorTableProps.items).toEqual([]);
+  } finally { h.unregister(); }
+});
+
+it("redemande la validation si une section sœur arrive pendant l’attente en file", async () => {
+  const h = await structureEditor();
+  const gate = Promise.withResolvers<void>();
+  try {
+    const parent = sectionRow(autre);
+    h.setItems([parent]);
+    await proposeStructure(autre);
+    expect(mount.getByText("01.1 Atelier")).toBeTruthy();
+    const queued = runEstimateEditorMutation(version, token, async () => {
+      await gate.promise;
+      return { value: null, version: { id: version, updated_at: token }, structural: false };
+    });
+    await clickStructure("Créer les sections");
+    h.setItems([parent, sectionRow(ligne, autre)]);
+    await act(async () => { gate.resolve(); await queued; });
+    expect(h.fetcher).not.toHaveBeenCalled();
+    expect(mount.getByText("01.2 Atelier")).toBeTruthy();
+    await clickStructure("Créer les sections");
+    expect(h.writes.map(row => [row.parent_id, row.position])).toEqual([[autre, 2], [autre, 3]]);
+  } finally { h.unregister(); }
 });
