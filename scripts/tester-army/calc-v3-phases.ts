@@ -43,9 +43,8 @@ export type CalcV3PhaseDefinition = {
   /** Applied when no --grep is given; the expected counts describe this selection. */
   defaultGrep?: string;
   /**
-   * Journeys red on the unmodified 2.0 base (98408ef0) for a recorded pre-existing
-   * reason, kept out of defaultGrep and copied into every phase.json. Reproduce with
-   * `--phase <phase> --grep <grep>`; docs/testing/tester-army-calc-v3.md records each cause.
+   * Known failing journeys excluded from defaultGrep and reported in phase.json.
+   * Reproduce with `--phase <phase> --grep <grep>`.
    */
   knownRedAtBase?: { grep: string; journeys: readonly string[] };
   /**

@@ -424,7 +424,6 @@ export const SCOPES = {
         "e2e.config.ts",
         "openapi.json",
         "docs/testing/shared-supabase-applications.json",
-        "docs/testing/tester-army-ci.md",
       ]);
       for (const dir of [...COMMON_DIRECTORIES, ".github", ".githooks", "config", "e2e", "public", "scripts", "src", "supabase"]) {
         for (const f of walkFiles(root, dir, (rel) => !rel.endsWith(".md"))) files.add(f);

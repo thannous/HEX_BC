@@ -593,7 +593,7 @@ type ActionDelivery = { startedAt: number; headersAt: number | null; settledAt: 
 // holds `marker` are kept). The original request and response are forwarded
 // unchanged. A URL-only `waitForResponse` matches any request to the editor
 // URL, and its body is the DevTools copy: on the CI runner it was reported
-// `net::ERR_ABORTED` (docs/testing/tester-army-calc-v3.md, « GR06 en CI »).
+// `net::ERR_ABORTED`.
 async function observeActionDelivery(browser: Browser, request: { pathname: string; actionId: string; marker: string }) {
   await browser.evaluate((request) => {
     const scope = window as Window & { __armyActionDelivery?: { original: typeof fetch; deliveries: ActionDelivery[] } };

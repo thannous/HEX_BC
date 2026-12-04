@@ -816,9 +816,15 @@ describe("TesterArmy shard plans", () => {
   });
 
   it("never places two members of the same hard exclusion group in one shard", () => {
-    expect(durations.neverTogether).toEqual([CHATGPT_JOURNEYS]);
+    const connectionServers = files.filter((file) =>
+      /^e2e\/army\/local\/.+\.e2e\.ts$/u.test(file)
+      && /\bchatGptLocalServer\s*\(/u.test(fs.readFileSync(path.join(root, file), "utf8"))
+    ).sort();
+    expect(connectionServers).toContain(CHATGPT_TAKEOFF);
+    expect(durations.neverTogether?.map((group) => [...group].sort())).toEqual([connectionServers]);
+    expect(criticalSuite).toEqual(expect.arrayContaining(connectionServers));
     const shardsOf = (plan: ShardPlan, file: string) => plan.shards.filter((shard) => shard.files.includes(file)).map((shard) => shard.shard);
-    const expectApart = (plan: ShardPlan, label: string, journeys = CHATGPT_JOURNEYS) => {
+    const expectApart = (plan: ShardPlan, label: string, journeys = connectionServers) => {
       const shards = journeys.map((file) => shardsOf(plan, file));
       expect(shards.map((matches) => matches.length), label).toEqual(journeys.map(() => 1));
       expect(new Set(shards.flat()).size, label).toBe(journeys.length);

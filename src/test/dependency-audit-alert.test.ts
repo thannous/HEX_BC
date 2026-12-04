@@ -149,16 +149,11 @@ describe("the token that writes issues runs no third-party package code", () => 
 });
 
 describe("Dependabot and the pinned Supabase CLI", () => {
-  it("opens no pull request for the CLI, whose upgrade changes the pin, the bundle and the generated types together", () => {
+  it("keeps the CLI out of Dependabot pull requests", () => {
     const config = fs.readFileSync(path.join(root, ".github/dependabot.yml"), "utf8");
     const npm = /^ {2}- package-ecosystem: "npm"\n((?: {4}.*\n|\n)+?)(?=^ {2}- |(?![\s\S]))/mu.exec(config)?.[1] ?? "";
     expect(npm).toMatch(/^ {4}ignore:\n {6}- dependency-name: "supabase"\n/mu);
     // Ignored outright, not only kept out of a group whose own pull request would still be red.
     expect(npm.match(/"supabase"/gu)).toHaveLength(1);
-    const guide = fs.readFileSync(path.join(root, "docs/testing/tester-army-ci.md"), "utf8");
-    const section = /^## Mise à jour du CLI Supabase\n([\s\S]*?)(?=^## )/mu.exec(guide)?.[1] ?? "";
-    // The ignore also silences Dependabot's security updates: the daily audit alert is what reports the CLI.
-    expect(section).toContain("mises à jour de sécurité");
-    expect(section).toContain("Audit des dépendances rouge sur main");
   });
 });

@@ -1,7 +1,5 @@
-// Lists the journeys a change reaches that the Critical run of a push to main leaves out, with the
-// local command of each, so a direct push can prove them first (docs/testing/tester-army-ci.md,
-// "Avant un push direct sur main"). The full and calc-v3 campaigns that follow the push only give
-// their verdict afterwards, on main:
+// Lists the journeys a change reaches, with local commands to prove them before opening a PR
+// (docs/testing/tester-army-ci.md, "Avant d’ouvrir une pull request"):
 // - the takeoff journeys and the calc-v3 phases are selected as a pull request selects them
 //   (select-journeys.ts, select-calc-v3.ts);
 // - the development phase and the extended journeys only run in the full campaign. No rule maps a
