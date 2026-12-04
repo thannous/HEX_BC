@@ -110,7 +110,7 @@ export function FinancialSummaryCard({
           </div>
 
           <div>
-            <KpiLabel dotClass="bg-brand-orange">Marge appliquée</KpiLabel>
+            <KpiLabel dotClass="bg-brand-accent">Marge appliquée</KpiLabel>
             <p className={cn("mt-1 font-bold", isEmptyEstimate || marginPct === null ? "text-lg" : "text-2xl", marginColorClass)}>
               {marginPct === null ? "Indisponible" : `${marginPct.toFixed(1)} %`}
             </p>

@@ -42,7 +42,7 @@ export function DevisManager({
             <span className="flex min-w-0 items-center gap-3">
               <span
                 aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-orange/10 text-brand-orange-dark"
+                className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent-dark"
               >
                 <CloudUploadIcon className="size-5" />
               </span>

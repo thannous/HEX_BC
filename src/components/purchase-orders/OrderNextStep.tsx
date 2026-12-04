@@ -35,7 +35,7 @@ export function OrderNextStep({
       <div className="px-4 pt-4 sm:px-6 sm:pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 font-mono text-micro font-medium uppercase tracking-[0.18em] text-muted-foreground">
-            <span aria-hidden="true" className={cn("size-2 rotate-45", model.done ? "bg-success" : "bg-brand-orange")} />
+            <span aria-hidden="true" className={cn("size-2 rotate-45", model.done ? "bg-success" : "bg-brand-accent")} />
             {model.done ? "Bon de commande" : "Prochaine étape"}
           </p>
           {current >= 0 ? (

@@ -165,7 +165,7 @@ export function KeyboardShortcutsModal({
                 className={cn(
                   "rounded-xl border p-4 transition-colors",
                   isHighlighted
-                    ? "border-brand-orange/30 bg-brand-orange/[0.04]"
+                    ? "border-brand-accent/30 bg-brand-accent/[0.04]"
                     : "border-border bg-transparent"
                 )}
               >
@@ -175,7 +175,7 @@ export function KeyboardShortcutsModal({
                     className={cn(
                       "flex size-6 items-center justify-center rounded-md",
                       isHighlighted
-                        ? "bg-brand-orange/10 text-brand-orange-dark"
+                        ? "bg-brand-accent/10 text-brand-accent-dark"
                         : "bg-muted text-muted-foreground"
                     )}
                   >
@@ -185,7 +185,7 @@ export function KeyboardShortcutsModal({
                     id={headingId}
                     className={cn(
                       "text-xs font-semibold uppercase tracking-wider",
-                      isHighlighted ? "text-brand-orange-dark" : "text-muted-foreground"
+                      isHighlighted ? "text-brand-accent-dark" : "text-muted-foreground"
                     )}
                   >
                     {group.title}

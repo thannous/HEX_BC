@@ -51,7 +51,7 @@ function SectionHeading({
         aria-hidden="true"
         className={
           tone === "accent"
-            ? "flex size-8 items-center justify-center rounded-lg bg-brand-orange/10 text-brand-orange-dark [&_svg]:size-4"
+            ? "flex size-8 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent-dark [&_svg]:size-4"
             : "flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary [&_svg]:size-4"
         }
       >

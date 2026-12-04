@@ -200,7 +200,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
             <motion.div
               variants={brandItemVariants}
               aria-hidden="true"
-              className="mt-6 h-1 w-16 rounded-full bg-gradient-to-r from-brand-orange-light to-brand-orange-light/40 lg:mt-8 lg:w-20"
+              className="mt-6 h-1 w-16 rounded-full bg-gradient-to-r from-brand-accent-light to-brand-accent-light/40 lg:mt-8 lg:w-20"
             />
 
             <ul className="mt-8 hidden space-y-4 lg:block">
@@ -335,7 +335,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
             <p className="text-center text-sm text-muted-foreground">
               Pas de compte ?{" "}
               <Link
-                className="font-semibold text-primary underline-offset-4 transition-colors hover:text-brand-orange-dark hover:underline"
+                className="font-semibold text-primary underline-offset-4 transition-colors hover:text-brand-accent-dark hover:underline"
                 href="/signup"
               >
                 Créer un compte

@@ -1,21 +1,32 @@
 :root {
-  /* Core semantic colors — warmer neutrals */
-  --background: #eef1f5;
-  --foreground: #0f172a;
+  /* Brand system: cream canvas, charcoal ink, sand surfaces, MergeOne blue as the accent. */
+  --brand-canvas: #faf9f5;
+  --brand-ink: #141413;
+  --brand-ink-light: #30302e;
+  --brand-sand: #e8e6dc;
+
+  /* Core semantic colors */
+  --background: #f0eee6;
+  --foreground: var(--brand-ink);
 
   --primary: #1e3a5f;
-  --primary-foreground: #ffffff;
+  --primary-foreground: var(--brand-canvas);
+
+  /* Solid primary actions are ink; the blue stays the accent (links, selection, focus). */
+  --action-primary: var(--brand-ink);
+  --action-primary-hover: var(--brand-ink-light);
+  --action-primary-foreground: var(--brand-canvas);
 
   --dashboard-header-background: #1e3a5f;
   --dashboard-header-active: #37577b;
   --dashboard-header-unread: #f0aa53;
   --dashboard-context-action: #edf3fa;
 
-  --secondary: #f1f5f9;
-  --secondary-foreground: #334155;
+  --secondary: var(--brand-sand);
+  --secondary-foreground: #3d3d3a;
 
-  --muted: #f1f5f9;
-  --muted-foreground: #52627a;
+  --muted: #eeece4;
+  --muted-foreground: #5e5d59;
 
   --info: #1d4ed8;
   --info-foreground: #ffffff;
@@ -26,13 +37,13 @@
   --danger: #b91c1c;
   --danger-foreground: #ffffff;
 
-  --border-subtle: #f0f2f5;
-  --border: #e2e6ec;
-  --border-strong: #c9cfd8;
+  --border-subtle: #eceae2;
+  --border: #e0ddd2;
+  --border-strong: #c9c6ba;
   --ring: #1e3a5f;
 
-  --surface: #ffffff;
-  --surface-subtle: #f6f8fa;
+  --surface: var(--brand-canvas);
+  --surface-subtle: #f5f4ee;
 
   /* Workbook assistant */
   --workbook-composer-surface: #25372f;
@@ -65,7 +76,8 @@
 
   /* Typography — V2 Major Third (1.25) */
   --font-body-family: var(--font-geist), "Inter", "Helvetica Neue", sans-serif;
-  --font-display-family: "General Sans", "Inter", "Helvetica Neue", sans-serif;
+  /* Editorial serif for titles and figures; Geist keeps the geometry of tables and controls. */
+  --font-display-family: var(--font-lora), Georgia, "Times New Roman", serif;
   --font-mono-family: var(--font-geist-mono), "JetBrains Mono", "Fira Code", monospace;
 
   --font-size-2xs: 0.75rem;    /* 12px — micro labels, captions */
@@ -122,36 +134,41 @@
   --radius-lg: 0.75rem;
 
   /* Shadows — Stripe layered (5 levels + composites) */
-  --shadow-xs:  0 1px 2px rgb(15 23 42 / 0.06);
-  --shadow-sm:  0 1px 3px rgb(15 23 42 / 0.1), 0 1px 2px rgb(15 23 42 / 0.06);
-  --shadow-md:  0 4px 12px -2px rgb(15 23 42 / 0.1), 0 2px 4px -2px rgb(15 23 42 / 0.06);
-  --shadow-lg:  0 12px 28px -4px rgb(15 23 42 / 0.12), 0 4px 10px -2px rgb(15 23 42 / 0.05);
-  --shadow-xl:  0 24px 48px -8px rgb(15 23 42 / 0.16), 0 8px 16px -4px rgb(15 23 42 / 0.06);
-  --shadow-card:       0 0 0 1px rgb(15 23 42 / 0.06), var(--shadow-sm);
-  --shadow-card-hover: 0 0 0 1px rgb(30 58 95 / 0.15), 0 8px 20px -4px rgb(15 23 42 / 0.14), 0 4px 8px -2px rgb(15 23 42 / 0.06);
-  --shadow-dropdown:   0 0 0 1px rgb(15 23 42 / 0.1), var(--shadow-lg);
-  --shadow-modal:      0 0 0 1px rgb(15 23 42 / 0.12), var(--shadow-xl);
-  --shadow-primary-glow: 0 4px 14px -2px rgb(30 58 95 / 0.4);
+  /* Warm paper: flat surfaces, ink-tinted shadows kept soft. */
+  --shadow-xs:  0 1px 2px rgb(20 20 19 / 0.05);
+  --shadow-sm:  0 1px 3px rgb(20 20 19 / 0.07), 0 1px 2px rgb(20 20 19 / 0.04);
+  --shadow-md:  0 4px 12px -2px rgb(20 20 19 / 0.08), 0 2px 4px -2px rgb(20 20 19 / 0.05);
+  --shadow-lg:  0 12px 28px -4px rgb(20 20 19 / 0.1), 0 4px 10px -2px rgb(20 20 19 / 0.04);
+  --shadow-xl:  0 24px 48px -8px rgb(20 20 19 / 0.14), 0 8px 16px -4px rgb(20 20 19 / 0.05);
+  --shadow-card:       0 0 0 1px rgb(20 20 19 / 0.04), var(--shadow-xs);
+  --shadow-card-hover: 0 0 0 1px rgb(30 58 95 / 0.15), 0 8px 20px -4px rgb(20 20 19 / 0.1), 0 4px 8px -2px rgb(20 20 19 / 0.05);
+  --shadow-dropdown:   0 0 0 1px rgb(20 20 19 / 0.08), var(--shadow-lg);
+  --shadow-modal:      0 0 0 1px rgb(20 20 19 / 0.1), var(--shadow-xl);
+  --shadow-primary-glow: 0 1px 2px rgb(20 20 19 / 0.18);
 
   /* Compatibility aliases for existing screens */
   --brand-blue: #1e3a5f;
   --brand-blue-light: #2d4a6f;
   --brand-blue-dark: #152a45;
+  /* The accent of the brand system: MergeOne blue where the reference uses terracotta. */
+  --brand-accent: var(--brand-blue);
+  --brand-accent-light: #9fb6d3;
+  --brand-accent-dark: var(--brand-blue-dark);
+  /* Orange of the business documents (estimate, purchase order) and the 4th chart series. */
   --brand-orange: #b45309;
-  --brand-orange-light: #f5945a;
-  --brand-orange-dark: #9a3f0f;
 
-  --slate-50: #f8fafc;
-  --slate-100: #f1f5f9;
-  --slate-200: #e2e8f0;
-  --slate-300: #cbd5e1;
-  --slate-400: #5b6d83;
-  --slate-500: #52627a;
-  --slate-600: #475569;
-  --slate-700: #334155;
-  --slate-800: #1e293b;
-  --slate-900: #0f172a;
-  --slate-950: #020617;
+  /* Warm neutrals from canvas to ink. Text steps (400 and up) stay AA on the canvas and the page. */
+  --slate-50: #f5f4ee;
+  --slate-100: #f0eee6;
+  --slate-200: #e8e6dc;
+  --slate-300: #d1cfc5;
+  --slate-400: #67665f;
+  --slate-500: #5e5d59;
+  --slate-600: #4d4c48;
+  --slate-700: #3d3d3a;
+  --slate-800: #262624;
+  --slate-900: #141413;
+  --slate-950: #0a0a09;
 
   --success-light: #d1fae5;
   --warning-light: #fef3c7;
@@ -275,9 +292,17 @@
   --color-brand-blue: var(--brand-blue);
   --color-brand-blue-light: var(--brand-blue-light);
   --color-brand-blue-dark: var(--brand-blue-dark);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-light: var(--brand-accent-light);
+  --color-brand-accent-dark: var(--brand-accent-dark);
   --color-brand-orange: var(--brand-orange);
-  --color-brand-orange-light: var(--brand-orange-light);
-  --color-brand-orange-dark: var(--brand-orange-dark);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-ink-light: var(--brand-ink-light);
+  --color-brand-canvas: var(--brand-canvas);
+  --color-brand-sand: var(--brand-sand);
+  --color-action-primary: var(--action-primary);
+  --color-action-primary-hover: var(--action-primary-hover);
+  --color-action-primary-foreground: var(--action-primary-foreground);
 
   --font-sans: var(--font-body-family);
   --font-display: var(--font-display-family);
@@ -296,6 +321,8 @@
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
+  /* Brand radii: 6px tag, 10px control, 16px card, 999px pill. */
+  --radius-card: 1rem;
   /* Named radius for buttons/inputs (rounded-button-sm, rounded-button, rounded-button-lg) */
   --radius-button-sm: 6px;
   --radius-button: 8px;
@@ -432,16 +459,16 @@
   .typo-display {
     font-family: var(--font-display-family);
     font-size: var(--font-size-3xl);
-    font-weight: var(--font-weight-black);
+    font-weight: var(--font-weight-medium);
     line-height: var(--line-height-dense);
-    letter-spacing: var(--tracking-display);
+    letter-spacing: var(--tracking-heading);
     font-feature-settings: "ss01" 1;
   }
 
   .typo-h1 {
     font-family: var(--font-display-family);
     font-size: var(--font-size-2xl);
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-tight);
     letter-spacing: var(--tracking-heading);
     font-feature-settings: "ss01" 1;
@@ -500,15 +527,15 @@
     font-feature-settings: "cv01" 1;
   }
 
+  /* Meta line of the brand system: monospace capitals, widely tracked. */
   .typo-overline {
-    font-family: var(--font-body-family);
+    font-family: var(--font-mono-family);
     font-size: var(--font-size-2xs);
-    font-weight: var(--font-weight-semibold);
+    font-weight: var(--font-weight-medium);
     line-height: var(--line-height-reading);
     letter-spacing: var(--tracking-widest);
     text-transform: uppercase;
     color: var(--muted-foreground);
-    font-feature-settings: "cv01" 1;
   }
 
   .typo-caption {
@@ -533,7 +560,7 @@
   .typo-kpi-hero {
     font-family: var(--font-display-family);
     font-size: var(--font-size-3xl);
-    font-weight: var(--font-weight-black);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-dense);
     letter-spacing: var(--tracking-display);
     font-feature-settings: "tnum" 1, "ss01" 1;

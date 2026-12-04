@@ -74,7 +74,7 @@ body {
   transform: translateY(-50%);
   width: 4px;
   height: 24px;
-  background: var(--brand-orange);
+  background: var(--brand-accent);
   border-radius: 0 4px 4px 0;
 }
 
@@ -98,7 +98,7 @@ body {
 
 /* Card styles */
 .dashboard-card {
-  background: white;
+  background: var(--surface);
   border-radius: 12px;
   border: 1px solid rgb(15 23 42 / 0.1);
   box-shadow: var(--shadow-card);
@@ -216,7 +216,7 @@ body {
   width: 100%;
   height: var(--density-input-h);
   padding: 0 16px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--slate-200);
   border-radius: 10px;
   font-size: 14px;
@@ -299,19 +299,19 @@ body {
 }
 
 .btn-primary {
-  background: var(--brand-blue);
-  color: white;
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
   box-shadow: var(--shadow-primary-glow);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--brand-blue-light);
-  box-shadow: 0 6px 20px -2px rgb(30 58 95 / 0.5);
+  background: var(--action-primary-hover);
+  box-shadow: 0 2px 6px rgb(20 20 19 / 0.2);
   transform: translateY(-1px);
 }
 
 .btn-secondary {
-  background: white;
+  background: var(--surface);
   color: var(--slate-700);
   border: 1px solid var(--slate-200);
 }
@@ -332,7 +332,7 @@ body {
 }
 
 .btn-danger {
-  background: white;
+  background: var(--surface);
   color: var(--error);
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
@@ -610,7 +610,7 @@ body {
   width: min(210mm, 100%);
   min-height: 297mm;
   color: #182235;
-  font-family: var(--font-display-family);
+  font-family: var(--font-geist), "Inter", "Helvetica Neue", sans-serif;
   letter-spacing: 0;
 }
 
@@ -657,7 +657,7 @@ body {
 
 /* Note container with orange border */
 .note-container {
-  border-left: 6px solid var(--brand-orange);
+  border-left: 6px solid var(--document-brand-orange, var(--brand-orange));
   background: linear-gradient(90deg, #FFF5F0 0%, white 100%);
 }
 
@@ -696,17 +696,17 @@ body {
 }
 
 .doc-input:focus-visible {
-  outline: 2px solid var(--brand-orange);
+  outline: 2px solid var(--document-brand-orange, var(--brand-orange));
   outline-offset: 1px;
 }
 
 .doc-input:hover {
-  border-color: var(--brand-orange);
+  border-color: var(--document-brand-orange, var(--brand-orange));
   background: rgba(232, 115, 47, 0.05);
 }
 
 .doc-input:focus {
-  border-color: var(--brand-orange);
+  border-color: var(--document-brand-orange, var(--brand-orange));
   background: white;
   box-shadow: 0 0 0 3px rgba(232, 115, 47, 0.1);
 }
@@ -737,17 +737,17 @@ body {
 }
 
 .doc-select:focus-visible {
-  outline: 2px solid var(--brand-orange);
+  outline: 2px solid var(--document-brand-orange, var(--brand-orange));
   outline-offset: 1px;
 }
 
 .doc-select:hover {
-  border-color: var(--brand-orange);
+  border-color: var(--document-brand-orange, var(--brand-orange));
   background-color: rgba(232, 115, 47, 0.05);
 }
 
 .doc-select:focus {
-  border-color: var(--brand-orange);
+  border-color: var(--document-brand-orange, var(--brand-orange));
   background-color: white;
   box-shadow: 0 0 0 3px rgba(232, 115, 47, 0.1);
 }
@@ -773,7 +773,7 @@ body {
 
 /* Container */
 .table-filter-bar {
-  background: white;
+  background: var(--surface);
   border: 1px solid rgb(15 23 42 / 0.1);
   border-radius: 12px;
   box-shadow: var(--shadow-card);
@@ -813,9 +813,9 @@ body {
 }
 
 .table-filter-bar__search:focus-within {
-  background: white;
-  border-color: var(--brand-orange);
-  box-shadow: 0 0 0 3px rgba(232, 115, 47, 0.12);
+  background: var(--surface);
+  border-color: var(--brand-accent);
+  box-shadow: 0 0 0 3px rgb(30 58 95 / 0.12);
   border-left-width: 4px;
 }
 
@@ -831,7 +831,7 @@ body {
 }
 
 .table-filter-bar__search:focus-within .table-filter-bar__search-icon {
-  color: var(--brand-orange);
+  color: var(--brand-accent);
 }
 
 .table-filter-bar__search-input {
@@ -899,7 +899,7 @@ body {
   gap: 6px;
   height: 36px;
   padding: 0 14px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--slate-200);
   border-radius: 20px;
   font-size: 13px;
@@ -940,7 +940,7 @@ body {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  background: var(--brand-orange);
+  background: var(--brand-accent);
   color: white;
   font-size: 11px;
   font-weight: 600;
@@ -969,7 +969,7 @@ body {
   gap: 8px;
   height: 44px;
   padding: 0 16px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--slate-200);
   border-radius: 12px;
   font-size: 13px;
@@ -1282,7 +1282,7 @@ body {
   width: min(320px, calc(100vw - 32px));
   border: 1px solid var(--slate-200);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 16px 30px rgba(15, 23, 42, 0.15);
   padding: 10px 12px;
 }
@@ -1497,7 +1497,7 @@ body {
 }
 
 .expand-button.expanded {
-  color: var(--brand-orange);
+  color: var(--brand-accent);
   transform: rotate(90deg);
 }
 

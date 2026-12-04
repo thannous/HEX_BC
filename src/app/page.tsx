@@ -15,7 +15,7 @@ export default function HomePage() {
     <PublicPage>
       <section className="grid items-start gap-12 lg:grid-cols-[1.3fr_1fr]">
         <div>
-          <p className="mb-5 text-sm font-semibold uppercase tracking-widest text-brand-orange">Chiffrage BTP · MergeOne</p>
+          <p className="mb-5 text-sm font-semibold uppercase tracking-widest text-brand-accent">Chiffrage BTP · MergeOne</p>
           <h1 className="max-w-3xl text-4xl font-bold leading-tight tracking-tight sm:text-6xl">Vos affaires, du dossier au devis.</h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-muted-foreground">
             MergeOne réunit les documents de vos affaires, les DPGF, les plans et le chiffrage dans un même espace de travail. Une application de TIMAX pour les entreprises du bâtiment et les bureaux d’études.
@@ -35,7 +35,7 @@ export default function HomePage() {
         </aside>
       </section>
       <section id="google-drive" className="mt-20 scroll-mt-8 border-t border-border pt-12">
-        <p className="text-sm font-semibold uppercase tracking-widest text-brand-orange">Connexion facultative</p>
+        <p className="text-sm font-semibold uppercase tracking-widest text-brand-accent">Connexion facultative</p>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight">Votre Google Drive, avec les droits que vous choisissez.</h2>
         <div className="mt-8 grid gap-6 md:grid-cols-2">
           <article className="rounded-2xl border border-border bg-surface p-7">

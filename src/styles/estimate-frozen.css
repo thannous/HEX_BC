@@ -40,7 +40,7 @@
 }
 
 .estimate-tab--active {
-  background: white;
+  background: var(--surface);
   color: var(--brand-blue);
   box-shadow: 0 6px 14px -10px rgba(15, 23, 42, 0.4);
 }
@@ -55,7 +55,7 @@
   border: 1px solid var(--slate-200);
   border-radius: 999px;
   padding: 6px 12px;
-  background: white;
+  background: var(--surface);
   font-size: 12px;
   font-weight: 600;
   color: var(--slate-600);
@@ -469,7 +469,7 @@
 .dashboard-global-topbar .production-ribbon__global-item[data-active="true"] {
   background: rgb(255 255 255 / 0.16);
   color: white;
-  box-shadow: inset 0 -2px var(--brand-orange-light);
+  box-shadow: inset 0 -2px var(--brand-accent-light);
 }
 
 .dashboard-global-topbar .production-ribbon__global-item:focus-visible {
@@ -802,7 +802,7 @@
 
 .production-ribbon__tab[data-active="true"],
 .production-ribbon__tab[aria-selected="true"] {
-  border-bottom-color: var(--brand-orange);
+  border-bottom-color: var(--brand-accent);
   background: var(--surface);
   color: var(--brand-blue);
 }
@@ -973,7 +973,7 @@
   --tree-color-d1: rgba(59, 130, 246, 0.3);
   --tree-offset: 8px;
   position: relative;
-  background: white;
+  background: var(--surface);
 }
 
 /* Repli historique : la mise en page est desormais construite par
@@ -1100,8 +1100,8 @@
   display: grid;
   grid-template-columns: var(--estimate-grid);
   border-left: 4px solid transparent;
-  background: white;
-  --row-bg: white;
+  background: var(--surface);
+  --row-bg: var(--surface);
   position: relative;
 }
 
@@ -1140,8 +1140,8 @@
 
 /* Line rows: odd = white, even = subtle blue tint for zebra striping */
 .estimate-row:not(.estimate-row--section):not(.estimate-row--suggestion) {
-  background: white;
-  --row-bg: white;
+  background: var(--surface);
+  --row-bg: var(--surface);
 }
 
 .estimate-row:not(.estimate-row--section):not(.estimate-row--suggestion):nth-child(even) {
@@ -1421,7 +1421,7 @@
   justify-content: center;
   border: 1px solid var(--blue-300, #93c5fd);
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--surface);
   color: var(--blue-600, #2563eb);
   font-size: 18px;
   line-height: 1;
@@ -1456,7 +1456,7 @@
   padding: 2px 8px;
   border: 1px solid var(--blue-300, #93c5fd);
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--surface);
   color: var(--blue-600, #2563eb);
   font-size: 11px;
   font-weight: 500;
@@ -1742,7 +1742,7 @@
   overscroll-behavior: contain;
   border: 1px solid var(--slate-200);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 16px 36px rgba(15, 23, 42, 0.2);
   padding: 6px;
 }
@@ -1787,7 +1787,7 @@
   border: 1px solid var(--slate-300);
   border-radius: 8px;
   color: var(--slate-700);
-  background: white;
+  background: var(--surface);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
     "Courier New", monospace;
   font-size: 12px;
@@ -1836,7 +1836,7 @@
   overflow: hidden;
   border: 1px solid var(--slate-200);
   border-radius: 16px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 24px 50px rgba(2, 6, 23, 0.26);
   display: flex;
   flex-direction: column;
@@ -1891,7 +1891,7 @@
 .estimate-supplier-comparison-option {
   border: 1px solid var(--slate-200);
   border-radius: 14px;
-  background: white;
+  background: var(--surface);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -2353,7 +2353,7 @@
   max-width: calc(100vw - 32px);
   border: 1px solid var(--slate-200);
   border-radius: 10px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 18px 38px rgba(15, 23, 42, 0.18);
   overflow: hidden;
   display: flex;
@@ -2363,7 +2363,7 @@
 .estimate-catalogue-suggestions__header {
   padding: 9px 14px;
   border-bottom: 1px solid var(--slate-100);
-  background: white;
+  background: var(--surface);
   font-size: 11px;
   font-weight: 600;
   color: var(--slate-500);
@@ -2389,7 +2389,7 @@
 
 .estimate-catalogue-suggestion {
   border-top: 1px solid var(--slate-100);
-  background: white;
+  background: var(--surface);
   padding: 11px 14px 12px;
   display: flex;
   flex-direction: column;
@@ -2550,7 +2550,7 @@
   width: 100%;
   text-align: left;
   line-height: 1.35;
-  background: white;
+  background: var(--surface);
   font-size: 11px;
   color: var(--slate-600);
   border: 1px solid var(--slate-200);
@@ -2591,7 +2591,7 @@
   padding: 0 4px;
   border: 1px solid var(--slate-200);
   border-radius: 4px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 1px 1px rgba(15, 23, 42, 0.08);
   font-family: inherit;
   font-size: 9px;
@@ -2629,7 +2629,7 @@
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--slate-200);
-  background: white;
+  background: var(--surface);
   font-size: 12px;
   color: var(--slate-600);
 }
@@ -2703,7 +2703,7 @@
   border-radius: 8px;
   border: 1px solid var(--slate-200);
   color: var(--slate-400);
-  background: white;
+  background: var(--surface);
   cursor: grab;
   transition: all 0.2s ease;
 }
@@ -3181,7 +3181,7 @@
 
 /* Cellule en saisie : fond blanc, comme la cellule qu'on édite dans un tableur. */
 .estimate-table .estimate-cell.estimate-cell--editing {
-  background: white;
+  background: var(--surface);
 }
 
 .estimate-cell--editing .estimate-input:focus {

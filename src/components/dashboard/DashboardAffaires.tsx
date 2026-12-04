@@ -49,7 +49,7 @@ export function DashboardAffaires({ data, query }: Readonly<{
             aria-current={query.view === view.value ? "page" : undefined}
             onNavigate={event => { event.preventDefault(); navigate(dashboardHref(view.value)); }}
             className={cn("inline-flex min-h-11 items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring",
-              query.view === view.value ? "border-brand-orange text-primary" : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground")}
+              query.view === view.value ? "border-brand-accent text-primary" : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground")}
           >
             {view.label}
             {view.value !== "recent" ? <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-foreground-secondary">{counts[view.value].toLocaleString("fr-FR")}</span> : null}

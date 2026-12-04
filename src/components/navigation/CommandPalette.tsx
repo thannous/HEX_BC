@@ -157,7 +157,7 @@ export function CommandPalette() {
                         data-command-index={idx}
                         className={cn(
                           "flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors",
-                          isSelected ? "bg-brand-orange/10" : "hover:bg-muted"
+                          isSelected ? "bg-brand-accent/10" : "hover:bg-muted"
                         )}
                         // Keep focus in the combobox field while picking with the mouse.
                         onMouseDown={(event) => event.preventDefault()}
@@ -173,7 +173,7 @@ export function CommandPalette() {
                           </span>
                         ) : null}
                         {isSelected ? (
-                          <CornerDownLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-brand-orange-dark" />
+                          <CornerDownLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-brand-accent-dark" />
                         ) : null}
                       </div>
                     );

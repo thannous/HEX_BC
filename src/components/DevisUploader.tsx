@@ -240,7 +240,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
         className={cn(
           "relative overflow-hidden rounded-lg border-2 border-dashed transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           dragActive
-            ? "border-brand-orange bg-brand-orange/5"
+            ? "border-brand-accent bg-brand-accent/5"
             : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle",
           canManage ? "cursor-pointer" : "cursor-not-allowed opacity-60"
         )}
@@ -280,7 +280,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
           <div
             className={cn(
               "mb-4 flex size-14 items-center justify-center rounded-lg transition-colors",
-              dragActive ? "bg-brand-orange/10 text-brand-orange-dark" : "bg-muted text-muted-foreground"
+              dragActive ? "bg-brand-accent/10 text-brand-accent-dark" : "bg-muted text-muted-foreground"
             )}
           >
             <CloudUploadIcon aria-hidden="true" className="size-7" strokeWidth="1.5" />
@@ -346,7 +346,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span>{formatFileSize(item.file.size)}</span>
                     {item.status === "uploading" ? (
-                      <span className="font-medium text-brand-orange-dark">{item.progress} %</span>
+                      <span className="font-medium text-brand-accent-dark">{item.progress} %</span>
                     ) : null}
                     {item.status === "success" ? (
                       <span className="flex items-center gap-1 font-medium text-success">
@@ -369,7 +369,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
                       aria-valuenow={item.progress}
                     >
                       <div
-                        className="h-full rounded-full bg-brand-orange transition-[width] duration-300 motion-reduce:transition-none"
+                        className="h-full rounded-full bg-brand-accent transition-[width] duration-300 motion-reduce:transition-none"
                         style={{ width: `${item.progress}%` }}
                       />
                     </div>

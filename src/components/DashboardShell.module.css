@@ -25,6 +25,7 @@
   min-block-size: 2.75rem;
   border-radius: var(--radius-md);
   color: inherit;
+  font-family: var(--font-display-family);
   font-size: var(--type-screen-title);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-heading);

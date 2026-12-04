@@ -70,7 +70,7 @@ function DimensionDivider() {
 function SourceTag({ letter, label }: { letter: string; label: string }) {
   return (
     <span className="font-mono text-micro font-medium uppercase tracking-[0.18em] text-muted-foreground">
-      <span className="text-brand-orange">{letter}</span> · {label}
+      <span className="text-brand-accent">{letter}</span> · {label}
     </span>
   );
 }
@@ -136,7 +136,7 @@ export function AffaireEmptyDossierStep({
       <div className="px-4 pt-5 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 font-mono text-micro font-medium uppercase tracking-[0.18em] text-muted-foreground">
-            <span aria-hidden="true" className="size-2 rotate-45 bg-brand-orange" />
+            <span aria-hidden="true" className="size-2 rotate-45 bg-brand-accent" />
             Prochaine étape
           </p>
           <Badge variant="info">{STEP_LABEL}</Badge>
@@ -162,7 +162,7 @@ export function AffaireEmptyDossierStep({
               >
                 <span
                   aria-hidden="true"
-                  className={cn("block h-1 rounded-full", current ? "bg-brand-orange" : "bg-border")}
+                  className={cn("block h-1 rounded-full", current ? "bg-brand-accent" : "bg-border")}
                 />
                 <span className="mt-2 flex min-w-0 items-baseline gap-1.5">
                   <span
@@ -202,7 +202,7 @@ export function AffaireEmptyDossierStep({
               isDragActive ? "border-primary bg-primary/5" : "border-primary/30 hover:border-primary/60"
             )}
           >
-            <CropMarks className="border-brand-orange" />
+            <CropMarks className="border-brand-accent" />
             <SourceTag letter="A" label="Ordinateur" />
             <MonitorIcon className="mt-4 size-7 text-primary" strokeWidth={1.5} aria-hidden="true" />
             <span className="mt-2 font-display text-base font-semibold text-foreground">

@@ -159,7 +159,7 @@ function SortableDevisRow({
       style={style}
       className={cn(
         "relative rounded-lg border bg-surface transition-[border-color,box-shadow] duration-200",
-        isDragging ? "border-brand-orange shadow-lg" : "border-border-subtle hover:border-border hover:shadow-sm"
+        isDragging ? "border-brand-accent shadow-lg" : "border-border-subtle hover:border-border hover:shadow-sm"
       )}
     >
       <div className="flex items-start gap-3 p-4 sm:gap-4">

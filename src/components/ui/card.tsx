@@ -12,7 +12,7 @@ function Card({ className, interactive = false, ...props }: CardProps) {
     <div
       data-slot="card"
       className={cn(
-        "min-w-0 rounded-lg border border-border bg-surface text-foreground shadow-card",
+        "min-w-0 rounded-card border border-border bg-surface text-foreground shadow-card",
         interactive &&
           "transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-card-hover motion-reduce:hover:translate-y-0",
         className

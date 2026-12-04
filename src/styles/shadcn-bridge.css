@@ -24,7 +24,7 @@
 
   /* ATTENTION. Chez shadcn, --accent est le SURVOL NEUTRE des items de menu
      (DropdownMenu, Select, Command, Tabs), pas une couleur d'accentuation de
-     marque. Le mapper sur --brand-orange rendrait orange tous les survols.
+     marque. Le mapper sur --brand-accent rendrait bleus tous les survols.
      On reprend donc la valeur deja utilisee par .btn-ghost:hover. */
   --accent: var(--slate-100);
   --accent-foreground: var(--slate-900);
@@ -52,8 +52,8 @@
      referencent, afin qu'ils ne rendent pas transparent. */
   --sidebar: var(--brand-blue);
   --sidebar-foreground: #ffffff;
-  --sidebar-primary: var(--brand-orange);
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary: var(--brand-canvas);
+  --sidebar-primary-foreground: var(--brand-blue);
   --sidebar-accent: var(--brand-blue-light);
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: var(--brand-blue-dark);

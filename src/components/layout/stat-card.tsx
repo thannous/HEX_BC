@@ -6,7 +6,7 @@ type StatTone = "default" | "brand" | "success" | "warning" | "danger" | "info";
 
 const VALUE_TONE: Record<StatTone, string> = {
   default: "text-foreground",
-  brand: "text-brand-orange-dark",
+  brand: "text-brand-accent-dark",
   success: "text-success",
   warning: "text-warning",
   danger: "text-danger",

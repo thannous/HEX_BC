@@ -654,7 +654,7 @@ export function TakeoffSourceBadge({
                 {aiApplications.slice(0, 3).map((application) => (
                   <div
                     key={`${application.draftId}-${application.label}`}
-                    className="rounded-lg border border-[var(--slate-200)] bg-white p-3"
+                    className="rounded-lg border border-[var(--slate-200)] bg-surface p-3"
                   >
                     <p className="font-medium text-[var(--slate-900)]">
                       {application.label}
@@ -697,7 +697,7 @@ export function TakeoffSourceBadge({
             <>
               <p className="takeoff-source-badge__title">Ouvrage compose IA</p>
               <div className="space-y-3 text-sm text-[var(--slate-700)]">
-                <div className="rounded-lg border border-[var(--slate-200)] bg-white p-3">
+                <div className="rounded-lg border border-[var(--slate-200)] bg-surface p-3">
                   <p className="font-medium text-[var(--slate-900)]">
                     {generatedOuvrageSnapshot.summary.assemblyName ?? "Snapshot applique"}
                   </p>
@@ -746,7 +746,7 @@ export function TakeoffSourceBadge({
                 {generatedOuvrageSnapshot.components.slice(0, 4).map((component) => (
                   <div
                     key={`${component.designation}-${component.costType}`}
-                    className="rounded-lg border border-[var(--slate-200)] bg-white p-3"
+                    className="rounded-lg border border-[var(--slate-200)] bg-surface p-3"
                   >
                     <p className="font-medium text-[var(--slate-900)]">
                       {component.designation}
@@ -778,7 +778,7 @@ export function TakeoffSourceBadge({
                 {versionZeroApplications.slice(0, 3).map((application) => (
                   <div
                     key={application.draftId}
-                    className="rounded-lg border border-[var(--slate-200)] bg-white p-3"
+                    className="rounded-lg border border-[var(--slate-200)] bg-surface p-3"
                   >
                     <p className="font-medium text-[var(--slate-900)]">
                       {application.effective.title ?? lineLabel ?? "Ligne V0"}

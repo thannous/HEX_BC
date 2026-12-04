@@ -110,7 +110,7 @@ export default function LoginPipeNetwork() {
           </filter>
 
           <linearGradient id="orangePacket" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" style={{ stopColor: "var(--brand-orange-light)" }} />
+            <stop offset="0%" style={{ stopColor: "var(--brand-accent-light)" }} />
             <stop offset="100%" style={{ stopColor: "var(--warning-border)" }} />
           </linearGradient>
 
@@ -199,8 +199,8 @@ export function LoginPipeEcho() {
     >
       <defs>
         <linearGradient id="rightOrangeFlow" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" style={{ stopColor: "var(--brand-orange)" }} />
-          <stop offset="100%" style={{ stopColor: "var(--brand-orange-light)" }} />
+          <stop offset="0%" style={{ stopColor: "var(--brand-accent)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--brand-accent-light)" }} />
         </linearGradient>
         <linearGradient id="rightBlueFlow" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" style={{ stopColor: "var(--info)" }} />

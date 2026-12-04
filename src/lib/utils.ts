@@ -7,7 +7,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
       "font-size": [{ text: ["micro"] }],
-      rounded: [{ rounded: ["control", "button", "button-sm", "button-lg"] }],
+      rounded: [{ rounded: ["card", "control", "button", "button-sm", "button-lg"] }],
     },
   },
 });

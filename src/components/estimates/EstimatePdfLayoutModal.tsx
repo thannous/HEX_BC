@@ -402,7 +402,7 @@ export function EstimatePdfLayoutModal({
                 <div className="min-w-40">
                   <p
                     id="estimate-pdf-summary-title"
-                    className="text-xs font-semibold uppercase tracking-[0.12em] text-brand-orange-dark"
+                    className="text-xs font-semibold uppercase tracking-[0.12em] text-brand-accent-dark"
                   >
                     Votre PDF
                   </p>

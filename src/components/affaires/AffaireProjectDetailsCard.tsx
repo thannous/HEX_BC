@@ -283,7 +283,7 @@ export function AffaireProjectDetailsCard({
 
   // Laid out like a drawing's title block: identity, ruled facts, then the affaire's actions.
   return (
-    <section className="animate-fade-in rounded-xl border border-border border-l-4 border-l-brand-orange bg-surface shadow-sm">
+    <section className="animate-fade-in rounded-xl border border-border border-l-4 border-l-brand-accent bg-surface shadow-sm">
       <div className="flex items-start gap-3 px-4 pb-4 pt-5 sm:gap-4 sm:px-5 lg:px-6">
         <div className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/5 text-primary sm:size-14">
           <ProjectIcon iconKey={iconKey} size={30} className="shrink-0" />

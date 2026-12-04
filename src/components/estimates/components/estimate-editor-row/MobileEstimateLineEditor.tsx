@@ -343,7 +343,7 @@ export function MobileEstimateLineEditor({
             )}
           </section>
 
-          <details className="rounded-2xl border border-[var(--slate-200)] bg-white">
+          <details className="rounded-2xl border border-[var(--slate-200)] bg-surface">
             <summary className="flex min-h-12 cursor-pointer items-center px-3 text-sm font-semibold text-[var(--slate-700)]">
               Paramètres avancés
             </summary>
@@ -496,7 +496,7 @@ export function MobileEstimateLineEditor({
           </details>
         </Modal.Body>
 
-        <Modal.Footer className="mt-0 shrink-0 border-t border-[var(--slate-200)] bg-white px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
+        <Modal.Footer className="mt-0 shrink-0 border-t border-[var(--slate-200)] bg-surface px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
           <div className="mr-auto grid grid-cols-2 gap-4 text-sm">
             <div>
               <span className="block text-xs text-[var(--slate-500)]">P.U. HT</span>

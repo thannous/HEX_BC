@@ -19,7 +19,6 @@
 }
 :root:not(.dark) .material-request-editor {
   --color-primary: #1e3a5f;
-  --color-brand-orange: #b95607;
   --color-success: #15803d;
   --color-warning: #a44806;
   --color-warning-subtle: #fff3e5;
@@ -40,9 +39,6 @@
 }
 .material-request-editor .mr-quote-files a { padding: 0.25rem 0; background: transparent; }
 :root:not(.dark) .material-request-editor .bg-primary { background-color: #1e3a5f; }
-:root:not(.dark) .material-request-editor .bg-brand-orange { background-color: #b95607; }
-:root:not(.dark) .material-request-editor .text-brand-orange { color: #a44806; }
-:root:not(.dark) .material-request-editor [role="tab"][data-selected] { border-bottom-color: #c25a00; }
 :root:not(.dark) .material-request-editor .mr-workspace-choice[aria-pressed="true"],
 :root:not(.dark) .material-request-editor .mr-workbench li[data-inspected="true"] { background-color: #e9f0fc; }
 @media (min-width: 1280px) {

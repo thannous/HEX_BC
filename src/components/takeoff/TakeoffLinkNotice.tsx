@@ -40,7 +40,7 @@ export async function TakeoffLinkNotice({ projectId, query, pathname = `/dashboa
   const hidden = withoutTakeoffLinkNotice(query).toString();
   const count = analysis.warnings.length + analysis.unreadableWarnings;
   return (
-    <div role="note" aria-labelledby="metre-lien-explication" className="mb-4 space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+    <div role="note" aria-labelledby="metre-lien-explication" className="mb-4 space-y-2 rounded-lg border border-slate-200 bg-surface p-3 text-sm">
       <p id="metre-lien-explication">{sentence}</p>
       {count > 0 ? (
         <details>

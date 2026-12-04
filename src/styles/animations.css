@@ -109,7 +109,7 @@
   display: block;
   width: 30%;
   height: 100%;
-  background: var(--color-brand-orange, #e67e22);
+  background: var(--color-brand-accent-light, #9fb6d3);
   animation: navigation-progress 1.2s linear infinite;
 }
 
