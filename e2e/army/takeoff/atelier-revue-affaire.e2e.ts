@@ -279,7 +279,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       return null;
     }, density);
     const boundaries = [];
-    for (const [density, threshold] of [["comfortable", 584], ["compact", 576]] as const) {
+    // Both panels (17 + 18 rem) and the zone gap on each side: 16 px comfortable, 8 px compact.
+    for (const [density, threshold] of [["comfortable", 592], ["compact", 576]] as const) {
       await setDensity(density);
       await setFrameWidth(560);
       await activateGeometry();
