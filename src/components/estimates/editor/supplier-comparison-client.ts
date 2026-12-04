@@ -74,6 +74,7 @@ function toSupplierComparisonAlternative(
       ? record.min_quantity : null,
     valid_from: toNonEmptyString(record.valid_from),
     valid_to: toNonEmptyString(record.valid_to),
+    is_withdrawn: record.is_withdrawn === true,
     is_active: typeof record.is_active === "boolean" ? record.is_active : undefined,
     // Raw price and A7 marking: the eligibility check refuses an offer whose price is unknown.
     unit_price_cents: typeof record.unit_price_cents === "number" && Number.isFinite(record.unit_price_cents)
@@ -124,6 +125,9 @@ export function parseSupplierComparisonResult(payload: unknown, fallbackItemId: 
   );
 
   return {
+    unit_price_ht_cents: typeof comparisonRecord.unit_price_ht_cents === "number" || comparisonRecord.unit_price_ht_cents === null
+      ? comparisonRecord.unit_price_ht_cents : undefined,
+    versionUpdatedAt: toNonEmptyString(comparisonRecord.versionUpdatedAt) ?? undefined,
     quantity: typeof comparisonRecord.quantity === "number" ? comparisonRecord.quantity : undefined,
     unit: toNonEmptyString(comparisonRecord.unit),
     stale_price_days:

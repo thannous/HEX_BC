@@ -6,6 +6,7 @@ import {
 } from "@/lib/money";
 import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
+import { compareSupplierPrices } from "@/lib/estimates/supplier-comparison";
 import type { SupplierComparisonAlternative } from "./SupplierComparisonPanel";
 
 /**
@@ -34,11 +35,21 @@ export function comparisonLineTotal(price: number, quantity: number) {
   return bankersRound(price * quantity);
 }
 
-export function comparisonOfferAmounts(offer: SupplierComparisonAlternative,
+function comparisonOfferAmounts(offer: SupplierComparisonAlternative,
   line: { currency: string; quantity?: number | null; unit?: string | null }) {
   const ineligibility = supplierOfferIneligibility(offer, line);
   const linePrice = alternativePriceForLineUnit(offer, line.unit);
   const totalCents = typeof line.quantity === "number" && !ineligibility
     ? comparisonLineTotal(linePrice.priceCents, line.quantity) : null;
   return { ineligibility, linePrice, totalCents };
+}
+
+export function compareOffersForLine(alternatives: SupplierComparisonAlternative[],
+  line: { currency: string; quantity?: number | null; unit?: string | null }) {
+  const offers = alternatives.map(offer => ({ offer, ...comparisonOfferAmounts(offer, line) }));
+  const applicable = offers.filter(row => !row.ineligibility);
+  const cheapest = applicable.toSorted((left, right) => compareSupplierPrices(
+    left.linePrice.priceCents, right.linePrice.priceCents, left.offer.updated_at, right.offer.updated_at,
+  ))[0];
+  return { offers, applicable, cheapest };
 }

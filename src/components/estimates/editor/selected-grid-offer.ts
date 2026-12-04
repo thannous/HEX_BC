@@ -1,6 +1,11 @@
 import { createContext } from "react";
 import type { SupplierComparisonResult } from "@/components/estimates/hooks/useEstimateSupplierComparison";
 import type { EstimateItem } from "@/lib/estimates/editor-read-client";
+import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
+
+export function isComparableSupplierLine(item: EstimateItem, conversionPending: boolean) {
+  return !isPendingCreateEstimateItem(item) && !conversionPending;
+}
 
 export type ComparableLineRef = { current: ((item: EstimateItem) => boolean) | null };
 

@@ -11,7 +11,7 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { EstimateLineFocusContext, GridSelectionContext } from "./estimate-line-focus-context";
 import { useGridNavigation } from "@/hooks/useGridNavigation";
 import { useEstimateAssistantSelection, useEstimateAssistantTools } from "../hooks/useEstimateAssistantTools";
-import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
+import { isComparableSupplierLine } from "./selected-grid-offer";
 import { EstimatePageTools } from "./EstimatePageTools";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -49,8 +49,8 @@ function DuringLayout({ read }: { read?: () => void }) {
   return null;
 }
 
-function editor(canReadSendControl = true, duringLayout?: () => void) {
-  return <><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools comparableLine={{ current: item => !isPendingCreateEstimateItem(item) }} gridSelection={gridSelection} canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+function editor(canReadSendControl = true, duringLayout?: () => void, conversionPending = false) {
+  return <><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools comparableLine={{ current: item => isComparableSupplierLine(item, conversionPending) }} gridSelection={gridSelection} canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
     showLine={id => lineFocus.current?.(id) ?? false} /><DuringLayout read={duringLayout} /></>;
 }
 
@@ -93,11 +93,11 @@ function supplierOffer(name: string, price: number, conditions: object = {}) {
     unit: "m²", currency: "EUR", adjusted_unit_price_cents: price, unit_price_cents: price, ...conditions };
 }
 
-function comparisonFixture(offers: ReturnType<typeof supplierOffer>[], retained: string | null = null) {
+function comparisonFixture(offers: ReturnType<typeof supplierOffer>[], retained: string | null = null, savedCost = 320, revision = token) {
   Object.assign(meta.editorTableProps.items[0], { quantity: 80, description: "m²", unit_price_ht_cents: 320,
     selected_supplier_price_id: retained });
   const reply = () => Response.json({ data: { comparisons: [{ item_id: ligne, quantity: 80, unit: "m²",
-    selected_supplier_price_id: retained, alternatives: offers }] } });
+    selected_supplier_price_id: retained, unit_price_ht_cents: savedCost, versionUpdatedAt: revision, alternatives: offers }] } });
   const fetcher = vi.fn(async () => reply());
   vi.stubGlobal("fetch", fetcher);
   return { fetcher, reply };
@@ -139,6 +139,48 @@ it("refuse une ligne en création avant de demander ses prix", async () => {
   Object.assign(meta.editorTableProps.items[0], { _pendingCreate: true });
   expect(await run(comparisonTool, { ligne })).toMatchObject({ erreur: expect.stringMatching(/enregistrement de la ligne/) });
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("demande de recharger si le coût enregistré diffère des 3,20 € affichés", async () => {
+  comparisonFixture([supplierOffer("Nord", 200), supplierOffer("Sud", 320)], "Sud", 250);
+  expect(await run(comparisonTool, { ligne })).toEqual({ ligne, libelle: "Sol", erreur: expect.stringMatching(/rechargez/i) });
+});
+
+it("refuse une révision distante différente même si les champs de la comparaison coïncident", async () => {
+  comparisonFixture([supplierOffer("Nord", 200)], null, 320, "2026-10-01T10:00:00.000001Z");
+  expect(await run(comparisonTool, { ligne })).toEqual({ ligne, libelle: "Sol", erreur: expect.stringMatching(/rechargez/i) });
+});
+
+it("compare une ligne v3 sans unit_code dans l’unité vide du panneau", async () => {
+  comparisonFixture([supplierOffer("Barres", 40, { unit: "barre" })]);
+  Object.assign(meta, { v3Grid: { lines: new Map() } });
+  meta.editorTableProps.items[0].unit_code = null;
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ unite: "u",
+    moins_chere: { fournisseur: "Barres" }, lignes: [{ unite: "barre", applicable: true, montant_ht: "32,00\u00a0€" }] });
+});
+
+it("raccourcit la liste des huit noms longs et compte les offres au-delà de 1 500 caractères", async () => {
+  const names = Array.from({ length: 8 }, (_, i) => String(i) + "a".repeat(59));
+  comparisonFixture(names.map(name => supplierOffer(name, 100)));
+  const result = await run(comparisonTool, { ligne }) as { lignes: { fournisseur: string }[]; autres: number };
+  expect(result.lignes.length).toBeGreaterThan(0);
+  expect(result.lignes.length).toBeLessThan(8);
+  expect(result.lignes.map(row => row.fournisseur)).toEqual(names.slice(0, result.lignes.length));
+  expect(result.autres).toBe(8 - result.lignes.length);
+  expect(JSON.stringify(result).length).toBeLessThanOrEqual(1500);
+});
+
+it("refuse de charger les prix pendant la conversion de la grille", async () => {
+  const { fetcher } = comparisonFixture([supplierOffer("Est", 200)]);
+  mount.rerender(editor(true, undefined, true));
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ erreur: expect.stringMatching(/conversion en cours/) });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("rend un prix nul et son motif quand le fournisseur n’a communiqué aucun prix", async () => {
+  comparisonFixture([supplierOffer("Est", 0, { unit_price_cents: null })]);
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ moins_chere: null,
+    lignes: [{ fournisseur: "Est", pu_ht: null, applicable: false, motif: "Prix de l'offre à vérifier" }] });
 });
 
 it("refuse la comparaison implicite après un changement de sélection", async () => {

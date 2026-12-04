@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -74,6 +74,16 @@ describe("SupplierComparisonPanel", () => {
     cleanup();
   });
 
+  it("attribue le badge au meilleur prix applicable sans déplacer le minimum de 150 m²", () => {
+    render(<SupplierComparisonPanel isOpen itemTitle="Sol" isLoading={false} error={null} isReadOnly
+      estimateCurrency="EUR" quantity={80} itemUnit="m²" onClose={vi.fn()} onSelectAlternative={vi.fn()}
+      alternatives={[{ ...alternatives[0], unit: "m²", min_quantity: 150 }, { ...alternatives[1], unit: "m²" }]} />);
+    const [belowMinimum, applicable] = screen.getAllByRole("article");
+    expect(within(belowMinimum).getByText("Minimum 150 m²")).toBeVisible();
+    expect(within(belowMinimum).queryByText("Meilleur prix")).toBeNull();
+    expect(within(applicable).getByText("Meilleur prix")).toBeVisible();
+  });
+
   it("affiche un prix fournisseur dans sa devise, jamais en euros", () => {
     render(
       <SupplierComparisonPanel
@@ -87,7 +97,6 @@ describe("SupplierComparisonPanel", () => {
             unit_price_cents: 100000,
           },
         ]}
-        bestSupplierPriceId="price-best"
         isLoading={false}
         error={null}
         isReadOnly={false}
@@ -117,7 +126,6 @@ describe("SupplierComparisonPanel", () => {
           { ...alternatives[0]!, currency: "USD" },
           { ...alternatives[1]!, currency: "EUR" },
         ]}
-        bestSupplierPriceId="price-best"
         isLoading={false}
         error={null}
         isReadOnly={false}
@@ -141,7 +149,6 @@ describe("SupplierComparisonPanel", () => {
         isOpen
         itemTitle="Faux plafond acoustique"
         alternatives={[{ ...alternatives[0]!, currency: null }]}
-        bestSupplierPriceId="price-best"
         isLoading={false}
         error={null}
         isReadOnly={false}

@@ -10,6 +10,8 @@ vi.mock("@/lib/feature-flags", () => ({
 }));
 
 import { getEstimateSupplierComparisons, suggestEstimateCataloguePrices } from "@/lib/estimates/supplier-comparison-server";
+import { parseSupplierComparisonResult } from "@/components/estimates/editor/supplier-comparison-client";
+import { quoteSupplierComparison } from "@/components/estimates/editor/quote-supplier-comparison";
 import { createFakeSupabase, fakeMembership, type FakeRow } from "@/lib/material-requests/server.test-utils";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -38,6 +40,12 @@ const KEPT_PRICE = "c0000000-0000-4000-8000-000000000001";
 const WITHDRAWN_PRICE = "c0000000-0000-4000-8000-000000000002";
 const LINE = "d0000000-0000-4000-8000-000000000001";
 
+const savedLine = {
+  id: LINE, tenant_id: TENANT, version_id: VERSION, item_type: "line", title: "Coude 90° inox DN 50", quantity: 4,
+  description: "u", unit_code: null, selected_supplier_price_id: WITHDRAWN_PRICE, unit_price_ht_cents: 2000, fo_price_origin: null,
+  estimate_versions: { updated_at: "2026-11-10T08:00:00Z" },
+};
+
 function product(id: string, designation: string, unitPriceCents: number): FakeRow {
   return {
     id, tenant_id: TENANT, designation, reference: null, product_type: "Coude", material: "Inox 304L",
@@ -53,7 +61,7 @@ function price(id: string, supplierId: string, itemId: string, cents: number, it
     id, tenant_id: TENANT, supplier_id: supplierId, product_id: ELBOW, supplier_catalog_item_id: itemId,
     supplier_sku: `SKU-${cents}`, unit: "u", unit_price_cents: cents, zero_price_kind: null, transport_mode: null,
     estimate_unit_code: null, estimate_units_per_purchase_unit: null, purchase_rounding: null, currency: "EUR",
-    min_quantity: 1, valid_from: "2026-11-01", valid_to: "2027-04-30", notes: null,
+    min_quantity: 1, valid_from: null, valid_to: null, notes: null,
     updated_at: "2026-11-10T08:00:00.000Z", created_at: "2026-11-10T08:00:00.000Z",
     // The price row stays active when its supplier is withdrawn from the article: only the item says it.
     is_active: true,
@@ -71,10 +79,7 @@ function seed(withdrawn: boolean) {
         id: VERSION, tenant_id: TENANT, project_id: PROJECT, status: "draft", currency: "EUR", max_section_depth: 2,
         estimate_projects: { id: PROJECT, tenant_id: TENANT, user_id: ADMIN, name: "Affaire fictive", is_archived: false },
       }],
-      estimate_items: [{
-        id: LINE, tenant_id: TENANT, version_id: VERSION, item_type: "line", title: "Coude 90° inox DN 50", quantity: 4,
-        description: "u", unit_code: null, selected_supplier_price_id: WITHDRAWN_PRICE, fo_price_origin: null,
-      }],
+      estimate_items: [savedLine],
       products: [
         product(ELBOW, "Coude 90° inox DN 50", 1200),
         // No supplier item at all: suggested by its reference price only.
@@ -134,6 +139,20 @@ describe("suggested prices of a supplier withdrawn from the article", () => {
     expect(comparisons[0]?.alternatives
       .filter((alternative) => alternative.supplier_price_id === WITHDRAWN_PRICE)
       .every((alternative) => alternative.is_selected)).toBe(true);
+  });
+
+  it("keeps the withdrawn offer in history and saves only 20 € with the active offer", async () => {
+    seed(true);
+    const data = await getEstimateSupplierComparisons(VERSION, [LINE]);
+    const comparison = parseSupplierComparisonResult({ data }, LINE);
+    expect(comparison).toMatchObject({ quantity: 4, unit_price_ht_cents: 2000, versionUpdatedAt: savedLine.estimate_versions.updated_at });
+    const answer = quoteSupplierComparison(savedLine, comparison, savedLine.description, "EUR");
+    expect(answer).toMatchObject({ offre_retenue: { fournisseur: "Fournisseur Retiré" },
+      moins_chere: { fournisseur: "Fournisseur Gardé" }, economie_ht: "20,00\u00a0€",
+      lignes: [
+        { fournisseur: "Fournisseur Gardé", applicable: true, montant_ht: "60,00\u00a0€" },
+        { fournisseur: "Fournisseur Retiré", applicable: false, motif: "Fournisseur retiré de l’article", montant_ht: null },
+      ] });
   });
 
   it("counterexample: rank as the best price again once the supplier is restored", async () => {

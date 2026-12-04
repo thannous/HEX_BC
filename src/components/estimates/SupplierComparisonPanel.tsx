@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { comparisonOfferAmounts, formatSupplierPrice } from "./supplier-comparison-amounts";
+import { compareOffersForLine, formatSupplierPrice } from "./supplier-comparison-amounts";
 import type { SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
 import { formatCompactDate } from "@/components/estimates/components/estimate-editor-row/shared";
@@ -48,7 +48,6 @@ type SupplierComparisonPanelProps = {
   isOpen: boolean;
   itemTitle: string;
   alternatives: SupplierComparisonAlternative[];
-  bestSupplierPriceId: string | null;
   isLoading: boolean;
   error: string | null;
   isReadOnly: boolean;
@@ -107,7 +106,6 @@ export function SupplierComparisonPanel({
   isOpen,
   itemTitle,
   alternatives,
-  bestSupplierPriceId,
   isLoading,
   error,
   isReadOnly,
@@ -120,6 +118,7 @@ export function SupplierComparisonPanel({
   onSelectAlternative,
 }: SupplierComparisonPanelProps) {
   const idPrefix = useId();
+  const { offers, cheapest } = compareOffersForLine(alternatives, { currency: estimateCurrency, quantity, unit: itemUnit });
   const staleThresholdLabel =
     typeof stalePriceDays === "number" && stalePriceDays > 0
       ? `seuil de fraîcheur : ${stalePriceDays} j`
@@ -176,16 +175,11 @@ export function SupplierComparisonPanel({
           ) : null}
 
           {!isLoading && !error
-            ? alternatives.map((alternative) => {
-                const isBestPrice =
-                  bestSupplierPriceId !== null &&
-                  alternative.supplier_price_id === bestSupplierPriceId;
+            ? offers.map(({ offer: alternative, ineligibility, linePrice, totalCents }) => {
+                const isBestPrice = alternative === cheapest?.offer;
                 const badgeLabels = getAlternativeBadgeLabels({
                   alternative,
                   isBestPrice,
-                });
-                const { ineligibility, linePrice, totalCents } = comparisonOfferAmounts(alternative, {
-                  currency: estimateCurrency, quantity, unit: itemUnit,
                 });
                 const retainedWithoutChange = alternative.is_selected && (
                   currentUnitPriceCents === undefined || currentUnitPriceCents === null ||

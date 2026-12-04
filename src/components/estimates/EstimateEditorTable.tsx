@@ -48,7 +48,7 @@ import { useToast } from "@/components/feedback/toast-provider";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { fetchSupplierComparisons } from "./editor/supplier-comparison-client";
 export { parseSupplierComparisonResult } from "./editor/supplier-comparison-client";
-import type { ComparableLineRef } from "./editor/selected-grid-offer";
+import { isComparableSupplierLine, type ComparableLineRef } from "./editor/selected-grid-offer";
 import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { resolveSuggestedKfo } from "@/lib/estimates/bulk-suggest";
@@ -1831,7 +1831,7 @@ export function EstimateEditorTable({
     versionId, navigation: spreadsheetNavigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds,
   });
 
-  const isAssistantComparable = useCallback((item: EstimateItem) => !isPendingCreateItem(item) && !isItemConversionPending, [isItemConversionPending]);
+  const isAssistantComparable = useCallback((item: EstimateItem) => isComparableSupplierLine(item, isItemConversionPending), [isItemConversionPending]);
   useLayoutEffect(() => {
     if (!comparableLine) return;
     comparableLine.current = isAssistantComparable;
@@ -2553,9 +2553,6 @@ export function EstimateEditorTable({
           currentUnitPriceCents={activeSupplierComparisonItem.unit_price_ht_cents}
           stalePriceDays={activeSupplierComparison?.stale_price_days ?? null}
           alternatives={activeSupplierComparison?.alternatives ?? []}
-          bestSupplierPriceId={
-            activeSupplierComparison?.best_supplier_price_id ?? null
-          }
           isLoading={isSupplierComparisonLoading}
           error={supplierComparisonError}
           isReadOnly={isReadOnly}

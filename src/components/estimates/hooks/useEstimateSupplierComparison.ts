@@ -31,6 +31,8 @@ type SupplierComparisonPatch = {
 export type SupplierComparisonResult = {
   item_id: string;
   quantity?: number;
+  unit_price_ht_cents?: number | null;
+  versionUpdatedAt?: string;
   unit?: string | null;
   stale_price_days?: number | null;
   best_supplier_price_id: string | null;

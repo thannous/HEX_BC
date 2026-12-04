@@ -126,6 +126,8 @@ export type EstimateSupplierComparisonRiskFlag =
 export type EstimateSupplierComparison = {
   item_id: string;
   quantity?: number;
+  unit_price_ht_cents?: number | null;
+  versionUpdatedAt?: string;
   unit?: string | null;
   selected_supplier_price_id: string | null;
   best_supplier_price_id: string | null;

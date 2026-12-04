@@ -1,19 +1,14 @@
-import { compareSupplierPrices } from "@/lib/estimates/supplier-comparison";
 import type { EstimateItem } from "@/lib/estimates/editor-read-client";
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
 import type { SupplierComparisonResult } from "../hooks/useEstimateSupplierComparison";
-import { comparisonLineTotal, comparisonOfferAmounts, formatSupplierPrice } from "../supplier-comparison-amounts";
+import { comparisonLineTotal, compareOffersForLine, formatSupplierPrice } from "../supplier-comparison-amounts";
 import { selectedGridOffer } from "./selected-grid-offer";
 
-export function quoteSupplierComparison(item: EstimateItem, comparison: SupplierComparisonResult, unit: string | null, currency: string) {
+type ComparisonLine = Pick<EstimateItem, "id" | "title" | "quantity" | "unit_price_ht_cents" | "selected_supplier_price_id" | "selected_supplier_details">;
+
+export function quoteSupplierComparison(item: ComparisonLine, comparison: SupplierComparisonResult, unit: string | null, currency: string) {
   const quantity = item.quantity;
-  const offers = comparison.alternatives.map(offer => ({
-    offer, ...comparisonOfferAmounts(offer, { currency, quantity, unit }),
-  }));
-  const applicable = offers.filter(row => !row.ineligibility);
-  const cheapest = applicable.toSorted((left, right) => compareSupplierPrices(
-    left.linePrice.priceCents, right.linePrice.priceCents, left.offer.updated_at, right.offer.updated_at,
-  ))[0];
+  const { offers, applicable, cheapest } = compareOffersForLine(comparison.alternatives, { currency, quantity, unit });
   const identity = (name?: string, reference?: string | null) => ({
     fournisseur: name?.slice(0, 60) ?? null, reference: reference?.slice(0, 40) ?? null,
   });
@@ -24,7 +19,7 @@ export function quoteSupplierComparison(item: EstimateItem, comparison: Supplier
   const rows = [...applicable, ...offers.filter(row => row.ineligibility)].slice(0, 8).map(({ offer, ineligibility, linePrice, totalCents }) => ({
     ...identity(offer.supplier_name, offer.supplier_reference),
     unite: linePrice.unit?.slice(0, 32) ?? null,
-    pu_ht: supplierOfferZeroPriceLabel(offer.zero_price_kind) ?? formatSupplierPrice(linePrice.priceCents, offer.currency),
+    pu_ht: offer.unit_price_cents == null ? null : supplierOfferZeroPriceLabel(offer.zero_price_kind) ?? formatSupplierPrice(linePrice.priceCents, offer.currency),
     montant_ht: totalCents === null ? null : formatSupplierPrice(totalCents, offer.currency),
     applicable: !ineligibility, ...(ineligibility && { motif: ineligibility.slice(0, 100) }),
   }));

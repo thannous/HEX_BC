@@ -679,7 +679,7 @@ export async function getEstimateSupplierComparisons(
 
   let itemsQuery = supabase
     .from("estimate_items")
-    .select("id, item_type, title, quantity, description, unit_code, selected_supplier_price_id, fo_price_origin")
+    .select("id, item_type, title, quantity, description, unit_code, unit_price_ht_cents, selected_supplier_price_id, fo_price_origin, estimate_versions!estimate_items_version_id_fkey(updated_at)")
     .eq("tenant_id", tenantId)
     .eq("version_id", versionId);
 
@@ -700,6 +700,8 @@ export async function getEstimateSupplierComparisons(
     item_type: Database["public"]["Enums"]["estimate_item_type"];
     title: string;
     quantity: number;
+    unit_price_ht_cents: number | null;
+    estimate_versions: { updated_at: string } | null;
     description: string | null;
     unit_code?: string | null;
     selected_supplier_price_id: string | null;
@@ -868,7 +870,10 @@ export async function getEstimateSupplierComparisons(
   comparisons.forEach((comparison) => {
     const item = itemById.get(comparison.item_id);
     // The unit of the line: unit_code on an engine 3 line (M4), description otherwise.
-    Object.assign(comparison, { quantity: item?.quantity, unit: item ? estimateLineUnit(item) : undefined });
+    if (item) Object.assign(comparison, {
+      quantity: item.quantity, unit: estimateLineUnit(item), unit_price_ht_cents: item.unit_price_ht_cents,
+      versionUpdatedAt: item.estimate_versions?.updated_at,
+    });
     comparison.alternatives.forEach((alternative) => {
       Object.assign(alternative, conditions.get(alternative.supplier_price_id) ?? { is_active: false });
     });
