@@ -22,7 +22,8 @@ import { compareOffersForLine, formatSupplierPrice } from "../supplier-compariso
  * order, one at a time, and on each one proposal at most, simulated by the engine (`dry_run`) before anything is written.
  * Only the member's « Appliquer » writes, through the editor's own line path (`patchItem`, or « Retenir cette offre »
  * with its suggestion tracking), so the editor's undo undoes it. A proposal carries the line, the version token and the
- * write it simulated: any change since, or an offer that changed, refuses it.
+ * write it simulated: any change since, or an offer that changed, refuses it. « Appliquer » simulates that write again
+ * on the server, so another tab's save or a lost lock refuses it too.
  */
 
 type Patch = OfferSelectionPatch | StatusChangePatch | { k_fo: number };
@@ -300,16 +301,13 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     const now = editor.read();
     // Whatever changed during the simulation (a save, a keystroke, another proposal) leaves this one unshown.
     if (now.token !== token || now.pending || lineState(lineId) !== before) return refuse(PRICING_ROUND_REFUSALS.changed);
-    type LineAmounts = Extract<EstimateBatchPreview["lines"][number], { item_id: string }>;
-    const amounts = preview.lines.find((entry): entry is LineAmounts => "item_id" in entry && entry.item_id === lineId);
+    const amounts = amountsOf(preview, lineId);
     if (!amounts) return refuse(PRICING_ROUND_REFUSALS.simulation);
     update({
       busy: null, notice: null,
       proposal: {
         id: crypto.randomUUID(), lineId, title: item.title, token, lineState: before, data: JSON.stringify(write.data), patch: built.patch,
-        change: built.change, offer: built.offer, basis: preview.before_basis, netLineTotal: now.isV3, currency: now.currency,
-        before: { cost: amounts.before.cost_ht_cents ?? null, line: amounts.before.line_total_ht_cents, total: preview.total_ht_cents.before },
-        after: { cost: amounts.after?.cost_ht_cents ?? null, line: amounts.after?.line_total_ht_cents ?? null, total: preview.total_ht_cents.after },
+        change: built.change, offer: built.offer, basis: preview.before_basis, netLineTotal: now.isV3, currency: now.currency, ...amounts,
       },
     });
     return null;
@@ -342,9 +340,25 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       const offer = item && offerId ? await readOffer(item, offerId, proposal.token, new AbortController().signal) : PRICING_ROUND_REFUSALS.offerMissing;
       if (own !== ticket) return null;
       if (typeof offer === "string" || offer.fingerprint !== proposal.offer.fingerprint) return settleRefusal(own, PRICING_ROUND_REFUSALS.offerChanged);
-      // The token is compared again just before the write: nothing may have changed while the offer was read.
-      const again = unchanged();
-      if (again) return settleRefusal(own, again);
+    }
+    // Another tab may have saved, or taken the draft's lock, since the simulation: only the server sees it. The same
+    // write is simulated again with the proposal's version token and this page's lock; any refusal, or amounts that
+    // moved, leave the line untouched.
+    let replay: EstimateBatchPreview;
+    try {
+      replay = await editor.simulate(proposal.token, proposal.lineId, JSON.parse(proposal.data));
+    } catch {
+      return settleRefusal(own, PRICING_ROUND_REFUSALS.changed);
+    }
+    if (own !== ticket) return null;
+    const amounts = amountsOf(replay, proposal.lineId);
+    if (!amounts || JSON.stringify(amounts) !== JSON.stringify({ before: proposal.before, after: proposal.after })) {
+      return settleRefusal(own, PRICING_ROUND_REFUSALS.changed);
+    }
+    // The page is compared again just before the write: nothing may have changed while the server answered.
+    const again = unchanged();
+    if (again) return settleRefusal(own, again);
+    if (proposal.offer) {
       if (!editor.retainOffer(proposal.lineId, proposal.patch as OfferSelectionPatch)) return settleRefusal(own, PRICING_ROUND_REFUSALS.writer);
     } else {
       editor.patchItem(proposal.lineId, proposal.patch);
@@ -356,6 +370,17 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       notice: { tone: "applied", text: `Appliqué sur « ${proposal.title} » : total HT ${money(proposal.after.total, editor.read().currency)}. Ctrl+Z dans la grille la défait jusqu’à son enregistrement.` },
     });
     return null;
+  }
+
+  /** The line's and the estimate's amounts in a simulation, in the order a proposal keeps them. */
+  function amountsOf(preview: EstimateBatchPreview, lineId: string): { before: Amounts; after: Amounts } | null {
+    type LineAmounts = Extract<EstimateBatchPreview["lines"][number], { item_id: string }>;
+    const amounts = preview.lines.find((entry): entry is LineAmounts => "item_id" in entry && entry.item_id === lineId);
+    if (!amounts) return null;
+    return {
+      before: { cost: amounts.before.cost_ht_cents ?? null, line: amounts.before.line_total_ht_cents, total: preview.total_ht_cents.before },
+      after: { cost: amounts.after?.cost_ht_cents ?? null, line: amounts.after?.line_total_ht_cents ?? null, total: preview.total_ht_cents.after },
+    };
   }
 
   function settleRefusal(own: number, text: string) {

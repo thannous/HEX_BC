@@ -338,4 +338,23 @@ describe("the pricing round", () => {
     expect(await controller.prepare(MISSING, { type: "k_fo", kFo: 1.15 })).toBe(PRICING_ROUND_REFUSALS.changed);
     expect(view().proposal).toBeNull();
   });
+
+  // Test plan, cases 12 and 13 (point 15): another tab saved since the simulation; only the server sees it. The click
+  // simulates again with the version token and the page's lock before the line changes.
+  it("checks the server again at « Appliquer » and refuses a version another tab saved, or amounts that moved", async () => {
+    for (const server of [
+      () => Promise.reject(new Error("Le devis a changé. Rechargez avant de réessayer.")),
+      async () => preview(MISSING, 601_400),
+    ]) {
+      const { controller, view, editor, written } = setup();
+      await controller.prepare(MISSING, { type: "k_fo", kFo: 1.15 });
+      const shown = view().proposal!;
+      editor.simulate.mockImplementationOnce(server);
+      expect(await controller.apply(shown.id)).toBe(PRICING_ROUND_REFUSALS.changed);
+      expect(editor.simulate).toHaveBeenLastCalledWith(TOKEN, MISSING, JSON.parse(shown.data));
+      expect(written()).toBe(0);
+      expect(view()).toMatchObject({ proposal: null, notice: { tone: "refusal", text: PRICING_ROUND_REFUSALS.changed } });
+    }
+  });
 });
+

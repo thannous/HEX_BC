@@ -19,12 +19,12 @@ type Props = ComponentProps<typeof EstimatePricingRound>;
 
 const line = (id: string, position: number) => ({ id, item_type: "line", parent_id: null, position, title: `Ligne fictive ${position}`, quantity: 2,
   unit_code: "u", pricing_status: "priced", k_fo: 1.3, unit_price_ht_cents: null, was_not_priced: false, status_reason: null });
-function meta(status: "draft" | "sent" = "draft"): Props["meta"] {
+function meta(status: "draft" | "sent" = "draft", archived = false): Props["meta"] {
   const items = [line(LINE, 1), line(OTHER, 2)];
   return {
     v3Grid: {}, getVersionToken: () => "2026-12-04T09:00:00.000000+00:00",
     editorTableProps: { items, qualityFlagsByItemId: { [LINE]: ["missing_price"], [OTHER]: ["missing_price"] }, isReadOnly: status !== "draft",
-      projectIsArchived: false, onOpenSupplierPreselectionDialog: vi.fn() },
+      projectIsArchived: archived, onOpenSupplierPreselectionDialog: vi.fn() },
     toolbarProps: { status, hasPendingChanges: false, autoSaveStatus: "idle" },
     drawerProps: { hasUnsavedSettings: false, isSavingSettings: false, isSaveBlocked: false },
     summaryBarProps: { currency: "EUR" },
@@ -61,6 +61,11 @@ it("declares the preparation only while the member may write the draft, and decl
   await waitFor(() => expect([...tools.keys()]).toEqual(["ligne_suivante_a_chiffrer", "lire_offres_ligne", "preparer_proposition_ligne"]));
   mount.rerender(view({ role: "viewer" }));
   await waitFor(() => expect([...tools.keys()]).not.toContain("preparer_proposition_ligne"));
+  // Test plan, cases 22 and 23 (point 17): a draft of an archived affaire is read-only too.
+  mount.rerender(view());
+  await waitFor(() => expect([...tools.keys()]).toContain("preparer_proposition_ligne"));
+  mount.rerender(view({ meta: meta("draft", true) }));
+  await waitFor(() => expect([...tools.keys()]).toEqual(["ligne_suivante_a_chiffrer", "lire_offres_ligne"]));
 });
 
 // TI-746, review 1 (findings 5 and 7): the browser's agent moves the round without the keyboard, and hears when its

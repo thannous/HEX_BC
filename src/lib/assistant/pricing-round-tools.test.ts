@@ -90,6 +90,7 @@ describe("the pricing round's tools of a written or spoken question", () => {
   it("publishes one proposal per answer, on the line selected when the question left", async () => {
     const publish = vi.fn();
     const { tools, instructions } = await roundTools({ publish, question: "Retiens Négoce Alpha sur cette ligne." });
+    await run(tools, "lire_offres_ligne");
     const sent = await run(tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA });
     expect(sent.message).toContain("le chiffreur clique lui-même sur « Appliquer »");
     const again = await run(tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA });
@@ -129,18 +130,32 @@ describe("the pricing round's tools of a written or spoken question", () => {
       .toBe("La tournée ne change le K FO qu’au moteur 3 ; changez-le dans la grille. Rien n’a été préparé.");
     expect(publish).not.toHaveBeenCalled();
     const offer = await roundTools({ publish, question: "Retiens Négoce Alpha." });
+    await run(offer.tools, "lire_offres_ligne");
     expect((await run(offer.tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA })).message).toBeDefined();
+    expect(publish).toHaveBeenCalledOnce();
+  });
+
+  // Test plan, case 18 (point 16): an offer is retained only once lire_offres_ligne returned it in this answer.
+  it("prepares no offer that lire_offres_ligne did not return earlier in the answer", async () => {
+    const publish = vi.fn();
+    const unread = await roundTools({ publish, question: "Retiens Négoce Alpha." });
+    expect((await run(unread.tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA })).erreur).toContain("n’est pas une offre lue");
+    expect(publish).not.toHaveBeenCalled();
+    await run(unread.tools, "lire_offres_ligne");
+    expect((await run(unread.tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA })).message).toBeDefined();
     expect(publish).toHaveBeenCalledOnce();
   });
 
   it("publishes no proposal on a price the model made up or the member dictated", async () => {
     const publish = vi.fn();
     const madeUp = await roundTools({ publish, question: "Retiens la moins chère." });
+    await run(madeUp.tools, "lire_offres_ligne");
     expect((await run(madeUp.tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: MADE_UP })).erreur)
       .toContain("n’est pas une offre lue");
     expect((await run(madeUp.tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA, prix: 9_000 })).erreur)
       .toBeDefined();
     const dictated = await roundTools({ publish, question: "Mets 90 euros sur cette ligne." });
+    await run(dictated.tools, "lire_offres_ligne");
     expect((await run(dictated.tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: ALPHA })).erreur).toContain("dicté");
     // An offer read at 90 € that is not applicable is not one to retain either.
     expect((await run(dictated.tools, "preparer_proposition_ligne", { changement: "retenir_offre", offre: BETA })).erreur).toContain("pas applicable");
