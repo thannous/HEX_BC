@@ -69,6 +69,7 @@ export const TAKEOFF_ITEM_DETAIL_PARAMS = {
   measureRequestId: "demandeMesure",
   measureJobId: "analyseMesure",
   versionId: "versionId",
+  marksRevision: "revisionReperes",
 } as const;
 
 export type TakeoffItemDetailHrefInput = {
@@ -82,6 +83,7 @@ export type TakeoffItemDetailHrefInput = {
   observationId?: string | null;
   receipt?: { requestId: string; jobId: string };
   versionId?: string | null;
+  marksRevision?: number | null;
   /** The query of the page the detail is opened from (the table's `poste…` parameters and the page's own): kept as is. */
   from?: string | URLSearchParams;
 };
@@ -107,6 +109,7 @@ export function takeoffItemDetailHref(input: TakeoffItemDetailHrefInput): string
     measureRequestId: input.receipt?.requestId,
     measureJobId: input.receipt?.jobId,
     versionId: input.versionId,
+    marksRevision: input.marksRevision ? String(input.marksRevision) : null,
   };
   for (const [key, name] of Object.entries(TAKEOFF_ITEM_DETAIL_PARAMS) as Array<[keyof typeof TAKEOFF_ITEM_DETAIL_PARAMS, string]>) {
     const value = values[key];

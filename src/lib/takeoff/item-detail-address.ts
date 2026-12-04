@@ -29,6 +29,7 @@ export type ItemDetailAddress = {
   answerId: string | null;
   observationId: string | null;
   versionId: string | null;
+  marksRevision?: number;
   receipt?: TakeoffItemDetailHrefInput["receipt"];
 };
 
@@ -76,6 +77,10 @@ export function readItemDetailAddress(params: Params): ItemDetailAddressRead {
     const namesReceipt = params.getAll(P.measureRequestId).length + params.getAll(P.measureJobId).length > 0;
     if (namesReceipt && !(requestId && jobId)) return { kind: "invalid" };
     const planKey = opaque(params, P.planKey, PLAN_KEY_MAX);
+    const rawRevision = one(params, P.marksRevision);
+    const marksRevision = rawRevision === null ? null : Number(rawRevision);
+    if (marksRevision !== null && (!Number.isSafeInteger(marksRevision) || marksRevision < 1
+      || marksRevision > 1_000_000 || String(marksRevision) !== rawRevision)) return { kind: "invalid" };
     const address: ItemDetailAddress = {
       itemId,
       planKey: planKey && normalizePlanKey(planKey),
@@ -85,6 +90,7 @@ export function readItemDetailAddress(params: Params): ItemDetailAddressRead {
       answerId: uuid(params, P.answerId),
       observationId: opaque(params, P.observationId, OPAQUE_MAX),
       versionId: uuid(params, P.versionId),
+      ...(marksRevision !== null && { marksRevision }),
       ...(requestId && jobId && { receipt: { requestId, jobId } }),
     };
     // A generation names the bytes of a dossier piece; a dossier piece is named only before any reading sealed the plan
@@ -92,6 +98,7 @@ export function readItemDetailAddress(params: Params): ItemDetailAddressRead {
     if (generation !== null && !documentId) return { kind: "invalid" };
     if (address.source && (address.jobId || address.planKey)) return { kind: "invalid" };
     if (address.observationId && !address.answerId) return { kind: "invalid" };
+    if (address.marksRevision && !(address.answerId && address.jobId && address.versionId && address.page && !address.observationId)) return { kind: "invalid" };
     // A reading is a reading of a plan: a job alone would let the screen pick another plan than the one it read.
     if (address.jobId && !address.planKey) return { kind: "invalid" };
     if ((page !== null || address.receipt) && !address.planKey && !address.source) return { kind: "invalid" };
@@ -100,6 +107,11 @@ export function readItemDetailAddress(params: Params): ItemDetailAddressRead {
     if (error instanceof InvalidAddress) return { kind: "invalid" };
     throw error;
   }
+}
+
+export function itemDetailCountProofKey(address: ItemDetailAddress) {
+  const { itemId, planKey, jobId, answerId, versionId, page, marksRevision } = address;
+  return marksRevision === undefined ? null : JSON.stringify([itemId, planKey, jobId, answerId, versionId, page, marksRevision]);
 }
 
 /** The address of a detail, from the query of the page it is opened on (the table's parameters kept). */

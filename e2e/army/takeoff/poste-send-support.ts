@@ -59,7 +59,7 @@ const PAGES = [2, 7];
 export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: string; labels: string[]; plans: SendSeedPlan[];
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
-  sectionPaths?: Record<string, string[]>; unit?: "u" | "m" | "m2"; itemUnits?: Record<string, "u" | "m" | "m2">; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
+  sectionPaths?: Record<string, string[]>; unit?: "u" | "m" | "m2"; itemUnits?: Record<string, "u" | "ens" | "m" | "m2">; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
   pages?: number[];
   calibration?: { planName: string; page: number; referenceMetres: number; paperMillimetres: number };
 }): Promise<SeededSend> {
@@ -338,7 +338,7 @@ commit;`);
  * The member accepts the measured items of one plan, in that plan's scope, through the table's own command in their
  * session (its claims), as « Accepter les mesurés sans anomalie » does: what is retained, and only that, is sent.
  */
-export async function acceptOnPlan(owner: DedicatedOwner, projectId: string, plan: { fileId: string; jobId: string }, itemIds: string[]) {
+export async function acceptOnPlan(owner: DedicatedOwner, projectId: string, plan: { fileId: string; jobId: string; documentId?: string }, itemIds: string[]) {
   const targets = itemIds.map((itemId) => `jsonb_build_object('item_id', '${itemId}', 'entry_revision', 0,
     'answers', (select jsonb_agg(jsonb_build_object('answer_id', a.id, 'decision_revision', 0, 'entry_revision', 0))
       from public.takeoff_item_answers a where a.item_id = '${itemId}' and a.job_id = '${plan.jobId}'))`);
@@ -347,7 +347,7 @@ select set_config('request.jwt.claims', ${text(JSON.stringify({ role: "authentic
 select set_config('request.jwt.claim.sub', '${owner.userId}', true);
 set local role authenticated;
 select public.review_takeoff_items('${owner.tenantId}', '${projectId}', jsonb_build_object('command_version', 1,
-  'intent_key', '${randomUUID()}', 'gesture', 'accept_measured', 'scope', jsonb_build_object('kind', 'plan', 'plan_logical_id', '${plan.fileId}'),
+  'intent_key', '${randomUUID()}', 'gesture', 'accept_measured', 'scope', jsonb_build_object('kind', 'plan', 'plan_logical_id', '${plan.documentId ?? plan.fileId}'),
   'targets', jsonb_build_array(${targets.join(", ")}), 'apply', ${literal(itemIds)}, 'skipped', '[]'::jsonb)) ->> 'outcome';
 commit;`);
   if (!output.includes("applied")) throw new Error(`The acceptance on plan ${plan.fileId} was not applied: ${output.slice(-400)}`);

@@ -95,6 +95,11 @@ export type CountMarkDraft = {
 export const emptyCountMarkDraft = (answerId: string, revision: number, intentKey: string): CountMarkDraft =>
   ({ answerId, revision, intentKey, entries: [] });
 
+/** Whether a draft change would modify a gesture already being saved. */
+export function changesPendingCountMarkSave(before: CountMarkDraft, after: CountMarkDraft, sent: ReadonlySet<string>) {
+  return before.entries.some((entry) => sent.has(entry.id) && after.entries.find(({ id }) => id === entry.id) !== entry);
+}
+
 export const draftMarkId = (key: string) => `draft:${key}`;
 export const isDraftMarkId = (markId: string) => markId.startsWith("draft:");
 

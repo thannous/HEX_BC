@@ -25,6 +25,7 @@ import { ApiError } from "@/lib/http/api-error";
 import { formatCurrency, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
+import { readVariantPlanEvidence } from "@/lib/estimates/variant-plan-evidence-server";
 import type { Database } from "@/types/database";
 import reading from "@/components/estimates/estimate-reading.module.css";
 
@@ -286,31 +287,26 @@ export default async function EstimateDiffPage({
 
   const compareOptionsPage = (versionsResult.data ?? []) as VersionSelectorOption[];
   let selectedCompareOption: VersionSelectorOption | null = null;
-  let compareParamIsInvalid = false;
-  if (compareParam) {
-    if (!isUuidLike(compareParam)) {
-      compareParamIsInvalid = true;
-    } else {
-      const selectedCompareResult = await supabase
-        .from("estimate_versions")
-        .select("id, version_number, title, status, updated_at")
-        .eq("tenant_id", currentDetails.version.tenant_id)
-        .eq("project_id", currentDetails.version.project_id)
-        .eq("id", compareParam)
-        .maybeSingle();
+  const preferredComparison = compareParam ?? (currentDetails.version.variant_label && !compareSearch
+    ? currentDetails.version.parent_version_id : null);
+  if (preferredComparison && isUuidLike(preferredComparison)) {
+    const selectedCompareResult = await supabase
+      .from("estimate_versions")
+      .select("id, version_number, title, status, updated_at")
+      .eq("tenant_id", currentDetails.version.tenant_id)
+      .eq("project_id", currentDetails.version.project_id)
+      .eq("id", preferredComparison)
+      .maybeSingle();
 
-      if (selectedCompareResult.error) {
-        notFound();
-      }
+    if (selectedCompareResult.error) {
+      notFound();
+    }
 
-      if (
-        selectedCompareResult.data &&
-        selectedCompareResult.data.id !== versionId
-      ) {
-        selectedCompareOption = selectedCompareResult.data as VersionSelectorOption;
-      } else {
-        compareParamIsInvalid = true;
-      }
+    if (
+      selectedCompareResult.data &&
+      selectedCompareResult.data.id !== versionId
+    ) {
+      selectedCompareOption = selectedCompareResult.data as VersionSelectorOption;
     }
   }
 
@@ -323,8 +319,7 @@ export default async function EstimateDiffPage({
       ]
     : compareOptionsPage;
   const hasCompareOptions = compareOptions.length > 0;
-  compareParamIsInvalid =
-    compareParamIsInvalid || (compareParam !== null && !selectedCompareOption);
+  const compareParamIsInvalid = compareParam !== null && !selectedCompareOption;
 
   const compareId = selectedCompareOption?.id ?? compareOptions[0]?.id ?? null;
   const compareVersionOption = compareOptions.find((version) => version.id === compareId);
@@ -359,6 +354,16 @@ export default async function EstimateDiffPage({
           current: currentDetails,
         })
       : null;
+  const previous = previousDetails?.version;
+  const current = currentDetails.version;
+  const comparesVariantWithBase = previous && ((current.variant_label && current.parent_version_id === previous.id)
+    || (previous.variant_label && previous.parent_version_id === current.id));
+  const planEvidence = diff && previous && comparesVariantWithBase ? await readVariantPlanEvidence({
+    supabase, before: previous, after: current, entries: diff.entries,
+  }).catch((error: unknown) => {
+    console.warn("Could not read the plan evidence for an estimate variant", { versionId, code: error instanceof ApiError ? error.code : null });
+    return null;
+  }) : undefined;
   const changelog =
     previousDetails && !hasDifferentCurrencies && activeTab === "changelog"
       ? (
@@ -652,10 +657,12 @@ export default async function EstimateDiffPage({
         </Alert>
       ) : null}
 
+      {planEvidence === null && <Alert variant="warning">Les preuves sur le plan sont momentanément indisponibles. Rechargez la comparaison.</Alert>}
       {hasCompareOptions && activeTab === "diff" && diff ? (
         <EstimateDiffView
           diff={diff}
           mode={mode}
+          planEvidence={planEvidence ?? undefined}
           versionId={currentDetails.version.id}
           compareVersionId={previousDetails?.version.id ?? compareId ?? ""}
           previousVersionLabel={previousVersionLabel}

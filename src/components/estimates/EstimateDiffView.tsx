@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowRightIcon } from "lucide-react";
 
 import { EstimateExplanationTrigger } from "@/components/estimates/EstimateExplanationTrigger";
@@ -14,9 +15,12 @@ import type {
   EstimateDiffResult,
 } from "@/lib/estimates/diff";
 
+import type { VariantPlanEvidence } from "@/lib/estimates/variant-plan-evidence-server";
+
 type EstimateDiffViewProps = {
   diff: EstimateDiffResult;
   mode: EstimateDiffMode;
+  planEvidence?: ReadonlyMap<string, VariantPlanEvidence[]>;
   versionId: string;
   compareVersionId: string;
   previousVersionLabel: string;
@@ -139,7 +143,34 @@ function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimat
   );
 }
 
-function InlineEntry({ entry, currency }: { entry: EstimateDiffEntry; currency: SupportedEstimateCurrency }) {
+const evidenceScope = { before: "Référence", after: "Version comparée", both: "Deux versions" } as const;
+const proofStatus = {
+  available: "Comptage envoyé",
+  changed: "Repères corrigés après l’envoi",
+  unknown: "Révision des repères indisponible",
+  unavailable: "Source du comptage envoyé indisponible",
+} as const;
+
+function EquipmentPlanEvidence({ title, proofs }: { title: string; proofs?: VariantPlanEvidence[] }) {
+  if (!proofs?.length) return null;
+  return (
+    <div className="mt-3 space-y-1 text-sm">
+      <p className="font-medium">Équipements sur le plan</p>
+      <ul className="list-disc space-y-1 pl-4">
+        {proofs.map(({ key, href, fileName, page, state, scope }) => (
+          <li key={key}>
+            {href ? <Link href={href} prefetch={false} className="inline-block min-h-6 text-primary underline underline-offset-2">
+              {fileName} · p. {page} · {proofStatus[state]}<span className="sr-only"> pour {title}</span>
+            </Link> : <span>{fileName ?? "Plan"} · p. {page} · {proofStatus[state]}</span>}
+            <span className="ml-2 text-xs text-muted-foreground">{evidenceScope[scope]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function InlineEntry({ entry, currency, proofs }: { entry: EstimateDiffEntry; currency: SupportedEstimateCurrency; proofs?: VariantPlanEvidence[] }) {
   return (
     <article className={cn(entryCardClass, changeCardClass(entry.changeType))}>
       <EntryHeader entry={entry} />
@@ -167,6 +198,7 @@ function InlineEntry({ entry, currency }: { entry: EstimateDiffEntry; currency: 
       ) : (
         renderSnapshotLine(entry, currency)
       )}
+      <EquipmentPlanEvidence title={entry.title} proofs={proofs} />
     </article>
   );
 }
@@ -176,8 +208,10 @@ function SideBySideEntry({
   previousVersionLabel,
   currentVersionLabel,
   currency,
+  proofs,
 }: {
   entry: EstimateDiffEntry;
+  proofs?: VariantPlanEvidence[];
   previousVersionLabel: string;
   currentVersionLabel: string;
   currency: SupportedEstimateCurrency;
@@ -237,6 +271,7 @@ function SideBySideEntry({
           ) : null}
         </div>
       )}
+      <EquipmentPlanEvidence title={entry.title} proofs={proofs} />
     </article>
   );
 }
@@ -244,6 +279,7 @@ function SideBySideEntry({
 export function EstimateDiffView({
   diff,
   mode,
+  planEvidence,
   versionId,
   compareVersionId,
   previousVersionLabel,
@@ -338,11 +374,12 @@ export function EstimateDiffView({
         ) : null}
         {diff.entries.map((entry) =>
           mode === "inline" ? (
-            <InlineEntry key={entry.key} entry={entry} currency={currency} />
+            <InlineEntry key={entry.key} entry={entry} currency={currency} proofs={planEvidence?.get(entry.key)} />
           ) : (
             <SideBySideEntry
               key={entry.key}
               entry={entry}
+              proofs={planEvidence?.get(entry.key)}
               previousVersionLabel={previousVersionLabel}
               currentVersionLabel={currentVersionLabel}
               currency={currency}

@@ -14,10 +14,11 @@ import { readAtelierAnalysisPoint, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/ta
 import { readEarlierAnalysisParam } from "@/lib/takeoff/earlier-analysis";
 import { readEarlierTakeoffAnalysis } from "@/lib/takeoff/earlier-analysis-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
-import { itemTableReturnHref } from "@/lib/takeoff/item-detail-address";
+import { itemTableReturnHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { TAKEOFF_ITEM_DETAIL_PARAMS } from "@/lib/takeoff/review-href";
 import { resolveTakeoffReviewLink } from "@/lib/takeoff/review-link";
+import { readSentCountProofKey } from "@/lib/takeoff/sent-count-proof-server";
 import { AffaireTakeoffContent } from "../_components/AffaireTakeoffContent";
 import { notFoundOrRethrow } from "../_lib/not-found";
 
@@ -73,7 +74,11 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
   // The detail of an item opened from the table of items (`?poste=…`): the same page, its address and its reads
   // (the table's routes, which check the member's access to the affaire), the table one step back.
   if (query[TAKEOFF_ITEM_DETAIL_PARAMS.itemId] !== undefined) {
-    const project = await fetchAffaireProjectBasic(projectId).catch(notFoundOrRethrow);
+    const detail = readItemDetailAddress(search);
+    const [project, sentCountProofKey] = await Promise.all([
+      fetchAffaireProjectBasic(projectId),
+      detail.kind === "detail" ? readSentCountProofKey(projectId, detail.address) : null,
+    ]).catch(notFoundOrRethrow);
     return (
       <div className="space-y-3">
         <Breadcrumbs items={[
@@ -83,7 +88,7 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
           { label: "Détail du poste" },
         ]} />
         <Suspense>
-          <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />
+          <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} sentCountProofKey={sentCountProofKey} />
         </Suspense>
       </div>
     );
