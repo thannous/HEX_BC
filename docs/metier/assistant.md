@@ -10,17 +10,28 @@ Le modèle peut préparer un geste dont le membre vérifie le résultat à l'éc
 
 ## Demande de matériel dictée
 
-La présence d'un nombre dans la demande ne prouve pas qu'il appartient à
-l'article. Une cote, une date ou la quantité d'un autre article peuvent
-correspondre au nombre proposé. La relecture avant enregistrement sert à
-vérifier ce rattachement.
+Une valeur n'est tenue pour dite que si un nombre en chiffres de la demande lui
+correspond, un nombre par valeur de la réponse : si deux valeurs s'en disputent
+un, les deux restent à vérifier. Un rang, une taille, une borne, une date, une
+alternative, un signe, une référence, des milliers groupés ou une négation qui
+le gouverne (« pas 40 ») lui ôtent toute quantité. Pour les deux contrôles, une
+négation ne vaut que dans la proposition du nombre (coupée sur `, ; : . ! ?` et
+les lignes), avant lui. Un tiret ou « 1. » en tête de ligne n'est une puce ou un
+numéro que si deux lignes commencent ainsi.
+
+Restent à relire : le lien d'un nombre à son article (« 4 tés et 2 coudes »
+inversés), une borne en mots (« au moins 40 »), une négation après le nombre,
+un tiret entre deux articles d'une ligne (signe), l'angle « 22 à 90 » sans mot
+entre les nombres (plage) et, aux deux contrôles, une marque loin de
+son nombre (« diamètre nominal de la vanne : 50 »).
 
 ### Corrections dictées
 
-Un rang valide ne lève pas une ambiguïté comme « retire le tube » quand deux
-lignes désignent des tubes. Préserver la saisie humaine en cours sur la ligne
-visée. Seule la carte sait si elle a pris la correction. La voix annonce
-l'envoi de la proposition à l'écran.
+Un rang valide ne lève pas l'ambiguïté de « retire le tube » quand deux lignes
+désignent des tubes. « passe de 12 à 15 » reste à vérifier (plage
+possible). Préserver la saisie humaine en cours sur la ligne visée. Seule la
+carte sait si elle a pris la correction. La voix annonce l'envoi de la
+proposition à l'écran.
 
 ## Arbitrer une exigence du CCTP
 
@@ -34,10 +45,11 @@ y compris les soldes à zéro. L'activation relève du propriétaire du produit.
 
 ## Revue guidée des écarts du métré
 
-Le préremplissage de la confirmation reprend des mots sans en établir le sens.
-Un numéro de lot, une borne de plage ou une partie de date peuvent être pris
-pour la quantité demandée. Une négation éloignée peut laisser passer un motif
-que le membre écarte. Le métreur vérifie la valeur ou le motif affiché avant de
+Une quantité n'est préremplie que si la demande ne dit qu'un nombre, simple et
+non nié : « Non, saisis 40 » donne 40, et aussi, limite, « Ne saisis pas,
+attends : 40 ». Un motif ne l'est pas si sa phrase porte une négation, ou la
+suivante quand elle répond à sa question (« C'est un doublon ? Non. »), ni si un
+autre motif est cité. Le métreur vérifie la valeur ou le motif affiché avant de
 confirmer.
 
 ## Gabarits de postes
