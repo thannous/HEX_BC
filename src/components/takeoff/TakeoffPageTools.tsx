@@ -18,7 +18,8 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 
 import {
-  atelierWaitSignal, createTakeoffToolViewStore, sameAtelierScope, TakeoffToolViewContext, TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE,
+  atelierWaitSignal, createTakeoffToolViewStore, sameAtelierScope, TakeoffBrowserToolsEnabledContext, TakeoffToolViewContext,
+  TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE,
   waitForAtelierPlan, type TakeoffToolRow,
 } from "./takeoff-tool-view";
 import { createTakeoffReviewController, takeoffReviewWebMcpTools } from "./takeoff-review-controller";
@@ -315,7 +316,7 @@ export function TakeoffPageTools({ projectId, enabled, atelierMode, children }: 
       <Suspense fallback={null}>
         <TakeoffToolRegistration projectId={projectId} enabled={enabled} store={store} atelierMode={atelierMode} />
       </Suspense>
-      {children}
+      <TakeoffBrowserToolsEnabledContext.Provider value={enabled}>{children}</TakeoffBrowserToolsEnabledContext.Provider>
     </TakeoffToolViewContext.Provider>
   );
 }

@@ -17,6 +17,7 @@ import {
   formatItemDetailDate,
 } from "@/lib/takeoff/item-detail-labels";
 import { zoomedBy, type PdfPageSize, type PdfPoint } from "@/lib/takeoff/pdf-page-geometry";
+import { cn } from "@/lib/utils";
 
 /**
  * The centre of the detail of an item: its plan's page, drawn by the review's page reader from the bytes the server
@@ -69,7 +70,7 @@ export function itemDetailPlanPdfSource(view: ItemDetailPlanView | null): { key:
 }
 
 export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOfInterest, onPage, onDocumentState, emptyMessage,
-  tools, layer, toolQuery, toolIdentity, fitFrame = false, atelierProof, workshopZoom }: {
+  tools, layer, toolQuery, toolIdentity, fitFrame = false, frameClassName, scopedPages = false, atelierProof, workshopZoom }: {
   toolQuery?: string;
   toolIdentity?: TakeoffToolPlanIdentity;
   resolution: ItemDetailPlanResolution;
@@ -81,6 +82,8 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   emptyMessage: string;
   /** Fit and centre the whole page within the available frame. */
   fitFrame?: boolean;
+  frameClassName?: string;
+  scopedPages?: boolean;
   atelierProof?: { query: string; answerRevision: string; visitId: number };
   workshopZoom?: { value: number; set: (zoom: number) => void };
   /** Commands of the caller in the plan's toolbar, after the zoom. */
@@ -167,6 +170,10 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
 
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
+  const index = pageChoices.indexOf(page);
+  const previous = scopedPages ? pageChoices[index - 1] : page > 1 ? page - 1 : undefined;
+  const next = scopedPages ? pageChoices[index + 1] : pageCount !== null && page < pageCount ? page + 1 : undefined;
+  const rendering = reader.loading || reader.rendering;
   const unavailable = view?.document.kind === "unavailable" ? ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS[view.document.reason] : null;
   const failure = !onPage && currentFailure === "load_failed" && view?.document.kind === "attested"
     ? "Impossible d’ouvrir la copie d’origine de cette analyse."
@@ -214,7 +221,8 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
         </span>
         {view && onPage ? (
           <nav aria-label="Pages du plan" className="flex items-center gap-1">
-            <Button size="icon-xs" variant="ghost" aria-label="Page précédente" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+            <Button size="icon-xs" variant="ghost" aria-label="Page précédente" disabled={previous === undefined}
+              onClick={() => { if (previous !== undefined) onPage(previous); }}>
               <ChevronLeft className="size-4" />
             </Button>
             <label className="sr-only" htmlFor="poste-detail-page">Page affichée</label>
@@ -224,8 +232,8 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
               ))}
             </NativeSelect>
             <span className="whitespace-nowrap text-xs text-muted-foreground">{pageCount ? `sur ${pageCount}` : ""}</span>
-            <Button size="icon-xs" variant="ghost" aria-label="Page suivante" disabled={pageCount === null || page >= pageCount}
-              onClick={() => onPage(page + 1)}>
+            <Button size="icon-xs" variant="ghost" aria-label="Page suivante" disabled={next === undefined}
+              onClick={() => { if (next !== undefined) onPage(next); }}>
               <ChevronRight className="size-4" />
             </Button>
           </nav>
@@ -240,7 +248,9 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
           </Button>
           <Button size="xs" variant="ghost" onClick={() => change(() => FITTED, true)}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
           {tools}
-          {reader.loading || reader.rendering ? <Spinner aria-label="Rendu du plan" className="ml-1 size-4" /> : null}
+          {fitFrame ? <span className="ml-1 size-4 shrink-0">
+            {rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}
+          </span> : rendering ? <Spinner aria-label="Rendu du plan" className="ml-1 size-4" /> : null}
         </div>
       </div>
       {requestedMissing ? (
@@ -248,7 +258,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
           La page demandée n’existe pas sur ce plan : la première page est affichée.
         </p>
       ) : null}
-      <div ref={frame} data-testid="poste-detail-plan" className="relative min-h-[20rem] flex-1 cursor-grab overflow-hidden"
+      <div ref={frame} data-testid="poste-detail-plan" className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden", frameClassName)}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }}
         onPointerLeave={() => { drag.current = null; }}>
         <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>

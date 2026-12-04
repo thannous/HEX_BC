@@ -8,6 +8,8 @@ import {
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { useCountSymbolTools } from "@/components/takeoff/count-marks/useCountSymbolTools";
+import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,10 +29,12 @@ type Place = SymbolReviewPlace;
 export type SymbolCountScopeRead = Place & { confirmed: boolean; historical: readonly string[] };
 type Selection = { example: SymbolExample | null; exclusions: SymbolArea[] };
 type Plan = SymbolSearchResponse["report"]["plans"][number];
+type OpenPlan = Pick<Plan, "planKey" | "jobId" | "answerId">;
 const EMPTY: Selection = { example: null, exclusions: [] };
 
 type SearchContext = {
   source: Place | null;
+  planName: string | null;
   current: Place | null;
   selection: Selection;
   selecting: AreaKind | null;
@@ -48,20 +52,25 @@ type SearchContext = {
   previousSearch: boolean;
   historicalCounts: readonly string[];
   checkingScope: boolean;
-  openPage: (plan: Plan, page: number) => void;
+  openPage: (plan: OpenPlan, page: number) => void;
+  openedExample: SymbolExample | null;
+  hasPage: (answerId: string, page: number) => boolean;
+  openExample: (example: SymbolExample, plan?: OpenPlan) => void;
 };
 const Context = createContext<SearchContext | null>(null);
 export const useCountSymbolSearch = () => useContext(Context);
 export const sameSymbolPage = (a: Place | null, b: Place) => a?.answerId === b.answerId && a.page === b.page;
 
-export function CountSymbolSearchScope({ projectId, itemId, source, readings, onSaved, onScopeRead, onPage, children }: {
+export function CountSymbolSearchScope({ projectId, itemId, source, planName = null, readings, onSaved, onScopeRead, onPage, onRefused, children }: {
   projectId: string;
   itemId: string;
   source: Place | null;
+  planName?: string | null;
   readings: readonly ItemDetailReading[];
   onSaved: (answerIds: string[]) => void;
-  onScopeRead: (value: SymbolCountScopeRead | null) => void;
-  onPage: (plan: Plan, page: number) => void;
+  onScopeRead?: (value: SymbolCountScopeRead | null) => void;
+  onPage: (plan: OpenPlan, page: number) => void;
+  onRefused?: (error: unknown) => boolean;
   children: ReactNode;
 }) {
   const marks = useCountMarks();
@@ -69,6 +78,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
   const [last, setLast] = useState<SymbolSearchResponse | null>(null);
   const [confirmedOutside, setConfirmedOutside] = useState<Place | null>(null);
   const [draft, setDraft] = useState<Selection | null>(null);
+  const [openedExample, setOpenedExample] = useState<SymbolExample | null>(null);
   const [mode, setMode] = useState<({ kind: AreaKind } & Place) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,8 +97,9 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
     : loadedSearch !== undefined && loadedSearch === last && !marks?.reloading && !marks?.readFailed);
   const selection = draft ?? (result ? { example: result.report.example, exclusions: result.report.exclusions } : EMPTY);
   const selecting = mode && sameSymbolPage(source, mode) && marks?.mode.kind === "idle" ? mode.kind : null;
-  const canRun = !busy && !selecting && !marks?.saving && !marks?.draft?.entries.length
-    && selection.example !== null && readings.some(({ answer, sent }) => !sent && answer?.answerId === selection.example?.answerId);
+  const idle = !busy && !selecting && !marks?.saving && !marks?.draft?.entries.length;
+  const canRun = idle && selection.example !== null
+    && readings.some(({ answer, sent }) => !sent && answer?.answerId === selection.example?.answerId);
 
   useEffect(() => {
     if (loadedSearch !== undefined && hasReadings) setLast(loadedSearch);
@@ -109,12 +120,12 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
             setLast(value);
             setConfirmedOutside({ answerId, page });
           }
-        }, () => {});
+        }, (caught: unknown) => { if (!signal.aborted && isRightRefusal(caught)) onRefused?.(caught); });
     };
     refresh();
     window.addEventListener("focus", refresh);
     return () => { window.removeEventListener("focus", refresh); controller?.abort(); };
-  }, [path, itemId, hasReadings, outside, answerId, page]);
+  }, [path, itemId, hasReadings, outside, answerId, page, onRefused]);
   useEffect(() => {
     if (!hasReadings || outside || !refreshPage) return;
     window.addEventListener("focus", refreshPage);
@@ -129,6 +140,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
       return;
     }
     marks?.cancelMode();
+    setOpenedExample(null);
     setError(null);
     setMode({ ...source, kind });
   }
@@ -148,33 +160,46 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
     setMode(null);
   }
 
-  async function search() {
-    if (!canRun || !source || sent.current) return;
-    const request = symbolSearchRequestSchema.safeParse({ example: selection.example, exclusions: selection.exclusions,
+  async function search(example: SymbolExample, externalSignal?: AbortSignal): Promise<SymbolSearchResponse | { erreur: string }> {
+    if (!idle || !source || sent.current || externalSignal?.aborted || !readings.some(({ answer, sent }) => !sent && answer?.answerId === example.answerId)) {
+      return { erreur: "Terminez la sélection ou les corrections en cours avant de relancer la recherche." };
+    }
+    const request = symbolSearchRequestSchema.safeParse({ example, exclusions: selection.exclusions,
       itemId, intentKey: crypto.randomUUID() });
-    if (!request.success) return;
+    if (!request.success) return { erreur: "Encadrez de près un seul symbole lisible." };
     const controller = new AbortController();
+    const signal = externalSignal ? AbortSignal.any([controller.signal, externalSignal]) : controller.signal;
     sent.current = controller;
     review?.setQueue(null);
     setBusy(true);
     setError(null);
     searchVersion.current++;
     try {
-      const result = await callTakeoffApi(path, { method: "POST", body: JSON.stringify(request.data), signal: controller.signal },
+      const result = await callTakeoffApi(path, { method: "POST", body: JSON.stringify(request.data), signal },
         symbolSearchResponseSchema, "La recherche a été interrompue. Réessayez.", TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
-      if (controller.signal.aborted) return;
+      if (signal.aborted) return { erreur: "La recherche a été interrompue." };
       setLast(result);
       setDraft(null);
       marks?.setPanelOpen(true);
       marks?.readAgain();
       if (result.answerIds.length) onSaved(result.answerIds);
+      return result;
     } catch (caught) {
-      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "La recherche a été interrompue.");
+      const message = caught instanceof Error ? caught.message : "La recherche a été interrompue.";
+      if (!signal.aborted && (!isRightRefusal(caught) || !onRefused?.(caught))) setError(message);
+      return { erreur: message };
     } finally {
       if (sent.current === controller) sent.current = null;
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+
+  const painted = marks?.planFrame?.painted && marks.planFrame.drawing?.answerId === source?.answerId
+    && marks.planFrame.page === source?.page;
+  const toolAvailable = Boolean(source && marks?.canEdit && !marks.pointingBlocked);
+  useCountSymbolTools(toolAvailable, source && toolAvailable ? {
+    ...source, itemId, planName, example: selection.example && sameSymbolPage(source, selection.example) ? selection.example : null, search,
+  } : null, Boolean(painted));
 
   const hasOlderReading = result?.report.plans.some((plan) => plan.pages.some(({ status }) =>
     status === "vector" || status === "raster" || status === "limited")
@@ -184,18 +209,27 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
     || plan.pages.some(({ status }) => status === "outside" || status === "not_read" || status === "revision" || status === "revision_unresolved" || status === "duplicate"))
     .map(({ answerId }) => answerId) ?? [], [result, previousSearch]);
   useEffect(() => {
-    onScopeRead(hasReadings && answerId && page ? { answerId, page, confirmed, historical: historicalCounts } : null);
+    onScopeRead?.(hasReadings && answerId && page ? { answerId, page, confirmed, historical: historicalCounts } : null);
   }, [answerId, page, hasReadings, confirmed, historicalCounts, onScopeRead]);
   const verifiedTotal = previousSearch || !confirmed ? null : result?.verifiedTotal ?? null;
 
   return (
-    <Context.Provider value={{ source, current, selection, selecting, start, cancel: () => setMode(null), addArea,
+    <Context.Provider value={{ source, planName, current, selection, selecting, start, cancel: () => setMode(null), addArea,
       clearExclusions: () => setDraft({ ...selection, exclusions: selection.exclusions.filter((area) => !sameSymbolPage(current, area)) }),
       setExampleIsEquipment: (isEquipment) => {
         if (selection.example) setDraft({ ...selection, example: { ...selection.example, isEquipment: isEquipment ? true : undefined } });
       },
-      busy, canRun: Boolean(canRun), search: () => void search(), result, error, verifiedTotal, previousSearch,
-      historicalCounts, checkingScope: hasReadings && !confirmed, openPage: onPage }}>
+      busy, canRun: Boolean(canRun), search: () => { if (selection.example) void search(selection.example); }, result, error, verifiedTotal, previousSearch,
+      historicalCounts, checkingScope: hasReadings && !confirmed, openPage: onPage, openedExample,
+      hasPage: (answerId, page) => readings.some(({ answer }) => answer?.answerId === answerId
+        && (answer.searchedPages.includes(page) || answer.unreadablePages.includes(page))),
+      openExample: (example, plan) => {
+        setOpenedExample({ ...example, box: { ...example.box } });
+        if (plan) onPage(plan, example.page);
+        else if (!sameSymbolPage(current, example)) marks?.centreOn(example.page, {
+          x: (example.box.x0 + example.box.x1) / 2, y: (example.box.y0 + example.box.y1) / 2,
+        });
+      } }}>
       {children}
     </Context.Provider>
   );
@@ -437,14 +471,25 @@ function SymbolRectangle({ frame, kind, onAdd, onCancel }: {
 
 export function CountSymbolSearchLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const state = useCountSymbolSearch();
+  const { centre } = frame;
+  const box = state?.openedExample && frame.painted && state.current?.page === frame.page && sameSymbolPage(state.current, state.openedExample)
+    ? state.openedExample.box : null;
+  const focused = useRef<Box | null>(null);
+  useEffect(() => {
+    if (box === focused.current) return;
+    if (box) {
+      centre({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
+      focused.current = box;
+    }
+  }, [box, centre]);
   if (!state?.current || state.current.page !== frame.page || !frame.painted) return null;
   const example = state.selection.example;
   const exclusions = state.selection.exclusions.filter((area) => sameSymbolPage(state.current, area));
   return (
     <>
-      {example && sameSymbolPage(state.current, example) || exclusions.length ? (
+      {box || (example && sameSymbolPage(state.current, example)) || exclusions.length ? (
         <div className="pointer-events-none absolute left-0 top-0" style={{ width: frame.size.width * frame.scale, height: frame.size.height * frame.scale }}>
-          {example && sameSymbolPage(state.current, example) ? <Outline box={example.box} /> : null}
+          {box ? <Outline box={box} /> : example && sameSymbolPage(state.current, example) ? <Outline box={example.box} /> : null}
           {exclusions.map(({ box }, index) => <Outline key={index} box={box} exclusion />)}
         </div>
       ) : null}

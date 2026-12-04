@@ -108,6 +108,12 @@
 
 .workspace { flex: 1 1 0; min-block-size: 0; min-inline-size: 0; }
 
+.countWorkspace { overflow: auto; scrollbar-gutter: stable; }
+.countReader { display: flex; flex-direction: column; block-size: 100%; min-block-size: 35rem; }
+.countPlan { display: flex; flex: 1 1 0; min-block-size: 0; }
+.countReader:has(> .countPanel:not([hidden])) > .countPlan { flex: 0 0 54%; }
+.countPanel:not([hidden]) { flex: 1 1 0; min-block-size: 0; max-block-size: none; overflow: auto; }
+
 .viewer {
   --rail-width: 3.25rem;
   --left-panel-width: 17rem;
