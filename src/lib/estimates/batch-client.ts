@@ -25,7 +25,8 @@ function parseResponse(payload: unknown, body: RequestBody, versionId: string, i
       versionId, actorId: identity?.actorId, operationKey: body.operation_key,
       expectedUpdatedAt: body.concurrency_token, operations: body.operations, dryRun: body.dry_run,
     });
-    if (!result.committed) return { committed: false, results: result.results, versionToken: result.version };
+    if (!result.committed) return { committed: false, results: result.results, versionToken: result.version,
+      ...("preview" in result ? { preview: result.preview } : {}) };
     const current = result.current_version;
     return {
       committed: true, results: result.results, versionToken: result.version,

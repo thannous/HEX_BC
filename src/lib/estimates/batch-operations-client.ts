@@ -2,7 +2,7 @@ import { type EstimateVersionToken, type BulkUpdateEstimateVersionPatch, parseVe
 import { requestJsonUncoordinated } from "@/lib/estimates/client-http";
 import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
-import type { EstimateBatchOperationResult } from "@/lib/estimates/batch-contracts";
+import type { EstimateBatchOperationResult, EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
 import type { EstimateBatchAttempt, EstimateBatchIdentity } from "@/lib/estimates/batch-intentions";
 import type { BatchOperationInput } from "@/lib/estimates/schemas";
 import { getEstimateEditorMutationIdentity, runEstimateEditorMutation, isOlderEstimateVersionToken } from "@/lib/estimates/editor-mutations";
@@ -41,6 +41,8 @@ export type EstimateBatchResult = {
   currentVersionToken?: EstimateVersionToken;
   replayed?: boolean;
   receipt?: { operationKey: string; actorId: string; versionId: string; expectedUpdatedAt: string; committedAt: string };
+  /** The amounts of a simulation (`dryRun`), as the server computed them: nothing was written. */
+  preview?: EstimateBatchPreview;
 };
 
 export async function batchEstimateOperations(
