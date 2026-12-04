@@ -606,7 +606,16 @@ describe("Gabarits personnels de postes", () => {
     const picker = await openTemplateSelection(screen);
     const company = await selectNamedTemplate(picker, "Entreprise", "Plomberie");
     await expect(company).toContainText("Version 2");
-    const desktopPicker = await app.screenshot("ti741-selecteur-bureau-1440");
+    const captureCompanyPicker = async (name: string) => {
+      await expect(picker.getByRole("tab", "Entreprise", exact)).toHaveAttribute("aria-selected", "true");
+      await expect.poll(() => browser.evaluate(() => {
+        const tabs = document.querySelector('[role="tablist"][aria-label="Origine du gabarit"]');
+        return tabs?.getAnimations({ subtree: true })
+          .every(animation => animation.playState !== "running" && !animation.pending) ?? false;
+      })).toBe(true);
+      return app.screenshot(name);
+    };
+    const desktopPicker = await captureCompanyPicker("ti741-selecteur-bureau-1440");
     const preview = await showTemplatePreview(screen);
     await expect(preview).toContainText("22 postes à ajouter · 1 poste de l’affaire à conserver");
     const conflict = preview.getByRole("region", "Appareils sanitaires", exact).getByRole("listitem")
@@ -618,7 +627,7 @@ describe("Gabarits personnels de postes", () => {
     await preview.getByRole("button", "Retour aux gabarits", exact).click();
     await expect(company).toHaveAttribute("aria-pressed", "true");
     await browser.setViewport({ width: 820, height: 1180 });
-    const tabletPicker = await app.screenshot("ti741-selecteur-tablette-820");
+    const tabletPicker = await captureCompanyPicker("ti741-selecteur-tablette-820");
     await showTemplatePreview(screen);
     await expect(conflict.getByText("Unité conservée dans l’affaire · u", exact)).toBeVisible();
     await conflict.scrollIntoView();

@@ -249,6 +249,12 @@ from (select jsonb_build_object('schema_version', 1, 'preparation_revision', 1, 
     to_jsonb(f.updated_at)) order by s.n) from jsonb_array_elements(${literal(preparation.sources)}) with ordinality as s(source, n)
     join public.plan_files f on f.id = (s.source ->> 'document_id')::uuid))) as snapshot) s;
 set local session_replication_role = origin;
+${input.shippedTemplateEntries ? `
+-- Restore the canonical association needed to carry these measured items into a later list revision.
+insert into public.takeoff_list_item_sources (tenant_id, project_id, source_key, item_id, kind, accepted_in_revision, accepted_by)
+select tenant_id, project_id, source_key, item_id, 'origin', 1, '${owner.userId}'
+from public.takeoff_list_revision_entries
+where revision_id = '${ids.revision}' and origin_kind = 'template';` : ""}
 
 -- What the second measuring order needs, for this transaction only: the activations it adds are removed before its
 -- commit, and those it found stay as they were.
