@@ -684,17 +684,17 @@ globalThis.fetch = async (input, init) => {
   }
   assert(sourceMatched(), "Uploaded source must reach the plan request.");
   const data = { items: [{ designation: "ARMY copper pipe", quantity: 12.5, unit: "m", source_page: 1 }], warnings: [],
-    metadata: { level: "A", prompt_version: "takeoff-a-v1", file_type: "csv", schema_version: "v1" } };
+    metadata: { level: "A", prompt_version: "takeoff-a-v2", file_type: "csv", schema_version: "v1" } };
   if (pdf) {
     data.items = [
       { designation: "Tuyauterie cuivre DN20", quantity: 12.5, unit: "m", source_page: 1, confidence: 0.99, evidence: "Cotes 5,00 m et 7,50 m" },
       { designation: "Vanne isolement DN20", quantity: 4, unit: "u", source_page: 1, confidence: 0.99, evidence: "Reperes V1 a V4" },
     ];
-    data.metadata = { level: "C", prompt_version: "takeoff-c-v1", file_type: "pdf", schema_version: "v1" };
+    data.metadata = { level: "C", prompt_version: "takeoff-c-v2", file_type: "pdf", schema_version: "v1" };
     // Level C requires a global confidence besides the per-item one.
     data.confidence = 0.99;
     if (JSON.stringify(body.input).includes("Niveau B: tables est requis")) {
-      data.metadata = { level: "B", prompt_version: "takeoff-b-v1", file_type: "pdf", schema_version: "v1" };
+      data.metadata = { level: "B", prompt_version: "takeoff-b-v2", file_type: "pdf", schema_version: "v1" };
       data.tables = [{ page: 1, title: "Quantités fictives", headers: ["Désignation", "Quantité", "Unité"], rows: [
         { row_index: 0, cells: ["Tuyauterie cuivre DN20", "12.5", "m"] },
         { row_index: 1, cells: ["Vanne isolement DN20", "4", "u"] },

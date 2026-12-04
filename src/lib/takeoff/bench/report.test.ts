@@ -66,7 +66,7 @@ function manifestDocument(id: string, overrides: Record<string, unknown> = {}): 
 function call(overrides: Partial<ChunkCall>): ChunkCall {
   return {
     chunk: 1, chunks: 1, start_page: 1, end_page: 1, pages: 1, bytes: 1000, status: "ok", duration_ms: 1000,
-    duration_per_page_ms: 1000, model: "fixture-model", reasoning_effort: "medium", prompt_version: "takeoff-c-v1",
+    duration_per_page_ms: 1000, model: "fixture-model", reasoning_effort: "medium", prompt_version: "takeoff-c-v2",
     usage: { input: 20, output: 6, reasoning: 4, total: 30 }, items: 1, warnings: 0, error: null, ...overrides,
   };
 }
@@ -119,7 +119,7 @@ const metadata: BenchReportMetadata = {
 function run(documentsRun: DocumentRun[], status: BenchRunResult["status"] = "complete"): BenchRunResult {
   return {
     status, stop: null, calls_planned: 8, calls_done: 8,
-    couples: [{ model: "fixture-model", reasoning_effort: "medium", override: false, prompt_version: "takeoff-c-v1",
+    couples: [{ model: "fixture-model", reasoning_effort: "medium", override: false, prompt_version: "takeoff-c-v2",
       passes: [{ pass: 1, complete: status === "complete", documents: documentsRun }] }],
   };
 }
@@ -316,9 +316,9 @@ describe("takeoff bench report", () => {
   it("calls two identical items of two chunks on their overlap page a double count, not two items of one chunk", async () => {
     const couple: BenchCouple = { model: "fixture-model", reasoningEffort: "medium", override: false };
     const answer = (items: TakeoffItem[]): BenchCallResult => ({
-      data: { items, warnings: [], confidence: 0.8, metadata: { level: "C", prompt_version: "takeoff-c-v1", file_type: "application/pdf", schema_version: "v1" } },
+      data: { items, warnings: [], confidence: 0.8, metadata: { level: "C", prompt_version: "takeoff-c-v2", file_type: "application/pdf", schema_version: "v1" } },
       tokenCount: 1, tokenUsage: { inputTokens: 1, outputTokens: 0, reasoningTokens: 0, totalTokens: 1 }, costCents: 0, durationMs: 1,
-      model: couple.model, reasoningEffort: couple.reasoningEffort, promptVersion: "takeoff-c-v1",
+      model: couple.model, reasoningEffort: couple.reasoningEffort, promptVersion: "takeoff-c-v2",
     });
     const keyOf = async (pages: number, answers: TakeoffItem[][]) => {
       const pdf = await PDFDocument.create();

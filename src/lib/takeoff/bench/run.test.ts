@@ -58,7 +58,7 @@ async function plan(id: string, pages: number, role: "truth" | "reserve" = "trut
 function exchange(items: TakeoffItem[] = []): TakeoffExchange {
   return {
     items, warnings: [], confidence: 0.8,
-    metadata: { level: "C", prompt_version: "takeoff-c-v1", file_type: "application/pdf", schema_version: "v1" },
+    metadata: { level: "C", prompt_version: "takeoff-c-v2", file_type: "application/pdf", schema_version: "v1" },
   };
 }
 
@@ -66,7 +66,7 @@ function answer(couple: BenchCouple, items: TakeoffItem[] = [], durationMs = 1):
   return {
     data: exchange(items), tokenCount: 30, costCents: 0, durationMs, model: couple.model, reasoningEffort: couple.reasoningEffort,
     tokenUsage: { inputTokens: 20, outputTokens: 6, reasoningTokens: 4, totalTokens: 30 },
-    promptVersion: "takeoff-c-v1",
+    promptVersion: "takeoff-c-v2",
   };
 }
 
@@ -108,7 +108,7 @@ describe("takeoff bench run", () => {
       expect(options.prompt).not.toContain("Fictional original title");
       expect(options.schema).toBe(TakeoffExchangeSchema);
       expect(options.timeoutMs).toBe(300_000);
-      expect(options.context).toEqual({ level: "C", promptVersion: "takeoff-c-v1" });
+      expect(options.context).toEqual({ level: "C", promptVersion: "takeoff-c-v2" });
       expect(options).not.toHaveProperty("thinkingLevel");
       expect(options).not.toHaveProperty("maxRetries");
       expect(options).not.toHaveProperty("deliveryMode");
@@ -210,7 +210,7 @@ describe("takeoff bench run", () => {
     const run = await runTakeoffBench({ plans: [await plan("a-plan-01", 1), await plan("d-plan-01", 1)], couples, repeat: 2, call });
     expect(calls.map(({ couple }) => couple.model)).toEqual(Array(4).fill("fixture-model").concat(Array(4).fill("other-model")));
     expect(run.couples.map((entry) => [entry.model, entry.reasoning_effort, entry.override, entry.prompt_version, entry.passes.map((pass) => pass.complete)]))
-      .toEqual([["fixture-model", "medium", false, "takeoff-c-v1", [true, true]], ["other-model", "high", true, "takeoff-c-v1", [true, true]]]);
+      .toEqual([["fixture-model", "medium", false, "takeoff-c-v2", [true, true]], ["other-model", "high", true, "takeoff-c-v2", [true, true]]]);
     expect(run.couples[1].passes[1].documents[1].calls[0]).toMatchObject({ model: "other-model", reasoning_effort: "high" });
   });
 

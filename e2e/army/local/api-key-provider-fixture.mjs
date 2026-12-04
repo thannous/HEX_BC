@@ -109,7 +109,7 @@ globalThis.fetch = async (input, init) => {
       { designation: echo ? `Tuyauterie cuivre DN20 ${sentKey}` : "Tuyauterie cuivre DN20", quantity: 12.5, unit: "m", source_page: 1, confidence: 0.99,
         evidence: echo ? `Bearer ${sentKey}` : "Cotes 5,00 m et 7,50 m" },
       { designation: "Vanne isolement DN20", quantity: 4, unit: "u", source_page: 1, confidence: 0.99, evidence: "Reperes V1 a V4" },
-    ], warnings: [], confidence: 0.99, metadata: { level: "C", prompt_version: "takeoff-c-v1", file_type: "pdf", schema_version: "v1" } });
+    ], warnings: [], confidence: 0.99, metadata: { level: "C", prompt_version: "takeoff-c-v2", file_type: "pdf", schema_version: "v1" } });
     // The first echo is written with a JSON escape (\u0073 for « s »): only a decoded value reveals it.
     if (echo) text = text.replace(sentKey, `\\u0073${sentKey.slice(1)}`);
   } else {

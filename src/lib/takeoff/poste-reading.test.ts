@@ -133,7 +133,7 @@ describe("readPlanAgainstItemList", () => {
     const failure = await readPlanAgainstItemList({ call: async () => { throw spent; }, job: JOB, items: ITEMS, listRevision: 5,
       model: "controlled", config: CONFIG, pdf: { fileName: "Plan RDC.pdf", bytes: await plan(4) } }).catch((error: unknown) => error);
     expect(extractLevelCChunkMetricsFromError(failure).map((metric) => [metric.status, metric.token_count])).toEqual([["failed", 750]]);
-    const version = controlledPosteCall(posteNotFound, { alter: (output) => ({ ...output, prompt_version: "takeoff-c-v1" }) });
+    const version = controlledPosteCall(posteNotFound, { alter: (output) => ({ ...output, prompt_version: "takeoff-c-v2" }) });
     await expect(read(version)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
     const other = controlledPosteCall(posteNotFound, { alter: (output) => ({ ...output, chunk_id: "f9-b1" }) });
     await expect(read(other)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA,

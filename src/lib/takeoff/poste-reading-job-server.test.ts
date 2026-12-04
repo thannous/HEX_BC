@@ -52,7 +52,7 @@ import { buildTakeoffItemAnswersPublication, publishTakeoffItemAnswers } from "@
 import { finishPlanReading, posteVectorReadings, readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
 import {
   CCTP_PRESCRIPTION, CCTP_RESERVATION, fictionalAnnex, fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan,
-  fictionalPreparationSnapshot, forbiddenFigures, MEMBER_RESERVATION, PLAN_PRINT, readerRequestText, type CctpFigures,
+  fictionalPreparationSnapshot, forbiddenFigures, NUMBERED_CCTP_NAME, OTHER_CCTP_FIGURES, MEMBER_RESERVATION, PLAN_PRINT, readerRequestText, type CctpFigures,
 } from "@/lib/takeoff/plan-reading.test-fixtures";
 import { loadPlanReadingReferences } from "@/lib/takeoff/preparation-reference-loader";
 import { processItemListLevelC, readTakeoffItemListOrder } from "@/lib/takeoff/poste-reading-job-server";
@@ -131,7 +131,7 @@ const unit = (key: string) => ({ launch_unit: { request_id: REQUEST, key, ordina
 function job(overrides: Partial<TakeoffJobProcessingRow> = {}): TakeoffJobProcessingRow {
   return { id: JOB, tenant_id: TENANT, project_id: PROJECT, estimate_version_id: null, level: "C", status: "processing",
     source_file_name: "Plan RDC.pdf", source_file_path: null, source_file_type: "application/pdf", plan_set_id: "plan-set",
-    prompt_version: "takeoff-c-v1", schema_version: "v1", retry_count: 0, created_by: "aaaaaaaa-0000-4000-8000-000000000001",
+    prompt_version: "takeoff-c-v2", schema_version: "v1", retry_count: 0, created_by: "aaaaaaaa-0000-4000-8000-000000000001",
     processing_lease_token: LEASE, processing_lease_expires_at: "2026-11-22T10:00:00Z", launch_request_id: REQUEST,
     execution_provider: "chatgpt_local", preparation_snapshot: unit(`plan:${PLAN}`), ...overrides };
 }
@@ -154,10 +154,10 @@ async function sourceFile() {
  * pieces loaded as the worker loads them (`loadPlanReadingReferences`, the dossier served by its filters), the plan
  * printing its own text.
  */
-async function dossierSourceFile(dpgf: "csv" | "workbook" | "pdf", cctp?: CctpFigures) {
+async function dossierSourceFile(dpgf: "csv" | "workbook" | "pdf", cctp?: CctpFigures, cctpName?: string) {
   const plan = await fictionalPlan(4);
   const dossier = fictionalDossier({ tenantId: TENANT, projectId: PROJECT, planSetId: "plan-set" },
-    { plan, pieces: [await fictionalDpgf(dpgf), fictionalAnnex(), await fictionalCctp("pdf", cctp)] });
+    { plan, pieces: [await fictionalDpgf(dpgf), fictionalAnnex(), await fictionalCctp("pdf", cctp, cctpName)] });
   const preparationSnapshot = fictionalPreparationSnapshot(dossier.sources);
   const worker = createSupabaseFake({ tables: dossier.tables, storage: { [AFFAIRE_INTAKE_BUCKET]: dossier.download } });
   return { ...await sourceFile(), bytes: Uint8Array.from(plan).buffer, preparationSnapshot,
@@ -584,6 +584,17 @@ describe("processItemListLevelC", () => {
   // M653-02 at the reader's frontier: what each call of the reading by items hands its reader, prompt and decoded files.
   // The forms of a DPGF (CSV, workbook, PDF) are played once, by the free extraction (processor.test.ts): a DPGF is never
   // loaded, so its form changes nothing here.
+  // The file name of a CCTP is written by the people who wrote the piece: a number in it is told to no reading.
+  it("names to its reader a CCTP whose file name carries a number by its rank among the references", async () => {
+    const call = controlledPosteCall();
+    await run({ call, sourceFile: await dossierSourceFile("csv", undefined, NUMBERED_CCTP_NAME) });
+    const text = await readerRequestText(call.received[0]);
+    for (const figure of forbiddenFigures()) expect(text).not.toContain(figure);
+    expect(text).toContain(CCTP_PRESCRIPTION);
+    expect(text).toContain("« Pièce de référence 1 »");
+    expect(text).not.toContain("logements");
+  });
+
   it("sends its reader the plan, the item, the CCTP and the member's own words, and nothing of a DPGF or of an annex its "
     + "preparation retained", async () => {
     const call = controlledPosteCall();
@@ -609,7 +620,7 @@ describe("processItemListLevelC", () => {
     "sends %s identical requests for two dossiers whose CCTP differs only by its planned quantity and its price", async (_case, asked) => {
       vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T10:00:00.000Z") });
       try {
-        const other = { quantity: "2764", price: "38,20" };
+        const other = OTHER_CCTP_FIGURES;
         const requests: Array<Array<{ prompt: string; files: unknown }>> = [];
         for (const figures of [undefined, other]) {
           const call = controlledPosteCall();

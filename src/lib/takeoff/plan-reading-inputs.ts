@@ -10,7 +10,9 @@ import type {
  * A reading measures the plans. Of the written technical pieces (the CCTP), it may also receive the technical
  * prescription, which says what an ouvrage is: the passages `prescriptionPassage` transmits, as text, never the piece
  * itself. A passage that carries a planned quantity, a price or a lump sum is withheld by that rule; a CCTP without
- * readable text, or of which no passage is transmitted, is not attached and not named. It never receives a DPGF, a
+ * readable text, or of which no passage is transmitted, is not attached and not named: not among the references, not
+ * among the pieces of the preparation either. The name of a CCTP attached is a passage like another: one the rule would
+ * withhold (« CCTP_48_logements.pdf ») is replaced by the reference's rank. It never receives a DPGF, a
  * quote, a price schedule or an unclassified annex: neither their bytes, nor their text, nor their name, identifier or
  * indice, nor a reservation raised from them. Those pieces stay active sources of the preparation, open to the member in
  * the affaire. The comparison with the DPGF comes after the reading and does not read the sealed source: it reads the
@@ -22,8 +24,9 @@ import type {
  * Every model call that reads plans (the free extraction, the reading by items, a new measure, the proposal of items
  * from the dossier) builds from this module what it adds to the plans: the references to load
  * (`planReadingReferenceSources`), the only type a reference can be attached as (`PlanReadingReference`, made by `admit`
- * alone, from passages), the files of a call (`planReadingReferenceFiles`), and what a prompt may say of the preparation
- * (`planReadingPreparation`, `planReadingReservations`, `planReadingObjective`).
+ * alone, from passages), the files of a call (`planReadingReferenceFiles`), the name a prompt gives each of them
+ * (`planReadingReferenceNames`), and what a prompt may say of the preparation (`planReadingPreparation`,
+ * `planReadingReservations`, `planReadingObjective`).
  *
  * The plans a job measures are not loaded from here: `loadPreparedPlanSource` selects the active pieces of kind `plan`
  * of the job's plan set itself. A file uploaded for one analysis (the former direct launch, which no screen starts any
@@ -62,12 +65,13 @@ export function planReadingReferenceSources<Source extends Pick<TakeoffPreparati
 }
 
 /**
- * What a reading receives of a passage of a reference of each kind: the passage to transmit, or null to withhold it.
- * A new kind of reference does not compile until its content is decided here.
+ * What a reading receives of a passage of a reference of each kind: the passage to transmit, or null to withhold it,
+ * read with the passage that follows it in the piece when it has one. A new kind of reference does not compile until
+ * its content is decided here.
  */
 const TRANSMITTED_PASSAGE = {
   cctp: prescriptionPassage,
-} as const satisfies Record<PlanReadingReferenceKind, (passage: string) => string | null>;
+} as const satisfies Record<PlanReadingReferenceKind, (passage: string, next?: string) => string | null>;
 
 /** What a reading is told of the content of a reference of each kind, in its prompt. */
 const REFERENCE_PROVENANCE = {
@@ -76,17 +80,20 @@ const REFERENCE_PROVENANCE = {
 
 /**
  * What the reader of a piece read of it from its verified bytes: its passages in order, the smallest units it isolates
- * (a line of a text or of a PDF page, a row of a table). None for a piece without readable text.
+ * (a line of a text or of a PDF page, a row of a table). None for a piece without readable text. `unreadPages`: the
+ * pages it did not read whole (not read in the time allowed, unreadable, or cut at a bound), whose missing text is in no
+ * passage.
  */
-export type PlanReadingReferenceContent = { passages: readonly string[] };
+export type PlanReadingReferenceContent = { passages: readonly string[]; unreadPages?: number };
 
 /**
  * What the rule decided of a reference: the reference a reading attaches, or why it attaches none (`without`: the
- * piece has no readable text, or none of its passages is transmitted), and the passages it withheld either way.
+ * piece has no readable text, or none of its passages is transmitted), and either way the passages it withheld and the
+ * pages the piece's reader did not read whole.
  */
 export type PlanReadingAdmission =
-  | { reference: PlanReadingReference; withheld: number }
-  | { reference: null; without: "text" | "prescription"; withheld: number };
+  | { reference: PlanReadingReference; withheld: number; unreadPages: number }
+  | { reference: null; without: "text" | "prescription"; withheld: number; unreadPages: number };
 
 /**
  * A reference as a reading attaches it. Only `admit` makes one, from the kind of its piece. Its private field makes the
@@ -119,10 +126,11 @@ export class PlanReadingReference {
     if (planReadingRole(piece.kind) !== "reference") return null;
     const kind = piece.kind as PlanReadingReferenceKind;
     const read = content.passages.filter(hasPassageContent);
-    const transmitted = read.flatMap((passage) => TRANSMITTED_PASSAGE[kind](passage) ?? []);
+    const transmitted = read.flatMap((passage, index) => TRANSMITTED_PASSAGE[kind](passage, read[index + 1]) ?? []);
     const withheld = read.length - transmitted.length;
-    if (!transmitted.length) return { reference: null, without: read.length ? "prescription" : "text", withheld };
-    return { withheld, reference: new PlanReadingReference(kind, piece.documentId, piece.name, piece.revision,
+    const unreadPages = content.unreadPages ?? 0;
+    if (!transmitted.length) return { reference: null, without: read.length ? "prescription" : "text", withheld, unreadPages };
+    return { withheld, unreadPages, reference: new PlanReadingReference(kind, piece.documentId, piece.name, piece.revision,
       REFERENCE_PROVENANCE[kind], { data: Buffer.from(transmitted.join("\n"), "utf8").toString("base64"), mimeType: "text/plain" }) };
   }
 
@@ -139,6 +147,21 @@ export function planReadingReferenceFiles(references: readonly PlanReadingRefere
       throw new Error("A piece that the reading rule did not admit cannot be attached to a reading.");
     }
     return { data: reference.file.data, mimeType: reference.file.mimeType };
+  });
+}
+
+/**
+ * The name a prompt gives each reference of a call, in their order: the name of its piece when the rule of its kind
+ * transmits it whole, otherwise its rank among them. A file name is written by the same people as the piece and can
+ * carry what the rule withholds (« CCTP_Lot12_Plomberie_48_logements.pdf »).
+ */
+export function planReadingReferenceNames(references: readonly PlanReadingReference[] | undefined): string[] {
+  return (references ?? []).map((reference, index) => {
+    if (!PlanReadingReference.made(reference)) {
+      throw new Error("A piece that the reading rule did not admit cannot be named to a reading.");
+    }
+    return TRANSMITTED_PASSAGE[reference.kind](reference.name) === reference.name.trim()
+      ? reference.name : `Pièce de référence ${index + 1}`;
   });
 }
 
@@ -231,13 +254,18 @@ export function planReadingObjective(objective: TakeoffObjective) {
 
 /**
  * The preparation as the free extraction's prompt may serialize it, an allow-list: the objective as a reading is asked
- * it, the member's scope, conventions and profile, the reservations a reading is told, and the pieces it receives.
+ * it, the member's scope, conventions and profile, the reservations a reading is told, and the pieces it receives:
+ * its plans, and the `references` its call attaches, under the name the prompt gives them. A reference the preparation
+ * kept but of which nothing is attached (a CCTP without readable text a member confirmed) is not one of them.
  * A calibration is kept when the piece it names is one of those pieces. The dossier's brief context (texts the brief
  * drew from every piece of the dossier) is not part of it.
  */
-export function planReadingPreparation(snapshot: TakeoffPreparationSnapshot) {
+export function planReadingPreparation(snapshot: TakeoffPreparationSnapshot, references: readonly PlanReadingReference[] | undefined) {
   const { preparation } = snapshot;
-  const sources = preparation.sources.filter((source) => source.active && planReadingRole(source.kind) !== null);
+  const names = planReadingReferenceNames(references);
+  const told = new Map((references ?? []).map((reference, index) => [reference.documentId, names[index]]));
+  const sources = preparation.sources.filter((source) => source.active
+    && (planReadingRole(source.kind) === "measured" || told.has(source.document_id)));
   const calibration = preparation.conventions.calibration;
   return {
     revision: snapshot.preparation_revision,
@@ -252,7 +280,7 @@ export function planReadingPreparation(snapshot: TakeoffPreparationSnapshot) {
     unknowns: planReadingReservations(preparation),
     profile: preparation.profile,
     sources: sources.map((source) => ({
-      document_id: source.document_id, document_name: source.document_name, kind: source.kind,
+      document_id: source.document_id, document_name: told.get(source.document_id) ?? source.document_name, kind: source.kind,
       revision: source.revision, pages: source.pages,
     })),
   };

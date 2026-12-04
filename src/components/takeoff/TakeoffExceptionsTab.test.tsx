@@ -42,7 +42,7 @@ function createJob(overrides: Partial<TakeoffJobSummary>): TakeoffJobSummary {
     source_file_name: overrides.source_file_name ?? "source.pdf",
     source_file_type: overrides.source_file_type ?? "application/pdf",
     source_file_size_bytes: overrides.source_file_size_bytes ?? 1024,
-    prompt_version: overrides.prompt_version ?? "takeoff-a-v1",
+    prompt_version: overrides.prompt_version ?? "takeoff-a-v2",
     schema_version: overrides.schema_version ?? "v1",
     model: overrides.model ?? "gemini-3-flash-preview",
     thinking_level: overrides.thinking_level ?? "high",

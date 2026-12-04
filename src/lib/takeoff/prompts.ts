@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { takeoffLevelSchema } from "@/lib/takeoff/schemas";
 import {
-  planReadingObjective, planReadingPreparation, planReadingReservations, type PlanReadingReference,
+  planReadingObjective, planReadingPreparation, planReadingReferenceNames, planReadingReservations, type PlanReadingReference,
 } from "@/lib/takeoff/plan-reading-inputs";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { PosteExchangeManifest } from "@/lib/takeoff/poste-exchange";
@@ -11,9 +11,9 @@ import { promptLine } from "@/lib/takeoff/prompt-text";
 export type TakeoffPromptLevel = z.infer<typeof takeoffLevelSchema>;
 
 export const TAKEOFF_PROMPT_VERSION_BY_LEVEL = {
-  A: "takeoff-a-v1",
-  B: "takeoff-b-v1",
-  C: "takeoff-c-v1",
+  A: "takeoff-a-v2",
+  B: "takeoff-b-v2",
+  C: "takeoff-c-v2",
 } as const satisfies Record<TakeoffPromptLevel, string>;
 
 export type TakeoffPromptVersion =
@@ -162,8 +162,9 @@ export function getTakeoffPrompt(
   const contextSchemaVersion = normalizeContextValue(input.schemaVersion, "v1");
   const contextSource = normalizeContextValue(input.sourceHint, "upload");
   // Everything the prompt says of the preparation comes from the reading rule's allow-list, never from the snapshot itself.
-  const cadrage = input.preparation ? planReadingPreparation(input.preparation) : null;
   const references = input.references ?? [];
+  const cadrage = input.preparation ? planReadingPreparation(input.preparation, references) : null;
+  const referenceNames = planReadingReferenceNames(references);
 
   return [
     "RÔLE",
@@ -208,7 +209,7 @@ export function getTakeoffPrompt(
         profile: cadrage.profile,
         sources: cadrage.sources,
         context_documents: references.map((reference, index) => `Pièce de référence jointe ${index + 1} : ${JSON.stringify({
-          document_id: reference.documentId, document_name: reference.name, kind: reference.kind, revision: reference.revision,
+          document_id: reference.documentId, document_name: referenceNames[index], kind: reference.kind, revision: reference.revision,
         })}. ${reference.provenance}`),
       }),
     ] : []),
@@ -286,6 +287,7 @@ export function getTakeoffItemReadingPrompt(input: {
   references?: readonly PlanReadingReference[];
 }): string {
   const preparation = input.preparation?.preparation;
+  const referenceNames = planReadingReferenceNames(input.references);
   return [
     "RÔLE",
     "Tu lis un plan BTP contre une liste de postes demandés, pour un métré d'estimation.",
@@ -315,7 +317,7 @@ export function getTakeoffItemReadingPrompt(input: {
       "PIÈCES DE RÉFÉRENCE JOINTES",
       "Ce sont des extraits de prescriptions techniques : ils précisent la prestation (matériau, diamètre, règle de pose). Un nombre qui y figure est une caractéristique, jamais une mesure : seule la lecture du plan compte.",
       ...input.references.map((reference, index) => `- ${normalizeContextValue(
-        `Pièce de référence jointe ${index + 1} : « ${reference.name} » (${reference.kind}${reference.revision ? `, indice ${reference.revision}` : ""})`, "pièce")}`),
+        `Pièce de référence jointe ${index + 1} : « ${referenceNames[index]} » (${reference.kind}${reference.revision ? `, indice ${reference.revision}` : ""})`, "pièce")}`),
     ] : []),
     "",
     "MANIFESTE",

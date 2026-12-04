@@ -30,7 +30,7 @@ import { createSupabaseFake } from "@/lib/takeoff/metre-m3.test-utils";
 import { resolveTakeoffApiProvider } from "@/lib/takeoff/payment-worker";
 import {
   CCTP_PRESCRIPTION, fictionalAnnex, fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan, fictionalPreparationSnapshot,
-  forbiddenFigures, PLAN_PRINT, readerRequestText, type CctpFigures,
+  forbiddenFigures, OTHER_CCTP_FIGURES, PLAN_PRINT, readerRequestText, type CctpFigures,
 } from "@/lib/takeoff/plan-reading.test-fixtures";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
@@ -73,13 +73,13 @@ async function readerCalls(path: "free extraction" | "reading by items", cctp: C
   const calls: StructuredCallOptions<unknown>[] = [];
   if (path === "free extraction") {
     await processLevelCChunks({ supabase: {} as never, job: JOB, sourceFile: source, schemaVersion: "v1", model: "controlled",
-      promptVersion: "takeoff-c-v1", call: (async (options: StructuredCallOptions<unknown>) => {
+      promptVersion: "takeoff-c-v2", call: (async (options: StructuredCallOptions<unknown>) => {
         calls.push(options);
         return { data: TakeoffExchangeSchema.parse({ items: [{ designation: "Tube PVC", quantity: 12, unit: "ml", source_page: 1,
           confidence: 0.9, evidence: "Tracé lu sur le plan" }], warnings: [], tables: [], confidence: 0.9,
-          metadata: { level: "C", prompt_version: "takeoff-c-v1", file_type: "application/pdf", schema_version: "v1" } }),
+          metadata: { level: "C", prompt_version: "takeoff-c-v2", file_type: "application/pdf", schema_version: "v1" } }),
           tokenCount: 1_000, tokenUsage: { inputTokens: 1_000, reasoningTokens: 0, outputTokens: 0, totalTokens: 1_000 }, costCents: 0,
-          durationMs: 1, model: "controlled", promptVersion: "takeoff-c-v1" };
+          durationMs: 1, model: "controlled", promptVersion: "takeoff-c-v2" };
       }) as never });
   } else {
     const answer = controlledPosteCall();
@@ -152,7 +152,7 @@ describe("the request each provider adapter builds for a reading (M653-02)", () 
   it.each(PATHS)("the %s through %s sends the same request for two dossiers whose CCTP differs only by its planned quantity and its price", async (path, _adapter, request) => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T10:00:00.000Z") });
     try {
-      const other = { quantity: "2764", price: "38,20" };
+      const other = OTHER_CCTP_FIGURES;
       const [first] = await readerCalls(path, { form: "pdf" });
       const [second] = await readerCalls(path, { form: "pdf", figures: other });
       const sent = [await request(first), await request(second)];

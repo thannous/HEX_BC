@@ -68,11 +68,18 @@ export const DPGF_RESERVATION_FIGURE = "8118";
 export const CCTP_PRESCRIPTION = "pose en apparent sur colliers";
 export const PLAN_PRINT = "PVC DN 40";
 /**
- * The planned quantity and the price the CCTP also carries, each in a passage of its own, and the figure of a
- * reservation raised from the CCTP. A reading receives the CCTP's prescription and none of them.
+ * The planned quantity and the price the CCTP also carries, each in a passage of its own, the number of ouvrages it
+ * writes as the factor of a characteristic (`count`: « N x 30 m3/h »), the length it writes after a diameter on a line
+ * cut before its unit (`cut`: « Ø 22 x N », then « m »), and the figure of a reservation raised from the CCTP. A
+ * reading receives the CCTP's prescription and none of them.
  */
-export type CctpFigures = { quantity: string; price: string };
-export const CCTP_FIGURES: CctpFigures = { quantity: "3170", price: "46,90" };
+export type CctpFigures = { quantity: string; price: string; count: string; cut: string };
+export const CCTP_FIGURES: CctpFigures = { quantity: "3170", price: "46,90", count: "7413", cut: "9257" };
+/** A file name of the CCTP that carries a number of dwellings: a reading is told the reference's rank instead. */
+export const CCTP_NAME_FIGURE = "4848";
+export const NUMBERED_CCTP_NAME = `CCTP_Lot12_Plomberie_${CCTP_NAME_FIGURE}_logements`;
+/** The same CCTP with every figure changed: what a reader is sent must not change with them. */
+export const OTHER_CCTP_FIGURES: CctpFigures = { quantity: "9040", price: "77,10", count: "8126", cut: "6384" };
 export const CCTP_RESERVATION_FIGURE = "5775";
 /** The reservation raised from the CCTP that carries no quantity: a reading is told it. */
 export const CCTP_RESERVATION = { question: "Le CCTP impose-t-il des colliers isophoniques ?", answer: "Oui, sur tous les réseaux apparents." };
@@ -82,7 +89,7 @@ export const MEMBER_RESERVATION = { question: "Quelle hauteur sous plafond reten
 /** Every figure a reader must never read, whatever the form of the DPGF and of the CCTP. */
 export function forbiddenFigures(figures: DocumentaryFigures = DPGF_FIGURES, cctp: CctpFigures = CCTP_FIGURES) {
   return [figures.quantity, figures.decimal, figures.price, DPGF_NAME_FIGURE, ANNEX_FIGURE, ANNEX_NAME_FIGURE, DPGF_RESERVATION_FIGURE,
-    cctp.quantity, cctp.price, CCTP_RESERVATION_FIGURE];
+    cctp.quantity, cctp.price, cctp.count, cctp.cut, CCTP_RESERVATION_FIGURE, CCTP_NAME_FIGURE];
 }
 
 type Piece = { id: string; name: string; kind: "dpgf" | "cctp" | "other"; mime: string | null; bytes: Buffer };
@@ -118,16 +125,24 @@ export function fictionalAnnex(): Piece {
 }
 
 /**
- * The fictional CCTP, as a PDF or a text of three lines: a prescription, then a planned quantity and a price in
- * passages of their own (Latin-1 characters, which the PDF prints).
+ * The fictional CCTP, as a PDF or a text of six lines: a prescription, then a planned quantity, a price and a number of
+ * ouvrages in passages of their own, and a length cut from its unit by a line break (Latin-1 characters, which the PDF
+ * prints). As a `scan`: a PDF of one page without any text. `name`: its file name, without its extension.
  */
-export async function fictionalCctp(form: "pdf" | "text" = "pdf", figures: CctpFigures = CCTP_FIGURES): Promise<Piece> {
+export async function fictionalCctp(form: "pdf" | "text" | "scan" = "pdf", figures: CctpFigures = CCTP_FIGURES, name = "CCTP plomberie"): Promise<Piece> {
   const text = [`CCTP plomberie : canalisations en PVC, ${CCTP_PRESCRIPTION}.`,
     `Prévoir ${figures.quantity} m de tube PVC en vide sanitaire.`,
-    `Tube PVC : ${figures.price} EUR HT le mètre.`].join("\n");
+    `Tube PVC : ${figures.price} EUR HT le mètre.`,
+    `Bouches d'extraction ${figures.count} x 30 m3/h.`,
+    `Tube cuivre Ø 22 x ${figures.cut}`, "m en vide sanitaire."].join("\n");
   const base = { id: "aaaaaaaa-0000-4000-8000-0000000000d3", kind: "cctp" as const };
-  return form === "pdf" ? { ...base, name: "CCTP plomberie.pdf", mime: "application/pdf", bytes: await printedPdf([text]) }
-    : { ...base, name: "CCTP plomberie.txt", mime: "text/plain", bytes: Buffer.from(text, "utf8") };
+  if (form === "scan") {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([595, 842]);
+    return { ...base, name: `${name}.pdf`, mime: "application/pdf", bytes: Buffer.from(await pdf.save()) };
+  }
+  return form === "pdf" ? { ...base, name: `${name}.pdf`, mime: "application/pdf", bytes: await printedPdf([text]) }
+    : { ...base, name: `${name}.txt`, mime: "text/plain", bytes: Buffer.from(text, "utf8") };
 }
 
 /** The fictional plan, each page printing its own label after what the plan says of the pipe. */

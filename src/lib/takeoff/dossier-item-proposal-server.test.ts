@@ -1,4 +1,3 @@
-import { PDFDocument } from "pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -29,7 +28,7 @@ import { prepareDossierItemList, projectDossierPostes } from "./dossier-item-pro
 import type { DossierModelItem } from "./dossier-item-proposal";
 import { createSupabaseFake } from "./metre-m3.test-utils";
 import {
-  CCTP_FIGURES, CCTP_PRESCRIPTION, fictionalCctp, fictionalDossier, fictionalPlan, readerRequestText, type CctpFigures,
+  CCTP_FIGURES, CCTP_NAME_FIGURE, CCTP_PRESCRIPTION, fictionalCctp, fictionalDossier, fictionalPlan, NUMBERED_CCTP_NAME, OTHER_CCTP_FIGURES, readerRequestText, type CctpFigures,
 } from "./plan-reading.test-fixtures";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { buildDeducedTakeoffPreparation } from "./preparation-from-dossier";
@@ -64,13 +63,6 @@ const TENANT = "aaaaaaaa-0000-4000-8000-000000000010";
 const PROJECT = "aaaaaaaa-0000-4000-8000-000000000020";
 const PLAN_SET = "aaaaaaaa-0000-4000-8000-000000000030";
 type Piece = Awaited<ReturnType<typeof fictionalCctp>>;
-
-/** A PDF without any text: what a scanner produces. */
-async function scannedCctp(): Promise<Piece> {
-  const pdf = await PDFDocument.create();
-  pdf.addPage([595, 842]);
-  return { ...await fictionalCctp("pdf"), bytes: Buffer.from(await pdf.save()) };
-}
 
 /**
  * A member asks for the postes of a dossier of one plan and this CCTP, without a DPGF: the proposal that comes back, and
@@ -120,14 +112,24 @@ describe("what the proposal of postes hands its reader of the CCTP (M653-02)", (
       const { call } = await proposeFrom(await fictionalCctp(form, figures));
       return { prompt: call.prompt, files: call.files };
     };
-    expect(await request({ quantity: "9040", price: "77,10" })).toEqual(await request(CCTP_FIGURES));
+    expect(await request(OTHER_CCTP_FIGURES)).toEqual(await request(CCTP_FIGURES));
   });
 
   it("neither attaches nor names a CCTP without any text, and still proposes from the plans", async () => {
     signed();
-    const { proposal, call } = await proposeFrom(await scannedCctp());
+    const { proposal, call } = await proposeFrom(await fictionalCctp("scan"));
     expect(call.files!.map(({ mimeType }) => mimeType)).toEqual(["application/pdf"]);
     expect(call.prompt).not.toContain("CCTP plomberie");
     expect(proposal).toMatchObject({ cctp: [], omittedCctp: ["CCTP plomberie.pdf"], items: [{ label: "Tube PVC" }] });
+  });
+
+  // The member reads the piece's own name in the proposal; the model is told the reference's rank.
+  it("names to its reader a CCTP whose file name carries a number by its rank, and to the member by its name", async () => {
+    signed();
+    const { proposal, call } = await proposeFrom(await fictionalCctp("pdf", CCTP_FIGURES, NUMBERED_CCTP_NAME));
+    expect(await readerRequestText(call)).toContain(CCTP_PRESCRIPTION);
+    expect(call.prompt).toContain("Pièce de référence 1");
+    expect(call.prompt).not.toMatch(new RegExp(`${CCTP_NAME_FIGURE}|logements`, "u"));
+    expect(proposal.cctp).toEqual([`${NUMBERED_CCTP_NAME}.pdf`]);
   });
 });

@@ -64,7 +64,7 @@ function element(id: string, label: string): LabCampaignElement {
     id, kind: "item", key: 0, label, detail: null, source_page: 1, evidence: null, schema_error: false, answer: null, json: {},
     run_id: "run-1", run_created_at: "2026-11-03T10:00:00.000Z", config_id: "A", provider: "chatgpt", model: "army-plan-model",
     reasoning_effort: "low", config_status: "ok", config_message: null, task: { id: "extraction", kind: "extraction", label: "Extraction" },
-    document: { id: "fixture-plan", sha256: "0".repeat(64), pages: 1 }, crop: null, prompt_version: "takeoff-c-v1+12345678",
+    document: { id: "fixture-plan", sha256: "0".repeat(64), pages: 1 }, crop: null, prompt_version: "takeoff-c-v2+12345678",
     verdict: null, verdict_at: null, verdict_author: null,
   } as unknown as LabCampaignElement;
 }

@@ -220,7 +220,7 @@ describe("PosteExchangeOutputSchema", () => {
 
   it("refuses an answer of the first format and any field outside the contract", () => {
     const first = { items: [{ designation: "Lavabo", quantity: 3, unit: "u" }], warnings: [],
-      metadata: { level: "C", prompt_version: "takeoff-c-v1", file_type: "pdf", schema_version: "v1" }, confidence: 0.9 };
+      metadata: { level: "C", prompt_version: "takeoff-c-v2", file_type: "pdf", schema_version: "v1" }, confidence: 0.9 };
     expect(PosteExchangeOutputSchema.safeParse(first).success).toBe(false);
     expect(() => output(call, [], { schema_version: "v1" } as never)).toThrow();
     expect(() => output(call, [{ ...measured("P0001"), estimate_line_id: "x" } as never])).toThrow();

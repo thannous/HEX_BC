@@ -268,7 +268,7 @@ export function takeoffJobRow(overrides: Record<string, unknown> = {}) {
     source_file_type: "application/pdf",
     source_file_size_bytes: 2048,
     source_file_path: `${M3_TENANT_ID}/${M3_JOB_ID}/${"a".repeat(64)}-source.pdf`,
-    prompt_version: "takeoff-b-v1",
+    prompt_version: "takeoff-b-v2",
     schema_version: "v1",
     model: "gemini-3-flash-preview",
     thinking_level: null,

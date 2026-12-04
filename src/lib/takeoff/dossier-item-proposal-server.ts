@@ -24,7 +24,7 @@ import {
   itemListGestureDigest, readStoredItemList, recordItemListRevision, recordedByIntent, requireListWriter,
 } from "./item-list-server";
 import { hasUsableDpgf, resolveDpgfItemListSource } from "./item-list-sources-server";
-import { planReadingReferenceFiles, type PlanReadingReference } from "./plan-reading-inputs";
+import { planReadingReferenceFiles, planReadingReferenceNames, type PlanReadingReference } from "./plan-reading-inputs";
 import { digestPosteFacts, type PosteDraft, type PosteListScope } from "./poste-list";
 import { reopenDeducedPlanCandidates, resolveDeducedPlanVersions } from "./preparation-from-dossier";
 import { readPreparationSourceRows } from "./preparation-repository";
@@ -179,13 +179,15 @@ async function readDossier(context: AuthenticatedTenantContext, projectId: strin
       ...planReadingReferenceFiles(cctp.map(({ document_id }) => references.get(document_id)!)));
   }
   return { plans, planPages, sourceFingerprint, files, cctp: cctp.map(({ document_name }) => document_name),
+    // The CCTP as the model's prompt names them: a file name the reading rule would withhold is replaced by its rank.
+    toldCctp: attach ? planReadingReferenceNames(cctp.map(({ document_id }) => references.get(document_id)!)) : [],
     omittedCctp: offeredCctp.filter(({ document_id }) => omittedCctp.has(document_id)).map(({ document_name }) => document_name).slice(0, 20) };
 }
 
 async function generateProposal(context: AuthenticatedTenantContext, projectId: string, planSetId: string, expectedRevision: number) {
   const availability = await getStructuredAiAvailability(context);
   if (!availability.available) throw unprocessableEntity(availability.message);
-  const { files, planPages, ...dossier } = await readDossier(context, projectId, planSetId, true);
+  const { files, planPages, toldCctp, ...dossier } = await readDossier(context, projectId, planSetId, true);
   let items: DossierItemProposal["items"];
   try {
     const generated = await callStructuredAi({
@@ -199,7 +201,7 @@ async function generateProposal(context: AuthenticatedTenantContext, projectId: 
         "Chaque poste cite un à trois indices précis. evidence.page est la page numérotée à partir de 1 dans le premier PDF joint, pas la page du CCTP. evidence.indication décrit brièvement le repère réellement visible.",
         "Range les postes de la production à l'émission. En plomberie, les terminaux sont les appareils sanitaires. Ne confonds pas les réseaux horizontaux avec les colonnes en gaine technique.",
         "Renseigne l'unité de mesure et les discriminants seulement s'ils sont établis. Utilise null pour un champ indéterminé. Ne reporte ni quantités ni tarifs.",
-        JSON.stringify({ stages: DOSSIER_ITEM_STAGES, planPages, cctp: dossier.cctp }),
+        JSON.stringify({ stages: DOSSIER_ITEM_STAGES, planPages, cctp: toldCctp }),
       ].join("\n"),
     });
     items = projectDossierPostes(generated.data.items, planPages);
