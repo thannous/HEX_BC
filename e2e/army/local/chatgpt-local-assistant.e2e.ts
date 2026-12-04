@@ -838,7 +838,8 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     return (names?.() ?? []).filter((name) => name === "lire_ligne_selectionnee" || name === "revoir_exigences_cctp");
   }), DEV_SERVER_WORK).toEqual(["revoir_exigences_cctp"]);
   for (const [line, amount] of [[first, "37,50"], [second, "40,00"]] as const) {
-    await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
+    // The grid renders before its draft lease enables cell selection.
+    await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
     await expect.poll(lineTool, DEV_SERVER_WORK).toMatchObject({
       id: line.id, designation: line.title, quantite: line.quantity, calcul: { total_ht: expect.stringContaining(amount) },
     });
@@ -972,7 +973,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     const lineQuestion = "ASSIST07-LIGNE Pourquoi ce prix pour cette ligne ?";
     await write(lineQuestion);
     await expect(conversation).toContainText("Refus : Sélectionnez une seule ligne dans le devis.", DEV_SERVER_WORK);
-    await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${second.title}"])`).click(DEV_SERVER_WORK);
+    await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${second.title}"])`).click(DEV_SERVER_WORK);
     await expect(chip).toHaveText(`Ligne · ${second.title}`, DEV_SERVER_WORK);
     await write(lineQuestion);
     await expect(conversation).toContainText(new RegExp(`La ligne ${second.title} vaut [^.]*40,00`), DEV_SERVER_WORK);

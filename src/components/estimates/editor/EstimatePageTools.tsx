@@ -13,7 +13,7 @@ import { settingsAnchor } from "@/lib/estimates/settings-anchor";
 import { quoteLineDetail, type ReadyEstimateEditor } from "./quote-line-detail";
 import type { GridOfferCache } from "./selected-grid-offer";
 import { computeEstimateLineMargin } from "@/lib/estimates/line-margin";
-import { estimateLinesInOrder, presentClientSendBlockerFlags, sendControlLineIds } from "@/lib/estimates/send-blockers";
+import { estimateLinesInOrder, presentClientSendBlockerFlags, sendBlockerForcingLabel, sendControlLineIds } from "@/lib/estimates/send-blockers";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { fetchEstimateSendGating } from "@/lib/estimates/version-lifecycle-client";
 import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-presentation";
@@ -264,7 +264,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         evenement: event.eventType.slice(0, 60), date: event.occurredAt.slice(0, 40), auteur: event.actorName?.slice(0, 60) ?? null,
       })));
     })] : []),
-    tool("lire_blocages_envoi", "Lire le contrôle d’envoi. Avec inclure_lignes, indiquer les lignes concernées.", z.strictObject({ inclure_lignes: z.boolean().optional() }), true, async ({ inclure_lignes }, signal) => {
+    tool("lire_blocages_envoi", "Lire ce qui bloque l’envoi du devis : envoi possible ou non, blocages (avec la possibilité ou non de les forcer) et avertissements. Avec inclure_lignes, indiquer les lignes concernées.", z.strictObject({ inclure_lignes: z.boolean().optional() }), true, async ({ inclure_lignes }, signal) => {
       for (let attempt = 0; attempt < 3; attempt++) {
         if (!read().canReadSendControl) return { erreur: "Accès au contrôle refusé." };
         if (pending(read().meta) || editing()) return awaitingSave;
@@ -286,6 +286,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         })) return reload;
         const format = (flags: typeof gating.blockingFlags) => presentClientSendBlockerFlags(flags, scope).map(flag => ({
           libelle: flag.label.slice(0, 100), nombre: flag.count,
+          ...(flag.forcing && { forcage: sendBlockerForcingLabel(flag.forcing) }),
           ...(inclure_lignes && flag.target.kind === "lines" && {
             lignes: flag.target.lines.map(line => ({ ligne: line.id, libelle: line.title.slice(0, 60) })), autres_lignes: flag.target.more,
           }),

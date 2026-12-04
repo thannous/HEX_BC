@@ -60,6 +60,11 @@ export function isNeverForcedSendBlocker(key: string) {
   return (ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS as readonly string[]).includes(key);
 }
 
+/** How a blocker's forcing reads to the member, the same in the chat and in the editor's tool. */
+export function sendBlockerForcingLabel(forcing: "never" | "admin") {
+  return forcing === "never" ? "Ne peut pas être forcé" : "Peut être forcé par un administrateur";
+}
+
 /** Only the line flags name lines, as the send-blocked alert counts them. */
 function namesLines(flag: Pick<GatingFlag, "category" | "key">) {
   return (flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key)) === "estimate_quality";
