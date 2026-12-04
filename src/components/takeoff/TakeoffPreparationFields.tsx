@@ -42,11 +42,13 @@ const MEASUREMENT_UNITS: Partial<Record<TakeoffSpecificObjective, string>> = { c
 
 /**
  * What a piece is for in the takeoff (TI-775), from the reading rule (M653-02): a piece a reading measures is used to
- * measure; the DPGF, which no reading receives, is compared with after once imported (the piece alone promises nothing).
+ * measure; of a reference (the CCTP) a reading receives the technical prescription alone; the DPGF, which no reading
+ * receives, is compared with after once imported (the piece alone promises nothing).
  */
 function sourceRole(kind: TakeoffPreparation["sources"][number]["kind"]) {
   const role = planReadingRole(kind);
   if (role === "measured") return "Utilisé pour mesurer";
+  if (role === "reference") return "Seule sa prescription technique est transmise au lecteur de plans.";
   return role === null && kind === "dpgf" ? "Utilisée après la mesure pour comparer, une fois importée. Non transmise au lecteur de plans." : null;
 }
 
