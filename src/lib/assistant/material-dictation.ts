@@ -41,6 +41,7 @@ function wordsFound(value: string, request: string) {
  * Where a size with digits is written in the request, case aside and the multiplication sign as an x. Spaces are free
  * except between two digits or two letters, where they are as in the size: « DN 50 » is « dn50 », « 42 x 1,5 » is
  * « 42x1,5 » and « D.N. 50 » is « D.N.50 », but « 12 6 » is never « 126 » and « 1 1/2 » never « 11/2 ».
+ * A writing neither starts nor stops inside a number or a word.
  */
 function sizeWritings(value: string, request: string) {
   const chars = [...prepareSentence(value).toLowerCase().replaceAll("×", "x").trim()];
@@ -52,7 +53,10 @@ function sizeWritings(value: string, request: string) {
     const space = previous === undefined ? "" : joined ? (spaced ? "\\s+" : "") : "\\s*";
     return space + (char === "x" ? "[x×]" : char.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
   }).join("");
-  const pattern = new RegExp(`${LETTER.test(chars[0]) ? "(?<!\\p{L})" : ""}${source}${LETTER.test(chars.at(-1)!) ? "(?!\\p{L})" : ""}`, "iuy");
+  // Whole words and whole numbers, as on `main`: « DN50 PN1 » is not in « DN50 PN16 », nor « 42x1 » in « 42x1,5 ».
+  const before = LETTER.test(chars[0]) ? "(?<!\\p{L})" : DIGIT.test(chars[0]) ? "(?<!\\p{Nd}[.,]?)" : "";
+  const after = LETTER.test(chars.at(-1)!) ? "(?!\\p{L})" : DIGIT.test(chars.at(-1)!) ? "(?![.,]?\\p{Nd})" : "";
+  const pattern = new RegExp(`${before}${source}${after}`, "iuy");
   const spans: Array<[number, number]> = [];
   const first = chars[0];
   for (let at = 0; at < request.length; at += 1) {

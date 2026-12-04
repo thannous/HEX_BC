@@ -105,6 +105,10 @@ describe("the values of one answer, checked against what was said", () => {
     ["a single dash that opens a line", "12 coudes\n- 6 vannes", [[12, null], [6, null]], ["found/none", "not_found/none"]],
     ["the numbers of a numbered list", "1. 12 coudes\n2. 6 vannes", [[1, null], [2, null]], ["not_found/none", "not_found/none"]],
     ["a size over two numbers said apart", "coudes 12 6 vannes", [[null, "126"]], ["missing/not_found"]],
+    ["a size whose last number is part of a longer one", "2 vannes DN50 PN16", [[2, "DN50 PN1"]], ["found/not_found"]],
+    ["a size whose first number is part of a longer one", "2 vannes PN16 DN50", [[2, "6 DN50"]], ["found/not_found"]],
+    ["a size that stops inside a decimal", "4 tubes 42x1,5", [[4, "42x1"]], ["found/not_found"]],
+    ["a size that starts inside a decimal", "4 tubes 1,5x42", [[4, "5x42"]], ["found/not_found"]],
     // Not found, as before.
     ["a digit that only exists inside a larger number", DICTATION, [[2, null]], ["not_found/none"]],
     ["the integer part of a decimal", "30,5 mètres", [[30, null]], ["not_found/none"]],
@@ -130,16 +134,18 @@ describe("the values of one answer, checked against what was said", () => {
     const lines = Array.from({ length: 50 }, () => ({ quantity: 5, dimension }));
     const started = performance.now();
     checkDictatedLines(lines, request);
-    expect(performance.now() - started).toBeLessThan(50);
+    // About 10 ms here, 60 ms on a busy CI runner; the first answer that looked up each line took 0.7 to 2 s.
+    expect(performance.now() - started).toBeLessThan(300);
   });
 
   it("checks 50 lines with as many writings of a size in a bounded time", () => {
-    // Fifty writings of « 5 », each looked up on its own among the 2 000 numbers said.
+    // Fifty writings of « 5 », each looked up on its own among the 8 000 numbers said: about 120 ms when each number
+    // is looked up once among the writings, nearly 3 s when it is compared with every writing.
     const lines = Array.from({ length: 50 }, (_, index) => ({ quantity: null, dimension: `${" ".repeat(index)}5` }));
-    const request = "5 ".repeat(2000);
+    const request = "5 ".repeat(8000);
     const started = performance.now();
     checkDictatedLines(lines, request);
-    expect(performance.now() - started).toBeLessThan(50);
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it("does not depend on the order of the lines", () => {
