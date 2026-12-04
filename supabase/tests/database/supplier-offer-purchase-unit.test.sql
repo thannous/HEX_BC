@@ -301,6 +301,19 @@ select results_eq(
   'setting ml on the same line orders 94 bars at 27 EUR despite its description'
 );
 
+-- A source-linked insert also rechecks the unit, independently of draft creation.
+reset role;
+select set_config('miaouffrage.estimate_v3_writer', '29000000-0000-4000-8000-000000000054', true);
+update public.estimate_items set unit_code = null where id = '29000000-0000-4000-8000-000000000069';
+select set_config('miaouffrage.estimate_v3_writer', '', true);
+select throws_ok(
+  $$insert into public.purchase_order_items (tenant_id, purchase_order_id, position, designation,
+      quantity, unit, unit_price_ht_cents, tax_rate_bp, source_estimate_item_id, source_selected_supplier_price_id)
+    select tenant_id, purchase_order_id, position + 1, designation, 282, 'barre', 900, tax_rate_bp,
+      source_estimate_item_id, source_selected_supplier_price_id
+    from public.purchase_order_items where source_estimate_item_id = '29000000-0000-4000-8000-000000000069'$$,
+  '22023', 'PURCHASE_ORDER_UNIT_REQUIRED', 'the order item writer rejects the cleared code even for a bar offer');
+
 -- Second review of 2.9: a conversion whose price per estimate unit exceeds an integer of cents is
 -- refused (27,00 € for 0.000001 ml would be 27 000 000 € per metre) and never breaks the catalogue.
 reset role;

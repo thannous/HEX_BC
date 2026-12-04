@@ -89,20 +89,26 @@ describe("suggested prices of a supplier withdrawn from the article", () => {
       ] });
   });
 
-  it("compare les offres d’une ligne v3 importée selon son code unité", async () => {
+  it.each([
+    { engine: 3, code: null, description: "barre", offerUnit: "u", unit: null, propose: true },
+    { engine: 3, code: "ml", description: "barre", offerUnit: "barre", unit: "ml", propose: false },
+    { engine: 1, code: null, description: "Barre", offerUnit: "barre", unit: "Barre", propose: true },
+    { engine: 1, code: null, description: " ", offerUnit: "barre", unit: null, propose: true },
+  ])("compare et présélectionne en moteur $engine avec code $code et description « $description »", async ({
+    engine, code, description, offerUnit, unit, propose,
+  }) => {
     const fake = supplierComparisonDatabase(true);
-    Object.assign(fake.tables.estimate_versions[0], { calc_engine_version: 3 });
-    Object.assign(fake.tables.estimate_items[0], { description: "barre", unit_code: null, selected_supplier_price_id: null });
+    Object.assign(fake.tables.estimate_versions[0], { calc_engine_version: engine });
+    Object.assign(fake.tables.estimate_items[0], { description, unit_code: code, selected_supplier_price_id: null });
+    for (const price of fake.tables.supplier_pricebook) {
+      Object.assign(price, { unit: offerUnit, updated_at: new Date().toISOString() });
+    }
     vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
-    const withoutCode = await getEstimateSupplierComparisons(VERSION, [LINE]);
-    expect(withoutCode.comparisons[0].unit).toBeNull();
-    expect(withoutCode.bulk_preselection.proposals).toMatchObject([{ item_id: LINE, item_unit: null,
-      patch: { selected_supplier_price_id: KEPT_PRICE, unit_price_ht_cents: 1500 } }]);
-
-    fake.tables.estimate_items[0].unit_code = "ml";
-    const withCode = await getEstimateSupplierComparisons(VERSION, [LINE]);
-    expect(withCode.comparisons[0].unit).toBe("ml");
-    expect(withCode.bulk_preselection.proposals).toEqual([]);
+    const result = await getEstimateSupplierComparisons(VERSION, [LINE]);
+    expect(result.comparisons[0].unit).toBe(unit);
+    expect(result.bulk_preselection.proposals).toMatchObject(propose
+      ? [{ item_id: LINE, item_unit: unit, patch: { selected_supplier_price_id: KEPT_PRICE, unit_price_ht_cents: 1500 } }]
+      : []);
   });
 
   it("counterexample: rank as the best price again once the supplier is restored", async () => {
