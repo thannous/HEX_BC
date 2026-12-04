@@ -1833,9 +1833,10 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     const savedElsewhere = await readEstimate(browser, ids.versionId);
     await proposalCard(clamp.title).getByRole("button", "Appliquer", exact).click();
     // The page's lock renewal (every 40 s) may have seen the takeover first: the round is then read-only.
-    await expect(roundCard(clamp.title).getByRole("status"))
+    await expect(roundCard(clamp.title).getByRole("alert"))
       .toHaveText(/^(Le devis a changé depuis la simulation : rien n’a été appliqué|Ce devis n’est pas modifiable par vous)/, DEV_SERVER_WORK);
-    await expect(roundCard(clamp.title).getByRole("status")).not.toContainText("Appliqué");
+    // No « Appliqué » notice: a refusal replaces the card's status.
+    await expect(roundCard(clamp.title).getByRole("status")).toHaveCount(0);
     const refused = await readEstimate(browser, ids.versionId);
     expect([refused.version.updated_at, Number(lineOf(refused, tube.id).quantity), Number(lineOf(refused, clamp.id).k_fo)])
       .toEqual([savedElsewhere.version.updated_at, 4, 1]);
