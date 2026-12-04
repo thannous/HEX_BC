@@ -427,7 +427,8 @@ async function sealAutomaticSnapshot(service: Service, input: {
     perPlan: input.perPlan, plans: snapshot.preparation.sources });
   if ("blocked" in order) return { state: "blocked", reason: order.blocked, pieces: [] };
   const manifest = buildTakeoffLaunchManifest({ intent: "initial", sources: snapshot.preparation.sources, intakeDocumentByPlanFile: intake,
-    omittedPlans, omittedReferences: sealed.omittedReferences, preparationRevision: snapshot.preparation_revision,
+    omittedPlans, omittedReferences: sealed.omittedReferences, withheldReferences: sealed.withheldPassages,
+    preparationRevision: snapshot.preparation_revision,
     // A key's mandate seals dollars only: the manifest's tokens stay the tenant's figure, an estimate nothing enforces on it.
     budget: { tokens: config.maxTotalTokens,
       cost_cents: input.apiMandate ? input.apiMandate.maxNanoUsd / TAKEOFF_NANO_USD_PER_CENT : config.maxCostCents }, order: order.order });

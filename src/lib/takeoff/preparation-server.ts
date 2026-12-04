@@ -36,7 +36,7 @@ import {
   PREPARATION_REFERENCE_LIMITS, preparationReferenceFileLimit, PreparationReferenceRefusal, readPreparationReference,
   type PreparationReferenceFormat,
 } from "@/lib/takeoff/preparation-reference-loader";
-import { planReadingRole } from "@/lib/takeoff/plan-reading-inputs";
+import { planReadingRole, type PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
 import { inspectPlanSetResourceBudget, PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
 import { getPlanSetMaxPdfPages } from "@/lib/takeoff/source-loader";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
@@ -201,10 +201,18 @@ function validateCanonicalSources(draft: TakeoffPreparation, availableSources: T
   }
 }
 
-/** A reference the sealing left out of an automatic start, named with why: the manifest's coverage lists it. */
+/**
+ * A reference the sealing left out of an automatic start, named with why: the manifest's coverage lists it. `no_text`
+ * and `no_prescription`: the reading rule attaches nothing of it (a CCTP without readable text, or of which no passage
+ * is transmitted).
+ */
 export type PreparationSealOmission = {
-  id: string; name: string; reason: "unreadable" | "outside_affaire" | "unsupported_format" | "invalid" | "limit";
+  id: string; name: string;
+  reason: "unreadable" | "outside_affaire" | "unsupported_format" | "invalid" | "limit" | "no_text" | "no_prescription";
 };
+
+/** A reference a reading attaches, with the passages the reading rule withheld from it: they stay in the piece. */
+export type PreparationSealWithheld = { id: string; name: string; passages: number };
 
 /**
  * A plan the sealing could not read: no stored copy to read, a copy it cannot download, one larger than a plan may be,
@@ -268,7 +276,7 @@ function referenceIssue(source: TakeoffPreparationSource, issue: PreparationRefe
       return tooLarge(`Une préparation retient au plus ${limits.files} pièces en plus des plans et du CCTP : ${past.map((entry) => `« ${entry.document_name} »`).join(", ")} ${past.length > 1 ? "dépassent" : "dépasse"} cette limite. Retirez des pièces avant de confirmer.`);
     case "kept_size_limit": return tooLarge(`Les pièces retenues en plus des plans et du CCTP dépassent ${megabytes(limits.originalBytes)} Mo avec ${name}. Réduisez la sélection avant de confirmer.`);
     case "page_limit": return tooLarge(`Les pièces de référence dépassent ${limits.retainedPages} pages retenues avec ${name}. Restreignez ses pages ou retirez-la avant de confirmer.`);
-    case "context_limit": return tooLarge(`Le contenu joint des pièces de référence dépasse ${megabytes(limits.contextBytes)} Mo avec ${name}. Réduisez la sélection avant de confirmer.`);
+    case "context_limit": return tooLarge(`Le texte transmis des pièces de référence dépasse la limite de lecture avec ${name} (${(limits.referenceTextBytes / (1024 * 1024)).toLocaleString("fr-FR")} Mo par pièce, ${megabytes(limits.contextBytes)} Mo en tout). Restreignez ses pages ou retirez-la avant de confirmer.`);
     case "invalid_pages":
     case "pages_need_pdf":
       // Without a page selection, a PDF without any page to read is invalid content.
@@ -294,7 +302,10 @@ function referenceIssue(source: TakeoffPreparationSource, issue: PreparationRefe
  * A reference a reading attaches (`planReadingRole`: the CCTP) is checked as the worker reads it besides: its format
  * from its row, then its bytes (`readPreparationReference`), within the same bounds, charged to them only once kept
  * (a confirmation's whole selection is bounded before any download). One the worker would refuse stops a confirmation
- * or is left out of an automatic start in the same way. A written piece no reading receives (a DPGF, an annex) stays a
+ * or is left out of an automatic start in the same way. One the reading rule attaches nothing of (a CCTP without
+ * readable text, or of which no passage is transmitted) never stops a confirmation: the member keeps it as a source,
+ * and the worker reads it to the same end; an automatic start leaves it out, named with that reason. The passages the
+ * rule withheld from a reference attached are counted (`withheldPassages`). A written piece no reading receives (a DPGF, an annex) stays a
  * source of the preparation, its bytes digested: the reading's formats, pages and context do not apply to it, and it
  * takes nothing of the references' bounds. Those pieces have a bound of their own, of the same values (their number,
  * their stored size together), checked from the rows before any download: past it, a confirmation stops and an
@@ -317,13 +328,19 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
   /** What each dossier document's row records of its stored file: its size and the upload its key names. */
   documents: ReadonlyMap<string, PreparationDocumentRow>;
   onReferenceIssue: "throw" | "omit";
-  onSourceRead?: (source: TakeoffPreparationSource, file: { bytes: Uint8Array; mimeType: string }) => void;
+  /** A plan as the sealing read it. */
+  onPlanRead?: (source: TakeoffPreparationSource, bytes: Uint8Array) => void;
+  /** A reference as a reading attaches it: the only form in which the sealing hands a reference to its caller. */
+  onReferenceRead?: (source: TakeoffPreparationSource, reference: PlanReadingReference) => void;
 }): Promise<{ omittedReferences: PreparationSealOmission[];
+  /** The references attached of which the reading rule withheld passages. */
+  withheldPassages: PreparationSealWithheld[];
   assertReadPlans: (read: TakeoffPreparation, bounds: { maxPages: number; perPlan?: boolean }) => void;
   /** The pages of each plan it opened, counted on its bytes: one analysis per plan weighs a whole plan by them. */
   planPageCounts: ReadonlyMap<string, number> }> {
   const available = new Map(options.sources.map((source) => [source.document_id, source]));
   const omittedReferences: PreparationSealOmission[] = [];
+  const withheldPassages: PreparationSealWithheld[] = [];
   const unopenedPlans = new Map<string, PreparationPlanSealError>();
   const planCounts = new Map<string, { file_size_bytes: number; page_count: number }>();
   const leaveOut = (source: TakeoffPreparationSource, issue: Parameters<typeof referenceIssue>[1]) => {
@@ -404,20 +421,32 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     const previousHash = source.content_hash;
     source.content_hash = sha256Hex(bytes);
     if (row && format) {
+      let admission: Awaited<ReturnType<typeof readPreparationReference>>;
       try {
-        const reference = await readPreparationReference({ bytes: Buffer.from(bytes), format,
-          document: { file_name: source.document_name, mime_type: source.mime_type }, pages: source.pages }, budget.reference);
-        options.onSourceRead?.(source, { bytes: reference.data, mimeType: reference.mimeType });
+        admission = await readPreparationReference({
+          piece: { kind: source.kind, documentId: source.document_id, name: source.document_name, revision: source.revision ?? null },
+          bytes: Buffer.from(bytes), format, document: { file_name: source.document_name, mime_type: source.mime_type },
+          pages: source.pages }, budget.reference);
+        if (admission.reference) options.onReferenceRead?.(source, admission.reference);
       } catch (refusal) {
         if (!(refusal instanceof PreparationReferenceRefusal)) throw refusal;
         leaveOut(source, refusal.reason);
+        continue;
+      }
+      if (admission.reference) {
+        if (admission.withheld) withheldPassages.push({ id: source.document_id, name: source.document_name, passages: admission.withheld });
+      } else if (options.onReferenceIssue === "omit") {
+        // Nothing of it is attached: an automatic start says so. A member's confirmation keeps the piece they retained.
+        source.active = false;
+        omittedReferences.push({ id: source.document_id, name: source.document_name,
+          reason: admission.without === "text" ? "no_text" : "no_prescription" });
         continue;
       }
       admitPreparationReferenceFile(budget.reference, row.size_bytes);
     } else if (row) {
       admitPreparationReferenceFile(budget.kept, row.size_bytes);
     } else {
-      options.onSourceRead?.(source, { bytes, mimeType: "application/pdf" });
+      options.onPlanRead?.(source, bytes);
       // Opened as the worker opens it, its real size and pages counted. The worker never opens a version the revision
       // choices set aside (it only compares its bytes), and an identical copy set aside gives its pages to the plan
       // kept: what it reads is checked once the choices apply (`assertReadPlans`).
@@ -447,7 +476,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     if (draft.provenance) source.confirmed = true;
   }
   return {
-    omittedReferences,
+    omittedReferences, withheldPassages,
     planPageCounts: new Map([...planCounts].map(([id, counted]) => [id, counted.page_count])),
     /**
      * Throws for the plans of `read` (the preparation as the analysis reads it, once the revision choices apply) that

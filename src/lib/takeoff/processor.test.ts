@@ -40,9 +40,9 @@ import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { sealedMeasuringOrder } from "@/lib/takeoff/item-list-seal-server";
 import {
-  ANNEX_NAME_FIGURE, CCTP_PRESCRIPTION, DPGF_FIGURES, DPGF_NAME_FIGURE, DPGF_RESERVATION_FIGURE, fictionalAnnex,
+  ANNEX_NAME_FIGURE, CCTP_PRESCRIPTION, CCTP_RESERVATION, DPGF_FIGURES, DPGF_NAME_FIGURE, DPGF_RESERVATION_FIGURE, fictionalAnnex,
   fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan, fictionalPreparationSnapshot, forbiddenFigures, MEMBER_RESERVATION,
-  PLAN_PRINT, readerRequestText, type DocumentaryFigures,
+  PLAN_PRINT, readerRequestText, type CctpFigures, type DocumentaryFigures,
 } from "@/lib/takeoff/plan-reading.test-fixtures";
 
 import type { StructuredCall, StructuredCallResult } from "@/lib/ai/structured-call";
@@ -3569,7 +3569,7 @@ describe("an attempt of the second measuring order", () => {
     expect(processItemListLevelC).toHaveBeenCalledTimes(1);
     expect(vi.mocked(processItemListLevelC).mock.calls[0][0]).toMatchObject({ order: ORDER, job: expect.objectContaining({ id: JOB_ID,
       status: "processing" }), sourceFile: expect.objectContaining({ mimeType: "application/pdf" }) });
-    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v5" });
+    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v6" });
     // The first order's reading and end are never used for it.
     expect(call).not.toHaveBeenCalled();
     expect(mock.state.takeoffResults).toEqual([]);
@@ -3642,8 +3642,13 @@ describe("what the free extraction hands its reader", () => {
   beforeEach(() => {
     vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "0");
     vi.clearAllMocks();
+    // A PDF records the second it was written: two requests compared byte for byte are built at the same date.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(FIXED_NOW) });
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
 
   /**
    * A job on the dossier's plan set whose preparation retained every piece of the dossier (as one confirmed before the
@@ -3651,10 +3656,11 @@ describe("what the free extraction hands its reader", () => {
    * beside the processor's own tables, by the filters of each query.
    */
   async function dossierJob(input: { level: "B" | "C"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
-    featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown }) {
+    cctp?: "pdf" | "text"; cctpFigures?: CctpFigures; featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown }) {
     const plan = await fictionalPlan(input.planPages ?? 1);
     const dossier = fictionalDossier({ tenantId: TENANT_ID, projectId: PROJECT_ID, planSetId: DOSSIER_PLAN_SET },
-      { plan, pieces: [await fictionalDpgf(input.dpgf ?? "csv", input.figures), fictionalAnnex(), await fictionalCctp()] });
+      { plan, pieces: [await fictionalDpgf(input.dpgf ?? "csv", input.figures), fictionalAnnex(),
+        await fictionalCctp(input.cctp ?? "pdf", input.cctpFigures)] });
     const snapshot = fictionalPreparationSnapshot(dossier.sources);
     const mock = createTakeoffProcessorSupabaseMock({ featureFlags: input.featureFlags, job: { level: input.level,
       plan_set_id: DOSSIER_PLAN_SET, preparation_snapshot: snapshot, source_file_name: null, source_file_path: null,
@@ -3699,10 +3705,13 @@ describe("what the free extraction hands its reader", () => {
     return { dossier, mock, fake, received, call, read };
   }
 
-  /** Nothing of a piece no reading receives: none of its figures, its name, its identifier, nor a person of the preparation. */
-  async function expectNothingDocumentary(received: Received, figures?: DocumentaryFigures) {
+  /**
+   * Nothing of a piece no reading receives: none of its figures, its name, its identifier, nor a person of the
+   * preparation. Nothing either of what the CCTP plans or prices: its quantity, its price, the reservation that cites one.
+   */
+  async function expectNothingDocumentary(received: Received, figures?: DocumentaryFigures, cctp?: CctpFigures) {
     const text = await readerRequestText(received);
-    for (const figure of forbiddenFigures(figures)) expect(text).not.toContain(figure);
+    for (const figure of forbiddenFigures(figures, cctp)) expect(text).not.toContain(figure);
     expect(text).not.toMatch(/dpgf|bordereau|Camille Fictive|aaaaaaaa-0000-4000-8000-0000000000d[12]/iu);
     return text;
   }
@@ -3713,10 +3722,12 @@ describe("what the free extraction hands its reader", () => {
     await expect(read()).resolves.toMatchObject({ status: "completed" });
     expect(received).toHaveLength(1);
     const text = await expectNothingDocumentary(received[0]);
-    // The CCTP, then the plan: what the plan prints, the prescription, the member's scope and answer, the instruction.
-    expect(received[0].files.map((file) => file.mimeType)).toEqual(["application/pdf", "application/pdf"]);
+    // The CCTP's prescription as text, then the plan: what the plan prints, the prescription, the reservation raised
+    // from the CCTP that carries no quantity, the member's scope and answer, the instruction.
+    expect(received[0].files.map((file) => file.mimeType)).toEqual(["text/plain", "application/pdf"]);
     expect(text).toContain(`${PLAN_PRINT} feuille 1`);
     expect(text).toContain(CCTP_PRESCRIPTION);
+    expect(text).toContain(CCTP_RESERVATION.question);
     expect(text).toContain("CCTP plomberie.pdf");
     expect(text).toContain(`Réseaux ${PLAN_PRINT} du RDC`);
     expect(text).toContain(MEMBER_RESERVATION.answer);
@@ -3762,6 +3773,21 @@ describe("what the free extraction hands its reader", () => {
     await first.read();
     await second.read();
     expect(first.received).toHaveLength(1);
+    expect(second.received).toEqual(first.received);
+  });
+
+  // The same for the CCTP: its planned quantity and its price change, and nothing a reader receives does.
+  it.each(["pdf", "text"] as const)("sends identical requests for two dossiers whose CCTP in %s differs only by its planned quantity and its price", async (cctp) => {
+    const other = { quantity: "2764", price: "38,20" };
+    const first = await dossierJob({ level: "C", cctp });
+    const second = await dossierJob({ level: "C", cctp, cctpFigures: other });
+    expect(second.dossier.sources.find((source) => source.kind === "cctp")!.content_hash)
+      .not.toBe(first.dossier.sources.find((source) => source.kind === "cctp")!.content_hash);
+    await first.read();
+    await second.read();
+    expect(first.received).toHaveLength(1);
+    await expectNothingDocumentary(second.received[0], undefined, other);
+    // The snapshot's own digest of the CCTP is not part of a request: the two requests are the same, byte for byte.
     expect(second.received).toEqual(first.received);
   });
 

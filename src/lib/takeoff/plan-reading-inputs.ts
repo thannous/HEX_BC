@@ -1,4 +1,5 @@
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
+import { hasPassageContent, prescriptionPassage } from "@/lib/takeoff/plan-reading-passages";
 import type {
   TakeoffObjective, TakeoffPreparation, TakeoffPreparationSnapshot, TakeoffPreparationSource, TakeoffPreparationUnknown,
 } from "@/lib/takeoff/preparation";
@@ -6,18 +7,22 @@ import type {
 /**
  * M653-02 — what a reading of plans may receive, decided here and nowhere else.
  *
- * A reading measures the plans. It may also receive the written technical pieces (the CCTP), which say what an ouvrage
- * is. It never receives a DPGF, a quote, a price schedule or an unclassified annex: neither their bytes, nor their text,
- * nor their name, identifier or indice, nor a reservation raised from them. Those pieces stay active sources of the
- * preparation, open to the member in the affaire. The comparison with the DPGF comes after the reading and does not read
- * the sealed source: it reads the DPGF imported in a quote version, or the reference quantity of the list of items.
+ * A reading measures the plans. Of the written technical pieces (the CCTP), it may also receive the technical
+ * prescription, which says what an ouvrage is: the passages `prescriptionPassage` transmits, as text, never the piece
+ * itself. A passage that carries a planned quantity, a price or a lump sum is withheld by that rule; a CCTP without
+ * readable text, or of which no passage is transmitted, is not attached and not named. It never receives a DPGF, a
+ * quote, a price schedule or an unclassified annex: neither their bytes, nor their text, nor their name, identifier or
+ * indice, nor a reservation raised from them. Those pieces stay active sources of the preparation, open to the member in
+ * the affaire. The comparison with the DPGF comes after the reading and does not read the sealed source: it reads the
+ * DPGF imported in a quote version, or the reference quantity of the list of items.
  *
  * The rule reads the kind of each piece, never what a preparation checked: a preparation sealed before this rule that
  * retained its DPGF is read without it.
  *
- * Every reading builds from this module what it adds to the plans it measures: the references to load
+ * Every model call that reads plans (the free extraction, the reading by items, a new measure, the proposal of items
+ * from the dossier) builds from this module what it adds to the plans: the references to load
  * (`planReadingReferenceSources`), the only type a reference can be attached as (`PlanReadingReference`, made by `admit`
- * alone), the files of a call (`planReadingReferenceFiles`), and what a prompt may say of the preparation
+ * alone, from passages), the files of a call (`planReadingReferenceFiles`), and what a prompt may say of the preparation
  * (`planReadingPreparation`, `planReadingReservations`, `planReadingObjective`).
  *
  * The plans a job measures are not loaded from here: `loadPreparedPlanSource` selects the active pieces of kind `plan`
@@ -56,8 +61,32 @@ export function planReadingReferenceSources<Source extends Pick<TakeoffPreparati
   return sources.filter((source) => source.active && planReadingRole(source.kind) === "reference");
 }
 
-/** What the worker read of a reference from its verified bytes. */
-export type PlanReadingReferenceContent = { data: Buffer; mimeType: "application/pdf" | "text/plain"; provenance: string };
+/**
+ * What a reading receives of a passage of a reference of each kind: the passage to transmit, or null to withhold it.
+ * A new kind of reference does not compile until its content is decided here.
+ */
+const TRANSMITTED_PASSAGE = {
+  cctp: prescriptionPassage,
+} as const satisfies Record<PlanReadingReferenceKind, (passage: string) => string | null>;
+
+/** What a reading is told of the content of a reference of each kind, in its prompt. */
+const REFERENCE_PROVENANCE = {
+  cctp: "Extraits de prescriptions techniques, en texte. Les passages qui portent une quantité, un prix ou un forfait n'y figurent pas.",
+} as const satisfies Record<PlanReadingReferenceKind, string>;
+
+/**
+ * What the reader of a piece read of it from its verified bytes: its passages in order, the smallest units it isolates
+ * (a line of a text or of a PDF page, a row of a table). None for a piece without readable text.
+ */
+export type PlanReadingReferenceContent = { passages: readonly string[] };
+
+/**
+ * What the rule decided of a reference: the reference a reading attaches, or why it attaches none (`without`: the
+ * piece has no readable text, or none of its passages is transmitted), and the passages it withheld either way.
+ */
+export type PlanReadingAdmission =
+  | { reference: PlanReadingReference; withheld: number }
+  | { reference: null; without: "text" | "prescription"; withheld: number };
 
 /**
  * A reference as a reading attaches it. Only `admit` makes one, from the kind of its piece. Its private field makes the
@@ -72,24 +101,29 @@ export class PlanReadingReference {
     readonly documentId: string,
     readonly name: string,
     readonly revision: string | null,
-    /** What the reading says of the pages or sheets attached, for its prompt. */
+    /** What the reading says of the content attached, for its prompt. */
     readonly provenance: string,
-    readonly file: Readonly<{ data: string; mimeType: string }>,
+    readonly file: Readonly<{ data: string; mimeType: "text/plain" }>,
   ) {}
 
   /**
-   * The reference a reading attaches for this piece, or null when a reading does not receive it: the caller attaches
-   * nothing then, and names nothing.
+   * What a reading receives of this piece: null for a piece no reading receives (the caller attaches nothing, names
+   * nothing, counts nothing), otherwise the rule's decision on its content.
    *
-   * What a reading receives of a piece's content is decided here as well. Today a CCTP is attached whole; a filter of
-   * its passages returns the content kept, or null for a piece with nothing to attach. It is asynchronous for that
-   * filter, which reads the text of a PDF.
+   * A reference is made of the passages the rule of its kind transmits, joined as text: no caller can attach the piece
+   * itself, since nothing here takes its bytes. Without a transmitted passage there is no reference, and the caller
+   * names nothing either.
    */
-  static async admit(piece: { kind: string; documentId: string; name: string; revision: string | null },
-    content: PlanReadingReferenceContent): Promise<PlanReadingReference | null> {
+  static admit(piece: { kind: string; documentId: string; name: string; revision: string | null },
+    content: PlanReadingReferenceContent): PlanReadingAdmission | null {
     if (planReadingRole(piece.kind) !== "reference") return null;
-    return new PlanReadingReference(piece.kind as PlanReadingReferenceKind, piece.documentId, piece.name, piece.revision,
-      content.provenance, { data: content.data.toString("base64"), mimeType: content.mimeType });
+    const kind = piece.kind as PlanReadingReferenceKind;
+    const read = content.passages.filter(hasPassageContent);
+    const transmitted = read.flatMap((passage) => TRANSMITTED_PASSAGE[kind](passage) ?? []);
+    const withheld = read.length - transmitted.length;
+    if (!transmitted.length) return { reference: null, without: read.length ? "prescription" : "text", withheld };
+    return { withheld, reference: new PlanReadingReference(kind, piece.documentId, piece.name, piece.revision,
+      REFERENCE_PROVENANCE[kind], { data: Buffer.from(transmitted.join("\n"), "utf8").toString("base64"), mimeType: "text/plain" }) };
   }
 
   /** Whether `admit` made this value. */
@@ -117,20 +151,29 @@ function reservationPieces(unknown: Pick<TakeoffPreparationUnknown, "id" | "sour
 /**
  * Whether a reading is told a reservation of the framing: `told` for one a member wrote without a piece, or raised from
  * a piece a reading may receive; `piece_not_read` for one raised from a piece no reading receives (a DPGF, an annex);
- * `piece_missing` for one raised from a piece the preparation no longer knows. The rule is the origin of the text, never
- * its content. The preparation's screen says it under each reservation from this same function.
+ * `piece_missing` for one raised from a piece the preparation no longer knows; `content_withheld` for one raised from a
+ * reference whose question or answer the rule of the reference's kind does not transmit whole: a reservation raised
+ * from the CCTP is told as the CCTP is, and one that carries a planned quantity, a price or a lump sum is not. A
+ * reservation a member wrote without a piece, or raised from a plan, is told as written. The preparation's screen says
+ * it under each reservation from this same function.
  */
-export type PlanReadingReservationReach = "told" | "piece_not_read" | "piece_missing";
+export type PlanReadingReservationReach = "told" | "piece_not_read" | "piece_missing" | "content_withheld";
 
 export function planReadingReservationReach(sources: ReadonlyArray<Pick<TakeoffPreparationSource, "document_id" | "kind">>,
-  unknown: Pick<TakeoffPreparationUnknown, "id" | "source_document_id">): PlanReadingReservationReach {
+  unknown: Pick<TakeoffPreparationUnknown, "id" | "source_document_id" | "question" | "answer">): PlanReadingReservationReach {
+  const transmittedWhole = (kind: SourceKind, text: string | null | undefined) => {
+    if (READING_ROLE_BY_KIND[kind] !== "reference" || !text?.trim()) return true;
+    return TRANSMITTED_PASSAGE[kind as PlanReadingReferenceKind](text) === text.trim();
+  };
+  let reach: PlanReadingReservationReach = "told";
   for (const id of reservationPieces(unknown)) {
     // Every source of that identifier must be one a reading receives: the rule does not lean on the sealing's uniqueness.
     const kinds = sources.filter((source) => source.document_id === id).map(({ kind }) => kind);
     if (!kinds.length) return "piece_missing";
     if (kinds.some((kind) => planReadingRole(kind) === null)) return "piece_not_read";
+    if (kinds.some((kind) => !transmittedWhole(kind, unknown.question) || !transmittedWhole(kind, unknown.answer))) reach = "content_withheld";
   }
-  return "told";
+  return reach;
 }
 
 /**

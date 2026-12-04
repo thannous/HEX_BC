@@ -19,10 +19,47 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
   });
 
   // A kind added to the dossier later is received by no reading until this rule decides it.
-  it("gives nothing of a kind of piece it does not know", async () => {
+  it("gives nothing of a kind of piece it does not know", () => {
     expect(planReadingRole("devis")).toBeNull();
-    await expect(PlanReadingReference.admit({ kind: "devis", documentId: "devis", name: "Devis.pdf", revision: null },
-      { data: Buffer.from("%PDF-1.4"), mimeType: "application/pdf", provenance: "Pages du PDF joint." })).resolves.toBeNull();
+    expect(PlanReadingReference.admit({ kind: "devis", documentId: "devis", name: "Devis.pdf", revision: null },
+      { passages: ["Canalisations en PVC DN 40."] })).toBeNull();
+  });
+
+  const CCTP = { kind: "cctp", documentId: "cctp", name: "CCTP plomberie.pdf", revision: "B" };
+
+  it("makes a CCTP's reference of its passages of prescription alone, as text, and counts the passages it withholds", () => {
+    const admission = PlanReadingReference.admit(CCTP, { passages: [
+      "3.2 Évacuations", "Canalisations en PVC DN 40, pose en apparent sur colliers.", "", "  ,,, ",
+      "Prévoir 120 m de tube en vide sanitaire.", "Tube PVC DN 40;ml;120;12,50 €", "Pente de 2 % vers la chute.",
+    ] });
+    expect(admission?.withheld).toBe(2);
+    expect(admission?.reference?.file.mimeType).toBe("text/plain");
+    expect(Buffer.from(admission!.reference!.file.data, "base64").toString("utf8")).toBe(
+      "Évacuations\nCanalisations en PVC DN 40, pose en apparent sur colliers.\nPente de 2 % vers la chute.");
+    expect(admission?.reference).toMatchObject({ kind: "cctp", documentId: "cctp", name: "CCTP plomberie.pdf", revision: "B" });
+  });
+
+  it("makes no reference of a CCTP without readable text, nor of one whose every passage is withheld", () => {
+    expect(PlanReadingReference.admit(CCTP, { passages: ["", "   ", "—"] })).toEqual({ reference: null, without: "text", withheld: 0 });
+    expect(PlanReadingReference.admit(CCTP, { passages: ["Prévoir 120 m de tube.", "Forfait de raccordement."] }))
+      .toEqual({ reference: null, without: "prescription", withheld: 2 });
+  });
+
+  it("tells a reservation raised from the CCTP only if neither its question nor its answer carries a quantity or a price", () => {
+    const raised = (id: string, question: string, answer: string | null, piece: string | null): TakeoffPreparationUnknown => ({
+      id, question, impact: "reservation", status: answer ? "answered" : "open", answer, responsible: "Camille Fictive",
+      source_document_id: piece, page: null });
+    const told = planReadingReservations({ sources: SOURCES, unknowns: [
+      raised("prescription", "Le CCTP impose-t-il le PVC DN 40 en apparent ?", "Oui, sur colliers isophoniques.", "cctp"),
+      raised("question-chiffree", "Le CCTP prévoit 120 m de tube : est-ce le marché ?", "Oui.", "cctp"),
+      raised("reponse-chiffree", "Quel réseau le CCTP décrit-il ?", "Le réseau PVC, au prix de 12,50 € le mètre.", "cctp"),
+      raised("sans-reponse", "Le CCTP impose-t-il un calorifuge de 30 mm ?", null, "cctp"),
+      // A member's own reservation is told as written, whatever it carries.
+      raised("membre", "Faut-il compter 120 m de tube au sous-sol ?", "Oui, 120 m.", null),
+    ] });
+    expect(told.map(({ question }) => question)).toEqual([
+      "Le CCTP impose-t-il le PVC DN 40 en apparent ?", "Le CCTP impose-t-il un calorifuge de 30 mm ?",
+      "Faut-il compter 120 m de tube au sous-sol ?"]);
   });
 
   it("tells a reading the reservations of a member or of a piece it receives, as their question, answer and status only", () => {
@@ -40,7 +77,8 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
 
   // The screen of the preparation says it under each reservation from this function, so both read one rule.
   it("says of each reservation whether a reading is told it, and why not", () => {
-    const reach = (id: string, piece: string | null) => planReadingReservationReach(SOURCES, { id, source_document_id: piece });
+    const reach = (id: string, piece: string | null) => planReadingReservationReach(SOURCES,
+      { id, source_document_id: piece, question: "Les réseaux sont-ils en apparent ?", answer: null });
     expect([reach("membre", null), reach("du-plan", "plan"), reach("du-cctp", "cctp"), reach("source_revision:plan", null),
       reach("de-la-dpgf", "dpgf"), reach("de-l-annexe", "annexe"), reach("de-la-dpgf-ecartee", "dpgf-ecartee"),
       reach("source_revision:dpgf", null), reach("d-une-piece-retiree", "piece-retiree"), reach("source_revision:retiree", null)])

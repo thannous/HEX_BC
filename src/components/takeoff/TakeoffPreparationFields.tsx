@@ -54,6 +54,7 @@ function sourceRole(kind: TakeoffPreparation["sources"][number]["kind"]) {
 const RESERVATION_NOT_TOLD: Record<Exclude<PlanReadingReservationReach, "told">, string> = {
   piece_not_read: "Non transmise au lecteur de plans, réponse comprise : elle est rattachée à une pièce qu’aucune lecture ne reçoit (DPGF ou annexe), réservée à la comparaison ou au membre.",
   piece_missing: "Non transmise au lecteur de plans, réponse comprise : la pièce à laquelle elle est rattachée n’est plus dans la préparation.",
+  content_withheld: "Non transmise au lecteur de plans, réponse comprise : elle est rattachée au CCTP, et sa question ou sa réponse porte une quantité, un prix ou un nombre que le lecteur ne reçoit pas.",
 };
 
 type PreparationSourceOption = TakeoffPreparation["sources"][number] & {

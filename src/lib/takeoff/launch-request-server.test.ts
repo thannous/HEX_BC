@@ -232,8 +232,13 @@ function itemListSeal(items: number) {
     origin: { kind: "manual" as const, intentId: `i-${index}`, addedBy: PAYER, addedAt: "2026-11-22T08:00:00.000Z", addedInRevision: 1 } })) };
 }
 
+/** The page reader: each requested page prints this text, and a plan's title block gives no index. */
+const pagesPrinting = (text: string): typeof renderPdfPages => async (_bytes, options) => ({
+  status: "complete", pages: options.pages.map((page) => ({ page, text, textTruncated: false, regionText: "" })) }) as never;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(renderPdfPages).mockImplementation(pagesPrinting("Canalisations en PVC, pose en apparent."));
   vi.mocked(isLocalChatGptEnabled).mockReturnValue(true);
   vi.mocked(assertLocalChatGptHost).mockImplementation((host) => host ?? "");
   vi.mocked(readChatGptStore).mockResolvedValue({ selectedId: "profil-fictif",
@@ -473,6 +478,33 @@ describe("the automatic seal of the dossier's pieces", () => {
     expect(call.p_manifest.coverage.references_omitted).toEqual([{ id: reference.id, name: reference.name, reason: "invalid" }]);
   });
 
+  // M653-02: a reading receives of a CCTP its text of prescription. The reading rule attaches nothing of a scan, nor of a
+  // CCTP that holds only planned quantities: the start says so in its coverage, and reads its plans.
+  it.each([
+    ["a scanned CCTP, without any text", "", "no_text"],
+    ["a CCTP whose every passage carries a quantity", "Prévoir 120 m de tube PVC.", "no_prescription"],
+  ] as const)("leaves out %s, named with that reason, and starts on the plans", async (_case, printed, reason) => {
+    vi.mocked(renderPdfPages).mockImplementation(pagesPrinting(printed));
+    const { admitted } = dossier({ references: [{ id: CCTP, name: "CCTP numérisé.pdf", kind: "cctp", mime: "application/pdf", bytes: await pdfOfPages(3) }] });
+    const [result] = await evaluateTakeoffLaunchRequests();
+    expect(result).toMatchObject({ outcome: "admitted" });
+    const call = admitted[0] as Admission;
+    expect(call.p_manifest.references).toEqual([]);
+    expect(call.p_manifest.coverage.references_omitted).toEqual([{ id: CCTP, name: "CCTP numérisé.pdf", reason }]);
+    expect(call.p_snapshot.preparation.sources.find((source) => source.document_id === CCTP)).toMatchObject({ active: false });
+  });
+
+  it("records, for a CCTP it attaches, how many passages the reading rule withheld, never their text", async () => {
+    // A CSV: its rows are its passages, the name its parser gives its only sheet is none.
+    const rows = "Ouvrage;Prescription\nCanalisations;PVC DN 40\nTube PVC;120 m\nTube PVC;12,50 EUR le mètre\nPente;2 %";
+    const { admitted } = dossier({ references: [{ id: CCTP, name: "CCTP.csv", kind: "cctp", mime: "text/csv", bytes: new TextEncoder().encode(rows) }] });
+    await evaluateTakeoffLaunchRequests();
+    const call = admitted[0] as Admission;
+    expect(call.p_manifest.references.map((reference) => reference.document_id)).toEqual([CCTP]);
+    expect(call.p_manifest.coverage).toMatchObject({ references_omitted: [], references_withheld: [{ id: CCTP, name: "CCTP.csv", passages: 2 }] });
+    expect(JSON.stringify(call.p_manifest)).not.toMatch(/120 m|12,50/u);
+  });
+
   // A piece's row belongs to the affaire; its Storage object must be the one the dossier wrote for it in that affaire.
   it("never reads, with the server's own client, a reference whose Storage key is another affaire's object", async () => {
     const foreign = `${TENANT}/aaaaaaaa-0000-4000-8000-000000000099/${UPLOAD}/${CCTP}/cctp.txt`;
@@ -491,7 +523,7 @@ describe("the automatic seal of the dossier's pieces", () => {
     const CCTP_TEXT = "aaaaaaaa-0000-4000-8000-000000000065";
     const { admitted } = dossier({ references: [
       { id: CCTP, name: "CCTP absent.pdf", kind: "cctp", mime: "application/pdf", bytes: new Uint8Array(1), recordedSize: big, missing: true },
-      { id: CCTP_TEXT, name: "CCTP annexe.txt", kind: "cctp", mime: "text/plain", bytes: new TextEncoder().encode("x".repeat(2 * 1024 * 1024)) },
+      { id: CCTP_TEXT, name: "CCTP annexe.txt", kind: "cctp", mime: "text/plain", bytes: new TextEncoder().encode("x".repeat(1024 * 1024)) },
     ] });
     await evaluateTakeoffLaunchRequests();
     const call = admitted[0] as Admission;

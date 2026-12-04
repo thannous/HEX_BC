@@ -5,24 +5,30 @@ import { PDFDocument } from "pdf-lib";
 import * as XLSX from "xlsx";
 
 import { AFFAIRE_INTAKE_BUCKET, isAffaireIntakeStorageKey } from "@/lib/affaires/intake";
+import { CHATGPT_TEXT_BASE64_MAX_LENGTH } from "@/lib/ai/structured-call";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { PDF_TEXT_ITEM_MAX_CHARS, renderPdfPages } from "@/lib/pdf/page-render-server";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
-import { PlanReadingReference, planReadingReferenceSources } from "@/lib/takeoff/plan-reading-inputs";
+import { PlanReadingReference, planReadingReferenceSources, type PlanReadingAdmission } from "@/lib/takeoff/plan-reading-inputs";
 import type { TakeoffPreparationSnapshot, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { getPreparationIntakeSourceVersion, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
 import { sha256Hex } from "@/lib/takeoff/sha256";
 
 /**
  * The bounds of the references one analysis attaches: at most `files` pieces, `originalBytes` of stored files,
- * `retainedPages` PDF pages and `contextBytes` of what is attached (selected pages, decoded text, sheets as CSV). The
- * worker applies them below; the sealing of a preparation applies them through the same functions, so that a reference
- * it retains is one the worker reads.
+ * `retainedPages` PDF pages read and `contextBytes` of what is attached (the text of the passages transmitted), of
+ * which at most `referenceTextBytes` for one piece: the largest text every reader's adapter sends
+ * (`CHATGPT_TEXT_BASE64_MAX_LENGTH`). The worker applies them below; the sealing of a preparation applies them through
+ * the same functions, so that a reference it retains is one the worker reads.
  */
 export const PREPARATION_REFERENCE_LIMITS = {
   files: 20, originalBytes: 20 * 1024 * 1024, retainedPages: 200, contextBytes: 20 * 1024 * 1024,
+  referenceTextBytes: Math.floor(CHATGPT_TEXT_BASE64_MAX_LENGTH / 4) * 3,
 } as const;
+/** The text read of one PDF page, and the time the text of a whole reference may take. */
+const REFERENCE_PDF_TEXT = { maxTextCharsPerPage: 40_000, timeoutMs: 45_000 } as const;
 const MAX_WORKSHEET_CELLS = 1_000_000;
 const MAX_WORKBOOK_EXPANDED_BYTES = 32 * 1024 * 1024;
 const REFERENCE_SELECT = "id,tenant_id,project_id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,extracted_metadata";
@@ -89,7 +95,28 @@ function decodeText(bytes: Buffer, mimeType: string | null): string {
   return text;
 }
 
-function spreadsheetText(bytes: Buffer, document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">, csv: boolean): string {
+/** The lines of a text, in order. */
+function textLines(text: string) {
+  return text.split(/\r\n|\r|\n/);
+}
+
+/** The records of a CSV text, in order: a line break inside a quoted cell does not end its row. */
+function csvRecords(csv: string) {
+  const records: string[] = [];
+  let record = "";
+  let quoted = false;
+  for (const character of csv) {
+    if (character === '"') quoted = !quoted;
+    if (character === "\n" && !quoted) {
+      records.push(record);
+      record = "";
+    } else record += character === "\n" || character === "\r" ? " " : character;
+  }
+  return [...records, record];
+}
+
+/** The passages of a workbook or of a CSV: for each sheet of a workbook its name, then each row, its cells separated by a semicolon. */
+function spreadsheetPassages(bytes: Buffer, document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">, csv: boolean): string[] {
   if (!csv) {
     const signature = bytes.length >= 4 ? bytes.readUInt32LE(0) : null;
     if (signature === 0x04034b50) validateWorkbookArchive(bytes);
@@ -102,7 +129,7 @@ function spreadsheetText(bytes: Buffer, document: Pick<PreparationIntakeDocument
     type: csv ? "string" : "buffer", dense: true, raw: true, cellHTML: false,
   });
   if (!workbook.SheetNames.length || workbook.SheetNames.length > 32) throw new Error("Nombre de feuilles hors limites.");
-  const sections: string[] = [];
+  const passages: string[] = [];
   let size = 0;
   let cells = 0;
   for (const name of workbook.SheetNames) {
@@ -112,15 +139,31 @@ function spreadsheetText(bytes: Buffer, document: Pick<PreparationIntakeDocument
       const range = XLSX.utils.decode_range(sheet["!ref"]);
       cells += (range.e.r + 1) * (range.e.c + 1);
       if (!Number.isSafeInteger(cells) || cells > MAX_WORKSHEET_CELLS) throw new Error("Classeur hors limites.");
-      // CSV starts at !ref; preserve leading blank rows/columns for original coordinates.
-      sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: range.e });
     }
-    const section = `Feuille ${JSON.stringify(name)} (CSV, lignes et colonnes d'origine conservées)\n${XLSX.utils.sheet_to_csv(sheet, { blankrows: true })}`;
-    size += Buffer.byteLength(section, "utf8") + 2;
+    // Cells are separated by a semicolon: a comma before a cell's number would read as the number's own.
+    const rows = XLSX.utils.sheet_to_csv(sheet, { FS: ";" });
+    size += Buffer.byteLength(rows, "utf8");
     if (size > PREPARATION_REFERENCE_LIMITS.contextBytes) throw new Error("Contenu du classeur hors limites.");
-    sections.push(section);
+    // A CSV has no sheet of its own: the name the parser gives it is not a passage.
+    passages.push(...(csv ? [] : [`Feuille ${JSON.stringify(name)}`]), ...csvRecords(rows));
   }
-  return sections.join("\n\n");
+  return passages;
+}
+
+/**
+ * The text of the retained pages of a PDF, line by line as PDF.js reads them. No passage for a page without text (a
+ * scan), a page PDF.js cannot read or a document it cannot open. A line PDF.js may have cut is no passage: a cut can
+ * end a line on the number that a unit followed (« Ø 22 x 35 » of « Ø 22 x 35 m »). So a page that reached the text
+ * bound loses its last line, and a line as long as the bound of one text item is dropped.
+ */
+async function pdfPassages(bytes: Buffer, pages: readonly number[]) {
+  const read = await renderPdfPages(bytes, { pages: [...pages], maxTextCharsPerPage: REFERENCE_PDF_TEXT.maxTextCharsPerPage,
+    textItemOverflow: "truncate", limits: { timeoutMs: REFERENCE_PDF_TEXT.timeoutMs } });
+  return read.pages.flatMap((page) => {
+    const lines = textLines(page.text);
+    const whole = page.textTruncated || page.text.length >= REFERENCE_PDF_TEXT.maxTextCharsPerPage ? lines.slice(0, -1) : lines;
+    return whole.filter((line) => line.length < PDF_TEXT_ITEM_MAX_CHARS);
+  });
 }
 
 export function classifyPreparationReferenceFormat(document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">): "pdf" | "csv" | "spreadsheet" | "text" | null {
@@ -175,47 +218,50 @@ export function admitPreparationReferenceFile(budget: PreparationReferenceBudget
 }
 
 /**
- * The worker's reading of one reference from its verified bytes: what it attaches (the selected pages of a PDF, a text
- * decoded, every sheet of a workbook as CSV), with its provenance, within what `budget` has left of the page and context
- * bounds. Throws a `PreparationReferenceRefusal`, charging nothing, when the worker would not attach it.
+ * The worker's reading of one reference from its verified bytes, and what the reading rule admits of it
+ * (`PlanReadingReference.admit`): the passages of the selected pages of a PDF, of a decoded text, of every sheet of a
+ * workbook, of which the rule transmits the prescription. A reference attached is charged to what `budget` has left of
+ * the page and context bounds; a piece the rule attaches nothing of (no readable text: a scan, a protected PDF; or no
+ * passage transmitted) charges nothing and is no refusal. Throws a `PreparationReferenceRefusal`, charging nothing,
+ * when the worker would not read the piece.
  */
 export async function readPreparationReference(input: {
+  piece: { kind: string; documentId: string; name: string; revision: string | null };
   bytes: Buffer; format: PreparationReferenceFormat; document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">;
   pages: readonly number[];
-}, budget: PreparationReferenceBudget): Promise<{ data: Buffer; mimeType: "application/pdf" | "text/plain"; provenance: string }> {
-  let data: Buffer;
-  let provenance: string;
+}, budget: PreparationReferenceBudget): Promise<PlanReadingAdmission> {
+  let passages: string[];
   let retained = 0;
   try {
     if (input.format === "pdf") {
-      const pdf = await PDFDocument.load(input.bytes);
-      const pages = input.pages.length ? [...input.pages] : Array.from({ length: pdf.getPageCount() }, (_, index) => index + 1);
-      if (!pages.length || new Set(pages).size !== pages.length || pages.some((page) => !Number.isInteger(page) || page < 1 || page > pdf.getPageCount())) {
+      // Counted on the PDF's structure, a protected PDF included: PDF.js reads its text, or reads none.
+      const pageCount = (await PDFDocument.load(input.bytes, { ignoreEncryption: true })).getPageCount();
+      const pages = input.pages.length ? [...input.pages] : Array.from({ length: pageCount }, (_, index) => index + 1);
+      if (!pages.length || new Set(pages).size !== pages.length || pages.some((page) => !Number.isInteger(page) || page < 1 || page > pageCount)) {
         throw new PreparationReferenceRefusal("invalid_pages");
       }
       if (budget.retainedPages + pages.length > PREPARATION_REFERENCE_LIMITS.retainedPages) throw new PreparationReferenceRefusal("page_limit");
       retained = pages.length;
-      data = input.bytes;
-      if (input.pages.length) {
-        const selected = await PDFDocument.create();
-        for (const page of await selected.copyPages(pdf, pages.map((page) => page - 1))) selected.addPage(page);
-        data = Buffer.from(await selected.save());
-      }
-      provenance = `Pages du PDF joint → pages d'origine : ${pages.map((page, index) => `${index + 1}→${page}`).join(", ")}.`;
+      passages = await pdfPassages(input.bytes, pages);
     } else {
       if (input.pages.length) throw new PreparationReferenceRefusal("pages_need_pdf");
-      data = Buffer.from(input.format === "text" ? decodeText(input.bytes, input.document.mime_type)
-        : spreadsheetText(input.bytes, input.document, input.format === "csv"), "utf8");
-      provenance = input.format === "text" ? "Texte intégral décodé en UTF-8." : "Toutes les feuilles du classeur sont jointes en CSV, avec leurs noms d'origine.";
+      passages = input.format === "text" ? textLines(decodeText(input.bytes, input.document.mime_type))
+        : spreadsheetPassages(input.bytes, input.document, input.format === "csv");
     }
   } catch (error) {
     if (error instanceof PreparationReferenceRefusal) throw error;
     throw new PreparationReferenceRefusal("invalid_content");
   }
-  if (budget.contextBytes + data.byteLength > PREPARATION_REFERENCE_LIMITS.contextBytes) throw new PreparationReferenceRefusal("context_limit");
+  const admission = PlanReadingReference.admit(input.piece, { passages });
+  if (!admission) throw new Error("A piece that no reading receives is not read as a reference.");
+  if (!admission.reference) return admission;
+  // Base64 of the text attached: three bytes for four characters.
+  const attached = Math.floor(admission.reference.file.data.length / 4) * 3;
+  if (attached > PREPARATION_REFERENCE_LIMITS.referenceTextBytes
+      || budget.contextBytes + attached > PREPARATION_REFERENCE_LIMITS.contextBytes) throw new PreparationReferenceRefusal("context_limit");
   budget.retainedPages += retained;
-  budget.contextBytes += data.byteLength;
-  return { data, mimeType: input.format === "pdf" ? "application/pdf" : "text/plain", provenance };
+  budget.contextBytes += attached;
+  return admission;
 }
 
 async function readReferenceDocuments(input: Input, projectId: string, sources: TakeoffPreparationSource[]) {
@@ -252,9 +298,10 @@ async function readReferenceDocuments(input: Input, projectId: string, sources: 
 }
 
 /**
- * The references a reading attaches, each read from its verified bytes: the pieces the reading rule retains
- * (`planReadingReferenceSources`: the CCTP), whatever else the preparation checked. A piece the rule leaves out (a DPGF, an
- * annex) is neither looked up, nor downloaded, nor counted in the bounds, and cannot fail the analysis.
+ * The references a reading attaches, each read from its verified bytes: of the pieces the reading rule retains
+ * (`planReadingReferenceSources`: the CCTP), whatever else the preparation checked, what the rule transmits (the
+ * passages of prescription, as text). A piece the rule leaves out (a DPGF, an annex) is neither looked up, nor
+ * downloaded, nor counted in the bounds, and cannot fail the analysis.
  * Never replaces an unavailable reference with an intake snippet or another document.
  */
 export async function loadPlanReadingReferences(input: Input): Promise<PlanReadingReference[]> {
@@ -302,9 +349,10 @@ export async function loadPlanReadingReferences(input: Input): Promise<PlanReadi
     if (bytes.byteLength !== document.size_bytes || sha256Hex(bytes) !== source.content_hash!.toLowerCase()) {
       rejectSource(input.job, `Le contenu de la pièce « ${source.document_name} » ne correspond plus au fichier confirmé.`);
     }
-    let reading: Awaited<ReturnType<typeof readPreparationReference>>;
+    let admission: PlanReadingAdmission;
     try {
-      reading = await readPreparationReference({ bytes, format, document, pages: source.pages }, budget);
+      admission = await readPreparationReference({ piece: { kind: source.kind, documentId: source.document_id, name: document.file_name,
+        revision: source.revision ?? null }, bytes, format, document, pages: source.pages }, budget);
     } catch (error) {
       if (!(error instanceof PreparationReferenceRefusal)) throw error;
       if (error.reason === "invalid_pages") rejectSource(input.job, `Les pages retenues de « ${source.document_name} » sont invalides.`);
@@ -316,9 +364,9 @@ export async function loadPlanReadingReferences(input: Input): Promise<PlanReadi
         retryable: false, jobId: input.job.id,
       });
     }
-    const reference = await PlanReadingReference.admit({ kind: source.kind, documentId: source.document_id, name: document.file_name,
-      revision: source.revision ?? null }, reading);
-    if (reference) references.push(reference);
+    // A piece the rule attaches nothing of (no readable text, no passage transmitted) is left where it is: the
+    // analysis reads its plans without it.
+    if (admission.reference) references.push(admission.reference);
   }
   // A reference deleted or revised during its download must be confirmed again.
   await readReferenceDocuments(input, projectId, sources);
