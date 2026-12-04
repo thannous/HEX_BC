@@ -166,6 +166,15 @@ describe("AffaireTakeoffZone", () => {
     expect(save).toHaveBeenCalledTimes(2);
   });
 
+  // M653-02: what the reading of plans did not receive of the CCTP, said by piece and without any passage.
+  it("says the CCTP left out for lack of text and counts the passages withheld from another", () => {
+    show(blocked({ coverage: { plansRetained: 1, plansOmitted: [],
+      referencesOmitted: [{ name: "CCTP scanné.pdf", reason: "no_text" }],
+      referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }] } }));
+    expect(screen.getByText(/Pièces non lues : CCTP scanné\.pdf \(sans texte lisible/)).toBeInTheDocument();
+    expect(screen.getByText(/non transmis au lecteur de plans.* : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
+  });
+
   it("opens the options in the mode the zone decided, and offers a reader neither gesture nor options", async () => {
     show(blocked());
     await userEvent.setup().click(screen.getByRole("button", { name: "Options du métré" }));

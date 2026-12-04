@@ -51,6 +51,20 @@ describe("toAffaireTakeoffCoverage", () => {
     expect(JSON.stringify(toAffaireTakeoffCoverage(manifest, "all"))).not.toMatch(/sha256|cost_cents|file_path|generation|bbbbbbbb/);
   });
 
+  // M653-02: a CCTP nothing of which reached the reading of plans, and the passages the rule kept for the comparison,
+  // counted by piece. A piece the member may not read keeps its count under a neutral name.
+  it("says the CCTP that was not transmitted and how many passages of another were withheld", () => {
+    const sealed = { ...manifest, coverage: { ...manifest.coverage,
+      references_omitted: [{ id: CCTP, name: "CCTP scanné.pdf", reason: "no_text" }, { id: "d2", name: "CCTP bordereau.txt", reason: "no_prescription" }],
+      references_withheld: [{ id: "d3", name: "CCTP lot 9.pdf", passages: 3 }, { id: "d4", name: "CCTP lot 10.pdf", passages: 0 }] } };
+    expect(toAffaireTakeoffCoverage(sealed, "all")).toMatchObject({
+      referencesOmitted: [{ name: "CCTP scanné.pdf", reason: "no_text" }, { name: "CCTP bordereau.txt", reason: "no_prescription" }],
+      referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }],
+    });
+    expect(toAffaireTakeoffCoverage(sealed, { planFiles: new Set(), documents: new Set() })?.referencesWithheld)
+      .toEqual([{ name: "Pièce 1", passages: 3 }]);
+  });
+
   it("shows no coverage for a request without a sealed manifest", () => {
     expect(toAffaireTakeoffCoverage(null, "all")).toBeNull();
     expect(toAffaireTakeoffCoverage({ coverage: {} }, "all")).toBeNull();

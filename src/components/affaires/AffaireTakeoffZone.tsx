@@ -40,7 +40,11 @@ const OMITTED_PLAN: Record<string, string> = {
   not_requested: "lu par une analyse précédente",
   not_selected: "non lu dans cette demande",
 };
-const OMITTED_REFERENCE: Record<string, string> = { unreadable: "illisible", unsupported_format: "format non lu", limit: "limite atteinte" };
+const OMITTED_REFERENCE: Record<string, string> = {
+  unreadable: "illisible", unsupported_format: "format non lu", limit: "limite atteinte",
+  no_text: "sans texte lisible, non transmis au lecteur de plans",
+  no_prescription: "aucun passage de prescription à transmettre au lecteur de plans",
+};
 
 type AffaireTakeoffZoneProps = {
   projectId: string;
@@ -260,6 +264,12 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           </p>
         ) : null}
         {omitted.length > 0 ? <p className="text-xs text-muted-foreground">Pièces non lues : {omitted.join(", ")}.</p> : null}
+        {coverage?.referencesWithheld?.length ? (
+          <p className="text-xs text-muted-foreground">
+            Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : {coverage.referencesWithheld
+              .map((piece) => `${piece.name} (${piece.passages})`).join(", ")}.
+          </p>
+        ) : null}
         {model.dossierChange ? (
           <div className="rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm">
             <p className="font-medium text-foreground">Dossier modifié depuis l’analyse</p>
