@@ -1599,6 +1599,19 @@
         "La fonction save_takeoff_page_surface_basis utilise SECURITY INVOKER. Parmi les rôles API, seul service_role peut l’exécuter. Les dix signatures associées vérifiées sont présentes au catalogue.",
         "Le projet indiquait ACTIVE_HEALTHY avant et après l’application. Le conseiller de sécurité a retourné les quatre avis de mêmes identifiants avant et après."
       ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Métré · comptage vérifié des symboles avant le report au devis (PR #947)",
+      "migrations": [
+        "20261204020858_takeoff_retain_verified_count"
+      ],
+      "checks": [
+        "La PR https://github.com/thannous/HEX_BC/pull/947 a été fusionnée dans main au commit a46d3fd4564c004e31b1c215d4e0ef416eca6a72. Les fonctions de revue et de lecture des plans étaient présentes au prévol. Le projet partagé était actif et sain avant et après l’application.",
+        "Supabase a enregistré la migration sous la version 20261204035028. Le SQL de 22 952 octets correspond au fichier fusionné et au manifeste avec le SHA-256 f4dd971ec264d44adb19dcca3ca7c4a479fe2920a9e77a4f54037337481dafde. Le registre est passé de 514 à 515 entrées et les 514 couples version et nom antérieurs ont gardé la même empreinte.",
+        "Les huit corps de fonction correspondent au SQL fusionné, avec un search_path vide. Les droits des fonctions de revue et de validation existantes sont inchangés. Parmi les rôles API, seul service_role peut lire la nouvelle empreinte de périmètre. Une lecture sur un périmètre vide renvoie une empreinte valide.",
+        "Le conseiller de sécurité a retourné les quatre mêmes avis. Les parcours vannes et les contrôles d’isolation ont utilisé une pile locale avec des plans fictifs."
+      ]
     }
   ]
 }
