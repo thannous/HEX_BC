@@ -202,6 +202,17 @@ function networkOfName(text: string): NetworkCode | "two" | null {
 }
 
 /**
+ * Whether a text names a network anywhere in it, however it is laid out (« B2 · ECS - cuivre DN 16 », « Eau chaude
+ * sanitaire sous dalle »): one of its words is a network's code, or consecutive words a network's name. Wider than
+ * networkOfLegendText, which wants the text to name one network and nothing else: it never gives a class, it only
+ * keeps a guard from taking a network's row for another thing's (group-evidence.ts otherLegendRow, TI-704).
+ */
+export function mentionsNetwork(text: string) {
+  const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+  return words.some((word, index) => NETWORK_TOKENS[word] !== undefined || NETWORK_NAMES.some(([parts]) => parts.every((part, offset) => words[index + offset] === part)));
+}
+
+/**
  * The network the text of a legend row names (TI-755): a code alone (networkOfLegendCode), a network named in full
  * (« Eau froide », « Retour eau glacée »), or a description followed by its code in brackets (« Eau froide (EF) »,
  * « Alimentation (EF) »), whose words, when they name a network, must name the code's (or combine with it as segments

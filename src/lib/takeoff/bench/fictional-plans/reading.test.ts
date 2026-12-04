@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { createDecisionsTokenBudget } from "@/lib/ai/decisions-budget";
 import { loadBenchDataset } from "@/lib/takeoff/bench/dataset";
 import { FICTIONAL_PLANS_CONTROL_FILE, FICTIONAL_PLANS_DIRECTORY, type FictionalControl, type FictionalControlCase } from "@/lib/takeoff/bench/fictional-plans/dataset";
 import type { DocumentRun } from "@/lib/takeoff/bench/run";
@@ -10,6 +11,7 @@ import { buildScoreScopes, scoreScopes, type ScopeScore } from "@/lib/takeoff/be
 import { runVectorBench, type VectorReadingSummary } from "@/lib/takeoff/bench/vector-run";
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
+import { classifyVectorGroups, decisionsOfOutcome } from "@/lib/takeoff/vectors/group-decisions-server";
 import { vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
@@ -139,6 +141,28 @@ describe("the vector reading of the fictional plumbing set", () => {
     expect(classesOf("hors-liste", entry.outside_truth.map((pipe) => pipe.color))).toEqual(entry.outside_truth.map(() => null));
     expectRead("hors-liste", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
     expect(score.false_positives).toEqual([]);
+  });
+
+  it("gives a pipe the legend alone names outside the list, drawn along the hot water, neither that network nor any length (TI-704)", async () => {
+    // By keywords the pipe has no class, and its two strokes are candidates of the classification. Its rules are read
+    // here as the worker reads them once no call is left (never a model): the band along the hot water gave both
+    // strokes ECS, and their length a second « ECS » line.
+    const { entry } = sheet("hors-liste-le-long");
+    const [pipe] = entry.outside_truth;
+    const hotWater = entry.lengths.find((length) => length.network === "ECS");
+    if (!pipe || !hotWater) throw new Error("The sheet draws no pipe outside the list along the hot water.");
+    const { selected: [document] } = await loadBenchDataset(path.resolve(FICTIONAL_PLANS_DIRECTORY), [entry.document]);
+    const extraction = await extractVectorPage(document.bytes, 1);
+    const keywords = readVectorPage(extraction);
+    const outcome = await classifyVectorGroups({ bytes: document.bytes, extraction, reading: keywords, owner: { userId: "fictif", tenantId: "fictif" } as never,
+      context: { tenantId: "fictif", projectId: "fictif", preparationFingerprint: "fictif" }, budget: createDecisionsTokenBudget(1, 1), limits: { maxBatchCalls: 0 } });
+    const reading = readVectorPage(extraction, { decisions: decisionsOfOutcome(outcome) });
+    expect(reading.groups.filter((group) => group.colors.includes(pipe.color)).map((group) => group.class)).toEqual([null]);
+    // Neither stroke of the pipe, nor any other group, holds a class from a rule; the sheet gives its three lengths and no other line.
+    expect(reading.groups.filter((group) => group.source === "rule")).toEqual([]);
+    const { items } = vectorItemsWithDoubts(reading, entry.document);
+    expect(items.filter((item) => item.designation.startsWith("ECS")).map((item) => item.quantity)).toEqual([hotWater.length_m]);
+    expect(items.map((item) => item.designation.split(" ")[0]).sort()).toEqual(entry.lengths.map((length) => length.network).sort());
   });
 
   it("measures neither the grid axes, the background lines nor the air duct drawn around the pipes", () => {
