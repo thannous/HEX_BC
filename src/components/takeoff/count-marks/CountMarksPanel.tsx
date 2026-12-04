@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
-import { CountSymbolCandidate } from "@/components/takeoff/count-marks/CountSymbolCandidate";
+import { CountSymbolCandidate, CountSymbolEvidence } from "@/components/takeoff/count-marks/CountSymbolCandidate";
 import { CountSymbolLegendReview, CountSymbolReview } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
@@ -552,7 +552,9 @@ function DraftBar({ marks, numbers, bar, onSave, compact }: { marks: CountMarksC
   );
 }
 
-export function CountMarksPanel({ sent = false, confirmationHref = null }: { sent?: boolean; confirmationHref?: string | null } = {}) {
+export function CountMarksPanel({ sent = false, confirmationHref = null, className }: {
+  sent?: boolean; confirmationHref?: string | null; className?: string;
+} = {}) {
   const marks = useCountMarks();
   const symbolReview = Boolean(useCountSymbolSearch()?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
@@ -586,10 +588,13 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
   if (!marks || marks.status === "none") return null;
   const dialogMark = marks.dialog ? marks.shown.find((mark) => mark.markId === marks.dialog!.markId) ?? null : null;
   const loaded = marks.loaded;
+  const selected = marks.shown.find(({ markId }) => markId === marks.activeId)?.mark
+    ?? marks.removed?.marks.find(({ markId }) => markId === marks.activeId);
+  const selectedSymbol = symbolSearchProposal(selected);
 
   return (
     <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panelOpen}
-      className="flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface" data-testid="reperes-panneau">
+      className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau">
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
       <CountSymbolReview enabled={tab === "list" && marks.panelOpen} />
       {marks.status === "refused" ? (
@@ -646,6 +651,9 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
             {tab === "list" ? (
               <>
                 <CountSymbolSearchSummary />
+                {selectedSymbol ? <div className="border-b border-border px-3 py-1.5">
+                  <CountSymbolEvidence proposal={selectedSymbol} />
+                </div> : null}
                 <MarksList marks={marks} numbers={numbers} />
                 <label className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
                   <input type="checkbox" checked={withRemoved} onChange={(event) => {

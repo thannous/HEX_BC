@@ -64,6 +64,23 @@ brouillon du devis. Le prix unitaire reste celui de la ligne. Les règles d’en
 s’appliquent en présence d’une quantité DPGF, d’une saisie ou d’un apport antérieur.
 Une révision écartée conserve son bilan antérieur et affiche la relecture requise.
 
+Dans l’Atelier de métré, **Comptage des symboles** ouvre la feuille du poste et
+la revue des repères. Lorsque le membre peut modifier le comptage sur la feuille
+affichée, deux outils WebMCP s’ajoutent.
+
+- `lire_feuille_comptage` renvoie les identifiants `poste`, `reponse` et `page`,
+  le nom de la feuille et l’exemple encadré sur cette feuille, s’il existe.
+- `proposer_reperes_metre` attend ces trois identifiants. Il utilise l’exemple
+  encadré ou le rectangle `exemple.cadre`, dont les coordonnées sont normalisées
+  depuis le coin supérieur gauche du PDF affiché. `exemple.equipement` précise
+  que le symbole d’exemple est lui-même à compter. Une recherche crée des repères
+  proposés et ouvre la même revue que le bouton de recherche.
+
+La fiche d’un repère relie sa position au symbole d’origine et indique la
+méthode de rapprochement. Le chiffreur arbitre les propositions, vérifie les
+pages, puis compare le comptage vérifié à la référence DPGF. Il choisit le
+comptage dans le détail du poste avant de confirmer l’envoi au devis.
+
 Dans l’application ChatGPT, ouvrir **Outils du site** dans la barre
 d’adresse. Dans Chrome avec WebMCP activé, ouvrir **DevTools › Application ›
 WebMCP**. Chaque outil se retire quand la vue qui le publie est quittée.

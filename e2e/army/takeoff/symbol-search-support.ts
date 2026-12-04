@@ -17,6 +17,7 @@ export const ANNEX_ORACLE: Valve[] = [{ page: 2, x: 326, y: 168, scale: 0.9 }];
 export const REVIEW_EXAMPLE = { page: 2, x: 122, y: 165 };
 export const REVIEW_LEGEND = { page: 2, x: 91, y: 88, legend: true };
 export const REVIEW_LOOKALIKE = { page: 2, x: 525, y: 219, lookalike: true };
+export const PILOT_LOOKALIKES = [REVIEW_LOOKALIKE, { page: 7, x: 330, y: 320, lookalike: true }];
 export const REVIEW_EQUIPMENT: readonly Valve[] = [
   REVIEW_EXAMPLE, { page: 2, x: 248, y: 165 }, { page: 2, x: 391, y: 152 },
   { page: 2, x: 161, y: 274 }, { page: 2, x: 320, y: 310 }, { page: 2, x: 478, y: 315 },
@@ -69,6 +70,19 @@ export async function symbolSearchPdf(kind: "vector" | "raster", symbols: readon
     context.fillStyle = "#fcfcfb";
     context.fillRect(0, 0, width, height);
     for (const shape of shapes) {
+      if (shape.legend) {
+        context.fillStyle = "#292929";
+        context.font = "12px sans-serif";
+        context.fillText("LÉGENDE", shape.x - 26, shape.y - 22);
+      }
+      if (shape.lookalike) {
+        context.strokeStyle = "#e60d0d";
+        context.lineWidth = 1.8;
+        context.beginPath();
+        context.moveTo(shape.x + 14, shape.y - 7);
+        context.lineTo(shape.x + 18, shape.y - 11);
+        context.stroke();
+      }
       context.strokeStyle = "#292929";
       context.lineWidth = 1.2 * (shape.scale ?? 1);
       for (const path of strokes(shape)) {

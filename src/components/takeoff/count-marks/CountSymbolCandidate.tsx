@@ -3,13 +3,21 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
-import { Button } from "@/components/ui/button";
+import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { TakeoffCountMark } from "@/lib/takeoff/count-marks";
+import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 
 const PREVIEW_WIDTH = 126;
 const PREVIEW_HEIGHT = 84;
 
 type Proposal = TakeoffCountMark["proposals"][number];
+
+const MATCH_REASONS: Record<string, string> = {
+  symbol_vector: "Le tracé vectoriel correspond au symbole d’exemple.",
+  symbol_raster: "La forme sur le scan correspond au motif du symbole d’exemple.",
+  symbol_keypoints: "Les points caractéristiques correspondent au symbole d’exemple.",
+};
 
 function paintExcerpt(sheet: HTMLCanvasElement, preview: HTMLCanvasElement, box: number[]) {
   const [x0, y0, x1, y1] = box;
@@ -56,5 +64,67 @@ export function CountSymbolCandidate({ markId, proposal, name, large = false }: 
         className={large ? "block h-[5.25rem] w-[7.875rem] rounded-sm bg-white" : "block h-[2.625rem] w-[3.9375rem] rounded-sm bg-white"} /> : null}
       <span>Voir sur le plan</span>
     </Button>
+  );
+}
+
+export function CountSymbolEvidence({ proposal }: { proposal: Proposal }) {
+  const marks = useCountMarks();
+  const search = useCountSymbolSearch();
+  const preview = useRef<HTMLCanvasElement>(null);
+  const proof = proposal.symbolProof;
+  const example = proof?.example;
+  const reference = proof?.reference;
+  const plan = search?.result?.report.plans.find(({ answerId }) => answerId === proposal.answerId);
+  const target = proof?.target ?? plan;
+  const revision = target?.revision ?? (example?.answerId === proposal.answerId ? reference?.revision : null);
+  const frame = marks?.planFrame;
+  const drawing = frame?.drawing;
+  const sameAnswer = marks?.answer?.answerId === example?.answerId;
+  const sheet = example && drawing?.answerId === example.answerId && frame?.page === example.page && !marks?.pointingBlocked
+    ? drawing.canvas : null;
+  const painted = frame?.painted;
+  const box = example?.box;
+  const canOpenHere = search && example && (sameAnswer || reference) && search.hasPage(example.answerId, example.page);
+  const originalSheet = !canOpenHere && example && reference?.fileId
+    ? `${attestedTakeoffPlanHref(reference.jobId, reference.fileId)}#page=${example.page}` : null;
+  useLayoutEffect(() => {
+    if (sheet?.current && preview.current && painted && box) paintExcerpt(sheet.current, preview.current, [box.x0, box.y0, box.x1, box.y1]);
+  }, [box, painted, sheet]);
+
+  function openExample() {
+    if (!example) return;
+    if (sameAnswer) search?.openExample(example);
+    else if (reference) search?.openExample(example, { ...reference, answerId: example.answerId });
+  }
+
+  return (
+    <dl className="min-w-0 space-y-0.5 text-xs" data-testid="symbol-proof">
+      <div>
+        <dt className="inline font-medium">Repère sur le plan</dt>{" · "}
+        <dd className="inline">{target?.planName ?? search?.planName ?? "Feuille affichée"}, page {marks?.page}
+          {revision ? ` · indice ${revision}` : null}</dd>
+      </div>
+      {reference ? <div>
+        <dt className="inline font-medium">Poste recherché</dt>{" · "}<dd className="inline">{reference.itemLabel}</dd>
+      </div> : null}
+      {example ? <div className="flex flex-wrap items-center gap-x-1">
+        <dt className="font-medium">{reference?.inLegend ? "Entrée de légende" : "Symbole d’exemple"}</dt>
+        <dd className="flex min-w-0 flex-wrap items-center gap-1">
+          <span>{reference?.planName ? `${reference.planName}, ` : ""}page {example.page}
+            {reference?.revision ? ` · indice ${reference.revision}` : null}</span>
+          {sheet ? <canvas ref={preview} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden="true"
+            className="h-[2.625rem] w-[3.9375rem] rounded-sm bg-white" /> : null}
+          {canOpenHere ? <Button size="xs" variant="ghost" onClick={openExample}>
+            {reference?.inLegend ? "Voir la légende" : "Voir l’exemple"}
+          </Button> : null}
+          {originalSheet ? <a href={originalSheet} target="_blank" rel="noopener noreferrer"
+            className={buttonVariants({ variant: "ghost", size: "xs" })}>Ouvrir la feuille d’origine</a> : null}
+        </dd>
+      </div> : null}
+      <div>
+        <dt className="inline font-medium">Rapprochement</dt>{" · "}
+        <dd className="inline">{MATCH_REASONS[proposal.method] ?? "Recherche par exemple."}</dd>
+      </div>
+    </dl>
   );
 }

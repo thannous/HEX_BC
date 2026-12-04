@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
-import { CountSymbolCandidate } from "@/components/takeoff/count-marks/CountSymbolCandidate";
+import { CountSymbolCandidate, CountSymbolEvidence } from "@/components/takeoff/count-marks/CountSymbolCandidate";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolVerifyPage, sameSymbolPage, searchedSymbolPage, useCountSymbolSearch, type SymbolReviewPlace } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import {
@@ -150,6 +150,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
               if (!cannotDecide) marks.openDialog("remove", id);
             }}>Retirer ce candidat</Button>
           </div>
+          {proposal ? <CountSymbolEvidence proposal={proposal} /> : null}
           {onSheet && !id ? <CountSymbolVerifyPage /> : null}
           {saveBeforeNext && !id ? <p className="text-xs">Enregistrez les décisions pour passer au plan suivant.</p>
             : atEditLimit ? <p className="text-xs">Enregistrez les décisions pour poursuivre la revue.</p> : null}

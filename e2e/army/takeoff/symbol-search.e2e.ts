@@ -12,10 +12,10 @@ import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { isOwnedLoopback } from "../local/owned-business-inputs";
 import { describe, expect, nativeTest as test } from "./native-ui";
-import { seedItemSendAffaire } from "./poste-send-support";
+import { countOwnedReceipts, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 import {
   ANNEX_ORACLE, EXAMPLE, FALSE_POSITIVE, LEGEND_COPY, MANUAL, OUTSIDE, RASTER_ORACLE, SYMBOL_SHEET, VECTOR_ORACLE,
-  REVIEW_EQUIPMENT, REVIEW_EXAMPLE, REVIEW_LEGEND, REVIEW_LOOKALIKE, symbolSearchPdf,
+  PILOT_LOOKALIKES, REVIEW_EQUIPMENT, REVIEW_EXAMPLE, REVIEW_LEGEND, REVIEW_LOOKALIKE, symbolSearchPdf,
 } from "./symbol-search-support";
 
 const OPTIONS = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
@@ -48,6 +48,219 @@ const previewInk = (browser: Browser, markId: string) => browser.evaluate((markI
 }, markId);
 
 describe("Recherche de symboles par exemple", () => {
+  for (const mode of ["vector", "raster"] as const) {
+    test(`SYMBOLE-ATELIER-${mode} transfère les vannes vérifiées au devis à 500 € HT`, OPTIONS, async ({ ui }) => {
+      const { app, army, browser, screen } = ui;
+      const useWebMcp = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
+      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: `SYM${mode === "vector" ? "TPV" : "TPR"}` });
+      const name = `Vannes-pilote-${mode}-indice-B.pdf`;
+      const pdf = await symbolSearchPdf(mode, [...REVIEW_EQUIPMENT, REVIEW_LEGEND, ...PILOT_LOOKALIKES]);
+      const fixture = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-SYMBOLE-PILOTE-${mode}`, labels: [LABEL],
+        dpgfLabels: [LABEL], referenceQuantities: { [LABEL]: 8 },
+        plans: [{ name, revision: "B", pdf, measures: mode === "vector" ? { [LABEL]: { quantity: 12, page: 2 } } : {} }] });
+      const itemId = fixture.items[LABEL];
+      const [plan] = fixture.plans;
+      const destination = await seedRetainDestination(fixture.projectId, itemId, owner.tenantId, owner.userId, 8,
+        { label: LABEL, pu: 5000, saleCoefficientFo: 1 });
+      const root = `/dashboard/affaires/${fixture.projectId}/takeoff`;
+      const api = `/api/affaires/${fixture.projectId}/takeoff`;
+      const report = ui.locator('[data-testid="symbol-search-report"]');
+      const candidateProof = ui.locator('[data-testid="symbol-proof"]');
+      const row = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
+      await app.open(`${root}?revue=affaire`);
+      await waitForHydration(browser);
+      if (mode === "vector") {
+        await screen.getByRole("button", "Atelier de métré", { exact: true }).click();
+        await screen.getByRole("button", "Comptage des symboles", { exact: true }).click();
+      } else {
+        await screen.getByRole("button", `Compter les symboles de « ${LABEL} »`, { exact: true }).click();
+      }
+      await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible();
+      const workshop = await browser.url();
+
+      async function drawLegend(buttonName: string) {
+        await screen.getByRole("button", buttonName, { exact: true }).click();
+        const area = await browser.evaluate(async ({ frame, point, size }) => {
+          const selector = `${frame} [data-testid="symbol-search-rectangle"]`;
+          let previous: DOMRect | null = null;
+          const deadline = performance.now() + 10_000;
+          while (performance.now() < deadline) {
+            await new Promise(requestAnimationFrame);
+            const overlay = document.querySelector(selector);
+            const sheet = overlay?.getBoundingClientRect() ?? null;
+            if (sheet && previous && sheet.left === previous.left && sheet.top === previous.top && sheet.width === previous.width && sheet.height === previous.height) {
+              const x0 = sheet.left + sheet.width * (point.x - 16) / size.width;
+              const x1 = sheet.left + sheet.width * (point.x + 16) / size.width;
+              const y0 = sheet.top + sheet.height * (point.y - 15) / size.height;
+              const y1 = sheet.top + sheet.height * (point.y + 13) / size.height;
+              if (overlay?.contains(document.elementFromPoint(x0, y0)) && overlay.contains(document.elementFromPoint(x1, y1))) {
+                return { x0, x1, y0, y1 };
+              }
+            }
+            previous = sheet;
+          }
+          throw new Error("Le cadre de légende n’est pas accessible sur la feuille affichée.");
+        }, { frame: readingFrame, point: REVIEW_LEGEND, size: SYMBOL_SHEET });
+        await browser.mouse.move(area.x0, area.y0);
+        await browser.mouse.down();
+        await browser.mouse.move(area.x1, area.y1);
+        await browser.mouse.up();
+        await expect(ui.locator('[data-testid="symbol-search-rectangle"]')).toHaveCount(0);
+      }
+      await drawLegend("Encadrer le symbole");
+      await drawLegend("Exclure une zone de légende");
+      if (useWebMcp) {
+        await expect.poll(async () => (await browser.webmcp.tools()).map(({ name }) => name)).toContain("proposer_reperes_metre");
+        const shown: { current?: { poste: string; reponse: string; page: number } } = {};
+        await expect.poll(async () => shown.current = await browser.webmcp.callTool("lire_feuille_comptage", {}) as typeof shown.current)
+          .toMatchObject({ poste: itemId, reponse: expect.any(String), page: 2, plan: name });
+        const current = shown.current!;
+        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: 7 }))
+          .toMatchObject({ erreur: expect.any(String) });
+        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: current.page }))
+          .toMatchObject({ état: "à vérifier dans la revue des repères" });
+      } else {
+        await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
+      }
+      await expect(report).toBeVisible({ timeout: 60_000 });
+      const search = (await apiRequest<Envelope<SymbolSearchResponse>>(browser, "GET", `${api}/count-marks/symbol-search?poste=${itemId}`)).body.data;
+      const [{ answerId, pages, sha256 }] = search.report.plans;
+      expect(sha256).toBe(plan.digest);
+      expect(pages.map(({ page, status }) => [page, status])).toEqual([[2, mode], [7, mode]]);
+      const readPage = async (page: number, states = "") => {
+        const result = await apiRequest<Envelope<CountMarksView>>(browser, "GET", `${api}/count-marks?reponse=${answerId}&page=${page}${states}`);
+        expect(result.status).toBe(200);
+        return result.body.data;
+      };
+      expect((await readPage(2)).summary).toMatchObject({ retained: 0, quantity: null });
+      const controlStarted = performance.now();
+      const decisions: Array<{ id: string; page: number; retained: boolean }> = [];
+      for (const page of [2, 7]) {
+        await report.getByRole("button", new RegExp(`Page ${page} ·`)).click();
+        await expect(screen.getByRole("img", `${name}, page ${page}`, { exact: true })).toBeVisible();
+        const { marks } = await readPage(page);
+        const equipment = REVIEW_EQUIPMENT.filter((point) => point.page === page);
+        const lookalikes = PILOT_LOOKALIKES.filter((point) => point.page === page);
+        for (const point of equipment) expect(marks.filter((mark) => distance(mark, point) < 8)).toHaveLength(1);
+        for (const mark of marks) {
+          const keep = equipment.some((point) => distance(mark, point) < 8);
+          expect(keep || lookalikes.some((point) => distance(mark, point) < 8)).toBe(true);
+          await row(mark.markId).getByRole("button", /Voir sur le plan/).click();
+          await expect(candidateProof).toContainText(`${name}, page ${page} · indice B`);
+          await expect(candidateProof).toContainText("Entrée de légende");
+          await expect(candidateProof).toContainText(LABEL);
+          if (keep) {
+            await row(mark.markId).getByRole("button", /^Retenir/).click();
+          } else {
+            await row(mark.markId).getByRole("button", /^Retirer/).click();
+            const dialog = screen.getByRole("dialog");
+            await dialog.getByRole("radio", "Pas ce poste").click();
+            await dialog.getByRole("button", "Retirer le repère", { exact: true }).click();
+          }
+          decisions.push({ id: mark.markId, page, retained: keep });
+        }
+        await report.getByRole("button", "Vérifier cette page", { exact: true }).click();
+        await screen.getByRole("button", `Enregistrer (${marks.length + 1})`, { exact: true }).click();
+        await expect.poll(async () => (await readPage(page)).summary.pages.find((entry) => entry.page === page)?.state).toBe("verified");
+      }
+      const controlMs = Math.round(performance.now() - controlStarted);
+      expect(decisions.filter(({ retained }) => retained)).toHaveLength(10);
+      expect(decisions.filter(({ retained }) => !retained)).toHaveLength(2);
+      const comparison = ui.locator('[data-testid="symbol-count-dpgf"]');
+      await expect(comparison).toContainText("Comptage vérifié 10 u");
+      await expect(comparison).toContainText("Référence DPGF 8 u");
+      await expect(comparison).toContainText("Écart +2 u");
+      const confirmed = await app.screenshot(`symbole-atelier-${mode}-dpgf`);
+      await screen.getByRole("link", "Confirmer le comptage du poste sur ce plan", { exact: true }).click();
+      const measure = `${api}/items/measures/${answerId}`;
+      const offered = (await apiRequest<Envelope<{ verified_count: { revision: string } }>>(browser, "GET", measure)).body.data;
+      expect(offered.verified_count).toMatchObject({ quantity: 10, gap: 2, gap_required: true });
+      const dropPage = `update public.takeoff_preparations set draft=jsonb_set(draft,'{sources,0,pages}','[2]'::jsonb),
+        revision=revision+1,confirmed_snapshot=null,confirmed_at=null,confirmed_by=null where project_id='${fixture.projectId}';`;
+      if (mode === "vector") {
+        const tryRetentionAfter = async (label: string, change: string) => (await querySql(`begin;
+          ${change}
+          set local "request.jwt.claims"='{"role":"authenticated","sub":"${owner.userId}"}';
+          set local "request.jwt.claim.sub"='${owner.userId}';
+          set local "request.jwt.claim.role"='authenticated';
+          set local role authenticated;
+          select public.retain_takeoff_measure('${owner.tenantId}','${fixture.projectId}','${answerId}','${randomUUID()}',
+            jsonb_build_object('revision','${offered.verified_count.revision}','quantity_source','verified_count',
+              'gap_checked',true,'rules_checked',false,'proof_checked',false)) ->> 'outcome';
+          rollback;`).catch((error: unknown) => { throw new Error(label, { cause: error }); })).at(-1);
+        expect(await tryRetentionAfter("Confirmer après avoir retiré une page", dropPage)).toBe("stale");
+        expect(await tryRetentionAfter("Confirmer après le dépôt d’un autre indice", `set local session_replication_role=replica;
+          insert into public.plan_files(tenant_id,plan_set_id,file_path,file_name,file_type,file_size_bytes,page_count,metadata)
+          select tenant_id,plan_set_id,file_path||'.indice-c','Vannes-pilote-vector-indice-C.pdf',file_type,file_size_bytes,page_count,
+            jsonb_build_object('revision','C') from public.plan_files where id='${plan.fileId}';
+          set local session_replication_role=origin;`)).toBe("stale");
+        expect(await tryRetentionAfter("Confirmer après une recherche qui laisse une feuille sélectionnée sans lecture", `
+          set local session_replication_role=replica;
+          update public.takeoff_count_mark_commands set result=jsonb_set(result,'{report,plans,0,pages}',
+            result#>'{report,plans,0,pages}'||'[{"page":3,"status":"not_read","matches":0}]'::jsonb)
+          where tenant_id='${owner.tenantId}' and project_id='${fixture.projectId}' and result->>'symbol_item_id'='${itemId}';
+          set local session_replication_role=origin;`)).toBe("stale");
+        expect(await tryRetentionAfter("Confirmer après une modification documentaire", `update public.takeoff_preparations set draft=jsonb_set(draft,'{sources}',draft->'sources'||jsonb_build_array(
+          (draft#>'{sources,0}')||jsonb_build_object('kind','dpgf','document_id','${randomUUID()}','document_name','DPGF fictive.pdf'))),
+          revision=revision+1,confirmed_snapshot=null,confirmed_at=null,confirmed_by=null where project_id='${fixture.projectId}';`)).toBe("applied");
+      }
+      const refused = await apiRequest(browser, "POST", measure, { intent_key: randomUUID(), acknowledgement: {
+        revision: offered.verified_count.revision, quantity_source: "verified_count", gap_checked: false, proof_checked: false, rules_checked: false,
+      } });
+      expect(refused.status).toBe(409);
+      await screen.getByRole("button", "Retenir le comptage vérifié (10 u)", { exact: true }).click();
+      const retention = screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
+      await expect(retention).toContainText("Comptage vérifié · 10 u");
+      await expect(retention).toContainText("Écart à la DPGF · 2 u");
+      const retain = retention.getByRole("button", "Retenir cette mesure", { exact: true });
+      await expect(retain).toBeDisabled();
+      await retention.getByRole("checkbox", /écart/i).check();
+      await retain.click();
+      await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();
+      expect(await querySql(`select quantity_source from public.takeoff_item_answer_decisions where answer_id = '${answerId}';`))
+        .toEqual(["verified_count"]);
+      if (mode === "vector") {
+        const pending = `select count(*) from private.takeoff_item_send_resolved_parts('${owner.tenantId}','${fixture.projectId}',
+          '${plan.jobId}',array[2,7]) part where part->>'answer_id'='${answerId}' and part->>'kind'='verified_count';`;
+        const counts = await querySql(`begin; ${pending} ${dropPage} ${pending}
+          select quantity_source from public.takeoff_item_answer_decisions where answer_id='${answerId}'; rollback;`);
+        expect(counts).toEqual(["1", "0", "verified_count"]);
+      }
+      expect((await readOwnedLines(fixture.projectId)).find(({ id }) => id === destination.line)?.quantity).toBe(8);
+      await app.open(root);
+      await waitForHydration(browser);
+      await screen.getByRole("button", `Envoyer ce plan au devis : « ${name} »`, { exact: true }).click();
+      const send = screen.getByRole("dialog", `Envoyer le plan « ${name} » au devis`, { exact: true });
+      const contribution = send.getByTestId(`item-send-line-${itemId}-dpgf`);
+      await expect(contribution).toContainText("10 u");
+      await expect(contribution).toContainText("Comptage vérifié");
+      await expect(send).toContainText("8 u · 25 %");
+      const reconciliation = send.getByRole("checkbox", /vérifié le rapprochement/);
+      if (await reconciliation.count()) await reconciliation.check();
+      await send.getByRole("button", new RegExp(`^Envoyer « ${name}`)).click();
+      await expect(browser).toHaveURL(new RegExp(`/dashboard/estimates/${destination.version}/edit`), { timeout: 60_000 });
+      const persisted = (await readOwnedLines(fixture.projectId)).find(({ id }) => id === destination.line);
+      expect(persisted?.quantity).toBe(10);
+      expect(await countOwnedReceipts(fixture.projectId)).toBe(1);
+      expect(await querySql(`select jsonb_build_array(pu_ht_cents, line_total_ht_cents) from public.estimate_items
+        where id = '${destination.line}' and version_id = '${destination.version}';`)).toEqual(["[5000, 50000]"]);
+      await expect(ui.locator(`[data-estimate-item-id="${destination.line}"]`)).toContainText(/500,00\s*€/);
+      const editor = await app.screenshot(`symbole-atelier-${mode}-devis`);
+
+      await app.open(workshop);
+      await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible();
+      const first = decisions.find(({ page, retained }) => page === 2 && retained)!;
+      await expect(row(first.id)).toContainText("Retenu");
+      await row(first.id).getByRole("button", /Voir sur le plan/).click();
+      await expect(candidateProof).toContainText("Entrée de légende");
+      const removed = await Promise.all([2, 7].map((page) => readPage(page, "&etats=removed")));
+      expect(removed.flatMap(({ marks }) => marks.map(({ markId, reasonCode }) => [markId, reasonCode])).sort())
+        .toEqual(decisions.filter(({ retained }) => !retained).map(({ id }) => [id, "not_this_item"]).sort());
+      await recordEvidence(army, `SYMBOLE-ATELIER-${mode}`, { report: search.report, source: useWebMcp ? "WebMCP" : "interface",
+        controlMs, decisions, amounts: { measured: 10, dpgf: 8, difference: 2, unitHtCents: 5000, totalHtCents: 50000 }, screenshots: [confirmed, editor] });
+    });
+  }
+
   for (const mode of ["vector", "raster"] as const) {
     const digital = mode === "vector";
     test(`SYMBOLE-${mode} encadre, recherche, corrige et vérifie le comptage d’un poste`, OPTIONS, async ({ ui }) => {

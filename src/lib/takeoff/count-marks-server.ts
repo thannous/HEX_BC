@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { asRecord } from "@/lib/value-guards";
 import type { Database } from "@/types/database";
 import {
@@ -17,6 +18,7 @@ import {
   type TakeoffCountMarkEditRefusal,
   type TakeoffCountMarkEditResult,
   type TakeoffCountMarkGesture,
+  type TakeoffCountMarkProposal,
   type TakeoffCountMarksPage,
   type TakeoffCountMarkState,
   type TakeoffCountMarkSummary,
@@ -36,6 +38,7 @@ import {
   type CountMarksView,
   type TakeoffCountMarksReadOnlyReason,
 } from "./count-marks-contracts";
+import { symbolProofSchema, symbolSearchProofTargetsSchema, type SymbolProof } from "./count-marks-symbol-contracts";
 
 /**
  * The readers and the edit of the counted marks of an affaire's items (lot 5), with the member's session: the database
@@ -142,6 +145,39 @@ async function memberNames(access: AffaireAccess, people: Iterable<string | null
   return names;
 }
 
+function exampleCommandId({ method, sourceRef }: TakeoffCountMarkProposal) {
+  if (!method.startsWith("symbol_") || !sourceRef) return undefined;
+  return /^example:([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.exec(sourceRef)?.[1];
+}
+
+async function symbolProofs(access: AffaireAccess, marks: TakeoffCountMarksPage["marks"]) {
+  const ids = [...new Set(marks.flatMap(({ proposals }) => proposals.map(exampleCommandId)).filter((id) => id !== undefined))];
+  const proofs = new Map<string, { proof: SymbolProof; targets: Map<string, NonNullable<SymbolProof["target"]>> }>();
+  if (!ids.length) return proofs;
+  const { context, project } = access;
+  // The example can live on another sheet. Only members who can open the dossier's plans may see it.
+  const visibility = await context.supabase.rpc("can_access_takeoff_project", { p_project_id: project.id, p_tenant_id: context.tenantId });
+  if (visibility.error) throw mapSupabaseError(visibility.error, READ_FAILURE);
+  if (visibility.data !== true) return proofs;
+  // These keys come from the already authorised page, never from request parameters. Only project evidence is read.
+  const client = createServiceRoleClient();
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const { data, error } = await client.from("takeoff_count_mark_commands")
+      .select("id, example:result->report->example, reference:result->report->reference, proof_targets:result->report->proofTargets")
+      .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("kind", "edit")
+      .in("id", ids.slice(offset, offset + 100));
+    if (error) throw mapSupabaseError(error, READ_FAILURE);
+    for (const { id, example, reference, proof_targets } of data ?? []) {
+      const proof = symbolProofSchema.safeParse({ example, reference: reference ?? undefined });
+      if (!proof.success) continue;
+      const reportTargets = symbolSearchProofTargetsSchema.safeParse(proof_targets);
+      const targets = new Map((reportTargets.data ?? []).map(({ answerId, planName, revision }) => [answerId, { planName, revision }]));
+      proofs.set(id, { proof: proof.data, targets });
+    }
+  }
+  return proofs;
+}
+
 /**
  * The marks of one answer on one page for the detail of its item: the page of marks (the server's total apart from the
  * number loaded), the answer's server-side count, and whether this member may correct them now (and why not). A page out
@@ -165,13 +201,21 @@ export async function readCountMarksView(projectId: string, query: { answerId: s
   if (!page || !summary || !fact) throw notFound(NOT_READ, undefined, "TAKEOFF_MARKS_ANSWER_NOT_FOUND");
   const reason: TakeoffCountMarksReadOnlyReason | null = !mayOperate(access) ? "forbidden" : fact.sent ? "sent"
     : fact.comparison ? "comparison" : fact.replaced ? "replaced" : null;
-  const names = await memberNames(access, page.marks.flatMap((mark) => [mark.createdBy, mark.movedBy, mark.decidedBy]));
+  const [names, proofs] = await Promise.all([
+    memberNames(access, page.marks.flatMap((mark) => [mark.createdBy, mark.movedBy, mark.decidedBy])),
+    symbolProofs(access, page.marks),
+  ]);
   const setting = fact.setting;
-  const marks = setting ? page.marks.map((mark) => ({ ...mark, proposals: mark.proposals.map((proposal) => ({
-    ...proposal, qualified: proposal.jobId === setting.jobId &&
-      countMarkReaderStatus(proposal.method === "vector" ? proposal.sourceRef?.split(":")[0] ?? "vector" : proposal.method,
-        proposal.subtype ?? "", setting.model, setting.effort, proposal.methodVersion) === "qualifié",
-  })) })) : page.marks;
+  const marks = setting || proofs.size ? page.marks.map((mark) => ({ ...mark, proposals: mark.proposals.map((proposal) => {
+    const commandId = exampleCommandId(proposal);
+    const original = commandId ? proofs.get(commandId) : undefined;
+    const target = original?.targets.get(proposal.answerId);
+    return { ...proposal, ...(original && { symbolProof: { ...original.proof, ...(target && { target }) } }), ...(setting && {
+      qualified: proposal.jobId === setting.jobId &&
+        countMarkReaderStatus(proposal.method === "vector" ? proposal.sourceRef?.split(":")[0] ?? "vector" : proposal.method,
+          proposal.subtype ?? "", setting.model, setting.effort, proposal.methodVersion) === "qualifié",
+    }) };
+  }) })) : page.marks;
   return { ...page, marks, summary, coverage: fact.coverage?.find((sheet) => sheet.page === query.page), edit: { allowed: reason === null, reason }, viewerId: access.context.userId, names };
 }
 

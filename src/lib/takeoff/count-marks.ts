@@ -1,5 +1,6 @@
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { asFiniteNumber, asRecord } from "@/lib/value-guards";
+import type { SymbolProof } from "./count-marks-symbol-contracts";
 
 /**
  * The counted marks of an item on a page (lot 5, migration 20261122144104_takeoff_count_marks.sql): one physical object
@@ -321,6 +322,7 @@ export type TakeoffCountMarkProposal = {
   confidence: number | null;
   publishedAt: string;
   qualified?: boolean;
+  symbolProof?: SymbolProof;
 };
 
 export type TakeoffCountMark = {

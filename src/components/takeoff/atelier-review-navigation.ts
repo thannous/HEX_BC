@@ -1,10 +1,12 @@
 import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { UUID_PATTERN } from "@/lib/value-guards";
 
 export const ATELIER_REVIEW_PARAM = "revue";
 export const ATELIER_REVIEW_VALUE = "affaire";
-const PROOF_PARAMS = ["lecture", "feuille", "preuve", "surface", "zoneDeduite"];
+export const ATELIER_COUNT_PARAM = "comptage";
+const PROOF_PARAMS = ["lecture", "feuille", "preuve", "surface", "zoneDeduite", ATELIER_COUNT_PARAM];
 
 export function returnToAtelierReview(query: string) {
   const search = new URLSearchParams(query);
@@ -65,11 +67,28 @@ export function atelierProofs(row: ItemTableResponseLine, planKey?: string): Ate
   });
 }
 
-export function createAtelierReviewNavigation({ projectId, lifetime, query, data, location, navigate, visits, canLeavePlan }: {
+export function atelierCountProof(row: ItemTableResponseLine, answerId: string, page: number): AtelierProof | null {
+  if (!isTakeoffCountUnit(row.expectedUnit)) return null;
+  const answer = row.readings.find(({ answer }) => answer?.answerId === answerId)?.answer;
+  if (!answer || (!answer.searchedPages.includes(page) && !answer.unreadablePages.includes(page))) return null;
+  return { itemId: row.itemId, answerId, answerRevision: answer.revision, page };
+}
+
+export function firstAtelierCountProof(row: ItemTableResponseLine): AtelierProof | null {
+  if (!isTakeoffCountUnit(row.expectedUnit)) return null;
+  for (const { answer } of row.readings) {
+    const page = answer?.searchedPages[0] ?? answer?.unreadablePages[0];
+    if (answer && page !== undefined) return { itemId: row.itemId, answerId: answer.answerId, answerRevision: answer.revision, page };
+  }
+  return null;
+}
+
+export function createAtelierReviewNavigation({ projectId, lifetime, query, data, countLine, location, navigate, visits, canLeavePlan }: {
   projectId: string;
   lifetime?: () => AbortSignal | undefined;
   query: string;
   data: ItemTableResponse;
+  countLine?: ItemTableResponseLine;
   location: () => URL;
   navigate: (query: string, replace: boolean) => void;
   visits: ReturnType<typeof createAtelierPlanVisits>;
@@ -102,23 +121,29 @@ export function createAtelierReviewNavigation({ projectId, lifetime, query, data
     const fromItems = readAtelierOpeningItemId(address);
     return move({ ...(fromItems && { depuisPostes: null, posteDecision: null, posteFocus: null }),
       posteGap: gaps ? "review" : null, ...(section !== undefined && { posteSection: section }),
-      posteOffset: null, ligne: null, repere: null, lecture: null, feuille: null, preuve: null, surface: null, zoneDeduite: null });
+      posteOffset: null, ligne: null, repere: null, lecture: null, feuille: null, preuve: null, surface: null, zoneDeduite: null,
+      [ATELIER_COUNT_PARAM]: null });
   }
 
-  function open(proof: AtelierProof, assisted = false) {
-    if (!current() || (assisted && !canLeavePlan())) return null;
-    const row = data.page.lines.find(({ itemId }) => itemId === proof.itemId);
-    if (!row || !atelierProofs(row).some(target => target.answerId === proof.answerId &&
-        target.answerRevision === proof.answerRevision && target.page === proof.page)) return null;
-    if (currentProof(proof)) return visits.read();
+  function open(proof: AtelierProof, assisted = false, count = false) {
+    const onCount = address.get(ATELIER_COUNT_PARAM) === "1";
+    const sameAnswer = address.get("lecture") === proof.answerId && address.get("ligne") === proof.itemId;
+    if (!current() || ((assisted || (count !== onCount) || (onCount && !sameAnswer)) && !canLeavePlan())) return null;
+    const row = count && countLine?.itemId === proof.itemId ? countLine : data.page.lines.find(({ itemId }) => itemId === proof.itemId);
+    const allowed = row && (count ? atelierCountProof(row, proof.answerId, proof.page)?.answerRevision === proof.answerRevision
+      : atelierProofs(row).some(target => target.answerId === proof.answerId &&
+        target.answerRevision === proof.answerRevision && target.page === proof.page));
+    if (!allowed) return null;
+    if (currentProof(proof) && count === onCount) return visits.read();
     const repere = `${proof.answerId}:${proof.page}`;
     if (!workshop) move({ ligne: proof.itemId, repere }, true);
     move({ ligne: proof.itemId, repere, lecture: proof.answerId, feuille: String(proof.page),
-      preuve: null, surface: null, zoneDeduite: null });
+      preuve: null, surface: null, zoneDeduite: null, [ATELIER_COUNT_PARAM]: count ? "1" : null });
     return visits.read();
   }
 
   return { data, query, workshop, lifetime, current, currentProof, filter, open,
+    openCount: (proof: AtelierProof) => open(proof, false, true),
     paginate: (offset: number) => move({ posteOffset: String(offset), ligne: null, repere: null }),
     selectReceipt: (id: string | null) => move({ preuve: id }, true),
   };

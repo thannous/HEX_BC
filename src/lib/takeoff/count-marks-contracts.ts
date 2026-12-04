@@ -1,4 +1,4 @@
-import { symbolSearchResponseSchema } from "./count-marks-symbol-contracts";
+import { symbolProofSchema, symbolSearchResponseSchema } from "./count-marks-symbol-contracts";
 import { markPageCoverageSchema } from "./count-mark-schedule";
 import { z } from "zod";
 
@@ -178,6 +178,7 @@ const proposalSchema = z.object({
   box: numbers(4).nullable(), rawCentre: numbers(2).nullable(), rawBox: numbers(4).nullable(), rawFrame: z.string().nullable(),
   sourceRef: z.string().nullable(), subtype: z.string().nullable(), diameterMm: z.number().nullable(),
   diameterSource: z.string().nullable(), confidence: z.number().nullable(), publishedAt: timestamp, qualified: z.boolean().optional(),
+  symbolProof: symbolProofSchema.optional(),
 }).strict();
 
 const markSchema = z.object({

@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { countMarksEditRequestSchema } from "./count-marks-contracts";
 import { editCountMarksAsMember, readCountMarkTargets, readCountMarksView } from "./count-marks-server";
 
@@ -21,13 +23,18 @@ const MEMBER = "22222222-2222-4222-8222-222222222222";
 const ANSWER = "a0000000-0000-4000-8000-000000000001";
 const JOB = "f0000000-0000-4000-8000-000000000001";
 const MARK = "d0000000-0000-4000-8000-000000000001";
+const COMMAND = "e0000000-0000-4000-8000-000000000001";
+const EXAMPLE_ANSWER = "a0000000-0000-4000-8000-000000000002";
 
 const summary = (revision: number) => ({ revision, unit: "u", counted: true, proposed: 1, to_attribute: 0, retained: 0, removed: 0,
   pending: 0, reread: 0, scope_pages: 1, verified_pages: 0, quantity: null, state: "to_check", pages: [] });
-const page = (revision: number) => ({ answer_id: ANSWER, page: 2, revision, geometry: null, total: 0, loaded: 0, next_after: null, marks: [] });
+const page = (revision: number) => ({ answer_id: ANSWER, page: 2, revision, geometry: null, total: rows.length, loaded: rows.length,
+  next_after: null, marks: rows });
 
 let pages: number[] = [];
 let summaries: number[] = [];
+let rows: unknown[] = [];
+let visiblePlans = false;
 let editError: { message: string; details?: string } | null = null;
 const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
 
@@ -46,6 +53,10 @@ function client() {
     if (name === "read_takeoff_count_mark_summaries") {
       return Promise.resolve({ data: [{ answer_id: ANSWER, summary: summary(summaries.shift() ?? 1) }], error: null });
     }
+    if (name === "can_access_takeoff_project") {
+      expect(args).toEqual({ p_project_id: PROJECT, p_tenant_id: TENANT });
+      return Promise.resolve({ data: visiblePlans, error: null });
+    }
     if (name === "edit_takeoff_count_marks") {
       return Promise.resolve(editError ? { data: null, error: { code: "P0001", ...editError } }
         : { data: { replayed: true, command_id: MARK, revisions: { [ANSWER]: 3 }, added: [], summaries: {} }, error: null });
@@ -60,6 +71,8 @@ beforeEach(() => {
   calls.length = 0;
   pages = [];
   summaries = [];
+  rows = [];
+  visiblePlans = false;
   editError = null;
   vi.mocked(requireAffaireAccess).mockResolvedValue({
     context: { supabase: client(), tenantId: TENANT, userId: MEMBER, tenantRole: "admin" },
@@ -82,6 +95,43 @@ describe("a page of marks and its count", () => {
     summaries = [3, 4, 5];
     await expect(readCountMarksView(PROJECT, { answerId: ANSWER, page: 2 })).rejects.toMatchObject({ status: 409,
       code: "TAKEOFF_MARKS_READ_CHANGING" });
+  });
+
+  it("joins the original symbol-search receipt to the hit only inside the visible affaire", async () => {
+    const time = "2026-12-01T10:00:00Z";
+    const example = { answerId: EXAMPLE_ANSWER, page: 7, box: { x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 } };
+    const reference = { planKey: JOB, jobId: JOB, planName: "Légende plomberie.pdf", revision: "A", itemLabel: "Vanne", inLegend: true };
+    const target = { planName: "Distribution.pdf", revision: "B" };
+    rows = [{ mark_id: MARK, x: 0.5, y: 0.7, origin: "machine", position_revision: 1, created_at: time, state: "proposed",
+      possible_duplicates: [], others: [], proposals: [{ proposal_id: MARK, answer_id: ANSWER, job_id: JOB, generation: 1,
+        source_key: "symbole-fictif", method: "symbol_vector", method_version: "1", state: "proposed", x: 0.5, y: 0.7,
+        source_ref: `example:${COMMAND}`, published_at: time }] }];
+    const from = vi.fn((table: string) => {
+      expect(table).toBe("takeoff_count_mark_commands");
+      const filters: Record<string, unknown> = {};
+      const builder = {
+        select: (columns: string) => {
+          expect(columns).toContain("proof_targets:result->report->proofTargets");
+          expect(columns).not.toContain("result->report->plans");
+          return builder;
+        },
+        eq: (key: string, value: string) => { filters[key] = value; return builder; },
+        in: (key: string, values: readonly string[]) => {
+          expect(key).toBe("id");
+          expect(values).toEqual([COMMAND]);
+          expect(filters).toEqual({ tenant_id: TENANT, project_id: PROJECT, kind: "edit" });
+          return Promise.resolve({ data: [{ id: COMMAND, example, reference, proof_targets: [{ ...target, answerId: ANSWER }] }], error: null });
+        },
+      };
+      return builder;
+    });
+    vi.mocked(createServiceRoleClient).mockReturnValue({ from } as never);
+    expect((await readCountMarksView(PROJECT, { answerId: ANSWER, page: 2 })).marks[0].proposals[0].symbolProof).toBeUndefined();
+    expect(from).not.toHaveBeenCalled();
+    visiblePlans = true;
+    expect((await readCountMarksView(PROJECT, { answerId: ANSWER, page: 2 })).marks[0].proposals[0].symbolProof)
+      .toEqual({ example, reference, target });
+    expect(from).toHaveBeenCalledOnce();
   });
 });
 

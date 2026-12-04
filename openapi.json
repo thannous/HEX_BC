@@ -51128,6 +51128,136 @@
                           },
                           "qualified": {
                             "type": "boolean"
+                          },
+                          "symbolProof": {
+                            "type": "object",
+                            "properties": {
+                              "example": {
+                                "type": "object",
+                                "properties": {
+                                  "answerId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 100000
+                                  },
+                                  "box": {
+                                    "type": "object",
+                                    "properties": {
+                                      "x0": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      "y0": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      "x1": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      "y1": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      }
+                                    },
+                                    "required": [
+                                      "x0",
+                                      "y0",
+                                      "x1",
+                                      "y1"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "isEquipment": {
+                                    "description": "L’exemple est un équipement à compter sur sa feuille retenue.",
+                                    "type": "boolean",
+                                    "const": true
+                                  }
+                                },
+                                "required": [
+                                  "answerId",
+                                  "page",
+                                  "box"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "reference": {
+                                "type": "object",
+                                "properties": {
+                                  "planKey": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "jobId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "fileId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "planName": {
+                                    "type": "string"
+                                  },
+                                  "revision": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "itemLabel": {
+                                    "type": "string"
+                                  },
+                                  "inLegend": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "planKey",
+                                  "jobId",
+                                  "planName",
+                                  "revision",
+                                  "itemLabel",
+                                  "inLegend"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "target": {
+                                "type": "object",
+                                "properties": {
+                                  "planName": {
+                                    "type": "string"
+                                  },
+                                  "revision": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "planName",
+                                  "revision"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "example"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -51420,6 +51550,39 @@
                             "type": "string",
                             "pattern": "^[0-9a-f]{64}$"
                           },
+                          "scopeStamp": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "proofTargets": {
+                            "maxItems": 12,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "planName": {
+                                  "type": "string"
+                                },
+                                "revision": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "answerId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                }
+                              },
+                              "required": [
+                                "planName",
+                                "revision",
+                                "answerId"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "example": {
                             "type": "object",
                             "properties": {
@@ -51475,6 +51638,50 @@
                               "answerId",
                               "page",
                               "box"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "reference": {
+                            "type": "object",
+                            "properties": {
+                              "planKey": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "jobId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "fileId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "planName": {
+                                "type": "string"
+                              },
+                              "revision": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "itemLabel": {
+                                "type": "string"
+                              },
+                              "inLegend": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "planKey",
+                              "jobId",
+                              "planName",
+                              "revision",
+                              "itemLabel",
+                              "inLegend"
                             ],
                             "additionalProperties": false
                           },
@@ -52935,6 +53142,39 @@
                         "type": "string",
                         "pattern": "^[0-9a-f]{64}$"
                       },
+                      "scopeStamp": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "proofTargets": {
+                        "maxItems": 12,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "planName": {
+                              "type": "string"
+                            },
+                            "revision": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "answerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          },
+                          "required": [
+                            "planName",
+                            "revision",
+                            "answerId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
                       "example": {
                         "type": "object",
                         "properties": {
@@ -52990,6 +53230,50 @@
                           "answerId",
                           "page",
                           "box"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "reference": {
+                        "type": "object",
+                        "properties": {
+                          "planKey": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "jobId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "fileId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "planName": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "itemLabel": {
+                            "type": "string"
+                          },
+                          "inLegend": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "planKey",
+                          "jobId",
+                          "planName",
+                          "revision",
+                          "itemLabel",
+                          "inLegend"
                         ],
                         "additionalProperties": false
                       },
@@ -53433,6 +53717,39 @@
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
                   },
+                  "scopeStamp": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "proofTargets": {
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "planName": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "answerId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "required": [
+                        "planName",
+                        "revision",
+                        "answerId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "example": {
                     "type": "object",
                     "properties": {
@@ -53488,6 +53805,50 @@
                       "answerId",
                       "page",
                       "box"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "reference": {
+                    "type": "object",
+                    "properties": {
+                      "planKey": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "jobId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "fileId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "planName": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "itemLabel": {
+                        "type": "string"
+                      },
+                      "inLegend": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "planKey",
+                      "jobId",
+                      "planName",
+                      "revision",
+                      "itemLabel",
+                      "inLegend"
                     ],
                     "additionalProperties": false
                   },
@@ -59084,6 +59445,7 @@
                     "enum": [
                       "plan_revision_changed",
                       "answer_changed",
+                      "count_scope_changed",
                       "sent",
                       "coverage_incomplete",
                       "not_measured",
@@ -59117,6 +59479,54 @@
               },
               "proof_required": {
                 "type": "boolean"
+              },
+              "verified_count": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "gap": {
+                    "type": "number"
+                  },
+                  "gap_required": {
+                    "type": "boolean"
+                  },
+                  "rules_required": {
+                    "type": "boolean"
+                  },
+                  "proof_required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "quantity",
+                  "unit",
+                  "pages",
+                  "gap",
+                  "gap_required",
+                  "rules_required",
+                  "proof_required"
+                ],
+                "additionalProperties": false
               },
               "decision_revision": {
                 "type": "integer",
@@ -59327,6 +59737,10 @@
               },
               "proof_checked": {
                 "type": "boolean"
+              },
+              "quantity_source": {
+                "type": "string",
+                "const": "verified_count"
               }
             },
             "required": [
