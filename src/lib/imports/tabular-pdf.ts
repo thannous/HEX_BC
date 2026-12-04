@@ -64,6 +64,7 @@ export type TabularPdfImportReview = {
 export type TabularPdfDetectedRow = {
   row_index: number;
   cells: string[];
+  position_uncertain?: true;
 };
 
 export type TabularPdfDetectedTable = {
@@ -212,6 +213,7 @@ function parseTableRows(rows: unknown[], tableIndex: number): TabularPdfDetected
         0
       ),
       cells,
+      ...(record.position_uncertain === true && { position_uncertain: true as const }),
     };
   });
 }
@@ -323,19 +325,19 @@ function summarizeTableIssues(table: TabularPdfDetectedTable): TabularPdfTableIs
     });
   }
 
-  if (mismatchedWidthCount > 0) {
+  if (mismatchedWidthCount > 0 || table.rows.some(row => row.position_uncertain)) {
     const hasQuantityOrPrice = table.headers.some(header => {
       const role = dpgfColumnRole(header);
       return role === "quantity" || role === "unit-price" || role === "total";
     });
-    const lostPosition = table.rows.some(({ cells }) =>
-      cells.length < table.headers.length && cells.some(cell =>
-        cell.trim().length > 0 && (hasQuantityOrPrice || /\d/.test(cell))));
+    const lostPosition = table.rows.some(({ cells, position_uncertain }) =>
+      position_uncertain || (cells.length < table.headers.length && cells.some(cell =>
+        cell.trim().length > 0 && (hasQuantityOrPrice || /\d/.test(cell)))));
     if (lostPosition) {
       issues.push({
         code: "unlocated_price",
         severity: "error",
-        message: "Une cellule manque dans une ligne chiffrée. Utilisez « Lire une zone du PDF » pour vérifier la position des quantités et des montants.",
+        message: "La position de certaines cellules chiffrées est incertaine. Utilisez « Lire une zone du PDF » pour vérifier la position des quantités et des montants.",
       });
       return issues;
     }

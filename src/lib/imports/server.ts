@@ -561,6 +561,7 @@ function toTabularPdfImportBody(input: {
       rows: table.rows.map((row) => ({
         rowIndex: row.row_index,
         cells: row.cells,
+        ...(row.position_uncertain && { position_uncertain: true as const }),
       })),
     })),
   };
@@ -930,34 +931,13 @@ export async function reviewTabularPdfImportFile(input: {
   sourceDocumentId?: string | null;
 }) {
   const tables = await extractTabularPdfTablesFromFile(input.file);
-  const review = reviewTabularPdfImport({
-    sourceFileName: input.file.name,
-    sourceDocumentId: input.sourceDocumentId ?? null,
-    tables: tables.map((table) => ({
-      page: table.source_page,
-      tableIndex: table.table_index,
-      title: table.title,
-      headers: table.headers,
-      rows: table.rows.map((row) => ({
-        rowIndex: row.row_index,
-        cells: row.cells,
-      })),
-    })),
-  });
-
+  const sourceDocumentId = input.sourceDocumentId ?? null;
+  const body = toTabularPdfImportBody({ file: input.file, sourceDocumentId, tables });
+  const review = reviewTabularPdfImport(body);
   return {
     source_file_name: input.file.name,
-    source_document_id: input.sourceDocumentId ?? null,
-    tables: tables.map((table) => ({
-      page: table.source_page,
-      tableIndex: table.table_index,
-      title: table.title,
-      headers: table.headers,
-      rows: table.rows.map((row) => ({
-        rowIndex: row.row_index,
-        cells: row.cells,
-      })),
-    })),
+    source_document_id: sourceDocumentId,
+    tables: body.tables,
     review,
   };
 }
