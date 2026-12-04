@@ -163,6 +163,10 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
   }
 
   function start(at: string | undefined, focus: boolean) {
+    // A proposal being applied finishes first: a new round would hide its card while it still writes.
+    if (view()?.busy === "applying") return void update({ notice: { tone: "refusal", text: PRICING_ROUND_REFUSALS.applying } });
+    // A preparation still running belongs to the round this one replaces: it shows nothing.
+    ticket++;
     queue = roundLines();
     left.clear();
     // Decision 1: the round filters the grid on « Lignes à chiffrer », by the chip's own path.
@@ -416,9 +420,9 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     next: () => next(true),
     /** The browser's agent moving the round: the focus stays where the member is. */
     nextForAgent: () => next(false),
-    /** The chip « N lignes sans prix »: the round from its start, its preselection first. */
+    /** The chip « N lignes sans prix »: the round from its start, its preselection first; refused while « Appliquer » runs. */
     start: () => start(undefined, true),
-    /** A question of the member leaves: a line the round left before it may be asked about again. */
+    /** A question of the member, written or spoken, leaves: a line the round left before it may be asked about again. */
     asked: () => left.clear(),
   };
 }

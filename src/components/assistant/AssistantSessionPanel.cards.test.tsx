@@ -134,6 +134,31 @@ it("starts the pricing round from the chip when the page has one, and tells it w
   await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Ligne suivante ?{Enter}");
   await waitFor(() => expect(ask).toHaveBeenCalled());
   expect(round.asked).toHaveBeenCalledOnce();
+  // A spoken question tells it too (PR 973, Codex review).
+  let spokenQuestion: (() => void) | undefined;
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, _change, _workflow, question) => {
+    spokenQuestion = question;
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  await startVoice(user);
+  act(() => spokenQuestion!());
+  expect(round.asked).toHaveBeenCalledTimes(2);
+});
+
+// PR 973, Codex review: a proposal the browser's agent prepared before the assistant was first opened shows at once.
+it("shows the pricing round's waiting proposal when the panel first mounts", () => {
+  const amounts = { cost: 0, line: null, total: 439_140 };
+  const waiting = {
+    runId: "run-fictif", step: "line", lineId, title: "Tube cuivre 42×1,5", position: 1, total: 3, busy: null, notice: null,
+    readOnly: false, canPreselect: false,
+    proposal: { id: "proposition-fictive", lineId, title: "Tube cuivre 42×1,5", token: "t", lineState: "{}", data: "{}", patch: { k_fo: 1.2 },
+      change: "K FO 1,3 → 1,2", offer: null, basis: "computed", netLineTotal: true, currency: "EUR",
+      before: amounts, after: { ...amounts, total: 438_000 } },
+  };
+  const round = { ...pricingRound(), store: { read: () => waiting, subscribe: () => () => undefined } } as unknown as NonNullable<Interaction["pricingRound"]>;
+  render(<Panel interaction={base({ pricingRound: round })} />);
+  expect(screen.getByRole("button", { name: "Appliquer" })).toBeEnabled();
+  expect(screen.getByText("K FO 1,3 → 1,2")).toBeInTheDocument();
 });
 
 it("shows each page action from what the page declared, and the selected line as context", async () => {

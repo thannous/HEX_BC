@@ -418,7 +418,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const round = interaction?.pricingRound ?? null;
   const roundView = usePricingRoundView(round);
   const roundAnchor = roundView ? [roundView.runId, roundView.step, roundView.lineId, roundView.proposal?.id].join("|") : null;
-  const seenRound = useRef(roundAnchor);
+  // A round already waiting when the panel first mounts (a proposal the browser's agent prepared) shows its card too.
+  const seenRound = useRef<string | null>(null);
   const showRoundCard = useEffectEvent(() => {
     setRoundCard({ id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null });
   });

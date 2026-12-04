@@ -172,6 +172,35 @@ describe("the pricing round", () => {
     expect(written()).toBe(1);
   });
 
+  // PR 973, Codex review: the chip during « Appliquer » would hide the card while the old proposal still writes.
+  it("refuses a new round while a proposal is being applied, and hides no preparation a new round replaced", async () => {
+    const { controller, view, editor, written } = setup();
+    await controller.prepare(MISSING, { type: "offer", offerId: OFFER });
+    let release!: () => void;
+    editor.readOffers.mockImplementationOnce(async (lineId: string) => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return { item_id: lineId, versionUpdatedAt: TOKEN, quantity: 12, unit: "u", best_supplier_price_id: OFFER,
+        selected_supplier_price_id: null, alternatives: [offer(8_400)] };
+    });
+    const id = view().proposal!.id;
+    const applying = controller.apply(id);
+    controller.start();
+    expect(view()).toMatchObject({ step: "line", lineId: MISSING, busy: "applying", proposal: { id },
+      notice: { tone: "refusal", text: PRICING_ROUND_REFUSALS.applying } });
+    release();
+    expect(await applying).toBeNull();
+    expect(written()).toBe(1);
+
+    let simulated!: (value: EstimateBatchPreview) => void;
+    editor.simulate.mockImplementationOnce(() => new Promise((resolve) => { simulated = resolve; }));
+    const replaced = controller.prepare(NOT_PRICED, { type: "k_fo", kFo: 1.15 });
+    await vi.waitFor(() => expect(editor.simulate).toHaveBeenCalledTimes(3));
+    controller.start();
+    simulated(preview(NOT_PRICED, 1));
+    expect(await replaced).toBe(PRICING_ROUND_SUPERSEDED);
+    expect(view()).toMatchObject({ step: "preselection", proposal: null, busy: null });
+  });
+
   it("shows only the latest simulation, and none the engine refused", async () => {
     const { controller, view, editor } = setup();
     let first!: (value: EstimateBatchPreview) => void;
