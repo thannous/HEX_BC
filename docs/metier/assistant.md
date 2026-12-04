@@ -10,10 +10,18 @@ Le modèle peut préparer un geste dont le membre vérifie le résultat à l'éc
 
 ## Demande de matériel dictée
 
-La présence d'un nombre dans la demande ne prouve pas qu'il appartient à
-l'article. Une cote, une date ou la quantité d'un autre article peuvent
-correspondre au nombre proposé. La relecture avant enregistrement sert à
-vérifier ce rattachement.
+Une quantité ou une dimension n'est tenue pour dite que si un nombre écrit en
+chiffres dans la demande lui correspond. Un même nombre ne vaut que pour une
+valeur dans toute la réponse, dictée ou correction. Si deux valeurs se
+disputent un nombre dit une seule fois, les deux restent à vérifier. Un rang,
+une dimension marquée (DN 50, Ø 42, 42 mm, 42×1,5), une borne de plage, une
+partie de date, une alternative, un nombre signé ou nié ne garantit aucune
+quantité.
+
+La présence d'un nombre ne prouve pas qu'il appartient à l'article. « 4 tés et
+2 coudes » lu comme 2 tés et 4 coudes passe le contrôle, comme une taille non
+marquée (« 4 tés cuivre 42 ») lue comme une quantité. La relecture avant
+enregistrement sert à vérifier ce rattachement.
 
 ### Corrections dictées
 
@@ -34,11 +42,14 @@ y compris les soldes à zéro. L'activation relève du propriétaire du produit.
 
 ## Revue guidée des écarts du métré
 
-Le préremplissage de la confirmation reprend des mots sans en établir le sens.
-Un numéro de lot, une borne de plage ou une partie de date peuvent être pris
-pour la quantité demandée. Une négation éloignée peut laisser passer un motif
-que le membre écarte. Le métreur vérifie la valeur ou le motif affiché avant de
-confirmer.
+Une quantité n'est préremplie que si la phrase ne dit qu'un nombre, en
+chiffres, sans signe ni négation, et qui n'est ni un rang, ni une taille, ni une
+borne de plage, ni une partie de date, ni une alternative. Un motif n'est
+prérempli que si aucune négation ne le précède dans la phrase, même loin :
+« ce n'est pas une erreur de lecture : c'est un doublon » ne préremplit rien.
+
+Le préremplissage reprend des mots sans en établir le sens. Le métreur vérifie
+la valeur ou le motif affiché avant de confirmer.
 
 ## Gabarits de postes
 

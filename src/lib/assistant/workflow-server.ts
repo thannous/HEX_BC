@@ -8,7 +8,7 @@ import { listTenantTechnicians, requireProjectAccess } from "@/lib/material-requ
 
 import { resolveAssistantEstimateProjectId } from "./estimate-reading-server";
 import { AssistantToolError } from "./loop";
-import { checkDictatedLine, matchDictatedTechnician } from "./material-dictation";
+import { checkDictatedLines, matchDictatedTechnician } from "./material-dictation";
 import {
   ASSISTANT_MATERIAL_DRAFT_MAX_LINES, assistantCctpReportSchema, type assistantCctpReviewTool, type assistantMaterialCorrectionTool,
   type assistantMaterialDraftTool, type AssistantMaterialCorrection, type AssistantMaterialDraftView, type AssistantMaterialProposal,
@@ -55,8 +55,9 @@ export async function requireAssistantMaterialAccess(projectId: string, owner: A
 }
 
 /**
- * The draft of `preparer_demande_materiel`, from what the model read and what the server knows itself: each figure is
- * checked against `request`, the words of the member's request (none from WebMCP: every figure is then to check), and
+ * The draft of `preparer_demande_materiel`, from what the model read and what the server knows itself: the figures of
+ * all its lines are checked together against `request`, the words of the member's request, one number said for one
+ * figure (none from WebMCP: every figure is then to check), and
  * the technician is matched among the ones the member reads. Refused, before anything is shown, to a member who may
  * not write the affaire's requests. Nothing is saved.
  */
@@ -69,10 +70,10 @@ export async function prepareAssistantMaterialDraft(
   if (!input.lines?.length) return { message: "Quels articles voulez-vous demander, et en quelle quantité ?" };
   const { context } = await requireAssistantMaterialAccess(projectId, member);
   const technicians = await listTenantTechnicians(context);
+  const lines = input.lines.map(({ productType, quantity = null, unit = null, dimension = null }) => ({ productType, quantity, unit, dimension }));
+  const checks = checkDictatedLines(lines, request);
   return { draft: {
-    lines: input.lines.map(({ productType, quantity = null, unit = null, dimension = null }) => ({
-      productType, quantity, unit, dimension, check: checkDictatedLine({ quantity, dimension }, request),
-    })),
+    lines: lines.map((line, index) => ({ ...line, check: checks[index] })),
     urgent: input.urgent === true,
     neededOn: input.neededOn ?? null,
     technicianId: matchDictatedTechnician(input.technicianName, technicians, projectId),
@@ -85,8 +86,8 @@ const NOTHING_CORRECTED = "Rien n’a été corrigé.";
 /**
  * The correction of `corriger_demande_materiel` (TI-744), from what the model read and what the server knows itself:
  * each line it aims at, by its rank in `view` (the draft the page showed when the question left), turned into that
- * line's identity; each quantity or size said, checked against `request` like a dictated one (none from WebMCP: it
- * stays to check); the technician matched among the ones the member reads. A reference that does not name one line,
+ * line's identity; the quantities and sizes of all its operations, checked together against `request` like a dictated
+ * draft's (none from WebMCP: they stay to check); the technician matched among the ones the member reads. A reference that does not name one line,
  * a line aimed at twice or more than the cap of lines gives a question, not a correction. Refused to a member who may
  * not write the affaire's requests. Nothing is saved: the page applies the correction to its draft, or nothing.
  */
@@ -100,12 +101,16 @@ export async function prepareAssistantMaterialCorrection(
   }
   const { context } = await requireAssistantMaterialAccess(projectId, member);
   const aimed = new Set<number>();
-  const corrected: AssistantMaterialCorrection["operations"] = [];
+  type Planned =
+    | { type: "add"; line: { productType: string; quantity: number | null; unit: string | null; dimension: string | null } }
+    | { type: "remove"; lineId: number }
+    | { type: "modify"; lineId: number; productType?: string; quantity?: number; unit?: string | null; dimension?: string | null };
+  const planned: Planned[] = [];
   for (const operation of operations) {
     if (operation.action === "ajouter") {
       if (!operation.productType) return { message: `${NOTHING_CORRECTED} Demandez quel article ajouter.` };
       const { productType, quantity = null, unit = null, dimension = null } = operation;
-      corrected.push({ type: "add", line: { productType, quantity, unit, dimension, check: checkDictatedLine({ quantity, dimension }, request) } });
+      planned.push({ type: "add", line: { productType, quantity, unit, dimension } });
       continue;
     }
     // « c’est 8 » names no line: only a draft of one line leaves no doubt.
@@ -117,23 +122,28 @@ export async function prepareAssistantMaterialCorrection(
     if (aimed.has(line.id)) return { message: `${NOTHING_CORRECTED} La ligne ${rank} est visée deux fois : demandez à l’utilisateur ce qu’il veut pour elle.` };
     aimed.add(line.id);
     if (operation.action === "retirer") {
-      corrected.push({ type: "remove", lineId: line.id });
+      planned.push({ type: "remove", lineId: line.id });
       continue;
     }
     const { productType, quantity, unit, dimension } = operation;
     if (productType === undefined && quantity === undefined && unit === undefined && dimension === undefined) {
       return { message: `${NOTHING_CORRECTED} Demandez quelle valeur de la ligne ${rank} changer.` };
     }
-    corrected.push({
-      type: "modify", lineId: line.id,
-      ...(productType === undefined ? {} : { productType }),
-      ...(quantity === undefined ? {} : { quantity: { value: quantity, check: checkDictatedLine({ quantity, dimension: null }, request).quantity === "found" ? "found" : "not_found" } }),
-      ...(unit === undefined ? {} : { unit }),
-      ...(dimension === undefined ? {} : { dimension: {
-        value: dimension, check: dimension === null ? null : checkDictatedLine({ quantity: null, dimension }, request).dimension === "found" ? "found" : "not_found",
-      } }),
-    });
+    planned.push({ type: "modify", lineId: line.id, productType, quantity, unit, dimension });
   }
+  const checks = checkDictatedLines(planned.map((operation) => operation.type === "add" ? operation.line
+    : { quantity: operation.type === "modify" ? operation.quantity ?? null : null, dimension: operation.type === "modify" ? operation.dimension ?? null : null }), request);
+  const corrected: AssistantMaterialCorrection["operations"] = planned.map((operation, index) => {
+    if (operation.type !== "modify") return operation.type === "add" ? { ...operation, line: { ...operation.line, check: checks[index] } } : operation;
+    const { lineId, productType, quantity, unit, dimension } = operation;
+    return {
+      type: "modify", lineId,
+      ...(productType === undefined ? {} : { productType }),
+      ...(quantity === undefined ? {} : { quantity: { value: quantity, check: checks[index].quantity === "found" ? "found" : "not_found" } }),
+      ...(unit === undefined ? {} : { unit }),
+      ...(dimension === undefined ? {} : { dimension: { value: dimension, check: dimension === null ? null : checks[index].dimension === "found" ? "found" : "not_found" } }),
+    };
+  });
   const count = view.lines.length + corrected.filter(({ type }) => type === "add").length - corrected.filter(({ type }) => type === "remove").length;
   if (count > ASSISTANT_MATERIAL_DRAFT_MAX_LINES) {
     return { message: `${NOTHING_CORRECTED} Une demande de l’assistant compte au plus ${ASSISTANT_MATERIAL_DRAFT_MAX_LINES} lignes.` };

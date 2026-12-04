@@ -3,6 +3,8 @@ import { z } from "zod";
 import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { ITEM_SET_ASIDE_REASON_LABELS } from "@/lib/takeoff/item-table-labels";
 
+import { saidNumbers, saysNegation } from "./said-numbers";
+
 /**
  * The guided review of the takeoff's gaps (TI-745), declared once for WebMCP, the written assistant and the voice. The
  * page acts: it filters the gaps to verify, opens an item's detail, moves to the next one or opens one of the detail's own
@@ -91,26 +93,28 @@ export type TakeoffReviewWorkflow = z.infer<typeof takeoffReviewWorkflowSchema>;
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr")
   .replace(/[’'`]/g, " ").replace(/\s+/g, " ");
 /**
- * The whole numbers a sentence says without ambiguity, in digits: « 1200 » and « 1 200 » are 1200. A number with a decimal
- * part (« 12,5 », « 12.5 », « 1 200,5 »), a negative one (« -5 ») or a part of a reference (« 5.2.1 ») says no whole
- * number at all.
+ * The quantity a sentence says without ambiguity: its only number, in digits, neither signed nor denied, nor a rank, a
+ * bound, a part of a date, an alternative, a size or a reference (`saidNumbers`). « 1200 » and « 1 200 » are 1200; a
+ * decimal (« 12,5 ») never equals the tool's whole quantity. A sentence with two numbers (« entre 12 et 15 »,
+ * « le 12/03 », « 40 ou 50 », « poste 3, saisis 12 ») says none.
  */
-function saidNumbers(text: string) {
-  const whole = /(?<![\d.,\-\u2212])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?![\d]|[.,]\d|[ \u00a0\u202f]\d)/g;
-  return new Set([...text.matchAll(whole)].map(([number]) => Number(number.replace(/\D/g, ""))));
+function saidQuantity(text: string) {
+  const numbers = saidNumbers(text);
+  const [only] = numbers;
+  return numbers.length === 1 && only.kind === "plain" ? only.value : null;
 }
 
-/** The reason said: its words at least once without a negation just before (« pas un doublon » says none). */
+/** The reason said: its words, with no negation anywhere before them (« ce n’est pas du tout un doublon » says none). */
 function saysReason(said: string, reason: ItemSetAsideReason) {
-  const words = new RegExp(REASON_WORDS[reason].source, "g");
-  return [...said.matchAll(words)].some(({ index }) =>
-    !/\b(pas|non|aucun|aucune|jamais|ni|sans)\b/.test(said.slice(0, index).split(" ").slice(-4).join(" ")));
+  const words = REASON_WORDS[reason].exec(said);
+  return words !== null && !saysNegation(said.slice(0, words.index));
 }
 
 /**
  * The confirmation a request opens, from the tool's input. A reason or a quantity starts the dialog only when the member
- * said it in `question` (as typed or transcribed): one read in a document, or made up, starts nothing. WebMCP passes no
- * question: the agent acts for the member in the browser, and the dialog still waits for the member.
+ * said it in `question` (as typed or transcribed) without ambiguity (`saysReason`, `saidQuantity`): one read in a
+ * document, made up, denied or among other numbers starts nothing. WebMCP passes no question: the agent acts for the
+ * member in the browser, and the dialog still waits for the member.
  */
 export function takeoffReviewPrepareAction(input: z.infer<typeof takeoffReviewPrepareTool.input>, itemId: string, question?: string) {
   const gesture = GESTURES[input.geste];
@@ -121,7 +125,7 @@ export function takeoffReviewPrepareAction(input: z.infer<typeof takeoffReviewPr
     type: "prepare" as const, gesture, itemId,
     prefill: {
       ...(reason && (said === null || saysReason(said, reason)) ? { reason } : {}),
-      ...(quantity !== undefined && (question === undefined || saidNumbers(question).has(quantity)) ? { quantity } : {}),
+      ...(quantity !== undefined && (question === undefined || saidQuantity(question) === quantity) ? { quantity } : {}),
     },
   };
 }
