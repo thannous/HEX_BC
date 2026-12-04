@@ -25,10 +25,11 @@ import {
 import { CircleAlertIcon, CircleIcon, HardDriveIcon, Trash2Icon } from "lucide-react";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import type { DriveProvenance } from "@/lib/affaires/google-drive/contracts";
-import { formatIntakePlanRevisionNotice, type IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
+import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
+import { IntakePlanRevision } from "./IntakePlanRevision";
 
 export type IntakeDocumentData = {
   documentId: string;
@@ -42,6 +43,7 @@ export type IntakeDocumentData = {
   confidence: number;
   extractedMetadata: AffaireIntakeExtractedMetadata;
   planRevisionNotice?: IntakePlanRevisionNotice;
+  planRevisionImpacts?: IntakePlanRevisionImpact[];
   issues: string[];
 };
 
@@ -187,9 +189,7 @@ export function IntakeDocumentCard({
 
   const meta = doc.extractedMetadata;
   const revision = doc.planRevisionNotice;
-  const revisionNotice = revision ? <p className="text-xs font-medium text-warning">
-    {formatIntakePlanRevisionNotice(revision)}
-  </p> : null;
+  const revisionNotice = revision ? <IntakePlanRevision projectId={projectId} notice={revision} impacts={doc.planRevisionImpacts} /> : null;
   const proposal = meta.aiCategoryProposal;
   const applyProposal = () => {
     if (!proposal || !canManage || !canClassify || isPending || proposal.category === doc.detectedCategory) return;

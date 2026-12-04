@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { readIndexedPlanFilename } from "@/lib/takeoff/plan-revision-identity";
 import { normalizeAffaireIntakeExtractedMetadata } from "./intake";
-import { intakePlanRevisionNotices } from "./intake-plan-revisions";
+import { intakePlanRevisionHistory } from "./intake-plan-revisions";
+
+const noticesFor = (documents: Parameters<typeof intakePlanRevisionHistory>[0]) => intakePlanRevisionHistory(documents).notices;
 
 function drawing(id: number, revision: string, level: string | null = "rdc", hash: string | null = String(id), building: string | null = null) {
   return {
@@ -16,19 +18,63 @@ function drawing(id: number, revision: string, level: string | null = "rdc", has
 
 describe("Indices des plans du dossier", () => {
   it("sépare une révision, un réexport, une copie exacte et un autre niveau", () => {
-    const notices = intakePlanRevisionNotices([drawing(6, "A"), drawing(5, "B", "r+1"), drawing(4, "B", "rdc", "3"),
+    const notices = noticesFor([drawing(6, "A"), drawing(5, "B", "r+1"), drawing(4, "B", "rdc", "3"),
       drawing(2, "B"), drawing(1, "A"), drawing(3, "B")]);
     expect(Object.fromEntries(notices)).toEqual({
-      2: { kind: "new_revision", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "B" },
-      3: { kind: "probable_reexport", previousName: "plan-2.pdf", previousRevision: "B", currentRevision: "B" },
-      6: { kind: "probable_reexport", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "A" },
+      2: { kind: "new_revision", previousDocumentId: "1", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "B" },
+      3: { kind: "probable_reexport", previousDocumentId: "2", previousName: "plan-2.pdf", previousRevision: "B", currentRevision: "B" },
+      6: { kind: "probable_reexport", previousDocumentId: "1", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "A" },
     });
   });
 
   it("n'affirme pas un réexport pour une ancienne pièce sans empreinte ou une feuille ambiguë", () => {
-    const notices = intakePlanRevisionNotices([drawing(1, "A", "rdc", null), drawing(2, "A"),
+    const notices = noticesFor([drawing(1, "A", "rdc", null), drawing(2, "A"),
       drawing(3, "B", "r+1"), drawing(4, "C", null)]);
     expect(notices.size).toBe(0);
+  });
+
+  it("arrête l’historique à un autre niveau même après une copie sans niveau", () => {
+    const history = intakePlanRevisionHistory([drawing(1, "A", "rdc", null), drawing(2, "A", null), drawing(3, "B", "r+1")]);
+    expect(history.notices.get("3")).toMatchObject({ kind: "new_revision", previousDocumentId: "2" });
+    expect([...(history.earlierCopies.get("3") ?? [])]).toEqual([]);
+  });
+
+  it("arrête l’historique quand les documents n’ont aucune précision de périmètre en commun", () => {
+    const history = intakePlanRevisionHistory([drawing(1, "A", "r+1", null), drawing(2, "A", null),
+      drawing(3, "B", null, "3", "est")]);
+    expect(history.notices.get("3")).toMatchObject({ kind: "new_revision", previousDocumentId: "2" });
+    expect([...(history.earlierCopies.get("3") ?? [])]).toEqual([]);
+  });
+
+  it("écarte une ancienne copie sans niveau quand elle pourrait alimenter deux étages distincts", () => {
+    const history = intakePlanRevisionHistory([drawing(1, "A", null, null), drawing(2, "A", null),
+      drawing(3, "B", "rdc"), drawing(4, "B", "r+1")]);
+    expect(history.notices.get("3")).toMatchObject({ kind: "new_revision", previousDocumentId: "2" });
+    expect(history.notices.get("4")).toMatchObject({ kind: "new_revision", previousDocumentId: "2" });
+    expect([...(history.earlierCopies.get("3") ?? [])]).toEqual([]);
+    expect([...(history.earlierCopies.get("4") ?? [])]).toEqual([]);
+  });
+
+  it("retrouve un ancien plan situé même si un réexport intermédiaire est ambigu", () => {
+    const history = intakePlanRevisionHistory([drawing(1, "A", "rdc", null), drawing(2, "A", null),
+      drawing(3, "B", "rdc"), drawing(4, "B", "r+1")]);
+    expect(history.notices.get("3")).toMatchObject({ kind: "new_revision" });
+    expect([...(history.earlierCopies.get("3") ?? [])]).toEqual([["1", "A"]]);
+    expect(history.earlierCopies.has("4")).toBe(false);
+  });
+
+  it("retrouve la preuve du périmètre exact malgré des pièces ne précisant que le niveau ou le bâtiment", () => {
+    const history = intakePlanRevisionHistory([drawing(1, "A", "rdc", null, "est"), drawing(2, "A", "rdc"),
+      drawing(3, "A", null, "3", "est"), drawing(4, "B", "rdc", "4", "est")]);
+    expect(history.notices.get("4")).toMatchObject({ kind: "new_revision", previousDocumentId: "1" });
+    expect(history.earlierCopies.get("4")?.get("1")).toBe("A");
+  });
+
+  it("retrouve un plan par un réexport qui identifie son niveau et son bâtiment", () => {
+    const history = intakePlanRevisionHistory([drawing(1, "A", "rdc"), drawing(2, "A", "rdc", "2", "est"),
+      drawing(3, "B", null, "3", "est")]);
+    expect(history.notices.get("3")).toMatchObject({ kind: "new_revision", previousDocumentId: "2" });
+    expect([...(history.earlierCopies.get("3") ?? [])]).toEqual([["2", "A"], ["1", "A"]]);
   });
 
   it("reconnaît les références structurées sans prendre un devis pour un plan", () => {
@@ -43,26 +89,26 @@ describe("Indices des plans du dossier", () => {
     const otherScope = drawing(2, "B");
     const compact = { ...drawing(3, "B"), document_kind: "a_classer", file_name: "VP125_B.pdf", extracted_metadata: {} };
     const unclassified = { ...drawing(4, "C"), document_kind: "a_classer", file_name: "VP-125_C.pdf", extracted_metadata: {} };
-    expect(intakePlanRevisionNotices([initial, otherScope, compact, unclassified]).size).toBe(0);
-    expect(intakePlanRevisionNotices([initial, compact]).get("3"))
+    expect(noticesFor([initial, otherScope, compact, unclassified]).size).toBe(0);
+    expect(noticesFor([initial, compact]).get("3"))
       .toMatchObject({ kind: "new_revision", previousRevision: "A", currentRevision: "B" });
   });
 
   it("garde un numéro sans niveau ambigu après plusieurs dépôts non situés", () => {
-    const notices = intakePlanRevisionNotices([drawing(1, "A", "rdc"), drawing(2, "A", "r+1"),
+    const notices = noticesFor([drawing(1, "A", "rdc"), drawing(2, "A", "r+1"),
       drawing(3, "B", null), drawing(4, "B", null)]);
     expect(notices.size).toBe(0);
   });
 
   it("écarte une correspondance exacte sur le niveau si deux bâtiments restent possibles", () => {
-    const notices = intakePlanRevisionNotices([drawing(1, "A", "rdc", "1", "est"), drawing(2, "A", "rdc", "2", "ouest"),
+    const notices = noticesFor([drawing(1, "A", "rdc", "1", "est"), drawing(2, "A", "rdc", "2", "ouest"),
       drawing(3, "A"), drawing(4, "B")]);
     expect(notices.has("4")).toBe(false);
   });
 
   it("montre le réexport de deux plans classés dont l’indice est lu dans le nom", () => {
     const named = (id: number) => ({ ...drawing(id, "B"), file_name: `VP-125_B.pdf`, extracted_metadata: {} });
-    expect(intakePlanRevisionNotices([drawing(1, "A"), named(2), named(3)]).get("3"))
+    expect(noticesFor([drawing(1, "A"), named(2), named(3)]).get("3"))
       .toMatchObject({ kind: "probable_reexport", previousRevision: "B", currentRevision: "B", inferredFromName: true });
   });
 
@@ -70,9 +116,9 @@ describe("Indices des plans du dossier", () => {
     const previous = drawing(3, "A", "rdc", "3", "batiment");
     const filename = { ...drawing(4, "B"), document_kind: "a_classer", file_name: "VP125_B.pdf", extracted_metadata: {} };
     const current = drawing(5, "B", "rdc", "5", "batiment");
-    const notices = intakePlanRevisionNotices([drawing(1, "A", null, "1", "batiment"), drawing(2, "A"), previous, filename, current]);
+    const notices = noticesFor([drawing(1, "A", null, "1", "batiment"), drawing(2, "A"), previous, filename, current]);
     expect(notices.get("5")).toMatchObject({ kind: "new_revision", previousName: previous.file_name, previousRevision: "A" });
-    expect(intakePlanRevisionNotices([drawing(1, "A"), filename, drawing(5, "B")]).get("5"))
+    expect(noticesFor([drawing(1, "A"), filename, drawing(5, "B")]).get("5"))
       .toMatchObject({ kind: "new_revision", previousName: "plan-1.pdf", previousRevision: "A" });
   });
 
@@ -81,7 +127,7 @@ describe("Indices des plans du dossier", () => {
     const extracted_metadata = normalizeAffaireIntakeExtractedMetadata({
       planRevisionProof: { ...current.extracted_metadata.planRevisionProof, indexSource: "filename" },
     });
-    expect(intakePlanRevisionNotices([drawing(1, "A"), { ...current, extracted_metadata }]).get("2"))
+    expect(noticesFor([drawing(1, "A"), { ...current, extracted_metadata }]).get("2"))
       .toMatchObject({ kind: "new_revision", currentRevision: "B", inferredFromName: true });
   });
 });
