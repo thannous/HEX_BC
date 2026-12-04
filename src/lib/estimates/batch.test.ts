@@ -236,6 +236,49 @@ describe("executeEstimateBatch", () => {
     } } });
   });
 
+  it("isolates a v3 rename from stale stored amounts", async () => {
+    Object.assign(db.version, { calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      discount_amount_cents: 1, total_ht_cents: 18, total_tax_cents: 0, total_ttc_cents: 18 });
+    const priced = { h_mo: null, h_mo_per_unit: 0, unit_code: "u", tax_rate_bp: 0, pricing_status: "priced",
+      fo_provision: 1, k_fo_manual: true, unit_price_ht_cents: 3, pu_ht_cents: 9 };
+    db.rows.estimate_items = [section(), { ...line(), ...priced, line_total_ht_cents: 9 },
+      { ...line(CHILD_ID, 2), ...priced, line_total_ht_cents: 9 }];
+    const response = await postDryRun([{ op: "update", id: ITEM_ID, data: { title: "Renommée" } }]);
+    expect((await response.json()).data.preview).toEqual({ before_basis: "computed", lines: [{ item_id: ITEM_ID,
+      before: { pu_ht_cents: 3, line_total_ht_cents: 2, cost_ht_cents: 3 },
+      after: { pu_ht_cents: 3, line_total_ht_cents: 2, cost_ht_cents: 3 } }], total_ht_cents: { before: 5, after: 5 } });
+  });
+
+  it("answers an error, not stored amounts, when a read of the starting state fails", async () => {
+    const formerRole = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+    const currentRole = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+    Object.assign(db.version, { calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1 });
+    db.rows.labor_roles = [
+      { id: formerRole, tenant_id: TENANT_ID, user_id: ACTOR_ID, hourly_rate_cents: 600 },
+      { id: currentRole, tenant_id: TENANT_ID, user_id: ACTOR_ID, hourly_rate_cents: 400 },
+    ];
+    db.rows.estimate_items = [section(), { ...line(), h_mo: null, unit_code: "u", pricing_status: "priced", fo_provision: 1,
+      k_fo_manual: true, unit_price_ht_cents: 0, h_mo_per_unit: 1, labor_role_id: formerRole, pu_ht_cents: 600, line_total_ht_cents: 600 }];
+    // Only the starting state's calculation reads the former role's rate: that read fails as a dropped connection would.
+    const read = db.from.getMockImplementation()!;
+    db.from.mockImplementation((table: string) => {
+      const query = read(table);
+      if (table !== "labor_roles") return query;
+      const { select, in: filter } = query;
+      let rates = false;
+      return Object.assign(query, {
+        select: (columns?: string) => { rates = columns === "id, tenant_id, user_id, hourly_rate_cents"; return select(); },
+        in: (column: string, values: unknown[]) => rates && values.includes(formerRole)
+          ? Object.assign(filter(column, values), { then: (resolve: (value: unknown) => unknown) =>
+            Promise.resolve({ data: null, count: null, error: { code: "08006", message: "connection failure" } }).then(resolve) })
+          : filter(column, values),
+      });
+    });
+    const response = await postDryRun([{ op: "update", id: ITEM_ID, data: { labor_role_id: currentRole } }]);
+    expect(response.status).not.toBe(200);
+    expect(JSON.stringify(await response.json())).not.toContain("before_basis");
+  });
+
   it("previews the initial and committed prices for purchase, coefficient and status edits on a v3 line in a section", async () => {
     Object.assign(db.version, {
       calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
@@ -356,10 +399,14 @@ describe("executeEstimateBatch", () => {
     }));
   });
 
-  it("uses the same v3 cent allocation in previews and commits when a created line ties an existing line", async () => {
+  it.each([
+    ["a discount", { discount_amount_cents: 1 }, 2],
+    // No discount: the commercial rounding alone (6 rounded down to 5) leaves a cent to allocate.
+    ["a commercial rounding", { rounding_mode: "down", rounding_step_cents: 5 }, 0],
+  ] as const)("uses the same v3 cent allocation in previews and commits when a created line ties an existing line under %s", async (_case, reduction, totalBefore) => {
     Object.assign(db.version, {
       calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
-      discount_amount_cents: 1, total_ht_cents: 2, total_tax_cents: 0, total_ttc_cents: 2,
+      total_ht_cents: 2, total_tax_cents: 0, total_ttc_cents: 2, ...reduction,
     });
     const priced = { h_mo: null, h_mo_per_unit: 0, unit_code: "u", tax_rate_bp: 0, pricing_status: "priced",
       fo_provision: 1, k_fo_manual: true };
@@ -386,7 +433,7 @@ describe("executeEstimateBatch", () => {
       lines: [{ create_index: 0, before: null, after: {
         pu_ht_cents: 3, line_total_ht_cents: written?.line_total_ht_cents, cost_ht_cents: 3,
       } }],
-      total_ht_cents: { before: 2, after: 5 },
+      total_ht_cents: { before: totalBefore, after: 5 },
     } });
     const valid = parseEstimateBatchResponse(previewed, {
       versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, dryRun: true, operations,
