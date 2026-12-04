@@ -17,8 +17,9 @@ import { itemTemplatePrepareWebMcpTool, itemTemplateReadWebMcpTools } from "./it
 
 const path = "/dashboard/takeoff/gabarits";
 
-export function PersonalItemTemplateEditor({ tenantId, target, initialDefinition, webMcp = false }: {
+export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDefinition, webMcp = false }: {
   tenantId: string;
+  userId: string;
   target: { id: string; revision: number } | null;
   initialDefinition: ItemTemplateDefinition;
   /** The page's WebMCP tools (MERGEONE_WEBMCP): list and read the templates, prepare items in this editor. */
@@ -64,20 +65,21 @@ export function PersonalItemTemplateEditor({ tenantId, target, initialDefinition
   });
   const templateId = target?.id ?? null;
   const tools = useMemo(() => [
-    ...itemTemplateReadWebMcpTools(tenantId),
+    ...itemTemplateReadWebMcpTools(tenantId, userId),
     itemTemplatePrepareWebMcpTool(postes => agentPrepare.current(postes)),
-  ], [tenantId]);
+  ], [tenantId, userId]);
   useWebMcpTools(webMcp, tools);
   // The written assistant and the voice: their request runs in this editor only, the one the question named.
   const registerTemplates = useDashboardAssistant()?.registerItemTemplatePage;
   useEffect(() => {
     if (!registerTemplates) return;
+    const editorId = crypto.randomUUID();
     return registerTemplates({
       pathname,
       // Its families as shown, unsaved: the server checks the items' families against them before sending anything.
-      editor: () => ({ templateId, familles: itemTemplateEditorFamilies(latest.current) }),
+      editor: () => ({ templateId, editorId, familles: itemTemplateEditorFamilies(latest.current) }),
       run(workflow) {
-        if (workflow.kind !== "item_template_lines" || workflow.templateId !== templateId) return false;
+        if (workflow.kind !== "item_template_lines" || workflow.templateId !== templateId || workflow.editorId !== editorId) return false;
         agentPrepare.current(workflow.postes);
         return true;
       },

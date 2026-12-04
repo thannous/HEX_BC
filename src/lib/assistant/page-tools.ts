@@ -329,10 +329,14 @@ export function buildAssistantPageTools(options: {
           // One preview per answer: a second one would replace, on the screen, the one the member is reading.
           if (opened) return { message: "Un aperçu est déjà envoyé à l’écran pour cette demande : rien de plus n’a été ouvert." };
           // The right to write the affaire's list, checked again now: the same read as the page's « Voir l’aperçu ».
-          const preview = await previewItemListTemplate(previewProject, await itemTemplateChoiceForAgent(current, input.gabarit));
+          const source = await itemTemplateChoiceForAgent(current, input.gabarit);
+          const preview = await previewItemListTemplate(previewProject, source);
           signal.throwIfAborted();
+          if (opened) return { message: "Un aperçu est déjà envoyé à l’écran pour cette demande : rien de plus n’a été ouvert." };
           opened = true;
-          publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "item_template_preview", projectId: previewProject, gabarit: input.gabarit } });
+          publish({ type: "workflow", id: crypto.randomUUID(), workflow: {
+            kind: "item_template_preview", projectId: previewProject, source, expectedListRevision: preview.expected_revision,
+          } });
           return bound({
             ...itemTemplatePreviewSummary(preview),
             message: "L’aperçu est envoyé à l’écran, qui dit s’il l’a ouvert. Rien n’est appliqué : l’utilisateur vérifie l’aperçu et confirme lui-même.",
@@ -360,7 +364,7 @@ export function buildAssistantPageTools(options: {
           if (families) throw new AssistantToolError(`${families} Rien n’a été envoyé à l’éditeur.`);
           signal.throwIfAborted();
           prepared = true;
-          publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "item_template_lines", templateId: editor.templateId, postes: input.postes } });
+          publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "item_template_lines", templateId: editor.templateId, editorId: editor.editorId, postes: input.postes } });
           // The editor may still refuse them (a label already there, a save under way): only the screen knows.
           return { message: "Les postes sont envoyés à l’éditeur, qui dit s’il les a ajoutés. Rien n’est enregistré : invitez l’utilisateur à les vérifier, puis à enregistrer son gabarit." };
         }),

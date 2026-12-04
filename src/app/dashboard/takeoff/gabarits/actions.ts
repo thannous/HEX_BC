@@ -22,20 +22,20 @@ export async function deletePersonalTemplateAction(tenantId: string, target: unk
   }, "Impossible de supprimer le gabarit personnel.");
 }
 
-/** The member of the page's company, with their own client: a tab left on another company's session reads nothing. */
-async function agentMember(tenantId: string) {
+/** A tab reads templates only while its member and company still match the active session. */
+async function agentMember(tenantId: string, userId: string) {
   const context = await getAuthenticatedContext();
-  if (context.tenantId !== tenantId) throw conflict("La session active a changé. Actualisez la page.");
+  if (context.tenantId !== tenantId || context.userId !== userId) throw conflict("La session active a changé. Actualisez la page.");
   return context;
 }
 
 /** WebMCP's lister_gabarits (TI-741): the same list as the written assistant's, the takeoff module checked again. */
-export async function listItemTemplatesForAgentAction(tenantId: string) {
-  return runSafeTakeoffAction(async () => listItemTemplatesForAgent(await agentMember(tenantId)), "Impossible de lire les gabarits.");
+export async function listItemTemplatesForAgentAction(tenantId: string, userId: string) {
+  return runSafeTakeoffAction(async () => listItemTemplatesForAgent(await agentMember(tenantId, userId)), "Impossible de lire les gabarits.");
 }
 
 /** WebMCP's lire_gabarit (TI-741): one page of a template the member may read, by the reference lister_gabarits gives. */
-export async function readItemTemplateForAgentAction(tenantId: string, input: unknown) {
-  return runSafeTakeoffAction(async () => readItemTemplateForAgent(await agentMember(tenantId), itemTemplateReadTool.input.parse(input)),
+export async function readItemTemplateForAgentAction(tenantId: string, userId: string, input: unknown) {
+  return runSafeTakeoffAction(async () => readItemTemplateForAgent(await agentMember(tenantId, userId), itemTemplateReadTool.input.parse(input)),
     "Impossible de lire ce gabarit.");
 }

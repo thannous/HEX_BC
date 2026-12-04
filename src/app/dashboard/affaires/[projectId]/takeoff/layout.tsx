@@ -16,11 +16,11 @@ export default async function AffaireTakeoffLayout({ children, params }: {
   // The assistant's guided review of the gaps reads the page's views too, without WebMCP.
   if (!enabled && atelierMode !== "sdk" && !isAssistantEnabled()) return children;
 
-  const [{ projectId }, { tenantId }] = await Promise.all([params, getUserContext()]);
-  if (!tenantId || !await isTakeoffEnabled(tenantId)) return children;
+  const [{ projectId }, { profile, tenantId }] = await Promise.all([params, getUserContext()]);
+  if (!profile || !tenantId || !await isTakeoffEnabled(tenantId)) return children;
   // The page owns its error UI. Register only after the same affaire read it uses succeeds.
   const project = await fetchAffaireProjectBasic(projectId).catch(() => null);
   if (!project) return children;
 
-  return <TakeoffPageTools projectId={projectId} tenantId={tenantId} enabled={enabled} atelierMode={atelierMode}>{children}</TakeoffPageTools>;
+  return <TakeoffPageTools projectId={projectId} tenantId={tenantId} userId={profile.id} enabled={enabled} atelierMode={atelierMode}>{children}</TakeoffPageTools>;
 }

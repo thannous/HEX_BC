@@ -7,6 +7,7 @@ vi.mock("@/lib/auth/tenant-context", () => {
 vi.mock("@/lib/takeoff/feature-flags", async (original) => ({ ...await original<object>(), isTakeoffEnabled: vi.fn(), assertTakeoffEnabled: vi.fn() }));
 vi.mock("@/lib/takeoff/item-list-template-application-server", () => ({ previewItemListTemplate: vi.fn() }));
 
+import { listItemTemplatesForAgentAction, readItemTemplateForAgentAction } from "@/app/dashboard/takeoff/gabarits/actions";
 import { runAssistantTool, type AssistantTool } from "@/lib/assistant/loop";
 import {
   buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantTemplates, type AssistantTemplatesScope,
@@ -24,6 +25,7 @@ import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
 const TENANT = "6c1e7a52-0c11-4b37-9d0f-0a6c2a1e0001";
 const USER = "6c1e7a52-0c11-4b37-9d0f-0a6c2a1e0002";
 const AFFAIRE = "6c1e7a52-0c11-4b37-9d0f-0a6c2a1e0003";
+const EDITOR = "6c1e7a52-0c11-4b37-9d0f-0a6c2a1e0006";
 const OTHER_TENANT = "6c1e7a52-0c11-4b37-9d0f-0a6c2a1e0004";
 const OTHER_USER = "6c1e7a52-0c11-4b37-9d0f-0a6c2a1e0005";
 const ZINC = "6c1e7a52-0c11-4b37-9d0f-0a6c2a1e0011";
@@ -76,12 +78,12 @@ describe("the item templates' tools", () => {
   it("are offered on the templates page and the affaire's takeoff page, preparing only in an open editor", async () => {
     const { member } = setup();
     const templatesPage = resolveAssistantPageScope({ kind: "templates" }, {}, member as never);
-    const editor = resolveAssistantPageScope({ kind: "templates" }, { itemTemplateEditor: { templateId: ZINC } }, member as never);
+    const editor = resolveAssistantPageScope({ kind: "templates" }, { itemTemplateEditor: { templateId: ZINC, editorId: EDITOR } }, member as never);
     const takeoff = resolveAssistantPageScope({ kind: "project", projectId: AFFAIRE, screen: { screen: "takeoff_review" } }, { page: "takeoff" }, member as never);
     const analysis = resolveAssistantPageScope({ kind: "project", projectId: AFFAIRE, screen: { screen: "takeoff_review", jobId: ZINC } },
       { page: "takeoff_review" }, member as never);
     expect([templatesPage.templates, editor.templates, takeoff.templates, analysis.templates])
-      .toEqual([{}, { editor: { templateId: ZINC } }, { projectId: AFFAIRE }, undefined]);
+      .toEqual([{}, { editor: { templateId: ZINC, editorId: EDITOR } }, { projectId: AFFAIRE }, undefined]);
 
     expect(names(templateTools(templatesPage.templates).tools)).toEqual(["lister_gabarits", "lire_gabarit"]);
     expect(names(templateTools(editor.templates).tools)).toEqual(["lister_gabarits", "lire_gabarit", "preparer_postes_gabarit"]);
@@ -118,6 +120,25 @@ describe("the item templates' tools", () => {
     }
   });
 
+  it("does not disclose the next member's templates to a tab left from the previous session", async () => {
+    const { member, requests } = setup();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ ...member, userId: OTHER_USER } as never);
+    const refusal = { ok: false, error: expect.objectContaining({ status: 409, message: "La session active a changé. Actualisez la page." }) };
+    expect(await listItemTemplatesForAgentAction(TENANT, USER)).toEqual(refusal);
+    expect(await readItemTemplateForAgentAction(TENANT, USER, { gabarit: `personnel:${SECRET}` })).toEqual(refusal);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("refuses to continue paginating a template after its version changed", async () => {
+    const { tools } = templateTools({});
+    const gabarit = `personnel:${ZINC}`;
+    expect(await run(tools, "lire_gabarit", { gabarit, offset: 1, version: 1 })).toEqual({
+      erreur: "Le gabarit a changé de version. Recommencez sa lecture depuis le début." });
+    expect(await run(tools, "lire_gabarit", { gabarit, offset: 1 })).toEqual({
+      erreur: "Indiquez la version de la première page pour continuer la lecture." });
+    expect(await run(tools, "lire_gabarit", { gabarit, offset: 1, version: 2 })).toMatchObject({ version: 2, offset: 1, postes: [] });
+  });
+
   it("refuses everything once the takeoff module is turned off for the company", async () => {
     const { tools } = templateTools({});
     vi.mocked(assertTakeoffEnabled).mockRejectedValue(forbidden("Le module Takeoff est désactivé pour ce tenant."));
@@ -137,7 +158,7 @@ describe("the item templates' tools", () => {
       unites_conservees: 0, sections: [{ titre: "Postes", a_ajouter: 1 }], sections_non_citees: 0,
       message: "L’aperçu est envoyé à l’écran, qui dit s’il l’a ouvert. Rien n’est appliqué : l’utilisateur vérifie l’aperçu et confirme lui-même." });
     expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([
-      { kind: "item_template_preview", projectId: AFFAIRE, gabarit: `personnel:${ZINC}` }]);
+      { kind: "item_template_preview", projectId: AFFAIRE, source: { kind: "personal", template_id: ZINC, template_revision: 2 }, expectedListRevision: 1 }]);
 
     expect(await run(tools, "ouvrir_apercu_gabarit", { gabarit: "entreprise:plomberie" })).toEqual({
       message: "Un aperçu est déjà envoyé à l’écran pour cette demande : rien de plus n’a été ouvert." });
@@ -158,35 +179,35 @@ describe("the item templates' tools", () => {
 
   it("sends items to the member's own editor once per answer, saving nothing", async () => {
     const postes = [{ designation: "Tube PER 16", unite: "m", synonymes: ["EF"] }];
-    const own = templateTools({ editor: { templateId: ZINC } });
+    const own = templateTools({ editor: { templateId: ZINC, editorId: EDITOR } });
     expect(await run(own.tools, "preparer_postes_gabarit", { postes })).toEqual({ message:
       "Les postes sont envoyés à l’éditeur, qui dit s’il les a ajoutés. Rien n’est enregistré : invitez l’utilisateur à les vérifier, puis à enregistrer son gabarit." });
     await run(own.tools, "preparer_postes_gabarit", { postes });
-    expect(own.publish.mock.calls.map(([event]) => event.workflow)).toEqual([{ kind: "item_template_lines", templateId: ZINC, postes }]);
+    expect(own.publish.mock.calls.map(([event]) => event.workflow)).toEqual([{ kind: "item_template_lines", templateId: ZINC, editorId: EDITOR, postes }]);
     expect(own.requests.every(({ method }) => method === "GET" || method === "HEAD")).toBe(true);
 
-    const created = templateTools({ editor: { templateId: null } });
+    const created = templateTools({ editor: { templateId: null, editorId: EDITOR } });
     await run(created.tools, "preparer_postes_gabarit", { postes });
-    expect(created.publish.mock.calls.map(([event]) => event.workflow)).toEqual([{ kind: "item_template_lines", templateId: null, postes }]);
+    expect(created.publish.mock.calls.map(([event]) => event.workflow)).toEqual([{ kind: "item_template_lines", templateId: null, editorId: EDITOR, postes }]);
 
-    const other = templateTools({ editor: { templateId: SECRET } });
+    const other = templateTools({ editor: { templateId: SECRET, editorId: EDITOR } });
     expect(await run(other.tools, "preparer_postes_gabarit", { postes })).toEqual({
       erreur: "Ce gabarit n’est pas l’un de vos gabarits personnels : rien n’a été préparé." });
     expect(other.publish).not.toHaveBeenCalled();
   });
 
   it("names the editor's families when an item names another one, and lets the agent retry in the same answer", async () => {
-    const { tools, publish } = templateTools({ editor: { templateId: ZINC, familles: ["Eau froide", "Évacuations"] } });
+    const { tools, publish } = templateTools({ editor: { templateId: ZINC, editorId: EDITOR, familles: ["Eau froide", "Évacuations"] } });
     expect(await run(tools, "preparer_postes_gabarit", { postes: [{ famille: "Gaz", designation: "Tube" }] })).toEqual({
       erreur: "Famille inconnue : « Gaz ». Familles du gabarit : Eau froide, Évacuations. Rien n’a été envoyé à l’éditeur." });
     expect(publish).not.toHaveBeenCalled();
     const postes = [{ famille: "évacuations", designation: "Tube PVC 100" }];
     await run(tools, "preparer_postes_gabarit", { postes });
-    expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([{ kind: "item_template_lines", templateId: ZINC, postes }]);
+    expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([{ kind: "item_template_lines", templateId: ZINC, editorId: EDITOR, postes }]);
   });
 
   it("checks the member who asked is still the active one", async () => {
-    const { tools, publish } = templateTools({ editor: { templateId: ZINC } });
+    const { tools, publish } = templateTools({ editor: { templateId: ZINC, editorId: EDITOR } });
     vi.mocked(getAuthenticatedContext).mockResolvedValue({ userId: OTHER_USER, tenantId: TENANT } as never);
     expect(await run(tools, "preparer_postes_gabarit", { postes: [{ designation: "Tube" }] })).toEqual({ erreur: "La session active a changé." });
     expect(publish).not.toHaveBeenCalled();

@@ -5,15 +5,14 @@ import { z } from "zod";
 import { listItemTemplatesForAgentAction, readItemTemplateForAgentAction } from "@/app/dashboard/takeoff/gabarits/actions";
 import {
   itemTemplateListTool, itemTemplatePrepareTool, itemTemplatePreviewSummary, itemTemplatePreviewTool, itemTemplateReadTool,
-  type ItemTemplateAgentLine,
+  type ItemTemplateAgentLine, type ItemTemplatePreviewTarget,
 } from "@/lib/assistant/item-template-contract";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
-import type { TakeoffToolTemplatePreview, TakeoffToolViewStore } from "./takeoff-tool-view";
+import { ITEM_TEMPLATE_PREVIEW_CANCELLED, type TakeoffToolTemplatePreview, type TakeoffToolViewStore } from "./takeoff-tool-view";
 
 const VIEW_TIMEOUT = 15_000;
-const CANCELLED = "La consultation a été interrompue.";
 export const ITEM_TEMPLATE_OUTSIDE = "Ouvrez le métré de cette affaire pour appliquer un gabarit.";
 export const ITEM_TEMPLATE_LIST_LATE = "La liste des postes ne s’est pas affichée à temps : aucun aperçu de gabarit n’a été ouvert.";
 
@@ -27,18 +26,21 @@ type Navigation = { push(href: string, options: { scroll: boolean }): void };
  */
 export function createItemTemplatePreviewController(projectId: string, router: Navigation, store: TakeoffToolViewStore) {
   const pathname = `/dashboard/affaires/${projectId}/takeoff`;
-  async function open(gabarit: string, signal: AbortSignal): Promise<TakeoffToolTemplatePreview> {
+  const onCurrentPage = (url: URL) => url.pathname === pathname && !url.searchParams.has(EARLIER_ANALYSIS_PARAM);
+  async function open(target: ItemTemplatePreviewTarget, signal: AbortSignal): Promise<TakeoffToolTemplatePreview> {
     const from = new URL(window.location.href);
-    if (from.pathname !== pathname || from.searchParams.has(EARLIER_ANALYSIS_PARAM)) return { refusal: ITEM_TEMPLATE_OUTSIDE, silent: true };
+    if (signal.aborted) return { refusal: ITEM_TEMPLATE_PREVIEW_CANCELLED, silent: true };
+    if (!onCurrentPage(from)) return { refusal: ITEM_TEMPLATE_OUTSIDE, silent: true };
     if (!store.read().templates && from.searchParams.get("postes") !== "liste") {
       const params = new URLSearchParams(from.searchParams);
       params.set("postes", "liste");
       router.push(`${pathname}?${params}#postes-a-mesurer`, { scroll: false });
     }
     const view = await store.wait(() => store.read().templates, AbortSignal.any([signal, AbortSignal.timeout(VIEW_TIMEOUT)]));
-    if (signal.aborted) return { refusal: CANCELLED, silent: true };
+    if (signal.aborted) return { refusal: ITEM_TEMPLATE_PREVIEW_CANCELLED, silent: true };
+    if (!onCurrentPage(new URL(window.location.href))) return { refusal: ITEM_TEMPLATE_OUTSIDE, silent: true };
     if (!view) return { refusal: ITEM_TEMPLATE_LIST_LATE, silent: true };
-    return view.open(gabarit);
+    return view.open({ target, signal, isCurrent: () => onCurrentPage(new URL(window.location.href)) && store.read().templates === view });
   }
   return { projectId, pathname, open };
 }
@@ -48,9 +50,9 @@ const READ = { readOnlyHint: true, untrustedContentHint: true } as const;
 
 /**
  * lister_gabarits and lire_gabarit for the browser's agent: the same answers as the written assistant's, read on the
- * server with the member's own client (`tenantId`: the page's company; another session reads nothing).
+ * server with the member's own client and the identity of the page's original member and company.
  */
-export function itemTemplateReadWebMcpTools(tenantId: string): WebMcpTool[] {
+export function itemTemplateReadWebMcpTools(tenantId: string, userId: string): WebMcpTool[] {
   return [
     {
       name: itemTemplateListTool.name,
@@ -59,7 +61,7 @@ export function itemTemplateReadWebMcpTools(tenantId: string): WebMcpTool[] {
       annotations: READ,
       async execute(input) {
         if (!itemTemplateListTool.input.safeParse(input).success) return { erreur: "Cet outil ne prend aucun paramètre." };
-        const result = await listItemTemplatesForAgentAction(tenantId);
+        const result = await listItemTemplatesForAgentAction(tenantId, userId);
         return result.ok ? result.data : { erreur: result.error.message };
       },
     },
@@ -71,7 +73,7 @@ export function itemTemplateReadWebMcpTools(tenantId: string): WebMcpTool[] {
       async execute(input) {
         const parsed = itemTemplateReadTool.input.safeParse(input);
         if (!parsed.success) return { erreur: "Indiquez un gabarit rendu par lister_gabarits et, au besoin, un offset entier." };
-        const result = await readItemTemplateForAgentAction(tenantId, parsed.data);
+        const result = await readItemTemplateForAgentAction(tenantId, userId, parsed.data);
         return result.ok ? result.data : { erreur: result.error.message };
       },
     },
@@ -88,7 +90,7 @@ export function itemTemplatePreviewWebMcpTool(controller: ItemTemplatePreviewCon
     async execute(input, { signal }) {
       const parsed = itemTemplatePreviewTool.input.safeParse(input);
       if (!parsed.success) return { erreur: "Indiquez un gabarit rendu par lister_gabarits." };
-      const shown = await controller.open(parsed.data.gabarit, signal);
+      const shown = await controller.open(parsed.data, signal);
       if ("refusal" in shown) return { erreur: shown.refusal };
       return {
         ...itemTemplatePreviewSummary(shown.preview),

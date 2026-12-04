@@ -68,7 +68,7 @@ function Screen({ table, detail, plan, atelierScope, atelier, atelierSdk }: Part
 }
 
 const page = (children?: ReactNode, enabled = true) => (
-  <TakeoffPageTools enabled={enabled} projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT}>{children}</TakeoffPageTools>
+  <TakeoffPageTools enabled={enabled} projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT} userId="fixture-member">{children}</TakeoffPageTools>
 );
 const overview = () => ({ ...fixture, hasDpgfReference: true });
 const query = () => new URLSearchParams(window.location.search).toString();
@@ -104,7 +104,7 @@ describe("Outils WebMCP du métré", () => {
   it("refuse les anciens outils de l’Atelier dès la sortie, avant la désinscription React", async () => {
     window.history.replaceState(null, "", `${base}?revue=affaire`);
     const model = fakeModelContext();
-    render(<TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT}>
+    render(<TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT} userId="fixture-member">
       <Screen atelierScope={new AbortController().signal} />
     </TakeoffPageTools>);
     await waitFor(() => expect([...model.tools.keys()]).toEqual(ALL_TOOLS));
@@ -129,7 +129,7 @@ describe("Outils WebMCP du métré", () => {
       location: () => new URL(window.location.href), data: { ...overview(), canReview: true, filter: { gap: "review" } },
       visits: createAtelierPlanVisits(), navigate: vi.fn(), canLeavePlan: () => true });
     const filter = vi.fn(async () => view.filter(true));
-    const workshop = (ready: boolean) => <TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT}>
+    const workshop = (ready: boolean) => <TakeoffPageTools enabled atelierMode="sdk" projectId={FIXTURE_ITEM_PROJECT} tenantId={FIXTURE_TENANT} userId="fixture-member">
       <Screen atelierScope={lifetime} atelier={view} atelierSdk={ready ? { navigation: view, filter, open: vi.fn() } : undefined} />
     </TakeoffPageTools>;
     const { rerender } = render(workshop(false));

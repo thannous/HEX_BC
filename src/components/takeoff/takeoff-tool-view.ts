@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect } from "react";
 
+import type { ItemTemplatePreviewTarget } from "@/lib/assistant/item-template-contract";
 import type { ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-contracts";
 import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
@@ -9,6 +10,9 @@ import type { AtelierPlanVisit, AtelierProof, AtelierReviewNavigation } from "./
 
 export const TAKEOFF_TOOL_NOT_FOUND = "Ce poste est introuvable dans la liste de l’affaire.";
 export const TAKEOFF_TOOL_TABLE_FAILURE = "Impossible de lire les postes du métré.";
+export const ITEM_TEMPLATE_PREVIEW_CANCELLED = "La consultation a été interrompue.";
+
+export type TakeoffToolTemplateRequest = { target: ItemTemplatePreviewTarget; signal: AbortSignal; isCurrent: () => boolean };
 
 export const UNKNOWN_ITEM_STATE = "État inconnu";
 export const READING_ITEM_STATE = "Relecture en cours…";
@@ -77,7 +81,7 @@ export type TakeoffToolViews = {
    * « Postes à mesurer » and its dialog that applies a template (TI-741): `open` shows the preview of the template a
    * reference of lister_gabarits names (`entreprise:…`, `personnel:…`), or says on the page why it does not.
    */
-  templates: { open(gabarit: string): Promise<TakeoffToolTemplatePreview> };
+  templates: { open(request: TakeoffToolTemplateRequest): Promise<TakeoffToolTemplatePreview> };
 };
 
 /**

@@ -44,4 +44,5 @@ export const itemListTemplateResultSchema = z.discriminatedUnion("kind", [
 ]);
 
 export type ItemListTemplateChoice = z.infer<typeof itemListTemplateChoiceSchema>;
+export type ItemListTemplateRequest = z.infer<typeof itemListTemplateRequestSchema>;
 export type ItemListTemplatePreview = z.infer<typeof itemListTemplatePreviewSchema>;

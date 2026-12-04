@@ -738,14 +738,15 @@ it("carries the templates editor the page shows in a written question, from the 
   const user = userEvent.setup();
   const templateId = "2d394786-f391-4cc7-9052-c48f8f104231";
   const templatesPath = "/dashboard/takeoff/gabarits";
-  const editor = vi.fn(() => ({ templateId }));
+  const editorId = "2d394786-f391-4cc7-9052-c48f8f104232";
+  const editor = vi.fn(() => ({ templateId, editorId }));
   const message = () => screen.getByRole("textbox", { name: "Votre message à l’assistant" });
   const { rerender } = render(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null, itemTemplateEditor: editor })}
     pathname={templatesPath} context={{ kind: "templates" }} />);
   await waitFor(() => expect(message()).toBeEnabled());
   await user.type(message(), "Ajoute un tube PER en eau froide.{Enter}");
   await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ context: { kind: "templates" }, itemTemplateEditor: { templateId } });
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({ context: { kind: "templates" }, itemTemplateEditor: { templateId, editorId } });
 
   rerender(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null, itemTemplateEditor: editor })}
     pathname="/dashboard/affaires" context={{ kind: "affaires" }} />);

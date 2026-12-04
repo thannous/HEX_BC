@@ -4,7 +4,7 @@ import {
   itemTemplateAgentList, itemTemplateAgentPage, itemTemplateAgentSummary, parseItemTemplateAgentRef, type ItemTemplateAgentRef,
 } from "@/lib/assistant/item-template-contract";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { conflict, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { readAllRows } from "@/lib/supabase/read-all";
 
 import { assertTakeoffEnabled } from "./feature-flags";
@@ -61,11 +61,18 @@ export async function listItemTemplatesForAgent(context: Context) {
 }
 
 /** One page of a template's items (`itemTemplateAgentPage`). */
-export async function readItemTemplateForAgent(context: Context, input: { gabarit: string; offset?: number }) {
+export async function readItemTemplateForAgent(context: Context, input: { gabarit: string; offset?: number; version?: number }) {
   await assertTakeoffEnabled(context.tenantId, { supabase: context.supabase });
-  const ref = refOf(input.gabarit);
+  const { gabarit, offset = 0, version: expectedVersion } = input;
+  if (offset > 0 && expectedVersion === undefined) {
+    throw conflict("Indiquez la version de la première page pour continuer la lecture.");
+  }
+  const ref = refOf(gabarit);
   const { version, definition } = await readTemplate(context, ref);
-  return itemTemplateAgentPage(ref, version, definition, input.offset ?? 0);
+  if (expectedVersion !== undefined && expectedVersion !== version) {
+    throw conflict("Le gabarit a changé de version. Recommencez sa lecture depuis le début.");
+  }
+  return itemTemplateAgentPage(ref, version, definition, offset);
 }
 
 /** The application a reference names, at the version the member may read now: what the affaire's preview is asked for. */

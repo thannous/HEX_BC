@@ -12,10 +12,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { callTakeoffApi, isTakeoffApiError, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { parseItemTemplateAgentRef } from "@/lib/assistant/item-template-contract";
 import { modalDialogOpen } from "@/lib/assistant/dock-presentation";
-import { itemListTemplateResultSchema, type ItemListTemplateChoice, type ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-contracts";
+import { itemListTemplateResultSchema, type ItemListTemplateChoice, type ItemListTemplatePreview, type ItemListTemplateRequest } from "@/lib/takeoff/item-list-template-contracts";
 import { UiAgentBridge } from "@/components/webmcp/UiAgentBridge";
 import { useRefreshItemList } from "./TakeoffItemListActions";
-import { useTakeoffToolView, type TakeoffToolTemplatePreview } from "./takeoff-tool-view";
+import { ITEM_TEMPLATE_PREVIEW_CANCELLED, useTakeoffToolView, type TakeoffToolTemplatePreview, type TakeoffToolTemplateRequest } from "./takeoff-tool-view";
 
 type Option = { source: ItemListTemplateChoice; title: string };
 
@@ -35,6 +35,9 @@ function optionNamed(options: Option[] | null, gabarit: string) {
 export const ITEM_TEMPLATE_PREVIEW_OPEN = "Un aperçu de gabarit est déjà ouvert : confirmez-le ou fermez-le d’abord.";
 const BUSY = "Une demande sur les gabarits est déjà en cours.";
 const OTHER_DIALOG = "Une fenêtre est déjà ouverte sur la page : fermez-la d’abord.";
+const TEMPLATE_CHANGED = "Le gabarit a changé de version. Actualisez la page et demandez un nouvel aperçu.";
+const LIST_CHANGED = "La liste des postes a changé. Demandez un nouvel aperçu.";
+const UNEXPECTED_RESULT = "Réponse inattendue. Rechargez la liste des postes.";
 
 /**
  * « Postes à mesurer » without the dialog that applies a template (TI-741): an agent's request to preview one shows on
@@ -137,31 +140,38 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
     setAgentNotice("");
     setOpen(next);
   }
-  /** Sends the member's choice, or the confirmation of the preview shown; reports what it opened or why nothing. */
-  async function send(request: object, confirming: boolean): Promise<TakeoffToolTemplatePreview> {
-    busy.current = true;
-    setPending(true);
+  function requestTemplate(request: ItemListTemplateRequest, signal?: AbortSignal) {
+    return callTakeoffApi(`/api/affaires/${projectId}/takeoff/item-list/templates`,
+      { method: "POST", body: JSON.stringify(request), signal }, itemListTemplateResultSchema,
+      "La réponse du serveur n’est pas arrivée. Vous pouvez réessayer.",
+      request.kind === "confirm" ? TAKEOFF_WRITE_REQUEST_TIMEOUT_MS : TAKEOFF_READ_REQUEST_TIMEOUT_MS);
+  }
+  function showPreview(result: ItemListTemplatePreview) {
+    setPreview(result);
+    intent.current = null;
+    requestAnimationFrame(() => heading.current?.focus());
+  }
+  function setRequestPending(value: boolean) {
+    busy.current = value;
+    setPending(value);
+  }
+  /** Sends the member's choice, or the confirmation of the preview shown. */
+  async function send(request: ItemListTemplateRequest) {
+    setRequestPending(true);
     setError("");
     try {
-      const result = await callTakeoffApi(`/api/affaires/${projectId}/takeoff/item-list/templates`,
-        { method: "POST", body: JSON.stringify(request) }, itemListTemplateResultSchema,
-        "La réponse du serveur n’est pas arrivée. Vous pouvez réessayer.",
-        confirming ? TAKEOFF_WRITE_REQUEST_TIMEOUT_MS : TAKEOFF_READ_REQUEST_TIMEOUT_MS);
-      if (result.kind === "preview" && !confirming) {
-        setPreview(result);
-        intent.current = null;
-        requestAnimationFrame(() => heading.current?.focus());
-        return { preview: result };
+      const result = await requestTemplate(request);
+      if (result.kind === "preview" && request.kind === "preview") {
+        showPreview(result);
+        return;
       }
-      if (result.kind === "recorded" && confirming) {
+      if (result.kind === "recorded" && request.kind === "confirm") {
         setOpen(false);
         setNotice("Gabarit appliqué à la liste des postes.");
         await refresh();
-        return { refusal: "Le gabarit est appliqué." };
+        return;
       }
-      const unexpected = "Réponse inattendue. Rechargez la liste des postes.";
-      setError(unexpected);
-      return { refusal: unexpected };
+      setError(UNEXPECTED_RESULT);
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "Impossible d’appliquer le gabarit.";
       setError(message);
@@ -172,10 +182,8 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
         intent.current = null;
         await refresh();
       }
-      return { refusal: message };
     } finally {
-      busy.current = false;
-      setPending(false);
+      setRequestPending(false);
     }
   }
   async function submit() {
@@ -183,42 +191,63 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
     setAgentNotice("");
     // The member's own « Voir l’aperçu »: no longer the preview the assistant asked for.
     if (!preview) setFromAgent(false);
-    if (preview && !intent.current) intent.current = crypto.randomUUID();
-    await send(preview ? { kind: "confirm", review_token: preview.review_token, intent_key: intent.current }
-      : { kind: "preview", source: selected.source }, Boolean(preview));
+    if (preview) {
+      const intentKey = intent.current ??= crypto.randomUUID();
+      await send({ kind: "confirm", review_token: preview.review_token, intent_key: intentKey });
+    } else await send({ kind: "preview", source: selected.source });
   }
   /**
    * The preview of the template an agent names (TI-741): the dialog opens on it as the member's « Voir l’aperçu » would,
    * with the same request and the same right; it never confirms. Refused while a request runs, while a preview is
    * already shown, or over another window of the page: its refusal shows beside the button.
    */
-  async function openForAgent(gabarit: string): Promise<TakeoffToolTemplatePreview> {
+  async function openForAgent({ target, signal, isCurrent }: TakeoffToolTemplateRequest): Promise<TakeoffToolTemplatePreview> {
     const refuse = (refusal: string) => {
       if (open) setAgentNotice(refusal);
       else setNotice(refusal);
       return { refusal };
     };
+    const atRequestedView = () => !signal.aborted && isCurrent();
+    const cancelled = { refusal: ITEM_TEMPLATE_PREVIEW_CANCELLED, silent: true } as const;
+    if (!atRequestedView()) return cancelled;
     if (busy.current) return refuse(BUSY);
     if (open && preview) return refuse(ITEM_TEMPLATE_PREVIEW_OPEN);
     if (!open && modalDialogOpen()) return refuse(OTHER_DIALOG);
-    const option = optionNamed(options, gabarit);
-    if (!option) {
-      return refuse(options === null ? "Les gabarits sont indisponibles dans cette affaire."
-        : "Ce gabarit n’est pas proposé dans cette affaire. Rechargez la page s’il vient d’être créé ou modifié.");
+    if (!options) return refuse("Les gabarits sont indisponibles dans cette affaire.");
+    const option = "source" in target
+      ? options.find(({ source }) => source.kind === target.source.kind && keyOf(source) === keyOf(target.source)
+        && source.template_revision === target.source.template_revision)
+      : optionNamed(options, target.gabarit);
+    if (!option) return refuse("source" in target ? TEMPLATE_CHANGED
+      : "Ce gabarit n’est pas proposé dans cette affaire. Rechargez la page s’il vient d’être créé ou modifié.");
+
+    setRequestPending(true);
+    try {
+      const result = await requestTemplate({ kind: "preview", source: option.source }, signal);
+      if (!atRequestedView()) return cancelled;
+      if (result.kind !== "preview") return refuse(UNEXPECTED_RESULT);
+      if (result.source.kind !== option.source.kind || result.source.version !== option.source.template_revision) return refuse(TEMPLATE_CHANGED);
+      if ("source" in target && result.expected_revision !== target.expectedListRevision) return refuse(LIST_CHANGED);
+      if (!open && modalDialogOpen()) return refuse(OTHER_DIALOG);
+      setTab(option.source.kind);
+      setSelectedKey(keyOf(option.source));
+      setError("");
+      setNotice("");
+      setAgentNotice("");
+      setFromAgent(true);
+      setOpen(true);
+      showPreview(result);
+      return { preview: result };
+    } catch (failure) {
+      if (!atRequestedView()) return cancelled;
+      return refuse(failure instanceof Error ? failure.message : "Impossible d’ouvrir l’aperçu du gabarit.");
+    } finally {
+      setRequestPending(false);
     }
-    setTab(option.source.kind);
-    setSelectedKey(keyOf(option.source));
-    setPreview(null);
-    setNotice("");
-    setAgentNotice("");
-    setFromAgent(true);
-    intent.current = null;
-    setOpen(true);
-    return send({ kind: "preview", source: option.source }, false);
   }
   const agentOpen = useRef(openForAgent);
   useEffect(() => { agentOpen.current = openForAgent; });
-  const view = useMemo(() => ({ open: (gabarit: string) => agentOpen.current(gabarit) }), []);
+  const view = useMemo(() => ({ open: (request: TakeoffToolTemplateRequest) => agentOpen.current(request) }), []);
   useTakeoffToolView("templates", view);
 
   return <div className="space-y-2">

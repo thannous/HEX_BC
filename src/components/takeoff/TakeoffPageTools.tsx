@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import type { ItemTemplatePreviewTarget } from "@/lib/assistant/item-template-contract";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { itemTableLineDetailHref, itemTableReturnHref, ITEM_TABLE_PARAM_PREFIX } from "@/lib/takeoff/item-detail-address";
 import { chooseItemDetailPlan } from "@/lib/takeoff/item-detail";
@@ -288,8 +289,8 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
   ];
 }
 
-function TakeoffToolRegistration({ projectId, tenantId, enabled, store, atelierMode }: {
-  projectId: string; tenantId: string; enabled: boolean; store: ViewStore; atelierMode: AtelierMode;
+function TakeoffToolRegistration({ projectId, tenantId, userId, enabled, store, atelierMode }: {
+  projectId: string; tenantId: string; userId: string; enabled: boolean; store: ViewStore; atelierMode: AtelierMode;
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -299,9 +300,9 @@ function TakeoffToolRegistration({ projectId, tenantId, enabled, store, atelierM
   const [templatesNotice, setTemplatesNotice] = useState("");
   const templates = useMemo(() => {
     const controller = createItemTemplatePreviewController(projectId, router, store);
-    return { ...controller, async open(gabarit: string, signal: AbortSignal) {
+    return { ...controller, async open(target: ItemTemplatePreviewTarget, signal: AbortSignal) {
       setTemplatesNotice("");
-      const shown = await controller.open(gabarit, signal);
+      const shown = await controller.open(target, signal);
       if ("refusal" in shown && shown.silent) setTemplatesNotice(shown.refusal);
       return shown;
     } };
@@ -313,8 +314,8 @@ function TakeoffToolRegistration({ projectId, tenantId, enabled, store, atelierM
   const tools = useMemo(() => [
     ...makeTools(projectId, router, store, mode, scoped, scope),
     // The review's and the item templates' tools (TI-741) are WebMCP's, never the atelier pilot's alone.
-    ...(enabled ? [...takeoffReviewWebMcpTools(review), ...itemTemplateReadWebMcpTools(tenantId), itemTemplatePreviewWebMcpTool(templates)] : []),
-  ], [projectId, tenantId, router, store, review, templates, mode, enabled, scoped, scope]);
+    ...(enabled ? [...takeoffReviewWebMcpTools(review), ...itemTemplateReadWebMcpTools(tenantId, userId), itemTemplatePreviewWebMcpTool(templates)] : []),
+  ], [projectId, tenantId, userId, router, store, review, templates, mode, enabled, scoped, scope]);
   const onPage = pathname === review.pathname && !params.has(EARLIER_ANALYSIS_PARAM);
   useWebMcpTools((enabled || sdkPilot) && onPage && (!mode || scope !== null), tools);
   // The assistant's card and its written and spoken tools follow the same page (no assistant: no dock, nothing declared).
@@ -329,7 +330,7 @@ function TakeoffToolRegistration({ projectId, tenantId, enabled, store, atelierM
     if (!registerTemplates || !onPage) return;
     return registerTemplates({ pathname: templates.pathname, run(workflow) {
       if (workflow.kind !== "item_template_preview" || workflow.projectId !== templates.projectId) return false;
-      void templates.open(workflow.gabarit, AbortSignal.timeout(60_000));
+      void templates.open(workflow, AbortSignal.timeout(60_000));
       return true;
     } });
   }, [registerTemplates, onPage, templates]);
@@ -345,14 +346,14 @@ function TakeoffToolRegistration({ projectId, tenantId, enabled, store, atelierM
  * The takeoff page's views (takeoff-tool-view), its WebMCP tools (`enabled`, MERGEONE_WEBMCP), the assistant's guided
  * review of the gaps, which reads the same views, and the preview of an item template's application (TI-741).
  */
-export function TakeoffPageTools({ projectId, tenantId, enabled, atelierMode, children }: {
-  projectId: string; tenantId: string; enabled: boolean; atelierMode?: AtelierMode; children: ReactNode;
+export function TakeoffPageTools({ projectId, tenantId, userId, enabled, atelierMode, children }: {
+  projectId: string; tenantId: string; userId: string; enabled: boolean; atelierMode?: AtelierMode; children: ReactNode;
 }) {
   const [store] = useState(createTakeoffToolViewStore);
   return (
     <TakeoffToolViewContext.Provider value={store}>
       <Suspense fallback={null}>
-        <TakeoffToolRegistration projectId={projectId} tenantId={tenantId} enabled={enabled} store={store} atelierMode={atelierMode} />
+        <TakeoffToolRegistration projectId={projectId} tenantId={tenantId} userId={userId} enabled={enabled} store={store} atelierMode={atelierMode} />
       </Suspense>
       <TakeoffBrowserToolsEnabledContext.Provider value={enabled}>{children}</TakeoffBrowserToolsEnabledContext.Provider>
     </TakeoffToolViewContext.Provider>

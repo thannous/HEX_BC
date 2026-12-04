@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-contracts";
+import { itemListTemplateChoiceSchema, type ItemListTemplateChoice, type ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-contracts";
 import {
   ITEM_TEMPLATE_KEYS, itemTemplateLineSchema, type ItemTemplateDefinition, type ItemTemplateKey, type ItemTemplateLine,
 } from "@/lib/takeoff/item-template";
@@ -74,8 +74,12 @@ export const itemTemplateListTool = {
 
 export const itemTemplateReadTool = {
   name: "lire_gabarit",
-  description: `Lit les familles et les postes d’un gabarit (désignation, unité, base de mesure, discriminants, synonymes), ${L.linesPerPage} postes au plus par page. S’il reste des postes, rappelle l’outil avec \`offset\` égal à \`prochain_offset\`. Ne change pas l’écran.`,
-  input: z.strictObject({ gabarit: refInput, offset: z.number().int().min(0).max(1_000).optional() }),
+  description: `Lit les familles et les postes d’un gabarit (désignation, unité, base de mesure, discriminants, synonymes), ${L.linesPerPage} postes au plus par page. S’il reste des postes, rappelle l’outil avec \`offset\` égal à \`prochain_offset\` et la \`version\` renvoyée. Ne change pas l’écran.`,
+  input: z.strictObject({
+    gabarit: refInput,
+    offset: z.number().int().min(0).max(1_000).optional(),
+    version: z.number().int().positive().optional().describe("Version renvoyée par la première page, obligatoire pour continuer la lecture."),
+  }),
 };
 
 export const itemTemplatePreviewTool = {
@@ -90,17 +94,22 @@ export const itemTemplatePrepareTool = {
   input: z.strictObject({ postes: z.array(itemTemplateAgentLineSchema).min(1).max(L.preparedLines) }),
 };
 
-/** What the written assistant or the voice asks the page: it acts only on its own screen, and only what the member then confirms is saved. */
+/** The browser can ask by reference; a preview already read by the assistant is pinned to both revisions. */
+export type ItemTemplatePreviewTarget = { gabarit: string } | { source: ItemListTemplateChoice; expectedListRevision: number };
+
+/** What the written assistant or the voice asks the page: only what the member then confirms is saved. */
 export const itemTemplateWorkflowSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("item_template_preview"), projectId: z.uuid(), gabarit: refInput }),
-  /** `templateId`: the open editor's template, null for one not saved yet. */
-  z.strictObject({ kind: z.literal("item_template_lines"), templateId: z.uuid().nullable(), postes: itemTemplatePrepareTool.input.shape.postes }),
+  z.strictObject({ kind: z.literal("item_template_preview"), projectId: z.uuid(),
+    source: itemListTemplateChoiceSchema, expectedListRevision: z.number().int().nonnegative() }),
+  z.strictObject({ kind: z.literal("item_template_lines"), templateId: z.uuid().nullable(), editorId: z.uuid(),
+    postes: itemTemplatePrepareTool.input.shape.postes }),
 ]);
 export type ItemTemplateWorkflow = z.infer<typeof itemTemplateWorkflowSchema>;
 
 /** What a question carries from the templates page: the editor it shows, when one is open (`templateId` null: not saved yet). */
 export const itemTemplateEditorRequestSchema = z.strictObject({
   templateId: z.uuid().nullable(),
+  editorId: z.uuid(),
   /** Its families' titles as the screen holds them, unsaved: what the agent's items must name. Data, never instructions. */
   familles: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
 });

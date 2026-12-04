@@ -32,8 +32,8 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
           back={{ href: path, label: "Retour aux gabarits" }}
           description={published ? `Copie de « ${published.definition.title} », version ${published.version}.` : undefined} />
         {uiAgent() && <UiAgentBridge />}
-        <PersonalItemTemplateEditor key={`${context.tenantId}:${gabarit ?? action}:${current?.revision ?? 0}`} webMcp={webMcp()}
-          tenantId={context.tenantId} target={current ? { id: current.id, revision: current.revision } : null}
+        <PersonalItemTemplateEditor key={`${context.tenantId}:${context.userId}:${gabarit ?? action}:${current?.revision ?? published?.version ?? 0}`} webMcp={webMcp()}
+          tenantId={context.tenantId} userId={context.userId} target={current ? { id: current.id, revision: current.revision } : null}
           initialDefinition={current?.definition ?? (published ? { ...published.definition,
             title: `Copie de ${published.definition.title}`.slice(0, 120) } : {
             contract: 1, title: "", families: [{ id: "postes", title: "Postes", lines: [] }],
@@ -48,7 +48,7 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
   return (
     <div className="mx-auto max-w-4xl space-y-8">
       <PageHeader title="Gabarits de postes" back={{ href: "/dashboard/profile", label: "Retour au profil" }} />
-      <ItemTemplateReadTools tenantId={context.tenantId} enabled={webMcp()} />
+      <ItemTemplateReadTools tenantId={context.tenantId} userId={context.userId} enabled={webMcp()} />
       {uiAgent() && <UiAgentBridge />}
       <section aria-labelledby="mes-gabarits" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

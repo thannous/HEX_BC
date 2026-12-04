@@ -21,6 +21,7 @@ import { savePersonalTemplateAction } from "@/app/dashboard/takeoff/gabarits/act
 
 const TENANT = "8b3f6d21-0c11-4b37-9d0f-0a6c2a1e0001";
 const OWN = "8b3f6d21-0c11-4b37-9d0f-0a6c2a1e0002";
+const USER = "8b3f6d21-0c11-4b37-9d0f-0a6c2a1e0003";
 const initial: ItemTemplateDefinition = { contract: 1, title: "Mon gabarit", families: [
   { id: "ef", title: "Eau froide", lines: [{ id: "poste-1", label: "Tube cuivre DN 16", expectedUnit: "m", measurementBasis: null, qualifiers: {}, synonyms: [] }] },
   { id: "eu", title: "Évacuations", lines: [] },
@@ -33,11 +34,11 @@ function setup() {
     registerTool: async (tool: WebMcpTool) => { tools.set(tool.name, tool); },
   } });
   const registerItemTemplatePage = vi.fn((value: RegisteredItemTemplatePage) => { void value; return () => undefined; });
-  render(<AssistantDockContext.Provider value={{ registerItemTemplatePage } as never}>
-    <PersonalItemTemplateEditor tenantId={TENANT} target={{ id: OWN, revision: 3 }} initialDefinition={initial} webMcp />
+  const view = render(<AssistantDockContext.Provider value={{ registerItemTemplatePage } as never}>
+    <PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} webMcp />
   </AssistantDockContext.Provider>);
   const execute = (name: string, input: unknown) => tools.get(name)!.execute(input, { signal: new AbortController().signal });
-  return { tools, execute, registered: () => registerItemTemplatePage.mock.calls.at(-1)![0] };
+  return { view, tools, execute, registered: () => registerItemTemplatePage.mock.calls.at(-1)![0] };
 }
 
 beforeEach(() => vi.mocked(savePersonalTemplateAction).mockResolvedValue({ ok: true, data: undefined }));
@@ -85,21 +86,37 @@ describe("items an agent prepares in the member's own template", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Famille inconnue");
   });
 
+  it("does not add a late proposal after the same saved template was closed and reopened", async () => {
+    const first = setup();
+    await waitFor(() => expect(first.registered()).toBeDefined());
+    const editorId = first.registered().editor?.()?.editorId;
+    first.view.unmount();
+    const second = setup();
+    await waitFor(() => expect(second.registered()).toBeDefined());
+    let accepted: boolean | undefined;
+    act(() => { accepted = second.registered().run({ kind: "item_template_lines", templateId: OWN, editorId: editorId!, postes: prepared }); });
+    expect(accepted).toBe(false);
+    expect(screen.queryByDisplayValue("Tube PVC 100")).toBeNull();
+  });
+
   it("runs the written assistant's request in the editor it named only, and refuses while a deletion waits", async () => {
     const { registered } = setup();
     await waitFor(() => expect(registered()).toBeDefined());
-    expect(registered().editor?.()).toEqual({ templateId: OWN, familles: ["Eau froide", "Évacuations"] });
-    expect(registered().run({ kind: "item_template_lines", templateId: null, postes: prepared })).toBe(false);
-    expect(registered().run({ kind: "item_template_preview", projectId: OWN, gabarit: "entreprise:plomberie" })).toBe(false);
+    const editor = registered().editor?.();
+    expect(editor).toEqual({ templateId: OWN, editorId: expect.any(String), familles: ["Eau froide", "Évacuations"] });
+    const request = { kind: "item_template_lines", templateId: OWN, editorId: editor!.editorId, postes: prepared } as const;
+    expect(registered().run({ ...request, templateId: null })).toBe(false);
+    expect(registered().run({ kind: "item_template_preview", projectId: OWN,
+      source: { kind: "company", template_key: "plomberie", template_revision: 1 }, expectedListRevision: 0 })).toBe(false);
     expect(screen.queryByDisplayValue("Tube PVC 100")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Supprimer mon gabarit" }));
-    act(() => { registered().run({ kind: "item_template_lines", templateId: OWN, postes: prepared }); });
+    act(() => { registered().run(request); });
     expect(screen.queryByDisplayValue("Tube PVC 100")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("La suppression du gabarit attend votre décision : rien n’a été ajouté.");
 
     fireEvent.click(screen.getByRole("button", { name: "Conserver le gabarit" }));
-    act(() => { registered().run({ kind: "item_template_lines", templateId: OWN, postes: prepared }); });
+    act(() => { registered().run(request); });
     expect(screen.getByDisplayValue("Tube PVC 100")).toBeVisible();
     expect(savePersonalTemplateAction).not.toHaveBeenCalled();
   });

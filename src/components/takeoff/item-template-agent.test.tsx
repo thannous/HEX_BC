@@ -6,8 +6,10 @@ import { AssistantDockContext, type RegisteredItemTemplatePage } from "@/compone
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
 import { ApplyItemTemplateDialog, ITEM_TEMPLATE_PREVIEW_OPEN, ItemTemplatesUnavailable } from "./ApplyItemTemplateDialog";
-import { ITEM_TEMPLATE_OUTSIDE } from "./item-template-webmcp";
+import { createItemTemplatePreviewController, ITEM_TEMPLATE_OUTSIDE } from "./item-template-webmcp";
+import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { TakeoffPageTools } from "./TakeoffPageTools";
+import { createTakeoffToolViewStore } from "./takeoff-tool-view";
 
 // The preview of a template's application asked by an agent on the affaire's takeoff page (TI-741). Ways it could
 // mislead: a preview opened on another template than the one named, a confirmation sent without the member's click, a
@@ -28,13 +30,14 @@ import { listItemTemplatesForAgentAction, readItemTemplateForAgentAction } from 
 const PROJECT = "7a2e5c10-0c11-4b37-9d0f-0a6c2a1e0001";
 const TENANT = "7a2e5c10-0c11-4b37-9d0f-0a6c2a1e0002";
 const ZINC = "7a2e5c10-0c11-4b37-9d0f-0a6c2a1e0003";
+const USER = "7a2e5c10-0c11-4b37-9d0f-0a6c2a1e0004";
 const base = `/dashboard/affaires/${PROJECT}/takeoff`;
 const zinc = { kind: "personal", template_id: ZINC, template_revision: 2 } as const;
 const company = { kind: "company", template_key: "plomberie", template_revision: 4 } as const;
 const OPTIONS = [{ source: zinc, title: "Zinc" }, { source: company, title: "Plomberie fictive" }];
-const preview = { kind: "preview", review_token: "ZmljdGlm." + "a".repeat(64), expected_revision: 3,
-  source: { kind: "personal", title: "Zinc", version: 2 }, retained_count: 1,
-  sections: [{ title: "Eau froide", lines: [{ label: "Tube EF", unit: "m", change: "added" }] }] };
+const preview = { kind: "preview" as const, review_token: "ZmljdGlm." + "a".repeat(64), expected_revision: 3,
+  source: { kind: "personal" as const, title: "Zinc", version: 2 }, retained_count: 1,
+  sections: [{ title: "Eau froide", lines: [{ label: "Tube EF", unit: "m", change: "added" as const }] }] };
 
 function fakeModelContext() {
   const tools = new Map<string, WebMcpTool>();
@@ -50,7 +53,7 @@ function fakeModelContext() {
 
 let declared = new Map<string, WebMcpTool>();
 const page = (children: ReactNode, dock?: { registerItemTemplatePage: (value: RegisteredItemTemplatePage) => () => void }) => {
-  const tools = <TakeoffPageTools enabled projectId={PROJECT} tenantId={TENANT}>{children}</TakeoffPageTools>;
+  const tools = <TakeoffPageTools enabled projectId={PROJECT} tenantId={TENANT} userId={USER}>{children}</TakeoffPageTools>;
   return dock ? <AssistantDockContext.Provider value={dock as never}>{tools}</AssistantDockContext.Provider> : tools;
 };
 const dialog = <ApplyItemTemplateDialog projectId={PROJECT} options={OPTIONS} />;
@@ -134,6 +137,35 @@ describe("the preview of a template asked by an agent", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("does not ask for a preview after the user switches to an earlier analysis while the list loads", async () => {
+    const store = createTakeoffToolViewStore();
+    const controller = createItemTemplatePreviewController(PROJECT, router, store);
+    const open = vi.fn(async () => ({ preview } as const));
+    const answer = controller.open({ gabarit: `personnel:${ZINC}` }, new AbortController().signal);
+    await waitFor(() => expect(window.location.search).toBe("?postes=liste"));
+    window.history.replaceState(null, "", `${base}?${EARLIER_ANALYSIS_PARAM}=${ZINC}&postes=liste`);
+    store.publish("templates", { open });
+    await expect(answer).resolves.toEqual({ refusal: ITEM_TEMPLATE_OUTSIDE, silent: true });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("discards a preview whose WebMCP request was cancelled while loading", async () => {
+    const response = Promise.withResolvers<Response>();
+    const request = vi.fn((_url: string, _init: RequestInit) => response.promise);
+    vi.stubGlobal("fetch", request);
+    const execute = fakeModelContext();
+    const cancel = new AbortController();
+    render(page(dialog));
+    await waitFor(() => expect(declared.has("ouvrir_apercu_gabarit")).toBe(true));
+    const answer = execute("ouvrir_apercu_gabarit", { gabarit: `personnel:${ZINC}` }, cancel.signal);
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    cancel.abort();
+    response.resolve(Response.json({ ok: true, data: preview }));
+    await expect(answer).resolves.toEqual({ erreur: "La consultation a été interrompue." });
+    expect(request.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    expect(screen.queryByRole("button", { name: "Confirmer l’application" })).toBeNull();
+  });
+
   it("refuses outside the affaire's takeoff page", async () => {
     const execute = fakeModelContext();
     render(page(dialog));
@@ -151,23 +183,48 @@ describe("the preview of a template asked by an agent", () => {
     await waitFor(() => expect(registerItemTemplatePage).toHaveBeenCalled());
     const registered = registerItemTemplatePage.mock.calls.at(-1)![0];
     expect(registered.pathname).toBe(base);
-    expect(registered.run({ kind: "item_template_preview", projectId: ZINC, gabarit: `personnel:${ZINC}` })).toBe(false);
-    expect(registered.run({ kind: "item_template_lines", templateId: null, postes: [{ designation: "Tube" }] })).toBe(false);
-    expect(registered.run({ kind: "item_template_preview", projectId: PROJECT, gabarit: `personnel:${ZINC}` })).toBe(true);
+    expect(registered.run({ kind: "item_template_preview", projectId: ZINC, source: zinc, expectedListRevision: 3 })).toBe(false);
+    expect(registered.run({ kind: "item_template_lines", templateId: null, editorId: ZINC, postes: [{ designation: "Tube" }] })).toBe(false);
+    expect(registered.run({ kind: "item_template_preview", projectId: PROJECT, source: zinc, expectedListRevision: 3 })).toBe(true);
     expect(await screen.findByRole("heading", { name: "Aperçu de l’application" })).toBeVisible();
     expect(sent(request)).toEqual([{ kind: "preview", source: zinc }]);
   });
 
-  it("lists and reads the templates through the server, for the page's company", async () => {
+  it("discards a page preview for a different list revision than the assistant read", async () => {
+    const request = vi.fn().mockResolvedValueOnce(Response.json({ ok: true, data: { ...preview, expected_revision: 4 } }));
+    vi.stubGlobal("fetch", request);
+    const registerItemTemplatePage = vi.fn((value: RegisteredItemTemplatePage) => { void value; return () => undefined; });
+    render(page(dialog, { registerItemTemplatePage }));
+    await waitFor(() => expect(registerItemTemplatePage).toHaveBeenCalled());
+    const workflow = { kind: "item_template_preview", projectId: PROJECT, source: zinc, expectedListRevision: 3 } as const;
+    expect(registerItemTemplatePage.mock.calls.at(-1)![0].run(workflow)).toBe(true);
+    expect(await screen.findByRole("status")).toHaveTextContent("La liste des postes a changé");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Confirmer l’application" })).toBeNull();
+  });
+
+  it("does not substitute the displayed template when the assistant read an earlier version", async () => {
+    const request = vi.fn().mockResolvedValueOnce(Response.json({ ok: true, data: preview }));
+    vi.stubGlobal("fetch", request);
+    const registerItemTemplatePage = vi.fn((value: RegisteredItemTemplatePage) => { void value; return () => undefined; });
+    render(page(dialog, { registerItemTemplatePage }));
+    await waitFor(() => expect(registerItemTemplatePage).toHaveBeenCalled());
+    expect(registerItemTemplatePage.mock.calls.at(-1)![0].run({ kind: "item_template_preview", projectId: PROJECT,
+      source: { ...zinc, template_revision: 1 }, expectedListRevision: 3 })).toBe(true);
+    expect(await screen.findByRole("status")).toHaveTextContent("Le gabarit a changé de version");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("lists and reads the templates through the server, for the page's member and company", async () => {
     vi.mocked(listItemTemplatesForAgentAction).mockResolvedValue({ ok: true, data: { gabarits: [], autres: 0 } });
     vi.mocked(readItemTemplateForAgentAction).mockResolvedValue({ ok: false, error: { status: 404, code: "NOT_FOUND",
       message: "Gabarit introuvable.", retryable: false } });
     const execute = fakeModelContext();
     render(page(dialog));
     await waitFor(async () => expect(await execute("lister_gabarits")).toEqual({ gabarits: [], autres: 0 }));
-    expect(await execute("lire_gabarit", { gabarit: "entreprise:plomberie", offset: 20 })).toEqual({ erreur: "Gabarit introuvable." });
-    expect(listItemTemplatesForAgentAction).toHaveBeenCalledWith(TENANT);
-    expect(readItemTemplateForAgentAction).toHaveBeenCalledWith(TENANT, { gabarit: "entreprise:plomberie", offset: 20 });
+    expect(await execute("lire_gabarit", { gabarit: "entreprise:plomberie", offset: 20, version: 4 })).toEqual({ erreur: "Gabarit introuvable." });
+    expect(listItemTemplatesForAgentAction).toHaveBeenCalledWith(TENANT, USER);
+    expect(readItemTemplateForAgentAction).toHaveBeenCalledWith(TENANT, USER, { gabarit: "entreprise:plomberie", offset: 20, version: 4 });
     expect(await execute("lire_gabarit", { gabarit: "entreprise:plomberie", quantite: 3 })).toEqual({
       erreur: "Indiquez un gabarit rendu par lister_gabarits et, au besoin, un offset entier." });
     expect(readItemTemplateForAgentAction).toHaveBeenCalledTimes(1);

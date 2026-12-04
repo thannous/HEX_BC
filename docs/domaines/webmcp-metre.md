@@ -99,9 +99,10 @@ La page Métrés d’une affaire et la page **Gabarits de postes** (liste et
 postes. Ce sont les outils de l’assistant écrit, avec les mêmes réponses et les
 mêmes bornes : voir [Gabarits de postes](../metier/assistant.md#gabarits-de-postes).
 
-- `lister_gabarits` (sans paramètre) et `lire_gabarit` (`gabarit`, `offset`
-  facultatif) lisent par une action serveur, avec le client du membre et
-  l’entreprise de la page ; une session qui a changé d’entreprise ne lit rien.
+- `lister_gabarits` et `lire_gabarit` lisent avec le compte du membre et
+  l’entreprise de la page. Après un changement de compte ou d’entreprise,
+  actualisez la page. Pour lire la suite d’un gabarit, transmettez son
+  `prochain_offset` et la `version` de la première page.
   Ils sont annotés en lecture seule.
 - `ouvrir_apercu_gabarit` (`gabarit`), sur la page Métrés : affiche « Postes à
   mesurer » en entier si la page ne le montre pas (`?postes=liste`), attend la
