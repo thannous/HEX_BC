@@ -1,3 +1,4 @@
+import { intakeDpgfActionSchema } from "@/lib/imports/pdf-zone-contract";
 import { findCommandSchema, findReceiptSchema, findsViewSchema } from "@/lib/takeoff/unlisted-finds";
 import { AFFAIRE_ANALYSIS_PROGRESS_PATH, analysisProgressCursorSchema, analysisProgressResponseSchema } from "@/lib/affaires/analysis-progress-contract";
 import { affaireLinkedDpgfSourceResponseSchema } from "@/lib/estimates/linked-dpgf-contracts";
@@ -362,7 +363,8 @@ const featureFlagPatchSchema = z.object({
 
 const tabularPdfRowSchema = z.object({
   rowIndex: z.number().int().min(0),
-  cells: z.record(z.string(), z.unknown()),
+  cells: z.array(z.string()),
+  position_uncertain: z.literal(true).optional().describe("La mise en page ne permet pas d’attribuer les cellules à leurs colonnes. Le tableau doit être relu."),
 });
 const tabularPdfTableSchema = z.object({
   page: z.number().int().positive(),
@@ -381,7 +383,7 @@ const importJsonSchema = z
     rows: z.array(jsonRecordSchema).optional(),
     tables: z.array(tabularPdfTableSchema).optional(),
     filename: z.string().optional(),
-    sourceFormat: z.enum(["json", "csv", "xlsx"]).optional(),
+    sourceFormat: z.enum(["json", "csv", "xlsx", "pdf"]).optional(),
     sourceKind: z.enum(["tabular", "tabular_pdf"]).optional(),
     projectId: uuidSchema.nullable().optional(),
     storagePath: z.string().nullable().optional(),
@@ -394,6 +396,7 @@ const importJsonSchema = z
   .refine((input) => Boolean(input.rows || input.tables));
 const importMultipartSchema = z.object({
   file: z.any(),
+  reviewedPdfSelection: z.string().describe("Sélection JSON des tableaux et zones relues avec l’empreinte SHA-256 du PDF joint.").optional(),
   headerRowNumber: z.number().int().positive().optional(),
   projectId: uuidSchema.optional(),
   filename: z.string().optional(),
@@ -491,9 +494,8 @@ const administrationContracts: RouteContract[] = [
     summary: "Analyser ou importer la DPGF stockée du dossier", tags: ["Affaires"],
     description: "Analyse les octets stockés pour préserver la provenance de la pièce choisie.",
     pathParameters: [projectIdParameter, { name: "documentId", schema: uuidSchema, description: "Identifiant UUID de la pièce du dossier." }],
-    body: { schema: z.discriminatedUnion("action", [z.object({ action: z.literal("review_pdf") }).strict(),
-      z.object({ action: z.literal("import"), approvedTables: z.array(z.object({ sourcePage: z.number().int().positive(), tableIndex: z.number().int().nonnegative() }).strict()).max(100).optional(), sourceSha256: z.string().regex(/^[a-f0-9]{64}$/).optional() }).strict()]),
-      description: "Prévisualisation PDF ou import après sélection des tableaux." },
+    body: { schema: intakeDpgfActionSchema,
+      description: "Prévisualisation PDF, import des tableaux sélectionnés ou import des zones transcrites et validées sur la même version du document." },
     success: [{ status: "200", description: "Prévisualisation PDF." }, { status: "201", description: "Import créé." }],
   },
   {

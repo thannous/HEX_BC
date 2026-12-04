@@ -1125,7 +1125,7 @@
           }
         ],
         "requestBody": {
-          "description": "Prévisualisation PDF ou import après sélection des tableaux.",
+          "description": "Prévisualisation PDF, import des tableaux sélectionnés ou import des zones transcrites et validées sur la même version du document.",
           "required": true,
           "content": {
             "application/json": {
@@ -39633,6 +39633,155 @@
               }
             },
             "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sourceSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "approvedTables": {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sourcePage": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "tableIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "sourcePage",
+                    "tableIndex"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "reviewedZones": {
+                "minItems": 1,
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200
+                    },
+                    "box": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "minimum": 0,
+                          "exclusiveMaximum": 1
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": 0,
+                          "exclusiveMaximum": 1
+                        },
+                        "width": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1
+                        },
+                        "height": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ]
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "ocr"
+                      ]
+                    },
+                    "headers": {
+                      "minItems": 2,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 2000
+                      }
+                    },
+                    "rows": {
+                      "minItems": 1,
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "minItems": 2,
+                        "maxItems": 64,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 2000
+                        }
+                      }
+                    },
+                    "nativePlacement": {
+                      "type": "object",
+                      "properties": {
+                        "tableIndex": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "before",
+                            "after"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "tableIndex",
+                        "side"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "page",
+                    "box",
+                    "method",
+                    "headers",
+                    "rows"
+                  ]
+                }
+              },
+              "action": {
+                "type": "string",
+                "const": "import_zones"
+              }
+            },
+            "required": [
+              "sourceSha256",
+              "approvedTables",
+              "reviewedZones",
               "action"
             ],
             "additionalProperties": false
@@ -106713,11 +106862,15 @@
                         "maximum": 9007199254740991
                       },
                       "cells": {
-                        "type": "object",
-                        "propertyNames": {
+                        "type": "array",
+                        "items": {
                           "type": "string"
-                        },
-                        "additionalProperties": {}
+                        }
+                      },
+                      "position_uncertain": {
+                        "description": "La mise en page ne permet pas d’attribuer les cellules à leurs colonnes. Le tableau doit être relu.",
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [
@@ -106743,7 +106896,8 @@
             "enum": [
               "json",
               "csv",
-              "xlsx"
+              "xlsx",
+              "pdf"
             ]
           },
           "sourceKind": {
@@ -106809,6 +106963,10 @@
         "type": "object",
         "properties": {
           "file": {},
+          "reviewedPdfSelection": {
+            "type": "string",
+            "description": "Sélection JSON des tableaux et zones relues avec l’empreinte SHA-256 du PDF joint."
+          },
           "headerRowNumber": {
             "type": "integer",
             "exclusiveMinimum": 0,
@@ -106881,11 +107039,15 @@
                         "maximum": 9007199254740991
                       },
                       "cells": {
-                        "type": "object",
-                        "propertyNames": {
+                        "type": "array",
+                        "items": {
                           "type": "string"
-                        },
-                        "additionalProperties": {}
+                        }
+                      },
+                      "position_uncertain": {
+                        "description": "La mise en page ne permet pas d’attribuer les cellules à leurs colonnes. Le tableau doit être relu.",
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [

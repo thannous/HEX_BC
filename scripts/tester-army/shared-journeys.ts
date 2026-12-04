@@ -12,6 +12,8 @@ export const sharedScenarios: Record<string, string[]> = {
     "CSV DPGF becomes a new estimate with exact values, zero quantities and canonical provenance",
     "opaque CSV DPGF headers preserve every row and canonical provenance",
     "DPGF03 generic mapping keeps catalogue linking a two-row dry run",
+    "DPGFZONE01 lit, corrige et approuve une zone scannée depuis le fichier joint",
+    "DPGFZONE03 approuve une zone scannée depuis Imports sans l’associer à une affaire",
   ],
 };
 export const sharedJourneyFiles = Object.keys(sharedScenarios);
@@ -32,7 +34,8 @@ export function sharedFiles(value: unknown): string[] {
 
 // These scenarios create their fictional data through their shared declarations and fixtures on owned stacks.
 export function sharedFixtureDigest() {
-  const paths = [...sharedJourneyFiles, "e2e/army/critical/auth.setup.e2e.ts", "e2e/army/critical/fixtures.ts"];
+  const paths = [...sharedJourneyFiles, "e2e/army/critical/auth.setup.e2e.ts", "e2e/army/critical/fixtures.ts",
+    "e2e/army/takeoff/dpgf-pdf-zone-fixture.ts", "e2e/army/takeoff/dpgf-pdf-zone-support.ts"];
   return sha(JSON.stringify(paths.map((file) => [file, sha(readFileSync(file))])));
 }
 

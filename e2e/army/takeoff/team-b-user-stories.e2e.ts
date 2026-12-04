@@ -451,7 +451,9 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(uploadInput).toHaveCount(1);
     await uploadInput.setInputFiles(pdfFixturePath);
 
-    await expect(page.getByText(/Validation renforc[ée]e/i)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/Validation légère/i)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Colonnes : Code article · Description · Qt · PU HT")).toBeVisible();
+    await expect(page.getByRole("cell", { name: "450.00", exact: true })).toBeVisible();
     await expect(
       page.getByText(
         /Le PDF rejoint le mapping standard uniquement après approbation explicite/i
