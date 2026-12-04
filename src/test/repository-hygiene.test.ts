@@ -72,6 +72,15 @@ describe("repository confidentiality guard", () => {
     expect(result.stderr).not.toContain("LISEZ-MOI.md");
   });
 
+  it("rejects verification receipts even if they are force-added to Git", () => {
+    put(".gitignore", "outputs/\n");
+    put("outputs/example/receipt.json", "{}\n");
+    git("add", "--force", "outputs/example/receipt.json");
+    const result = run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("outputs/example/receipt.json: private path");
+  });
+
   it("finds high confidence credential signatures inside Office members without printing their values", () => {
     put("e2e/fixtures/business/sample.xlsx", zipSync({ "xl/sharedStrings.xml": strToU8(`<t>${syntheticSecret}</t>`) }));
     const result = run();
@@ -119,4 +128,24 @@ describe("repository confidentiality guard", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("archive limit");
   });
+});
+
+it("resolves the repository links and heading anchors in the documentation index", () => {
+  const docs = path.resolve("docs");
+  const index = path.join(docs, "README.md");
+  const links = fs.readFileSync(index, "utf8").matchAll(/\[[^\]\n]+\]\(([^\s)]+)\)/gu);
+
+  for (const [, href] of links) {
+    if (/^[a-z][a-z\d+.-]*:/iu.test(href)) continue;
+    const [target, fragment] = href.split("#");
+    const destination = target ? path.resolve(docs, decodeURIComponent(target)) : index;
+    expect(fs.existsSync(destination), href).toBe(true);
+    if (!fragment || path.extname(destination) !== ".md") continue;
+
+    const headings = fs.readFileSync(destination, "utf8").matchAll(/^#{1,6} +(.+)$/gmu);
+    const anchors = Array.from(headings, ([, heading]) =>
+      heading.trim().toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-"),
+    );
+    expect(anchors, href).toContain(decodeURIComponent(fragment));
+  }
 });

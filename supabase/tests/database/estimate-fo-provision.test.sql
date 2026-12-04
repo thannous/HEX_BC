@@ -1,8 +1,8 @@
 -- TI-534 11 November: one K FO; supersedes the October two-factor expectations.
 -- Engine-1 protection remains below, while new-draft behavior has explicit counterexamples.
 -- TI-534, lot 1 : provision FO automatique d'une ligne du moteur 3 (pertes, chutes, petites fournitures).
--- FO_unitaire = P × provision FO × K FO. Décisions validées le 24/10/2026 (Linear TI-534), règles de calcul :
--- docs/metier/regles-de-calcul.md ; miroir TS des projections : src/lib/estimates/fo-provision.ts.
+-- FO_unitaire = P × provision FO × K FO. Décisions validées le 24/10/2026 (Linear TI-534).
+-- Miroir TS des projections : src/lib/estimates/fo-provision.ts.
 -- - le type FO porte la provision d'une ligne neuve (1,030 tube et calorifuge, 1,010 sinon) ; sans type : 1,010 ;
 -- - une section et une ligne du moteur 1 gardent 1,000 ; une autre valeur y est refusée par son nom ;
 -- - la provision est posée à la création et redérivée quand le type FO change ; une valeur fournie à

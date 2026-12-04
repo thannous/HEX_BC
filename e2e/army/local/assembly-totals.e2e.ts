@@ -3,7 +3,6 @@ import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence, setLin
 import { amounts, componentExports, openComponents, prepareComponents } from "./generated-ouvrage-components-support";
 import { numericField, persistNumeric, retainNumeric, type NumericContext, type NumericOracle } from "./numeric-entry-support";
 
-// Current contract: docs/metier/regles-de-calcul.md and EstimateSettingsPanel.
 // The added 12.50 EUR supply uses the automatic K FO of 1.02. The gross grows
 // from 20 to 32.75 EUR and the fixed 2 EUR discount stays 2 EUR. The grid
 // shows the gross price per line and the footer shows the net total.

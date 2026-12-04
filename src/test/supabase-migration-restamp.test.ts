@@ -1,5 +1,5 @@
 // Isolation regression for the pre-merge migration restamp tool
-// (scripts/supabase-migration-restamp.ts, supabase/README.md §3). No E2E
+// (scripts/supabase-migration-restamp.ts, supabase/README.md, « Ajouter une migration et régénérer les types »). No E2E
 // journey reaches it: it is developer tooling acting on a Git checkout, and a
 // defect only surfaces when a pull request is about to merge. Ways it can fail,
 // each pinned below:
