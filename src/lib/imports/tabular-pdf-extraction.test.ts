@@ -13,7 +13,7 @@ describe("detectTabularPdfTablesFromLayout", () => {
       [
         "Code     Description",
         "A-001    Cable",
-        "\f",
+        "\f\f", // The scanned middle page contains no native text.
         "Code     Description",
         "A-002    Gaine",
       ].join("\n")
@@ -21,7 +21,7 @@ describe("detectTabularPdfTablesFromLayout", () => {
 
     expect(result).toHaveLength(2);
     expect(result[0]?.source_page).toBe(1);
-    expect(result[1]?.source_page).toBe(2);
+    expect(result[1]?.source_page).toBe(3);
   });
 
   it("keeps narrow rendered cells separated when rebuilding layout text", () => {

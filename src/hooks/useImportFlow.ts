@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useFileParser, type ParsedImportRow } from "@/hooks/useFileParser";
+import { MAX_PDF_ZONE_REVIEW_BYTES, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type { TabularPdfImportReview } from "@/lib/imports/tabular-pdf";
 
 type RefreshOptions = {
@@ -49,6 +50,7 @@ export type ApprovedPdfTable = {
 
 export type TabularPdfReviewPayload = {
   source_sha256?: string;
+  reviewedZones?: ReviewedDpgfZone[];
   source_file_name: string | null;
   source_document_id: string | null;
   tables: TabularPdfDetectedTable[];
@@ -321,6 +323,25 @@ async function postTabularPdfReview(file: File, sourceDocumentId?: string | null
   }
 
   return data;
+}
+
+async function pdfDigest(file: File) {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function loadPdfForRegion(file: File, dossier?: { url: string; sha256?: string }) {
+  if (!dossier) return file;
+  let source = file;
+  if (!file.size) {
+    const response = await fetch(dossier.url, { cache: "no-store" });
+    if (!response.ok) throw new Error("Impossible de charger le PDF du dossier.");
+    source = new File([await response.blob()], file.name, { type: "application/pdf" });
+  }
+  if (!dossier.sha256 || await pdfDigest(source) !== dossier.sha256) {
+    throw new Error("Le PDF du dossier a changé. Rouvrez la pièce avant de sélectionner une zone.");
+  }
+  return source;
 }
 
 async function postIntakeDpgfAction(projectId: string, documentId: string, body: object) {
@@ -635,16 +656,38 @@ export function useImportFlow(options?: UseImportFlowOptions) {
       setLastImportId(null);
 
       try {
-        const createdImportId = input.sourceDocumentId && projectId
-          ? await extractCreatedImportId(await postIntakeDpgfAction(projectId, input.sourceDocumentId, {
-              action: "import", approvedTables: input.approvedTables, sourceSha256: input.pdfReview.source_sha256,
-            }))
-          : await postReviewedPdfImport({
-          file: input.file,
-          pdfReview: input.pdfReview,
-          approvedTables: input.approvedTables,
-          projectId,
-            });
+        let createdImportId: string | null;
+        if (input.pdfReview.reviewedZones?.length) {
+          const fromDossier = Boolean(input.sourceDocumentId && projectId);
+          const selection = {
+            approvedTables: input.approvedTables,
+            reviewedZones: input.pdfReview.reviewedZones,
+            sourceSha256: fromDossier ? input.pdfReview.source_sha256 : await pdfDigest(input.file),
+          };
+          const body = JSON.stringify({ action: "import_zones", ...selection });
+          if (new Blob([body]).size > MAX_PDF_ZONE_REVIEW_BYTES) {
+            throw new Error("Les zones retenues sont trop volumineuses. Réduisez la sélection.");
+          }
+          if (projectId && input.sourceDocumentId) {
+            createdImportId = await extractCreatedImportId(await postIntakeDpgfAction(projectId, input.sourceDocumentId, {
+              action: "import_zones", ...selection,
+            }));
+          } else {
+            const form = new FormData();
+            form.append("file", input.file);
+            if (projectId) form.append("projectId", projectId);
+            form.append("reviewedPdfSelection", JSON.stringify(selection));
+            const response = await fetch("/api/imports", { method: "POST", body: form });
+            if (!response.ok) throw new Error(await extractErrorMessage(response, "Import des zones impossible."));
+            createdImportId = await extractCreatedImportId(response);
+          }
+        } else if (projectId && input.sourceDocumentId) {
+          createdImportId = await extractCreatedImportId(await postIntakeDpgfAction(projectId, input.sourceDocumentId, {
+            action: "import", approvedTables: input.approvedTables, sourceSha256: input.pdfReview.source_sha256,
+          }));
+        } else {
+          createdImportId = await postReviewedPdfImport({ ...input, projectId });
+        }
 
         if (createdImportId) {
           setLastImportId(createdImportId);

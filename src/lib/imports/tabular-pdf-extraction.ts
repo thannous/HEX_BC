@@ -423,8 +423,7 @@ async function waitWithinDeadline<T>(
 function splitLayoutPages(layoutText: string) {
   return layoutText
     .split("\f")
-    .map((page) => page.replace(/\r/g, "").replace(/\s+$/u, ""))
-    .filter((page) => page.trim().length > 0);
+    .map((page) => page.replace(/\r/g, "").trimEnd());
 }
 
 function splitColumns(rawLine: string) {
@@ -986,7 +985,8 @@ async function extractLayoutTextFromPdfWithPdftotext(
     if (Buffer.byteLength(layoutText, "utf8") > PDF_EXTRACTION_MAX_LAYOUT_BYTES) {
       throw budgetError("Le texte extrait du PDF depasse la limite autorisee.");
     }
-    return layoutText;
+    // Poppler terminates the last physical page with a form feed; PDF.js only separates pages.
+    return layoutText.replace(/\f$/u, "");
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
@@ -1023,10 +1023,14 @@ export function detectTabularPdfTablesFromLayout(layoutText: string) {
   );
 }
 
-export async function extractTabularPdfTablesFromFile(file: File) {
+export async function extractTabularPdfLayoutFromFile(file: File) {
   try {
     const layoutText = await extractLayoutTextFromPdf(file);
-    return detectTabularPdfTablesFromLayout(layoutText);
+    const pages = splitLayoutPages(layoutText);
+    return {
+      pageCount: pages.length,
+      tables: pages.flatMap((page, index) => detectTablesOnPage(page, index + 1)),
+    };
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Extraction PDF tabulaire indisponible.";
@@ -1035,6 +1039,10 @@ export async function extractTabularPdfTablesFromFile(file: File) {
       { cause: error },
     );
   }
+}
+
+export async function extractTabularPdfTablesFromFile(file: File) {
+  return (await extractTabularPdfLayoutFromFile(file)).tables;
 }
 
 export const __testing__ = {

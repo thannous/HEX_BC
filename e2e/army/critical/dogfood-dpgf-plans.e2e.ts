@@ -7,6 +7,8 @@ import { expect } from "e2e";
 import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 import { readPlanFiles, readPlanSets } from "./plans-support";
+import { dpgfZonePdf, ZONE_HEADERS, ZONE_PAGE, ZONE_RECT } from "../takeoff/dpgf-pdf-zone-fixture";
+import { approvePdfImport, projectDpgfImports, readPdfZone } from "../takeoff/dpgf-pdf-zone-support";
 import { localClient } from "../takeoff/native-ui";
 import { buildAffaireIntakeStoragePath } from "../../../src/lib/affaires/intake";
 
@@ -397,4 +399,75 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
   await recordEvidence(army, "DOG05-study-panel-dpgf-import", { ids, documentId: copy.documentId, importId: imports.data![0].id,
     screenshots: [beforeScreenshot, afterScreenshot],
     scope: "Fictional stored dossier copy in the owned native stack; no Google OAuth or AI provider call." });
+});
+
+armyTest("DPGFZONE02 importe la zone texte de la page physique 2 depuis la DPGF classée du dossier", {
+  session: "army", trace: "off", tags: ["critical", "dpgf", "pdf", "local"], timeout: 180_000,
+}, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  await browser.setViewport({ width: 1600, height: 940 });
+  const { client, userId } = await requireOwnedApplication(ui);
+  const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-DPGFZONE02`, title: "Zone texte fictive" }, army);
+  const project = await client.from("estimate_projects").select("tenant_id").eq("id", ids.projectId).single();
+  expect(project.error).toBeNull();
+  const bytes = await dpgfZonePdf("mixed");
+  const filename = "dpgf-fictive-dossier.pdf";
+  const sourceSha256 = createHash("sha256").update(bytes).digest("hex");
+  const copy = await seedStoredIntakeCopy(client, { tenantId: project.data!.tenant_id, projectId: ids.projectId, userId, bytes,
+    file: new File([bytes], filename, { type: "application/pdf" }),
+    classification: { classification_status: "classified", document_kind: "dpgf", confidence: 1 } });
+  (army.ownedIntakeCopies ??= []).push({ projectId: ids.projectId, storagePath: copy.storagePath });
+
+  const exact = { exact: true } as const;
+  await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${copy.documentId}#intake`);
+  await waitForHydration(browser);
+  await screen.getByRole("button", "Importer cette DPGF", exact).click();
+  await expect(screen.getByText(/DPGF du dossier.*dpgf-fictive-dossier\.pdf/)).toBeVisible({ timeout: 30_000 });
+  await expect(screen.getByRole("button", "Lire une zone du PDF", exact)).toBeVisible({ timeout: 30_000 });
+  const nativeTables = screen.getByRole("checkbox", /p\.2 · tableau/);
+  await expect(nativeTables).toHaveCount(1);
+  await expect(screen.getByRole("checkbox", /p\.1 · tableau/)).toHaveCount(0);
+  await expect(nativeTables).toBeDisabled();
+  await expect(nativeTables).not.toBeChecked();
+  const approve = screen.getByRole("button", approvePdfImport, exact);
+  await expect(approve).toBeDisabled();
+
+  const review = await readPdfZone(ui, "text");
+  expect(review.headers).toEqual(ZONE_HEADERS);
+  await review.table.getByRole("textbox", "Désignation, ligne 3", exact).fill("Vanne laiton relue");
+  const screenshot = await app.screenshot("dpgf-zone-texte-dossier-original-et-cellules");
+  await review.dialog.getByRole("button", "Valider cette zone", exact).click();
+  await expect(review.dialog).toBeHidden();
+  await expect(screen.getByText(`Zone validée · page ${ZONE_PAGE} · texte PDF`, exact)).toBeVisible();
+  expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
+  await approve.click();
+  const next = screen.getByRole("button", "Suivant : Aperçu", exact);
+  const edit = screen.getByRole("button", "Modifier le mapping", exact);
+  await expect.poll(async () => await next.isVisible() || await edit.isVisible(), { timeout: 45_000 }).toBe(true);
+
+  const imported = await projectDpgfImports(ui, ids.projectId);
+  expect(imported).toEqual([expect.objectContaining({ id: expect.any(String), filename, row_count: 3 })]);
+  const id = imported[0].id;
+  const importedRows = await client.from("dpgf_rows_raw").select("row_index,payload").eq("import_id", id).order("row_index");
+  expect(importedRows.error).toBeNull();
+  const rows = importedRows.data!.map(row => row.payload);
+  expect(rows).toHaveLength(3);
+  expect(rows[1]).toMatchObject({ Désignation: "Réserve chantier", Unité: "m²", Quantité: null,
+    "Prix unitaire HT": "7,25", "Total HT": "9,40" });
+  expect(rows[2]).toMatchObject({ Désignation: "Vanne laiton relue", Unité: "u", Quantité: "1",
+    "Prix unitaire HT": "1 234,56" });
+  for (const row of rows) expect(row).toMatchObject({ _timax_provenance: {
+    source_document_id: copy.documentId, source_file_name: filename, source_sha256: sourceSha256,
+    source_page: ZONE_PAGE, reading_method: "text", origin: "user_reviewed_region", box: {
+      x: ZONE_RECT.left / 100, y: ZONE_RECT.top / 100,
+      width: ZONE_RECT.right / 100 - ZONE_RECT.left / 100, height: ZONE_RECT.bottom / 100 - ZONE_RECT.top / 100,
+    },
+  } });
+  const storedPath = await client.from("dpgf_imports").select("storage_path").eq("id", id).single();
+  expect(storedPath.error).toBeNull();
+  const stored = await client.storage.from("dpgf-imports").download(storedPath.data!.storage_path!);
+  expect(stored.error).toBeNull();
+  expect(createHash("sha256").update(Buffer.from(await stored.data!.arrayBuffer())).digest("hex")).toBe(sourceSha256);
+  await recordEvidence(army, "DPGFZONE02", { documentId: copy.documentId, id, sourceSha256,
+    rows, screenshot, ambiguousAutomaticTableRejected: true });
 });

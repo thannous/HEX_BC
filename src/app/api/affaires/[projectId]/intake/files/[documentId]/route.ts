@@ -5,15 +5,10 @@ import { getAffaireIntakeDpgfDownload, readAffaireIntakeDpgfFile } from "@/lib/a
 import { badRequest, conflict, ok, toErrorResponse } from "@/lib/http/api-response";
 import { isSameOriginRequest } from "@/lib/http/same-origin";
 import { withPrivateNoStore } from "@/lib/http/response";
+import { MAX_PDF_ZONE_REVIEW_BYTES, intakeDpgfActionSchema } from "@/lib/imports/pdf-zone-contract";
 import { ImportsApiError, toErrorResponse as toImportsErrorResponse, createImportFromMultipartFormData, reviewTabularPdfImportFile, validateTabularPdfReviewFile } from "@/lib/imports/server";
 
 const paramsSchema = z.object({ projectId: z.string().uuid(), documentId: z.string().uuid() });
-const bodySchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("review_pdf") }).strict(),
-  z.object({ action: z.literal("import"), approvedTables: z.array(z.object({
-    sourcePage: z.number().int().positive(), tableIndex: z.number().int().nonnegative(),
-  }).strict()).max(100).optional(), sourceSha256: z.string().regex(/^[a-f0-9]{64}$/).optional() }).strict(),
-]);
 
 async function readAction(request: Request) {
   if (!isSameOriginRequest(request)) throw badRequest("Origine de requête refusée.");
@@ -28,7 +23,7 @@ async function readAction(request: Request) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 16 * 1024) throw badRequest("Payload trop volumineux.");
+      if (bytes > MAX_PDF_ZONE_REVIEW_BYTES) throw badRequest("Payload trop volumineux.");
       text += decoder.decode(value, { stream: true });
     }
     text += decoder.decode();
@@ -37,7 +32,9 @@ async function readAction(request: Request) {
   }
   let payload: unknown;
   try { payload = JSON.parse(text); } catch { throw badRequest("Payload JSON invalide."); }
-  return bodySchema.parse(payload);
+  const action = intakeDpgfActionSchema.parse(payload);
+  if (action.action !== "import_zones" && bytes > 16 * 1024) throw badRequest("Payload trop volumineux.");
+  return action;
 }
 
 export async function GET(
@@ -66,6 +63,19 @@ export async function POST(
       await validateTabularPdfReviewFile(file);
       const sourceSha256 = createHash("sha256").update(Buffer.from(await file.arrayBuffer())).digest("hex");
       return withPrivateNoStore(ok({ ...await reviewTabularPdfImportFile({ file, sourceDocumentId: documentId }), source_sha256: sourceSha256 }));
+    }
+    if (body.action === "import_zones") {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("projectId", projectId);
+      return withPrivateNoStore(ok(await createImportFromMultipartFormData(form, {
+        trustedIntakeDocumentId: documentId,
+        reviewedPdfSelection: {
+          approvedTables: body.approvedTables,
+          sourceSha256: body.sourceSha256,
+          reviewedZones: body.reviewedZones,
+        },
+      }), 201));
     }
     if (isPdf) {
       if (!body.approvedTables?.length || !body.sourceSha256) throw badRequest("Revoyez le PDF et retenez au moins un tableau.");

@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
@@ -33,7 +33,9 @@ import {
   buildTabularPdfImportReview,
   parseInteger,
 } from "./tabular-pdf";
-import { extractTabularPdfTablesFromFile } from "./tabular-pdf-extraction";
+import { extractTabularPdfLayoutFromFile, extractTabularPdfTablesFromFile } from "./tabular-pdf-extraction";
+import { MAX_PDF_ZONE_REVIEW_BYTES, reviewedPdfSelectionSchema, type ReviewedPdfSelection } from "./pdf-zone-contract";
+import { buildReviewedPdfRows } from "./reviewed-pdf-rows";
 import { normalizeHeaderRowNumber } from "./header-row";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 
@@ -965,6 +967,7 @@ export async function createImportFromMultipartFormData(
   options: {
     trustedIntakeDocumentId?: string;
     approvedIntakePdfTables?: Array<{ sourcePage: number; tableIndex: number }>;
+    reviewedPdfSelection?: ReviewedPdfSelection;
     context?: AuthenticatedContext;
   } = {}
 ) {
@@ -995,6 +998,19 @@ export async function createImportFromMultipartFormData(
     formData.get("sourceDocumentId") ?? formData.get("source_document_id")
   );
   const isPdf = isPdfImportFile(fileEntry);
+  let selection = options.reviewedPdfSelection;
+  const supplied = formData.get("reviewedPdfSelection");
+  if (supplied !== null) {
+    if (sourceDocumentId || typeof supplied !== "string" ||
+        Buffer.byteLength(supplied, "utf8") > MAX_PDF_ZONE_REVIEW_BYTES) {
+      throw badRequest("Transcription PDF invalide. Rouvrez la pièce dans son affaire.");
+    }
+    try {
+      selection = reviewedPdfSelectionSchema.parse(JSON.parse(supplied));
+    } catch {
+      throw badRequest("La transcription des zones PDF est invalide.");
+    }
+  }
   const sourceFormat: PersistedImportSourceFormat = isPdf
     ? "pdf"
     : detectImportSourceFormat(fileEntry.name, fileEntry.type);
@@ -1008,6 +1024,23 @@ export async function createImportFromMultipartFormData(
     isTenantAdmin,
   });
 
+  let reviewedRows: NormalizedImportRow[] | undefined;
+  if (selection) {
+    await validateTabularPdfReviewFile(fileEntry);
+    const digest = createHash("sha256").update(new Uint8Array(await fileEntry.arrayBuffer())).digest("hex");
+    if (digest !== selection.sourceSha256) {
+      throw conflict("Le PDF a changé. Relisez les zones avant de les importer.");
+    }
+    const layout = await extractTabularPdfLayoutFromFile(fileEntry);
+    try {
+      reviewedRows = buildReviewedPdfRows({
+        selection, fileName: fileEntry.name, sourceDocumentId,
+        pageCount: layout.pageCount, nativeTables: layout.tables,
+      });
+    } catch (error) {
+      throw badRequest(error instanceof Error ? error.message : "Zones PDF invalides.");
+    }
+  }
   const { error: uploadError } = await supabase.storage
     .from(DPGF_IMPORTS_BUCKET)
     .upload(storagePath, fileEntry, {
@@ -1037,6 +1070,7 @@ export async function createImportFromMultipartFormData(
 
     const parsed = isPdf
       ? await (async () => {
+          if (reviewedRows) return { sourceFormat: "pdf" as const, rows: reviewedRows };
           const tables = await extractTabularPdfTablesFromFile(fileEntry);
           const tabularPdfBody = toTabularPdfImportBody({
             file: fileEntry,

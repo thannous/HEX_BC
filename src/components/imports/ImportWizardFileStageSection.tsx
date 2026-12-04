@@ -10,6 +10,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 
+import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import { TabularPdfReviewPanel } from "@/components/imports/TabularPdfReviewPanel";
 import { IMPORT_WIZARD_ACCEPTED_FILE_TYPES } from "@/components/imports/importWizardFileScan";
 import type { FileStage } from "@/components/imports/useImportWizardFileStage";
@@ -36,7 +37,7 @@ type ImportWizardFileStageSectionProps = {
   handleFileSelection: (file: File | null) => void;
   handleFormSubmit: (event: React.FormEvent<HTMLFormElement>) => Promise<void>;
   handleHeaderRowInputChange: (value: string) => void;
-  handlePdfReviewSubmit: () => Promise<void>;
+  handlePdfReviewSubmit: (zones?: ReviewedDpgfZone[]) => Promise<void>;
   handleTogglePdfTable: (table: ApprovedPdfTable) => void;
   headerRowError: string | null;
   headerRowInput: string;
@@ -281,7 +282,8 @@ export function ImportWizardFileStageSection({
               approvedTables={approvedPdfTables}
               onToggleTable={handleTogglePdfTable}
               onClearFile={clearSelectedFile}
-              onSubmit={() => void handlePdfReviewSubmit()}
+              loadFile={async () => selectedFile}
+              onSubmit={(zones) => void handlePdfReviewSubmit(zones)}
               isSubmitting={isSubmitting}
             />
           )}

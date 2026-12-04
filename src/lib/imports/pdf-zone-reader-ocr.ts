@@ -1,0 +1,82 @@
+// Crop transform, DPI and canvas lifetime from OpenTakeoff v1.0.16 (AGPL-3.0), ocr/rasterize.ts.
+// This blob (3f1996e926bc5f04e655dc614ed1c2dfcab1bd9d) was also published under
+// Apache-2.0 at 84c7f48e458f6cd74f694e3a970dd011c73a8f2e. The adaptation uses that grant.
+// Copyright 2026 Kentucky AI and the OpenTakeoff contributors.
+// MergeOne changes: accept viewport points for a single bounded DPGF selection.
+import { AnnotationMode, type PDFPageProxy } from "pdfjs-dist";
+
+import type { ZoneToken } from "./pdf-zone-reader-layout";
+
+type Rect = { left: number; top: number; right: number; bottom: number };
+export type ZoneRaster = { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> };
+export type OcrReply = { tokens: ZoneToken[] } | { error: string };
+
+export class ZoneRasterTooLargeError extends Error {}
+
+const OCR_SCALE = 216 / 72;
+const OCR_MAX_SIDE = 4096;
+const OCR_MAX_PIXELS = 10_000_000;
+
+async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortSignal): Promise<ZoneRaster> {
+  signal?.throwIfAborted();
+  const w = region.right - region.left;
+  const h = region.bottom - region.top;
+  const zoom = Math.min(OCR_SCALE, OCR_MAX_SIDE / w, OCR_MAX_SIDE / h, Math.sqrt(OCR_MAX_PIXELS / (w * h)));
+  if (zoom < 1.5) throw new ZoneRasterTooLargeError();
+  const canvas = document.createElement("canvas");
+  let onAbort: (() => void) | undefined;
+  try {
+    canvas.width = Math.max(1, Math.floor(w * zoom));
+    canvas.height = Math.max(1, Math.floor(h * zoom));
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Un contexte Canvas 2D est nécessaire.");
+    const task = page.render({ canvas, canvasContext: context, background: "#ffffff", annotationMode: AnnotationMode.DISABLE,
+      viewport: page.getViewport({ scale: zoom }), transform: [1, 0, 0, 1, -region.left * zoom, -region.top * zoom] });
+    onAbort = () => task.cancel();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      await task.promise;
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw error;
+    }
+    signal?.throwIfAborted();
+    return { width: canvas.width, height: canvas.height, rgba: context.getImageData(0, 0, canvas.width, canvas.height).data };
+  } finally {
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
+    canvas.width = canvas.height = 0;
+  }
+}
+
+function recognize(raster: ZoneRaster, signal?: AbortSignal): Promise<ZoneToken[]> {
+  signal?.throwIfAborted();
+  const worker = new Worker(new URL("./pdf-zone-reader-ocr.worker.ts", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    const close = () => {
+      worker.terminate();
+      clearTimeout(deadline);
+      signal?.removeEventListener("abort", cancelled);
+    };
+    const cancelled = () => { close(); reject(signal?.reason); };
+    const deadline = setTimeout(() => { close(); reject(new Error("Le délai de lecture locale a été dépassé.")); }, 60_000);
+    signal?.addEventListener("abort", cancelled, { once: true });
+    worker.onmessage = ({ data }: MessageEvent<OcrReply>) => {
+      close();
+      if ("error" in data) reject(new Error(data.error));
+      else resolve(data.tokens);
+    };
+    worker.onerror = (error) => { close(); reject(new Error(error.message || "Le lecteur local est indisponible.")); };
+    worker.onmessageerror = () => { close(); reject(new Error("Réponse illisible du lecteur local.")); };
+    try {
+      worker.postMessage(raster, [raster.rgba.buffer]);
+    } catch (error) {
+      close();
+      reject(error);
+    }
+  });
+}
+
+export async function readDpgfZoneImage(page: PDFPageProxy, region: Rect, signal?: AbortSignal) {
+  const raster = await rasterizeRegion(page, region, signal);
+  return { width: raster.width, tokens: await recognize(raster, signal) };
+}

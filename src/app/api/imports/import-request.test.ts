@@ -57,6 +57,14 @@ function chunked(bytes: number, type: string, declared?: string) {
 beforeEach(() => { vi.clearAllMocks(); session("engineer"); });
 
 describe("import request admission", () => {
+  it("requires the application's origin for a browser-reviewed PDF selection", async () => {
+    const form = new FormData();
+    form.set("reviewedPdfSelection", "{}");
+    const response = await importFile(new Request(url, { method: "POST", body: form }));
+    expect(response.status).toBe(400);
+    expect(createImportFromMultipartFormData).not.toHaveBeenCalled();
+  });
+
   it.each([
     [importFile, "multipart/form-data; boundary=probe"],
     [importFile, "application/json"],

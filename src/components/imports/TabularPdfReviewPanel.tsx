@@ -1,7 +1,12 @@
 "use client";
 
+import { useId, useState } from "react";
+import { TabularPdfRegionEditor } from "./TabularPdfRegionEditor";
+import { compareReviewedPdfZones, resolveReviewedPdfOrder, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { NativeSelect } from "@/components/ui/native-select";
 import type {
   ApprovedPdfTable,
   TabularPdfReviewPayload,
@@ -16,7 +21,8 @@ type TabularPdfReviewPanelProps = {
   approvedTables: ApprovedPdfTable[];
   onToggleTable: (table: ApprovedPdfTable) => void;
   onClearFile: () => void;
-  onSubmit: () => void;
+  onSubmit: (zones?: ReviewedDpgfZone[]) => void;
+  loadFile: () => Promise<File>;
   isSubmitting: boolean;
   submitLabel?: string;
 };
@@ -34,6 +40,15 @@ function isTableApproved(
   return approvedTables.some(
     (table) => buildTableKey(table.sourcePage, table.tableIndex) === key
   );
+}
+
+function buildZoneKey({ page, box }: ReviewedDpgfZone) {
+  return `${page}-${box.x}-${box.y}-${box.width}-${box.height}`;
+}
+
+function withoutNativePlacement(zone: ReviewedDpgfZone) {
+  const { nativePlacement, ...geometry } = zone;
+  return nativePlacement ? geometry : zone;
 }
 
 function reviewStateLabel(reviewState: TabularPdfReviewPayload["review"]["review_state"]) {
@@ -61,6 +76,7 @@ function reviewStateTone(reviewState: TabularPdfReviewPayload["review"]["review_
 export function TabularPdfReviewPanel({
   fileName,
   fileSizeLabel,
+  loadFile,
   pdfReview,
   approvedTables,
   onToggleTable,
@@ -69,7 +85,36 @@ export function TabularPdfReviewPanel({
   isSubmitting,
   submitLabel = "Valider les tableaux et lancer l'import",
 }: TabularPdfReviewPanelProps) {
-  const approvedCount = approvedTables.length;
+  const [zones, setZones] = useState<ReviewedDpgfZone[]>([]);
+  const placementId = useId();
+  const order = resolveReviewedPdfOrder({ approvedTables, reviewedZones: zones });
+  const retainedNative = pdfReview.review.tables.filter(table =>
+    isTableApproved(approvedTables, table.source_page, table.table_index)).sort((a, b) => a.table_index - b.table_index);
+  const approvedCount = approvedTables.length + zones.length;
+  const approvedRows = zones.reduce((count, zone) => count + zone.rows.length, 0) +
+    pdfReview.review.tables.reduce((count, table) =>
+      count + (isTableApproved(approvedTables, table.source_page, table.table_index) ? table.row_count : 0), 0);
+  const reviewState = zones.length ? "reinforced_validation" : pdfReview.review.review_state;
+  function acceptZone(zone: ReviewedDpgfZone) {
+    // When rereading a page, let the user explicitly add any other native table from it.
+    if (!zones.some(previous => previous.page === zone.page)) {
+      approvedTables.filter(table => table.sourcePage === zone.page).forEach(onToggleTable);
+    }
+    const key = buildZoneKey(zone);
+    setZones(current => {
+      const index = current.findIndex(previous => buildZoneKey(previous) === key);
+      return index < 0 ? [...current, zone] : current.map((previous, i) => (
+        i === index ? { ...zone, ...(previous.nativePlacement && { nativePlacement: previous.nativePlacement }) } : previous
+      ));
+    });
+  }
+
+  function toggleTable(table: ApprovedPdfTable) {
+    // Relative positions were checked against the previous selection on this page.
+    setZones(current => current.map(zone => zone.page === table.sourcePage ? withoutNativePlacement(zone) : zone));
+    onToggleTable(table);
+  }
+
   const hasSelectableTable = pdfReview.review.tables.some(
     (table) => table.decision !== "reject"
   );
@@ -79,7 +124,7 @@ export function TabularPdfReviewPanel({
     <div
       className={cn(
         "animate-fade-in rounded-lg border-2 p-4 sm:p-5",
-        reviewStateTone(pdfReview.review.review_state)
+        reviewStateTone(reviewState)
       )}
     >
       <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
@@ -91,9 +136,9 @@ export function TabularPdfReviewPanel({
             </span>
           </p>
           <p className="mt-1 text-xs font-medium text-foreground-secondary">
-            {reviewStateLabel(pdfReview.review.review_state)} ·{" "}
-            {plural(summary.approvable_tables, "tableau exploitable", "tableaux exploitables")} sur{" "}
-            {summary.total_tables}
+            {reviewStateLabel(reviewState)} ·{" "}
+            {plural(summary.approvable_tables + zones.length, "tableau exploitable", "tableaux exploitables")} sur{" "}
+            {summary.total_tables + zones.length}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             Le PDF rejoint le mapping standard uniquement après approbation explicite
@@ -105,11 +150,59 @@ export function TabularPdfReviewPanel({
         </Button>
       </div>
 
+      <div className="mt-4 space-y-2">
+        <TabularPdfRegionEditor loadFile={loadFile} onAccept={acceptZone} disabled={isSubmitting || zones.length >= 32} />
+        {[...zones].sort(compareReviewedPdfZones).map((zone, index) => {
+          const zoneKey = buildZoneKey(zone);
+          const nativeTables = retainedNative.filter(table => table.source_page === zone.page);
+          const choices = nativeTables.flatMap(table => (["before", "after"] as const).map(side => ({
+            side, tableIndex: table.table_index,
+            value: `${side}:${table.table_index}`,
+            label: `Placer ${side === "before" ? "avant" : "après"} ${table.title ? `« ${table.title} » (tableau ${table.table_index + 1})`
+              : `le tableau ${table.table_index + 1}`}`,
+          })));
+          const nativePlacement = zone.nativePlacement;
+          const fieldId = `${placementId}-${index}`;
+          return (
+            <div className="space-y-2 rounded-md border border-border-subtle bg-surface p-3"
+              key={zoneKey}>
+              <div className="flex items-center justify-between gap-2">
+                <strong>Zone validée · page {zone.page} · {zone.method === "ocr" ? "scan" : "texte PDF"}</strong>
+                <Button type="button" variant="outline" size="sm" disabled={isSubmitting}
+                  aria-label={`Retirer la zone ${index + 1} de la page ${zone.page}`}
+                  onClick={() => setZones(current => current.filter(candidate => buildZoneKey(candidate) !== zoneKey))}>Retirer la zone</Button>
+              </div>
+              <p className="text-sm">{zone.headers.join(" · ")} · {plural(zone.rows.length, "ligne", "lignes")}</p>
+              {choices.length > 0 && (
+                <Field>
+                  <FieldLabel htmlFor={fieldId}>Ordre de la zone {index + 1}, page {zone.page}</FieldLabel>
+                  <NativeSelect id={fieldId} required disabled={isSubmitting}
+                    value={nativePlacement ? `${nativePlacement.side}:${nativePlacement.tableIndex}` : ""}
+                    onChange={event => {
+                      const choice = choices.find(option => option.value === event.target.value);
+                      setZones(current => current.map(candidate => {
+                        if (buildZoneKey(candidate) !== zoneKey) return candidate;
+                        if (!choice) return withoutNativePlacement(candidate);
+                        return { ...candidate, nativePlacement: { side: choice.side, tableIndex: choice.tableIndex } };
+                      }));
+                    }}>
+                    <option value="">Choisir la position de la zone</option>
+                    {choices.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                  </NativeSelect>
+                </Field>
+              )}
+            </div>
+          );
+        })}
+        {zones.length > 0 && pdfReview.tables.some(table => zones.some(zone => zone.page === table.page)) &&
+          <p className="text-sm">Sur une page relue, cochez les tableaux automatiques supplémentaires à importer en plus des zones validées.</p>}
+      </div>
+
       <dl className="mt-4 grid gap-3 sm:grid-cols-3">
         {[
-          { label: "Tableaux proposés", value: summary.approvable_tables },
+          { label: "Tableaux proposés", value: summary.approvable_tables + zones.length },
           { label: "Tableaux rejetés", value: summary.rejected_tables },
-          { label: "Lignes retenues", value: summary.approvable_rows },
+          { label: "Lignes retenues", value: approvedRows },
         ].map((stat) => (
           <div key={stat.label} className="rounded-lg border border-border-subtle bg-surface px-3 py-2">
             <dt className="text-micro uppercase tracking-wide text-muted-foreground">{stat.label}</dt>
@@ -143,7 +236,7 @@ export function TabularPdfReviewPanel({
                   checked={selected}
                   disabled={!selectable || isSubmitting}
                   onChange={() =>
-                    onToggleTable({
+                    toggleTable({
                       sourcePage: table.source_page,
                       tableIndex: table.table_index,
                     })
@@ -216,6 +309,7 @@ export function TabularPdfReviewPanel({
         })}
       </div>
 
+      {!order.ok && <p role="status" className="mt-4 text-sm text-warning">{order.error}</p>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
         <p className="text-xs text-foreground-secondary">
           {approvedCount > 0
@@ -226,9 +320,13 @@ export function TabularPdfReviewPanel({
         </p>
         <Button
           size="lg"
-          disabled={approvedCount === 0}
+          disabled={approvedCount === 0 || !order.ok}
           loading={isSubmitting}
-          onClick={onSubmit}
+          onClick={() => {
+            if (!order.ok) return;
+            onSubmit(zones.length ? order.zones.map(({ zone }) =>
+              order.nativeIndexesByPage.has(zone.page) ? zone : withoutNativePlacement(zone)) : undefined);
+          }}
         >
           {submitLabel}
         </Button>

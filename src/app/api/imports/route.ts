@@ -1,4 +1,5 @@
 import {
+  badRequest,
   requireImportWriteAccess,
   createImportFromJsonBody,
   createImportFromMultipartFormData,
@@ -8,6 +9,7 @@ import {
   unsupportedMediaType,
 } from "@/lib/imports/server";
 
+import { isSameOriginRequest } from "@/lib/http/same-origin";
 import { readImportFormData, readImportJson } from "@/lib/imports/request-body";
 
 export async function GET(request: Request) {
@@ -38,6 +40,9 @@ export async function POST(request: Request) {
     if (contentType.includes("multipart/form-data")) {
       const context = await requireImportWriteAccess("route");
       const formData = await readImportFormData(request);
+      if (formData.has("reviewedPdfSelection") && !isSameOriginRequest(request)) {
+        throw badRequest("Origine de requête refusée.");
+      }
       const data = await createImportFromMultipartFormData(formData, { context });
       return ok(data, 201);
     }
