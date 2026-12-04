@@ -898,8 +898,7 @@ export async function getEstimateSupplierComparisons(
 
   // A line save during the catalogue and conditions reads must invalidate the quote.
   const { data: revision, error: revisionError } = await supabase.from("estimate_versions")
-    .select("updated_at").eq("tenant_id", tenantId).eq("id", versionId)
-    .abortSignal(new AbortController().signal).maybeSingle();
+    .select("updated_at").eq("tenant_id", tenantId).eq("id", versionId).maybeSingle();
   if (revisionError) throw mapSupabaseError(revisionError, "Impossible de vérifier la version du chiffrage.");
   if (!revision) throw notFound("Version de chiffrage introuvable.");
   for (const comparison of comparisons) comparison.versionUpdatedAt = revision.updated_at;

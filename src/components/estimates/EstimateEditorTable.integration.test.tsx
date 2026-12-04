@@ -274,6 +274,9 @@ describe("EstimateEditorTable integration", () => {
     expect(await screen.findByText(hint)).toBeVisible();
     rerenderItems([{ ...line, quantity: 150, unit_price_ht_cents: 200 }]);
     expect(screen.queryByText(hint)).toBeNull();
+    // Same cost, but typed by hand: no offer is retained, so the applicable one is signalled.
+    rerenderItems([{ ...line, quantity: 150, unit_price_ht_cents: 200, selected_supplier_price_id: null }]);
+    expect(await screen.findByText(hint)).toBeVisible();
   });
 
   it("keeps the focused row mounted when an optimistic id is reconciled", () => {
