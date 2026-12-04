@@ -16,6 +16,7 @@ import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { AFFAIRE_INTAKE_PLAN_SET_METADATA } from "@/lib/takeoff/default-import-plan-set";
 import { assertLocalChatGptHost, isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
+import { readBriefTakeoffFraming } from "@/lib/takeoff/launch-dossier-server";
 import { getConfirmedTakeoffExecutionOwner } from "@/lib/ai/chatgpt-takeoff";
 import { resolvePlanSetSourceFile } from "@/lib/takeoff/job-creation-repository";
 import { describeDossierChangeSinceAnalysis } from "@/lib/takeoff/dossier-change";
@@ -179,6 +180,11 @@ function dossier(input: { classification?: string; copy?: "same" | "older" | "le
       record_takeoff_launch_evaluation: (args) => { recorded.push(args); return { data: "blocked", error: null }; },
       record_takeoff_launch_evaluation_failure: () => ({ data: "evaluating", error: null }),
       takeoff_plan_dispatch_is_active: () => ({ data: input.perPlan === true, error: null }),
+      takeoff_brief_plan_options: (args) => {
+        const { p_tenant_id, p_project_id } = args as Record<string, unknown>;
+        return { data: p_tenant_id === TENANT && p_project_id === PROJECT
+          ? [{ plan_file_id: PLAN_FILE, plan_version: NOTICE }] : [], error: null };
+      },
       // Lot 4: the second measuring order is not activated; the request seals the free extraction, as before.
       takeoff_item_list_order_is_active: () => ({ data: input.listActive === true, error: null }),
       admit_takeoff_launch_request: (args) => {
@@ -832,6 +838,34 @@ function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown
 const CLAIMS = { sub: PAYER, role: "authenticated", aud: "authenticated", app_metadata: {} };
 const getClaims = vi.fn();
 const member = (tenantRole: string) => ({ userId: PAYER, tenantId: TENANT, tenantRole, supabase: { auth: { getClaims } } }) as never;
+it("uses the saved takeoff draft for brief confirmation and requires its own conventions approval", async () => {
+  const { fake } = dossier();
+  const context = { tenantId: TENANT, supabase: fake.client } as never;
+  const loaded = await loadPreparation(context, PROJECT, PLAN_SET);
+  const preparation = { ...loaded.draft, objective_confirmed: true,
+    scope: { ...loaded.draft.scope, zones: ["Zone 2"], confirmed: true },
+    sources: loaded.draft.sources.map((source) => ({ ...source, pages: [1], page_count: 2, content_hash: "f".repeat(64), confirmed: true })),
+    conventions: { ...loaded.draft.conventions, confirmed: true },
+    destination: { ...loaded.draft.destination, confirmed: true } };
+  preparation.sources.push({ ...preparation.sources[0], document_id: "bbbbbbbb-0000-4000-8000-000000000051",
+    document_name: "Copie du plan.pdf", pages: [2], confirmed: false });
+  const plans = [{ id: PLAN_FILE, version: NOTICE }];
+  const choice = { objective: "measure_all", useSavedPreparation: true } as const;
+  vi.mocked(loadPreparation).mockResolvedValue({ ...loaded, draft: preparation, revision: 4 });
+
+  expect(await readBriefTakeoffFraming(context, PROJECT, plans, choice)).toMatchObject({
+    ready: true, framing: { preparationRevision: 4, preparation: {
+      scope: { zones: ["Zone 2"] }, sources: [{ document_id: PLAN_FILE, pages: [1] }],
+    } },
+  });
+  vi.mocked(loadPreparation).mockResolvedValue({
+    ...loaded, draft: { ...preparation, conventions: { ...preparation.conventions, confirmed: false } }, revision: 5,
+  });
+  expect(await readBriefTakeoffFraming(context, PROJECT, plans, choice)).toMatchObject({
+    ready: false, messages: ["Confirmez la méthode et les conventions applicables."],
+  });
+});
+
 const confirm = (tenantRole: string, notice: string | null = NOTICE) =>
   confirmAffaireBriefWithTakeoff({ context: member(tenantRole), projectId: PROJECT, expectedUpdatedAt: "2026-11-21T08:00:00Z", notice, plans: [{ id: PLAN_FILE, version: NOTICE }], host: "127.0.0.1:3000" });
 

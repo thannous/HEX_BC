@@ -19,8 +19,9 @@ export function affaireTakeoffZoneHref(projectId: string, options?: { openOption
 }
 
 export function affaireSectionFromLocation(params: URLSearchParams, hash: string): AffaireWorkbenchSection {
+  if (params.get("metreOptions") === "1") return "takeoff";
   if (hash === "#brief" || hash === "#intake") return "dossier";
-  if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}` || params.get("metreOptions") === "1") {
+  if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}`) {
     return params.get("view") === "estimate" ? "estimate" : "takeoff";
   }
   if (hash === "#register") return "register";

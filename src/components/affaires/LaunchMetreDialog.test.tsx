@@ -22,7 +22,7 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
 
 vi.mock("@/components/takeoff/TakeoffPreparationPanel", () => ({
   TakeoffPreparationPanel: (props: import("@/components/takeoff/TakeoffPreparationPanel").TakeoffPreparationPanelProps) =>
-    <div data-estimate-version={props.estimateVersionId ?? "none"} data-analysis-only={String(Boolean(props.analysisOnly))}>{props.documentControls}{props.destinationControls}{props.launchNotice ? <p>{props.launchNotice}</p> : null}<button type="button" disabled={props.disabled || props.launchDisabled} onClick={() => void props.onLaunch(7, 1)}>Confirmer et lancer le métré</button></div>,
+    <div data-estimate-version={props.estimateVersionId ?? "none"} data-analysis-only={String(Boolean(props.analysisOnly))}>{props.documentControls}{props.destinationControls}{props.launchNotice ? <p>{props.launchNotice}</p> : null}<button type="button" disabled={props.disabled || props.launchDisabled} onClick={() => void props.onLaunch?.(7, 1)}>Confirmer et lancer le métré</button></div>,
 }));
 
 vi.mock("@/components/feedback/toast-provider", () => ({

@@ -1,3 +1,4 @@
+import { confirmTakeoffSections } from "../critical/preparation-support";
 import { reviewBriefSections } from "../critical/brief-review-support";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -26,9 +27,19 @@ export async function prepareIntakeBrief(screen: ReturnType<typeof hydratedUi>["
 
 export const DEFAULT_BRIEF_FRAMING = { choice: { objective: "measure_all" }, preparationRevision: null } as const;
 
-export async function approveBriefTakeoffObjectives(dialog: ReturnType<ReturnType<typeof hydratedUi>["screen"]["getByRole"]>) {
-  await dialog.getByRole("button", "Tout mesurer", { exact: true }).click(DEV_SERVER_WORK);
-  await dialog.getByLabel("Je valide les objectifs du métré", { exact: true }).check(DEV_SERVER_WORK);
+export async function saveDossierTakeoffFraming(ui: ReturnType<typeof hydratedUi>) {
+  const nav = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
+  await nav.getByRole("button", "Métrés", { exact: true }).click(DEV_SERVER_WORK);
+  const parameters = ui.screen.getByRole("link", "Paramètres du métré", { exact: true });
+  await parameters.click(DEV_SERVER_WORK);
+  const preparation = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+  await confirmTakeoffSections(preparation);
+  await preparation.getByRole("button", "Enregistrer maintenant", { exact: true }).click();
+  const saved = preparation.getByText(/^Préparation enregistrée · révision \d+$/);
+  await expect(saved).toBeVisible(DEV_SERVER_WORK);
+  const revision = Number((await saved.textContent())?.match(/\d+$/)?.[0]);
+  await nav.getByRole("button", "Dossier", { exact: true }).click();
+  return revision;
 }
 
 type IntakeReadiness = Pick<AffaireIntakeWorkspace, "launchRunning" | "briefDraft" | "pendingUploadIds">;
@@ -72,8 +83,12 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
       await ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
         .getByRole("button", "Dossier", { exact: true }).click(DEV_SERVER_WORK);
     } else {
-      await ui.screen.getByRole("dialog", "Documents du dossier", { exact: true })
-        .getByRole("button", "Fermer", { exact: true }).click(DEV_SERVER_WORK);
+      const drawer = ui.screen.getByRole("dialog", "Documents du dossier", { exact: true });
+      if (await drawer.isVisible()) await drawer.getByRole("button", "Fermer", { exact: true }).click(DEV_SERVER_WORK);
+      if (!(await ui.screen.getByRole("button", "Classer les pièces", { exact: true }).isVisible())) {
+        await ui.browser.reload();
+        await waitForHydration(ui.browser);
+      }
     }
     await ui.screen.getByRole("button", "Classer les pièces", { exact: true }).click(DEV_SERVER_WORK);
     await expect.poll(async () => {
@@ -118,7 +133,7 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
    * section from the address once hydrated, and `next dev` hydrates only after the `load` a reload waits for.
    */
   async function openBriefConfirmation(ui: ReturnType<typeof hydratedUi>, projectId: string, memberId: string, notice: boolean,
-    launchState: "closed" | "running" = "closed") {
+    launchState: "closed" | "running" = "closed", prepareTakeoff = notice) {
     await waitForDossierAnalysis(ui, projectId, { launchRunning: launchState === "running" });
     await expect.poll(() => readOwnedPayerNoticeBasis(projectId, memberId), DEV_SERVER_WORK)
       .toEqual({ brief: "a_confirmer", active: notice, payer: true });
@@ -127,6 +142,11 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     await ui.browser.reload();
     await waitForHydration(ui.browser);
     await expect(confirm).toBeVisible(DEV_SERVER_WORK);
+    if (prepareTakeoff && launchState === "closed") {
+      await saveDossierTakeoffFraming(ui);
+      await ui.app.open(`/dashboard/affaires/${projectId}#brief`);
+      await expect(confirm).toBeVisible(DEV_SERVER_WORK);
+    }
     await reviewBriefSections(ui.screen);
     return confirm;
   }

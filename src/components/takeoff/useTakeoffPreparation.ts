@@ -189,7 +189,7 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     }
   }, [save]);
 
-  const confirm = useCallback(async (planFileIds?: string[], paymentChoice?: TakeoffPaymentChoice) => {
+  const confirm = useCallback(async (planFileIds?: string[], paymentChoice?: TakeoffPaymentChoice, requireExplicitConfirmations = false) => {
     const execution = paymentChoice
       ? unwrapTakeoffActionResult(await loadTakeoffExecutionPreviewAction({ projectId, paymentChoice })) : support?.chatGpt;
     const newPayment = paymentChoice && record?.confirmedAt && record.confirmedExecutionFingerprint !== execution?.fingerprint;
@@ -198,6 +198,7 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     const result = await confirmTakeoffPreparationAction({
       projectId, expectedRevision: savedRevision, expectedExecutionFingerprint: execution?.fingerprint,
       ...(planFileIds ? { planFileIds } : {}),
+      ...(requireExplicitConfirmations && { requireExplicitConfirmations: true as const }),
       ...(paymentChoice && { paymentChoice }),
     });
     if (!result.ok && result.error.code === "TAKEOFF_CHATGPT_SELECTION_CHANGED") {

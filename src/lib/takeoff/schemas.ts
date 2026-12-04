@@ -112,6 +112,7 @@ export const TakeoffItemSchema = z
     source_page: positiveIntegerSchema.optional(),
     source_file: requiredTextSchema.max(255, "Nom de fichier trop long.").optional(),
     confidence: confidenceSchema.optional(),
+    hypothesis: requiredTextSchema.max(800).optional(),
     evidence: requiredTextSchema.max(2000, "Evidence trop longue.").optional(),
   })
   .strict();

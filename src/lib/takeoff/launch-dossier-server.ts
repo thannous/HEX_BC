@@ -12,6 +12,7 @@ import { buildBriefTakeoffFraming, scopeBriefTakeoffDraft, type BriefTakeoffChoi
 import { selectProjectImportPlanSet } from "./default-import-plan-set";
 import { databaseError } from "./launch-payer-server";
 import { evaluateTakeoffPreparation } from "./preparation";
+import { resolveDeducedPlanVersions } from "./preparation-from-dossier";
 import { loadPreparation } from "./preparation-server";
 
 type Service = SupabaseClient<Database>;
@@ -38,13 +39,6 @@ export async function readPlanSetFiles(service: Service, tenantId: string, planS
     metadata: (file.metadata && typeof file.metadata === "object" && !Array.isArray(file.metadata) ? file.metadata : {}) as Record<string, unknown> }));
 }
 
-export async function readSavedBriefTakeoffObjectives(context: Context, projectId: string) {
-  const { draft, revision, changedSourceIds } = await loadPreparation(context, projectId);
-  const planIds = draft.sources.filter((source) => source.kind === "plan" && source.active && !changedSourceIds.includes(source.document_id))
-    .map((source) => source.document_id);
-  return revision !== null && draft.objective && planIds.length ? { objective: draft.objective, unit: draft.conventions.unit, planIds } : null;
-}
-
 export async function readBriefTakeoffFraming(context: Context, projectId: string, plans: BriefPlanSelection, choice: BriefTakeoffChoice) {
   const service = createServiceRoleClient();
   const [planSet, current] = await Promise.all([
@@ -58,6 +52,23 @@ export async function readBriefTakeoffFraming(context: Context, projectId: strin
     return { ready: false as const, messages: [BRIEF_PLAN_CHANGED] };
   }
   const loaded = await loadPreparation(context, projectId, planSet.id);
+  if (choice.useSavedPreparation) {
+    // Resolve revisions before checking the scope. A different copy must not extend a selected plan's pages.
+    const preparation = resolveDeducedPlanVersions(loaded.draft, { combineIdenticalPlans: false });
+    const selected = new Set(plans.map(({ id }) => id));
+    preparation.sources = preparation.sources.filter((source) => source.kind !== "plan" || (source.active && selected.has(source.document_id)));
+    if (preparation.sources.filter((source) => source.kind === "plan").length !== plans.length) {
+      return { ready: false as const, messages: [BRIEF_PLAN_CHANGED] };
+    }
+    if (loaded.revision === null || JSON.stringify(preparation.objective) !== JSON.stringify(choice.objective)
+      || preparation.destination.kind !== "analysis_only" || preparation.destination.estimate_version_id !== null) {
+      return { ready: false as const, messages: ["Vérifiez la préparation enregistrée et la destination des résultats."] };
+    }
+    const readiness = evaluateTakeoffPreparation(preparation, { requireExplicitConfirmations: true });
+    return readiness.can_launch ? {
+      ready: true as const, framing: { choice, preparation, preparationRevision: loaded.revision },
+    } : { ready: false as const, messages: readiness.blockers.map((blocker) => blocker.message) };
+  }
   const draft = scopeBriefTakeoffDraft(loaded.draft, plans.map(({ id }) => id));
   if (draft.sources.filter((source) => source.kind === "plan").length !== plans.length) {
     return { ready: false as const, messages: [BRIEF_PLAN_CHANGED] };

@@ -3,7 +3,7 @@ import { expect } from "e2e";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 import { createPlanSet, duplicateHubVersion, markOwnedPlansAsIntake, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openTakeoffOptionsDialog, takeoffZone } from "./preparation-support";
+import { openTakeoffPreparation, takeoffZone } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-auto-propose"], timeout: 180_000 };
@@ -85,7 +85,7 @@ armyTest("HUB09 intake-synced plans retain provenance and analysis choices in th
   const { estimate, set, plansSection } = await openHubZone(ui, "HUB09", true);
   const provenance = /synchronis|depuis le dossier|sans reupload|affaire-intake/i;
   await expect(plansSection.getByText(provenance).first()).toBeVisible();
-  const dialog = await openTakeoffOptionsDialog(ui);
+  const dialog = await openTakeoffPreparation(ui);
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
   await expect(dialog.getByText("Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut.", { exact: true })).toBeVisible();
   // Before the automatic start is activated, the options still launch on a version.
@@ -101,7 +101,7 @@ armyTest("HUB10 before the automatic start, the zone's options still copy an old
   const current = await duplicateHubVersion(ui.browser, ui.army, estimate);
   await ui.browser.reload();
   await waitForHydration(ui.browser);
-  const dialog = await openTakeoffOptionsDialog(ui);
+  const dialog = await openTakeoffPreparation(ui);
   const selector = dialog.getByRole("combobox", "Version cible", { exact: true });
   await expect(selector).toBeVisible();
   const labels = await ui.browser.locator("#launch-metre-target-version option").allTextContents();
@@ -110,7 +110,7 @@ armyTest("HUB10 before the automatic start, the zone's options still copy an old
   await selector.selectOption({ value: estimate.versionId });
   await expect(selector).toHaveValue(estimate.versionId);
   await expect(dialog.getByText("Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeDisabled();
   await recordEvidence(ui.army, "HUB10-version-target", { source: estimate, current, labels, selectedSourceVersionId: estimate.versionId,
     boundary: "Once the automatic start is on, the options launch a request without a version: AUTO06 (local) checks that no draft exists before the send." });
 });

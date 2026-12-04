@@ -44,7 +44,7 @@ const sections = [
   { id: "submission", label: "Remise", icon: Send },
 ] as const;
 
-export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff, purchasingHref, children }: {
+export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff, purchasingHref, onNavigateToPurchasing, children }: {
   active: AffaireWorkbenchSection;
   onSelect: (section: AffaireWorkbenchSection) => void;
   criticalCount: number;
@@ -54,6 +54,7 @@ export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff,
    * workbench. The owner could not find it behind « Chiffrage › Plus » (2026-11-14).
    */
   purchasingHref?: string;
+  onNavigateToPurchasing?: (event: { preventDefault: () => void }) => void;
   children: ReactNode;
 }) {
   const railRef = useRef<HTMLElement>(null);
@@ -117,7 +118,7 @@ export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff,
             <Tooltip>
               <TooltipTrigger
                 aria-describedby={purchasingDescriptionId}
-                render={<NavigationLink href={purchasingHref} className={buttonVariants({ variant: "ghost", className: WORKBENCH_CONTROL })} />}
+                render={<NavigationLink href={purchasingHref} onNavigate={onNavigateToPurchasing} className={buttonVariants({ variant: "ghost", className: WORKBENCH_CONTROL })} />}
               >
                 <ShoppingCart aria-hidden="true" />
                 Achats

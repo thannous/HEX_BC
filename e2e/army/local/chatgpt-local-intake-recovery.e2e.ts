@@ -9,7 +9,7 @@ import { expect } from "e2e";
 
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
-import { takeoffZone } from "../critical/preparation-support";
+import { confirmTakeoffSections, takeoffZone } from "../critical/preparation-support";
 import {
   chatGptLocalServer, liveProbePath, localChatGptClient, writeDecisionsControl, writePlanFixture, type ChatGptLiveProbe, type ChatGptLocalServer,
 } from "./chatgpt-local-journey-support";
@@ -17,7 +17,7 @@ import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { makeOwnedDirector, ownedPlanChoices, readOwnedBrief, readOwnedLaunchRequests } from "./automatic-start-support";
-import { approveBriefTakeoffObjectives, createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, prepareIntakeBrief, validateIntakeDocument } from "./chatgpt-local-intake-support";
 
 // Interrupted dossier launches and explicitly selected plan rereads.
 const server = chatGptLocalServer();
@@ -268,13 +268,13 @@ async function startTwoPlanRequest({ app, screen, browser }: Parameters<typeof h
   const [first, second] = await ownedPlanChoices(projectId);
   expect(first && second).toBeTruthy();
   await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
-  const brief = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+  const brief = screen.getByRole("region", "Préparer le métré", { exact: true });
   await brief.getByRole("checkbox", /N01\.pdf/).check();
   await brief.getByRole("checkbox", /N02\.pdf/).check();
   const readsBefore = await planReads();
   await setDecisionsControl(control);
-  await approveBriefTakeoffObjectives(brief);
-  await brief.getByRole("button", "Confirmer et analyser 2 plans", { exact: true }).click();
+  await confirmTakeoffSections(brief);
+  await brief.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
   return { ui, army, projectId, first, second, readsBefore };
 }
 
@@ -292,7 +292,8 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
       [[first.id], "AI_PROVIDER"], [[second.id], "TAKEOFF_USAGE_UNRECORDED"],
     ]);
 
-    const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+    const planDialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
     const n01 = dialog.getByRole("checkbox", "N01.pdf Échec", { exact: true });
     const n02 = dialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true });
     const launchLabel = (count: number) => `Relancer ${count} plan${count > 1 ? "s" : ""} avec mon forfait`;
@@ -302,11 +303,11 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
       const row = screen.getByTestId(`takeoff-tracking-job-${failedJobs[1].id}`);
       await expect(row).toContainText("N02.pdf", DEV_SERVER_WORK);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
-      await expect(n02).toBeChecked(DEV_SERVER_WORK);
-      await expect(n01).not.toBeChecked();
-      await expect(launchButton(1)).toBeEnabled();
+      await expect(planDialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+      await expect(planDialog.getByRole("checkbox", "N01.pdf Échec", { exact: true })).not.toBeChecked();
+      await expect(planDialog.getByRole("button", launchLabel(1), { exact: true })).toBeEnabled();
       await browser.keyboard.press("Escape");
-      await expect(dialog).toBeHidden(DEV_SERVER_WORK);
+      await expect(planDialog).toBeHidden(DEV_SERVER_WORK);
       expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
     }
 
@@ -328,7 +329,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
       for (const width of [1440, 390]) {
         await browser.setViewport({ width, height: 844 });
         expect(await browser.evaluate(() => {
-          const frame = document.querySelector("[role=dialog]");
+          const frame = document.getElementById("affaire-takeoff-preparation-title")?.closest("section");
           if (!frame) return false;
           const bounds = frame.getBoundingClientRect();
           return bounds.left >= 0 && bounds.right <= window.innerWidth && frame.scrollWidth <= frame.clientWidth;
@@ -361,8 +362,8 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     if (untickSecond) {
       await screen.getByTestId(`takeoff-tracking-job-${failedJobs[1].id}`)
         .getByRole("button", "Relancer ce plan", { exact: true }).click();
-      await expect(n02).toBeChecked(DEV_SERVER_WORK);
-      await launchButton(1).click();
+      await expect(planDialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+      await planDialog.getByRole("button", launchLabel(1), { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[2], DEV_SERVER_WORK)
         .toMatchObject({ outcome: "success", manifest_plans: [second.id] });
       expect((await planCalls()).slice(readsBefore).map(call => call.planChoice)).toEqual(["N01", "N02"]);
@@ -408,7 +409,7 @@ if (!existsSync(liveProbePath)) test("RELANCE03 stopping a request offers its in
 
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
-    const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const interrupted = dialog.getByRole("checkbox", /N01\.pdf.*Échec/);
     const unstarted = dialog.getByRole("checkbox", /N02\.pdf.*Non lu/);
     await expect(unstarted).toBeChecked(DEV_SERVER_WORK);
@@ -461,11 +462,11 @@ if (!existsSync(liveProbePath)) test(throughTwin
     const openRelaunch = async () => {
       await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
       await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
-      await expect(screen.getByRole("dialog", "Préparer le métré", { exact: true }).getByRole("checkbox", "N01.pdf Échec", { exact: true }))
+      await expect(screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("checkbox", "N01.pdf Échec", { exact: true }))
         .toBeChecked(DEV_SERVER_WORK);
-      await screen.getByRole("dialog", "Préparer le métré", { exact: true }).getByRole("checkbox", "N02.pdf Non lu", { exact: true }).uncheck();
+      await screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("checkbox", "N02.pdf Non lu", { exact: true }).uncheck();
     };
-    const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true });
     await openRelaunch();
     const firstTab = browser.tabs().find((tab) => tab.isActive())!;
@@ -476,6 +477,7 @@ if (!existsSync(liveProbePath)) test(throughTwin
       if (twin) {
         await dialog.getByLabel("Jeu de plans à analyser", { exact: true }).selectOption({ value: twin.setId });
         await dialog.getByRole("checkbox", /Copie-N01\.pdf.*Non lu/).check(DEV_SERVER_WORK);
+        await confirmTakeoffSections(dialog);
       }
       await launch.click();
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], DEV_SERVER_WORK)
@@ -522,8 +524,9 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
     const readsBefore = await planReads();
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
-    const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
-    const oldPlan = dialog.getByRole("checkbox", /N01\.pdf/);
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+    const relaunchPlans = dialog.getByRole("group", "Plans à relancer", { exact: true });
+    const oldPlan = relaunchPlans.getByRole("checkbox", "N01.pdf Échec", { exact: true });
     await expect(oldPlan).toBeChecked(DEV_SERVER_WORK);
 
     // Simulate the interval before synchronization has replaced the old plan file and its bytes.
@@ -536,7 +539,7 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
       ) then 'generation changed' else 'generation unchanged' end;`);
     expect(changed).toContain("generation changed");
     await dialog.getByRole("button", "Relancer 2 plans avec mon forfait", { exact: true }).click();
-    const stalePlan = dialog.getByRole("checkbox", /N01\.pdf.*Copie de travail manquante/);
+    const stalePlan = relaunchPlans.getByRole("checkbox", /N01\.pdf.*Copie de travail manquante/);
     await expect(stalePlan).toBeDisabled(DEV_SERVER_WORK);
     await expect(stalePlan).not.toBeChecked();
     expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);

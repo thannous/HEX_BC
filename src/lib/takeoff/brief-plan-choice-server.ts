@@ -26,14 +26,18 @@ async function visiblePlanCopies(context: Context, projectId: string, ids?: stri
   return new Map((files.data ?? []).map((file) => [file.id, file]));
 }
 
-async function planOptions(context: Context, projectId: string, visible: ReadonlyMap<string, unknown>): Promise<BriefPlanOption[]> {
+async function planOptions(context: Context, projectId: string, visible: ReadonlyMap<string, { plan_set_id: string }>): Promise<Array<BriefPlanOption & { planSetId: string }>> {
   if (!visible.size) return [];
   const service = createServiceRoleClient();
   const { data, error } = await service.rpc("takeoff_brief_plan_options", { p_tenant_id: context.tenantId, p_project_id: projectId });
   if (error) throw new Error("Impossible de vérifier les lectures précédentes des plans.");
-  return (data ?? []).filter((row) => visible.has(row.plan_file_id)).map((row) => ({
-    id: row.plan_file_id, name: row.plan_name, version: row.plan_version, state: briefPlanReadingState.parse(row.reading_state),
-  }));
+  return (data ?? []).flatMap((row) => {
+    const file = visible.get(row.plan_file_id);
+    return file ? [{
+      id: row.plan_file_id, name: row.plan_name, version: row.plan_version,
+      state: briefPlanReadingState.parse(row.reading_state), planSetId: file.plan_set_id,
+    }] : [];
+  });
 }
 
 const changed = { code: "TAKEOFF_BRIEF_PLAN_CHANGED", message: BRIEF_PLAN_CHANGED } as const;
