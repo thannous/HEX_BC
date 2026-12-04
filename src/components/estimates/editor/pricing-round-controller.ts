@@ -78,7 +78,7 @@ export type PricingRoundView = {
 
 export const PRICING_ROUND_REFUSALS = {
   readOnly: "Ce devis n’est pas modifiable par vous : la tournée est en lecture, rien n’a été préparé.",
-  pending: "Attendez l’enregistrement des modifications du devis : rien n’a été préparé.",
+  pending: "Attendez l’enregistrement des modifications du devis (Ctrl+S l’enregistre tout de suite) : rien n’a été préparé.",
   applying: "Une proposition est en cours d’application : attendez son résultat.",
   otherLine: "La ligne sélectionnée n’est pas dans la tournée de chiffrage : rien n’a été préparé.",
   changed: "Le devis a changé depuis la simulation : rien n’a été appliqué. Préparez une nouvelle proposition.",
@@ -321,7 +321,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     editor.showLine(proposal.lineId);
     update({
       busy: null, proposal: null,
-      notice: { tone: "applied", text: `Appliqué sur « ${proposal.title} » : total HT ${money(proposal.after.total, editor.read().currency)}. Ctrl+Z dans la grille défait la modification.` },
+      notice: { tone: "applied", text: `Appliqué sur « ${proposal.title} » : total HT ${money(proposal.after.total, editor.read().currency)}. Ctrl+Z dans la grille la défait jusqu’à son enregistrement.` },
     });
     return null;
   }

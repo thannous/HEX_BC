@@ -78,7 +78,7 @@ describe("the pricing round's card", () => {
 
     await user.click(screen.getByRole("button", { name: "Appliquer" }));
     expect(editor.patchItem).toHaveBeenCalledExactlyOnceWith(LINE, { k_fo: 1.15 });
-    expect(screen.getByRole("status")).toHaveTextContent("Ctrl+Z dans la grille défait la modification");
+    expect(screen.getByRole("status")).toHaveTextContent("Ctrl+Z dans la grille la défait jusqu’à son enregistrement");
   });
 
   it("ignores a proposal without writing", async () => {

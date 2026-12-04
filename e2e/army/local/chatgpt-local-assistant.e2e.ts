@@ -14,7 +14,7 @@ import { PRICING_ROUND_FREE_PRICE_REFUSAL } from "@/lib/assistant/pricing-round-
 
 
 import {
-  apiRequest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, restrictCriticalBrowser,
+  apiRequest, createEstimateViaWizard, createLineViaApi, expectEditorSavedByShortcut, readEstimate, recordEvidence, restrictCriticalBrowser,
 } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
 import {
@@ -1755,23 +1755,34 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     expect([unchanged.version.total_ht_cents, lineOf(unchanged, valve.id).selected_supplier_price_id ?? null]).toEqual([startTotal, null]);
     const proposalScreenshot = await app.screenshot("assistant-pricing-round-offer");
     await proposalCard(valve.title).getByRole("button", "Appliquer", exact).click();
-    await expect(roundCard(valve.title).getByRole("status")).toContainText("Ctrl+Z dans la grille défait la modification", DEV_SERVER_WORK);
+    await expect(roundCard(valve.title).getByRole("status")).toContainText("Ctrl+Z dans la grille la défait jusqu’à son enregistrement", DEV_SERVER_WORK);
     const afterOffer = await saved((snapshot) => lineOf(snapshot, valve.id)?.selected_supplier_price_id === offer.id);
     expect([afterOffer.version.total_ht_cents, lineOf(afterOffer, valve.id).unit_price_ht_cents]).toEqual([offerTotal, 4200]);
 
-    // WebMCP changes the K FO of the same line; the member applies it, then undoes it with Ctrl+Z in the grid.
-    expect(await call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.2 })).toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
-    await expect(proposalCard(valve.title)).toContainText(/K FO 1(,0+)? → 1,2/, DEV_SERVER_WORK);
-    const kFoTotal = await simulatedTotal(valve.title);
+    // WebMCP changes the K FO of the same line. The member applies it and, before its save, undoes it with Ctrl+Z in the
+    // grid (a saved write leaves the editor's history); applied again, it is saved with the simulated total.
+    const shownTotal = async () => cents(await screen.getByRole("button", /^Total HT : /).textContent());
+    const proposeKFo = async () => {
+      expect(await call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.2 })).toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+      await expect(proposalCard(valve.title)).toContainText(/K FO 1(,0+)? → 1,2/, DEV_SERVER_WORK);
+      return simulatedTotal(valve.title);
+    };
+    const kFoTotal = await proposeKFo();
     expect(kFoTotal).toBeGreaterThan(offerTotal);
     expect((await readEstimate(browser, ids.versionId)).version.total_ht_cents).toBe(offerTotal);
     await proposalCard(valve.title).getByRole("button", "Appliquer", exact).click();
-    const afterKFo = await saved((snapshot) => Number(lineOf(snapshot, valve.id)?.k_fo) === 1.2);
-    expect(afterKFo.version.total_ht_cents).toBe(kFoTotal);
+    await expect.poll(shownTotal, DEV_SERVER_WORK).toBe(kFoTotal);
     await expect(browser.locator(`[data-estimate-item-id="${valve.id}"]:focus-within`)).toHaveCount(1);
     await browser.keyboard.press("ControlOrMeta+z");
-    const undone = await saved((snapshot) => Number(lineOf(snapshot, valve.id)?.k_fo) === 1);
-    expect([undone.version.total_ht_cents, lineOf(undone, valve.id).selected_supplier_price_id]).toEqual([offerTotal, offer.id]);
+    await expect.poll(shownTotal, DEV_SERVER_WORK).toBe(offerTotal);
+    await expectEditorSavedByShortcut(ui);
+    const undone = await readEstimate(browser, ids.versionId);
+    expect([undone.version.total_ht_cents, Number(lineOf(undone, valve.id).k_fo), lineOf(undone, valve.id).selected_supplier_price_id])
+      .toEqual([offerTotal, 1, offer.id]);
+    expect(await proposeKFo()).toBe(kFoTotal);
+    await proposalCard(valve.title).getByRole("button", "Appliquer", exact).click();
+    const afterKFo = await saved((snapshot) => Number(lineOf(snapshot, valve.id)?.k_fo) === 1.2);
+    expect(afterKFo.version.total_ht_cents).toBe(kFoTotal);
 
     // The next line, « Non chiffrée », switches to « Inclus » with its reason in one write; the total does not move.
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ etape: "ligne", ligne: sleeve.id, position: 2, total: 3 });
@@ -1780,7 +1791,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await expect(proposalCard(sleeve.title)).toContainText("Inclus", DEV_SERVER_WORK);
     await proposalCard(sleeve.title).getByRole("button", "Appliquer", exact).click();
     const included = await saved((snapshot) => lineOf(snapshot, sleeve.id)?.pricing_status === "included");
-    expect([included.version.total_ht_cents, lineOf(included, sleeve.id).status_reason]).toEqual([offerTotal, { code: "included_elsewhere", note: null }]);
+    expect([included.version.total_ht_cents, lineOf(included, sleeve.id).status_reason]).toEqual([kFoTotal, { code: "included_elsewhere", note: null }]);
 
     // The last line: a price said in euros is refused by the server, and the proposal prepared next is ignored.
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ ligne: clamp.id, position: 3 });
@@ -1793,14 +1804,14 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await expect(roundCard(clamp.title).getByRole("status")).toHaveText("Proposition ignorée : rien n’a été écrit.");
     await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
     const last = await readEstimate(browser, ids.versionId);
-    expect([last.version.total_ht_cents, lineOf(last, clamp.id).pricing_status]).toEqual([offerTotal, "priced"]);
+    expect([last.version.total_ht_cents, lineOf(last, clamp.id).pricing_status]).toEqual([kFoTotal, "priced"]);
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ etape: "terminée" });
 
     // What the model read and was told: no amount of the engine, and two written requests of the round only.
     const sent = await providerSteps();
     expect(sent.map(({ question, step }) => `${question}:${step}`)).toEqual([
       "ASSIST12-TOURNEE:0", "ASSIST12-TOURNEE:1", "ASSIST12-OFFRE:0", "ASSIST12-OFFRE:1", "ASSIST12-OFFRE:2", "ASSIST12-PRIX:0", "ASSIST12-PRIX:1"]);
-    expect(JSON.stringify((sent.at(-1)!.outputs as unknown[]))).not.toMatch(/total|montant/i);
+    expect(JSON.stringify(sent.map(({ outputs }) => outputs))).not.toMatch(/total|montant/i);
     await recordEvidence(army, "assistant-pricing-round", { ids, offerId: offer.id, lines: [valve.id, sleeve.id, clamp.id],
       totalsHtCents: { start: startTotal, offer: offerTotal, kFo: kFoTotal, undone: undone.version.total_ht_cents, included: included.version.total_ht_cents },
       providerRequests: sent.length, provider: "fixture", liveModel: false, screenshots: [proposalScreenshot] });

@@ -58,7 +58,8 @@ Les montants avant et après viennent de la simulation du moteur, jamais du
 modèle. Un « avant » enregistré ne recalcule pas le prix de revient ; sur le
 moteur 3, le total de ligne est net de remise. Un prix ne vient que d’une offre
 lue ou du clavier. « Appliquer » sur la carte écrit seul et refuse si la
-version, la ligne ou l’offre a changé ; Ctrl+Z dans la grille défait l’écriture.
+version, la ligne ou l’offre a changé ; Ctrl+Z dans la grille la défait jusqu’à
+son enregistrement.
 
 ## Gabarits de postes
 
