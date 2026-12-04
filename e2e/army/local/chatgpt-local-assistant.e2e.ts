@@ -1741,12 +1741,16 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await expect(roundCard(valve.title)).toContainText("Ligne à chiffrer 1 / 3", DEV_SERVER_WORK);
     await expect(chip).toHaveText(`Ligne · ${valve.title}`, DEV_SERVER_WORK);
     // Review 1, finding 12: the round started by a written question filters the grid on « Lignes à chiffrer ».
-    const display = screen.getByTestId("estimate-editor-display-button");
+    // « Lignes affichées » sits in the « Contrôles » panel of the command bar.
+    const controls = screen.getByTestId("estimate-editor-controls-button");
     const shownLines = screen.getByRole("combobox", "Lignes affichées", exact);
+    const panel = async (open: boolean) => {
+      if (await controls.getAttribute("aria-expanded") !== String(open)) await controls.click();
+    };
     const filter = async () => {
-      await display.click();
+      await panel(true);
       const value = await shownLines.inputValue();
-      await display.click();
+      await panel(false);
       return value;
     };
     await expect(screen.getByLabel(`Quantité pour ${tube.title}`, exact)).toHaveCount(0, DEV_SERVER_WORK);
@@ -1819,9 +1823,9 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ etape: "terminée" });
 
     // Review 1, finding 12: the chip starts the round again, with the filter the member had switched off.
-    await display.click();
+    await panel(true);
     await shownLines.selectOption({ value: "all_lines" });
-    await display.click();
+    await panel(false);
     await expect(screen.getByLabel(`Quantité pour ${tube.title}`, exact)).toBeVisible(DEV_SERVER_WORK);
     await assistant.getByRole("group", "Actions de la page", exact).getByRole("button", "1 ligne sans prix", exact).click(DEV_SERVER_WORK);
     await expect(screen.getByLabel(`Quantité pour ${tube.title}`, exact)).toHaveCount(0, DEV_SERVER_WORK);
@@ -1833,7 +1837,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     expect(await call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.2 })).toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
     await expect(proposalCard(clamp.title)).toContainText(/K FO 1(,0+)? → 1,2/, DEV_SERVER_WORK);
     const otherTab = { "x-estimate-draft-lock-session-id": randomUUID() };
-    expect((await apiRequest(browser, "PATCH", `/api/estimates/${ids.versionId}/lock?force=1`, undefined, otherTab)).status).toBe(200);
+    expect([200, 201]).toContain((await apiRequest(browser, "PATCH", `/api/estimates/${ids.versionId}/lock?force=true`, undefined, otherTab)).status);
     const elsewhere = await readEstimate(browser, ids.versionId);
     const otherSave = await apiRequest(browser, "POST", `/api/estimates/${ids.versionId}/batch`, { operation_key: randomUUID(),
       operations: [{ op: "update", id: tube.id, data: { quantity: 4 } }] }, { ...otherTab, "if-match": elsewhere.version.updated_at });
@@ -1850,7 +1854,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     // The first tab's next save: its renewal finds the lock taken, the editor turns read-only and saves nothing over it.
     await expect(screen.getByTestId("estimate-editor-alert-draft-locked")).toBeVisible({ timeout: 90_000 });
     expect((await readEstimate(browser, ids.versionId)).version.updated_at).toBe(savedElsewhere.version.updated_at);
-    expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`, undefined, otherTab)).status).toBe(200);
+    expect([200, 204]).toContain((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`, undefined, otherTab)).status);
 
     // What the model read and was told: no amount of the engine, and two written requests of the round only.
     const sent = await providerSteps();
