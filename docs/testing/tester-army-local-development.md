@@ -68,5 +68,6 @@ relance. Préserver les verrous des autres processus actifs.
 ## Preuves et contrôles SQL ciblés
 
 Limiter la conclusion d’un diagnostic SQL filtré aux contrôles exécutés.
+Consigner la commande, le commit, le build, l’environnement, les fixtures et les empreintes des entrées, la sélection exécutée, les résultats et la première cause d’échec, le cas échéant.
 Référencer les preuves sans recopier les médias et garder les secrets hors des
 artefacts. Voir les [budgets SQL](large-estimate-statement-budget.md).
