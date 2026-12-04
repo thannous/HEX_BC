@@ -295,7 +295,7 @@ export function PlanSetCard({
         hidden={!expanded}
       >
         {expanded && (
-          <div className="border-t border-border px-4 pb-6 pt-4 sm:px-6">
+          <div className="border-t border-border px-card pb-6 pt-4">
             {/* The full dates, which the compact row leaves out. */}
             <p className="mb-4 text-xs text-muted-foreground">
               Créé le {formatAbsoluteDate(planSet.created_at)} · mis à jour{" "}

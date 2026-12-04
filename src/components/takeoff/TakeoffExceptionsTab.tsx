@@ -182,7 +182,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
         </Badge>
       </div>
 
-      <Card className="mb-4 p-4">
+      <Card className="mb-4 p-card">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end lg:flex lg:flex-wrap">
           <div className="min-w-0">
             <FieldLabel htmlFor="exceptions-severity-filter" className="mb-2">

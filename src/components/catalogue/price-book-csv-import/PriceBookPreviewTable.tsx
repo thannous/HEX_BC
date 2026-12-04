@@ -19,8 +19,8 @@ export function PriceBookPreviewTable({
   validation: PriceBookValidationResult;
 }>) {
   return (
-    <section className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card">
-      <div className="border-b border-border px-4 py-4 sm:px-6">
+    <section data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card">
+      <div className="border-b border-border px-card py-section-y">
         <h3 className="text-sm font-semibold text-foreground">Aperçu — 10 premières lignes</h3>
       </div>
 

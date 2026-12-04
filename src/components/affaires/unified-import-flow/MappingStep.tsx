@@ -29,7 +29,7 @@ const LazyColumnMapper = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-control border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
+      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
         Chargement du mapping…
       </div>
     ),
@@ -149,7 +149,7 @@ export function MappingStep({
 
   if (isLoading) {
     return (
-      <div className="rounded-control border border-border bg-surface shadow-card p-8 text-center">
+      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center">
         <div className="mx-auto flex items-center justify-center gap-2">
           <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
           <span className="text-sm text-muted-foreground">

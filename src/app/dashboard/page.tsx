@@ -43,7 +43,7 @@ export default async function DashboardPage({ searchParams }: Readonly<{
         <DashboardAffaires data={data} query={query} />
         <aside aria-label="Votre espace de travail" className="grid items-start gap-4">
           <div className="hidden lg:block">{affaireAction}</div>
-          <section aria-labelledby="dashboard-shortcuts-heading" className="min-w-0 rounded-control border border-border bg-surface p-4 shadow-xs sm:p-6">
+          <section aria-labelledby="dashboard-shortcuts-heading" data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card shadow-xs">
             <h2 id="dashboard-shortcuts-heading" className="mb-2 text-base font-semibold text-foreground">Accès rapides</h2>
             <ul className="divide-y divide-border-subtle">
               {shortcuts.map(shortcut => {

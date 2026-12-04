@@ -680,7 +680,7 @@ export function AssemblyEditorDialog({
       }}
     >
       <DialogContent size="full" className="gap-0 overflow-hidden p-0 sm:max-w-6xl sm:p-0">
-        <DialogHeader className="shrink-0 border-b border-border px-4 py-4 pr-(--reserve-dialog-close) sm:px-6">
+        <DialogHeader className="shrink-0 border-b border-border px-card py-section-y pr-(--reserve-dialog-close)">
           <DialogTitle>{modalTitle}</DialogTitle>
           <DialogDescription>
             Définissez les composants, leurs coûts et le temps de main-d’œuvre.
@@ -1149,7 +1149,7 @@ export function AssemblyEditorDialog({
           {validationError ? <Alert variant="danger">{validationError}</Alert> : null}
         </form>
 
-        <DialogFooter className="mt-0 shrink-0 border-t border-border px-4 py-4 sm:px-6">
+        <DialogFooter className="mt-0 shrink-0 border-t border-border px-card py-section-y">
           <Button variant="outline" size="lg" onClick={onClose} disabled={isSubmitting}>
             Annuler
           </Button>

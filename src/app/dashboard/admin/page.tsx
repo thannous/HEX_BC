@@ -35,7 +35,7 @@ function HubCard({ href, icon, title, description, className }: HubCardProps) {
     <Link
       href={href}
       className={cn(
-        "group flex min-w-0 flex-col rounded-control border border-border bg-surface p-6 shadow-card transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+        "group flex min-w-0 flex-col rounded-card border border-border bg-surface p-card shadow-card transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0",
         className
       )}
     >
@@ -190,7 +190,7 @@ export default async function AdminHubPage() {
           </h2>
           <Link
             href="/dashboard/admin/procurement-reset"
-            className="group flex flex-col gap-4 rounded-control border border-danger-border bg-danger-subtle p-6 transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger sm:flex-row sm:items-center sm:gap-4"
+            className="group flex flex-col gap-4 rounded-card border border-danger-border bg-danger-subtle p-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger sm:flex-row sm:items-center sm:gap-4"
           >
             <div
               aria-hidden="true"

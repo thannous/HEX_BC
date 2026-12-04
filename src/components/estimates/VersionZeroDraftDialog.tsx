@@ -505,7 +505,7 @@ export function VersionZeroDraftDialog({
 
               <div className="space-y-4">
                 {visibleLots.map((lot) => (
-                  <Card key={lot.id} className="p-4">
+                  <Card key={lot.id} className="p-card">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -772,7 +772,7 @@ function StatTile({
   valueClassName?: string;
 }) {
   return (
-    <Card className="p-4">
+    <Card className="p-card">
       <dt className="text-xs tracking-wide text-muted-foreground uppercase">{label}</dt>
       <dd className={cn("mt-1 text-2xl font-semibold text-foreground tabular-nums", valueClassName)}>
         {value}

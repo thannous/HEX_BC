@@ -98,7 +98,7 @@ export function StructureReview({
 
   if (isLoading) {
     return (
-      <div className="rounded-control border border-border bg-surface shadow-card p-6" aria-busy="true">
+      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card" aria-busy="true">
         <div className="h-4 w-44 animate-pulse rounded-tag bg-border" />
         <div className="mt-4 h-20 animate-pulse rounded-card bg-muted" />
       </div>
@@ -108,7 +108,7 @@ export function StructureReview({
   if (!preview) return null;
 
   return (
-    <section className="rounded-control border border-border bg-surface shadow-card p-6" aria-labelledby="structure-review-title">
+    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card" aria-labelledby="structure-review-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h3

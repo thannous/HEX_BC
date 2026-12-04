@@ -37,14 +37,14 @@ async function fetchHistory(url: string): Promise<HistoryEvent[]> {
 function SnapshotRow({ label, snapshot }: { label: string; snapshot: LineSnapshot }) {
   return (
     <tr>
-      <th scope="row" className="px-4 py-2 text-left font-medium">{label}</th>
-      <td className="px-4 py-2 text-right tabular-nums">
+      <th scope="row" className="px-cell-x py-cell-y text-left font-medium">{label}</th>
+      <td className="px-cell-x py-cell-y text-right tabular-nums">
         {typeof snapshot.quantity === "number" ? formatOrderQuantity(snapshot.quantity) : "—"}
       </td>
-      <td className="px-4 py-2">
+      <td className="px-cell-x py-cell-y">
         {typeof snapshot.unit === "string" && snapshot.unit.trim() ? snapshot.unit : "Unité à confirmer"}
       </td>
-      <td className="px-4 py-2 text-right tabular-nums">
+      <td className="px-cell-x py-cell-y text-right tabular-nums">
         {typeof snapshot.unit_price_ht_cents === "number" ? formatEUR(snapshot.unit_price_ht_cents) : "—"}
         <p className="mt-1 text-xs text-muted-foreground">
           {typeof snapshot.price_unit === "string" && snapshot.price_unit.trim() ? `par ${snapshot.price_unit}` : "Unité du prix à confirmer"}
@@ -105,10 +105,10 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
                     <caption className="sr-only">Valeurs de la ligne {designation}</caption>
                     <thead className="text-xs text-muted-foreground">
                       <tr>
-                        <th scope="col" className="px-4 py-2 text-left">État</th>
-                        <th scope="col" className="px-4 py-2 text-right">Quantité</th>
-                        <th scope="col" className="px-4 py-2 text-left">Unité</th>
-                        <th scope="col" className="px-4 py-2 text-right">P.U. HT</th>
+                        <th scope="col" className="px-cell-x py-cell-y text-left">État</th>
+                        <th scope="col" className="px-cell-x py-cell-y text-right">Quantité</th>
+                        <th scope="col" className="px-cell-x py-cell-y text-left">Unité</th>
+                        <th scope="col" className="px-cell-x py-cell-y text-right">P.U. HT</th>
                       </tr>
                     </thead>
                     <tbody>

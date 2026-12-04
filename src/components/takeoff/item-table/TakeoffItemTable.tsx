@@ -767,7 +767,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               <div className="table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
                 {/* A sheet of cells (the shared `data-table` rules): one line per item, one value per cell, a field alone
                     in its cell is the cell, a missing value is a yellow cell, orange only for what blocks. */}
-                <table className="data-table w-full whitespace-nowrap [&_td]:px-2 [&_th]:px-2" aria-label="Postes du métré">
+                <table className="data-table w-full whitespace-nowrap [&_td]:px-cell-x [&_th]:px-cell-x" aria-label="Postes du métré">
                   <thead>
                     <tr>
                       {canReview ? (

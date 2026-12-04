@@ -15,7 +15,7 @@ export function ApprovalQueueSkeleton() {
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="space-y-4 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6"
+            data-slot="card" className="space-y-4 rounded-card border border-border bg-surface p-card shadow-card"
           >
             <div className="flex items-start justify-between">
               <Skeleton className="h-5 w-3/5" />

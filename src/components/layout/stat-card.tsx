@@ -31,8 +31,8 @@ type StatCardProps = {
 export function StatCard({ label, value, hint, tone = "default", icon, href, className }: StatCardProps) {
   return (
     <div
-      className={cn(
-        "relative min-w-0 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6",
+      data-slot="card" className={cn(
+        "relative min-w-0 rounded-card border border-border bg-surface p-card shadow-card",
         href && "transition-shadow hover:shadow-card-hover has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring",
         className
       )}

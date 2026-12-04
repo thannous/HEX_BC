@@ -463,27 +463,27 @@ export function LabVectorsScreen() {
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="sheet-table w-full text-xs">
                 <thead className="sticky top-0 bg-surface text-left text-muted-foreground">
-                  <tr><th className="px-4 py-1 font-medium">Date</th><th className="px-4 py-1 font-medium">Campagne</th><th className="px-4 py-1 font-medium">Page</th>
-                    <th className="px-4 py-1 font-medium">Statut</th><th className="px-4 py-1 font-medium">Groupes</th><th className="px-4 py-1 font-medium">Jetons · latence</th><th className="px-4 py-1" /></tr>
+                  <tr><th className="px-cell-x py-cell-y font-medium">Date</th><th className="px-cell-x py-cell-y font-medium">Campagne</th><th className="px-cell-x py-cell-y font-medium">Page</th>
+                    <th className="px-cell-x py-cell-y font-medium">Statut</th><th className="px-cell-x py-cell-y font-medium">Groupes</th><th className="px-cell-x py-cell-y font-medium">Jetons · latence</th><th className="px-cell-x py-cell-y" /></tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {documentHistory.map((entry) => {
                     const summary = entry.configs[0];
                     return (
                       <tr key={entry.id} className={cn(runId === entry.id && "bg-primary/5")}>
-                        <td className="px-4 py-1 whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
-                        <td className="px-4 py-1 font-mono">{entry.campaign}</td>
-                        <td className="px-4 py-1 tabular-nums">{entry.crop?.page ?? 1}</td>
-                        <td className="px-4 py-1">{summary ? <ConfigStatusBadge status={summary.status} /> : null}</td>
-                        <td className="px-4 py-1 tabular-nums">{summary?.elements ?? 0}</td>
-                        <td className="px-4 py-1 tabular-nums text-muted-foreground">
+                        <td className="px-cell-x py-cell-y whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
+                        <td className="px-cell-x py-cell-y font-mono">{entry.campaign}</td>
+                        <td className="px-cell-x py-cell-y tabular-nums">{entry.crop?.page ?? 1}</td>
+                        <td className="px-cell-x py-cell-y">{summary ? <ConfigStatusBadge status={summary.status} /> : null}</td>
+                        <td className="px-cell-x py-cell-y tabular-nums">{summary?.elements ?? 0}</td>
+                        <td className="px-cell-x py-cell-y tabular-nums text-muted-foreground">
                           {summary?.usage ? `${formatInteger(summary.usage.total)} jetons` : "—"} · {formatLatency(summary?.latency_ms ?? null)}
                         </td>
-                        <td className="px-4 py-1 text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
+                        <td className="px-cell-x py-cell-y text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
                       </tr>
                     );
                   })}
-                  {documentHistory.length === 0 ? <tr><td colSpan={7} className="px-4 py-4 text-muted-foreground">Aucun classement de ce document.</td></tr> : null}
+                  {documentHistory.length === 0 ? <tr><td colSpan={7} className="px-cell-x py-4 text-muted-foreground">Aucun classement de ce document.</td></tr> : null}
                 </tbody>
               </table>
             </div>

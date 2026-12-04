@@ -403,7 +403,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
         <table ref={grid} role="grid" tabIndex={0} aria-label="Repères du poste sur la page" aria-rowcount={listed.length + 1}
           aria-activedescendant={marks.activeId && activeIndex >= 0 ? `repere-${marks.activeId}` : undefined}
           aria-keyshortcuts="ArrowUp ArrowDown Home End R Delete T D A N P" data-testid="reperes-liste"
-          className="data-table w-full whitespace-nowrap text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_td]:px-2 [&_th]:px-2"
+          className="data-table w-full whitespace-nowrap text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_td]:px-cell-x [&_th]:px-cell-x"
           onKeyDown={onKeyDown}>
           <thead>
             <tr role="row">
@@ -431,7 +431,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
                   className={cn("cursor-pointer", mark.markId === marks.activeId && "bg-primary/10")}
                   onClick={() => { marks.select(mark.markId); grid.current?.focus({ preventScroll: true }); }}>
                   <td role="gridcell" className="font-mono tabular-nums">{numbers[mark.markId]}</td>
-                  {hasSymbols ? <td role="gridcell" className="py-1">
+                  {hasSymbols ? <td role="gridcell" className="py-cell-y">
                     {proposal ? (
                       <div className="flex items-center gap-1">
                         <CountSymbolCandidate markId={mark.markId} proposal={proposal} name={name} />

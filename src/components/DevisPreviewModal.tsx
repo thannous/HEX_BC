@@ -268,7 +268,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
           showCloseButton={false}
           className="h-[calc(100dvh-2rem)] gap-0 overflow-hidden p-0 sm:p-0"
         >
-          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-4 sm:px-6">
+          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-card py-section-y">
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate">{devis.name}</DialogTitle>
               <DialogDescription className="truncate font-mono text-xs">{devis.originalFilename}</DialogDescription>
@@ -347,13 +347,13 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                     </div>
 
                     {emailPreview.text ? (
-                      <div className="rounded-control border border-border bg-surface p-6 text-sm text-foreground shadow-card">
+                      <div data-slot="card" className="rounded-card border border-border bg-surface p-card text-sm text-foreground shadow-card">
                         <pre className="whitespace-pre-wrap font-sans leading-relaxed">{emailPreview.text}</pre>
                       </div>
                     ) : emailPreview.html ? (
                       <iframe
                         title={devis.name}
-                        className="h-[70vh] w-full rounded-control border border-border bg-surface shadow-card"
+                        data-slot="card" className="h-[70vh] w-full rounded-card border border-border bg-surface shadow-card"
                         sandbox=""
                         referrerPolicy="no-referrer"
                         srcDoc={buildEmailHtmlDocument(emailPreview.html)}

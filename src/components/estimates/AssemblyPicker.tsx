@@ -220,7 +220,7 @@ export function AssemblyPicker({
         initialFocus={searchInputRef}
         className="gap-0 bg-surface p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-3xl"
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-4 py-4 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-card py-section-y">
           <div className="min-w-0">
             <SheetTitle className="text-lg font-semibold">Ajouter un ouvrage</SheetTitle>
             <SheetDescription className="mt-1">

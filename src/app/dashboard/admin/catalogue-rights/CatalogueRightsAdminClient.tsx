@@ -74,7 +74,7 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
         <form
           noValidate
           onSubmit={handleSubmit}
-          className="flex min-w-0 flex-col gap-6 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6"
+          data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card shadow-card"
         >
           <fieldset className="flex min-w-0 flex-col gap-4" disabled={isPending}>
             <legend id={`${groupId}-legend`} className="text-sm font-semibold text-foreground">

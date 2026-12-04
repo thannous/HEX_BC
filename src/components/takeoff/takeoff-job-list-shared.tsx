@@ -177,7 +177,7 @@ export function isCoverageLow(percent: number | null): boolean {
 
 export function JobsTableSkeleton() {
   return (
-    <Card className="mt-4 p-6">
+    <Card className="mt-4 p-card">
       <div className="space-y-4">
         {Array.from({ length: 6 }).map((_, index) => (
           <div

@@ -17,7 +17,7 @@ export function HubLinkGrid({ items, label }: { items: HubLink[]; label: string 
           <li key={href} className="min-w-0">
             <Link
               href={href}
-              className="group flex h-full min-w-0 items-start gap-4 rounded-control border border-border bg-surface p-6 shadow-card transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+              className="group flex h-full min-w-0 items-start gap-4 rounded-card border border-border bg-surface p-card shadow-card transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0"
             >
               <span
                 aria-hidden="true"

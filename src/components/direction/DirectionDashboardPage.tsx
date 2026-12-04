@@ -132,7 +132,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
 
       <section
         aria-labelledby="direction-filters-title"
-        className="rounded-control border border-border bg-surface p-4 shadow-card"
+        data-slot="card" className="rounded-card border border-border bg-surface p-card shadow-card"
       >
         <h2 id="direction-filters-title" className="sr-only">
           Filtres
@@ -277,7 +277,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
         {data.pagination.totalPages > 1 ? (
           <nav
             aria-label="Pagination du portefeuille"
-            className="flex flex-col gap-4 rounded-control border border-border bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between"
+            data-slot="card" className="flex flex-col gap-4 rounded-card border border-border bg-surface p-card shadow-card sm:flex-row sm:items-center sm:justify-between"
           >
             <p className="text-sm text-foreground-secondary">
               Page {data.pagination.page} sur {data.pagination.totalPages}

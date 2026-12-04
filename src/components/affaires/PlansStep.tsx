@@ -306,7 +306,7 @@ export function PlansStep({
       )}
 
       {isPreparing && !prepareError && (
-        <div className="rounded-control border border-border bg-surface shadow-card mt-4 p-6">
+        <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card mt-4 p-card">
           <div className="flex items-center gap-4">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
             <span className="text-sm text-muted-foreground">
@@ -317,7 +317,7 @@ export function PlansStep({
       )}
 
       {planSet && !prepareError && (
-        <div className="rounded-control border border-border bg-surface shadow-card mt-4 p-6">
+        <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card mt-4 p-card">
           <p className="mb-4 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Vos plans
           </p>

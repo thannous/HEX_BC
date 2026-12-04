@@ -106,7 +106,7 @@ export function LaborRolesManager({
   }
 
   return (
-    <Card className="p-6 sm:p-8">
+    <Card className="p-card">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-foreground">

@@ -79,7 +79,7 @@ export default function SignupPage() {
         <TimaxWordmark />
       </p>
 
-      <div className="w-full max-w-md rounded-control border border-border bg-surface p-6 shadow-card sm:p-8">
+      <div data-slot="card" className="w-full max-w-md rounded-card border border-border bg-surface p-card shadow-card">
         <h1 className="typo-h1 text-foreground">Créer un compte</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Utilisez votre email professionnel pour créer votre accès.

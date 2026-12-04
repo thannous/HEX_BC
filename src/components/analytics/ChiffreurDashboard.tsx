@@ -201,19 +201,19 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
         <table className="sheet-table w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-surface-subtle">
-              <th scope="col" className="px-4 py-4 text-left text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
                 Affaire
               </th>
-              <th scope="col" className="px-4 py-4 text-left text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
                 Client
               </th>
-              <th scope="col" className="px-4 py-4 text-left text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
                 Statut
               </th>
-              <th scope="col" className="px-4 py-4 text-right text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
                 Total HT
               </th>
-              <th scope="col" className="px-4 py-4 text-right text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
                 Mise à jour
               </th>
             </tr>
@@ -227,7 +227,7 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                   key={item.projectId}
                   className="border-b border-border-subtle transition-colors last:border-b-0 hover:bg-surface-subtle"
                 >
-                  <td className="max-w-[200px] truncate px-4 py-4 font-medium text-foreground">
+                  <td className="max-w-[200px] truncate px-cell-x py-cell-y font-medium text-foreground">
                     <Link
                       href={targetHref}
                       className="rounded-tag text-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -235,10 +235,10 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                       {item.projectName}
                     </Link>
                   </td>
-                  <td className="max-w-[160px] truncate px-4 py-4 text-foreground-secondary">
+                  <td className="max-w-[160px] truncate px-cell-x py-cell-y text-foreground-secondary">
                     {item.projectClient ?? "—"}
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="px-cell-x py-cell-y">
                     {item.currentStatus ? (
                       <Badge
                         variant={
@@ -253,12 +253,12 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-4 text-right font-medium tabular-nums text-foreground-secondary">
+                  <td className="whitespace-nowrap px-cell-x py-cell-y text-right font-medium tabular-nums text-foreground-secondary">
                     {item.currentTotalHtCents != null
                       ? formatEUR(item.currentTotalHtCents)
                       : "—"}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-4 text-right text-muted-foreground">
+                  <td className="whitespace-nowrap px-cell-x py-cell-y text-right text-muted-foreground">
                     {formatDate(item.currentUpdatedAt)}
                   </td>
                 </tr>

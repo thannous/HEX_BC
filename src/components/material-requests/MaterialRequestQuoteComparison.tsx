@@ -54,9 +54,9 @@ function ComparisonResult({ result }: { result: Comparison }) {
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="sticky top-0 bg-surface-subtle text-xs text-muted-foreground">
               <tr>
-                <th scope="col" className="w-[36%] px-4 py-2 font-medium">Demandé</th>
-                <th scope="col" className="px-4 py-2 font-medium">Proposé dans la pièce</th>
-                <th scope="col" className="w-[25%] px-4 py-2 font-medium">Écart</th>
+                <th scope="col" className="w-[36%] px-cell-x py-cell-y font-medium">Demandé</th>
+                <th scope="col" className="px-cell-x py-cell-y font-medium">Proposé dans la pièce</th>
+                <th scope="col" className="w-[25%] px-cell-x py-cell-y font-medium">Écart</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -95,12 +95,12 @@ function ComparisonRow({ line }: { line: QuoteComparisonLine }) {
   const { label, variant } = STATUS[line.status];
   return (
     <tr>
-      <td className="px-4 py-2 align-top">
+      <td className="px-cell-x py-cell-y align-top">
         <ul className="space-y-1">
           {line.requested.map((item, index) => <li key={index}>{item.text}</li>)}
         </ul>
       </td>
-      <td className="px-4 py-2 align-top">
+      <td className="px-cell-x py-cell-y align-top">
         {line.offered.length === 0 ? <span className="text-muted-foreground">—</span> : (
           <ul className="space-y-1">
             {line.offered.map((item, index) => (
@@ -115,7 +115,7 @@ function ComparisonRow({ line }: { line: QuoteComparisonLine }) {
           </ul>
         )}
       </td>
-      <td className="px-4 py-2 align-top">
+      <td className="px-cell-x py-cell-y align-top">
         <Badge variant={variant}>{label}</Badge>
         {line.difference !== null ? (
           <p className="mt-1 text-xs text-muted-foreground">

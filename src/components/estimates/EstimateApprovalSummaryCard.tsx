@@ -150,7 +150,7 @@ export function EstimateApprovalSummaryCard({
   const status = APPROVAL_STATUS_STYLES[summary.approvalStatus];
 
   return (
-    <Card className="p-6">
+    <Card className="p-card">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-foreground">{title}</h2>

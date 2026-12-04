@@ -78,8 +78,8 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
 
   return (
     <article
-      className={cn(
-        "flex min-w-0 flex-col rounded-control border border-border bg-surface p-4 shadow-card sm:p-6",
+      data-slot="card" className={cn(
+        "flex min-w-0 flex-col rounded-card border border-border bg-surface p-card shadow-card",
         borderClass
       )}
     >

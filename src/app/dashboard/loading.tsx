@@ -17,7 +17,7 @@ export default function DashboardLoading() {
             </div>
             <div className="h-11 border-y border-border-subtle bg-surface-subtle" />
             {Array.from({ length: 5 }, (_, index) => (
-              <div key={index} className="flex items-center gap-6 border-b border-border-subtle px-4 py-4 sm:px-6">
+              <div key={index} className="flex items-center gap-6 border-b border-border-subtle px-card py-section-y">
                 <div className="min-w-0 flex-1"><Skeleton className="h-4 w-3/4" /><Skeleton className="mt-2 h-3 w-1/2" /></div>
                 <Skeleton className="hidden h-4 w-1/5 md:block" />
                 <Skeleton className="h-5 w-20 rounded-full" />

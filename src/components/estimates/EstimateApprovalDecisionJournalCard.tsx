@@ -202,7 +202,7 @@ export function EstimateApprovalDecisionJournalCard({
   const hasActiveFilters = Boolean(selectedAuthor || selectedDecision);
 
   return (
-    <Card className="min-w-0 overflow-hidden p-6" aria-busy={isPending}>
+    <Card className="min-w-0 overflow-hidden p-card" aria-busy={isPending}>
       <div className="flex flex-wrap items-start gap-4">
         <div className="min-w-0 flex-1 basis-[14rem]">
           <h2 className="text-sm font-semibold text-foreground">{title}</h2>

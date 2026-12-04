@@ -69,9 +69,9 @@ export function DataPreview({
   return (
     <section
       aria-labelledby="mapping-preview-title"
-      className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card"
+      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
     >
-      <div className="border-b border-border px-4 py-4 sm:px-6">
+      <div className="border-b border-border px-card py-section-y">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 id="mapping-preview-title" className="text-sm font-semibold text-foreground">
@@ -104,7 +104,7 @@ export function DataPreview({
         </div>
       </div>
 
-      <div className="grid gap-4 border-b border-border px-4 py-4 sm:grid-cols-3 sm:px-6">
+      <div className="grid gap-4 border-b border-border px-card py-section-y sm:grid-cols-3">
         <div
           className={cn(
             "rounded-control border px-4 py-4",
@@ -225,7 +225,7 @@ export function DataPreview({
       </div>
 
       {duplicates ? (
-        <div className="border-t border-border px-4 py-4 text-xs text-muted-foreground sm:px-6">
+        <div className="border-t border-border px-card py-section-y text-xs text-muted-foreground">
           {duplicates.total_groups > 0
             ? `${plural(duplicates.total_groups, "groupe de doublons détecté", "groupes de doublons détectés")}, ${plural(duplicates.total_rows_impacted, "ligne impactée", "lignes impactées")}.`
             : "Aucun doublon détecté sur les lignes analysées."}

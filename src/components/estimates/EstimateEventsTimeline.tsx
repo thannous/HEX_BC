@@ -78,7 +78,7 @@ export function EstimateEventsTimeline({
   onRefresh,
 }: EstimateEventsTimelineProps) {
   return (
-    <Card className="p-6 sm:p-8">
+    <Card className="p-card">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold text-foreground">

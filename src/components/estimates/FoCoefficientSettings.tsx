@@ -197,24 +197,24 @@ export function FoCoefficientSettings() {
           <table className="w-full table-fixed border-collapse text-sm tabular-nums sm:table-auto">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                <th scope="col" className="px-4 py-2 sm:px-6">
+                <th scope="col" className="px-cell-x py-cell-y sm:px-cell-edge">
                   Famille de fourniture
                 </th>
-                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-4">
+                <th scope="col" className="w-[3.75rem] px-cell-x py-cell-y text-right sm:w-auto">
                   <span className="sm:hidden">Base</span>
                   <span className="hidden sm:inline">Base entreprise</span>
                 </th>
-                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-4">
+                <th scope="col" className="w-[3.75rem] px-cell-x py-cell-y text-right sm:w-auto">
                   <span className="sm:hidden" aria-hidden="true">Port</span>
                   <span className="sr-only sm:not-sr-only">Transport compris</span>
                 </th>
-                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-4">
+                <th scope="col" className="w-[3.75rem] px-cell-x py-cell-y text-right sm:w-auto">
                   <span className="sm:hidden">Ma préf.</span>
                   <span className="hidden sm:inline">Ma préférence</span>
                 </th>
                 <th
                   scope="col"
-                  className="hidden px-4 py-2 text-right sm:table-cell sm:px-6"
+                  className="hidden px-cell-x py-cell-y text-right sm:table-cell sm:px-cell-edge"
                 >
                   K FO de base
                 </th>
@@ -246,7 +246,7 @@ export function FoCoefficientSettings() {
                   >
                     <th
                       scope="row"
-                      className="break-words px-2 py-2 text-left font-medium sm:px-6"
+                      className="break-words px-cell-x py-cell-y text-left font-medium sm:px-cell-edge"
                     >
                       {row.name}
                       <span className="mt-1 block text-xs font-normal text-muted-foreground sm:hidden">
@@ -254,7 +254,7 @@ export function FoCoefficientSettings() {
                         {mine ? "ma préférence" : "entreprise"}
                       </span>
                     </th>
-                    <td className="px-1 py-2 text-right sm:px-4">
+                    <td className="px-cell-x py-cell-y text-right">
                       {canManageCompany ? (
                         <Input
                           size="sm"
@@ -276,7 +276,7 @@ export function FoCoefficientSettings() {
                         formatDecimalInput(row.company)
                       )}
                     </td>
-                    <td className="px-1 py-2 text-right sm:px-4">
+                    <td className="px-cell-x py-cell-y text-right">
                       {canManageCompany ? (
                         <Input size="sm" aria-label={`Transport compris — ${row.name}`} aria-invalid={transport.invalid || undefined}
                           inputMode="decimal" autoComplete="off" placeholder="Base" value={transport.text}
@@ -284,7 +284,7 @@ export function FoCoefficientSettings() {
                           className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2" />
                       ) : formatDecimalInput(row.transport ?? row.company)}
                     </td>
-                    <td className="px-1 py-2 text-right sm:px-4">
+                    <td className="px-cell-x py-cell-y text-right">
                       <Input
                         size="sm"
                         aria-label={`Ma préférence — ${row.name}`}
@@ -303,7 +303,7 @@ export function FoCoefficientSettings() {
                         className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2"
                       />
                     </td>
-                    <td className="hidden px-4 py-2 text-right sm:table-cell sm:px-6">
+                    <td className="hidden px-cell-x py-cell-y text-right sm:table-cell sm:px-cell-edge">
                       <span className="inline-flex items-center gap-2 font-semibold">
                         {formatDecimalInput(applied)}
                         {source}
@@ -316,7 +316,7 @@ export function FoCoefficientSettings() {
           </table>
         )}
         {unsaved > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-info/30 bg-info-light/50 px-4 py-2 text-sm sm:px-6">
+          <div className="flex flex-wrap items-center gap-2 border-t border-info/30 bg-info-light/50 px-card py-2 text-sm">
             <span
               aria-hidden="true"
               className="size-2 shrink-0 rounded-full bg-info"

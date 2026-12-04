@@ -72,13 +72,13 @@ export function PricesTable({
   return (
     <section
       aria-labelledby="prices-list-title"
-      className={cn(
-        "min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card transition-opacity",
+      data-slot="card" className={cn(
+        "min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card transition-opacity",
         isValidating && items.length > 0 && "opacity-70"
       )}
       aria-busy={isValidating}
     >
-      <div className="flex flex-col gap-4 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="flex flex-col gap-4 border-b border-border px-card py-section-y sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 id="prices-list-title" className="text-sm font-semibold text-foreground">
             Liste des prix fournisseurs

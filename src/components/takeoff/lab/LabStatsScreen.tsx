@@ -269,23 +269,23 @@ export function LabStatsScreen() {
             <table aria-labelledby="lab-table" className="sheet-table w-full text-xs">
               <thead className="text-left text-muted-foreground">
                 <tr>
-                  <th className="py-1 pr-4 font-medium">Configuration</th><th className="py-1 pr-4 font-medium">Tâche</th>
-                  <th className="py-1 pr-4 font-medium">Version du prompt</th><th className="py-1 pr-4 text-right font-medium">% jugé bon</th>
-                  <th className="py-1 pr-4 text-right font-medium">n</th><th className="py-1 pr-4 text-right font-medium">Bons</th>
-                  <th className="py-1 pr-4 text-right font-medium">Pas bons</th><th className="py-1 pr-4 text-right font-medium">Réponses</th>
-                  <th className="py-1 pr-4 text-right font-medium">Jetons moyens</th><th className="py-1 text-right font-medium">Latence moyenne</th>
+                  <th className="py-cell-y px-cell-x font-medium">Configuration</th><th className="py-cell-y px-cell-x font-medium">Tâche</th>
+                  <th className="py-cell-y px-cell-x font-medium">Version du prompt</th><th className="py-cell-y px-cell-x text-right font-medium">% jugé bon</th>
+                  <th className="py-cell-y px-cell-x text-right font-medium">n</th><th className="py-cell-y px-cell-x text-right font-medium">Bons</th>
+                  <th className="py-cell-y px-cell-x text-right font-medium">Pas bons</th><th className="py-cell-y px-cell-x text-right font-medium">Réponses</th>
+                  <th className="py-cell-y px-cell-x text-right font-medium">Jetons moyens</th><th className="py-cell-y text-right font-medium">Latence moyenne</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle tabular-nums">
                 {groups.map((group) => (
                   <tr key={group.id}>
-                    <td className="py-1 pr-4 font-mono">{group.label}</td><td className="py-1 pr-4">{group.task.label}</td>
-                    <td className="py-1 pr-4 font-mono">{promptVersionLabel(group.prompt_version)}</td>
-                    <td className="py-1 pr-4 text-right">{group.rate === null ? "—" : formatPercent(group.rate)}</td>
-                    <td className="py-1 pr-4 text-right">{group.judged}</td><td className="py-1 pr-4 text-right">{group.good}</td>
-                    <td className="py-1 pr-4 text-right">{group.bad}</td><td className="py-1 pr-4 text-right">{group.responses}</td>
-                    <td className="py-1 pr-4 text-right">{group.mean_tokens === null ? "—" : formatInteger(group.mean_tokens)}</td>
-                    <td className="py-1 text-right">{formatLatency(group.mean_latency_ms === null ? null : Math.round(group.mean_latency_ms))}</td>
+                    <td className="py-cell-y px-cell-x font-mono">{group.label}</td><td className="py-cell-y px-cell-x">{group.task.label}</td>
+                    <td className="py-cell-y px-cell-x font-mono">{promptVersionLabel(group.prompt_version)}</td>
+                    <td className="py-cell-y px-cell-x text-right">{group.rate === null ? "—" : formatPercent(group.rate)}</td>
+                    <td className="py-cell-y px-cell-x text-right">{group.judged}</td><td className="py-cell-y px-cell-x text-right">{group.good}</td>
+                    <td className="py-cell-y px-cell-x text-right">{group.bad}</td><td className="py-cell-y px-cell-x text-right">{group.responses}</td>
+                    <td className="py-cell-y px-cell-x text-right">{group.mean_tokens === null ? "—" : formatInteger(group.mean_tokens)}</td>
+                    <td className="py-cell-y text-right">{formatLatency(group.mean_latency_ms === null ? null : Math.round(group.mean_latency_ms))}</td>
                   </tr>
                 ))}
               </tbody>

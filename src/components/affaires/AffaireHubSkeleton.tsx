@@ -24,7 +24,7 @@ export function AffaireHubSkeleton() {
           </div>
         </div>
 
-        <div className="mb-6 rounded-control border border-border bg-surface p-6 shadow-card">
+        <div data-slot="card" className="mb-6 rounded-card border border-border bg-surface p-card shadow-card">
           <Skeleton className="mb-4 h-4 w-35" />
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {Array.from({ length: 4 }, (_, i) => (
@@ -36,7 +36,7 @@ export function AffaireHubSkeleton() {
           </div>
         </div>
 
-        <div className="mb-6 rounded-control border border-border bg-surface p-6 shadow-card">
+        <div data-slot="card" className="mb-6 rounded-card border border-border bg-surface p-card shadow-card">
           <Skeleton className="mb-4 h-4 w-30" />
           <div className="space-y-4">
             {Array.from({ length: 3 }, (_, i) => (
@@ -53,11 +53,11 @@ export function AffaireHubSkeleton() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-control border border-border bg-surface p-6 shadow-card">
+          <div data-slot="card" className="rounded-card border border-border bg-surface p-card shadow-card">
             <Skeleton className="mb-4 h-4 w-30" />
             <Skeleton className="h-12 w-full rounded-control" />
           </div>
-          <div className="rounded-control border border-border bg-surface p-6 shadow-card">
+          <div data-slot="card" className="rounded-card border border-border bg-surface p-card shadow-card">
             <Skeleton className="mb-4 h-4 w-30" />
             <Skeleton className="h-12 w-full rounded-control" />
           </div>

@@ -152,7 +152,7 @@ export function ImportLinesPreview({
   if (isLoading || !preview) {
     return (
       <div
-        className="rounded-control border border-border bg-surface p-4 text-sm text-muted-foreground shadow-card"
+        data-slot="card" className="rounded-card border border-border bg-surface p-card text-sm text-muted-foreground shadow-card"
         role="status"
       >
         Calcul de l’aperçu des heures et des contrôles…
@@ -208,7 +208,7 @@ export function ImportLinesPreview({
   return (
     <section
       aria-labelledby="import-lines-preview-title"
-      className="min-w-0 space-y-4 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6"
+      data-slot="card" className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-card shadow-card"
       data-testid="import-lines-preview"
     >
       <div>

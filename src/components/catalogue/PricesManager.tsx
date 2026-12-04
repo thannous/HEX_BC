@@ -299,7 +299,7 @@ export function PricesManager({
 
       <section
         aria-labelledby="price-csv-import-title"
-        className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card"
+        data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
       >
         <h2 id="price-csv-import-title" className="m-0">
           <button

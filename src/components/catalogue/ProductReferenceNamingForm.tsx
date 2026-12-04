@@ -90,7 +90,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
       <form
         noValidate
         onSubmit={submit}
-        className="flex min-w-0 flex-col gap-6 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6"
+        data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card shadow-card"
       >
         <fieldset disabled={isPending || !available} className="flex min-w-0 flex-col gap-6">
           <label className="flex min-h-11 items-start gap-4 text-sm">

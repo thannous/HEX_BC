@@ -374,7 +374,7 @@ export function IntakeWorkspace({
       className={
         shouldRenderEntryShell
           ? "animate-fade-in outline-none"
-          : "rounded-control border border-border bg-surface shadow-card p-6 animate-fade-in outline-none"
+          : "rounded-card border border-border bg-surface shadow-card p-card animate-fade-in outline-none"
       }
       aria-label="Intake dossier affaire"
     >

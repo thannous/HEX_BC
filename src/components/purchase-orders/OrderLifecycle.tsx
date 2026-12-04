@@ -290,25 +290,25 @@ function ConfirmationDialog({
         <table className="sheet-table w-full text-sm">
           <thead>
             <tr className="text-left text-muted-foreground">
-              <th className="py-1 font-medium">Ligne</th>
-              <th className="py-1 font-medium">Quantité</th>
-              <th className="py-1 font-medium">Prix réel HT</th>
-              <th className="py-1 font-medium">Lot</th>
-              <th className="py-1 text-right font-medium">Total HT</th>
+              <th className="py-cell-y font-medium">Ligne</th>
+              <th className="py-cell-y font-medium">Quantité</th>
+              <th className="py-cell-y font-medium">Prix réel HT</th>
+              <th className="py-cell-y font-medium">Lot</th>
+              <th className="py-cell-y text-right font-medium">Total HT</th>
             </tr>
           </thead>
           <tbody>
             {priced.map(({ line, totalHt: lineTotal, pricePer }) => (
               <tr key={line.id} className="border-t border-border align-top">
-                <td className="py-2 pr-2">
+                <td className="py-cell-y px-cell-x">
                   <span className="font-medium">{line.position}. {line.designation}</span>
                   <span className="block text-xs text-muted-foreground">
                     {line.fromRequest ? "Prix du devis" : "Prix du brouillon"} : {formatEUR(line.unitPriceHtCents)}
                     {line.pricePer === 1 ? "" : ` ${formatPriceLot(line.pricePer)}`}
                   </span>
                 </td>
-                <td className="py-2 pr-2 whitespace-nowrap">{line.quantity.toLocaleString("fr-FR")} {line.unit ?? ""}</td>
-                <td className="py-2 pr-2">
+                <td className="py-cell-y px-cell-x whitespace-nowrap">{line.quantity.toLocaleString("fr-FR")} {line.unit ?? ""}</td>
+                <td className="py-cell-y px-cell-x">
                   {line.checkoutCharge ? (
                     <span className="text-sm">{formatEUR(line.unitPriceHtCents)} · Panier en ligne</span>
                   ) : <Input aria-label={`Prix réel HT, ligne ${line.position}`} inputMode="decimal" size="sm"
@@ -319,7 +319,7 @@ function ConfirmationDialog({
                       setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], price } }));
                     }} />}
                 </td>
-                <td className="py-2 pr-2">
+                <td className="py-cell-y px-cell-x">
                   <NativeSelect aria-label={`Lot, ligne ${line.position}`} size="sm" value={String(pricePer)}
                     disabled={line.kind !== "article"}
                     onChange={(event) => {
@@ -329,7 +329,7 @@ function ConfirmationDialog({
                     {PURCHASE_ORDER_PRICE_PER.map((per) => <option key={per} value={per}>{per === 1 ? "pour 1" : formatPriceLot(per)}</option>)}
                   </NativeSelect>
                 </td>
-                <td className="py-2 text-right whitespace-nowrap" data-testid={`confirmation-line-total-${line.id}`}>
+                <td className="py-cell-y text-right whitespace-nowrap" data-testid={`confirmation-line-total-${line.id}`}>
                   {lineTotal === null ? "—" : formatEUR(lineTotal)}
                 </td>
               </tr>
@@ -337,7 +337,7 @@ function ConfirmationDialog({
             {checkoutPendingDiscountCents > 0 ? (
               <tr className="border-t border-border">
                 <td colSpan={4} className="py-2 font-medium">Remise commune du fournisseur</td>
-                <td className="py-2 text-right whitespace-nowrap">{formatEUR(-checkoutPendingDiscountCents)}</td>
+                <td className="py-cell-y text-right whitespace-nowrap">{formatEUR(-checkoutPendingDiscountCents)}</td>
               </tr>
             ) : null}
           </tbody>

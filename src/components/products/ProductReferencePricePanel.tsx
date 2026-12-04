@@ -221,18 +221,18 @@ export function ProductReferencePricePanel({ productId, onValidated }: {
           <summary className="cursor-pointer rounded-tag text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Offres retenues et exclues ({proposal.offers.length})</summary>
           <div className="relative mt-4 overflow-x-auto" role="region" aria-label="Offres retenues et exclues" tabIndex={0}>
             <table className="sheet-table w-full text-left text-sm">
-              <thead className="text-xs text-muted-foreground"><tr><th scope="col" className="p-2 font-semibold">Fournisseur / référence</th><th scope="col" className="p-2 font-semibold">Prix HT</th><th scope="col" className="p-2 font-semibold">Conditions</th><th scope="col" className="p-2 font-semibold">Calcul</th></tr></thead>
+              <thead className="text-xs text-muted-foreground"><tr><th scope="col" className="px-cell-x py-cell-y font-semibold">Fournisseur / référence</th><th scope="col" className="px-cell-x py-cell-y font-semibold">Prix HT</th><th scope="col" className="px-cell-x py-cell-y font-semibold">Conditions</th><th scope="col" className="px-cell-x py-cell-y font-semibold">Calcul</th></tr></thead>
               <tbody>{proposal.offers.map((offer) => <tr key={offer.id} className="border-t border-border-subtle">
-                <td className="p-2">{offer.supplier_name}<span className="block text-xs text-muted-foreground">{offer.supplier_sku ?? "Référence manquante"}</span></td>
-                <td className="whitespace-nowrap p-2">{formatOfferPrice(offer.unit_price_cents, offer.currency)} / {offer.unit}</td>
-                <td className="p-2"><span className="block">Dès {offer.min_quantity} {offer.unit} · {offer.valid_from} → {offer.valid_to ?? "Fin non renseignée"}</span>
+                <td className="px-cell-x py-cell-y">{offer.supplier_name}<span className="block text-xs text-muted-foreground">{offer.supplier_sku ?? "Référence manquante"}</span></td>
+                <td className="whitespace-nowrap px-cell-x py-cell-y">{formatOfferPrice(offer.unit_price_cents, offer.currency)} / {offer.unit}</td>
+                <td className="px-cell-x py-cell-y"><span className="block">Dès {offer.min_quantity} {offer.unit} · {offer.valid_from} → {offer.valid_to ?? "Fin non renseignée"}</span>
                   {data.can_validate ? <NativeSelect size="sm" wrapperClassName="mt-1 w-auto" aria-label={`Transport pour ${offer.supplier_name} (${offer.id})`}
                     value={offer.transport_mode ?? ""} disabled={busy || isValidating}
                     onChange={(event) => { void save({ action: "set-transport", offer_id: offer.id, transport_mode: event.target.value || null, expected_updated_at: offer.updated_at }); }}>
                     <option value="">Transport à préciser</option><option value="excluded">Hors transport</option><option value="included">Transport inclus</option>
                   </NativeSelect> : <span className="block">{transportLabel(offer.transport_mode)}</span>}
                 </td>
-                <td className={`p-2 ${offer.exclusion ? "text-muted-foreground" : "font-medium text-success"}`}>
+                <td className={`px-cell-x py-cell-y ${offer.exclusion ? "text-muted-foreground" : "font-medium text-success"}`}>
                   {offer.exclusion ? exclusions[offer.exclusion] : "Retenue"}
                   {offer.exclusion === "zero_price" ? <Link
                     className="mt-1 block rounded-tag text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

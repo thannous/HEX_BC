@@ -13,7 +13,7 @@ export function TakeoffReviewLoadingState({ title }: { title: string }) {
   return (
     <div className="animate-fade-in">
       <PageHeader title={title} description="Chargement de l’extraction…" />
-      <Card className="p-6" role="status" aria-label="Chargement de la revue">
+      <Card className="p-card" role="status" aria-label="Chargement de la revue">
         <div className="space-y-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton

@@ -317,23 +317,23 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
             <table className="w-full border-collapse text-left text-sm" aria-label="Postes à mesurer">
               <thead>
                 <tr className="border-b">
-                  <th scope="col" className="px-2 py-2">Poste</th>
-                  <th scope="col" className="px-2 py-2">Section</th>
-                  <th scope="col" className="px-2 py-2">Unité</th>
-                  <th scope="col" className="px-2 py-2">Référence quantitative</th>
-                  <th scope="col" className="px-2 py-2">Origine</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Poste</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Section</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Unité</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Référence quantitative</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Origine</th>
                 </tr>
               </thead>
               <tbody>
                 {items.slice(start, end).map((item) => (
                   <tr key={item.id} id={`poste-${item.id}`} className="border-b align-top">
-                    <th scope="row" className="px-2 py-2 font-medium">{item.label}</th>
-                    <td className="px-2 py-2">{sectionPath(item) || "—"}</td>
-                    <td className="px-2 py-2">{item.expectedUnit ?? "À préciser"}</td>
-                    <td className="px-2 py-2">
+                    <th scope="row" className="px-cell-x py-cell-y font-medium">{item.label}</th>
+                    <td className="px-cell-x py-cell-y">{sectionPath(item) || "—"}</td>
+                    <td className="px-cell-x py-cell-y">{item.expectedUnit ?? "À préciser"}</td>
+                    <td className="px-cell-x py-cell-y">
                       {item.referenceQuantity === null ? "—" : referenceFormat.format(item.referenceQuantity)}
                     </td>
-                    <td className="px-2 py-2">{originText(item, list, sourceFormat)}</td>
+                    <td className="px-cell-x py-cell-y">{originText(item, list, sourceFormat)}</td>
                   </tr>
                 ))}
               </tbody>

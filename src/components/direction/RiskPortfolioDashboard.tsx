@@ -98,7 +98,7 @@ export function RiskPortfolioDashboard({ cards }: Readonly<Props>) {
             <Link
               key={card.projectId}
               href={`/dashboard/affaires/${card.projectId}`}
-              className="block min-w-0 rounded-control border border-border bg-surface p-4 shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-6"
+              className="block min-w-0 rounded-card border border-border bg-surface p-card shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">

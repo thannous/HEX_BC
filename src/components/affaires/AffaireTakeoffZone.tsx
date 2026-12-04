@@ -148,7 +148,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       id={AFFAIRE_TAKEOFF_ZONE_ID}
       aria-labelledby="affaire-takeoff-zone-title"
       tabIndex={-1}
-      className="scroll-mt-24 rounded-control border border-border bg-surface p-4 shadow-card outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-6"
+      data-slot="card" className="scroll-mt-24 rounded-card border border-border bg-surface p-card shadow-card outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="affaire-takeoff-zone-title" className="text-sm font-semibold text-foreground">Métré de l’affaire</h2>

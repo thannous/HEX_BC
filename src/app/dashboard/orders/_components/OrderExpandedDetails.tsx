@@ -92,19 +92,19 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
       <table className="sheet-table w-full text-sm">
         <thead className="bg-surface-subtle">
           <tr>
-            <th scope="col" className="px-4 py-2 text-left text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
               Désignation
             </th>
-            <th scope="col" className="w-20 px-4 py-2 text-center text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-20 px-cell-x py-cell-y text-center text-xs font-semibold text-muted-foreground">
               Qté
             </th>
-            <th scope="col" className="w-24 px-4 py-2 text-center text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-24 px-cell-x py-cell-y text-center text-xs font-semibold text-muted-foreground">
               Unité
             </th>
-            <th scope="col" className="w-32 px-4 py-2 text-right text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-32 px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
               P.U. HT
             </th>
-            <th scope="col" className="w-32 px-4 py-2 text-right text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-32 px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
               Total HT
             </th>
           </tr>
@@ -112,16 +112,16 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
         <tbody className="divide-y divide-border-subtle">
           {items.map((item) => (
             <tr key={item.id}>
-              <td className="px-4 py-4 text-foreground-secondary">
+              <td className="px-cell-x py-cell-y text-foreground-secondary">
                 {item.designation?.trim() || item.reference?.trim() || "-"}
               </td>
-              <td className="px-4 py-4 text-center font-semibold tabular-nums text-foreground-secondary">
+              <td className="px-cell-x py-cell-y text-center font-semibold tabular-nums text-foreground-secondary">
                 {formatOrderQuantity(item.quantity)}
               </td>
-              <td className="px-4 py-4 text-center text-foreground-secondary">
+              <td className="px-cell-x py-cell-y text-center text-foreground-secondary">
                 {item.unit || "Unité à confirmer"}
               </td>
-              <td className="px-4 py-4 text-right font-mono tabular-nums text-foreground-secondary">
+              <td className="px-cell-x py-cell-y text-right font-mono tabular-nums text-foreground-secondary">
                 {/* TI-691: a price given for a lot (« 3,42 € les 100 »), a discount subtracted; others as before. */}
                 {lineKindOf(item.line_kind) === "discount"
                   ? formatEUR(signedLineAmount(item.unit_price_ht_cents, "discount"))
@@ -132,7 +132,7 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
                   </p>
                 )}
               </td>
-              <td className="px-4 py-4 text-right font-mono font-semibold tabular-nums text-foreground">
+              <td className="px-cell-x py-cell-y text-right font-mono font-semibold tabular-nums text-foreground">
                 {formatEUR(item.line_total_ht_cents)}
               </td>
             </tr>

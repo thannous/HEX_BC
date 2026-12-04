@@ -495,7 +495,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
 
   return (
     <tr>
-      <td colSpan={5} className="px-4 py-4">
+      <td colSpan={5} className="px-cell-x py-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="min-w-0">
@@ -1107,7 +1107,7 @@ export function SupplierReferenceReview({
                 <tbody className="divide-y divide-border">
                   {decisionCount === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-4 text-muted-foreground">
+                      <td colSpan={5} className="px-cell-x py-4 text-muted-foreground">
                         {search ? "Aucune référence ne correspond à la recherche." : "Aucune référence à examiner dans cette vue."}
                       </td>
                     </tr>
@@ -1136,7 +1136,7 @@ export function SupplierReferenceReview({
                     if (entries.length > 1) {
                       return (
                         <tr key={key}>
-                          <td colSpan={5} className="px-4 py-2">
+                          <td colSpan={5} className="px-cell-x py-2">
                             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                               <details className="min-w-0 flex-1">
                                 <summary className="cursor-pointer font-medium">

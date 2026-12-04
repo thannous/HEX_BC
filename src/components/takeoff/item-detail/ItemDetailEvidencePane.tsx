@@ -327,7 +327,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                 {showSummary ? <summary className="cursor-pointer text-xs">Toutes les observations ({answer.observations.length})</summary> : null}
                 <div className="overflow-x-auto">
                 <table aria-label="Observations" className="sheet-table w-full border-collapse border-y border-border text-left text-xs
-                  [&_tbody_tr]:border-t [&_tbody_tr]:border-border [&_td]:px-4 [&_td]:py-1 [&_th]:px-4 [&_th]:py-1">
+                  [&_tbody_tr]:border-t [&_tbody_tr]:border-border [&_td]:px-cell-x [&_td]:py-cell-y [&_th]:px-cell-x [&_th]:py-cell-y">
                   <thead>
                     <tr>
                       <th scope="col">Quantité</th>

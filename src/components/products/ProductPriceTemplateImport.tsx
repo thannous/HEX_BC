@@ -390,9 +390,9 @@ function ProductsPreview({
           className="sheet-table w-full min-w-[600px] text-left text-sm">
           <thead className="bg-surface-subtle text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-4 py-2">Inclure</th>
-              <th scope="col" className="px-4 py-2">Produit</th>
-              <th scope="col" className="px-4 py-2">Changements</th>
+              <th scope="col" className="px-cell-x py-cell-y">Inclure</th>
+              <th scope="col" className="px-cell-x py-cell-y">Produit</th>
+              <th scope="col" className="px-cell-x py-cell-y">Changements</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
@@ -401,15 +401,15 @@ function ProductsPreview({
               const change = changes.get(normalizedReference(product.reference));
               return (
                 <tr key={product.reference}>
-                  <td className="px-4 py-2 align-top">
+                  <td className="px-cell-x py-cell-y align-top">
                     <input type="checkbox" aria-label={`Inclure le produit ${product.reference}`}
                       checked={!excluded.has(rowIndex)} disabled={disabled} onChange={() => onToggle(rowIndex)} />
                   </td>
-                  <td className="px-4 py-2 align-top">
+                  <td className="px-cell-x py-cell-y align-top">
                     <div className="font-mono text-xs">{product.reference}</div>
                     <div>{product.designation}</div>
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-cell-x py-cell-y">
                     {change?.kind === "create" ? (
                       <span>Création · {product.unit ?? "u"} · {formatEuro(product.unit_price_cents ?? 0)}</span>
                     ) : null}
@@ -464,14 +464,14 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
           className="sheet-table w-full min-w-[700px] text-left text-sm">
           <thead className="bg-surface-subtle text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-4 py-2">Inclure</th>
-              <th scope="col" className="px-4 py-2">Produit</th>
-              <th scope="col" className="px-4 py-2">Fournisseur</th>
-              <th scope="col" className="px-4 py-2">Réf. fournisseur</th>
-              <th scope="col" className="px-4 py-2">Quantité minimale</th>
-              <th scope="col" className="px-4 py-2 text-right">Prix HT</th>
-              <th scope="col" className="px-4 py-2">Date du prix</th>
-              <th scope="col" className="px-4 py-2">Résultat prévu</th>
+              <th scope="col" className="px-cell-x py-cell-y">Inclure</th>
+              <th scope="col" className="px-cell-x py-cell-y">Produit</th>
+              <th scope="col" className="px-cell-x py-cell-y">Fournisseur</th>
+              <th scope="col" className="px-cell-x py-cell-y">Réf. fournisseur</th>
+              <th scope="col" className="px-cell-x py-cell-y">Quantité minimale</th>
+              <th scope="col" className="px-cell-x py-cell-y text-right">Prix HT</th>
+              <th scope="col" className="px-cell-x py-cell-y">Date du prix</th>
+              <th scope="col" className="px-cell-x py-cell-y">Résultat prévu</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
@@ -480,15 +480,15 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
               const change = comparisonByRow.get(rowIndex);
               return (
                 <tr key={`${price.product_reference}-${price.supplier_name}-${rowIndex}`}>
-                  <td className="px-4 py-2">
+                  <td className="px-cell-x py-cell-y">
                     <input type="checkbox" aria-label={`Inclure le tarif ${rowIndex + 1} pour ${price.product_reference}`}
                       checked={!excluded.has(rowIndex)} disabled={disabled} onChange={() => onToggle(rowIndex)} />
                   </td>
-                  <td className="px-4 py-2 font-mono text-xs">{price.product_reference}</td>
-                  <td className="px-4 py-2">{price.supplier_name}</td>
-                  <td className="px-4 py-2">{price.supplier_sku ?? "—"}</td>
-                  <td className="px-4 py-2 tabular-nums">{price.min_quantity.toLocaleString("fr-FR")} {price.unit}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">
+                  <td className="px-cell-x py-cell-y font-mono text-xs">{price.product_reference}</td>
+                  <td className="px-cell-x py-cell-y">{price.supplier_name}</td>
+                  <td className="px-cell-x py-cell-y">{price.supplier_sku ?? "—"}</td>
+                  <td className="px-cell-x py-cell-y tabular-nums">{price.min_quantity.toLocaleString("fr-FR")} {price.unit}</td>
+                  <td className="px-cell-x py-cell-y text-right tabular-nums">
                     {formatCurrency(price.unit_price_cents, price.currency)}
                     {change?.current_cents != null ? (
                       <div className="text-xs text-muted-foreground">
@@ -496,8 +496,8 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
                       </div>
                     ) : null}
                   </td>
-                  <td className="px-4 py-2">{formatDate(price.valid_from)}</td>
-                  <td className="max-w-64 px-4 py-2">
+                  <td className="px-cell-x py-cell-y">{formatDate(price.valid_from)}</td>
+                  <td className="max-w-64 px-cell-x py-cell-y">
                     {change ? (
                       <>
                         <span className={change.kind === "blocked" ? "font-medium text-danger" : "font-medium"}>
@@ -547,19 +547,19 @@ function IssuesPreview({ issues, excluded }: Readonly<{ issues: ProductPriceTemp
         >
           <thead className="sticky top-0 bg-danger-subtle text-xs text-danger">
             <tr>
-              <th scope="col" className="px-4 py-2 font-semibold">Feuille</th>
-              <th scope="col" className="px-4 py-2 font-semibold">Ligne</th>
-              <th scope="col" className="px-4 py-2 font-semibold">Message</th>
-              <th scope="col" className="px-4 py-2 font-semibold">Niveau</th>
+              <th scope="col" className="px-cell-x py-cell-y font-semibold">Feuille</th>
+              <th scope="col" className="px-cell-x py-cell-y font-semibold">Ligne</th>
+              <th scope="col" className="px-cell-x py-cell-y font-semibold">Message</th>
+              <th scope="col" className="px-cell-x py-cell-y font-semibold">Niveau</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-danger-border">
             {issues.map((issue, index) => (
               <tr key={`${issue.sheet}-${issue.row ?? "sheet"}-${issue.code}-${index}`}>
-                <td className="px-4 py-2 text-foreground-secondary">{issue.sheet}</td>
-                <td className="px-4 py-2 tabular-nums text-foreground-secondary">{issue.row ?? "—"}</td>
-                <td className="px-4 py-2 text-danger">{issue.message}</td>
-                <td className="px-4 py-2 font-medium text-danger">
+                <td className="px-cell-x py-cell-y text-foreground-secondary">{issue.sheet}</td>
+                <td className="px-cell-x py-cell-y tabular-nums text-foreground-secondary">{issue.row ?? "—"}</td>
+                <td className="px-cell-x py-cell-y text-danger">{issue.message}</td>
+                <td className="px-cell-x py-cell-y font-medium text-danger">
                   {issue.blocking ? (excluded ? "Ligne exclue" : "Bloquante") : "À vérifier"}
                 </td>
               </tr>

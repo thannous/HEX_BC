@@ -28,7 +28,7 @@ const linkClass =
 export function PortalContactBlock({ issuer }: Readonly<{ issuer?: PortalIssuerContact | null }>) {
   if (hasContactDetails(issuer)) {
     return (
-      <address className="mt-6 w-full max-w-sm rounded-control border border-border bg-surface px-6 py-4 text-left text-sm not-italic text-foreground-secondary shadow-card">
+      <address data-slot="card" className="mt-6 w-full max-w-sm rounded-card border border-border bg-surface px-card py-4 text-left text-sm not-italic text-foreground-secondary shadow-card">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Votre interlocuteur
         </p>
@@ -59,7 +59,7 @@ export function PortalContactBlock({ issuer }: Readonly<{ issuer?: PortalIssuerC
   }
 
   return (
-    <address className="mt-6 w-full max-w-sm rounded-control border border-border bg-surface px-6 py-4 text-sm not-italic text-foreground-secondary shadow-card">
+    <address data-slot="card" className="mt-6 w-full max-w-sm rounded-card border border-border bg-surface px-card py-4 text-sm not-italic text-foreground-secondary shadow-card">
       <p className="font-semibold text-foreground">{COMPANY_INFO.name}</p>
       <p className="mt-1">
         {COMPANY_INFO.address.street}, {COMPANY_INFO.address.postalCode}{" "}

@@ -308,7 +308,7 @@ export function TakeoffReviewExpert({
         )
       ) : activeTab === "compare" ? (
         <div className="space-y-4">
-          <Card className="p-4">
+          <Card className="p-card">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="takeoff-compare-job-select">

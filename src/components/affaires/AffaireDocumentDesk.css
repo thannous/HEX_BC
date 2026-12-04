@@ -47,8 +47,8 @@
 .document-desk-bulk .document-desk-primary { border-color: var(--primary-foreground); }
 .document-desk-table-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .document-desk-table-scroll table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
-.document-desk-table-scroll th { position: sticky; top: 0; z-index: 1; background: var(--surface-subtle); font-size: var(--font-size-micro); font-weight: 500; color: var(--muted-foreground); border-bottom: 1px solid var(--border); padding: var(--space-4); }
-.document-desk-table-scroll td { border-bottom: 1px solid var(--border-subtle); padding: var(--space-4) var(--space-4); font-size: var(--font-size-2xs); vertical-align: middle; }
+.document-desk-table-scroll th { position: sticky; top: 0; z-index: 1; background: var(--surface-subtle); font-size: var(--font-size-micro); font-weight: 500; color: var(--muted-foreground); border-bottom: 1px solid var(--border); padding: var(--inset-cell-y) var(--inset-cell-x); }
+.document-desk-table-scroll td { border-bottom: 1px solid var(--border-subtle); padding: var(--inset-cell-y) var(--inset-cell-x); font-size: var(--font-size-2xs); vertical-align: middle; }
 .document-desk-table-scroll .document-desk-check { width: 40px; }
 .document-desk-table-scroll .document-desk-category { width: 160px; }
 .document-desk-table-scroll .document-desk-state { width: 110px; }

@@ -489,7 +489,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                           ["Sévérité", ""],
                           ["Lignes", "text-right"],
                         ].map(([label, className]) => (
-                          <th key={label} scope="col" className={cn("px-4 py-2 font-medium text-muted-foreground", className)}>
+                          <th key={label} scope="col" className={cn("px-cell-x py-cell-y font-medium text-muted-foreground", className)}>
                             {label}
                           </th>
                         ))}
@@ -498,16 +498,16 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                     <tbody>
                       {currentRows.map((row) => (
                         <tr key={`${row.versionId}-${row.flagKey}`} className="border-b border-border last:border-b-0 hover:bg-surface-subtle">
-                          <td className="px-4 py-4 font-mono text-xs">
+                          <td className="px-cell-x py-cell-y font-mono text-xs">
                             <Link href={`/dashboard/estimates/${row.versionId}`} className="font-semibold text-primary hover:underline">
                               {row.versionLabel}
                             </Link>
                           </td>
-                          <td className="max-w-64 px-4 py-4 [overflow-wrap:anywhere] text-foreground">{row.projectName}</td>
-                          <td className="px-4 py-4 text-foreground-secondary">{row.ownerName}</td>
-                          <td className="px-4 py-4 text-foreground-secondary">{row.flagLabel}</td>
-                          <td className="px-4 py-4"><SeverityBadge severity={row.severity} /></td>
-                          <td className="px-4 py-4 text-right tabular-nums text-foreground">{row.itemCount}</td>
+                          <td className="max-w-64 px-cell-x py-cell-y [overflow-wrap:anywhere] text-foreground">{row.projectName}</td>
+                          <td className="px-cell-x py-cell-y text-foreground-secondary">{row.ownerName}</td>
+                          <td className="px-cell-x py-cell-y text-foreground-secondary">{row.flagLabel}</td>
+                          <td className="px-cell-x py-cell-y"><SeverityBadge severity={row.severity} /></td>
+                          <td className="px-cell-x py-cell-y text-right tabular-nums text-foreground">{row.itemCount}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -627,15 +627,15 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
               <table className="sheet-table w-full text-left text-sm">
                 <thead className="border-b border-border bg-surface-subtle">
                   <tr>
-                    <th scope="col" className="px-4 py-2 font-medium text-muted-foreground">Type d&apos;anomalie</th>
-                    <th scope="col" className="px-4 py-2 text-right font-medium text-muted-foreground">Délai moyen (jours)</th>
+                    <th scope="col" className="px-cell-x py-cell-y font-medium text-muted-foreground">Type d&apos;anomalie</th>
+                    <th scope="col" className="px-cell-x py-cell-y text-right font-medium text-muted-foreground">Délai moyen (jours)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {trendData.avgResolution.map((row) => (
                     <tr key={row.flagKey} className="border-b border-border last:border-b-0">
-                      <td className="px-4 py-4 text-foreground">{row.flagLabel}</td>
-                      <td className="px-4 py-4 text-right tabular-nums text-foreground">{row.avgDays}</td>
+                      <td className="px-cell-x py-cell-y text-foreground">{row.flagLabel}</td>
+                      <td className="px-cell-x py-cell-y text-right tabular-nums text-foreground">{row.avgDays}</td>
                     </tr>
                   ))}
                 </tbody>

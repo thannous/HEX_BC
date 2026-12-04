@@ -21,7 +21,7 @@ export function ImportHistoryFilters({
   statusFilter,
 }: ImportHistoryFiltersProps) {
   return (
-    <div className="flex flex-wrap items-center gap-4 border-b border-border px-4 py-4 sm:px-6">
+    <div className="flex flex-wrap items-center gap-4 border-b border-border px-card py-section-y">
       <div role="group" aria-label="Filtrer par statut" className="flex flex-wrap gap-1">
         {IMPORT_HISTORY_STATUS_TABS.map((tab) => (
           <button

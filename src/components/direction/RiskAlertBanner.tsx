@@ -146,8 +146,8 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
   return (
     <section
       aria-labelledby={headingId}
-      className={cn(
-        "min-w-0 rounded-control border border-border bg-surface shadow-card",
+      data-slot="card" className={cn(
+        "min-w-0 rounded-card border border-border bg-surface shadow-card",
         compact ? "p-4" : "p-4 sm:p-6"
       )}
     >

@@ -80,14 +80,14 @@ export function WeeklySendPriorityQueue({ items, ownerOptions }: Readonly<Props>
         <table className="sheet-table w-full min-w-[940px] text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs font-semibold text-muted-foreground">
-              <th scope="col" className="px-4 py-4">Affaire</th>
-              <th scope="col" className="py-4 pr-4">État</th>
-              <th scope="col" className="py-4 pr-4">Échéance</th>
-              <th scope="col" className="py-4 pr-4">Montant</th>
-              <th scope="col" className="py-4 pr-4">Score</th>
-              <th scope="col" className="py-4 pr-4">Revue</th>
-              <th scope="col" className="py-4 pr-4">Responsable</th>
-              <th scope="col" className="py-4 pr-4 text-right">
+              <th scope="col" className="px-cell-x py-cell-y">Affaire</th>
+              <th scope="col" className="py-cell-y px-cell-x">État</th>
+              <th scope="col" className="py-cell-y px-cell-x">Échéance</th>
+              <th scope="col" className="py-cell-y px-cell-x">Montant</th>
+              <th scope="col" className="py-cell-y px-cell-x">Score</th>
+              <th scope="col" className="py-cell-y px-cell-x">Revue</th>
+              <th scope="col" className="py-cell-y px-cell-x">Responsable</th>
+              <th scope="col" className="py-cell-y px-cell-x text-right">
                 <span className="sr-only">Ouvrir l’affaire</span>
               </th>
             </tr>
@@ -101,7 +101,7 @@ export function WeeklySendPriorityQueue({ items, ownerOptions }: Readonly<Props>
 
               return (
                 <tr key={item.projectId} className="border-b border-border-subtle align-top last:border-b-0">
-                  <th scope="row" className="px-4 py-4 text-left font-normal">
+                  <th scope="row" className="px-cell-x py-cell-y text-left font-normal">
                     <p className="font-semibold text-foreground">
                       {item.projectName}
                     </p>
@@ -114,21 +114,21 @@ export function WeeklySendPriorityQueue({ items, ownerOptions }: Readonly<Props>
                       </p>
                     ) : null}
                   </th>
-                  <td className="py-4 pr-4">
+                  <td className="py-cell-y px-cell-x">
                     <Badge variant={queueMeta.variant} size="sm">
                       {queueMeta.label}
                     </Badge>
                   </td>
-                  <td className="py-4 pr-4 text-foreground-secondary">
+                  <td className="py-cell-y px-cell-x text-foreground-secondary">
                     {formatTargetDate(item.sendTargetAt)}
                   </td>
-                  <td className="py-4 pr-4 font-medium tabular-nums text-foreground-secondary">
+                  <td className="py-cell-y px-cell-x font-medium tabular-nums text-foreground-secondary">
                     {formatEUR(item.amountHtCents)}
                   </td>
-                  <td className="py-4 pr-4 tabular-nums text-foreground-secondary">
+                  <td className="py-cell-y px-cell-x tabular-nums text-foreground-secondary">
                     {item.riskScore}/100
                   </td>
-                  <td className="py-4 pr-4">
+                  <td className="py-cell-y px-cell-x">
                     {item.cycleId ? (
                       <div className="flex items-center gap-2">
                         {item.reviewerState === "acceptable" ? (
@@ -147,7 +147,7 @@ export function WeeklySendPriorityQueue({ items, ownerOptions }: Readonly<Props>
                       </span>
                     )}
                   </td>
-                  <td className="py-4 pr-4">
+                  <td className="py-cell-y px-cell-x">
                     <div className="flex min-w-[240px] items-center gap-2">
                       <label htmlFor={ownerSelectId} className="sr-only">
                         Responsable de {item.projectName}
@@ -194,7 +194,7 @@ export function WeeklySendPriorityQueue({ items, ownerOptions }: Readonly<Props>
                       </Button>
                     </div>
                   </td>
-                  <td className="py-4 pr-4 text-right">
+                  <td className="py-cell-y px-cell-x text-right">
                     <Link
                       href={`/dashboard/affaires/${item.projectId}`}
                       className={buttonVariants({ variant: "outline", size: "sm" })}

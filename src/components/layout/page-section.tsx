@@ -42,12 +42,13 @@ export function PageSection({
   return (
     <section
       aria-labelledby={headingId}
-      className={cn(isCard && "min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card", className)}
+      data-slot={isCard ? "card" : undefined}
+      className={cn(isCard && "min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card", className)}
     >
       <div
         className={cn(
           "flex flex-wrap items-start justify-between gap-4",
-          isCard ? "border-b border-border-subtle px-4 py-4 sm:px-6" : "mb-4"
+          isCard ? "border-b border-border-subtle px-card py-section-y" : "mb-4"
         )}
       >
         <div className="min-w-0">
@@ -58,7 +59,7 @@ export function PageSection({
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
-      <div className={cn(isCard && !flush && "p-4 sm:p-6")}>{children}</div>
+      <div className={cn(isCard && !flush && "p-card")}>{children}</div>
     </section>
   );
 }

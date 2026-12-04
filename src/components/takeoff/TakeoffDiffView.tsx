@@ -408,7 +408,7 @@ export default function TakeoffDiffView({
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
+      <Card className="p-card">
         <h2 className="text-sm font-semibold text-foreground">Résumé des changements</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
           <div className="rounded-control border border-border bg-surface px-4 py-2">
@@ -444,7 +444,7 @@ export default function TakeoffDiffView({
         </div>
       </Card>
 
-      <Card className="p-4">
+      <Card className="p-card">
         <div className="flex flex-wrap items-center gap-4">
           <label className="text-xs font-semibold text-muted-foreground" htmlFor="takeoff-diff-filter">
             Filtre
@@ -527,7 +527,7 @@ export default function TakeoffDiffView({
 
       <section className="space-y-4">
         {filteredEntries.length === 0 ? (
-          <Card className="p-6 text-sm text-muted-foreground">
+          <Card className="p-card text-sm text-muted-foreground">
             Aucun changement pour ce filtre.
           </Card>
         ) : (

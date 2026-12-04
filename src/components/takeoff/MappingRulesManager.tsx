@@ -554,7 +554,7 @@ export function MappingRulesManager() {
       ) : null}
 
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border px-card py-section-y">
           <div className="flex w-full max-w-md flex-col gap-2">
             <FieldLabel htmlFor="mapping-rules-search">Rechercher</FieldLabel>
             <Input

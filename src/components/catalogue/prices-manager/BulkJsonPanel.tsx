@@ -76,7 +76,7 @@ export function BulkJsonPanel({ onCompleted }: Readonly<BulkJsonPanelProps>) {
   return (
     <section
       aria-labelledby="prices-bulk-json-title"
-      className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card"
+      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
     >
       <h2 id="prices-bulk-json-title" className="m-0">
         <button
@@ -100,7 +100,7 @@ export function BulkJsonPanel({ onCompleted }: Readonly<BulkJsonPanelProps>) {
       </h2>
 
       {showBulkJson ? (
-        <div id="prices-bulk-json-panel" className="border-t border-border px-4 py-4 sm:px-6">
+        <div id="prices-bulk-json-panel" className="border-t border-border px-card py-section-y">
           <div className="flex flex-col gap-2">
             <FieldLabel htmlFor="prices-bulk-json">Prix au format JSON</FieldLabel>
             <Textarea

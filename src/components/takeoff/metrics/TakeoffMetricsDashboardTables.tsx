@@ -74,17 +74,17 @@ export function ErrorsTable({ errors }: { errors: TakeoffMetricsErrorEntry[] }) 
       <table className="sheet-table w-full min-w-[400px] text-sm">
         <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
           <tr>
-            <th className="px-4 py-4">Code</th>
-            <th className="px-4 py-4 text-right">Occurrences</th>
-            <th className="px-4 py-4 text-right">Dernière occurrence</th>
+            <th className="px-cell-x py-cell-y">Code</th>
+            <th className="px-cell-x py-cell-y text-right">Occurrences</th>
+            <th className="px-cell-x py-cell-y text-right">Dernière occurrence</th>
           </tr>
         </thead>
         <tbody>
           {errors.map((entry) => (
             <tr key={entry.errorCode} className="border-t border-border-subtle">
-              <td className="px-4 py-4 font-mono text-xs">{entry.errorCode}</td>
-              <td className="px-4 py-4 text-right font-semibold">{entry.count}</td>
-              <td className="px-4 py-4 text-right text-muted-foreground">
+              <td className="px-cell-x py-cell-y font-mono text-xs">{entry.errorCode}</td>
+              <td className="px-cell-x py-cell-y text-right font-semibold">{entry.count}</td>
+              <td className="px-cell-x py-cell-y text-right text-muted-foreground">
                 {formatDate(entry.lastOccurrence)}
               </td>
             </tr>
@@ -109,29 +109,29 @@ export function RecentJobsTable({ jobs }: { jobs: TakeoffMetricsRecentJob[] }) {
       <table className="sheet-table w-full min-w-[700px] text-sm">
         <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
           <tr>
-            <th className="px-4 py-4">Statut</th>
-            <th className="px-4 py-4">Niveau</th>
-            <th className="px-4 py-4">Modèle</th>
-            <th className="px-4 py-4 text-right">Durée</th>
-            <th className="px-4 py-4 text-right">Coût</th>
-            <th className="px-4 py-4 text-right">Score extraction</th>
-            <th className="px-4 py-4 text-right">Date</th>
+            <th className="px-cell-x py-cell-y">Statut</th>
+            <th className="px-cell-x py-cell-y">Niveau</th>
+            <th className="px-cell-x py-cell-y">Modèle</th>
+            <th className="px-cell-x py-cell-y text-right">Durée</th>
+            <th className="px-cell-x py-cell-y text-right">Coût</th>
+            <th className="px-cell-x py-cell-y text-right">Score extraction</th>
+            <th className="px-cell-x py-cell-y text-right">Date</th>
           </tr>
         </thead>
         <tbody>
           {jobs.map((job) => (
             <tr key={job.id} className="border-t border-border-subtle">
-              <td className="px-4 py-4">
+              <td className="px-cell-x py-cell-y">
                 <StatusBadge status={job.status} />
               </td>
-              <td className="px-4 py-4 font-semibold">{job.level}</td>
-              <td className="px-4 py-4 text-muted-foreground">{job.model ?? "-"}</td>
-              <td className="px-4 py-4 text-right">{formatDurationMs(job.durationMs)}</td>
-              <td className="px-4 py-4 text-right">{formatCostCents(job.costCents)}</td>
-              <td className="px-4 py-4 text-right">
+              <td className="px-cell-x py-cell-y font-semibold">{job.level}</td>
+              <td className="px-cell-x py-cell-y text-muted-foreground">{job.model ?? "-"}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatDurationMs(job.durationMs)}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatCostCents(job.costCents)}</td>
+              <td className="px-cell-x py-cell-y text-right">
                 <ConfidenceCell value={job.confidence} />
               </td>
-              <td className="px-4 py-4 text-right text-muted-foreground">
+              <td className="px-cell-x py-cell-y text-right text-muted-foreground">
                 {formatDate(job.createdAt)}
               </td>
             </tr>
@@ -156,23 +156,23 @@ export function CostByLevelTable({ data }: { data: TakeoffMetricsCostByLevel[] }
       <table className="sheet-table w-full min-w-[720px] text-sm">
         <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
           <tr>
-            <th className="px-4 py-4">Niveau</th>
-            <th className="px-4 py-4 text-right">Coût</th>
-            <th className="px-4 py-4 text-right">Extractions</th>
-            <th className="px-4 py-4 text-right">Durée moy.</th>
-            <th className="px-4 py-4 text-right">Taux d’échec</th>
-            <th className="px-4 py-4 text-right">Lignes/extraction</th>
+            <th className="px-cell-x py-cell-y">Niveau</th>
+            <th className="px-cell-x py-cell-y text-right">Coût</th>
+            <th className="px-cell-x py-cell-y text-right">Extractions</th>
+            <th className="px-cell-x py-cell-y text-right">Durée moy.</th>
+            <th className="px-cell-x py-cell-y text-right">Taux d’échec</th>
+            <th className="px-cell-x py-cell-y text-right">Lignes/extraction</th>
           </tr>
         </thead>
         <tbody>
           {data.map((entry) => (
             <tr key={entry.level} className="border-t border-border-subtle">
-              <td className="px-4 py-4 font-semibold">{entry.level}</td>
-              <td className="px-4 py-4 text-right">{formatCostCents(entry.totalCostCents)}</td>
-              <td className="px-4 py-4 text-right font-semibold">{entry.jobCount}</td>
-              <td className="px-4 py-4 text-right">{formatDurationMs(entry.avgDurationMs)}</td>
-              <td className="px-4 py-4 text-right">{formatPercent(entry.failureRate)} %</td>
-              <td className="px-4 py-4 text-right">{formatDecimal(entry.avgItemsPerJob)}</td>
+              <td className="px-cell-x py-cell-y font-semibold">{entry.level}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatCostCents(entry.totalCostCents)}</td>
+              <td className="px-cell-x py-cell-y text-right font-semibold">{entry.jobCount}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatDurationMs(entry.avgDurationMs)}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatPercent(entry.failureRate)} %</td>
+              <td className="px-cell-x py-cell-y text-right">{formatDecimal(entry.avgItemsPerJob)}</td>
             </tr>
           ))}
         </tbody>
@@ -199,15 +199,15 @@ export function CorrectionEventsTable({
       <table className="sheet-table w-full min-w-[420px] text-sm">
         <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
           <tr>
-            <th className="px-4 py-4">Signal</th>
-            <th className="px-4 py-4 text-right">Occurrences</th>
+            <th className="px-cell-x py-cell-y">Signal</th>
+            <th className="px-cell-x py-cell-y text-right">Occurrences</th>
           </tr>
         </thead>
         <tbody>
           {events.map((event) => (
             <tr key={event.type} className="border-t border-border-subtle">
-              <td className="px-4 py-4">{event.label}</td>
-              <td className="px-4 py-4 text-right font-semibold">{formatNumber(event.count)}</td>
+              <td className="px-cell-x py-cell-y">{event.label}</td>
+              <td className="px-cell-x py-cell-y text-right font-semibold">{formatNumber(event.count)}</td>
             </tr>
           ))}
         </tbody>
@@ -234,23 +234,23 @@ export function CorrectionByLevelTable({
       <table className="sheet-table w-full min-w-[720px] text-sm">
         <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
           <tr>
-            <th className="px-4 py-4">Niveau</th>
-            <th className="px-4 py-4 text-right">Dossiers corrigés</th>
-            <th className="px-4 py-4 text-right">Validation rapide</th>
-            <th className="px-4 py-4 text-right">Sans retouche</th>
-            <th className="px-4 py-4 text-right">Taux correction</th>
-            <th className="px-4 py-4 text-right">Taux validation rapide</th>
+            <th className="px-cell-x py-cell-y">Niveau</th>
+            <th className="px-cell-x py-cell-y text-right">Dossiers corrigés</th>
+            <th className="px-cell-x py-cell-y text-right">Validation rapide</th>
+            <th className="px-cell-x py-cell-y text-right">Sans retouche</th>
+            <th className="px-cell-x py-cell-y text-right">Taux correction</th>
+            <th className="px-cell-x py-cell-y text-right">Taux validation rapide</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.level} className="border-t border-border-subtle">
-              <td className="px-4 py-4 font-semibold">{row.level}</td>
-              <td className="px-4 py-4 text-right">{formatNumber(row.correctedJobs)}</td>
-              <td className="px-4 py-4 text-right">{formatNumber(row.quicklyValidatedJobs)}</td>
-              <td className="px-4 py-4 text-right">{formatNumber(row.untouchedSuccessfulJobs)}</td>
-              <td className="px-4 py-4 text-right">{formatPercent(row.correctionRate)} %</td>
-              <td className="px-4 py-4 text-right">
+              <td className="px-cell-x py-cell-y font-semibold">{row.level}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatNumber(row.correctedJobs)}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatNumber(row.quicklyValidatedJobs)}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatNumber(row.untouchedSuccessfulJobs)}</td>
+              <td className="px-cell-x py-cell-y text-right">{formatPercent(row.correctionRate)} %</td>
+              <td className="px-cell-x py-cell-y text-right">
                 {formatPercent(row.quickValidationRate)} %
               </td>
             </tr>
@@ -273,21 +273,21 @@ export function RuleForcingTable({ data }: { data: TakeoffRuleForcingMetrics }) 
         <table className="sheet-table w-full min-w-[760px] text-sm">
           <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-4 py-4">Règle</th>
-              <th className="px-4 py-4 text-right">Lignes en échec appliquées</th>
-              <th className="px-4 py-4 text-right">Forcées</th>
-              <th className="px-4 py-4 text-right">Faux positifs déclarés au forçage</th>
-              <th className="px-4 py-4 text-right">Taux observé (n/N)</th>
+              <th className="px-cell-x py-cell-y">Règle</th>
+              <th className="px-cell-x py-cell-y text-right">Lignes en échec appliquées</th>
+              <th className="px-cell-x py-cell-y text-right">Forcées</th>
+              <th className="px-cell-x py-cell-y text-right">Faux positifs déclarés au forçage</th>
+              <th className="px-cell-x py-cell-y text-right">Taux observé (n/N)</th>
             </tr>
           </thead>
           <tbody>
             {data.rows.map((row) => (
               <tr key={row.rule} className="border-t border-border-subtle">
-                <td className="px-4 py-4">{row.label}</td>
-                <td className="px-4 py-4 text-right">{formatNumber(row.failedLines)}</td>
-                <td className="px-4 py-4 text-right">{formatNumber(row.forcedLines)}</td>
-                <td className="px-4 py-4 text-right">{formatNumber(row.falsePositiveLines)}</td>
-                <td className="px-4 py-4 text-right font-semibold">
+                <td className="px-cell-x py-cell-y">{row.label}</td>
+                <td className="px-cell-x py-cell-y text-right">{formatNumber(row.failedLines)}</td>
+                <td className="px-cell-x py-cell-y text-right">{formatNumber(row.forcedLines)}</td>
+                <td className="px-cell-x py-cell-y text-right">{formatNumber(row.falsePositiveLines)}</td>
+                <td className="px-cell-x py-cell-y text-right font-semibold">
                   {!row.canBlock
                     ? "Sans objet"
                     : row.falsePositiveRate === null
@@ -323,29 +323,29 @@ export function PilotWeeklyTable({
     <table className="sheet-table w-full min-w-[760px] text-sm">
       <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
         <tr>
-          <th className="px-4 py-4">Semaine</th>
-          <th className="px-4 py-4 text-right">Volume</th>
-          <th className="px-4 py-4 text-right">Coût moyen</th>
-          <th className="px-4 py-4 text-right">Temps moyen</th>
-          <th className="px-4 py-4 text-right">Taux correction</th>
-          <th className="px-4 py-4 text-right">Satisfaction</th>
+          <th className="px-cell-x py-cell-y">Semaine</th>
+          <th className="px-cell-x py-cell-y text-right">Volume</th>
+          <th className="px-cell-x py-cell-y text-right">Coût moyen</th>
+          <th className="px-cell-x py-cell-y text-right">Temps moyen</th>
+          <th className="px-cell-x py-cell-y text-right">Taux correction</th>
+          <th className="px-cell-x py-cell-y text-right">Satisfaction</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => (
           <tr key={row.key} className="border-t border-border-subtle">
-            <td className="px-4 py-4 font-semibold">{row.label}</td>
-            <td className="px-4 py-4 text-right">{formatNumber(row.totalJobs)}</td>
-            <td className="px-4 py-4 text-right">
+            <td className="px-cell-x py-cell-y font-semibold">{row.label}</td>
+            <td className="px-cell-x py-cell-y text-right">{formatNumber(row.totalJobs)}</td>
+            <td className="px-cell-x py-cell-y text-right">
               {formatCostCents(row.avgCostCentsPerJob)}
             </td>
-            <td className="px-4 py-4 text-right">
+            <td className="px-cell-x py-cell-y text-right">
               {formatDurationMs(row.avgDurationMs)}
             </td>
-            <td className="px-4 py-4 text-right">
+            <td className="px-cell-x py-cell-y text-right">
               {formatPercent(row.correctionRate)} %
             </td>
-            <td className="px-4 py-4 text-right">
+            <td className="px-cell-x py-cell-y text-right">
               {formatPercent(row.satisfactionRate)} %
             </td>
           </tr>

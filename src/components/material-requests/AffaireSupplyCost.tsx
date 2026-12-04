@@ -106,24 +106,24 @@ function SupplyCostTable({ cost }: Readonly<{ cost: SupplyCost }>) {
         <caption className="sr-only">Budget et commandé par famille de fourniture</caption>
         <thead className="border-b border-border bg-surface-subtle text-xs font-medium text-muted-foreground">
           <tr>
-            <th scope="col" className="px-4 py-2">Famille de fourniture</th>
-            <th scope="col" className="px-4 py-2 text-right">Budget</th>
-            <th scope="col" className="px-4 py-2 text-right">Commandé</th>
-            <th scope="col" className="px-4 py-2 text-right">En cours</th>
-            <th scope="col" className="px-4 py-2 text-right">Reste</th>
+            <th scope="col" className="px-cell-x py-cell-y">Famille de fourniture</th>
+            <th scope="col" className="px-cell-x py-cell-y text-right">Budget</th>
+            <th scope="col" className="px-cell-x py-cell-y text-right">Commandé</th>
+            <th scope="col" className="px-cell-x py-cell-y text-right">En cours</th>
+            <th scope="col" className="px-cell-x py-cell-y text-right">Reste</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
           {cost.rows.map((row) => (
             <tr key={`${row.kind}:${row.supply_type_id ?? ""}`}>
-              <th scope="row" className="px-4 py-2 font-medium text-foreground">{rowLabel(row)}</th>
+              <th scope="row" className="px-cell-x py-cell-y font-medium text-foreground">{rowLabel(row)}</th>
               <AmountCells {...shownAmounts(row)} />
             </tr>
           ))}
         </tbody>
         <tfoot className="border-t-2 border-border font-semibold text-foreground">
           <tr>
-            <th scope="row" className="px-4 py-2">Total HT</th>
+            <th scope="row" className="px-cell-x py-cell-y">Total HT</th>
             <AmountCells {...cost.totals} />
           </tr>
         </tfoot>

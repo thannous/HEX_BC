@@ -87,9 +87,9 @@ export function MaterialRequestWorkbookColumns({
                 <tbody>
                   {preview.first_rows.map((row) => (
                     <tr key={row.row_number} className="border-t border-border align-top first:border-t-0">
-                      <th scope="row" className="px-4 py-2 text-right font-normal tabular-nums text-muted-foreground">{row.row_number}</th>
+                      <th scope="row" className="px-cell-x py-cell-y text-right font-normal tabular-nums text-muted-foreground">{row.row_number}</th>
                       {row.cells.slice(0, 12).map((cell) => (
-                        <td key={cell.column} className="max-w-48 break-words px-4 py-2">
+                        <td key={cell.column} className="max-w-48 break-words px-cell-x py-cell-y">
                           <span className="text-muted-foreground">{cell.column} </span>{cell.text}
                         </td>
                       ))}
@@ -108,9 +108,9 @@ export function MaterialRequestWorkbookColumns({
             <caption className="sr-only">Colonne du classeur pour chaque information</caption>
             <thead className="bg-surface-subtle text-left">
               <tr>
-                <th scope="col" className="px-4 py-2 font-medium">Information</th>
-                <th scope="col" className="px-4 py-2 font-medium">Colonne du classeur</th>
-                <th scope="col" className="px-4 py-2 font-medium">Exemple</th>
+                <th scope="col" className="px-cell-x py-cell-y font-medium">Information</th>
+                <th scope="col" className="px-cell-x py-cell-y font-medium">Colonne du classeur</th>
+                <th scope="col" className="px-cell-x py-cell-y font-medium">Exemple</th>
               </tr>
             </thead>
             <tbody>
@@ -119,11 +119,11 @@ export function MaterialRequestWorkbookColumns({
                 const example = byLetter.get(letter)?.examples[0];
                 return (
                   <tr key={role} className="border-t border-border align-middle">
-                    <th scope="row" className="whitespace-nowrap px-4 py-2 font-normal">
+                    <th scope="row" className="whitespace-nowrap px-cell-x py-cell-y font-normal">
                       <label htmlFor={`${id}-${role}`}>{WORKBOOK_ROLE_LABELS[role]}</label>
                       {role === "designation" && <span className="text-muted-foreground"> (obligatoire)</span>}
                     </th>
-                    <td className="min-w-48 px-4 py-2">
+                    <td className="min-w-48 px-cell-x py-cell-y">
                       <NativeSelect
                         id={`${id}-${role}`}
                         size="sm"
@@ -152,7 +152,7 @@ export function MaterialRequestWorkbookColumns({
                         </label>
                       )}
                     </td>
-                    <td className="max-w-60 break-words px-4 py-2 text-muted-foreground">{example}</td>
+                    <td className="max-w-60 break-words px-cell-x py-cell-y text-muted-foreground">{example}</td>
                   </tr>
                 );
               })}

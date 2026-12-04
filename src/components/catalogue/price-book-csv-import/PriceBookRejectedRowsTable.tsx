@@ -12,8 +12,8 @@ export function PriceBookRejectedRowsTable({
   }
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card">
-      <div className="border-b border-border px-4 py-4 sm:px-6">
+    <section data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card">
+      <div className="border-b border-border px-card py-section-y">
         <h3 className="text-sm font-semibold text-foreground">Synthèse des lignes à corriger</h3>
         <p className="mt-1 text-xs text-muted-foreground">Ligne et motif de correction.</p>
       </div>
@@ -42,7 +42,7 @@ export function PriceBookRejectedRowsTable({
       </div>
 
       {validation.rejectedRowsCount > 200 ? (
-        <div className="border-t border-border px-4 py-4 text-xs text-muted-foreground sm:px-6">
+        <div className="border-t border-border px-card py-section-y text-xs text-muted-foreground">
           Liste tronquée aux 200 premières lignes à corriger.
         </div>
       ) : null}

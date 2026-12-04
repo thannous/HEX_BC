@@ -108,11 +108,11 @@ function MarginSectionTable({
         <table className="sheet-table w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="pb-2 pr-4 font-medium">Lot / Section</th>
-              <th className="pb-2 pr-4 text-right font-medium">Coût</th>
-              <th className="pb-2 pr-4 text-right font-medium">Vente HT</th>
-              <th className="pb-2 pr-4 text-right font-medium">Marge EUR</th>
-              <th className="pb-2 pr-1 text-right font-medium">Marge %</th>
+              <th className="pb-2 px-cell-x font-medium">Lot / Section</th>
+              <th className="pb-2 px-cell-x text-right font-medium">Coût</th>
+              <th className="pb-2 px-cell-x text-right font-medium">Vente HT</th>
+              <th className="pb-2 px-cell-x text-right font-medium">Marge EUR</th>
+              <th className="pb-2 px-cell-x text-right font-medium">Marge %</th>
               <th className="w-6 pb-2" />
             </tr>
           </thead>
@@ -121,7 +121,7 @@ function MarginSectionTable({
               const tier = getMarginTier(section.marginPercent);
               return (
                 <tr key={section.sectionId} className="border-b border-border-subtle">
-                  <td className="py-2 pr-4">
+                  <td className="py-cell-y px-cell-x">
                     <Link
                       href={`/dashboard/estimates/${currentVersionId}/edit#section-${section.sectionId}`}
                       className="text-foreground hover:text-primary hover:underline"
@@ -129,21 +129,21 @@ function MarginSectionTable({
                       {section.sectionTitle}
                     </Link>
                   </td>
-                  <td className="py-2 pr-4 text-right tabular-nums text-muted-foreground">
+                  <td className="py-cell-y px-cell-x text-right tabular-nums text-muted-foreground">
                     {formatEUR(section.costCents)}
                   </td>
-                  <td className="py-2 pr-4 text-right tabular-nums text-muted-foreground">
+                  <td className="py-cell-y px-cell-x text-right tabular-nums text-muted-foreground">
                     {formatEUR(section.saleCents)}
                   </td>
-                  <td className="py-2 pr-4 text-right tabular-nums text-muted-foreground">
+                  <td className="py-cell-y px-cell-x text-right tabular-nums text-muted-foreground">
                     {formatEUR(section.marginEurCents)}
                   </td>
-                  <td className="py-2 pr-1 text-right">
+                  <td className="py-cell-y px-cell-x text-right">
                     <Badge variant={getMarginBadgeVariant(tier)}>
                       {section.marginPercent.toFixed(1)}%
                     </Badge>
                   </td>
-                  <td className="py-2 text-subtle-foreground">
+                  <td className="py-cell-y text-subtle-foreground">
                     <Link
                       href={`/dashboard/estimates/${currentVersionId}/edit#section-${section.sectionId}`}
                       aria-label={`Ouvrir ${section.sectionTitle}`}
@@ -310,7 +310,7 @@ export function MarginAnalysisWidget({
   const unavailableV3 = data?.versionEvolutionUnavailableV3 ?? [];
 
   return (
-    <section className="rounded-control border border-border bg-surface shadow-card p-6">
+    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
       <h2 className="mb-4 text-sm font-semibold text-foreground">
         Analyse de marge
       </h2>

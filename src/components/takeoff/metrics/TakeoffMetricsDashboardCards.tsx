@@ -183,26 +183,26 @@ export function PilotDecisionCard({
         <table className="sheet-table w-full min-w-[560px] text-sm">
           <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-4 py-2">Critère</th>
-              <th className="px-4 py-2">Cible</th>
-              <th className="px-4 py-2">Observé</th>
-              <th className="px-4 py-2">Statut</th>
+              <th className="px-cell-x py-cell-y">Critère</th>
+              <th className="px-cell-x py-cell-y">Cible</th>
+              <th className="px-cell-x py-cell-y">Observé</th>
+              <th className="px-cell-x py-cell-y">Statut</th>
             </tr>
           </thead>
           <tbody>
             {data.criteria.map((criterion) => (
               <tr key={criterion.key} className="border-t border-border-subtle">
-                <td className="px-4 py-2 font-medium text-foreground">
+                <td className="px-cell-x py-cell-y font-medium text-foreground">
                   {criterion.label}
                   <PilotCriterionNote note={criterion.note} />
                 </td>
-                <td className="px-4 py-2 text-muted-foreground">
+                <td className="px-cell-x py-cell-y text-muted-foreground">
                   {criterion.targetLabel}
                 </td>
-                <td className="px-4 py-2 text-muted-foreground">
+                <td className="px-cell-x py-cell-y text-muted-foreground">
                   {criterion.actualLabel}
                 </td>
-                <td className="px-4 py-2">
+                <td className="px-cell-x py-cell-y">
                   <PilotCriterionStatusBadge status={criterion.status} />
                 </td>
               </tr>

@@ -226,7 +226,7 @@ export function EstimateEditorDrawer({
                 error={timelineError}
                 onRefresh={onRefreshTimeline}
               />
-              <Card className="p-6 sm:p-8" data-testid="estimate-editor-drawer-audit-card">
+              <Card className="p-card" data-testid="estimate-editor-drawer-audit-card">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <h2 className="text-sm font-semibold text-foreground">Audit admin</h2>

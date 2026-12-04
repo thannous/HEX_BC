@@ -612,13 +612,13 @@ export default function ProductsPage() {
 
       <section
         aria-label="Base produits"
-        className={cn(
-          "min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card transition-opacity",
+        data-slot="card" className={cn(
+          "min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card transition-opacity",
           isValidating && data && "opacity-70"
         )}
         aria-busy={isValidating}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-2 sm:px-4">
+        <div className="flex items-center justify-between gap-4 border-b border-border px-card py-2">
           <p className="min-w-0 text-xs text-muted-foreground">
             {totalItems > 0
               ? `${pageStart}–${pageEnd} sur ${totalItems.toLocaleString("fr-FR")} produits`
@@ -656,7 +656,7 @@ export default function ProductsPage() {
           <div
             role="group"
             aria-label="Actions sur les articles sélectionnés"
-            className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-subtle px-4 py-2 sm:px-4"
+            className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-subtle px-card py-2"
           >
             <span className="text-sm font-medium">
               {`${selectedProducts.length.toLocaleString("fr-FR")} ${selectedProducts.length === 1 ? "article sélectionné" : "articles sélectionnés"}`}

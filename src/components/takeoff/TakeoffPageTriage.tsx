@@ -105,17 +105,17 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
         <p className="text-sm font-medium break-words">{source.document_name} · {triage.accepted ? "Tri accepté" : "Proposition à accepter"}</p>
         <div className="overflow-x-auto">
           <table aria-label={`Tri proposé pour ${source.document_name}`} className="sheet-table w-full text-left text-xs">
-            <thead className="text-muted-foreground"><tr><th className="py-1 pr-2 font-medium">Page</th><th className="py-1 pr-2 font-medium">Type</th><th className="py-1 pr-2 font-medium">Niveau</th><th className="py-1 pr-2 font-medium">Zone</th><th className="py-1 pr-2 font-medium">Confiance</th><th className="py-1 pr-2 font-medium">Proposition</th><th className="py-1 pr-2 font-medium">Statut</th><th className="py-1 font-medium">Retenue</th></tr></thead>
+            <thead className="text-muted-foreground"><tr><th className="py-cell-y px-cell-x font-medium">Page</th><th className="py-cell-y px-cell-x font-medium">Type</th><th className="py-cell-y px-cell-x font-medium">Niveau</th><th className="py-cell-y px-cell-x font-medium">Zone</th><th className="py-cell-y px-cell-x font-medium">Confiance</th><th className="py-cell-y px-cell-x font-medium">Proposition</th><th className="py-cell-y px-cell-x font-medium">Statut</th><th className="py-cell-y font-medium">Retenue</th></tr></thead>
             <tbody>
               {triage.pages.map((page) => <tr key={page.page} className="border-t border-border">
-                <td className="py-1 pr-2">Page {page.page}</td>
-                <td className="py-1 pr-2">{page.type ? TAKEOFF_PAGE_TYPE_LABELS[page.type] : "—"}</td>
-                <td className="py-1 pr-2">{page.level ?? "—"}</td>
-                <td className="py-1 pr-2">{page.zone ?? "—"}</td>
-                <td className="py-1 pr-2">{page.confidence === null ? "—" : `${Math.round(page.confidence * 100)} %`}</td>
-                <td className="py-1 pr-2">{PROPOSAL_LABELS[page.proposal]}{page.reason ? ` (${TAKEOFF_PAGE_TRIAGE_REVIEW_REASON_LABELS[page.reason]})` : ""}</td>
-                <td className="py-1 pr-2">{STATUS_LABELS[page.status]}</td>
-                <td className="py-1"><input type="checkbox" className="size-4" aria-label={`Retenir la page ${page.page} de ${source.document_name}`} checked={retained.has(page.page)} disabled={disabled || busy} onChange={(event) => update(source.document_id, (current) => setTakeoffSourcePageRetained(current, page.page, event.target.checked))} /></td>
+                <td className="py-cell-y px-cell-x">Page {page.page}</td>
+                <td className="py-cell-y px-cell-x">{page.type ? TAKEOFF_PAGE_TYPE_LABELS[page.type] : "—"}</td>
+                <td className="py-cell-y px-cell-x">{page.level ?? "—"}</td>
+                <td className="py-cell-y px-cell-x">{page.zone ?? "—"}</td>
+                <td className="py-cell-y px-cell-x">{page.confidence === null ? "—" : `${Math.round(page.confidence * 100)} %`}</td>
+                <td className="py-cell-y px-cell-x">{PROPOSAL_LABELS[page.proposal]}{page.reason ? ` (${TAKEOFF_PAGE_TRIAGE_REVIEW_REASON_LABELS[page.reason]})` : ""}</td>
+                <td className="py-cell-y px-cell-x">{STATUS_LABELS[page.status]}</td>
+                <td className="py-cell-y"><input type="checkbox" className="size-4" aria-label={`Retenir la page ${page.page} de ${source.document_name}`} checked={retained.has(page.page)} disabled={disabled || busy} onChange={(event) => update(source.document_id, (current) => setTakeoffSourcePageRetained(current, page.page, event.target.checked))} /></td>
               </tr>)}
             </tbody>
           </table>

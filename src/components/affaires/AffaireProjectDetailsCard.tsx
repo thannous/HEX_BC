@@ -333,7 +333,7 @@ export function AffaireProjectDetailsCard({
       </dl>
 
       {footer ? (
-        <div className="min-w-0 rounded-bl-control rounded-br-control border-t border-border bg-surface-subtle px-4 py-4 sm:px-6 lg:px-6">
+        <div className="min-w-0 rounded-bl-control rounded-br-control border-t border-border bg-surface-subtle px-card py-section-y lg:px-6">
           {footer}
         </div>
       ) : null}

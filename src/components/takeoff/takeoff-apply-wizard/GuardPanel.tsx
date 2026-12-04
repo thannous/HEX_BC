@@ -184,9 +184,9 @@ export function GuardPanel({
         <table className="sheet-table min-w-full text-sm">
           <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-4 py-2">Désignation</th>
-              <th className="px-4 py-2">Blocage</th>
-              <th className="px-4 py-2 text-center">Confiance</th>
+              <th className="px-cell-x py-cell-y">Désignation</th>
+              <th className="px-cell-x py-cell-y">Blocage</th>
+              <th className="px-cell-x py-cell-y text-center">Confiance</th>
             </tr>
           </thead>
           <tbody>
@@ -195,10 +195,10 @@ export function GuardPanel({
                 key={blocked.item_id}
                 className="border-t border-border"
               >
-                <td className="px-4 py-2 text-foreground">
+                <td className="px-cell-x py-cell-y text-foreground">
                   {blocked.designation}
                 </td>
-                <td className="px-4 py-2 text-xs text-muted-foreground">
+                <td className="px-cell-x py-cell-y text-xs text-muted-foreground">
                   {blocked.reasons
                     .map((reason) => APPLY_GUARD_REASON_LABELS[reason])
                     .join(" · ")}
@@ -215,7 +215,7 @@ export function GuardPanel({
                   ) : null}
                 </td>
                 <td
-                  className={`px-4 py-2 text-center font-semibold ${confidenceColor(blocked.confidence)}`}
+                  className={`px-cell-x py-cell-y text-center font-semibold ${confidenceColor(blocked.confidence)}`}
                 >
                   {formatConfidencePercent(blocked.confidence)}
                 </td>

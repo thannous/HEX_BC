@@ -71,7 +71,7 @@ export function EstimateChecklist({
 
   return (
     <aside
-      className="h-fit w-full rounded-control border border-border bg-surface p-4 shadow-card xl:sticky xl:top-4"
+      data-slot="card" className="h-fit w-full rounded-card border border-border bg-surface p-card shadow-card xl:sticky xl:top-4"
       data-testid="estimate-checklist"
       aria-labelledby="estimate-finalization-title"
     >

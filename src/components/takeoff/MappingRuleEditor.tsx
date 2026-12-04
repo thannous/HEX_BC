@@ -476,7 +476,7 @@ export function MappingRuleEditor({
   }
 
   return (
-    <Card className="p-4 sm:p-6">
+    <Card className="p-card">
       <div className="mb-6">
         <h2 className="text-lg font-semibold text-foreground">
           {mode === "edit"

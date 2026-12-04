@@ -292,7 +292,7 @@ export default function TakeoffJobsTable({
             </tbody>
           </table>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-4 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-card py-section-y">
             <p className="text-sm text-muted-foreground">
               {formatCount(data.pagination.total)} analyse{data.pagination.total > 1 ? "s" : ""}
             </p>

@@ -36,8 +36,8 @@ export function ErrorState({
   return (
     <section
       role="alert"
-      className={cn(
-        "mx-auto flex max-w-xl flex-col items-center rounded-control border border-border bg-surface px-6 py-12 text-center shadow-card",
+      data-slot="card" className={cn(
+        "mx-auto flex max-w-xl flex-col items-center rounded-card border border-border bg-surface px-card py-12 text-center shadow-card",
         className
       )}
     >

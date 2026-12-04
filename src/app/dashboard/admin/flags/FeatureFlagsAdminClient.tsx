@@ -340,7 +340,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
         ) : null}
 
         <section
-          className="min-w-0 rounded-control border border-border bg-surface p-4 shadow-card sm:p-6"
+          data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card shadow-card"
           aria-labelledby={`${fieldId}-filters`}
         >
           <h2 id={`${fieldId}-filters`} className="sr-only">Filtres des fonctionnalités</h2>
@@ -409,7 +409,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
           <div aria-busy={isValidating} className={cn("transition-opacity", isValidating && "opacity-60")}>
             <div className="space-y-4 md:hidden">
               {filteredFlags.map((flag) => (
-                <Card key={flag.flag_key} className="p-4">
+                <Card key={flag.flag_key} className="p-card">
                   <div className="flex items-start justify-between gap-4">
                     <code className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-foreground">{flag.flag_key}</code>
                     <FlagStatus enabled={flag.enabled} />

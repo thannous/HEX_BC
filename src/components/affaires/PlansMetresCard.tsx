@@ -154,7 +154,7 @@ export function PlansMetresCard({
 
   if (errorMessage) {
     return (
-      <section className="rounded-control border border-border bg-surface shadow-card p-6">
+      <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
         <h2 className="mb-4 text-sm font-semibold text-foreground">
           Plans, preuves & exceptions
         </h2>
@@ -167,7 +167,7 @@ export function PlansMetresCard({
 
   if (!plans || plans.planSetCount === 0) {
     return (
-      <section className="rounded-control border border-border bg-surface shadow-card p-6">
+      <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
         <h2 className="mb-4 text-sm font-semibold text-foreground">
           Plans, preuves & exceptions
         </h2>
@@ -234,7 +234,7 @@ export function PlansMetresCard({
   }
 
   return (
-    <section className="rounded-control border border-border bg-surface shadow-card p-6">
+    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
       <div className="mb-4 flex items-start justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">
           Plans, preuves & exceptions

@@ -214,7 +214,7 @@ export function ColumnMapper({
   return (
     <section
       aria-labelledby="column-mapper-title"
-      className="min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card"
+      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
     >
       <p className="sr-only" aria-live="polite">
         {conflictAnnouncement}
@@ -405,7 +405,7 @@ export function ColumnMapper({
         </div>
       )}
 
-      <div className="border-t border-border px-4 py-4 text-xs text-muted-foreground sm:px-6">
+      <div className="border-t border-border px-card py-section-y text-xs text-muted-foreground">
         {missingRequiredTargets.length === 0 ? (
           <span className="text-success">Tous les champs requis sont mappés.</span>
         ) : (

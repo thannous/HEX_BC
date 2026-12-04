@@ -240,7 +240,7 @@ export function AffaireEmptyDossierStep({
         </p>
       </div>
 
-      <div className="mt-6 flex flex-col gap-4 border-t border-dashed border-border-strong px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="mt-6 flex flex-col gap-4 border-t border-dashed border-border-strong px-card py-section-y sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           Sans documents ? Ouvrez un devis vierge et complétez-le à votre rythme.
         </p>

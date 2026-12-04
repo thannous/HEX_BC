@@ -108,7 +108,7 @@ function EntryHeader({ entry }: { entry: EstimateDiffEntry }) {
   );
 }
 
-const entryCardClass = "rounded-control border border-l-4 border-border bg-surface p-4 shadow-card";
+const entryCardClass = "rounded-card border border-l-4 border-border bg-surface p-4 shadow-card";
 
 function formatItemType(itemType: EstimateDiffEntry["entityType"]) {
   return itemType === "section" ? "Section" : "Ligne";
@@ -304,7 +304,7 @@ export function EstimateDiffView({
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
+      <Card className="p-card">
         <section aria-labelledby="estimate-diff-summary-title">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <h2 id="estimate-diff-summary-title" className={reading.panelTitle}>
@@ -367,7 +367,7 @@ export function EstimateDiffView({
 
       <section className="space-y-4">
         {diff.entries.length === 0 ? (
-          <Card className="p-4 text-sm text-foreground-secondary">
+          <Card className="p-card text-sm text-foreground-secondary">
             Aucune ligne modifiée. L&apos;écart de total provient des paramètres
             globaux du devis (remise, coefficient global ou arrondi).
           </Card>

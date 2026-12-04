@@ -377,7 +377,7 @@ export function WorkbookPreviewSourceHeader({ source, view, rows, articles, disa
   const Icon = order === "ascending" ? ArrowUp : order === "descending" ? ArrowDown : ArrowUpDown;
   const active = view.activeFilterIds.has(id);
   return (
-    <th key={id} scope="col" aria-sort={order} className="min-w-36 px-4 py-2">
+    <th key={id} scope="col" aria-sort={order} className="min-w-36 px-cell-x py-cell-y">
       <div className="flex items-center gap-1">
         <Popover>
           <PopoverTrigger render={<Button variant="ghost" size="xs" disabled={disabled}

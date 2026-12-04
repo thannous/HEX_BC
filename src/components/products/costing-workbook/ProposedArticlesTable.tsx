@@ -208,7 +208,7 @@ export function ProposedArticlesTable({
           <td key={visible.id} className={visible.id === "price" ? "text-right tabular-nums" : undefined}>{cells[visible.id]}</td>
         ))}
         {onExcludeRow ? (
-          <td className="px-1! py-1! text-center">
+          <td className="px-cell-x! py-cell-y! text-center">
             <Button variant="ghost" size="icon-xs" disabled={locked} aria-label="Écarter cette ligne"
               title={`Écarter la ligne ${row} de l’import`} onClick={() => onExcludeRow(row)}>
               <CircleMinusIcon aria-hidden="true" />
@@ -285,7 +285,7 @@ export function ProposedArticlesTable({
             onFocus={handleFocus} onBlur={handleBlur}>
             {body}
             {shown.length === 0 ? (
-              <tr><td colSpan={columnCount} className="px-4 py-4 text-muted-foreground">Aucun article ne correspond à la recherche.</td></tr>
+              <tr><td colSpan={columnCount} className="px-cell-x py-4 text-muted-foreground">Aucun article ne correspond à la recherche.</td></tr>
             ) : null}
           </tbody>
         </table>

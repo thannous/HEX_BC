@@ -128,7 +128,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       />
 
       <section className="grid gap-6 xl:grid-cols-[0.95fr_1.3fr] animate-slide-in stagger-2">
-        <Card className="p-6">
+        <Card className="p-card">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="text-sm font-semibold text-foreground-secondary">
@@ -327,7 +327,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       </Card>
 
       <section className="grid gap-6 xl:grid-cols-[1.6fr_1fr] animate-slide-in stagger-3">
-        <Card className="p-6">
+        <Card className="p-card">
           <div className="mb-4 flex items-center gap-4 text-xs font-semibold text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <span aria-hidden="true" className="size-2 rounded-full bg-primary" />
@@ -352,14 +352,14 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
       </section>
 
       <section className="grid gap-6 xl:grid-cols-2 animate-fade-in stagger-3">
-        <Card className="p-6">
+        <Card className="p-card">
           <h2 className="mb-4 text-sm font-semibold text-foreground-secondary">
             Répartition des tokens
           </h2>
           <TokenBreakdownBar data={data.tokenBreakdown} />
         </Card>
 
-        <Card className="p-6">
+        <Card className="p-card">
           <h2 className="mb-4 text-sm font-semibold text-foreground-secondary">
             Fiabilité technique
           </h2>

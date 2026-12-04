@@ -212,25 +212,25 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
                     <table className="sheet-table w-full min-w-[760px] text-left text-sm">
                       <thead className="bg-surface-subtle text-xs text-muted-foreground">
                         <tr>
-                          <th scope="col" className="px-4 py-2 font-semibold">Référence</th>
-                          <th scope="col" className="px-4 py-2 font-semibold">Désignation</th>
-                          <th scope="col" className="px-4 py-2 font-semibold">Famille</th>
-                          <th scope="col" className="px-4 py-2 font-semibold">Type</th>
-                          <th scope="col" className="px-4 py-2 font-semibold">Matière / nuance</th>
-                          <th scope="col" className="px-4 py-2 text-right font-semibold">Prix HT</th>
+                          <th scope="col" className="px-cell-x py-cell-y font-semibold">Référence</th>
+                          <th scope="col" className="px-cell-x py-cell-y font-semibold">Désignation</th>
+                          <th scope="col" className="px-cell-x py-cell-y font-semibold">Famille</th>
+                          <th scope="col" className="px-cell-x py-cell-y font-semibold">Type</th>
+                          <th scope="col" className="px-cell-x py-cell-y font-semibold">Matière / nuance</th>
+                          <th scope="col" className="px-cell-x py-cell-y text-right font-semibold">Prix HT</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border-subtle">
                         {result.acceptedRows.slice(0, 10).map((row, index) => (
                           <tr key={`${row.reference ?? row.designation}-${index}`}>
-                            <td className="px-4 py-2 font-mono text-xs text-foreground-secondary">{row.reference ?? "—"}</td>
-                            <td className="px-4 py-2 font-medium text-foreground">{row.designation}</td>
-                            <td className="px-4 py-2 text-foreground-secondary">{row.family ?? "—"}</td>
-                            <td className="px-4 py-2 text-foreground-secondary">{row.product_type ?? "—"}</td>
-                            <td className="px-4 py-2 text-foreground-secondary">
+                            <td className="px-cell-x py-cell-y font-mono text-xs text-foreground-secondary">{row.reference ?? "—"}</td>
+                            <td className="px-cell-x py-cell-y font-medium text-foreground">{row.designation}</td>
+                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.family ?? "—"}</td>
+                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.product_type ?? "—"}</td>
+                            <td className="px-cell-x py-cell-y text-foreground-secondary">
                               {[row.material, row.grade].filter(Boolean).join(" · ") || "—"}
                             </td>
-                            <td className="px-4 py-2 text-right tabular-nums text-foreground-secondary">
+                            <td className="px-cell-x py-cell-y text-right tabular-nums text-foreground-secondary">
                               {(row.unit_price_cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2 })} €
                             </td>
                           </tr>
@@ -255,17 +255,17 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
                     <table className="sheet-table w-full text-left text-sm">
                       <thead className="sticky top-0 bg-danger-subtle text-xs text-danger">
                         <tr>
-                          <th scope="col" className="px-4 py-2 font-semibold">Ligne</th>
-                          <th scope="col" className="px-4 py-2 font-semibold">Désignation</th>
-                          <th scope="col" className="px-4 py-2 font-semibold">Motif</th>
+                          <th scope="col" className="px-cell-x py-cell-y font-semibold">Ligne</th>
+                          <th scope="col" className="px-cell-x py-cell-y font-semibold">Désignation</th>
+                          <th scope="col" className="px-cell-x py-cell-y font-semibold">Motif</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-danger-border">
                         {result.rejectedRows.map((row) => (
                           <tr key={row.line}>
-                            <td className="px-4 py-2 tabular-nums text-foreground-secondary">{row.line}</td>
-                            <td className="px-4 py-2 text-foreground-secondary">{row.designation || "—"}</td>
-                            <td className="px-4 py-2 text-danger">{row.reasons.join(" ; ")}</td>
+                            <td className="px-cell-x py-cell-y tabular-nums text-foreground-secondary">{row.line}</td>
+                            <td className="px-cell-x py-cell-y text-foreground-secondary">{row.designation || "—"}</td>
+                            <td className="px-cell-x py-cell-y text-danger">{row.reasons.join(" ; ")}</td>
                           </tr>
                         ))}
                       </tbody>

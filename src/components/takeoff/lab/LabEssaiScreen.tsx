@@ -478,17 +478,17 @@ export function LabEssaiScreen() {
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="sheet-table w-full text-xs">
                 <thead className="sticky top-0 bg-surface text-left text-muted-foreground">
-                  <tr><th className="px-4 py-1 font-medium">Date</th><th className="px-4 py-1 font-medium">Campagne</th><th className="px-4 py-1 font-medium">Document</th>
-                    <th className="px-4 py-1 font-medium">Tâche</th><th className="px-4 py-1 font-medium">Configurations</th><th className="px-4 py-1" /></tr>
+                  <tr><th className="px-cell-x py-cell-y font-medium">Date</th><th className="px-cell-x py-cell-y font-medium">Campagne</th><th className="px-cell-x py-cell-y font-medium">Document</th>
+                    <th className="px-cell-x py-cell-y font-medium">Tâche</th><th className="px-cell-x py-cell-y font-medium">Configurations</th><th className="px-cell-x py-cell-y" /></tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {history.map((entry) => (
                     <tr key={entry.id} className={cn(run?.id === entry.id && "bg-primary/5")}>
-                      <td className="px-4 py-1 whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
-                      <td className="px-4 py-1 font-mono">{entry.campaign}</td>
-                      <td className="px-4 py-1 font-mono">{entry.document.id}{entry.crop ? " (recadré)" : ""}</td>
-                      <td className="px-4 py-1">{entry.task.label}</td>
-                      <td className="px-4 py-1">
+                      <td className="px-cell-x py-cell-y whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
+                      <td className="px-cell-x py-cell-y font-mono">{entry.campaign}</td>
+                      <td className="px-cell-x py-cell-y font-mono">{entry.document.id}{entry.crop ? " (recadré)" : ""}</td>
+                      <td className="px-cell-x py-cell-y">{entry.task.label}</td>
+                      <td className="px-cell-x py-cell-y">
                         <ul className="space-y-1">
                           {entry.configs.map((config) => (
                             <li key={config.id} className="flex flex-wrap items-center gap-2">
@@ -503,10 +503,10 @@ export function LabEssaiScreen() {
                           ))}
                         </ul>
                       </td>
-                      <td className="px-4 py-1 text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
+                      <td className="px-cell-x py-cell-y text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
                     </tr>
                   ))}
-                  {history.length === 0 ? <tr><td colSpan={6} className="px-4 py-4 text-muted-foreground">Aucun essai enregistré.</td></tr> : null}
+                  {history.length === 0 ? <tr><td colSpan={6} className="px-cell-x py-4 text-muted-foreground">Aucun essai enregistré.</td></tr> : null}
                 </tbody>
               </table>
             </div>

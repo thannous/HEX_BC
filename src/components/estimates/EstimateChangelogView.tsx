@@ -124,7 +124,7 @@ export function EstimateChangelogView({
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
+      <Card className="p-card">
         <section aria-labelledby="estimate-changelog-title">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -191,7 +191,7 @@ export function EstimateChangelogView({
       </Card>
 
       {summary.totalChangeCount === 0 ? (
-        <Card className="p-4 text-sm text-foreground-secondary">
+        <Card className="p-card text-sm text-foreground-secondary">
           Aucune ligne modifiée. L&apos;écart de total provient des paramètres
           globaux du devis (remise, coefficient global ou arrondi).
         </Card>
@@ -200,7 +200,7 @@ export function EstimateChangelogView({
       {changelog.sections.map((section, sectionIndex) => (
         <details
           key={section.key}
-          className="group min-w-0 overflow-hidden rounded-control border border-border bg-surface shadow-card"
+          data-slot="card" className="group min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
           open={sectionIndex === 0}
         >
           <summary className="cursor-pointer list-none border-b border-border-subtle px-4 py-4 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">

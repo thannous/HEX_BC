@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 function CardSkeleton() {
   return (
-    <div className="rounded-control border border-border bg-surface p-4 shadow-card">
+    <div data-slot="card" className="rounded-card border border-border bg-surface p-card shadow-card">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <Skeleton className="h-3.5 w-40 max-w-full" />

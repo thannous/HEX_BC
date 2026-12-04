@@ -404,7 +404,7 @@ export function EstimateSettingsPanel({
   );
 
   return (
-    <Card className="p-6 sm:p-8">
+    <Card className="p-card">
       {error && (
         <Alert variant="danger" className="mb-6">
           {error}

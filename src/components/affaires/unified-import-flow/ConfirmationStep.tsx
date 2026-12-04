@@ -160,7 +160,7 @@ export function ConfirmationStep({
 
     return (
       <div
-        className="rounded-control border border-border bg-surface shadow-card border border-success/30 p-6"
+        data-slot="card" className="rounded-card border border-border bg-surface shadow-card border border-success/30 p-card"
         role="status"
       >
         <div className={cn("flex items-start gap-4", flowMotion.successHeader)}>
@@ -241,7 +241,7 @@ export function ConfirmationStep({
   }
 
   return (
-    <div className="rounded-control border border-border bg-surface shadow-card p-6">
+    <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
       <h3 className="text-sm font-semibold text-foreground">
         Confirmation
       </h3>

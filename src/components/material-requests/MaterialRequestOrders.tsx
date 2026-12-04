@@ -197,17 +197,17 @@ export function MaterialRequestOrders({
                     <colgroup><col /><col className="w-18 sm:w-24" /><col className="w-28 sm:w-44" /></colgroup>
                     <thead className="border-b border-border text-xs">
                       <tr>
-                        <th scope="col" className="px-4 py-2 text-left">Lignes de la demande</th>
-                        <th scope="col" className="px-4 py-2 text-right">Quantité</th>
-                        <th scope="col" className="px-4 py-2 text-right">Prix<span className="max-sm:hidden"> du devis</span> retenu</th>
+                        <th scope="col" className="px-cell-x py-cell-y text-left">Lignes de la demande</th>
+                        <th scope="col" className="px-cell-x py-cell-y text-right">Quantité</th>
+                        <th scope="col" className="px-cell-x py-cell-y text-right">Prix<span className="max-sm:hidden"> du devis</span> retenu</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {selectedLines.map((line) => (
                         <tr key={line.id} className="h-9">
-                          <th scope="row" className="break-words px-4 py-1 text-left font-normal">{lineTitle(line)}</th>
-                          <td className="px-4 py-1 text-right tabular-nums">{formatQuantity(line.quantity)} {line.unit}</td>
-                          <td className="px-4 py-1 text-right tabular-nums">{line.unit_price_ht_cents === null ? "Prix non renseigné" : `${formatQuotedPrice(line.unit_price_ht_cents, line.price_per)} HT`}</td>
+                          <th scope="row" className="break-words px-cell-x py-cell-y text-left font-normal">{lineTitle(line)}</th>
+                          <td className="px-cell-x py-cell-y text-right tabular-nums">{formatQuantity(line.quantity)} {line.unit}</td>
+                          <td className="px-cell-x py-cell-y text-right tabular-nums">{line.unit_price_ht_cents === null ? "Prix non renseigné" : `${formatQuotedPrice(line.unit_price_ht_cents, line.price_per)} HT`}</td>
                         </tr>
                       ))}
                     </tbody>

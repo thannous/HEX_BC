@@ -291,7 +291,7 @@ export function TabularPdfReviewPanel({
                               {row.map((cell, cellIndex) => (
                                 <td
                                   key={`${table.source_page}:${table.table_index}:sample:${rowIndex}:${cellIndex}`}
-                                  className="px-2 py-2"
+                                  className="px-cell-x py-cell-y"
                                 >
                                   {cell || "—"}
                                 </td>

@@ -39,7 +39,7 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
   const [editing, setEditing] = useState<TakeoffJobPlanLocation | null>(null);
 
   return (
-    <Card className="mt-4 space-y-4 p-4 sm:p-6" data-testid="takeoff-plan-locations">
+    <Card className="mt-4 space-y-4 p-card" data-testid="takeoff-plan-locations">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="typo-h3 text-foreground">Bâtiment et niveau des plans</h2>
