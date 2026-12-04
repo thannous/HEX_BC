@@ -233,6 +233,91 @@ describe("rules before the model (group-rules.ts)", () => {
   });
 });
 
+describe("a band along a network and the legend's own row for the group (group-rules.ts, TI-704)", () => {
+  // Ways the band could still give a family: a pipe the legend names otherwise than a network (« QRS-A », a plan's own
+  // code; « Eau mitigée ») runs along a network and is taken for a stroke of its band, itself or the stroke drawn under
+  // it. Ways the guard could take a true stroke's band away (independent review of 4/12/2026): its row names the
+  // network in a layout the legend reading does not class, its colour is only a tint of another thing's sample, or a
+  // network's row resembles its colour.
+  const LIGHT = "#ffc080";
+  /** A legend whose samples stand in one column before their texts, however long a text is. */
+  const sampled = (label: string, row: number, color: string, layer?: string) => {
+    const first = text(label, 100, 60 + 24 * row, 8);
+    return { texts: [first], strokes: [line(color, 50, first.y - first.height / 2, 90, first.y - first.height / 2, layer ? { layer } : {})] };
+  };
+  const legend = (rows: Array<[label: string, color: string]>) => {
+    const drawn = [sampled("EG-A", 0, BLUE), sampled("EG-R", 1, RED), ...rows.map(([label, color], index) => sampled(label, 2 + index, color))];
+    return { texts: [text("LEGENDE", 40, 40, 8), ...drawn.flatMap((row) => row.texts)], strokes: drawn.flatMap((row) => row.strokes) };
+  };
+  /** The supply and its return, and strokes 3 pt above the supply unless placed. */
+  const read = (rows: Array<[label: string, color: string]>, along: Stroke[]) => {
+    const { texts, strokes } = legend(rows);
+    return evidenceOf(page([...strokes, line(BLUE, 300, 400, 900, 400), line(RED, 300, 404, 900, 404), ...along], texts));
+  };
+  const BAND = { class: "CHW", rule: "band" };
+
+  it("gives no family to a group the legend samples in its own colour under another name", () => {
+    const named = read([["QRS-A", ORANGE]], [line(ORANGE, 300, 397, 900, 397)]).of(ORANGE);
+    expect(named.rules.band.network).toBe("CHW-S");
+    expect(named.otherLegendRow).toEqual(["QRS-A"]);
+    expect(ruleClassOf(named)).toBeNull();
+    // A fluid outside the list stays one, whatever network its row also mentions.
+    const mixed = read([["Eau mitigée EG", ORANGE]], [line(ORANGE, 300, 397, 900, 397)]).of(ORANGE);
+    expect(mixed.otherLegendRow).toEqual(["Eau mitigée EG"]);
+    expect(ruleClassOf(mixed)).toBeNull();
+    // Without a row of its own, the same stroke is one of the band's.
+    const unnamed = read([], [line(ORANGE, 300, 397, 900, 397)]).of(ORANGE);
+    expect(unnamed.otherLegendRow).toBeUndefined();
+    expect(ruleClassOf(unnamed)).toEqual(BAND);
+  });
+
+  it("keeps the band of a stroke whose row names a network in another layout, or whose colour is only a tint of a sample's", () => {
+    for (const label of ["B2 · EG - acier DN 40", "Eau glacée sous dalle"]) {
+      const network = read([[label, ORANGE]], [line(ORANGE, 300, 397, 900, 397)]).of(ORANGE);
+      expect(network.legend_matches, label).toEqual([{ block: 1, row: 3, texts: [label], exact: true }]);
+      expect(network.otherLegendRow, label).toBeUndefined();
+      expect(ruleClassOf(network), label).toEqual(BAND);
+    }
+    const tinted = read([["QRS-A", ORANGE]], [line(LIGHT, 300, 397, 900, 397)]).of(LIGHT);
+    expect(tinted.legend_matches).toEqual([{ block: 1, row: 3, texts: ["QRS-A"], exact: false }]);
+    expect(tinted.otherLegendRow).toBeUndefined();
+    expect(ruleClassOf(tinted)).toEqual(BAND);
+  });
+
+  it("keeps the row of the group's own colour when that colour also resembles a network's sample", () => {
+    // The networks come from their layers; « QRS-A » is sampled in a tint of the supply's blue, the supply's own row beside it.
+    const rows = [sampled("EG-A", 0, BLUE, "LA"), sampled("QRS-A", 1, "#8080ff")];
+    const own = evidenceOf(page([...rows.flatMap((row) => row.strokes), ...LAYERED.strokes, line("#8080ff", 300, 397, 900, 397)], [text("LEGENDE", 40, 40, 8), ...rows.flatMap((row) => row.texts)],
+      LAYERED.layers)).of("#8080ff");
+    expect(own.legend_matches).toEqual([{ block: 1, row: 1, texts: ["EG-A"], exact: false }, { block: 1, row: 2, texts: ["QRS-A"], exact: true }]);
+    expect(own.otherLegendRow).toEqual(["QRS-A"]);
+    expect(ruleClassOf(own)).toBeNull();
+  });
+
+  it("gives the row to the stroke drawn on the same axis, of which the legend samples the other stroke only", () => {
+    // A casing under its lighter cover: the legend shows the cover alone.
+    const cover = line(LIGHT, 300, 397, 900, 397);
+    const under = read([["QRS-A", LIGHT]], [cover, line(ORANGE, 300, 397, 900, 397, { width: 1.5 })]).of(ORANGE, 1.5);
+    expect(under.legend_matches).toEqual([]);
+    expect(under.rules.band.network).toBe("CHW-S");
+    expect(under.otherLegendRow).toEqual(["QRS-A"]);
+    expect(ruleClassOf(under)).toBeNull();
+    // Half a point beside the cover, it is another line: a stroke of the band.
+    const beside = read([["QRS-A", LIGHT]], [cover, line(ORANGE, 300, 396.5, 900, 396.5, { width: 1.5 })]).of(ORANGE, 1.5);
+    expect(beside.otherLegendRow).toBeUndefined();
+    expect(ruleClassOf(beside)).toEqual(BAND);
+    // With a row of its own that names a network, its own row counts, not the cover's.
+    const rowed = read([["QRS-A", LIGHT], ["Eau glacée sous dalle", ORANGE]], [cover, line(ORANGE, 300, 397, 900, 397, { width: 1.5 })]).of(ORANGE, 1.5);
+    expect(rowed.otherLegendRow).toBeUndefined();
+    expect(ruleClassOf(rowed)).toEqual(BAND);
+    // On the cover's axis for less than half of its length, it keeps the band too.
+    const partly = read([["QRS-A", LIGHT]], [line(LIGHT, 300, 397, 500, 397),
+      ...[300, 500, 700].map((x) => line(ORANGE, x, 397, x + 200, 397, { width: 1.5 }))]).of(ORANGE, 1.5);
+    expect(partly.otherLegendRow).toBeUndefined();
+    expect(ruleClassOf(partly)).toEqual(BAND);
+  });
+});
+
 describe("answers read as a distribution over classes (group-rules.ts, group-decisions.ts)", () => {
   const plain = { leader_labels: [], texts: [] };
 

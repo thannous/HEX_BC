@@ -11,7 +11,11 @@ import { parsePipeLabel, type VectorClass } from "@/lib/takeoff/vectors/vocabula
 //   direction); else a band along a network (GROUP_EVIDENCE.band: at least
 //   half of its length parallel within 3° at ≤ 4 pt, 80 % agreeing) gives its
 //   family (the band never shows the direction: along a supply alone, it may
-//   be the return beside it). Never on a grey group, on a group whose every
+//   be the return beside it), unless the legend gives the group a row of its
+//   own colour that names no network (otherLegendRow: « EM · Eau mitigée » drawn
+//   along hot water is another pipe, not a stroke of the hot water band; held-
+//   out fictional draw of 4/12/2026: the band gave it ECS and 17 m of it).
+//   Never on a grey group, on a group whose every
 //   colour is pale, nor on a group whose own labels name a fluid outside the
 //   nomenclature (« E-M. », eau mitigée: unlistedFluidOf): held, it stays
 //   « à revoir » with its proposal, no model asked or heard (TI-704, P1 of
@@ -85,11 +89,13 @@ export function mayTakeRule(candidate: Pick<CandidateEvidence, "stats" | "pale" 
 }
 
 /** The class the rules give a candidate before any model, or null: same colour, then band. */
-export function ruleClassOf(candidate: Pick<CandidateEvidence, "stats" | "pale" | "rules" | "labelNetworks" | "pointed_labels">): RuleClass | null {
+export function ruleClassOf(candidate: Pick<CandidateEvidence, "stats" | "pale" | "rules" | "labelNetworks" | "pointed_labels" | "otherLegendRow">): RuleClass | null {
   if (!mayTakeRule(candidate)) return null;
   const same = single(candidate.rules.same_colour);
   if (same) return agreesWithLabels(same, candidate.labelNetworks) ? { class: same, rule: "same_colour" } : null;
   const { band } = candidate.rules;
+  // A row of the legend names the group something else: it runs along the network, it is no stroke of its band.
+  if (candidate.otherLegendRow) return null;
   if (band.network && band.share >= GROUP_EVIDENCE.band.minShare && (band.agreement ?? 0) >= GROUP_EVIDENCE.band.minAgreement) {
     // The family, never a direction: a band along a supply alone may be the return beside it.
     const family = PARENT_NETWORK[band.network] ?? band.network;

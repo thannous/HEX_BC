@@ -8,7 +8,7 @@ import { commonNetwork, isTintOrShade } from "@/lib/takeoff/vectors/legend";
 import { LEADER_REACH_PT, leaderTips } from "@/lib/takeoff/vectors/measure";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
-import { layerSegments, networkOfSegments } from "@/lib/takeoff/vectors/vocabulary";
+import { layerSegments, mentionsNetwork, networkOfSegments, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // The evidence of the vector groups Decisions is asked about (TI-704,
 // prompt takeoff-vector-groups-v2), pure: what the measured design of
@@ -91,6 +91,17 @@ export type CandidateEvidence = {
   keyColors: string[];
   /** Physical constraints from keyword reading, also covering the tints at a label tip; internal to the rules. */
   labelNetworks?: NetworkCode[];
+  /**
+   * The texts of a legend row that gives the group another name than a network's (« EM », « Eau mitigée »): a row
+   * sampled in one of its own colours, exactly, that names a fluid outside the list (parsePipeLabel) or mentions no
+   * network at all (mentionsNetwork: « B2 · ECS - cuivre DN 16 » is a network's row), while no row of its colours is a
+   * network's. A tint of a sample's colour is no such evidence: on real plans a pipe's tint falls on a duct's sample
+   * by chance. A group without a row of its own, drawn on the axis of a group that has one for at least
+   * GROUP_EVIDENCE.band.minShare of its length, takes that group's (a casing under its lighter cover, of which the
+   * legend samples one stroke). Internal to the rules (group-rules.ts ruleClassOf), never sent: legend_matches is what
+   * the models read.
+   */
+  otherLegendRow?: string[];
   focus: { detail: Box; context: Box };
 };
 
@@ -482,6 +493,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     }
     for (const [group, distance] of best) near.get(group)?.push({ text: line.str.trim().slice(0, GROUP_EVIDENCE.textChars), distance });
   }
+  const legendRowed = new Set<number>();
   const records = candidates.map((candidate): CandidateEvidence => {
     const group = model.groups[candidate.group];
     const { lengthAll, lengthInLegend, focus: candidateFocus } = focus.get(candidate.group) ?? evidenceLayout(model, reading, [candidate]).focus.get(candidate.group)!;
@@ -495,6 +507,11 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     const legendMatches = blocks.flatMap((block, b) => block.rows.flatMap((row, r) => (row.samples.some((sample) => visible.includes(sample.color))
       ? [{ block: b + 1, row: r + 1, texts: row.texts, exact: true }]
       : row.samples.some((sample) => visible.some((color) => isTintOrShade(color, sample.color))) ? [{ block: b + 1, row: r + 1, texts: row.texts, exact: false }] : [])));
+    // The rows sampled in one of its own colours: a fluid outside the list is never a network's row, whatever else it mentions.
+    const ownRows = blocks.flatMap((block) => block.rows.filter((row) => row.samples.some((sample) => visible.includes(sample.color))));
+    const networkRow = (row: LegendRow) => !row.texts.some((entry) => parsePipeLabel(entry).unlistedFluid !== undefined) && row.texts.some(mentionsNetwork);
+    const otherRow = ownRows.some(networkRow) ? undefined : ownRows[0];
+    if (ownRows.length > 0) legendRowed.add(candidate.group);
     const unique: Array<{ text: string; distance: number }> = [];
     for (const entry of (near.get(candidate.group) ?? []).sort((left, right) => left.distance - right.distance)) {
       if (!unique.some((other) => other.text === entry.text) && unique.length < GROUP_EVIDENCE.nearTexts) unique.push({ text: entry.text, distance: round(entry.distance, 1) });
@@ -519,9 +536,42 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
       pale: visible.length > 0 && visible.every(isPaleColor),
       keyColors,
       labelNetworks: reading.groups[candidate.group]?.labelNetworks,
+      ...(otherRow ? { otherLegendRow: otherRow.texts } : {}),
       focus: candidateFocus,
     };
   });
+  // A group without a row of its own, drawn on the axis of one the legend names otherwise, is that pipe's other stroke.
+  const named = records.filter((record) => record.otherLegendRow);
+  if (named.length > 0) {
+    const namedIds = named.flatMap((record) => ownSegments.get(record.group) ?? []);
+    const namedIndex = new SegmentIndex(namedIds.map((id) => model.segments[id]), width, 2 * GROUP_EVIDENCE.band.reachPt);
+    for (const record of records) {
+      if (legendRowed.has(record.group)) continue;
+      let total = 0;
+      const covered = new Map<number, number>();
+      for (const id of ownSegments.get(record.group) ?? []) {
+        const segment = model.segments[id];
+        const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
+        const length = Math.hypot(dx, dy);
+        if (length <= 0) continue;
+        total += length;
+        const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
+        // Under the band's smallest distance the two strokes are one line (the band itself leaves them out).
+        const under = namedIndex.near(mid, GROUP_EVIDENCE.band.minDistancePt).map((local) => namedIds[local]).find((other) => {
+          const on = model.segments[other];
+          const ox = on.x1 - on.x0, oy = on.y1 - on.y0;
+          const onLength = Math.hypot(ox, oy);
+          if (onLength <= 0 || Math.abs(dx * oy - dy * ox) / (length * onLength) > parallel) return false;
+          const t = ((mid.x - on.x0) * ox + (mid.y - on.y0) * oy) / (onLength * onLength);
+          return t >= 0 && t <= 1 && distanceToSegment(mid, on) < GROUP_EVIDENCE.band.minDistancePt;
+        });
+        if (under !== undefined) covered.set(model.segmentGroup[under], (covered.get(model.segmentGroup[under]) ?? 0) + length);
+      }
+      const [most] = [...covered.entries()].sort((left, right) => right[1] - left[1]);
+      const texts = most && total > 0 && most[1] / total >= GROUP_EVIDENCE.band.minShare ? named.find((other) => other.group === most[0])?.otherLegendRow : undefined;
+      if (texts) record.otherLegendRow = texts;
+    }
+  }
   return { ...page, legend_blocks: blocks, plan_codes: planCodes, candidates: records };
 }
 

@@ -6,6 +6,9 @@
 // Version 1: a doubt is retained once it was seen at least once with an error on a key judged on the drawing or on
 // the generator. The list below is that data, kept in this one place.
 // Version 2: retain a size leader at an unjoined crossing for targeted review (TI-766).
+// CLASS_FROM_RULE (TI-704, 4/12/2026) is computed and not retained: no key judged on the drawing or on the generator
+// carries it (on the development plans the keys that do are judged on the devis, and each of their lines already has
+// a retained doubt). The retained set is unchanged, and so is the version.
 
 export const CONFIDENCE_RULE_VERSION = 2;
 
@@ -23,6 +26,7 @@ export const CONFIDENCE_DOUBT_CODES = [
   "LABEL_CONFLICT",
   "LABEL_CROSSING_AMBIGUOUS",
   "CLASS_FROM_MODEL",
+  "CLASS_FROM_RULE",
 ] as const;
 export type ConfidenceDoubtCode = (typeof CONFIDENCE_DOUBT_CODES)[number];
 
@@ -50,6 +54,7 @@ export const CONFIDENCE_DOUBT_LABELS: Record<ConfidenceReasonCode, string> = {
   LABEL_CONFLICT: "Des libellés se contredisent sur ce réseau.",
   LABEL_CROSSING_AMBIGUOUS: "Une flèche de diamètre aboutit au croisement de deux conduites. Vérifiez le tronçon qu’elle désigne.",
   CLASS_FROM_MODEL: "Réseau classé par un modèle.",
+  CLASS_FROM_RULE: "Réseau classé par une règle de dessin : même couleur qu’un réseau reconnu, ou tracé le long de lui.",
   RULE_NOT_APPLIED: "Lecture antérieure à la règle de confiance : relisez le plan pour établir son niveau.",
 };
 
