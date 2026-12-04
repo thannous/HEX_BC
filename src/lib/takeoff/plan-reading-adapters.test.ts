@@ -30,7 +30,7 @@ import { createSupabaseFake } from "@/lib/takeoff/metre-m3.test-utils";
 import { resolveTakeoffApiProvider } from "@/lib/takeoff/payment-worker";
 import {
   CCTP_PRESCRIPTION, fictionalAnnex, fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan, fictionalPreparationSnapshot,
-  forbiddenFigures, PLAN_PRINT, readerRequestText,
+  forbiddenFigures, OTHER_CCTP_FIGURES, PLAN_PRINT, readerRequestText, type CctpFigures,
 } from "@/lib/takeoff/plan-reading.test-fixtures";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
@@ -51,14 +51,16 @@ const ITEM: Poste = { id: "bbbbbbbb-0000-4000-8000-000000000001", label: `Tube $
 
 afterEach(() => vi.unstubAllGlobals());
 
+type Cctp = { form: "pdf" | "text"; figures?: CctpFigures };
+
 /**
- * The job's plan and the written pieces of a preparation that retained a DPGF in CSV, an annex in text and a CCTP in
- * text (the forms an adapter recopies into its request as text), loaded as the worker loads them.
+ * The job's plan and the written pieces of a preparation that retained a DPGF in CSV, an annex in text (the forms an
+ * adapter recopies into its request as text) and a CCTP, loaded as the worker loads them.
  */
-async function sourceFile() {
+async function sourceFile(cctp: Cctp) {
   const plan = await fictionalPlan(2);
   const dossier = fictionalDossier({ tenantId: TENANT, projectId: PROJECT, planSetId: "plan-set" },
-    { plan, pieces: [await fictionalDpgf("csv"), fictionalAnnex(), await fictionalCctp("text")] });
+    { plan, pieces: [await fictionalDpgf("csv"), fictionalAnnex(), await fictionalCctp(cctp.form, cctp.figures)] });
   const preparationSnapshot = fictionalPreparationSnapshot(dossier.sources);
   const worker = createSupabaseFake({ tables: dossier.tables, storage: { [AFFAIRE_INTAKE_BUCKET]: dossier.download } });
   return { fileName: "Plan RDC.pdf", mimeType: "application/pdf", bytes: Uint8Array.from(plan).buffer, preparationSnapshot,
@@ -66,18 +68,18 @@ async function sourceFile() {
 }
 
 /** Each call a reading makes, as it hands it to its job's provider. */
-async function readerCalls(path: "free extraction" | "reading by items") {
-  const source = await sourceFile();
+async function readerCalls(path: "free extraction" | "reading by items", cctp: Cctp) {
+  const source = await sourceFile(cctp);
   const calls: StructuredCallOptions<unknown>[] = [];
   if (path === "free extraction") {
     await processLevelCChunks({ supabase: {} as never, job: JOB, sourceFile: source, schemaVersion: "v1", model: "controlled",
-      promptVersion: "takeoff-c-v1", call: (async (options: StructuredCallOptions<unknown>) => {
+      promptVersion: "takeoff-c-v2", call: (async (options: StructuredCallOptions<unknown>) => {
         calls.push(options);
         return { data: TakeoffExchangeSchema.parse({ items: [{ designation: "Tube PVC", quantity: 12, unit: "ml", source_page: 1,
           confidence: 0.9, evidence: "Tracé lu sur le plan" }], warnings: [], tables: [], confidence: 0.9,
-          metadata: { level: "C", prompt_version: "takeoff-c-v1", file_type: "application/pdf", schema_version: "v1" } }),
+          metadata: { level: "C", prompt_version: "takeoff-c-v2", file_type: "application/pdf", schema_version: "v1" } }),
           tokenCount: 1_000, tokenUsage: { inputTokens: 1_000, reasoningTokens: 0, outputTokens: 0, totalTokens: 1_000 }, costCents: 0,
-          durationMs: 1, model: "controlled", promptVersion: "takeoff-c-v1" };
+          durationMs: 1, model: "controlled", promptVersion: "takeoff-c-v2" };
       }) as never });
   } else {
     const answer = controlledPosteCall();
@@ -123,22 +125,41 @@ async function apiKeyRequest(options: StructuredCallOptions<unknown>) {
   return { texts: [prompt], files, text: await readerRequestText({ prompt, files }) };
 }
 
+const PATHS = [
+  ["free extraction", "the ChatGPT plan", chatGptPlanRequest],
+  ["free extraction", "a personal API key", apiKeyRequest],
+  ["reading by items", "the ChatGPT plan", chatGptPlanRequest],
+  ["reading by items", "a personal API key", apiKeyRequest],
+] as const;
+
 describe("the request each provider adapter builds for a reading (M653-02)", () => {
-  it.each([
-    ["free extraction", "the ChatGPT plan", chatGptPlanRequest],
-    ["free extraction", "a personal API key", apiKeyRequest],
-    ["reading by items", "the ChatGPT plan", chatGptPlanRequest],
-    ["reading by items", "a personal API key", apiKeyRequest],
-  ] as const)("the %s through %s carries the plan and the CCTP's text, and nothing of the DPGF or the annex", async (path, _adapter, request) => {
-    const calls = await readerCalls(path);
-    expect(calls).toHaveLength(1);
-    const sent = await request(calls[0]);
-    for (const figure of forbiddenFigures()) expect(sent.text).not.toContain(figure);
-    expect(sent.text).not.toMatch(/dpgf lot|bordereau|Camille Fictive|aaaaaaaa-0000-4000-8000-0000000000d[12]/iu);
-    // The plan is the only file; the CCTP in text is recopied into the request's text, once.
-    expect(sent.files).toHaveLength(1);
-    expect(sent.text).toContain(`${PLAN_PRINT} feuille 2`);
-    expect(sent.texts.join("\n").split(CCTP_PRESCRIPTION)).toHaveLength(2);
-    expect(sent.texts.join("\n").match(/Contenu du document \(text\/plain\)/gu)).toHaveLength(1);
+  describe.each(["text", "pdf"] as const)("with a CCTP in %s", (form) => {
+    it.each(PATHS)("the %s through %s carries the plan and the CCTP's prescription, and nothing of the DPGF, of the annex or of what the CCTP plans and prices", async (path, _adapter, request) => {
+      const calls = await readerCalls(path, { form });
+      expect(calls).toHaveLength(1);
+      const sent = await request(calls[0]);
+      for (const figure of forbiddenFigures()) expect(sent.text).not.toContain(figure);
+      expect(sent.text).not.toMatch(/dpgf lot|bordereau|Camille Fictive|aaaaaaaa-0000-4000-8000-0000000000d[12]/iu);
+      // The plan is the only file; the CCTP's prescription is text, recopied into the request's text, once.
+      expect(sent.files).toHaveLength(1);
+      expect(sent.text).toContain(`${PLAN_PRINT} feuille 2`);
+      expect(sent.texts.join("\n").split(CCTP_PRESCRIPTION)).toHaveLength(2);
+      expect(sent.texts.join("\n").match(/Contenu du document \(text\/plain\)/gu)).toHaveLength(1);
+    });
+  });
+
+  // The decisive test at each adapter: the CCTP's planned quantity and its price change, and the request does not.
+  it.each(PATHS)("the %s through %s sends the same request for two dossiers whose CCTP differs only by its planned quantity and its price", async (path, _adapter, request) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T10:00:00.000Z") });
+    try {
+      const other = OTHER_CCTP_FIGURES;
+      const [first] = await readerCalls(path, { form: "pdf" });
+      const [second] = await readerCalls(path, { form: "pdf", figures: other });
+      const sent = [await request(first), await request(second)];
+      for (const figure of forbiddenFigures(undefined, other)) expect(sent[1].text).not.toContain(figure);
+      expect({ texts: sent[1].texts, files: sent[1].files }).toEqual({ texts: sent[0].texts, files: sent[0].files });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

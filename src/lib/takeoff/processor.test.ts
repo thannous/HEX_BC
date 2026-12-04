@@ -40,9 +40,9 @@ import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { sealedMeasuringOrder } from "@/lib/takeoff/item-list-seal-server";
 import {
-  ANNEX_NAME_FIGURE, CCTP_PRESCRIPTION, DPGF_FIGURES, DPGF_NAME_FIGURE, DPGF_RESERVATION_FIGURE, fictionalAnnex,
-  fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan, fictionalPreparationSnapshot, forbiddenFigures, MEMBER_RESERVATION,
-  PLAN_PRINT, readerRequestText, type DocumentaryFigures,
+  ANNEX_NAME_FIGURE, CCTP_PRESCRIPTION, CCTP_RESERVATION, DPGF_FIGURES, DPGF_NAME_FIGURE, DPGF_RESERVATION_FIGURE, fictionalAnnex,
+  fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan, fictionalPreparationSnapshot, forbiddenFigures, NUMBERED_CCTP_NAME, OTHER_CCTP_FIGURES, MEMBER_RESERVATION,
+  PLAN_PRINT, readerRequestText, type CctpFigures, type DocumentaryFigures,
 } from "@/lib/takeoff/plan-reading.test-fixtures";
 
 import type { StructuredCall, StructuredCallResult } from "@/lib/ai/structured-call";
@@ -321,7 +321,7 @@ function buildTakeoffExchange(
     ],
     metadata: {
       level: "A",
-      prompt_version: "takeoff-a-v1",
+      prompt_version: "takeoff-a-v2",
       file_type: "text/csv",
       schema_version: "v1",
       ...metadataOverrides,
@@ -347,7 +347,7 @@ function buildProviderResult(
     costCents: overrides.costCents ?? 0,
     durationMs: overrides.durationMs ?? 1_800,
     model: overrides.model ?? PROVIDER_MODEL,
-    promptVersion: overrides.promptVersion ?? "takeoff-a-v1",
+    promptVersion: overrides.promptVersion ?? "takeoff-a-v2",
   };
 }
 
@@ -1410,7 +1410,7 @@ describe("processLevelA", () => {
           { designation: "Tableau secours", quantity: 3, unit: "u", source_page: 1,
             source_file: "Feuil1", confidence: 0.93, evidence: "Ligne 2" },
         ]),
-        { model: PROVIDER_MODEL, promptVersion: "takeoff-a-v1" }
+        { model: PROVIDER_MODEL, promptVersion: "takeoff-a-v2" }
       )
     );
 
@@ -1710,11 +1710,11 @@ describe("processLevelB", () => {
     }, downloadFile: { bytes, mimeType: "application/pdf" } });
     const exchange = buildTakeoffExchange([
       { designation: "Symbole R+1", quantity: 3, unit: "u", source_page: 1, confidence: 0.9, evidence: "Plan retenu" },
-    ], [], { level: "B", prompt_version: "takeoff-b-v1", file_type: "application/pdf" });
+    ], [], { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" });
     const callProvider = vi.fn().mockImplementation(async (input) => {
       const sentPdf = await PDFDocument.load(Buffer.from(input.files[0].data, "base64"));
       expect(sentPdf.getPageCount()).toBe(1);
-      return buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v1" });
+      return buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" });
     });
     const result = await processLevelB(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
     expect(result.status).toBe("completed");
@@ -1756,14 +1756,14 @@ describe("processLevelB", () => {
       [],
       {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
       }
     );
     const callProvider = vi.fn().mockResolvedValue(
       buildProviderResult(exchange, {
         model: PROVIDER_MODEL,
-        promptVersion: "takeoff-b-v1",
+        promptVersion: "takeoff-b-v2",
       })
     );
 
@@ -1826,10 +1826,10 @@ describe("processLevelB", () => {
         },
       ],
       [],
-      { level: "B", prompt_version: "takeoff-b-v1", file_type: "application/pdf" }
+      { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" }
     );
     const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v1" })
+      buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" })
     );
 
     const result = await processLevelB(JOB_ID, {
@@ -2102,10 +2102,10 @@ describe("processLevelB", () => {
           source_file: `plan-set-${planSetId}.pdf`, confidence: 0.9, evidence: "Page 3" },
       ],
       [],
-      { level: "B", prompt_version: "takeoff-b-v1", file_type: "application/pdf" }
+      { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" }
     );
     const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v1" })
+      buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" })
     );
 
     await processLevelB(JOB_ID, {
@@ -2218,7 +2218,7 @@ describe("processLevelB", () => {
       [],
       {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
       }
     );
@@ -2240,7 +2240,7 @@ describe("processLevelB", () => {
     const callProvider = vi.fn().mockResolvedValue(
       buildProviderResult(exchange, {
         model: PROVIDER_MODEL,
-        promptVersion: "takeoff-b-v1",
+        promptVersion: "takeoff-b-v2",
       })
     );
 
@@ -2305,7 +2305,7 @@ describe("processLevelB", () => {
     const retryCallProvider = vi.fn().mockResolvedValue(
       buildProviderResult(exchange, {
         model: PROVIDER_MODEL,
-        promptVersion: "takeoff-b-v1",
+        promptVersion: "takeoff-b-v2",
       })
     );
 
@@ -2359,7 +2359,7 @@ describe("processLevelB", () => {
       [],
       {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
       }
     );
@@ -2378,7 +2378,7 @@ describe("processLevelB", () => {
       [],
       {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
       }
     );
@@ -2397,7 +2397,7 @@ describe("processLevelB", () => {
       [],
       {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
       }
     );
@@ -2410,7 +2410,7 @@ describe("processLevelB", () => {
           costCents: 20,
           durationMs: 900,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v1",
+          promptVersion: "takeoff-b-v2",
         })
       )
       .mockResolvedValueOnce(
@@ -2419,7 +2419,7 @@ describe("processLevelB", () => {
           costCents: 23,
           durationMs: 1_000,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v1",
+          promptVersion: "takeoff-b-v2",
         })
       )
       .mockResolvedValueOnce(
@@ -2428,7 +2428,7 @@ describe("processLevelB", () => {
           costCents: 26,
           durationMs: 1_100,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v1",
+          promptVersion: "takeoff-b-v2",
         })
       );
 
@@ -2492,7 +2492,7 @@ describe("processLevelB", () => {
       warnings: [],
       metadata: {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
         schema_version: "v1",
       },
@@ -2513,7 +2513,7 @@ describe("processLevelB", () => {
       [],
       {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
       }
     );
@@ -2526,7 +2526,7 @@ describe("processLevelB", () => {
           costCents: 15,
           durationMs: 700,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v1",
+          promptVersion: "takeoff-b-v2",
         })
       )
       .mockResolvedValueOnce(
@@ -2535,7 +2535,7 @@ describe("processLevelB", () => {
           costCents: 20,
           durationMs: 850,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v1",
+          promptVersion: "takeoff-b-v2",
         })
       );
 
@@ -2594,7 +2594,7 @@ describe("processLevelB", () => {
       [],
       {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
       }
     );
@@ -2622,7 +2622,7 @@ describe("processLevelB", () => {
       [],
       {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
       }
     );
@@ -2643,7 +2643,7 @@ describe("processLevelB", () => {
           costCents: 25,
           durationMs: 900,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v1",
+          promptVersion: "takeoff-b-v2",
         })
       )
       .mockResolvedValueOnce(
@@ -2652,7 +2652,7 @@ describe("processLevelB", () => {
           costCents: 26,
           durationMs: 950,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v1",
+          promptVersion: "takeoff-b-v2",
         })
       );
 
@@ -2710,7 +2710,7 @@ describe("processLevelB", () => {
       ],
       metadata: {
         level: "B",
-        prompt_version: "takeoff-b-v1",
+        prompt_version: "takeoff-b-v2",
         file_type: "application/pdf",
         schema_version: "v1",
       },
@@ -2720,7 +2720,7 @@ describe("processLevelB", () => {
     const callProvider = vi.fn().mockResolvedValue(
       buildProviderResult(emptyExchange, {
         model: PROVIDER_MODEL,
-        promptVersion: "takeoff-b-v1",
+        promptVersion: "takeoff-b-v2",
       })
     );
 
@@ -2873,13 +2873,13 @@ describe("processLevelC", () => {
           source_file: `Plan R+1.pdf | chunk ${index}/3`, confidence: 0.9, evidence: `Chunk ${index}` },
       ],
       warnings: [],
-      metadata: { level: "C", prompt_version: "takeoff-c-v1", file_type: "application/pdf", schema_version: "v1" },
+      metadata: { level: "C", prompt_version: "takeoff-c-v2", file_type: "application/pdf", schema_version: "v1" },
       confidence: 0.9,
     });
     const callProvider = vi.fn();
     for (const index of [1, 2, 3]) {
       callProvider.mockResolvedValueOnce(
-        buildProviderResult(chunkExchange(index), { model: PROVIDER_MODEL, promptVersion: "takeoff-c-v1" })
+        buildProviderResult(chunkExchange(index), { model: PROVIDER_MODEL, promptVersion: "takeoff-c-v2" })
       );
     }
 
@@ -2952,7 +2952,7 @@ describe("processLevelC", () => {
       ],
       metadata: {
         level: "C",
-        prompt_version: "takeoff-c-v1",
+        prompt_version: "takeoff-c-v2",
         file_type: "application/pdf",
         schema_version: "v1",
       },
@@ -2988,7 +2988,7 @@ describe("processLevelC", () => {
       ],
       metadata: {
         level: "C",
-        prompt_version: "takeoff-c-v1",
+        prompt_version: "takeoff-c-v2",
         file_type: "application/pdf",
         schema_version: "v1",
       },
@@ -3009,7 +3009,7 @@ describe("processLevelC", () => {
       warnings: [],
       metadata: {
         level: "C",
-        prompt_version: "takeoff-c-v1",
+        prompt_version: "takeoff-c-v2",
         file_type: "application/pdf",
         schema_version: "v1",
       },
@@ -3024,7 +3024,7 @@ describe("processLevelC", () => {
           costCents: 30,
           durationMs: 1_000,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-c-v1",
+          promptVersion: "takeoff-c-v2",
         })
       )
       .mockResolvedValueOnce(
@@ -3033,7 +3033,7 @@ describe("processLevelC", () => {
           costCents: 35,
           durationMs: 1_100,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-c-v1",
+          promptVersion: "takeoff-c-v2",
         })
       )
       .mockResolvedValueOnce(
@@ -3042,7 +3042,7 @@ describe("processLevelC", () => {
           costCents: 20,
           durationMs: 900,
           model: PROVIDER_MODEL,
-          promptVersion: "takeoff-c-v1",
+          promptVersion: "takeoff-c-v2",
         })
       );
 
@@ -3144,7 +3144,7 @@ describe("processLevelC", () => {
       warnings: [],
       metadata: {
         level: "C",
-        prompt_version: "takeoff-c-v1",
+        prompt_version: "takeoff-c-v2",
         file_type: "application/pdf",
         schema_version: "v1",
       },
@@ -3157,7 +3157,7 @@ describe("processLevelC", () => {
         costCents: 40,
         durationMs: 900,
         model: PROVIDER_MODEL,
-        promptVersion: "takeoff-c-v1",
+        promptVersion: "takeoff-c-v2",
       })
     );
 
@@ -3256,7 +3256,7 @@ describe("processLevelC", () => {
       warnings: [],
       metadata: {
         level: "C",
-        prompt_version: "takeoff-c-v1",
+        prompt_version: "takeoff-c-v2",
         file_type: "application/pdf",
         schema_version: "v1",
       },
@@ -3269,7 +3269,7 @@ describe("processLevelC", () => {
         costCents: 40,
         durationMs: 900,
         model: PROVIDER_MODEL,
-        promptVersion: "takeoff-c-v1",
+        promptVersion: "takeoff-c-v2",
       })
     );
 
@@ -3336,8 +3336,8 @@ describe("hypothesis preselection", () => {
     const exchange = buildTakeoffExchange([
       { designation: "Soudures inox", quantity: 48, unit: "u", source_page: 1, confidence: 0.95, evidence: "Supposées" },
       { designation: "Vanne DN 20", quantity: 4, unit: "u", source_page: 1, confidence: 0.95, evidence: "Repères V1 à V4" },
-    ], [], { level: "B", prompt_version: "takeoff-b-v1", file_type: "application/pdf" });
-    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v1" }));
+    ], [], { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" });
+    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" }));
     const result = await processLevelB(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
     expect(result.status).toBe("completed");
     const [weld, valve] = mock.state.takeoffItems;
@@ -3357,8 +3357,8 @@ describe("hypothesis preselection", () => {
     }, downloadFile: { bytes, mimeType: "application/pdf" } });
     const exchange = buildTakeoffExchange([
       { designation: "Soudures inox", quantity: 48, unit: "u", source_page: 1, confidence: 0.95, evidence: "Supposées" },
-    ], [], { level: "B", prompt_version: "takeoff-b-v1", file_type: "application/pdf" });
-    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v1" }));
+    ], [], { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" });
+    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" }));
     await processLevelB(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
     expect(mock.state.takeoffItems[0]).toMatchObject({ designation: "Soudures inox", is_excluded: false, exclusion_reason: null });
     expect(mock.state.takeoffItems[0].metadata.rule_inputs).toBeUndefined();
@@ -3569,7 +3569,7 @@ describe("an attempt of the second measuring order", () => {
     expect(processItemListLevelC).toHaveBeenCalledTimes(1);
     expect(vi.mocked(processItemListLevelC).mock.calls[0][0]).toMatchObject({ order: ORDER, job: expect.objectContaining({ id: JOB_ID,
       status: "processing" }), sourceFile: expect.objectContaining({ mimeType: "application/pdf" }) });
-    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v5" });
+    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v6" });
     // The first order's reading and end are never used for it.
     expect(call).not.toHaveBeenCalled();
     expect(mock.state.takeoffResults).toEqual([]);
@@ -3612,7 +3612,7 @@ describe("an attempt of the second measuring order", () => {
     const call = vi.fn();
     await expect(processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
       resolveProvider: localProvider(call) })).rejects.toMatchObject({ code: TakeoffErrorCode.INTERNAL_ERROR });
-    expect(mock.state.job).toMatchObject({ status: "failed", error_code: "INTERNAL_ERROR", prompt_version: "takeoff-c-v1" });
+    expect(mock.state.job).toMatchObject({ status: "failed", error_code: "INTERNAL_ERROR", prompt_version: "takeoff-c-v2" });
     expect(call).not.toHaveBeenCalled();
     expect(processItemListLevelC).not.toHaveBeenCalled();
   });
@@ -3626,7 +3626,7 @@ describe("an attempt of the second measuring order", () => {
     expect(vi.mocked(readTakeoffItemListOrder).mock.calls[0][1].launch_request_id ?? null).toBeNull();
     expect(processItemListLevelC).not.toHaveBeenCalled();
     expect(call).toHaveBeenCalled();
-    expect(mock.state.job.prompt_version).toBe("takeoff-c-v1");
+    expect(mock.state.job.prompt_version).toBe("takeoff-c-v2");
   });
 });
 
@@ -3642,8 +3642,13 @@ describe("what the free extraction hands its reader", () => {
   beforeEach(() => {
     vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "0");
     vi.clearAllMocks();
+    // A PDF records the second it was written: two requests compared byte for byte are built at the same date.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(FIXED_NOW) });
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
 
   /**
    * A job on the dossier's plan set whose preparation retained every piece of the dossier (as one confirmed before the
@@ -3651,10 +3656,11 @@ describe("what the free extraction hands its reader", () => {
    * beside the processor's own tables, by the filters of each query.
    */
   async function dossierJob(input: { level: "B" | "C"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
-    featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown }) {
+    cctp?: "pdf" | "text" | "scan"; cctpFigures?: CctpFigures; cctpName?: string; featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown }) {
     const plan = await fictionalPlan(input.planPages ?? 1);
     const dossier = fictionalDossier({ tenantId: TENANT_ID, projectId: PROJECT_ID, planSetId: DOSSIER_PLAN_SET },
-      { plan, pieces: [await fictionalDpgf(input.dpgf ?? "csv", input.figures), fictionalAnnex(), await fictionalCctp()] });
+      { plan, pieces: [await fictionalDpgf(input.dpgf ?? "csv", input.figures), fictionalAnnex(),
+        await fictionalCctp(input.cctp ?? "pdf", input.cctpFigures, input.cctpName)] });
     const snapshot = fictionalPreparationSnapshot(dossier.sources);
     const mock = createTakeoffProcessorSupabaseMock({ featureFlags: input.featureFlags, job: { level: input.level,
       plan_set_id: DOSSIER_PLAN_SET, preparation_snapshot: snapshot, source_file_name: null, source_file_path: null,
@@ -3699,10 +3705,13 @@ describe("what the free extraction hands its reader", () => {
     return { dossier, mock, fake, received, call, read };
   }
 
-  /** Nothing of a piece no reading receives: none of its figures, its name, its identifier, nor a person of the preparation. */
-  async function expectNothingDocumentary(received: Received, figures?: DocumentaryFigures) {
+  /**
+   * Nothing of a piece no reading receives: none of its figures, its name, its identifier, nor a person of the
+   * preparation. Nothing either of what the CCTP plans or prices: its quantity, its price, the reservation that cites one.
+   */
+  async function expectNothingDocumentary(received: Received, figures?: DocumentaryFigures, cctp?: CctpFigures) {
     const text = await readerRequestText(received);
-    for (const figure of forbiddenFigures(figures)) expect(text).not.toContain(figure);
+    for (const figure of forbiddenFigures(figures, cctp)) expect(text).not.toContain(figure);
     expect(text).not.toMatch(/dpgf|bordereau|Camille Fictive|aaaaaaaa-0000-4000-8000-0000000000d[12]/iu);
     return text;
   }
@@ -3713,10 +3722,12 @@ describe("what the free extraction hands its reader", () => {
     await expect(read()).resolves.toMatchObject({ status: "completed" });
     expect(received).toHaveLength(1);
     const text = await expectNothingDocumentary(received[0]);
-    // The CCTP, then the plan: what the plan prints, the prescription, the member's scope and answer, the instruction.
-    expect(received[0].files.map((file) => file.mimeType)).toEqual(["application/pdf", "application/pdf"]);
+    // The CCTP's prescription as text, then the plan: what the plan prints, the prescription, the reservation raised
+    // from the CCTP that carries no quantity, the member's scope and answer, the instruction.
+    expect(received[0].files.map((file) => file.mimeType)).toEqual(["text/plain", "application/pdf"]);
     expect(text).toContain(`${PLAN_PRINT} feuille 1`);
     expect(text).toContain(CCTP_PRESCRIPTION);
+    expect(text).toContain(CCTP_RESERVATION.question);
     expect(text).toContain("CCTP plomberie.pdf");
     expect(text).toContain(`Réseaux ${PLAN_PRINT} du RDC`);
     expect(text).toContain(MEMBER_RESERVATION.answer);
@@ -3725,6 +3736,29 @@ describe("what the free extraction hands its reader", () => {
     expect(fake.queries.filter((query) => query.table === "affaire_intake_documents")
       .map((query) => query.filters.find((filter) => filter.column === "id")?.value)).toEqual([[cctp.id], [cctp.id]]);
     expect(fake.storageCalls.map((entry) => entry.paths[0]).sort()).toEqual([cctp.storage_path, dossier.planFile.file_path].sort());
+  });
+
+  // A member's confirmation keeps a CCTP of which nothing is attached (a scan): the reading is told nothing of it,
+  // neither among its references nor among the pieces of its preparation.
+  it("neither attaches nor names a scanned CCTP that a member's confirmation retained, and reads the plan", async () => {
+    const { read, received, dossier } = await dossierJob({ level: "C", cctp: "scan", cctpName: "Cahier des clauses fictif" });
+    expect(dossier.sources.find((source) => source.kind === "cctp")).toMatchObject({ active: true, confirmed: true });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    expect(received).toHaveLength(1);
+    expect(received[0].files.map((file) => file.mimeType)).toEqual(["application/pdf"]);
+    const text = await expectNothingDocumentary(received[0]);
+    expect(text).toContain(`${PLAN_PRINT} feuille 1`);
+    expect(text).not.toMatch(/Cahier des clauses fictif|aaaaaaaa-0000-4000-8000-0000000000d3|"kind":"cctp"/u);
+  });
+
+  // The file name of a CCTP is written by the people who wrote the piece: a number in it is told to no reading.
+  it("names a CCTP whose file name carries a number by its rank among the references, wherever its prompt names it", async () => {
+    const { read, received } = await dossierJob({ level: "C", cctpName: NUMBERED_CCTP_NAME });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    const text = await expectNothingDocumentary(received[0]);
+    expect(text).toContain(CCTP_PRESCRIPTION);
+    expect(text).toContain("Pièce de référence 1");
+    expect(text).not.toContain("logements");
   });
 
   it("sends every fragment of a plan read in fragments the same pieces, and its own pages", async () => {
@@ -3762,6 +3796,21 @@ describe("what the free extraction hands its reader", () => {
     await first.read();
     await second.read();
     expect(first.received).toHaveLength(1);
+    expect(second.received).toEqual(first.received);
+  });
+
+  // The same for the CCTP: its planned quantity and its price change, and nothing a reader receives does.
+  it.each(["pdf", "text"] as const)("sends identical requests for two dossiers whose CCTP in %s differs only by its planned quantity and its price", async (cctp) => {
+    const other = OTHER_CCTP_FIGURES;
+    const first = await dossierJob({ level: "C", cctp });
+    const second = await dossierJob({ level: "C", cctp, cctpFigures: other });
+    expect(second.dossier.sources.find((source) => source.kind === "cctp")!.content_hash)
+      .not.toBe(first.dossier.sources.find((source) => source.kind === "cctp")!.content_hash);
+    await first.read();
+    await second.read();
+    expect(first.received).toHaveLength(1);
+    await expectNothingDocumentary(second.received[0], undefined, other);
+    // The snapshot's own digest of the CCTP is not part of a request: the two requests are the same, byte for byte.
     expect(second.received).toEqual(first.received);
   });
 

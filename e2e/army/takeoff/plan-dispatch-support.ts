@@ -70,6 +70,20 @@ export async function fictionalPlanPdf(label: string, pages: number) {
   return Buffer.from(await document.save());
 }
 
+/** What a reading of plans receives of the fictional CCTP: its line of prescription, alone (M653-02). */
+export const FICTIONAL_CCTP_PRESCRIPTION = "Canalisations en PVC, pose en apparent sur colliers.";
+
+/** A fictional CCTP of one page: a prescription, then a planned quantity that no reading of plans receives. */
+async function fictionalCctpPdf(title: string) {
+  const document = await PDFDocument.create();
+  const font = await document.embedFont(StandardFonts.Helvetica);
+  document.setTitle(title);
+  const page = document.addPage([595, 842]);
+  page.drawText(FICTIONAL_CCTP_PRESCRIPTION, { x: 60, y: 760, size: 12, font });
+  page.drawText("Prévoir 120 m de tube PVC en vide sanitaire (fictif).", { x: 60, y: 730, size: 12, font });
+  return Buffer.from(await document.save());
+}
+
 export type SeededPlan = { id: string; name: string; bytes: Buffer; hash: string; pages: number[] };
 
 /**
@@ -121,7 +135,7 @@ export async function seedPlanDossier(ui: WorkerUi, owner: WorkerOwner, plans: A
       inactive: plan.inactive === true, piece });
   }
   // A CCTP of the dossier: a common reference of every plan, never a unit.
-  const cctp = await fictionalPlanPdf(`${ui.army.runPrefix} CCTP`, 1);
+  const cctp = await fictionalCctpPdf(`${ui.army.runPrefix} CCTP`);
   // Stored where the dossier stores its pieces (tenant, affaire, upload, document, name): the worker reads no other key.
   const cctpPath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId, documentId: cctpId, fileName: "cctp.pdf" });
   if ((await setup.storage.from(AFFAIRE_INTAKE_BUCKET).upload(cctpPath, cctp, { contentType: "application/pdf" })).error) throw new Error("cctp bytes");

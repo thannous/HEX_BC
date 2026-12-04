@@ -16,12 +16,19 @@ import { toPreparationIntakeSource, toPreparationPlanSource } from "@/lib/takeof
  * A test reads the request a reader was sent (`readerRequestText`) and looks for them.
  */
 
-/** A PDF whose pages print these texts, each page's text readable in the PDF's own content. */
-export async function printedPdf(pages: readonly string[]) {
+/**
+ * A PDF whose pages print these texts, one printed line per line of text, each page's text readable in the PDF's own
+ * content and by a PDF reader (a standard font, Latin-1 characters). A PDF reader reads of a line what the page's width
+ * holds of it.
+ */
+export async function printedPdf(pages: readonly string[], layout: { width: number; fontSize: number } = { width: 595, fontSize: 12 }) {
   const pdf = await PDFDocument.create();
+  const font = pdf.context.register(pdf.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" }));
   for (const text of pages) {
-    const page = pdf.addPage([595, 842]);
-    page.node.set(PDFName.of("Contents"), pdf.context.register(pdf.context.stream(`BT /F1 12 Tf 40 780 Td (${text}) Tj ET`)));
+    const page = pdf.addPage([layout.width, 842]);
+    const lines = text.split("\n").map((line) => `(${line.replace(/[\\()]/g, "\\$&")}) Tj T*`).join(" ");
+    page.node.set(PDFName.of("Contents"), pdf.context.register(pdf.context.stream(`BT /F1 ${layout.fontSize} Tf 16 TL 40 780 Td ${lines} ET`)));
+    page.node.set(PDFName.of("Resources"), pdf.context.obj({ Font: { F1: font } }));
   }
   return Buffer.from(await pdf.save());
 }
@@ -60,12 +67,29 @@ export const DPGF_RESERVATION_FIGURE = "8118";
 /** What only the CCTP says, and what the plan alone prints. */
 export const CCTP_PRESCRIPTION = "pose en apparent sur colliers";
 export const PLAN_PRINT = "PVC DN 40";
+/**
+ * The planned quantity and the price the CCTP also carries, each in a passage of its own, the number of ouvrages it
+ * writes as the factor of a characteristic (`count`: « N x 30 m3/h »), the length it writes after a diameter on a line
+ * cut before its unit (`cut`: « Ø 22 x N », then « m »), and the figure of a reservation raised from the CCTP. A
+ * reading receives the CCTP's prescription and none of them.
+ */
+export type CctpFigures = { quantity: string; price: string; count: string; cut: string };
+export const CCTP_FIGURES: CctpFigures = { quantity: "3170", price: "46,90", count: "7413", cut: "9257" };
+/** A file name of the CCTP that carries a number of dwellings: a reading is told the reference's rank instead. */
+export const CCTP_NAME_FIGURE = "4848";
+export const NUMBERED_CCTP_NAME = `CCTP_Lot12_Plomberie_${CCTP_NAME_FIGURE}_logements`;
+/** The same CCTP with every figure changed: what a reader is sent must not change with them. */
+export const OTHER_CCTP_FIGURES: CctpFigures = { quantity: "9040", price: "77,10", count: "8126", cut: "6384" };
+export const CCTP_RESERVATION_FIGURE = "5775";
+/** The reservation raised from the CCTP that carries no quantity: a reading is told it. */
+export const CCTP_RESERVATION = { question: "Le CCTP impose-t-il des colliers isophoniques ?", answer: "Oui, sur tous les réseaux apparents." };
 /** The reservation a member typed without naming a piece. */
 export const MEMBER_RESERVATION = { question: "Quelle hauteur sous plafond retenir au RDC ?", answer: "2,70 m, le DN 40 passe en apparent." };
 
-/** Every figure a reader must never read, whatever the form of the DPGF. */
-export function forbiddenFigures(figures: DocumentaryFigures = DPGF_FIGURES) {
-  return [figures.quantity, figures.decimal, figures.price, DPGF_NAME_FIGURE, ANNEX_FIGURE, ANNEX_NAME_FIGURE, DPGF_RESERVATION_FIGURE];
+/** Every figure a reader must never read, whatever the form of the DPGF and of the CCTP. */
+export function forbiddenFigures(figures: DocumentaryFigures = DPGF_FIGURES, cctp: CctpFigures = CCTP_FIGURES) {
+  return [figures.quantity, figures.decimal, figures.price, DPGF_NAME_FIGURE, ANNEX_FIGURE, ANNEX_NAME_FIGURE, DPGF_RESERVATION_FIGURE,
+    cctp.quantity, cctp.price, cctp.count, cctp.cut, CCTP_RESERVATION_FIGURE, CCTP_NAME_FIGURE];
 }
 
 type Piece = { id: string; name: string; kind: "dpgf" | "cctp" | "other"; mime: string | null; bytes: Buffer };
@@ -100,12 +124,25 @@ export function fictionalAnnex(): Piece {
     bytes: Buffer.from(`Bordereau de prix : tube ${ANNEX_FIGURE} ml.`, "utf8") };
 }
 
-/** The fictional CCTP: a prescription, no quantity. In text, a provider's adapter recopies it into its request. */
-export async function fictionalCctp(form: "pdf" | "text" = "pdf"): Promise<Piece> {
-  const text = `CCTP plomberie : canalisations en PVC, ${CCTP_PRESCRIPTION}.`;
+/**
+ * The fictional CCTP, as a PDF or a text of six lines: a prescription, then a planned quantity, a price and a number of
+ * ouvrages in passages of their own, and a length cut from its unit by a line break (Latin-1 characters, which the PDF
+ * prints). As a `scan`: a PDF of one page without any text. `name`: its file name, without its extension.
+ */
+export async function fictionalCctp(form: "pdf" | "text" | "scan" = "pdf", figures: CctpFigures = CCTP_FIGURES, name = "CCTP plomberie"): Promise<Piece> {
+  const text = [`CCTP plomberie : canalisations en PVC, ${CCTP_PRESCRIPTION}.`,
+    `Prévoir ${figures.quantity} m de tube PVC en vide sanitaire.`,
+    `Tube PVC : ${figures.price} EUR HT le mètre.`,
+    `Bouches d'extraction ${figures.count} x 30 m3/h.`,
+    `Tube cuivre Ø 22 x ${figures.cut}`, "m en vide sanitaire."].join("\n");
   const base = { id: "aaaaaaaa-0000-4000-8000-0000000000d3", kind: "cctp" as const };
-  return form === "pdf" ? { ...base, name: "CCTP plomberie.pdf", mime: "application/pdf", bytes: await printedPdf([text]) }
-    : { ...base, name: "CCTP plomberie.txt", mime: "text/plain", bytes: Buffer.from(text, "utf8") };
+  if (form === "scan") {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([595, 842]);
+    return { ...base, name: `${name}.pdf`, mime: "application/pdf", bytes: Buffer.from(await pdf.save()) };
+  }
+  return form === "pdf" ? { ...base, name: `${name}.pdf`, mime: "application/pdf", bytes: await printedPdf([text]) }
+    : { ...base, name: `${name}.txt`, mime: "text/plain", bytes: Buffer.from(text, "utf8") };
 }
 
 /** The fictional plan, each page printing its own label after what the plan says of the pipe. */
@@ -158,12 +195,14 @@ export function fictionalDossier(ids: Ids, input: { plan: Buffer; pieces: readon
 
 /**
  * A member's confirmed preparation of these sources: its scope typed by the member, a reservation the member typed
- * without a piece, and one raised from the DPGF when the dossier has one.
+ * without a piece, one raised from the DPGF when the dossier has one, and two raised from the CCTP when it has one: one
+ * that carries a planned quantity, one that carries none.
  */
 export function fictionalPreparationSnapshot(sources: TakeoffPreparationSource[], options: {
   objective?: TakeoffObjective; adjust?: (preparation: TakeoffPreparation) => void } = {}) {
   const preparation = createEmptyTakeoffPreparation();
   const dpgf = sources.find((source) => source.kind === "dpgf");
+  const cctp = sources.find((source) => source.kind === "cctp");
   preparation.objective = options.objective ?? (dpgf ? ["extract_quantities", "compare_dpgf"] : "extract_quantities");
   preparation.objective_confirmed = true;
   preparation.scope.inclusions = [`Réseaux ${PLAN_PRINT} du RDC`];
@@ -180,6 +219,12 @@ export function fictionalPreparationSnapshot(sources: TakeoffPreparationSource[]
     ...(dpgf ? [{ id: "dpgf-quantite", question: `La DPGF prévoit ${DPGF_RESERVATION_FIGURE} ml de tube : est-ce le marché ?`,
       answer: `Oui, ${DPGF_RESERVATION_FIGURE} ml.`, impact: "reservation" as const, status: "answered" as const,
       responsible: "Camille Fictive", source_document_id: dpgf.document_id, page: null }] : []),
+    ...(cctp ? [
+      { id: "cctp-quantite", question: `Le CCTP prévoit ${CCTP_RESERVATION_FIGURE} m de tube : est-ce le marché ?`, answer: "Oui.",
+        impact: "reservation" as const, status: "answered" as const, responsible: "Camille Fictive", source_document_id: cctp.document_id, page: null },
+      { id: "cctp-colliers", ...CCTP_RESERVATION, impact: "reservation" as const, status: "answered" as const,
+        responsible: "Camille Fictive", source_document_id: cctp.document_id, page: null },
+    ] : []),
   ];
   options.adjust?.(preparation);
   return createTakeoffPreparationSnapshot({ preparation, revision: 1, confirmedBy: "11111111-1111-4111-8111-111111111111",

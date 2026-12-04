@@ -383,7 +383,7 @@ export function configLabel(config: { provider: LabProvider; api_provider?: AiAp
   return config.provider === "api_key" ? `Clé API ${AI_API_PROVIDER_LABELS[config.api_provider ?? "openai"]} · ${label}` : label;
 }
 
-/** « takeoff-c-v1 · 1a2b3c4d » or « questions · 1a2b3c4d ». */
+/** « takeoff-c-v2 · 1a2b3c4d » or « questions · 1a2b3c4d ». */
 export function promptVersionLabel(version: string) {
   const [base, sha] = version.includes("+") ? version.split("+") : ["questions", version];
   return `${base} · ${sha.slice(0, 8)}`;

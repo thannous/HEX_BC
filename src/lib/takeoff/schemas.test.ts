@@ -28,7 +28,7 @@ function createBasePayload(level: "A" | "B" | "C") {
     ],
     metadata: {
       level,
-      prompt_version: "takeoff-a-v1",
+      prompt_version: "takeoff-a-v2",
       file_type: "csv",
       schema_version: "v1",
     },

@@ -151,9 +151,18 @@ export type TakeoffLaunchManifest = {
     /**
      * Retained in the dossier but not attached: no stored copy to read, a stored object that is not this piece's in this
      * affaire, a format the analysis does not read, content the worker cannot read (a corrupt or protected PDF, an invalid
-     * workbook), or past the bounds of the references.
+     * workbook), past the bounds of the references, or a CCTP the reading rule attaches nothing of (M653-02: no
+     * readable text, or no passage of prescription).
      */
-    references_omitted: Array<{ id: string; name: string; reason: "unreadable" | "outside_affaire" | "unsupported_format" | "invalid" | "limit" }>;
+    references_omitted: Array<{ id: string; name: string;
+      reason: "unreadable" | "outside_affaire" | "unsupported_format" | "invalid" | "limit" | "no_text" | "no_prescription" }>;
+    /**
+     * Attached, less the passages the reading rule withheld (M653-02: a planned quantity, a price, a lump sum) and the
+     * pages whose text was not read whole (`unread_pages`: not read in the time allowed, unreadable, or cut at a bound):
+     * how many, never their text. Absent from a manifest sealed before the rule, and from a member's command, whose
+     * confirmation does not keep the count.
+     */
+    references_withheld?: Array<{ id: string; name: string; passages: number; unread_pages?: number }>;
   };
   preparation: { revision: number; rule_version: 1 };
   /** The request's budget over every attempt of its jobs (lot 2: the tenant's per-job budget of the detailed reading). */
@@ -166,6 +175,7 @@ type TakeoffLaunchManifestInput = {
   intakeDocumentByPlanFile: ReadonlyMap<string, { intakeDocumentId: string; generation: string | null }>;
   omittedPlans: TakeoffLaunchManifest["coverage"]["plans_omitted"];
   omittedReferences: TakeoffLaunchManifest["coverage"]["references_omitted"];
+  withheldReferences?: NonNullable<TakeoffLaunchManifest["coverage"]["references_withheld"]>;
   preparationRevision: number;
   budget: TakeoffLaunchManifest["budget"];
   /** The free extraction unless the second order is activated (lot 4). */
@@ -179,7 +189,8 @@ export function buildTakeoffLaunchManifest(input: TakeoffLaunchManifestInput): T
     format_version: 1, intent: input.intent, order: input.order ?? TAKEOFF_FREE_EXTRACTION_ORDER,
     units: [{ key: TAKEOFF_GROUPED_UNIT_KEY, plans: plans.map((plan) => plan.entry_key) }],
     plans, references,
-    coverage: { plans_retained: plans.length, plans_omitted: input.omittedPlans, references_omitted: input.omittedReferences },
+    coverage: { plans_retained: plans.length, plans_omitted: input.omittedPlans, references_omitted: input.omittedReferences,
+      ...(input.withheldReferences?.length ? { references_withheld: input.withheldReferences } : {}) },
     preparation: { revision: input.preparationRevision, rule_version: 1 },
     budget: input.budget,
   };

@@ -188,7 +188,7 @@ function baseJob(
       input.source_file_path ??
       `${tenantId}/${id}/${"a".repeat(64)}-niveau-a.csv`,
     plan_set_id: input.plan_set_id ?? null,
-    prompt_version: input.prompt_version ?? "takeoff-a-v1",
+    prompt_version: input.prompt_version ?? "takeoff-a-v2",
     schema_version: input.schema_version ?? "v1",
     model: input.model ?? "account-model",
     thinking_level: input.thinking_level ?? null,

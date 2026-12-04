@@ -35,24 +35,24 @@ async function plan(pages: number) {
 }
 
 const DPGF_ROWS = "Lavabo;9876,5;u;120,00 €";
+const CCTP_PASSAGE = "Lavabos en porcelaine posés sur consoles.";
 const DPGF_PIECE = { kind: "dpgf", documentId: "77777777-7777-4777-8777-777777777771", name: "DPGF plomberie.xlsx", revision: "A" };
-const DPGF_CONTENT = { data: Buffer.from(DPGF_ROWS, "utf8"), mimeType: "text/plain" as const, provenance: "Classeur joint en CSV." };
+const DPGF_CONTENT = { passages: [DPGF_ROWS] };
 
 /** The written pieces a preparation retains, as the reading rule admits them: the CCTP, and nothing for the DPGF. */
-async function admittedReferences() {
-  const admitted = await Promise.all([
+function admittedReferences() {
+  return [
     PlanReadingReference.admit(DPGF_PIECE, DPGF_CONTENT),
     PlanReadingReference.admit({ kind: "cctp", documentId: "77777777-7777-4777-8777-777777777772", name: "CCTP plomberie.pdf", revision: "B" },
-      { data: Buffer.from("%PDF-1.4 cctp"), mimeType: "application/pdf", provenance: "Pages du PDF joint." }),
-  ]);
-  return admitted.filter((reference) => reference !== null);
+      { passages: [CCTP_PASSAGE] }),
+  ].flatMap((admission) => admission?.reference ?? []);
 }
 
 /** A plan of 20 retained pages, the original pages 101 to 120 of its file: fragments 1–10, 9–18, 17–20. */
 async function read(call = controlledPosteCall(), items = ITEMS) {
   return readPlanAgainstItemList({ call, job: JOB, items, listRevision: 5, model: "controlled", config: CONFIG,
     pdf: { fileName: "Plan RDC.pdf", bytes: await plan(20), originalPageNumbers: Array.from({ length: 20 }, (_, index) => 101 + index) },
-    references: await admittedReferences() });
+    references: admittedReferences() });
 }
 
 describe("readPlanAgainstItemList", () => {
@@ -81,8 +81,8 @@ describe("readPlanAgainstItemList", () => {
     await read(call);
 
     for (const received of call.received) {
-      expect(received.files.map((file) => file.mimeType)).toEqual(["application/pdf", "application/pdf"]);
-      expect(Buffer.from(received.files[0].data, "base64").toString()).toBe("%PDF-1.4 cctp");
+      expect(received.files.map((file) => file.mimeType)).toEqual(["text/plain", "application/pdf"]);
+      expect(Buffer.from(received.files[0].data, "base64").toString()).toBe(CCTP_PASSAGE);
       expect(received.prompt).toContain("CCTP plomberie.pdf");
       expect(received.prompt).not.toMatch(/DPGF plomberie|9876|120,00|00000000-0000-4000-8000|77777777-|99999999-|88888888-/u);
     }
@@ -96,7 +96,7 @@ describe("readPlanAgainstItemList", () => {
     const call = controlledPosteCall();
     // @ts-expect-error An object of the same shape is not a reference for the compiler: only `admit` makes one.
     const forged: PlanReadingReference = { kind: "cctp", documentId: DPGF_PIECE.documentId, name: DPGF_PIECE.name, revision: null,
-      provenance: DPGF_CONTENT.provenance, file: { data: DPGF_CONTENT.data.toString("base64"), mimeType: "text/plain" } };
+      provenance: "Classeur joint en CSV.", file: { data: Buffer.from(DPGF_ROWS, "utf8").toString("base64"), mimeType: "text/plain" } };
     await expect(readPlanAgainstItemList({ call, job: JOB, items: ITEMS, listRevision: 5, model: "controlled", config: CONFIG,
       pdf: { fileName: "Plan RDC.pdf", bytes: await plan(2) }, references: [forged] })).rejects.toThrow("did not admit");
     expect(call.received).toEqual([]);
@@ -133,7 +133,7 @@ describe("readPlanAgainstItemList", () => {
     const failure = await readPlanAgainstItemList({ call: async () => { throw spent; }, job: JOB, items: ITEMS, listRevision: 5,
       model: "controlled", config: CONFIG, pdf: { fileName: "Plan RDC.pdf", bytes: await plan(4) } }).catch((error: unknown) => error);
     expect(extractLevelCChunkMetricsFromError(failure).map((metric) => [metric.status, metric.token_count])).toEqual([["failed", 750]]);
-    const version = controlledPosteCall(posteNotFound, { alter: (output) => ({ ...output, prompt_version: "takeoff-c-v1" }) });
+    const version = controlledPosteCall(posteNotFound, { alter: (output) => ({ ...output, prompt_version: "takeoff-c-v2" }) });
     await expect(read(version)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
     const other = controlledPosteCall(posteNotFound, { alter: (output) => ({ ...output, chunk_id: "f9-b1" }) });
     await expect(read(other)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA,

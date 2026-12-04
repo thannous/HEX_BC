@@ -34,7 +34,7 @@ function createExchange(input: {
     warnings: input.warnings ?? [],
     metadata: {
       level: "C",
-      prompt_version: "takeoff-c-v1",
+      prompt_version: "takeoff-c-v2",
       file_type: "application/pdf",
       schema_version: "v1",
     },

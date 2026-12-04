@@ -668,7 +668,7 @@ describe("a structured call for the lab", () => {
   const items = { items: [
     { designation: "Tuyauterie cuivre DN20", quantity: 12.5, unit: "m", source_page: 1, confidence: 0.99, evidence: "Cotes 5,00 m et 7,50 m" },
     { designation: "Vanne isolement DN20", quantity: 4, unit: "u", source_page: 1, confidence: 0.99, evidence: "Repères V1 à V4" },
-  ], warnings: [], confidence: 0.9, metadata: { level: "C", prompt_version: "takeoff-c-v1", file_type: "pdf", schema_version: "v1" } };
+  ], warnings: [], confidence: 0.9, metadata: { level: "C", prompt_version: "takeoff-c-v2", file_type: "pdf", schema_version: "v1" } };
   const prepareCall = (service: ReturnType<typeof access>["service"], overrides: Record<string, unknown> = {}) => service.prepare(OWNER, {
     expectedVersion: 1, model: "gpt-6.1-terra", reasoningEffort: "medium", prompt: "Extrais les quantités.", schema: TakeoffExchangeSchema,
     files: [pdf], allotmentNanoUsd: 1_000_000_000, outputCap: 32_000, minOutputTokens: 8_000, ...overrides,

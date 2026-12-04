@@ -650,20 +650,26 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     expect(screen.queryByText("La préparation n’est pas enregistrée.")).not.toBeInTheDocument();
   });
 
-  it("says under each piece and in the recap that the plan measures and the DPGF compares after the measure", async () => {
+  it("says under each piece and in the recap that the plan measures, the CCTP gives its prescription alone and the DPGF compares after the measure", async () => {
     const dpgf = takeoffPreparationSourceSchema.parse({ ...SOURCE, document_id: "dpgf-1", document_name: "DPGF plomberie.csv", kind: "dpgf",
       source_version: "dpgf-a" });
-    stored.sources = [SOURCE, dpgf];
-    availableSources = [SOURCE, dpgf];
+    const cctp = takeoffPreparationSourceSchema.parse({ ...SOURCE, document_id: "cctp-1", document_name: "CCTP plomberie.pdf", kind: "cctp",
+      source_version: "cctp-a" });
+    const prescription = "Seule sa prescription technique est transmise au lecteur de plans.";
+    stored.sources = [SOURCE, cctp, dpgf];
+    availableSources = [SOURCE, cctp, dpgf];
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await openOptions();
     fireEvent.click(await screen.findByRole("button", { name: /Mes documents/ }));
     const piece = (name: string) => within(screen.getByLabelText(`Utiliser ${name}`).closest("label")!.parentElement!);
     expect(piece(SOURCE.document_name).getByText("Utilisé pour mesurer")).toBeInTheDocument();
+    expect(piece(cctp.document_name).getByText(prescription)).toBeInTheDocument();
+    expect(piece(SOURCE.document_name).queryByText(prescription)).not.toBeInTheDocument();
     expect(piece(dpgf.document_name).getByText("Utilisée après la mesure pour comparer, une fois importée. Non transmise au lecteur de plans.")).toBeInTheDocument();
     expect(piece(dpgf.document_name).queryByText("Utilisé pour mesurer")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Vérifier et lancer/ }));
     expect(await screen.findByText(`${SOURCE.document_name} · A · pages 1 · Utilisé pour mesurer ; `
+      + `${cctp.document_name} · A · pages 1 · ${prescription} ; `
       + `${dpgf.document_name} · A · pages 1 · Utilisée après la mesure pour comparer, une fois importée. Non transmise au lecteur de plans.`)).toBeInTheDocument();
   });
 

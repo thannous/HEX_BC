@@ -12,7 +12,7 @@ const stage = z.enum(["technical_rooms", "risers", "metering", "floor_distributi
 const uuid = z.string().uuid();
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 export const MAX_DOSSIER_ITEMS = 100;
-export const DOSSIER_PROPOSAL_PROMPT_VERSION = "takeoff_dossier_postes_v1";
+export const DOSSIER_PROPOSAL_PROMPT_VERSION = "takeoff_dossier_postes_v2";
 
 const qualifier = z.string().trim().min(1).max(120).nullable();
 const candidate = z.object({

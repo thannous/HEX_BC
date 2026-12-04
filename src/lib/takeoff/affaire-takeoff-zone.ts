@@ -68,7 +68,12 @@ export type AffaireTakeoffZoneRequest = {
   coverage: null | {
     plansRetained: number;
     plansOmitted: Array<{ name: string; reason: "alternate" | "identical_copy" | "unsupported_format" | "not_requested" | "not_selected" }>;
-    referencesOmitted: Array<{ name: string; reason: "unreadable" | "unsupported_format" | "limit" }>;
+    referencesOmitted: Array<{ name: string; reason: "unreadable" | "unsupported_format" | "limit" | "no_text" | "no_prescription" }>;
+    /**
+     * The CCTP the reading received less a part: the passages kept for the comparison (a planned quantity, a price, a
+     * lump sum) and the pages whose text was not read whole: how many of each.
+     */
+    referencesWithheld?: Array<{ name: string; passages: number; unreadPages?: number }>;
   };
   /** The event of its end: the members' notification and its e-mail. */
   completionEventId: string | null;

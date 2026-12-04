@@ -86,7 +86,7 @@ function makeJob(overrides: Partial<StoredJob> = {}): StoredJob {
     source_file_type: "application/pdf",
     source_file_size_bytes: 1024,
     source_file_path: `${TENANT_ID}/${JOB_ID}/plan.pdf`,
-    prompt_version: "takeoff-a-v1",
+    prompt_version: "takeoff-a-v2",
     schema_version: "v1",
     model: "gemini-3-flash-preview",
     thinking_level: "high",
