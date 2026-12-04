@@ -1,6 +1,12 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { readFileSync } from "node:fs";
+
+import mergeone from "./scripts/eslint/mergeone-rules.mjs";
+
+// Files that predate a convention rule. An entry leaves when its file complies; none is added.
+const lintBaselines = JSON.parse(readFileSync(new URL("./config/lint-baselines.json", import.meta.url), "utf8"));
 
 // Guards that replace the static-source tests removed under the E2E-first policy.
 // Table, column and RPC names are ASCII: an accent pass once rewrote "reference" into
@@ -56,9 +62,38 @@ const noArtisanRouteAuth = {
     "Route handlers resolve the caller through getAuthenticatedTenantContext() or getAuthenticatedContext() from @/lib/auth/tenant-context, never auth.getUser().",
 };
 
+const uiLegacyHosts = [
+  "src/components/ui-legacy/**",
+  "src/components/estimates/EstimateEditorTable.tsx",
+  "src/components/estimates/components/estimate-editor-table/**",
+  "src/components/estimates/components/estimate-editor-row/**",
+];
+const testSources = ["src/**/*.test.{ts,tsx}", "src/test/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx,mjs}"];
+// A convention rule with the count of places that predate it, per file (see scripts/eslint/mergeone-rules.mjs).
+const conventionRule = (rule) => ["error", { baseline: lintBaselines[rule] }];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  { plugins: { mergeone } },
+  {
+    files: testSources,
+    rules: {
+      "mergeone/no-snapshot-assertion": conventionRule("mergeone/no-snapshot-assertion"),
+      "mergeone/no-fixed-delay": conventionRule("mergeone/no-fixed-delay"),
+    },
+  },
+  {
+    files: ["src/**/*.tsx", "e2e/**/*.tsx"],
+    ignores: uiLegacyHosts,
+    rules: { "mergeone/no-legacy-class": conventionRule("mergeone/no-legacy-class") },
+  },
+  {
+    // Screens are built from src/components/ui; that folder is where the raw elements live.
+    files: ["src/app/**/*.tsx", "src/components/**/*.tsx"],
+    ignores: ["src/components/ui/**", "src/**/*.test.tsx", ...uiLegacyHosts],
+    rules: { "mergeone/no-raw-primitive": conventionRule("mergeone/no-raw-primitive") },
+  },
   {
     // eslint-plugin-react-hooks 7.1 enables React Compiler diagnostics through
     // the Next.js preset. The application does not enable React Compiler yet;
@@ -103,12 +138,7 @@ const eslintConfig = defineConfig([
     // API, NumberInput and the shell modules it still hosts; the frozen estimate grid keeps
     // its Modal / ConfirmModal / Popover.
     files: ["src/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}"],
-    ignores: [
-      "src/components/ui-legacy/**",
-      "src/components/estimates/EstimateEditorTable.tsx",
-      "src/components/estimates/components/estimate-editor-table/**",
-      "src/components/estimates/components/estimate-editor-row/**",
-    ],
+    ignores: uiLegacyHosts,
     rules: {
       "no-restricted-imports": [
         "error",

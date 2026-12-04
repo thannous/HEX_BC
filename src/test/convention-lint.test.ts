@@ -1,0 +1,104 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+// The convention rules of scripts/eslint/mergeone-rules.mjs replace sentences of AGENTS.md. A rule that
+// no longer fires would bring the convention back to nobody's attention: these tests lint virtual sources
+// with the repository's real configuration.
+const eslint = new ESLint({ cwd: process.cwd() });
+
+async function reported(code: string, filePath: string, rule: string) {
+  const [result] = await eslint.lintText(code, { filePath });
+  return result.messages.filter((message) => message.ruleId === `mergeone/${rule}`).map((message) => message.message);
+}
+
+describe("convention lint rules", () => {
+  // ESLint reuses a cached result while this identity is unchanged: it must follow the code of the rules.
+  it("names the plugin by a digest of its rules in the configuration ESLint caches on", async () => {
+    const digest = createHash("sha256").update(fs.readFileSync("scripts/eslint/mergeone-rules.mjs")).digest("hex").slice(0, 16);
+    // The cache keys on the serialized configuration, where a plugin is its namespace, name and version.
+    const serialized = JSON.parse(JSON.stringify(await eslint.calculateConfigForFile("src/lib/probe.test.ts")));
+    expect(serialized.plugins).toContain(`mergeone:mergeone@${digest}`);
+  }, 60_000);
+
+  it("refuses a snapshot assertion in a test", async () => {
+    const code = 'import { expect, it } from "vitest";\nit("x", () => { expect({ a: 1 }).toMatchInlineSnapshot(); });\n';
+    expect(await reported(code, "src/lib/probe.test.ts", "no-snapshot-assertion")).toHaveLength(1);
+  }, 60_000);
+
+  it.each([
+    ["a promised timer", "export async function settle() { await new Promise((resolve) => setTimeout(resolve, 500)); }"],
+    ["a promised timer with a block body", "export async function settle() { await new Promise<void>((done) => { window.setTimeout(done, 1_500); }); }"],
+    ["a named sleep helper", "declare function pause(ms: number): Promise<void>;\nexport async function settle() { await pause(3_000); }"],
+    ["Playwright's waitForTimeout", "export async function settle(page: { waitForTimeout(ms: number): Promise<void> }) { await page.waitForTimeout(250); }"],
+    ["Node's promise timer", 'import { setTimeout as wait } from "node:timers/promises";\nexport async function settle() { await wait(1_000); }'],
+    ["the promise timer of a namespace", 'import * as timers from "node:timers/promises";\nexport async function settle() { await timers.setTimeout(1_000); }'],
+    ["a loop that only counts its turns", "declare function sleep(ms: number): Promise<void>;\nexport async function settle() { for (let turn = 0; turn < 5; turn += 1) await sleep(1_000); }"],
+    ["a counted loop whose only exit belongs to a callback", "declare function sleep(ms: number): Promise<void>;\nexport async function settle(items: string[]) { for (const item of items) { items.filter((other) => { return other !== item; }); await sleep(1_000); } }"],
+  ])("refuses a fixed delay written as %s", async (_form, code) => {
+    expect(await reported(code, "e2e/army/local/probe.e2e.ts", "no-fixed-delay")).toHaveLength(1);
+  }, 60_000);
+
+  it.each([
+    ["the interval of a poll", "export async function until(ready: () => boolean) { while (!ready()) await new Promise((resolve) => setTimeout(resolve, 50)); }"],
+    ["a counted poll that stops on its condition", "declare function sleep(ms: number): Promise<void>;\nexport async function until(ready: () => boolean) { for (let turn = 0; turn < 200 && !ready(); turn += 1) await sleep(20); }"],
+    ["a counted retry that leaves on success", "declare function sleep(ms: number): Promise<void>;\nexport async function retry(attempt: () => Promise<boolean>) { for (let turn = 0; turn < 5; turn += 1) { if (await attempt()) return; await sleep(250); } }"],
+    ["a task-queue flush", "export async function flush() { await new Promise((resolve) => setTimeout(resolve, 0)); }"],
+    ["a deadline racing the awaited result", 'export const deadline = () => new Promise<string>((resolve) => setTimeout(() => resolve("late"), 2_000));'],
+  ])("accepts %s", async (_form, code) => {
+    expect(await reported(code, "src/lib/probe.test.ts", "no-fixed-delay")).toEqual([]);
+  }, 60_000);
+
+  it("names each legacy button and form class of a screen", async () => {
+    const code = 'export const Probe = ({ on }: { on: boolean }) => <a className={`btn btn-primary ${on ? "form-input" : "rounded"}`}>x</a>;\n';
+    const messages = await reported(code, "src/components/probe/Probe.tsx", "no-legacy-class");
+    expect(messages.map((message) => /'([^']+)'/u.exec(message)?.[1])).toEqual(["btn", "btn-primary", "form-input"]);
+  }, 60_000);
+
+  it("refuses raw form elements in a screen and names the component to use", async () => {
+    const code = "export const Probe = () => <form><button>ok</button><input /><input type=\"email\" /><select /><textarea /></form>;\n";
+    const messages = await reported(code, "src/components/probe/Probe.tsx", "no-raw-primitive");
+    expect(messages.map((message) => /^Use (.+) from/u.exec(message)?.[1])).toEqual([
+      "Button or IconButton", "Input", "Input", "NativeSelect or Combobox", "Textarea",
+    ]);
+  }, 60_000);
+
+  it("accepts the inputs that have no component, and raw elements inside the component library", async () => {
+    const inputs = 'export const Probe = () => <p><input type="checkbox" /><input type="file" hidden /><input type="radio" /></p>;\n';
+    expect(await reported(inputs, "src/components/probe/Probe.tsx", "no-raw-primitive")).toEqual([]);
+    const library = "export const Button = () => <button>ok</button>;\n";
+    expect(await reported(library, "src/components/ui/probe.tsx", "no-raw-primitive")).toEqual([]);
+  }, 60_000);
+});
+
+// A file that predates a rule keeps its count in config/lint-baselines.json. The count is exact: the
+// lint of every push, not a separate inventory, refuses one more place and asks to lower it at one fewer.
+describe("convention lint baselines", () => {
+  const file = "src/components/probe/Probe.tsx";
+  const screen = (buttons: number) => `export const Probe = () => <p>${"<button>ok</button>".repeat(buttons)}</p>;\n`;
+  const withBaseline = new ESLint({
+    cwd: process.cwd(),
+    overrideConfig: [{ files: [file], rules: { "mergeone/no-raw-primitive": ["error", { baseline: { [file]: 2 } }] } }],
+  });
+  const messageIds = async (buttons: number) => {
+    const [result] = await withBaseline.lintText(screen(buttons), { filePath: file });
+    return result.messages.filter((message) => message.ruleId === "mergeone/no-raw-primitive").map((message) => message.messageId);
+  };
+
+  it("stays silent on a file at exactly its count", async () => {
+    expect(await messageIds(2)).toEqual([]);
+  }, 60_000);
+
+  it("reports every place of a file that breaks the rule once more than its count", async () => {
+    // The summary sits on the first line, ahead of the places it counts.
+    expect(await messageIds(3)).toEqual(["grown", "primitive", "primitive", "primitive"]);
+  }, 60_000);
+
+  it("asks to lower the count of a file that breaks the rule less often", async () => {
+    const [result] = await withBaseline.lintText(screen(1), { filePath: file });
+    expect(result.messages.map((message) => message.message)).toEqual([expect.stringContaining("Lower its entry to 1.")]);
+    expect(await messageIds(0)).toEqual(["shrunk"]);
+  }, 60_000);
+});

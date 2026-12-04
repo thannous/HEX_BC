@@ -14,7 +14,7 @@ import { assertOwnedLocalBackend, createdData, insertLegacyV1Draft, type Envelop
 // in Expert mode only, and the UI mode is stored on the account's profile: the journey runs as its
 // own disposable owner, born in Expert mode, with its own tenant and catalogue (dedicated-owner.ts),
 // so that the critical selection runs it at two workers without touching the shared campaign
-// account (docs/testing/tester-army-ci.md, « Parcours V1 des totaux dans la sélection des PR »).
+// account.
 const options = { session: "army", tags: ["critical", "local", "version-totals"], timeout: 240_000 } as const;
 
 // Fixed margin x1, 20 % VAT, no discount, no rounding: 3 u at 10,00 € (seeded, consistent),

@@ -12,8 +12,7 @@ import { assertOwnedLocalBackend, createdData, insertLegacyV1Draft, type Envelop
 // (legacy-v1-draft-support). The journeys work in Expert mode. The UI mode is stored on the account's
 // profile and suggestion rules are tenant-wide, so each journey runs as its own disposable owner, born
 // in Expert mode, with its own tenant, labour role and rule (dedicated-owner.ts): the critical
-// selection runs them at two workers without touching the shared campaign account
-// (docs/testing/tester-army-ci.md, « Parcours V1 des totaux dans la sélection des PR »).
+// selection runs them at two workers without touching the shared campaign account.
 const options = { session: "army", tags: ["critical", "local", "version-totals"], timeout: 240_000 } as const;
 type Ui = Parameters<typeof expectStoredTotalsMatchLines>[0];
 type SeededLine = Awaited<ReturnType<typeof seedLegacyV1Line>>;

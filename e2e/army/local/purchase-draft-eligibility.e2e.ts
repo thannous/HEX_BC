@@ -25,7 +25,7 @@ type Preparation = {
   blocked_lines: Array<{ item_id: string; reason: string; reason_detail: string }>;
 };
 
-// Failure modes preceded the implementation in purchase-draft-eligibility.md.
+// The original failure modes are in the history of docs/testing/purchase-draft-eligibility.md.
 // Only the isolated native Supabase runtime may host these fixtures.
 test("local purchase drafts recheck current supplier conditions without changing the estimate", {
   session: "army", tags: ["critical", "local", "business-corpus"], trace: "off", timeout: 300_000,

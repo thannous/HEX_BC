@@ -343,7 +343,7 @@ describe("ci-main-proof cryptographic reuse", () => {
   it("reuses a lean Node result only when one protected main run proves both full shards", async () => {
     const { root, base, prHead, merge } = createRlsFixtureRepo();
     for (const file of ["vitest.critical.config.ts", "next.config.ts", "postcss.config.mjs", "eslint.config.mjs", "e2e.config.ts",
-      "openapi.json", "docs/testing/shared-supabase-applications.json", "docs/testing/tester-army-ci.md"]) writeFixtureFile(root, file, "{}");
+      "openapi.json", "docs/testing/shared-supabase-applications.json"]) writeFixtureFile(root, file, "{}");
     const workflow = ".github/workflows/quality-gate.yml";
     const env = { PATH: process.env.PATH, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", GITHUB_REPOSITORY: REPOSITORY,
       ImageOS: "ubuntu24", ImageVersion: "1", GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/99/merge", SHARD: "1/1",
@@ -376,7 +376,7 @@ describe("ci-main-proof cryptographic reuse", () => {
     }
   }, 30_000);
 
-  it("computes build and smoke digests when gitignored next-env.d.ts is absent, and invalidates tests-node on docs/test-fixtures edits", () => {
+  it("computes build and smoke digests without next-env.d.ts and tracks test fixtures but ignores the CI guide in tests-node", () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ci-main-proof-clean-")));
     tempDirs.push(root);
     // Minimal clean-checkout fixture WITHOUT next-env.d.ts (gitignored on fresh CI checkouts).
@@ -429,6 +429,10 @@ describe("ci-main-proof cryptographic reuse", () => {
     const nodeBefore = computeScopeDigest("tests-node", {
       root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" },
     }).digest;
+    writeFixtureFile(root, "docs/testing/tester-army-ci.md", "# Revised CI guide\n");
+    expect(computeScopeDigest("tests-node", {
+      root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" },
+    }).digest).toBe(nodeBefore);
     writeFixtureFile(root, "docs/test-fixtures/fake-plan-lot-archi.expected.json", '{"items":2}\n');
     const nodeAfter = computeScopeDigest("tests-node", {
       root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" },

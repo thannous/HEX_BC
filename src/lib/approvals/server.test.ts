@@ -197,6 +197,26 @@ describe("fetchApprovalQueue", () => {
     ]);
   });
 
+  it("reverses the approval queue when the requested amount order differs from the database order", async () => {
+    const rows = [
+      approvalRow({ version_id: "version-high", amount_ht_cents: 150_000 }),
+      approvalRow({ version_id: "version-low", amount_ht_cents: 50_000 }),
+    ];
+    const { context, rpc } = createContext({ rpcResult: { data: rows, error: null } });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    vi.mocked(fetchDirectionProjectSignals).mockResolvedValue({ latestJobId: null, alerts: [] } as never);
+
+    const descending = await fetchApprovalQueue({ sortBy: "amount", sortDir: "desc", onlyExceptions: false });
+    const ascending = await fetchApprovalQueue({ sortBy: "amount", sortDir: "asc", onlyExceptions: false });
+
+    expect(rpc.mock.calls).toEqual([
+      ["list_approval_queue", { p_sort_by: "amount" }],
+      ["list_approval_queue", { p_sort_by: "amount" }],
+    ]);
+    expect(descending.map((item) => item.versionId)).toEqual(["version-high", "version-low"]);
+    expect(ascending.map((item) => item.versionId)).toEqual(["version-low", "version-high"]);
+  });
+
   // The independent reading of #501: the queue read the latest jobs' list reading once per version (through the radar's
   // signals, up to two statements per row). It is read once for the queue, and the radar's signals are asked for none.
   it("reads which latest jobs were read against the list once for the whole queue", async () => {

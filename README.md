@@ -90,7 +90,7 @@ doivent correspondre. GitHub Actions conserve le contrôle TypeScript complet.
 | Préparer une publication (ne déploie rien) | `npm run check:release` |
 
 Une modification documentaire nécessite une vérification des références et du diff.
-Les prérequis, suites, fixtures et preuves sont dans [le guide de tests](e2e/README.md).
+Les parcours TesterArmy se lancent sur la [pile locale jetable](docs/testing/tester-army-local-development.md).
 Les commandes complètes restent dans [package.json](package.json).
 
 ## Repères

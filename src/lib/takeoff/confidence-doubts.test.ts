@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CONFIDENCE_DOUBT_CODES, CONFIDENCE_DOUBT_LABELS, confidenceMetadata, confidenceReasons, readConfidenceDoubts,
+  CONFIDENCE_DOUBT_CODES, CONFIDENCE_DOUBT_LABELS, CONFIDENCE_RULE_VERSION, confidenceMetadata, confidenceReasons,
+  readConfidenceDoubts, RETAINED_DOUBTS,
 } from "@/lib/takeoff/confidence-doubts";
 import { quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 
@@ -13,6 +14,16 @@ import { quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 // - a reason reads to the review as an unreadable quantity (« illisible »), which makes it « faible ».
 
 describe("the doubts a line records", () => {
+  // A line already written carries the version of the rule that judged it. Retaining another doubt under the
+  // same number would make two different rules indistinguishable on those lines: add the next version here
+  // with its set, and raise CONFIDENCE_RULE_VERSION with it. A shipped version is never edited.
+  it("gives the set of retained doubts a new rule version when it changes", () => {
+    const first = ["DN_NOT_READ", "MATERIAL_NOT_READ", "NETWORK_PARTLY_UNSIZED", "LENGTH_IN_FRAGMENTS", "PARALLEL_TWIN_RUNS", "SHARED_COLOUR_UNRESOLVED"];
+    const shipped: Record<number, string[]> = { 1: first, 2: [...first, "LABEL_CROSSING_AMBIGUOUS"] };
+    expect(CONFIDENCE_RULE_VERSION).toBe(Math.max(...Object.keys(shipped).map(Number)));
+    expect(RETAINED_DOUBTS).toEqual(shipped[CONFIDENCE_RULE_VERSION]);
+  });
+
   it("reads back what the worker writes, unknown codes left out", () => {
     const metadata = { vector: { kind: "network" }, confidence: confidenceMetadata(["DN_FROM_NEIGHBOUR_ONLY", "PARALLEL_TWIN_RUNS"]) };
     expect(readConfidenceDoubts(metadata)).toEqual({ rule_version: 2, doubts: ["DN_FROM_NEIGHBOUR_ONLY", "PARALLEL_TWIN_RUNS"] });

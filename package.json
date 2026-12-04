@@ -45,6 +45,7 @@
     "audit:signatures": "node scripts/audit-signatures.mjs",
     "check:repository-hygiene": "node scripts/check-repository-hygiene.mjs",
     "check:architecture": "node --import tsx scripts/check-architecture-budgets.ts",
+    "check:conventions": "node scripts/check-conventions.mjs",
     "check:installed-dependencies": "node scripts/tester-army/installed-dependencies.mjs",
     "check:army-recipes": "npm run check:installed-dependencies && node scripts/tester-army/check-installed-dependencies.mjs && node scripts/tester-army/check-local-recipe.mjs && node --import tsx scripts/tester-army/check-journey-declarations.ts && node scripts/tester-army/check-setup-archive.mjs && node scripts/tester-army/check-cctp-recipe.mjs && node scripts/tester-army/check-cctp-seed.mjs && node scripts/tester-army/check-cctp-reader.mjs && node scripts/tester-army/check-cctp-rmo.mjs",
     "check:performance": "node --import tsx scripts/check-performance-budgets.ts",

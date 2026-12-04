@@ -15,7 +15,7 @@
 // prints its full output. Pass `--verbose` for full output on all checks, or
 // `--base <ref>` to override the diff base (defaults to `origin/main`).
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +24,7 @@ export const STATIC_COMMANDS = [
   "check:repository-hygiene",
   "check:database-types",
   "check:architecture",
+  "check:conventions",
   "validate-openapi",
 ];
 
@@ -87,6 +88,30 @@ function normalizeGitPath(filePath) {
 
 function splitNullSeparated(text) {
   return text.split("\0").filter(Boolean).map(normalizeGitPath);
+}
+
+/** Hooks installed in Git's default folder. They stop running once `core.hooksPath` points elsewhere. */
+function localHooks(cwd, runGit) {
+  const folder = runGit(cwd, ["rev-parse", "--git-path", "hooks"]).stdout.trim();
+  if (!folder) return [];
+  try {
+    return readdirSync(resolvePath(cwd, folder)).filter((name) => !name.endsWith(".sample"));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A clone runs scripts/pre-push.mjs once `core.hooksPath` points at .githooks. The fast gate sets it where
+ * nothing is configured, so nobody has to remember to; a path somebody chose, or hooks somebody installed
+ * in the default folder, are left alone.
+ */
+export function enablePrePushHook(cwd, env = process.env, runGit = defaultRunGit, fileExists = existsSync) {
+  if (env.CI || !fileExists(join(cwd, ".githooks", "pre-push"))) return "skipped";
+  const current = runGit(cwd, ["config", "--get", "core.hooksPath"]).stdout.trim();
+  if (current) return current === ".githooks" ? "enabled" : "foreign";
+  if (localHooks(cwd, runGit).length > 0) return "local-hooks";
+  return runGit(cwd, ["config", "core.hooksPath", ".githooks"]).status === 0 ? "enabled-now" : "skipped";
 }
 
 export function resolveBase(cwd, requestedBase, runGit = defaultRunGit) {
@@ -290,6 +315,15 @@ export async function runVerifyFast(argv = process.argv.slice(2), options = {}) 
   const cwd = options.cwd ?? process.cwd();
   const baseEnv = options.env ?? process.env;
   const { base, verbose } = parseArgs(argv);
+  const hook = enablePrePushHook(cwd, baseEnv);
+  if (hook === "enabled-now") console.log("verify:fast · crochet pre-push activé pour ce clone (core.hooksPath = .githooks)");
+  if (hook === "foreign") console.log("verify:fast · core.hooksPath pointe ailleurs que .githooks : le crochet pre-push du dépôt ne tourne pas");
+  if (hook === "local-hooks") {
+    console.log(
+      "verify:fast · ce clone a ses propres crochets Git : core.hooksPath reste inchangé et le crochet pre-push du dépôt ne tourne pas. " +
+        "Appelez .githooks/pre-push depuis le vôtre, ou remplacez-les par `git config core.hooksPath .githooks`.",
+    );
+  }
   const baseInfo = resolveBase(cwd, base);
   const { allChanged, lintFiles } = collectChangedFiles(cwd, baseInfo);
   const needsNextTypegen = shouldRunNextTypegen(allChanged);

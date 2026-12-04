@@ -127,6 +127,25 @@ afterEach(() => {
 });
 
 describe("LabVectorsScreen", () => {
+  it("isolates the selected group on Alt-click and leaves other groups checked on an ordinary click", async () => {
+    vectorsMock.mockResolvedValueOnce({ ...PAGE_1, groups: [
+      ...PAGE_1.groups, group("g-eu", "FICTIF_EU_PAGE_1", "EU", "keyword", 3),
+    ] });
+    render(<LabVectorsScreen />);
+    const coldWater = await screen.findByRole("checkbox", { name: "Afficher FICTIF_EF_PAGE_1" });
+    const wasteWater = screen.getByRole("checkbox", { name: "Afficher FICTIF_EU_PAGE_1" });
+    expect(coldWater).toBeChecked();
+    expect(wasteWater).toBeChecked();
+
+    fireEvent.click(coldWater, { altKey: true });
+    expect(coldWater).toBeChecked();
+    expect(wasteWater).not.toBeChecked();
+
+    fireEvent.click(wasteWater);
+    expect(coldWater).toBeChecked();
+    expect(wasteWater).toBeChecked();
+  });
+
   // MWG « Error Text » / « Error Link »: a refused campaign name says why next to the field, not by
   // its red border alone, and the field lists that reason in aria-describedby only while refused.
   it("shows and links the reason a campaign name is refused", async () => {

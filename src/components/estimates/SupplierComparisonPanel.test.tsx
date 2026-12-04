@@ -129,7 +129,7 @@ describe("SupplierComparisonPanel", () => {
     expect(priceText).toMatch(/\$|USD/);
   });
 
-  it("interdit de selectionner un prix libelle dans une autre devise", () => {
+  it("exclut le prix le plus bas libellé dans une autre devise du classement et du total de ligne", () => {
     // 5d21030 avait bloque la PRESELECTION automatique sur ce motif, mais la
     // selection manuelle depuis ce panneau restait ouverte : un prix en USD
     // etait injecte tel quel dans un devis EUR, et passait pour des euros.
@@ -146,15 +146,22 @@ describe("SupplierComparisonPanel", () => {
         error={null}
         isReadOnly={false}
         estimateCurrency="EUR"
+        quantity={2}
         onClose={vi.fn()}
         onSelectAlternative={onSelectAlternative}
       />
     );
 
-    const buttons = screen.getAllByRole("button", { name: "Retenir cette offre" });
-    expect(buttons[0]).toBeDisabled();
-    expect(buttons[1]).not.toBeDisabled();
-    expect(screen.getByText("Conversion de devise requise")).toBeTruthy();
+    const [foreignOffer, comparableOffer] = screen.getAllByRole("article");
+    const foreign = within(foreignOffer);
+    const comparable = within(comparableOffer);
+    expect(foreign.getByRole("button", { name: "Retenir cette offre" })).toBeDisabled();
+    expect(foreign.getByText("Conversion de devise requise")).toBeVisible();
+    expect(foreign.queryByText("Meilleur prix")).toBeNull();
+    expect(foreign.queryByText(/Total fourniture/)).toBeNull();
+    expect(comparable.getByRole("button", { name: "Retenir cette offre" })).toBeEnabled();
+    expect(comparable.getByText("Meilleur prix")).toBeVisible();
+    expect(comparable.getByText("Total fourniture : 24,00 € HT")).toBeVisible();
   });
 
   it("laisse selectionner un prix sans devise renseignee", () => {

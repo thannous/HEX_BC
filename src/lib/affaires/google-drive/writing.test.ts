@@ -82,6 +82,21 @@ describe("explicit Google writes", () => {
       content: "Observation de recette",
     });
   });
+  it("sends no mutation when permission is withdrawn during metadata retrieval", async () => {
+    const fetcher = vi.fn(async () => {
+      vi.mocked(driveWriteToken).mockRejectedValue(new Error("Lecture seule"));
+      return Response.json({ capabilities: { canComment: true } });
+    });
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(writeDriveFile(member, configuration, input, new AbortController().signal))
+      .rejects.toThrow("Lecture seule");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.stringContaining("/files/file_demo?"),
+      expect.objectContaining({ headers: { Authorization: "Bearer fixture-token" } }),
+    );
+  });
   it("treats a server failure after sending the comment as an unknown result without retry", async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(Response.json({ capabilities: { canComment: true } }))

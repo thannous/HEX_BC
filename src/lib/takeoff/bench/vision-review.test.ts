@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { guardTiers } from "@/lib/takeoff/bench/rules";
 import { GroupTruthFileSchema, type GroupTruthFile } from "@/lib/takeoff/bench/schemas";
 import { runVectorBench, stoppedVisionBench, type VectorBenchDocument } from "@/lib/takeoff/bench/vector-run";
 import {
@@ -118,6 +119,17 @@ describe("visionCandidates", () => {
     const [page] = visionCandidates({ items, data, results, denominators: new Map([[1, 50]]) });
     expect(page.lines.map((line) => line.index)).toEqual([2]);
     expect(page).toMatchObject({ too_spread: 1, left_out: 0 });
+  });
+
+  it("offers an uncertain DN to vision only when the line has no geometric failure", () => {
+    const items = [item("EF cuivre", 1), item("EF cuivre", 1)].map((line) => ({ ...line, confidence: 0.9 }));
+    const data = [datum([[1, 2, 6, 2]], "cuivre"), datum([[1, 3, 6, 3]], "cuivre")];
+    const missing = fail("dn_network", "DN_NETWORK_DN_MISSING");
+    const results = [[missing], [missing, fail("zone_overlap", "ZONE_OVERLAP_DUPLICATE")]];
+    const pages = visionCandidates({ items, data, results, denominators: new Map([[1, 50]]) });
+
+    expect(guardTiers(items, results)).toEqual(["uncertain", "uncertain"]);
+    expect(pages.flatMap((page) => page.lines.map((line) => line.index))).toEqual([0]);
   });
 
   it("counts the lines beyond the per-page cap as left out (V5)", () => {

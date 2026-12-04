@@ -1,10 +1,17 @@
-// Regénère docs/audit/AUDIT-2026-07-inventaire.md depuis :
+// Régénère le registre historique de l'audit depuis :
 //
-//   - la source canonique normalisée JSON versionnée dans docs/user_story ;
+//   - la source canonique docs/audit/AUDIT-2026-07-source.normalized.json ;
 //   - l'export HTML historique, lorsqu'il est disponible.
 //
 //   node scripts/extract-audit-artifact.mjs <source.json|artefact.html> <sortie.md>
 //   node scripts/extract-audit-artifact.mjs --normalize-ledger <ledger.md> <source.json>
+//
+// Le registre complet n'est plus un fichier du dépôt : docs/audit/AUDIT-2026-07-inventaire.md n'en garde que
+// les arbitrages. L'entrée de --normalize-ledger est une copie de la révision épinglée :
+//
+//   git show 83b6b849f7a4645723c166a72d60209c64ad34af:docs/audit/AUDIT-2026-07-inventaire.md > <ledger.md>
+//
+// Un registre qui ne porte pas les 27 bugs et les 73 constats UX est refusé avant toute écriture.
 //
 // Le JSON normalisé n'est PAS une copie de l'HTML brut (indisponible dans le
 // dépôt). Il porte l'inventaire contrôlable et la représentation ligne par ligne
@@ -16,6 +23,7 @@
 // Extrait l'audit (27 bugs + 73 constats UX) de l'artefact HTML vers un
 // inventaire markdown exploitable et versionnable.
 import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 
 const parseTableCells = (line) =>
   line
@@ -147,11 +155,20 @@ if (args[0] === "--normalize-ledger") {
 
   const markdown = readFileSync(ledgerPath, "utf8");
   const inventory = collectNormalizedInventory(markdown);
+  const numbered = (prefix, count) =>
+    Array.from({ length: count }, (_, index) => `${prefix}${String(index + 1).padStart(2, "0")}`);
+  const found = [...inventory.bugs, ...inventory.ux].map((entry) => entry.id);
+  if (JSON.stringify(found) !== JSON.stringify([...numbered("B", 27), ...numbered("UX", 73)])) {
+    throw new Error(
+      `Registre incomplet : ${inventory.bugs.length} bugs et ${inventory.ux.length} constats UX lus, 27 et 73 attendus. ` +
+        "Normaliser depuis la révision épinglée en tête de ce script ; la source canonique n'est pas modifiée."
+    );
+  }
   const source = {
     schema_version: 1,
     source_kind: "normalized_audit_ledger",
     provenance: {
-      normalized_from: "docs/audit/AUDIT-2026-07-inventaire.md",
+      normalized_from: basename(ledgerPath),
       original_artifact_url:
         "https://claude.ai/code/artifact/91124126-27a6-4450-ac6d-b9b7745b0403",
       original_html_available: false,

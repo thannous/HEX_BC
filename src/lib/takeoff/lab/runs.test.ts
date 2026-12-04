@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LAB_VECTOR_TASK_ID, type LabConfigResult, type LabRun } from "@/lib/takeoff/lab/contracts";
 import type { LabDocument } from "@/lib/takeoff/lab/dataset";
 import { decisionsBudget, executeLabRun } from "@/lib/takeoff/lab/runs";
+import { writeLabJson } from "@/lib/takeoff/lab/storage";
 import { findLabTask } from "@/lib/takeoff/lab/tasks";
 import type { VectorGroupsConfig } from "@/lib/takeoff/lab/vectors";
 
@@ -101,6 +102,22 @@ async function until(condition: () => boolean) {
   for (let turn = 0; turn < 200 && !condition(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 1));
   expect(condition()).toBe(true);
 }
+
+it("keeps lab outputs private and replaces JSON without changing an open reader's snapshot", async () => {
+  const directory = path.join(root, "output", "runs");
+  const file = path.join(directory, "lab-fixture.json");
+  await writeLabJson(file, { verdict: "first" });
+  const previous = await open(file, "r");
+  try {
+    await writeLabJson(file, { verdict: "second" });
+    expect(JSON.parse(await previous.readFile("utf8"))).toEqual({ verdict: "first" });
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ verdict: "second" });
+    expect((await stat(directory)).mode & 0o777).toBe(0o700);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+  } finally {
+    await previous.close();
+  }
+});
 
 describe("lab Decisions ceiling (runs.ts)", () => {
   it("never lets a second essai run on a remainder read before the first essai's usage was written", async () => {

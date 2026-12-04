@@ -260,6 +260,23 @@ describe("Drive accounts kept on the server and pieces linked without copies (Go
       ),
     ).toBe(true);
   });
+  it.each([undefined, "not-a-number"])("keeps OAuth reading available with Picker project %s only outside Picker-only mode", async (projectNumber) => {
+    vi.stubEnv("MERGEONE_GOOGLE_PICKER_API_KEY", "fixture-picker-key");
+    vi.stubEnv("MERGEONE_GOOGLE_CLOUD_PROJECT_NUMBER", projectNumber);
+    vi.stubEnv("MERGEONE_GOOGLE_DRIVE_PICKER_READ", "false");
+    await expect(driveState("project_demo")).resolves.toMatchObject({
+      enabled: true,
+      connections: [expect.objectContaining({ id: connectionId })],
+    });
+
+    vi.stubEnv("MERGEONE_GOOGLE_DRIVE_PICKER_READ", "true");
+    await expect(driveState("project_demo")).resolves.toMatchObject({
+      enabled: false,
+      connections: [],
+    });
+    expect(google.fetchMock).not.toHaveBeenCalled();
+  });
+
   it("issues only the per-file Picker grant and links only files Google made accessible", async () => {
     vi.stubEnv("MERGEONE_GOOGLE_DRIVE_PICKER_READ", "true");
     vi.stubEnv("MERGEONE_GOOGLE_PICKER_API_KEY", "fixture-picker-key");

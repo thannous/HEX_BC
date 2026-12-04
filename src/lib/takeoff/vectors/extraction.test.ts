@@ -415,7 +415,7 @@ describe("extractVectorPage", () => {
   it("flags a closed stroke drawn over its own fill, by the same paint or an earlier fill of its ring (TI-751)", SPAWN, async () => {
     const ring = (x: number) => `${x} 100 m ${x + 100} 100 l ${x + 100} 106 l ${x} 106 l h`;
     const bytes = await buildPdf((doc) => {
-      addRawPage(doc, [700, 300], [
+      addRawPage(doc, [940, 300], [
         // Filled and stroked by one paint (B).
         "1 0 0 RG 0.8 0.8 1 rg 10 100 100 6 re B",
         // Filled, then stroked as a second paint: how a drawing tool exports a pipe.
@@ -428,6 +428,10 @@ describe("extractVectorPage", () => {
         "q 490 0 50 300 re W n 0 1 1 RG 0.8 0.8 1 rg 490 100 100 6 re B Q",
         // Filled under a clip that shows none of it, then stroked alone once the clip is restored.
         `q 600 0 10 10 re W n 0.8 0.8 1 rg ${ring(560)} f Q q 1 1 0 RG ${ring(560)} S Q`,
+        // The clipped fill still looks like a matching ring within the fill match tolerance.
+        `q 680.03 0 110 300 re W n 0.8 0.8 1 rg ${ring(680)} f Q q 0.5 0 0 RG ${ring(680)} S Q`,
+        // A small offset is allowed when the entire fill is visible.
+        `q 800 0 110 300 re W n 0.8 0.8 1 rg ${ring(800.03)} f Q q 0 0.5 0 RG ${ring(800)} S Q`,
       ]);
     });
 
@@ -441,6 +445,8 @@ describe("extractVectorPage", () => {
       ["#00ffff", false, false],
       ["#00ffff", false, false],
       ["#ffff00", true, false],
+      ["#800000", true, false],
+      ["#008000", true, true],
     ]);
   });
 

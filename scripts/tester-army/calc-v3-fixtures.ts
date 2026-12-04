@@ -11,9 +11,8 @@ import { COVERAGE_PHASES, type CoveragePhase } from "./coverage-phases";
 
 // Seeds, on the owned ephemeral stack only, the prerequisites that the wired
 // lot 2 baseline journeys read from explicit fixture files. Each fixture keeps
-// the exact shape and oracle of the seed its journey was qualified with
-// (docs/testing/tester-army-calc-v3.md lists them); none inserts a final
-// result, application, snapshot, parent line or human decision.
+// the exact shape and oracle of the seed its journey was qualified with.
+// None inserts a final result, application, snapshot, parent line or human decision.
 // Failure modes fixed before this module:
 // - a fixture lands on another stack: the PostgreSQL route must be the owned
 //   loopback host, never port 45585/33485, and the SQL runs as the native owner;

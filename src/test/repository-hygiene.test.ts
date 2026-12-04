@@ -72,6 +72,15 @@ describe("repository confidentiality guard", () => {
     expect(result.stderr).not.toContain("LISEZ-MOI.md");
   });
 
+  it("rejects verification receipts even if they are force-added to Git", () => {
+    put(".gitignore", "outputs/\n");
+    put("outputs/example/receipt.json", "{}\n");
+    git("add", "--force", "outputs/example/receipt.json");
+    const result = run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("outputs/example/receipt.json: private path");
+  });
+
   it("finds high confidence credential signatures inside Office members without printing their values", () => {
     put("e2e/fixtures/business/sample.xlsx", zipSync({ "xl/sharedStrings.xml": strToU8(`<t>${syntheticSecret}</t>`) }));
     const result = run();

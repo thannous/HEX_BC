@@ -6,8 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 
 // Reads the text of a real PDF, typically the attachment the sentinel collector
-// (offer-collector.mjs) archived for an emitted offer. Failure modes fixed in
-// docs/testing/tester-army-calc-v3.md before this helper:
+// (offer-collector.mjs) archived for an emitted offer:
 // - a non-PDF, truncated or empty attachment must fail, never read as "" and pass;
 // - PDF.js without a worker cannot be preempted by a timer: parsing
 //   runs in a worker thread that the timeout really terminates;

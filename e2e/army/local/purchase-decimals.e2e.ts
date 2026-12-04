@@ -46,7 +46,7 @@ type Created = { idempotency_key: string; replayed: boolean; orders: Array<{
   purchase_order_id: string; total_ht_cents: number; total_tax_cents: number; total_ttc_cents: number;
 }> };
 
-// Failure plan was recorded before product edits in docs/testing/purchase-decimals.md.
+// The failure plan predates product edits and is in the history of docs/testing/purchase-decimals.md.
 const fixtureTest = test.extend<{ fixture: Fixture }>({
   fixture: async ({ app, browser }, provide) => {
     const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);

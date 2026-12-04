@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { blockingRules } from "@/lib/takeoff/rules/blocking";
 import { TakeoffRuleResultsSchema, boundRuleResults } from "@/lib/takeoff/rules/contracts";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
-import { pageAnchors } from "@/lib/takeoff/rules/registration";
+import { boundPageAnchors, pageAnchors } from "@/lib/takeoff/rules/registration";
 import type { TakeoffRuleResult, ZoneOverlapPartner } from "@/lib/takeoff/rules/types";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 
@@ -126,6 +126,15 @@ function extraction(input: { texts: string[]; lines: number }): Pick<VectorPageE
 }
 
 describe("registration anchors within the column's byte budget", () => {
+  it("keeps the longest building anchors when lines alone exceed the byte budget", () => {
+    const anchors = pageAnchors({ ...extraction({ texts: [], lines: 3 }),
+      points: Float32Array.of(0, 0, 0, 200, 1, 0, 1, 100, 2, 0, 2, 300) }, null);
+    const expected = { ...anchors, lines: [[2, 0, 2, 300], [0, 0, 0, 200]] };
+    const budget = jsonbTextBytes(expected);
+    expect(jsonbTextBytes(anchors)).toBeGreaterThan(budget);
+    expect(boundPageAnchors(anchors, budget)).toEqual(expected);
+  });
+
   it("bounds the anchors of a text-heavy page under 256 KiB, keeping every building line and the longest texts", () => {
     const texts = Array.from({ length: 1600 }, (_, index) => `${"管".repeat(74)}${String(index).padStart(6, "0")}`);
     const anchors = pageAnchors(extraction({ texts, lines: 1500 }), 50);

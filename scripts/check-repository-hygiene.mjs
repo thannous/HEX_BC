@@ -30,6 +30,7 @@ function privatePath(name) {
     basename === "CLAUDE.local.md" || basename === "settings.local.json" ||
     (basename.startsWith(".env") && basename !== ".env.example") ||
     /\.(?:pem|key)$/i.test(basename) ||
+    name.startsWith("outputs/") ||
     (name.startsWith("docs/prd_file/") && name !== "docs/prd_file/README.md") ||
     (name.startsWith("docs/handoff-prestataire-2026-10-14/") &&
       name !== "docs/handoff-prestataire-2026-10-14/LISEZ-MOI.md") ||

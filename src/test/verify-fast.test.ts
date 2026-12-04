@@ -151,6 +151,7 @@ describe("verify:fast and check-quality CLI contracts", () => {
         .sort();
       expect(npmCalls).toEqual([
         "run check:architecture",
+        "run check:conventions",
         "run check:database-types",
         "run check:repository-hygiene",
         "run supabase:migrations:git-guard",
@@ -179,6 +180,43 @@ describe("verify:fast and check-quality CLI contracts", () => {
       expect(vitestLines[0]).toContain(`run --changed ${mainSha} --passWithNoTests`);
       expect(vitestLines[0]).toContain(".next/cache/verify-pr-node-compile");
       expect(result.stdout).toContain("tests 4 passed (4)");
+    });
+  });
+
+  it("points a clone without hooks at the repository's pre-push hook, and leaves CI, a chosen path or local hooks alone", () => {
+    const hooksPath = (repo: string) => callGit(repo, "config", "--get", "core.hooksPath").stdout.trim();
+    const withHook = (run: (ctx: { repo: string; stubDir: string; logFile: string }) => void) =>
+      withGitFixture((ctx) => {
+        fs.mkdirSync(path.join(ctx.repo, ".githooks"));
+        fs.writeFileSync(path.join(ctx.repo, ".githooks", "pre-push"), "#!/bin/sh\n", { mode: 0o755 });
+        run(ctx);
+      });
+
+    withHook(({ repo, stubDir, logFile }) => {
+      runVerifyFastCli(repo, stubDir, logFile, [], { CI: "true" });
+      expect(hooksPath(repo)).toBe("");
+      const { result } = runVerifyFastCli(repo, stubDir, logFile);
+      expect(hooksPath(repo)).toBe(".githooks");
+      expect(result.stdout).toContain("crochet pre-push activé");
+    });
+    withHook(({ repo, stubDir, logFile }) => {
+      git(repo, "config", "core.hooksPath", ".husky");
+      const { result } = runVerifyFastCli(repo, stubDir, logFile);
+      expect(hooksPath(repo)).toBe(".husky");
+      expect(result.stdout).toContain("le crochet pre-push du dépôt ne tourne pas");
+    });
+    // Redirecting core.hooksPath would silence a hook the contributor installed in the default folder.
+    withHook(({ repo, stubDir, logFile }) => {
+      const hooks = path.resolve(repo, callGit(repo, "rev-parse", "--git-path", "hooks").stdout.trim());
+      fs.mkdirSync(hooks, { recursive: true });
+      fs.writeFileSync(path.join(hooks, "pre-commit"), "#!/bin/sh\n", { mode: 0o755 });
+      const { result } = runVerifyFastCli(repo, stubDir, logFile);
+      expect(hooksPath(repo)).toBe("");
+      expect(result.stdout).toContain("ce clone a ses propres crochets Git");
+    });
+    withGitFixture(({ repo, stubDir, logFile }) => {
+      runVerifyFastCli(repo, stubDir, logFile);
+      expect(hooksPath(repo)).toBe("");
     });
   });
 

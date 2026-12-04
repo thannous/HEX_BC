@@ -144,8 +144,6 @@ it("reconciles an automatic server K FO without overwriting a pending manual inp
   expect(withServerFoProvisions([pending], result)[0]).toMatchObject({ k_fo: 1.0735, k_fo_manual: true });
 });
 
-// docs/metier/regles-de-calcul.md: a price whose transport is included takes the transport share out of a standard
-// base only (tube 1,13 -> 1,10, other families 1,02 -> 1,00); an excluded or unknown transport keeps the base.
 it("removes the transport share from the standard bases when the price includes transport", () => {
   const included = { selection_id: "53400000-0000-4000-8000-000000000001", kind: "reference", source_id: TUBE, transport_mode: "included" };
   const excluded = { ...included, transport_mode: "excluded" };

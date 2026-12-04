@@ -3,9 +3,10 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 import criticalCoverageTests from "./config/critical-coverage-tests.json";
+// Shared with scripts/check-conventions.mjs, which reports a test file these patterns leave out.
+import allTestFiles from "./config/vitest-include.json";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
-const allTestFiles = ["src/**/*.test.ts", "src/**/*.test.tsx"];
 const jsdomTestFiles = [
   "src/components/**/*.test.ts",
   "src/components/**/*.test.tsx",
