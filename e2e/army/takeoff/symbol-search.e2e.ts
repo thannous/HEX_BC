@@ -47,21 +47,28 @@ const previewInk = (browser: Browser, markId: string) => browser.evaluate((markI
   return { red, dark };
 }, markId);
 
+const pilotEquipment = [
+  { family: "valve", label: LABEL, drawings: "Vannes", slug: "", tags: "SYMTP" },
+  { family: "diffuser", label: "Bouche de soufflage", drawings: "Bouches-de-soufflage", slug: "cvc-", tags: "CVCTP" },
+] as const;
+const pilotCases = pilotEquipment.flatMap((equipment) => (["vector", "raster"] as const).map((mode) => ({ equipment, mode })));
+
 describe("Recherche de symboles par exemple", () => {
-  for (const mode of ["vector", "raster"] as const) {
-    test(`SYMBOLE-ATELIER-${mode} transfère les vannes vérifiées au devis à 500 € HT`, OPTIONS, async ({ ui }) => {
+  for (const { equipment, mode } of pilotCases) {
+    const { label, family, slug } = equipment;
+    test(`SYMBOLE-ATELIER-${slug}${mode} transfère le comptage vérifié au devis à 500 € HT`, OPTIONS, async ({ ui }) => {
       const { app, army, browser, screen } = ui;
       const useWebMcp = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
-      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: `SYM${mode === "vector" ? "TPV" : "TPR"}` });
-      const name = `Vannes-pilote-${mode}-indice-B.pdf`;
-      const pdf = await symbolSearchPdf(mode, [...REVIEW_EQUIPMENT, REVIEW_LEGEND, ...PILOT_LOOKALIKES]);
-      const fixture = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-SYMBOLE-PILOTE-${mode}`, labels: [LABEL],
-        dpgfLabels: [LABEL], referenceQuantities: { [LABEL]: 8 },
-        plans: [{ name, revision: "B", pdf, measures: mode === "vector" ? { [LABEL]: { quantity: 12, page: 2 } } : {} }] });
-      const itemId = fixture.items[LABEL];
+      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: `${equipment.tags}${mode === "vector" ? "V" : "R"}` });
+      const name = `${equipment.drawings}-pilote-${mode}-indice-B.pdf`;
+      const pdf = await symbolSearchPdf(mode, [...REVIEW_EQUIPMENT, REVIEW_LEGEND, ...PILOT_LOOKALIKES], family);
+      const fixture = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-SYMBOLE-PILOTE-${mode}`, labels: [label],
+        dpgfLabels: [label], referenceQuantities: { [label]: 8 },
+        plans: [{ name, revision: "B", pdf, measures: mode === "vector" ? { [label]: { quantity: 12, page: 2 } } : {} }] });
+      const itemId = fixture.items[label];
       const [plan] = fixture.plans;
       const destination = await seedRetainDestination(fixture.projectId, itemId, owner.tenantId, owner.userId, 8,
-        { label: LABEL, pu: 5000, saleCoefficientFo: 1 });
+        { label: label, pu: 5000, saleCoefficientFo: 1 });
       const root = `/dashboard/affaires/${fixture.projectId}/takeoff`;
       const api = `/api/affaires/${fixture.projectId}/takeoff`;
       const report = ui.locator('[data-testid="symbol-search-report"]');
@@ -73,7 +80,7 @@ describe("Recherche de symboles par exemple", () => {
         await screen.getByRole("button", "Atelier de métré", { exact: true }).click();
         await screen.getByRole("button", "Comptage des symboles", { exact: true }).click();
       } else {
-        await screen.getByRole("button", `Compter les symboles de « ${LABEL} »`, { exact: true }).click();
+        await screen.getByRole("button", `Compter les symboles de « ${label} »`, { exact: true }).click();
       }
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible();
       const workshop = await browser.url();
@@ -148,7 +155,7 @@ describe("Recherche de symboles par exemple", () => {
           await row(mark.markId).getByRole("button", /Voir sur le plan/).click();
           await expect(candidateProof).toContainText(`${name}, page ${page} · indice B`);
           await expect(candidateProof).toContainText("Entrée de légende");
-          await expect(candidateProof).toContainText(LABEL);
+          await expect(candidateProof).toContainText(label);
           if (keep) {
             await row(mark.markId).getByRole("button", /^Retenir/).click();
           } else {
@@ -170,14 +177,14 @@ describe("Recherche de symboles par exemple", () => {
       await expect(comparison).toContainText("Comptage vérifié 10 u");
       await expect(comparison).toContainText("Référence DPGF 8 u");
       await expect(comparison).toContainText("Écart +2 u");
-      const confirmed = await app.screenshot(`symbole-atelier-${mode}-dpgf`);
+      const confirmed = await app.screenshot(`symbole-atelier-${slug}${mode}-dpgf`);
       await screen.getByRole("link", "Confirmer le comptage du poste sur ce plan", { exact: true }).click();
       const measure = `${api}/items/measures/${answerId}`;
       const offered = (await apiRequest<Envelope<{ verified_count: { revision: string } }>>(browser, "GET", measure)).body.data;
       expect(offered.verified_count).toMatchObject({ quantity: 10, gap: 2, gap_required: true });
       const dropPage = `update public.takeoff_preparations set draft=jsonb_set(draft,'{sources,0,pages}','[2]'::jsonb),
         revision=revision+1,confirmed_snapshot=null,confirmed_at=null,confirmed_by=null where project_id='${fixture.projectId}';`;
-      if (mode === "vector") {
+      if (family === "valve" && mode === "vector") {
         const tryRetentionAfter = async (label: string, change: string) => (await querySql(`begin;
           ${change}
           set local "request.jwt.claims"='{"role":"authenticated","sub":"${owner.userId}"}';
@@ -219,7 +226,7 @@ describe("Recherche de symboles par exemple", () => {
       await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();
       expect(await querySql(`select quantity_source from public.takeoff_item_answer_decisions where answer_id = '${answerId}';`))
         .toEqual(["verified_count"]);
-      if (mode === "vector") {
+      if (family === "valve" && mode === "vector") {
         const pending = `select count(*) from private.takeoff_item_send_resolved_parts('${owner.tenantId}','${fixture.projectId}',
           '${plan.jobId}',array[2,7]) part where part->>'answer_id'='${answerId}' and part->>'kind'='verified_count';`;
         const counts = await querySql(`begin; ${pending} ${dropPage} ${pending}
@@ -245,7 +252,7 @@ describe("Recherche de symboles par exemple", () => {
       expect(await querySql(`select jsonb_build_array(pu_ht_cents, line_total_ht_cents) from public.estimate_items
         where id = '${destination.line}' and version_id = '${destination.version}';`)).toEqual(["[5000, 50000]"]);
       await expect(ui.locator(`[data-estimate-item-id="${destination.line}"]`)).toContainText(/500,00\s*€/);
-      const editor = await app.screenshot(`symbole-atelier-${mode}-devis`);
+      const editor = await app.screenshot(`symbole-atelier-${slug}${mode}-devis`);
 
       await app.open(workshop);
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible();
@@ -256,7 +263,7 @@ describe("Recherche de symboles par exemple", () => {
       const removed = await Promise.all([2, 7].map((page) => readPage(page, "&etats=removed")));
       expect(removed.flatMap(({ marks }) => marks.map(({ markId, reasonCode }) => [markId, reasonCode])).sort())
         .toEqual(decisions.filter(({ retained }) => !retained).map(({ id }) => [id, "not_this_item"]).sort());
-      await recordEvidence(army, `SYMBOLE-ATELIER-${mode}`, { report: search.report, source: useWebMcp ? "WebMCP" : "interface",
+      await recordEvidence(army, `SYMBOLE-ATELIER-${slug}${mode}`, { report: search.report, source: useWebMcp ? "WebMCP" : "interface",
         controlMs, decisions, amounts: { measured: 10, dpgf: 8, difference: 2, unitHtCents: 5000, totalHtCents: 50000 }, screenshots: [confirmed, editor] });
     });
   }
