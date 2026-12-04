@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState, type FormEvent } from "react";
 
 import { fetchApi } from "@/components/catalogue/api";
@@ -13,6 +14,13 @@ import type {
   SupplierBaseGap, SupplierBaseGroup, SupplierBasePlannedRow, SupplierBasePreview, SupplierBaseRow,
 } from "@/lib/catalogue/supplier-base-contract";
 import { SUPPLIER_BASE_FILE_TOO_LARGE, SUPPLIER_BASE_MAX_FILE_BYTES } from "@/lib/catalogue/supplier-base-limits";
+import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
+import { SUPPLIER_PDF_CURRENCIES } from "@/lib/imports/supplier-pdf-columns";
+
+const TabularPdfRegionEditor = dynamic(() => import("@/components/imports/TabularPdfRegionEditor").then((module) => module.TabularPdfRegionEditor));
+const SUPPLIER_PDF_PREVIEW = "/api/catalogue/supplier-base/pdf-preview";
+const SUPPLIER_EXCEL_PREVIEW = "/api/catalogue/supplier-base/preview";
+const pdfZoneKey = ({ page, box }: ReviewedDpgfZone) => `${page}:${box.x}:${box.y}:${box.width}:${box.height}`;
 
 const GROUPS = [
   { key: "known", label: "Références connues" },
@@ -39,6 +47,9 @@ const ISSUE_LABELS = {
   invalid_packaging_quantity: "Quantité par conditionnement illisible ou invalide",
   invalid_packaging_price: "Prix du conditionnement illisible",
   packaging_price_mismatch: "Le prix du conditionnement diffère du prix multiplié par sa quantité",
+  missing_currency: "Devise à préciser",
+  currency_conflict: "Les devises indiquées diffèrent",
+  unsupported_currency: "Ce prix nécessite un contrôle dans sa devise d’origine",
 };
 const GAP_LABELS = {
   dimension_unknown: "Dimension à confirmer",
@@ -104,7 +115,7 @@ function lotUnitLabel(unit: string | null) {
 }
 
 function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: PreviewLookup }) {
-  const { row, known_reference, proposals, gaps, price_action, different_catalogue_price } = item;
+  const { row, known_reference, proposals, gaps, price_action, different_catalogue_price, assembly_matches } = item;
   const article = known_reference ? lookup.articles.get(known_reference.article_id) : undefined;
   const action = PRICE_ACTION_LABELS[price_action];
   return (
@@ -133,6 +144,8 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
           </div>
         )}
         {row.price_date && <div>{dateLabel(row.price_date)}</div>}
+        {row.currency && row.currency !== "EUR" && <div>Devise {row.currency}</div>}
+        {!row.price && row.currency !== undefined && row.price_unit && <div>Unité source · {row.price_unit}</div>}
         {row.document && <div className="break-words text-muted-foreground">
           {"text" in row.document ? row.document.text : `${row.document.kind} ${row.document.number}`}
         </div>}
@@ -173,6 +186,12 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
             })}
           </ul>
         )}
+        {assembly_matches?.length ? <ul className="space-y-0.5">
+          {assembly_matches.map(({ id, name, unit, unit_mismatch }) => <li key={id} className="break-words">
+            Ouvrage · {name}{unit ? ` · ${unit}` : ""}
+            {unit_mismatch && <div className="text-xs text-muted-foreground">Unité différente de celle du tarif</div>}
+          </li>)}
+        </ul> : null}
         {row.fragile && <Badge variant="outline" className="my-1">À vérifier</Badge>}
         {(gaps.length > 0 || row.issues.length > 0 || row.fragile) && (
           <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
@@ -204,7 +223,7 @@ function PreviewGroup({ label, rows, lookup }: { label: string; rows: SupplierBa
           <table aria-label={label} className="sheet-table w-full min-w-[42rem] table-fixed border-collapse text-sm">
             <thead className="text-left">
               <tr className="[&>th]:px-3 [&>th]:py-2">
-                <th scope="col">Ligne du classeur</th>
+                <th scope="col">Ligne source</th>
                 <th scope="col">Prix et conditionnement</th>
                 <th scope="col">Rapprochement et points à vérifier</th>
               </tr>
@@ -219,10 +238,15 @@ function PreviewGroup({ label, rows, lookup }: { label: string; rows: SupplierBa
 
 export function SupplierBasePreviewForm() {
   const [file, setFile] = useState<File | null>(null);
+  const [zones, setZones] = useState<ReviewedDpgfZone[]>([]);
+  const [pdfSupplierName, setPdfSupplierName] = useState("");
+  const [effectiveDate, setEffectiveDate] = useState("");
+  const [currency, setCurrency] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<SupplierBasePreview | null>(null);
   const [selectedKey, setSelectedKey] = useState("");
+  const pdfFile = file && /\.pdf$/iu.test(file.name) ? file : null;
   const lookup = useMemo<PreviewLookup>(() => {
     const workbookRows = new Map<string, SupplierBaseRow>();
     for (const supplier of preview?.suppliers ?? []) {
@@ -242,14 +266,28 @@ export function SupplierBasePreviewForm() {
     setError(null);
     setPreview(null);
     if (file.size > SUPPLIER_BASE_MAX_FILE_BYTES) {
-      setError(SUPPLIER_BASE_FILE_TOO_LARGE);
+      setError(pdfFile ? "Choisissez un tarif PDF de 4 Mo au plus." : SUPPLIER_BASE_FILE_TOO_LARGE);
       return;
     }
-    const body = new FormData();
-    body.set("file", file);
+    if (pdfFile && !zones.length) {
+      setError("Relisez au moins une zone du PDF.");
+      return;
+    }
     setPending(true);
     try {
-      const plan = await fetchApi<SupplierBasePreview>("/api/catalogue/supplier-base/preview", { method: "POST", body });
+      let plan: SupplierBasePreview;
+      if (pdfFile) {
+        plan = await fetchApi<SupplierBasePreview>(SUPPLIER_PDF_PREVIEW, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ file_name: pdfFile.name, supplier_name: pdfSupplierName, zones,
+            ...(effectiveDate && { effective_date: effectiveDate }), ...(currency && { currency }) }),
+        });
+      } else {
+        const body = new FormData();
+        body.set("file", file);
+        plan = await fetchApi<SupplierBasePreview>(SUPPLIER_EXCEL_PREVIEW, { method: "POST", body });
+      }
       setSelectedKey(plan.suppliers[0]?.key ?? "");
       setPreview(plan);
     } catch (reason) {
@@ -264,24 +302,70 @@ export function SupplierBasePreviewForm() {
     ? [] : [{ entry, reason: UNRESOLVED_LABELS[entry.resolution] }]) ?? [];
   return (
     <div className="space-y-5">
-      <form onSubmit={upload} className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-4">
+      <form action={pdfFile ? SUPPLIER_PDF_PREVIEW : SUPPLIER_EXCEL_PREVIEW} method="post" encType="multipart/form-data"
+        onSubmit={upload} className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-4">
         <div className="w-full space-y-1 sm:max-w-md">
-          <Label htmlFor="supplier-base-file">Classeur Excel (.xlsx, 4 Mo max.)</Label>
+          <Label htmlFor="supplier-base-file">Classeur Excel ou tarif PDF (4 Mo max.)</Label>
           <Input
             id="supplier-base-file"
+            name={pdfFile ? undefined : "file"}
             type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             disabled={pending}
             onChange={(event) => {
               setFile(event.target.files?.[0] ?? null);
+              setZones([]);
+              setPdfSupplierName("");
+              setEffectiveDate("");
+              setCurrency("");
               setError(null);
               setPreview(null);
             }}
           />
         </div>
-        <Button type="submit" disabled={!file || pending}>{pending ? "Lecture en cours…" : "Prévisualiser"}</Button>
+        {pdfFile && <fieldset className="basis-full space-y-3">
+          <legend className="sr-only">Tarifs du PDF</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="supplier-pdf-supplier">Fournisseur (obligatoire)</Label>
+              <Input id="supplier-pdf-supplier" name="supplier_name" value={pdfSupplierName} maxLength={200} required disabled={pending}
+                onChange={(event) => { setPdfSupplierName(event.target.value); setPreview(null); }} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="supplier-pdf-date">Date d’effet sur le PDF</Label>
+              <Input id="supplier-pdf-date" name="effective_date" type="date" value={effectiveDate} disabled={pending}
+                onChange={(event) => { setEffectiveDate(event.target.value); setPreview(null); }} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="supplier-pdf-currency">Devise sur le PDF</Label>
+              <NativeSelect id="supplier-pdf-currency" name="currency" value={currency} disabled={pending}
+                onChange={(event) => { setCurrency(event.target.value); setPreview(null); }}>
+                <option value="">Lire dans le tableau</option>
+                {SUPPLIER_PDF_CURRENCIES.map((code) => <option key={code}>{code}</option>)}
+              </NativeSelect>
+            </div>
+          </div>
+          <TabularPdfRegionEditor loadFile={async () => pdfFile} tableKind="supplier-prices"
+            disabled={pending || pdfFile.size > SUPPLIER_BASE_MAX_FILE_BYTES || zones.length >= 12}
+            onAccept={(zone) => {
+              const key = pdfZoneKey(zone);
+              setZones((current) => [...current.filter((entry) => pdfZoneKey(entry) !== key), zone]);
+              setError(null);
+              setPreview(null);
+            }} />
+          {zones.length ? <ul className="space-y-1 text-sm">
+            {zones.map((zone, index) => <li key={pdfZoneKey(zone)} className="flex items-center gap-2">
+              <span>Page {zone.page} · {zone.rows.length === 1 ? "1 ligne relue" : `${zone.rows.length} lignes relues`}</span>
+              <Button type="button" size="xs" variant="ghost" disabled={pending} aria-label={`Retirer la zone ${index + 1} de la page ${zone.page}`}
+                onClick={() => { setZones((current) => current.filter((entry) => pdfZoneKey(entry) !== pdfZoneKey(zone))); setPreview(null); }}>
+                Retirer
+              </Button>
+            </li>)}
+          </ul> : null}
+        </fieldset>}
+        <Button type="submit" disabled={!file || pending}>{pending ? "Lecture en cours…" : pdfFile ? "Proposer les rapprochements" : "Prévisualiser"}</Button>
       </form>
-      {error && <Alert variant="danger">{error}</Alert>}
+      {error && <Alert variant="danger" role="alert">{error}</Alert>}
       {preview && supplier && (
         <>
           <p role="status" className="text-sm text-muted-foreground">{number(preview.row_count)} lignes lues.</p>

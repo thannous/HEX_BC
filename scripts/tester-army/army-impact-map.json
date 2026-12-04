@@ -1709,6 +1709,21 @@
       ]
     },
     {
+      "id": "catalogue-supplier-pdf",
+      "paths": [
+        "src/lib/catalogue/supplier-pdf-*.ts",
+        "src/lib/catalogue/supplier-base-*.ts",
+        "src/app/api/catalogue/supplier-base/**",
+        "src/app/dashboard/products/import-supplier-base/**",
+        "src/components/imports/TabularPdfRegion*.tsx",
+        "src/lib/imports/pdf-zone-reader*.ts",
+        "src/lib/imports/supplier-pdf-columns.ts"
+      ],
+      "journeys": [
+        "e2e/army/critical/catalogue-supplier-pdf.e2e.ts"
+      ]
+    },
+    {
       "id": "catalogue-workbook-import",
       "note": "CAT02 à CAT04 : le classeur de chiffrage (onglet All_data) devient des brouillons du catalogue après un aperçu, ses références fournisseur sont reprises, corrigées à l'écran, vérifiées ensemble, et un import s'annule ; les articles déjà au catalogue restent inchangés et un second import ne crée rien.",
       "paths": [

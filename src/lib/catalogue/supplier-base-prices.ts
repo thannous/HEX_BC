@@ -39,7 +39,7 @@ function decimalText(coefficient: bigint, scale: number) {
   return `${digits.slice(0, point)}.${fraction.padEnd(2, "0")}`;
 }
 
-export function readSupplierBasePrice(value: number, pricePer: 1 | 100): ParsedPrice | null {
+export function readSupplierBasePrice(value: number | string, pricePer: 1 | 100): ParsedPrice | null {
   const decimal = readDecimal(value);
   if (!decimal) return null;
   const cents = asCents(decimal, 1);

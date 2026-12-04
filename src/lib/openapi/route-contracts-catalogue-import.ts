@@ -15,10 +15,12 @@ import {
   reviewReferencesSchema,
 } from "@/lib/catalogue/import-review-contract";
 import { supplierBasePreviewSchema, supplierBaseUploadSchema } from "@/lib/catalogue/supplier-base-contract";
+import { supplierPdfPreviewRequestSchema } from "@/lib/catalogue/supplier-pdf-contract";
 import { successResponseSchemaDefinition } from "@/lib/openapi/registry-helpers";
 import type { RouteContract } from "@/lib/openapi/route-contracts";
 
 const uuidSchema = z.string().uuid();
+const supplierBasePreviewResponse = successResponseSchemaDefinition("ApiSupplierBasePreview", supplierBasePreviewSchema);
 
 export const catalogueImportContracts: RouteContract[] = [
   {
@@ -33,12 +35,27 @@ export const catalogueImportContracts: RouteContract[] = [
     success: [{
       status: "200",
       description: "Plan d’import avec les références connues, les propositions, les nouveaux articles potentiels et les anomalies.",
-      schema: successResponseSchemaDefinition("ApiSupplierBasePreview", supplierBasePreviewSchema),
+      schema: supplierBasePreviewResponse,
     }],
     extraErrors: [
       { status: "413", description: "Limite du fichier, de la lecture du classeur ou de l’aperçu dépassée. Le code SUPPLIER_BASE_PREVIEW_SIZE_LIMIT désigne un aperçu de plus de 4 Mo." },
       { status: "503", description: "La capacité de lecture des classeurs est momentanément atteinte." },
     ],
+  },
+  {
+    id: "preview-pdf-supplier-prices",
+    method: "post",
+    path: "/api/catalogue/supplier-base/pdf-preview",
+    summary: "Prévisualiser les tarifs d’un PDF fournisseur",
+    description: "Rapproche des cellules PDF vérifiées par le membre avec les articles et ouvrages de son entreprise. Les propositions citent le document et sa page. Le catalogue est consulté en lecture seule.",
+    tags: ["Catalogue"],
+    body: { schema: supplierPdfPreviewRequestSchema, description: "Zones relues sur le PDF, nom du fournisseur et indications du document." },
+    success: [{
+      status: "200",
+      description: "Tarifs candidats, correspondances et données à vérifier.",
+      schema: supplierBasePreviewResponse,
+    }],
+    extraErrors: [{ status: "413", description: "Sélection ou aperçu trop volumineux." }],
   },
   {
     id: "list-supplier-aliases",

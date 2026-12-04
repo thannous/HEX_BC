@@ -5,6 +5,13 @@
 // MergeOne changes: retain positions and confidence, and isolate DPGF columns.
 
 import { dpgfColumnRole, type DpgfColumnRole } from "./dpgf-column-role";
+import { supplierPdfColumn, type SupplierPdfColumn } from "./supplier-pdf-columns";
+
+export type PdfZoneTableKind = "dpgf" | "supplier-prices";
+
+const supplierRoles: Record<SupplierPdfColumn, DpgfColumnRole> = {
+  reference: "other", designation: "description", unit: "unit", price: "unit-price", currency: "other", date: "other",
+};
 
 export type ZoneToken = {
   str: string;
@@ -56,7 +63,7 @@ function visualLines(tokens: readonly ZoneToken[]): VisualLine[] {
 }
 
 const cleaned = (s: string) => s.replace(/[\u00a0\u202f\t\r\n ]+/g, " ").trim();
-function headerSpans(line: VisualLine): Array<Span & { text: string; role: DpgfColumnRole }> {
+function headerSpans(line: VisualLine, kind: PdfZoneTableKind): Array<Span & { text: string; role: DpgfColumnRole }> {
   const spans: Array<Span & { text: string }> = [];
   for (const { str, x, w } of line.tokens) {
     const previous = spans.at(-1);
@@ -67,18 +74,40 @@ function headerSpans(line: VisualLine): Array<Span & { text: string; role: DpgfC
       spans.push({ left: x, right: x + w, text: cleaned(str) });
     }
   }
-  return spans.map((span) => ({ ...span, role: dpgfColumnRole(span.text) }));
+  return spans.map((span) => {
+    if (kind === "dpgf") return { ...span, role: dpgfColumnRole(span.text) };
+    const column = supplierPdfColumn(span.text);
+    return { ...span, role: column ? supplierRoles[column] : "other" };
+  });
 }
 
-function findColumns(lines: VisualLine[], range: Span) {
+function findColumns(lines: VisualLine[], range: Span, kind: PdfZoneTableKind) {
+  const numericHeader = kind === "dpgf" ? "quantity" : "unit-price";
   for (const [index, line] of lines.slice(0, 12).entries()) {
-    const spans = headerSpans(line);
+    const spans = headerSpans(line, kind);
     const roles = spans.map(({ role }) => role).filter((role) => role !== "other");
-    if (!roles.includes("description") || !roles.includes("quantity") || new Set(roles).size !== roles.length) continue;
+    if (!roles.includes("description") || !roles.includes(numericHeader) || new Set(roles).size !== roles.length) continue;
     if (spans.length < 2 || spans.length > 64) continue;
+    const separators = spans.slice(0, -1).map((span, i) => {
+      const next = spans[i + 1];
+      const midpoint = (span.right + next.left) / 2;
+      if (kind !== "supplier-prices" || span.role !== "description" || (next.role !== "unit" && next.role !== "unit-price")) {
+        return midpoint;
+      }
+      // A designation can extend up to the next value. Leave room for prices right-aligned below their heading.
+      let separator = Math.max(midpoint, next.left - line.height);
+      for (const body of lines.slice(index + 1)) {
+        for (const token of body.tokens) {
+          if (token.x < midpoint || token.x >= separator || token.x + token.w < next.left - 1.5 * body.height) continue;
+          const plausible = next.role === "unit" ? UNIT.test(token.str.trim()) : NUMBER.test(token.str.replace(MONEY, "").trim());
+          if (plausible) separator = token.x;
+        }
+      }
+      return separator;
+    });
     const columns = spans.map((span, i): Column => ({ ...span,
-      min: i === 0 ? range.left : (spans[i - 1].right + span.left) / 2,
-      max: i + 1 === spans.length ? range.right : (span.right + spans[i + 1].left) / 2,
+      min: separators[i - 1] ?? range.left,
+      max: separators[i] ?? range.right,
     }));
     return { index, columns };
   }
@@ -107,9 +136,9 @@ function cellIssue(text: string, column: Column, tokens: ZoneToken[], height: nu
 }
 
 /** Cells only use their own physical column. Ambiguous fragments are reported separately from the cell value. */
-export function readDpgfZoneTable(tokens: readonly ZoneToken[], range: Span) {
+export function readDpgfZoneTable(tokens: readonly ZoneToken[], range: Span, kind: PdfZoneTableKind = "dpgf") {
   const lines = visualLines(tokens);
-  const header = findColumns(lines, range);
+  const header = findColumns(lines, range, kind);
   if (!header) return null;
   const { columns, index } = header;
   const headers = columns.map(({ text }) => text);

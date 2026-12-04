@@ -11,6 +11,7 @@ import {
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { DpgfZoneUncertainty } from "@/lib/imports/pdf-zone-reader";
+import type { PdfZoneTableKind } from "@/lib/imports/pdf-zone-reader-layout";
 import { pdfZoneBoxSchema, reviewedDpgfZoneSchema, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 
 import { TabularPdfRegionCells } from "./TabularPdfRegionCells";
@@ -20,6 +21,7 @@ type Props = {
   loadFile: () => Promise<File>;
   onAccept: (zone: ReviewedDpgfZone) => void;
   disabled?: boolean;
+  tableKind?: PdfZoneTableKind;
 };
 
 type Box = ReviewedDpgfZone["box"];
@@ -74,7 +76,7 @@ function formatZoneError(path: readonly PropertyKey[]) {
   return "La zone doit former un tableau de 2 à 64 colonnes et de 1 à 500 lignes. Ajustez le rectangle et relancez la lecture.";
 }
 
-export function TabularPdfRegionEditor({ loadFile, onAccept, disabled }: Props) {
+export function TabularPdfRegionEditor({ loadFile, onAccept, disabled, tableKind }: Props) {
   const [fileRequest, setFileRequest] = useState<Promise<File | null> | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -93,7 +95,7 @@ export function TabularPdfRegionEditor({ loadFile, onAccept, disabled }: Props) 
           <DialogTitle ref={title} tabIndex={-1}>Lire une zone du PDF</DialogTitle>
           <DialogDescription>Sélectionnez un tableau sur la page, puis vérifiez les cellules relevées.</DialogDescription>
         </DialogHeader>
-        {fileRequest && <PdfDocumentSession fileRequest={fileRequest} onCancel={close} disabled={disabled} onAccept={zone => {
+        {fileRequest && <PdfDocumentSession fileRequest={fileRequest} onCancel={close} disabled={disabled} tableKind={tableKind} onAccept={zone => {
           onAccept(zone);
           close();
         }} />}
@@ -102,7 +104,7 @@ export function TabularPdfRegionEditor({ loadFile, onAccept, disabled }: Props) 
   );
 }
 
-function PdfDocumentSession({ fileRequest, onCancel, disabled, onAccept }: Omit<Props, "loadFile"> & {
+function PdfDocumentSession({ fileRequest, onCancel, disabled, onAccept, tableKind }: Omit<Props, "loadFile"> & {
   fileRequest: Promise<File | null>;
   onCancel: () => void;
 }) {
@@ -157,11 +159,11 @@ function PdfDocumentSession({ fileRequest, onCancel, disabled, onAccept }: Omit<
       <p role="status" className="self-end pb-2 text-sm text-muted-foreground">Page {page} sur {pageCount} consultables</p>
     </nav>
     {pageError && <p role="alert" className="text-sm text-danger">{pageError}</p>}
-    <PdfPageSession key={page} pdf={state.pdf} pageNumber={page} disabled={disabled} onCancel={onCancel} onAccept={onAccept} />
+    <PdfPageSession key={page} pdf={state.pdf} pageNumber={page} disabled={disabled} onCancel={onCancel} onAccept={onAccept} tableKind={tableKind} />
   </>;
 }
 
-function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled }: Omit<Props, "loadFile"> & {
+function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKind }: Omit<Props, "loadFile"> & {
   pdf: Parameters<typeof useTabularPdfRegionPage>[0];
   pageNumber: number;
   onCancel: () => void;
@@ -240,7 +242,9 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled }: Omit<
     try {
       reader = await import("@/lib/imports/pdf-zone-reader");
       if (controller.signal.aborted) return;
-      const { method, headers, rows, uncertainCells } = await reader.readDpgfZone(currentPage.source, box, controller.signal);
+      const { method, headers, rows, uncertainCells } = tableKind === "supplier-prices"
+        ? await reader.readDpgfZone(currentPage.source, box, controller.signal, tableKind)
+        : await reader.readDpgfZone(currentPage.source, box, controller.signal);
       if (controller.signal.aborted || activeRead.current !== controller) return;
       const result = reviewedDpgfZoneSchema.safeParse({ method, headers, rows, page: pageNumber, box });
       if (result.success) setReview({ ...result.data, uncertainCells });

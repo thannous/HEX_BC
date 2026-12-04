@@ -18,6 +18,7 @@ const rowIssueSchema = z.enum([
   "price_cents_overflow", "missing_price_date", "invalid_price_date", "future_price_date",
   "inactive_price_same_date", "different_price_same_date", "unknown_price_unit", "invalid_packaging_quantity",
   "invalid_packaging_price", "packaging_price_mismatch",
+  "missing_currency", "currency_conflict", "unsupported_currency",
 ]);
 
 const sourcePositionSchema = z.object({ sheet: z.string(), row: z.number().int().positive() });
@@ -34,6 +35,7 @@ const workbookRowSchema = sourcePositionSchema.extend({
     origin: z.enum(["unit", "converted", "supplier"]).describe("Prix unitaire, conversion proposée pour 100, ou base 100 indiquée par le fournisseur."),
   }).nullable(),
   price_text: z.string().optional().describe("Texte de la cellule de prix à vérifier."),
+  currency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
   price_unit: z.string().nullable(),
   price_unit_code: z.string().nullable(),
   packaging_label: z.string().nullable(),
@@ -76,6 +78,9 @@ const plannedRowSchema = z.object({
   }).optional().describe("Prix catalogue EUR à la date de la ligne et différent du prix importé, dans son unité d’achat."),
   price_action: z.enum(["none", "add", "skip", "review", "per_lot"]),
   proposals: z.array(proposalSchema),
+  assembly_matches: z.array(z.object({
+    id: z.string().uuid(), name: z.string(), unit: z.string().nullable(), unit_mismatch: z.boolean(),
+  })).optional(),
   gaps: z.array(gapSchema),
 });
 
