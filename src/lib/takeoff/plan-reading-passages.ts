@@ -8,41 +8,76 @@ import { stripAccents } from "@/lib/text/fold";
  * transmitted whole or withheld whole, by code, never by an instruction to the model. A withheld passage stays in the
  * piece, for the member, the comparison and the review.
  *
- * Withheld: a passage that says a price, an amount or a lump sum, that speaks of a quantity or a total, that writes a
- * number in words, or that prints a number this rule cannot read as a technical characteristic. The rule is an
- * allow-list of numbers: one it does not recognize is taken for a planned quantity. A reading may lose context; it
- * never receives an expected quantity.
+ * Withheld: a passage that says a price, an amount or a lump sum, that speaks of a quantity, a total or an allowance
+ * on a quantity (an overlength, a margin), that writes a number in words, or that prints a number this rule cannot
+ * read as a technical characteristic. The rule is an allow-list of numbers: one it does not recognize is taken for a
+ * planned quantity. A reading may lose context; it never receives an expected quantity.
  *
  * Read as a characteristic, and transmitted: a nominal diameter or pressure (DN 40, Ø 32, PN 16), a pipe size (20/27,
- * 3/4"), a dimension in mm or cm, a slope in %, a pressure, a temperature, an angle, a power, a flow, the number of a
- * standard, of an article, of a page or of a lot, a date, and three installation phrasings in metres (below).
+ * 3/4"), a dimension in mm or cm (alone, a range, or a product of two: « 60 x 45 cm »), a slope in %, a pressure, a
+ * temperature, an angle, a power, a flow (alone or a range, never a product: « 6 x 30 m3/h » counts six ouvrages), the
+ * number of a standard, of an article, of a page or of a lot, a date, and three installation phrasings in metres
+ * (below).
  *
- * Known limits, all on the withholding side: an installation dimension in metres outside the three phrasings (« sur
- * 2 m de hauteur »), a class or material code (M1, PE100, CO2), a capacity in litres, a list or range of diameters
- * (« DN 32 à 50 »), a single-level title number without a dot, the word « neuf » (new, or nine). One limit on the
- * other side: « un » and « une » are articles as much as numbers, so « un robinet par logement » is transmitted.
+ * A passage is read with the one that follows it: a line cut between a number and its unit (« Ø 22 x 35 », then « m en
+ * vide sanitaire ») is withheld.
+ *
+ * Known limits on the withholding side (context lost): an installation dimension in metres outside the three
+ * phrasings (« sur 2 m de hauteur »), a class or material code (M1, PE100, CO2), a capacity in litres, a list or
+ * range of diameters (« DN 32 à 50 »), a product of three dimensions (« 40 x 40 x 60 cm »), a cable section (« 3 x
+ * 2,5 mm² »), a single-level title number without a dot, the word « neuf » (new, or nine), a passage ending on a
+ * diameter before a line that opens with « T », « U » or « Ensemble », a waste pipe (« chute ») in a passage that also
+ * prints a percentage.
+ *
+ * Known limits on the other side (a number of ouvrages can pass), none of them closed by this rule:
+ * - « un » and « une » are articles as much as numbers: « un robinet par logement » is transmitted;
+ * - a number after a word of reference is read as that reference: « lot 12 », « article 4 », « page 48 », « n° 6 »;
+ * - a count written as the first factor of a dimension in mm or cm: « 4 x 15 mm »;
+ * - a percentage of waste or of loss that names none of the allowance words: « 5 % de pertes »;
+ * - the name of a plan, which is not a passage of a CCTP: this rule does not read it.
  */
 
 /** Units a planned quantity is written in. A number before one is never read as a characteristic. */
 const QUANTITY_UNIT = "(?:m2|m3|ml|metres?|m|unites?|u|pieces?|pces?|pcs?|ensembles?|ens|kg|tonnes?|t|litres?|l(?!')|ft)(?![a-z0-9])";
 
-/** Units of a characteristic of the ouvrage, never of its quantity. */
-const CHARACTERISTIC_UNIT = "(?:mm2|mm|cm|m3/h|m/s|mbar|bars?|kpa|mpa|pa|kw|w|v|db\\(a\\)|db|l/min|l/h|l/s|mce|°c|°|%|‰)(?![a-z0-9])";
+/**
+ * Units of a characteristic of the ouvrage, never of its quantity. Letters that open an abbreviation are no unit: the
+ * « W » of « 4 W.C. » or « 12 W-C » is not a watt, the « V » of « 4 V.M.C. » not a volt.
+ */
+const CHARACTERISTIC_UNIT = "(?:mm2|mm|cm|m3/h|m/s|mbar|bars?|kpa|mpa|pa|kw|w|v|db\\(a\\)|db|l/min|l/h|l/s|mce|°c|°|%|‰)(?![a-z0-9])(?![.\\-]+[a-z])";
+/** The units of a dimension, the only ones a product is read before: « 60 x 45 cm ». */
+const LENGTH_UNIT = "(?:mm|cm)(?![a-z0-9])";
 
 const NUMBER = "\\d+(?:[.,]\\d+)?";
-/** After a number read as a characteristic: no further digit, no quantity unit (« Ø 22 x 35 m » stays a quantity). */
-const NOT_A_QUANTITY = `(?![.,]?\\d)(?! ?${QUANTITY_UNIT})`;
+/**
+ * After a number read as a characteristic: no further digit, no quantity unit (« Ø 22 x 35 m » stays a quantity), the
+ * separator of a table's cells between them included (« Ø 22 x 35;m »).
+ */
+const NOT_A_QUANTITY = `(?![.,]?\\d)(?![ ;,|]{0,3}${QUANTITY_UNIT})`;
 const MONTH = "(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)";
 const START = "(?<![a-z0-9])";
 
 /** A price, an amount, a tax or a lump sum, with or without a figure. */
 const PRICE = new RegExp(`€|${START}(?:eur|euros?|ht|h\\.t|ttc|t\\.t\\.c|tva|hors taxes?|toutes taxes|prix|montants?|tarifs?|couts?|forfait[a-z]*)(?![a-z0-9])`);
 
-/** A quantity spoken of, with or without a figure: « quantité : une », « nombre de colonnes », « total ». */
-const QUANTITY_WORD = new RegExp(`${START}(?:(?:quantit[a-z]*|qte|nbre?|tota(?:l|le|ux|les))(?![a-z0-9])|nombre d(?:e |'))`);
+/**
+ * A quantity spoken of, with or without a figure: « quantité : une », « nombre de colonnes », « total ». An allowance
+ * on a quantity is one: « 10 % de surlongueur », « majoré de 5 % », « marge », « foisonnement ».
+ */
+const QUANTITY_WORD = new RegExp(`${START}(?:(?:quantit[a-z]*|qte|nbre?|tota(?:l|le|ux|les)|surlongueurs?|major(?:ations?|ee?s?)|marges?|foisonnements?)(?![a-z0-9])|nombre d(?:e |'))`);
 
-/** A number written in words. « un » and « une » are not: they are articles as much as numbers. */
-const NUMBER_WORD = new RegExp(`${START}(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?|mille|dizaines?|douzaines?|centaines?)(?![a-z0-9])`);
+/**
+ * An allowance for offcuts: « 5 % de chutes ». « Chute » is first the waste pipe of a building (« chutes EU en PVC DN
+ * 100 »), a prescription: the word withholds a passage only beside a percentage, the one figure of an allowance this
+ * rule would otherwise read as a characteristic.
+ */
+const OFFCUT = new RegExp(`${START}chutes?(?![a-z0-9])`);
+
+/**
+ * A number written in words, exact, approximate (« une vingtaine ») or regional (« septante »), and a pair. « un » and
+ * « une » are not: they are articles as much as numbers.
+ */
+const NUMBER_WORD = new RegExp(`${START}(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|septante|octante|huitante|nonante|cents?|mille|milliers?|millions?|milliards?|(?:huit|diz|douz|quinz|vingt|trent|quarant|cinquant|soixant|cent)aines?|paires?)(?![a-z0-9])`);
 
 /**
  * The numbers read as a characteristic or as a reference, each replaced by a mark before the passage is searched for
@@ -64,8 +99,11 @@ const CHARACTERISTICS: readonly RegExp[] = [
   `${START}a ${NUMBER} ?m(?:etres?)? (?:du|au[- ]dessus du) (?:sol|plancher|plafond)(?![a-z0-9])`,
   `${START}tous les ${NUMBER} ?m(?:etres?)?(?![a-z0-9])`,
   `${START}(?:espace(?:e|s|es|ment)?|entraxe)(?: (?:maxim|minim)(?:al|ale|um))? de ${NUMBER} ?m(?:etres?)?(?![a-z0-9])`,
-  // A dimension, a slope, a pressure, a temperature, a power, a flow: a number, a product or a range before its unit.
-  `(?<![\\d.,])(?:entre ${NUMBER} et ${NUMBER}|${NUMBER}(?: ?(?:a|x|×) ?${NUMBER}){0,2}) ?${CHARACTERISTIC_UNIT}`,
+  // A dimension: a product of two before a unit of length. A third factor may count ouvrages.
+  `(?<![\\d.,])${NUMBER} ?[x×] ?${NUMBER} ?${LENGTH_UNIT}`,
+  // A dimension, a slope, a pressure, a temperature, a power, a flow: a number or a range before its unit, never
+  // another product (« 6 x 30 m3/h », « 2 x 100 % »), whose first factor is left to be read as a quantity.
+  `(?<![\\d.,])(?:entre ${NUMBER} et ${NUMBER}|${NUMBER}(?: ?a ?${NUMBER})?) ?${CHARACTERISTIC_UNIT}`,
   // A pipe size or a fraction: « 20/27 », « 3/4" », « 1/4 de tour ».
   `(?<![\\d.,/])\\d{1,3}/\\d{1,3}(?![\\d/])${NOT_A_QUANTITY}`,
 ].map((source) => new RegExp(source, "g"));
@@ -73,6 +111,8 @@ const CHARACTERISTICS: readonly RegExp[] = [
 /** The numbering that opens a title or a list item: « 3.2.1 », « 3. », « 4) ». Never transmitted. */
 const NUMBERING = /^(?:\d{1,2}(?:\.\d{1,2}){1,4}\.?|\d{1,2}[.)])\s+(?=\p{L})/u;
 const OPENS_WITH_UNIT = new RegExp(`^(?:${QUANTITY_UNIT}|${CHARACTERISTIC_UNIT})`);
+/** What opens the passage that follows one cut before its unit: « m en vide sanitaire ». */
+const OPENS_WITH_QUANTITY_UNIT = new RegExp(`^[^a-z0-9]*${QUANTITY_UNIT}`);
 
 /**
  * The passage as the rule reads it: compatibility forms unified (m² → m2, no-break spaces), typographic apostrophes and
@@ -92,14 +132,19 @@ export function hasPassageContent(passage: string) {
  * The passage as a reading receives it, or null when it is withheld. A transmitted passage is the passage as written,
  * without the numbering that opens it: a title's number says nothing of the ouvrage, and a line of a PDF may open with
  * the number that ended the line before.
+ *
+ * `next` is the passage that follows it in its piece, when it has one: a passage that ends on a number is withheld
+ * when the next one opens with a unit of quantity, since a line break may have cut a quantity in two.
  */
-export function prescriptionPassage(passage: string): string | null {
+export function prescriptionPassage(passage: string, next?: string): string | null {
   const whole = passage.trim();
   const untitled = whole.replace(NUMBERING, "");
   // What follows the numbering is a unit: it was a number, not a numbering (« 3.5 m de tube », « 2.5 mm d'épaisseur »).
   const written = OPENS_WITH_UNIT.test(fold(untitled)) ? whole : untitled;
   const read = fold(written);
   if (PRICE.test(read) || QUANTITY_WORD.test(read) || NUMBER_WORD.test(read)) return null;
+  if (OFFCUT.test(read) && /[%‰]/.test(read)) return null;
+  if (next !== undefined && /\d$/.test(read) && OPENS_WITH_QUANTITY_UNIT.test(fold(next))) return null;
   const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), read);
   return /\p{N}/u.test(left) ? null : written;
 }

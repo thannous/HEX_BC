@@ -20,6 +20,11 @@ describe("the passages of a CCTP a reading of plans receives (M653-02)", () => {
     "Réseau éprouvé à 10 bars, eau distribuée à 55 °C, coudes à 45°.",
     "Chaudière à condensation de 24 kW, extraction de 45 m³/h par bouche.",
     "Gaine souple de 80 à 125 mm.",
+    // A number alone or a range before a unit of characteristic, a percentage that counts nothing.
+    "Puissance installée 48 kW.",
+    "Ventilation de 100 % des logements, débit de 15 à 30 m3/h par bouche.",
+    // « Chute » is the waste pipe of a building before it is an offcut.
+    "Chutes EU en PVC DN 100, raccordées en pied de colonne.",
     // A standard and its number, an article, a page, a lot, a date.
     "Tubes conformes à la NF EN 1329-1 et au DTU 60.1 P1-1 de décembre 2012.",
     "Mise en œuvre selon la norme EN 806-2, la NF P 40-201 et l’arrêté du 30 novembre 2005.",
@@ -69,8 +74,57 @@ describe("the passages of a CCTP a reading of plans receives (M653-02)", () => {
     ["Gaine sur 2 m de hauteur", "a dimension in metres outside the installation phrasings"],
     ["Tous les 12 m2 de plancher chauffant", "an area after an installation phrasing"],
     ["Classement au feu M1", "a class code, withheld by caution"],
+    // A product before a unit of characteristic counts ouvrages: its first factor is a quantity.
+    ["Bouches d'extraction 6 x 30 m3/h", "a count of air outlets"],
+    ["Diffuseurs 8 x 120 m3/h", "a count of diffusers"],
+    ["Aérothermes 4 x 15 kW", "a count of heaters"],
+    ["Radiateurs électriques 6 x 1000 W", "a count of radiators"],
+    ["Radiateurs électriques 6×1000W", "a count written with a multiplication sign"],
+    ["Radiateurs électriques 6x1000W", "a count written without a space"],
+    ["Chaufferie en cascade 3 x 90 kW", "a count of boilers"],
+    ["Groupe froid 2 x 300 kW", "a count of chillers"],
+    ["Unité extérieure 2 x 12,5 kW", "a count before a decimal power"],
+    ["Pompes doubles (2 x 100 %)", "a count before a percentage"],
+    ["Grilles 2 x 400 x 200 mm", "a count before a dimension"],
+    // The separator of a table's cells between a number and its unit of quantity.
+    ["Tube cuivre Ø 22 x 35;m", "a length whose unit is the next cell"],
+    ["Tube cuivre Ø 22 x 35 | m", "a length whose unit follows a bar"],
+    // An abbreviation with dots or a dash is no unit: its letters are not watts or volts.
+    ["Prévoir 4 W.C. suspendus", "a count of W.C."],
+    ["Fourniture de 12 W-C suspendus", "a count of W-C"],
+    ["3 W.-C.", "a count of W.-C."],
+    ["Ensemble 4 V.M.C.", "a count of V.M.C."],
+    // An approximate or a regional number, written in words.
+    ...["vingtaine", "quinzaine", "trentaine", "quarantaine", "cinquantaine", "soixantaine", "huitaine"]
+      .map((word) => [`Une ${word} de radiateurs en acier`, "an approximate number"]),
+    ...["milliers", "millions"].map((word) => [`Des ${word} de colliers`, "an order of magnitude"]),
+    ...["septante", "octante", "huitante", "nonante"].map((word) => [`Fourniture de ${word} colliers`, "a regional number"]),
+    ["Une paire de vannes d'isolement par colonne", "a pair"],
+    // An allowance on a quantity is a convention of quantity, with or without a figure.
+    ["Prévoir 10 % de surlongueur", "an overlength"],
+    ["Longueurs majorées de 5 % pour les coupes", "an increase"],
+    ["Majoration de 5 % sur les tubes", "an increase as a noun"],
+    ["Compter une marge de 10 %", "a margin"],
+    ["Foisonnement des terres : 25 %", "a bulking"],
+    ["Compter 5 % de chutes sur les tubes", "offcuts beside a percentage"],
   ])("withholds %s (%s)", (passage) => {
     expect(prescriptionPassage(passage)).toBeNull();
+  });
+
+  it.each([
+    ["Tube cuivre Ø 22 x 35", "m en vide sanitaire."],
+    ["Tube PVC en DN 40", "ml selon tracé."],
+    ["Robinets d'arrêt PN 16", "— u par colonne."],
+  ])("withholds a passage cut before its unit of quantity: %s / %s", (passage, next) => {
+    expect(prescriptionPassage(passage, next)).toBeNull();
+    // The same passage before a line that opens with no unit is a prescription.
+    expect(prescriptionPassage(passage, "Mise en œuvre sur colliers.")).toBe(passage);
+    expect(prescriptionPassage(passage)).toBe(passage);
+  });
+
+  it("transmits a passage that ends on no number, whatever opens the next one", () => {
+    const passage = "Canalisations en PVC, pose en apparent.";
+    expect(prescriptionPassage(passage, "m en vide sanitaire.")).toBe(passage);
   });
 
   it("transmits a title without the numbering that opens it", () => {
