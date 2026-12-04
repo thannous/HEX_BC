@@ -32,7 +32,7 @@ export function useEstimateAssistantTools({
   qualityFilter: string | null | undefined;
   onQualityFilterChange(filter: "missing_price" | "all_lines"): void;
   isReadOnly: boolean;
-  navigation: Pick<GridNavigationResult, "selectCell">;
+  navigation: Pick<GridNavigationResult, "selectCell" | "getSelectedRowId" | "focusActiveCell">;
   /** Whether this saved line can open the supplier comparison now. */
   isComparable(item: EstimateItem): boolean;
   compareSuppliers(lineId: string): void;
@@ -85,7 +85,8 @@ export function useEstimateAssistantTools({
     const row = rows.find(({ rowId }) => itemByClientKey.get(rowId)?.id === itemId);
     if (!row) return false;
     if (!isReadOnly && row.columnKeys[0]) {
-      navigation.selectCell({ rowId: row.rowId, columnKey: row.columnKeys[0] }, { focus: true });
+      if (navigation.getSelectedRowId() === row.rowId) navigation.focusActiveCell();
+      else navigation.selectCell({ rowId: row.rowId, columnKey: row.columnKeys[0] }, { focus: true });
     } else {
       const element = document.querySelector<HTMLElement>(`[role="grid"][aria-label="Lignes de devis"] [data-estimate-item-id="${itemId}"]`);
       if (!element) return false;

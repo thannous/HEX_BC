@@ -4,13 +4,13 @@ import { createEstimateEditorResponseFixture } from "@/test/fixtures/estimate-ed
 import { useEstimateEditorPasteController } from "@/hooks/useEstimateEditorPasteController";
 import { registerEstimateEditorMutations, runEstimateEditorMutation } from "@/lib/estimates/editor-mutations";
 import type { EstimateVersionRow, EditorEstimateItem } from "@/lib/estimates/editor-items";
-import { useLayoutEffect, type ComponentProps } from "react";
+import { createRef, useLayoutEffect, type ComponentProps } from "react";
 import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
 import { EstimateV3SettingsSection } from "@/components/estimates/v3/EstimateV3SettingsSection";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
-import { GridSelectionContext } from "./estimate-line-focus-context";
+import { EstimateLineFocusContext, GridSelectionContext } from "./estimate-line-focus-context";
 import { useGridNavigation } from "@/hooks/useGridNavigation";
-import { useEstimateAssistantSelection } from "../hooks/useEstimateAssistantTools";
+import { useEstimateAssistantSelection, useEstimateAssistantTools } from "../hooks/useEstimateAssistantTools";
 import { EstimatePageTools } from "./EstimatePageTools";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -36,6 +36,7 @@ let versionId = version;
 let token: string;
 let role: Props["role"];
 const gridSelection: Props["gridSelection"] = { current: null };
+const lineFocus = createRef<Props["showLine"]>();
 const gridColumns: Props["gridColumns"] = { current: new Set() };
 const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 
@@ -48,8 +49,8 @@ function DuringLayout({ read }: { read?: () => void }) {
 }
 
 function editor(canReadSendControl = true, duringLayout?: () => void) {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools gridSelection={gridSelection} canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
-    showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /><DuringLayout read={duringLayout} /></>;
+  return <><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools gridSelection={gridSelection} canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+    showLine={id => lineFocus.current?.(id) ?? false} /><DuringLayout read={duringLayout} /></>;
 }
 
 beforeEach(async () => {
@@ -94,18 +95,29 @@ it("filtre le libellé et exclut une section", async () => {
 function SelectionGrid({ checked }: { checked: string[] }) {
   const items = meta.editorTableProps.items.filter(item => item.item_type === "line");
   const byId = new Map(items.map(item => [item.id, item]));
-  const navigation = useGridNavigation({ rows: items.map(item => ({ rowId: item.id, columnKeys: ["quantity"] })) });
+  const rows = items.map(item => ({ rowId: item.id, columnKeys: ["title", "quantity"] }));
+  const navigation = useGridNavigation({ rows });
   useEstimateAssistantSelection({ versionId, navigation, selectedLineIdList: checked, itemById: byId,
     itemByClientKey: byId, visibleLineIds: new Set(byId.keys()) });
-  return items.map(item => <div key={item.id} {...navigation.getCellProps({ rowId: item.id, columnKey: "quantity" })}>{item.title}</div>);
+  useEstimateAssistantTools({ versionId, rows, navigation, itemById: byId, itemByClientKey: byId, isReadOnly: false,
+    quickFilteredItems: items, qualityFilter: "all_lines", missingPrices: 0, qualityFlagsByItemId: {}, collapsedSectionIds: new Set(),
+    itemsByParent: new Map(), isComparable: () => false, compareSuppliers: vi.fn(), onQualityFilterChange: vi.fn(),
+    onSearchChange: vi.fn(), expandSection: vi.fn() });
+  return items.map(item => <div key={item.id} role="row">
+    <div {...navigation.getCellProps({ rowId: item.id, columnKey: "title" })}>{item.title}</div>
+    <div {...navigation.getCellProps({ rowId: item.id, columnKey: "quantity" })}>{item.quantity}</div>
+  </div>);
 }
-const selectionGrid = (checked: string[]) => <GridSelectionContext value={gridSelection}><SelectionGrid checked={checked} /></GridSelectionContext>;
+const selectionGrid = (checked: string[]) => <GridSelectionContext value={gridSelection}>
+  <EstimateLineFocusContext value={lineFocus}><SelectionGrid checked={checked} /></EstimateLineFocusContext>
+</GridSelectionContext>;
 
 it("lit la cellule choisie sans assistant et refuse un plan devenu périmé même après retour à la première ligne", async () => {
   meta.editorTableProps.items.push({ ...meta.editorTableProps.items[0], id: version, title: "Mur" });
   const grid = render(selectionGrid([]));
   expect(await run("lire_ligne_devis")).toHaveProperty("erreur");
-  const [sol, mur] = grid.getAllByRole("gridcell");
+  const sol = grid.getByRole("gridcell", { name: "Sol" });
+  const mur = grid.getByRole("gridcell", { name: "Mur" });
   fireEvent.mouseDown(sol);
   expect(await run("lire_source_quantite")).toMatchObject({ ligne, libelle: "Sol", import_dpgf: { ligne: autre } });
   const plan = Promise.withResolvers<object>();
@@ -123,38 +135,61 @@ it("lit la cellule choisie sans assistant et refuse un plan devenu périmé mêm
 
 it("retrouve les lignes cochées même quand la lecture implicite est ambiguë", async () => {
   const second = { ...meta.editorTableProps.items[0], id: version, title: "Sol annexe" };
-  meta.editorTableProps.items.push(second, { ...second, id: crypto.randomUUID(), title: "Sol libre" });
-  render(selectionGrid([ligne, version]));
+  const pendingLine = { ...second, id: "tmp:" + crypto.randomUUID(), _pendingCreate: true, title: "Sol provisoire" };
+  meta.editorTableProps.items.push(second, { ...second, id: crypto.randomUUID(), title: "Sol libre" }, pendingLine);
+  render(selectionGrid([ligne, version, pendingLine.id]));
   expect(await run("lire_ligne_devis")).toHaveProperty("erreur");
   expect(await run("filtrer_lignes_devis", { cochees: true })).toEqual({ lignes: [
     { ligne, libelle: "Sol", quantite: 3 }, { ligne: version, libelle: "Sol annexe", quantite: 3 },
   ], autres: 0 });
+  expect(await run("filtrer_lignes_devis", { texte: "provisoire" })).toEqual({ lignes: [], autres: 0 });
 });
 
-it("retrouve une destination numérotée par titre en excluant les kits et leur contenu", async () => {
+it("retrouve une destination par numéro ou titre et compte les sections restantes hors kits", async () => {
   const root = { ...meta.editorTableProps.items[1], parent_id: null, position: 0 };
   const child = { ...root, id: version, parent_id: root.id, title: "Lot zinc" };
   const kit = { ...child, id: ligne, position: 1, title: "Lot kit", source_metadata: { kit_metier: true } };
-  meta.editorTableProps.items = [kit, { ...child, id: crypto.randomUUID(), parent_id: kit.id }, child, root];
+  const others = Array.from({ length: 8 }, (_, i) => ({ ...child, id: crypto.randomUUID(), position: 2 + i, title: "Travaux" }));
+  meta.editorTableProps.items = [kit, { ...child, id: crypto.randomUUID(), parent_id: kit.id }, child, root, ...others];
   expect(await run("lister_sections_devis", { texte: "LOT" })).toEqual({
     lignes: [{ section: version, numero: "01.1", titre: "Lot zinc", niveau: 2 }], autres: 0,
   });
+  expect(await run("lister_sections_devis", { texte: "01.10" })).toEqual({
+    lignes: [{ section: others[7].id, numero: "01.10", titre: "Travaux", niveau: 2 }], autres: 0,
+  });
+  const page = await run("lister_sections_devis") as { lignes: { section: string }[]; autres: number };
+  expect(page.lignes.map(row => row.section)).toEqual([root.id, child.id, ...others.slice(0, 6).map(item => item.id)]);
+  expect(page.autres).toBe(2);
 });
 
 it("compare le seul métré de l’affaire ou rend les choix disponibles", async () => {
   meta.projectId = autre;
-  const jobs = Array.from({ length: 8 }, (_, i) => ({ id: crypto.randomUUID(), source_file_name: "Plan " + i }));
+  const jobs = ["pending", "processing", "completed", "failed", "canceled", "applied", "applied", "completed"]
+    .map((status, i) => ({ id: crypto.randomUUID(), source_file_name: "Plan " + i, status, estimate_version_id: autre }));
   mocks.jobs.mockResolvedValueOnce({ jobs: [], pagination: { total: 0 } })
     .mockResolvedValueOnce({ jobs, pagination: { total: 10 } })
-    .mockResolvedValueOnce({ jobs: jobs.slice(0, 1), pagination: { total: 1 } });
+    .mockResolvedValueOnce({ jobs: [jobs[2]], pagination: { total: 1 } });
   expect(await run("comparer_devis_metre")).toHaveProperty("erreur");
   expect(await run("comparer_devis_metre")).toEqual({ erreur: expect.stringContaining("metre"), autres: 2,
-    lignes: jobs.map(job => ({ metre: job.id, nom: job.source_file_name })) });
+    lignes: jobs.map(job => ({ metre: job.id, nom: job.source_file_name, statut: job.status })) });
   expect(mocks.comparison).not.toHaveBeenCalled();
   mocks.comparison.mockResolvedValueOnce({ rows: [] });
   expect(await run("comparer_devis_metre")).toEqual({ lignes: [], autres: 0 });
   expect(mocks.jobs).toHaveBeenCalledWith({ project_id: autre, limit: 8 }, { signal: expect.any(AbortSignal) });
-  expect(mocks.comparison).toHaveBeenCalledWith(jobs[0].id, { version_id: version, mode: "lecture" }, { signal: expect.any(AbortSignal) });
+  expect(mocks.comparison).toHaveBeenCalledWith(jobs[2].id, { version_id: version, mode: "lecture" }, { signal: expect.any(AbortSignal) });
+});
+it("explique le refus du rapprochement quand le seul métré n’est pas rattaché à la version affichée", async () => {
+  meta.projectId = autre;
+  mocks.jobs.mockResolvedValueOnce({ jobs: [{ id: ligne, estimate_version_id: autre }], pagination: { total: 1 } });
+  const client = await vi.importActual<typeof import("@/lib/takeoff/client")>("@/lib/takeoff/client");
+  mocks.comparison.mockImplementationOnce(client.fetchAllTakeoffDpgfComparison);
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ ok: false, error: {
+    code: "CONFLICT", details: { version_id: version, job_id: ligne },
+  } }, { status: 409 }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await run("comparer_devis_metre")).toEqual({ erreur: expect.stringMatching(/pas rattaché à la version affichée/) });
+  expect(fetcher).toHaveBeenCalledWith(`/api/takeoff/jobs/${ligne}/dpgf-compare?version_id=${version}&mode=lecture`,
+    expect.objectContaining({ method: "GET" }));
 });
 it("lit les composantes de prix de la ligne", async () => {
   expect(await run("lire_ligne_devis", { ligne })).toMatchObject({ coefficient_fo: 1.2, fourniture_unitaire: expect.stringContaining("1,38") });
@@ -237,14 +272,21 @@ it("borne les événements du plus récent au plus ancien", async () => {
   expect(result.autres).toBe(2);
   expect(mocks.events).toHaveBeenCalledWith(version, { signal: expect.anything() });
 });
-it("protège le brouillon puis focalise la ligne demandée", async () => {
+it("protège la saisie et conserve la cellule de quantité choisie après ouverture de sa ligne", async () => {
+  const grid = render(selectionGrid([]));
   const field = document.querySelector("input")!;
   field.focus();
   expect(await run("ouvrir_ligne_devis", { ligne })).toHaveProperty("erreur");
   expect(document.activeElement).toBe(field);
   field.blur();
   expect(await run("ouvrir_ligne_devis", { ligne })).toEqual({ ligne, libelle: "Sol" });
-  expect(document.activeElement?.id).toBe(ligne);
+  expect(grid.getByRole("gridcell", { name: "Sol" })).toHaveFocus();
+  expect(await run("lire_ligne_devis")).toHaveProperty("erreur");
+  const quantity = grid.getByRole("gridcell", { name: "3" });
+  fireEvent.mouseDown(quantity);
+  expect(await run("ouvrir_ligne_devis")).toEqual({ ligne, libelle: "Sol" });
+  expect(quantity).toHaveFocus();
+  expect(await run("lire_ligne_devis")).toMatchObject({ ligne, libelle: "Sol", quantite: 3 });
 });
 it("amène le champ TVA v3 dans la zone visible du tiroir", async () => {
   const controller = { errors: {}, texts: {}, draft: null, taxPropagation: null } as unknown as ComponentProps<typeof EstimateV3SettingsSection>["controller"];
@@ -357,6 +399,7 @@ it("conserve l’écart TTC d’arrondi sans ligne modifiée", async () => {
   expect(await run("expliquer_ecart_versions")).toMatchObject({
     version_precedente: autre, libelle_version: "V3", lignes: [], ecart_ht: expect.stringContaining("0,00"), ecart_ttc: expect.stringContaining("-0,12"),
   });
+  expect(fetch).toHaveBeenCalledWith(`/api/estimates/${version}/changelog`, { signal: expect.any(AbortSignal) });
 });
 
 it.each(["pending", "saving"] as const)("protège les contrôles et la sortie du devis %s", async status => {

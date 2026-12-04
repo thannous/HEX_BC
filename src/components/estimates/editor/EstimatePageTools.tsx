@@ -24,6 +24,8 @@ import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-prese
 import { z } from "zod";
 import { fetchEstimateVersionEvents } from "@/lib/estimates/version-events-client";
 import { fetchAllTakeoffDpgfComparison, listTakeoffJobs } from "@/lib/takeoff/client";
+import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { isRecord } from "@/lib/value-guards";
 import { dpgfRowRetainedQuantity } from "@/lib/takeoff/dpgf-quantity-policy";
 import { resolveEstimateArticleSheetUnit, readEstimateV3LineMargin, readEstimateV3SummaryMargin } from "@/lib/estimates/v3-editor";
 import { formatCurrency } from "@/lib/money";
@@ -352,6 +354,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         }
         const checked = filters.cochees ? new Set(read().gridSelection.current?.checked) : null;
         const matches = lines().filter(item => {
+          if (isPendingCreateEstimateItem(item)) return false;
           if (checked && !checked.has(item.id)) return false;
           if (filters.section && filters.section !== item.parent_id) return false;
           if (filters.texte && !item.title.toLocaleLowerCase("fr").includes(filters.texte.toLocaleLowerCase("fr"))) return false;
@@ -380,13 +383,22 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
           const { jobs, pagination } = await listTakeoffJobs({ project_id: projectId, limit: 8 }, { signal });
           if (!jobs.length) return { erreur: "Aucun métré dans cette affaire." };
           if (pagination.total !== 1) return list(jobs.map(job => ({
-            metre: job.id, nom: job.source_file_name?.slice(0, 80) ?? "Fichier inconnu",
+            metre: job.id, nom: job.source_file_name?.slice(0, 80) ?? "Fichier inconnu", statut: job.status,
           })), { erreur: "Plusieurs métrés dans cette affaire. Précisez metre." }, pagination.total);
           metre = jobs[0].id;
         }
-        const { rows } = await fetchAllTakeoffDpgfComparison(metre, { version_id: versionId, mode: "lecture" }, { signal });
+        let comparison: Awaited<ReturnType<typeof fetchAllTakeoffDpgfComparison>>;
+        try {
+          comparison = await fetchAllTakeoffDpgfComparison(metre, { version_id: versionId, mode: "lecture" }, { signal });
+        } catch (error) {
+          if (isTakeoffApiError(error) && error.status === 409 && error.code === "CONFLICT" && isRecord(error.details)
+            && error.details.version_id === versionId && error.details.job_id === metre) {
+            return { erreur: "Ce métré n’est pas rattaché à la version affichée du devis." };
+          }
+          throw error;
+        }
         const items = new Map(lines().map(item => [item.id, item]));
-        return list(rows.flatMap(row => {
+        return list(comparison.rows.flatMap(row => {
           const item = items.get(row.line_id);
           if (!item || !row.linked_takeoff_items.length || row.applied_decision?.decision === "out_of_scope") return [];
           const retenue = dpgfRowRetainedQuantity(row);
