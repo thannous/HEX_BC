@@ -236,4 +236,47 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
           + "plan is a job whose status the seed sets to applied (triggers off for that write), with no send receipt: the send "
           + "itself is another pull request's." });
     });
+
+  test("POSTE-DETAIL02 relit le plan d’un poste par « Réessayer » après deux échecs passagers", options, async ({ ui }) => {
+    const { app, screen, army, browser } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "PRELIT" });
+    const planPdf = await fictionalPlanPdf(`${army.runPrefix} plan relu`);
+    const seeded = await seedPublishedItemTable(owner, { name: `${army.runPrefix}-POSTE-RELIRE`, labels: [LABELS[0]],
+      answers: ["measured"], planPdf });
+    const pane = screen.getByRole("region", "Plan du poste", { exact: true });
+    const retry = pane.getByRole("button", "Réessayer", { exact: true });
+    // The plan's route answers a server error until « Réessayer » is pressed: its first read and the one the detail
+    // makes on its own after a short pause. Every read the page sends is counted.
+    const planRoute = /\/takeoff\/item-detail\/plan\?/;
+    const reads: string[] = [];
+    let failing = true;
+    await browser.route(planRoute, async (route) => {
+      reads.push(route.request.url);
+      if (!failing) return route.fallback();
+      await route.fulfill({ status: 500, contentType: "application/json",
+        body: JSON.stringify({ ok: false, error: { code: "INTERNAL_ERROR", message: "Erreur simulée du serveur (fictive)." } }) });
+    });
+
+    await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`);
+    await waitForHydration(browser);
+    await screen.getByRole("link", `Détail de « ${LABELS[0]} » sur le plan`, { exact: true }).click();
+    await expect(pane.getByText("Le plan n’a pas pu être chargé. Réessayez.", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(retry).toBeVisible();
+    expect(reads).toHaveLength(2);
+    const failed = await app.screenshot("poste-detail-plan-reessayer");
+
+    failing = false;
+    await retry.click();
+    await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(retry).toHaveCount(0);
+    await expect(pane.getByText("plan-1.pdf", { exact: true })).toBeFocused();
+    expect(reads).toHaveLength(3);
+    expect(new Set(reads.map((url) => new URL(url).searchParams.get("poste")))).toEqual(new Set([seeded.itemIds[0]]));
+    const shown = await app.screenshot("poste-detail-plan-relu");
+    await browser.unroute(planRoute);
+
+    await recordEvidence(army, "POSTE-DETAIL02", { projectId: seeded.projectId, planReads: reads.length, screenshots: [failed, shown],
+      boundary: "Owned stack; fictional PDF and answer seeded by the database's functions; the plan's two failures are "
+        + "answers of the browser's route (HTTP 500), the third read reaches the application. No AI call, no e-mail." });
+  });
 });

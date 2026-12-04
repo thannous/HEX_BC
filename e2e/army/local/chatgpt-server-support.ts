@@ -284,10 +284,12 @@ export function chatGptCompileRequests(wave: ChatGptCompileWave): CompileRequest
   if (wave === "takeoff-item-detail") {
     // The takeoff page and the item's detail ASSIST09 opens from the chatbox (local Next trace). The detail sends its
     // history, count marks, measure and plan reads together, and every one of them waits for any compile still running:
-    // locally, the history route alone compiled for 1.8 s while the plan answered in 127 ms. The plan read gives up after
-    // 10 s and is not retried (READ_TIMEOUT_MS, item-detail-client.ts): in CI, where each compile took 2.5 to 5.8 s, the
-    // compiles after the detail opened ended 10.4 and 10.6 s later, the plan, its marks and its measure showed their read
-    // errors, and the plan never appeared at 390 px (PR 887, both attempts). Compiled before the page opens, none waits.
+    // locally, the history route alone compiled for 1.8 s while the plan answered in 127 ms. In CI, where each compile
+    // took 2.5 to 5.8 s, the compiles after the detail opened ended 10.4 and 10.6 s later, past the reads' 10 s limits
+    // (READ_TIMEOUT_MS, item-detail-client.ts, for the plan; TAKEOFF_READ_REQUEST_TIMEOUT_MS, client-http.ts, for the
+    // others), and the plan never appeared at 390 px (PR 887, both attempts). The detail
+    // now reads its plan once more after such a failure, but that second read would still come 11 s or more into the
+    // journey, and the marks and the measure are not read again on their own: compiled before the page opens, none waits.
     const project = `/api/affaires/${absent}/takeoff`;
     return [
       "/api/takeoff/activity-center/marker", "/api/takeoff/activity-center/analysis-settings", `${project}/items/finds`,
