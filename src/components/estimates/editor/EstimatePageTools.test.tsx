@@ -127,10 +127,10 @@ it("compare la ligne implicite en lecture seule et chiffre l’économie sur le 
     offre_retenue: { fournisseur: "Sud", reference: "Sud-1", pu_ht: eur("3,20") },
     moins_chere: { fournisseur: "Nord", reference: "Nord-1" }, economie_ht: eur("96,00"),
     lignes: [
-      { offre: "Nord", fournisseur: "Nord", reference: "Nord-1", date: null, perimee: false, pu_ht: eur("2,00"), unite: "m²", montant_ht: eur("160,00"), applicable: true },
-      { offre: "Sud", fournisseur: "Sud", reference: "Sud-1", date: null, perimee: false, pu_ht: eur("3,50"), unite: "m²", montant_ht: eur("280,00"), applicable: true },
-      { offre: "Lot", fournisseur: "Lot", reference: "Lot-1", date: null, perimee: false, pu_ht: eur("0,50"), unite: "m²", montant_ht: null, applicable: false, motif: "Minimum 150 m²" },
-      { offre: "Barres", fournisseur: "Barres", reference: "Barres-1", date: null, perimee: false, pu_ht: eur("0,40"), unite: "barre", montant_ht: null, applicable: false, motif: "Unité différente du devis" },
+      { offre: "Nord", fournisseur: "Nord", reference: "Nord-1", pu_ht: eur("2,00"), unite: "m²", montant_ht: eur("160,00"), applicable: true },
+      { offre: "Sud", fournisseur: "Sud", reference: "Sud-1", pu_ht: eur("3,50"), unite: "m²", montant_ht: eur("280,00"), applicable: true },
+      { offre: "Lot", fournisseur: "Lot", reference: "Lot-1", pu_ht: eur("0,50"), unite: "m²", montant_ht: null, applicable: false, motif: "Minimum 150 m²" },
+      { offre: "Barres", fournisseur: "Barres", reference: "Barres-1", pu_ht: eur("0,40"), unite: "barre", montant_ht: null, applicable: false, motif: "Unité différente du devis" },
     ], autres: 0, indication: "Aucun choix enregistré. Le chiffreur choisit dans le comparateur." });
   expect(fetcher).toHaveBeenCalledExactlyOnceWith(`/api/estimates/${version}/supplier-comparisons`,
     expect.objectContaining({ method: "POST", body: JSON.stringify({ item_ids: [ligne] }), signal: expect.any(AbortSignal) }));
