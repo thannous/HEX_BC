@@ -46,7 +46,7 @@ export const pricingRoundNextTool = {
 
 export const pricingRoundOffersTool = {
   name: "lire_offres_ligne",
-  description: "Lit les offres fournisseurs de la ligne sélectionnée, comme le comparateur : pour chacune l’identifiant offre, le fournisseur, la référence, le prix unitaire dans l’unité de la ligne, la date, si elle est périmée et si elle est applicable. Ne change rien.",
+  description: "Lit les offres fournisseurs de la ligne sélectionnée, comme le comparateur : pour chacune l’identifiant offre, le fournisseur, la référence, le prix unitaire dans l’unité de la ligne ; une offre périmée, ou qui ne peut pas être retenue, le dit avec sa raison. Ne change rien.",
   input: z.strictObject({}),
 };
 
