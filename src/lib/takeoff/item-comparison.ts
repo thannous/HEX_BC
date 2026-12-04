@@ -1,4 +1,4 @@
-import { normalizeTakeoffDpgfUnit } from "./dpgf-unit";
+import { sameTakeoffDpgfUnit } from "./dpgf-unit";
 import type { ItemTableLine } from "./item-table";
 import { formatItemPercent, formatItemQuantity } from "./item-table-labels";
 
@@ -32,6 +32,7 @@ export const ITEM_COMPARISON_LABELS = {
   examine: "Examiner l’écart",
   /** When the list has no DPGF quantity to compare with, said once above the table. */
   noDpgfList: "Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer.",
+  noDpgfListWithReferences: "Cette liste ne vient pas d’une DPGF : seuls les postes qui portent une quantité prévue sont comparés.",
 } as const;
 
 type ComparedLine = Pick<ItemTableLine, "state" | "observed" | "coverage" | "reference" | "expectedUnit" | "origin">;
@@ -50,11 +51,6 @@ export type ItemComparison = {
 const SHOWN = 1e3;
 const shown = (quantity: number) => Math.round(quantity * SHOWN) / SHOWN;
 
-/** Two units the units referential codes alike (normalizeTakeoffDpgfUnit): never a count against a set or a lot. */
-function sameUnit(left: string | null, right: string | null) {
-  const code = normalizeTakeoffDpgfUnit(left);
-  return code !== null && code === normalizeTakeoffDpgfUnit(right);
-}
 
 /**
  * The comparison of one line. `wholeAffaire`: the line covers every plan the item was asked about (the affaire's
@@ -70,7 +66,7 @@ export function itemComparison(line: ComparedLine, options: { listOrigin?: ItemL
   const complete = line.coverage.expected > 0 && line.coverage.answered === line.coverage.expected;
   if (!options.wholeAffaire || measured.kind !== "value" || measured.partial || !complete || reference.kind !== "value"
     || !Number.isFinite(measured.quantity) || !Number.isFinite(reference.quantity) || measured.quantity < 0 || reference.quantity < 0
-    || !sameUnit(measured.unit, reference.unit)) {
+    || !sameTakeoffDpgfUnit(measured.unit, reference.unit)) {
     return { measured, reference, gap: null };
   }
   const quantity = shown(measured.quantity - reference.quantity);
@@ -79,11 +75,11 @@ export function itemComparison(line: ComparedLine, options: { listOrigin?: ItemL
 }
 
 /**
- * « Examiner l’écart » is offered when either gap is there and not nil at the precision shown: the reading's gap to the
- * DPGF, or the gap of the quantity to retain (`line.gap`).
+ * « Examiner l’écart » is offered when a gap is said on screen: the reading's gap to the DPGF, not nil at the precision
+ * shown, or the gap of the quantity to retain (`line.gap`) when the guard asks for its review (over 1 %).
  */
 export function hasItemGapToExamine(line: Pick<ItemTableLine, "gap">, comparison: ItemComparison) {
-  return (comparison.gap !== null && comparison.gap.quantity !== 0) || (line.gap !== null && shown(line.gap.quantity) !== 0);
+  return (comparison.gap !== null && comparison.gap.quantity !== 0) || line.gap?.requiresReview === true;
 }
 
 /** « 10 m de plus », « 20 m de moins », « Aucun écart »: the quantity first. */
@@ -107,8 +103,8 @@ export function describeItemReference(reference: ItemComparison["reference"]) {
   }
 }
 
-type ProofReading = { answer: { observations: ReadonlyArray<{ role: string; page: number | null; row: { isExcluded: boolean } | null }> } | null;
-  decision: { kind: string } | null };
+type ProofReading = { answer: { observations: ReadonlyArray<{ role: string; page: number | null; row: { isExcluded: boolean } | null;
+  vectorItemId?: string | null }> } | null; decision: { kind: string } | null };
 
 /**
  * The observation « Voir page N » opens, the same in the table and in the detail: on an answer that is not set aside, a
@@ -124,4 +120,18 @@ export function itemProofObservation<R extends ProofReading>(readings: readonly 
     return null;
   };
   return find(({ role, row }) => role === "contribution" && !row?.isExcluded) ?? find(() => true);
+}
+
+/**
+ * The page « Voir page N » opens, the same in the table and in the detail, never on an answer set aside: the first page
+ * of a verified count of marks (`observation` null), unless an observation of those answers carries a vector reference,
+ * which the workshop shows; otherwise the observation `itemProofObservation` chooses.
+ */
+export function itemProofPage<R extends ProofReading & { verifiedMarks?: { pages: readonly number[] } | null }>(readings: readonly R[]) {
+  const kept = readings.filter(({ answer, decision }) => answer && decision?.kind !== "set_aside");
+  const vector = kept.some(({ answer }) => answer!.observations.some(({ page, vectorItemId }) => page !== null && vectorItemId));
+  const counted = vector ? undefined : kept.find(({ verifiedMarks }) => verifiedMarks?.pages.length);
+  if (counted) return { reading: counted, page: counted.verifiedMarks!.pages[0], observation: null };
+  const found = itemProofObservation(kept);
+  return found ? { reading: found.reading, page: found.observation.page, observation: found.observation } : null;
 }

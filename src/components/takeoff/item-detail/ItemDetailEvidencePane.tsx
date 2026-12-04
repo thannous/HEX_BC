@@ -46,7 +46,7 @@ import {
   describeItemReference,
   ITEM_COMPARISON_LABELS as COMPARED,
   itemComparison,
-  itemProofObservation,
+  itemProofPage,
   type ItemListOrigin,
 } from "@/lib/takeoff/item-comparison";
 
@@ -232,9 +232,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
     : describeItemReference(comparison.reference);
   const gapPercent = comparison.gap ? describeItemGapPercent(comparison.gap) : null;
   const gapText = comparison.gap ? `${describeItemGap(comparison.gap)}${gapPercent ? ` (${gapPercent})` : ""}` : "—";
-  // The page of the reading's proof on the plan shown, chosen as the table chooses it: it opens the observation there.
-  const proofObservation = comparison.measured.kind === "value" && reading && answer
-    ? itemProofObservation([{ answer, decision: reading.decision }])?.observation ?? null : null;
+  // The page of the reading's proof on the plan shown, chosen as the table chooses it (itemProofPage): it opens the
+  // observation there, or the page of the verified count.
+  const proofPage = comparison.measured.kind === "value" && reading && answer
+    ? itemProofPage([{ answer, decision: reading.decision, verifiedMarks: reading.verifiedMarks }]) : null;
+  const proofObservation = proofPage?.observation ?? null;
 
   const wholeEntry = line.wholeEntry ?? (line.entry?.scope === "affaire" ? line.entry : null);
   const canEnter = decide.offer("enter_quantity");
@@ -276,7 +278,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           <dt className="text-muted-foreground">{COMPARED.retained}</dt><dd className="text-right font-semibold tabular-nums">{retained}</dd>
         </dl>
         {!earlier && line.gap?.requiresReview ? <p className="text-xs font-medium text-warning">
-          {ITEM_RETAINED_GAP_LABEL} · {describeItemRetainedGap(line.gap, line.expectedUnit)}
+          {[ITEM_RETAINED_GAP_LABEL, describeItemRetainedGap(line.gap, line.expectedUnit)].filter(Boolean).join(" · ")}
         </p> : null}
         {!earlier && wholeEntry ? <p className="text-xs text-muted-foreground">
           Saisie à l’échelle de l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}
@@ -402,9 +404,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
           {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
         <p className={comparison.measured.kind === "to_verify" ? "font-medium text-warning" : undefined}>{COMPARED.measured} : {measuredText}</p>
-        {proofObservation?.page != null ? (
+        {proofObservation ? (
           <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={proofObservation.observationId === selectedObservation}
             onClick={() => onObservation(proofObservation)}>Voir page {proofObservation.page}</Button>
+        ) : proofPage ? (
+          <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(proofPage.page)}>Voir page {proofPage.page}</Button>
         ) : null}
         {referenceText ? <p>{COMPARED.reference} : {referenceText}</p> : null}
         {comparison.reference.kind === "value" ? (

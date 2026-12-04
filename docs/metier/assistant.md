@@ -52,6 +52,10 @@ suivante quand elle répond à sa question (« C'est un doublon ? Non. »), ni s
 autre motif est cité. Le métreur vérifie la valeur ou le motif affiché avant de
 confirmer.
 
+La carte et les outils de la revue montrent l'écart de la quantité à retenir à la
+DPGF (« Quantité à retenir : écart DPGF »), celui qui retient le poste. La fiche
+montre sous « Écart » un autre écart, celui du relevé à la DPGF.
+
 ## Gabarits de postes
 
 L'aperçu et les postes préparés laissent au membre le soin de vérifier les

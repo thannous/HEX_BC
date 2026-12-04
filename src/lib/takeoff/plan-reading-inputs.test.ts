@@ -48,6 +48,15 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
         "piece_missing", "piece_missing"]);
   });
 
+  it("tells no reservation of an identifier one of whose sources no reading receives", () => {
+    const twice = [source("double", "plan"), source("double", "dpgf")];
+    const unknown: TakeoffPreparationUnknown = { id: "du-double", question: "Hauteur ?", impact: "reservation", status: "answered",
+      answer: "2,50 m", responsible: null, source_document_id: "double", page: null };
+    expect(planReadingReservationReach(twice, unknown)).toBe("piece_not_read");
+    expect(planReadingReservationReach([...twice].reverse(), unknown)).toBe("piece_not_read");
+    expect(planReadingReservations({ sources: twice, unknowns: [unknown] })).toEqual([]);
+  });
+
   it("asks a reading the plans' quantities where the member chose to compare with the DPGF, and points it at no piece", () => {
     const alone = planReadingObjective("compare_dpgf");
     expect(alone.objective).toBe("read_plan_quantities");

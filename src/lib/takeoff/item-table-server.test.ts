@@ -64,7 +64,10 @@ let jobRows: Array<Record<string, unknown>> = [];
 let visiblePlanFiles: string[] | null = null;
 /** The answers' counted marks states (lot 5), as a member reads them. */
 let marksStates: Array<{ answer_id: string; revision: number }> = [];
-/** The recorded sources of the affaire's latest list revision; another affaire's revision of a DPGF list stands beside it. */
+/**
+ * The recorded sources of the affaire's latest list revision; its earlier revision has the other origin, and another
+ * affaire's revision of a DPGF list stands beside them.
+ */
 let listSources: unknown = { kind: "template" };
 const ranges: Array<[number, number]> = [];
 
@@ -76,6 +79,9 @@ function memberClient() {
       : table === "takeoff_items" ? takeoffRows
       : table === "takeoff_list_revisions" ? [
         { id: "55555555-5555-4555-8555-555555555555", revision: 9, item_count: 1, sources: { kind: "dpgf" }, tenant_id: TENANT, project_id: OTHER_PROJECT },
+        // The earlier revision comes first, as a table without order may give it.
+        { id: "33333333-3333-4333-8333-333333333333", revision: 1, item_count: 1, tenant_id: TENANT, project_id: PROJECT,
+          sources: (listSources as { kind?: string } | null)?.kind === "dpgf" ? { kind: "template", templateKey: "plomberie" } : { kind: "dpgf" } },
         { id: "44444444-4444-4444-8444-444444444444", revision: 2, item_count: sectionRows?.length ?? 2, sources: listSources, tenant_id: TENANT,
           project_id: PROJECT }]
         : table === "takeoff_list_revision_entries" ? sectionRows ?? []
@@ -91,7 +97,12 @@ function memberClient() {
     let order: { column: string; ascending: boolean } | null = null;
     let range: [number, number] | null = null;
     let columns: string[] | null = null;
-    for (const method of ["in", "limit", "is"]) builder[method] = () => builder;
+    let limit: number | null = null;
+    for (const method of ["in", "is"]) builder[method] = () => builder;
+    builder.limit = (count: number) => {
+      limit = count;
+      return builder;
+    };
     builder.select = (selected: string) => {
       columns = selected.split(",").map((column) => column.trim());
       return builder;
@@ -115,10 +126,13 @@ function memberClient() {
     };
     const result = () => {
       if (referenceOnly) return data.filter((row) => "reference_quantity" in row && row.reference_quantity !== null);
-      // A revision is read by its tenant and affaire, with the columns selected only.
+      // A revision is read by its tenant and affaire, in the order and up to the limit asked, with the columns selected only.
       if (table === "takeoff_list_revisions") {
         const picked = columns;
-        return (data as Array<Record<string, unknown>>).filter((row) => filters.every(([column, value]) => row[column] === value))
+        const by = order;
+        const rows = (data as Array<Record<string, unknown>>).filter((row) => filters.every(([column, value]) => row[column] === value));
+        if (by) rows.sort((left, right) => (Number(left[by.column]) - Number(right[by.column])) * (by.ascending ? 1 : -1));
+        return rows.slice(0, limit ?? rows.length)
           .map((row) => picked ? Object.fromEntries(picked.map((column) => [column, row[column]])) : row);
       }
       if (table !== "takeoff_item_review_events") return data;

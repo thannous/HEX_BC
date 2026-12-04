@@ -660,11 +660,11 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     fireEvent.click(await screen.findByRole("button", { name: /Mes documents/ }));
     const piece = (name: string) => within(screen.getByLabelText(`Utiliser ${name}`).closest("label")!.parentElement!);
     expect(piece(SOURCE.document_name).getByText("Utilisé pour mesurer")).toBeInTheDocument();
-    expect(piece(dpgf.document_name).getByText("Utilisée après la mesure pour comparer")).toBeInTheDocument();
+    expect(piece(dpgf.document_name).getByText("Utilisée après la mesure pour comparer, une fois importée. Non transmise au lecteur de plans.")).toBeInTheDocument();
     expect(piece(dpgf.document_name).queryByText("Utilisé pour mesurer")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Vérifier et lancer/ }));
     expect(await screen.findByText(`${SOURCE.document_name} · A · pages 1 · Utilisé pour mesurer ; `
-      + `${dpgf.document_name} · A · pages 1 · Utilisée après la mesure pour comparer`)).toBeInTheDocument();
+      + `${dpgf.document_name} · A · pages 1 · Utilisée après la mesure pour comparer, une fois importée. Non transmise au lecteur de plans.`)).toBeInTheDocument();
   });
 
   it("includes the selected building in the closed-options recap", async () => {

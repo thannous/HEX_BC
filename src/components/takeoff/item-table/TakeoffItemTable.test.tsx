@@ -681,6 +681,40 @@ describe("TakeoffItemTable", () => {
     expect(row("en baisse")).not.toHaveTextContent(retainedGap);
   });
 
+  it("says no figure of the quantity to retain between two units the referential codes otherwise", async () => {
+    const metres = fixtureAnswer("measured", 30, { quantity: { quantity: 30, unit: "m" },
+      observations: [{ observationId: "chape-30", role: "contribution", quantity: 30, unit: "m", page: 1, evidence: "tracé fictif",
+        confidence: 0.95, method: "vector_reading", takeoffItemId: null, row: { quantity: 30, unit: "m", isVerified: false, isExcluded: false } }] });
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ listOrigin: "dpgf", items: [
+      fixturePoste(40, "Regards de visite", { origin: "dpgf", expectedUnit: "ens", referenceQuantity: 1 }),
+      fixturePoste(41, "Chape de ravoirage", { origin: "dpgf", expectedUnit: "m2", referenceQuantity: 10 }),
+    ], readings: [fixtureReading(40, RDC, fixtureAnswer("measured", 12)), fixtureReading(41, RDC, metres)] }));
+    renderTable();
+    const sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    const headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
+    const cell = (label: string, header: string) => row(label).querySelectorAll("th, td")[headers.indexOf(header)] as HTMLElement;
+    // 12 u against 1 ens, 30 m against 10 m2: the guard still holds the line, and the screen says no figure between them.
+    for (const label of ["Regards", "Chape"]) {
+      await waitFor(() => expect(cell(label, "Écart")).toHaveTextContent(/^—Examiner l’écart$/));
+      expect(within(row(label)).getByText("Quantité à retenir : écart à la DPGF à vérifier", { exact: true })).toHaveClass("text-warning");
+      expect(row(label)).not.toHaveTextContent(/\+11 ens|\+20 m2|%/);
+    }
+  });
+
+  it("opens no page of a verified count whose answer is set aside, and the kept answer's page instead", async () => {
+    const setAside = { kind: "set_aside" as const, revision: 1, reason: "duplicate" as const, note: null,
+      actorId: "22222222-2222-4222-8222-222222222222", at: "2026-12-04T08:00:00Z" };
+    const counted = { ...fixtureReading(50, RDC, fixtureAnswer("measured", 3), setAside),
+      verifiedMarks: { revision: 1, verified: true, counted: true, quantity: 3, unit: "u", pages: [4] } };
+    const kept = fixtureReading(50, R1, fixtureAnswer("measured", 2, { observations: [{ observationId: "kept-6", role: "contribution",
+      quantity: 2, unit: "u", page: 6, evidence: "symboles relevés", confidence: 0.9, method: "symbol_count", takeoffItemId: null,
+      row: { quantity: 2, unit: "u", isVerified: false, isExcluded: false } }] }));
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(50, "Bouches d’extraction")], readings: [counted, kept] }));
+    renderTable();
+    await waitFor(() => expect(within(row("Bouches")).getByRole("link", { name: /^Voir page 6/ })).toBeInTheDocument());
+    expect(within(row("Bouches")).queryByRole("link", { name: /^Voir page 4/ })).not.toBeInTheDocument();
+  });
+
   it("keeps an uncertain reading « À vérifier » when a quantity is entered for the estimate", async () => {
     const entry = { itemId: fixtureItemId(30), scope: "affaire" as const, planKey: null, revision: 1, quantity: 18, unit: "u",
       category: "site_survey" as const, note: null, included: true, actorId: "22222222-2222-4222-8222-222222222222",
@@ -701,19 +735,23 @@ describe("TakeoffItemTable", () => {
     expect(within(row("Robinet")).getByText("Quantité à retenir : écart à la DPGF à vérifier (+14 u, +350 %)")).toBeInTheDocument();
   });
 
-  it("says once that a list made from no DPGF has no quantity to compare", async () => {
+  it("says once that a list made from no DPGF has no quantity to compare, and never calls its item absent from the DPGF", async () => {
     client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(13, "Siphon de sol", { origin: "manual" })],
       listOrigin: "template", readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null))] }));
     renderTable();
     expect(await screen.findByText("Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer.")).toBeInTheDocument();
-  });
-
-  it("never says an item of a template's list is absent from the DPGF", async () => {
-    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(13, "Siphon de sol", { origin: "manual" })],
-      listOrigin: "template", readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null))] }));
-    renderTable();
     await screen.findByRole("row", { name: /Siphon de sol/ });
     expect(screen.queryByText("Poste absent de la DPGF")).not.toBeInTheDocument();
+  });
+
+  it("still says a list comes from no DPGF when one of its items carries a DPGF quantity", async () => {
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ listOrigin: "template", items: [
+      fixturePoste(13, "Siphon de sol", { origin: "manual" }),
+      fixturePoste(14, "Siphon de cour", { origin: "dpgf", referenceQuantity: 2 }),
+    ], readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null)), fixtureReading(14, RDC, fixtureAnswer("measured", 2))] }));
+    renderTable();
+    expect(await screen.findByText("Cette liste ne vient pas d’une DPGF : seuls les postes qui portent une quantité prévue sont comparés."))
+      .toBeInTheDocument();
   });
 
   // TI-749: an observation's confidence reads as a level, never as a share. Ways it fails: « confiance 90 % ».

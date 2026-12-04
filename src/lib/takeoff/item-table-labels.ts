@@ -1,6 +1,7 @@
 import { ITEM_AGGREGATE_STATES, type ItemAggregateState } from "./item-answer-aggregation";
 import type { ItemAnswerAnomaly, ItemIneligibility, ItemLineDecision, ItemSetAsideReason, ItemTableLine } from "./item-table";
 import type { TakeoffUnitState } from "./launch-request-coverage";
+import { sameTakeoffDpgfUnit } from "./dpgf-unit";
 import { describePosteStatus, describeStoredPosteReason } from "./poste-aggregation";
 import { COUNT_FORMAT, QUANTITY_FORMAT as quantityFormat } from "@/lib/format/fr";
 
@@ -90,15 +91,20 @@ export const ITEM_RETAINED_GAP_LABEL = "Quantité à retenir : écart à la DPGF
 /** The filter on that gap, and its one option. */
 export const ITEM_RETAINED_GAP_FILTER = { label: "Quantité à retenir : écart DPGF", review: "À vérifier (> 1 %)" } as const;
 
-/** That gap's figure: « +10 ml, +100 % ». */
-export function describeItemRetainedGap(gap: NonNullable<ItemTableLine["gap"]>, unit: string | null) {
-  return `${gap.quantity > 0 ? "+" : ""}${formatItemQuantity(gap.quantity, unit)}${gap.percent === null ? "" : `, ${formatItemPercent(gap.percent)}`}`;
+/**
+ * That gap's figure, « +10 ml, +100 % », in the DPGF's unit (`expectedUnit`); null when the quantity to retain is in a
+ * unit the referential codes otherwise (12 u against 1 ens, 30 m against 10 m2): the guard still reads the gap, the
+ * screen says no figure between two units.
+ */
+export function describeItemRetainedGap(gap: NonNullable<ItemTableLine["gap"]>, expectedUnit: string | null) {
+  if (gap.unit !== null && !sameTakeoffDpgfUnit(gap.unit, expectedUnit)) return null;
+  return `${gap.quantity > 0 ? "+" : ""}${formatItemQuantity(gap.quantity, expectedUnit)}${gap.percent === null ? "" : `, ${formatItemPercent(gap.percent)}`}`;
 }
 
-/** A reason of a line, with the figure of the gap of the quantity to retain when that is the reason. */
+/** A reason of a line, with the figure of the gap of the quantity to retain when that is the reason and it has one. */
 export function itemLineReasonLabel(reason: string, line: Pick<ItemTableLine, "gap" | "expectedUnit">) {
-  return reason === "dpgf_gap" && line.gap
-    ? `${ITEM_RETAINED_GAP_LABEL} (${describeItemRetainedGap(line.gap, line.expectedUnit)})` : itemReasonLabel(reason);
+  const figure = reason === "dpgf_gap" && line.gap ? describeItemRetainedGap(line.gap, line.expectedUnit) : null;
+  return reason !== "dpgf_gap" ? itemReasonLabel(reason) : figure ? `${ITEM_RETAINED_GAP_LABEL} (${figure})` : ITEM_RETAINED_GAP_LABEL;
 }
 
 /** A reason that keeps the line out of the bulk acceptance: said in orange, the colour of what blocks. */

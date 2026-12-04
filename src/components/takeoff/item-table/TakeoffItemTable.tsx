@@ -24,7 +24,7 @@ import {
   hasItemGapToExamine,
   ITEM_COMPARISON_LABELS,
   itemComparison,
-  itemProofObservation,
+  itemProofPage,
 } from "@/lib/takeoff/item-comparison";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
@@ -774,8 +774,9 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               </p>
             ) : (
               <>
-              {data.listOrigin && data.listOrigin !== "dpgf" && !data.page.lines.some(({ reference }) => reference) ? (
-                <p className="text-sm text-muted-foreground">{ITEM_COMPARISON_LABELS.noDpgfList}</p>
+              {data.listOrigin && data.listOrigin !== "dpgf" ? (
+                <p className="text-sm text-muted-foreground">{data.page.lines.some(({ reference }) => reference)
+                  ? ITEM_COMPARISON_LABELS.noDpgfListWithReferences : ITEM_COMPARISON_LABELS.noDpgfList}</p>
               ) : null}
               <div className="table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
                 {/* A sheet of cells (the shared `data-table` rules): one line per item, one value per cell, a field alone
@@ -836,16 +837,15 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                       const detailHref = itemTableLineDetailHref(projectId, line, searchParams);
                       const proofs = atelierProofs(line, planScope?.planKey);
                       const proof = proofs.find(({ hasVectorReference }) => hasVectorReference) ?? proofs[0];
-                      const counted = proof?.hasVectorReference ? null : line.readings.find(({ planKey, verifiedMarks }) =>
-                        (!planScope || planKey === planScope.planKey) && verifiedMarks?.pages.length);
-                      // « Voir page N »: a verified count's page, otherwise the observation the detail opens too (itemProofObservation).
-                      const shownProof = counted?.answer ? null
-                        : itemProofObservation(line.readings.filter(({ planKey }) => !planScope || planKey === planScope.planKey));
-                      const proofPage = counted?.answer ? counted.verifiedMarks?.pages[0] ?? null : shownProof?.observation.page ?? null;
+                      // « Voir page N »: the page the detail opens too (itemProofPage), never on an answer set aside.
+                      const shownPage = itemProofPage(line.readings.filter(({ planKey }) => !planScope || planKey === planScope.planKey));
+                      const counted = shownPage && !shownPage.observation ? shownPage.reading : null;
+                      const shownProof = shownPage?.observation ? { reading: shownPage.reading, observation: shownPage.observation } : null;
+                      const proofPage = shownPage?.page ?? null;
                       const comparison = itemComparison(line, { listOrigin: data.listOrigin, wholeAffaire: !planScope });
                       const reference = describeItemReference(comparison.reference);
                       const proofHref = counted?.answer ? takeoffItemDetailHref({ projectId, itemId: line.itemId, planKey: counted.planKey,
-                        jobId: counted.answer.jobId, answerId: counted.answer.answerId, page: counted.verifiedMarks?.pages[0], from: searchParams })
+                        jobId: counted.answer.jobId, answerId: counted.answer.answerId, page: shownPage!.page, from: searchParams })
                         : proof ? atelierProofHref(projectId, proof, searchParams.toString()) : detailHref;
                       const pageHref = shownProof?.reading.answer ? atelierProofHref(projectId, { itemId: line.itemId,
                         answerId: shownProof.reading.answer.answerId, page: shownProof.observation.page,

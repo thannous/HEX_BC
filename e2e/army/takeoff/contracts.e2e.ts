@@ -615,7 +615,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     await app.open(exceptions);
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&posteDecision=pending&lien=ecarts&lienAnalyse=${seeded.jobId}`);
     await expect(screen.getByRole("combobox", "Décision", { exact: true })).toHaveValue("pending");
-    await expect(explanation).toContainText("filtré sur son plan et sur les postes à vérifier");
+    await expect(explanation).toContainText("filtré sur son plan et sur les postes « À décider »");
     // 3. A line no item was sent from (no estimate version yet): never an invented item, the plan and why.
     await app.open(`${review}?line=${randomUUID()}`);
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=ligne&lienAnalyse=${seeded.jobId}`);

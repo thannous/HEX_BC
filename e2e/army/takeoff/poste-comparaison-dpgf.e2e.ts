@@ -18,9 +18,10 @@ import { signUpWorkerOwner, type WorkerUi } from "./worker-support";
 // unreadable, so the tap stays « À vérifier » although the DPGF plans 4 u. The quantities are chosen so that none can
 // appear by chance. The table sets the plan's 27,4 ml (the reader's metres, in the list's linear unit) and its page beside
 // the DPGF's 13,7 ml and the gap « 13,7 ml de plus »; « Voir page 2 » opens the proof. A reload shows the same. The
-// estimator then maps the same import's other quantity column (15,3 m, the DPGF's index B), as « Modifier le mapping »
-// does, and accepts the list's next revision: the gap moves, the reading and its proof stay; the member's decision leaves
-// the reading and the gap on screen.
+// estimator then maps the same import's other quantity column (15,3 m, the DPGF's index B) on screen: « Imports »,
+// « Voir l’historique », « Continuer » on that import, « Mapping DPGF », its quantity read from « Qte_indice_B », « Enregistrer le mapping ». The
+// list's next revision is accepted: the gap moves, the reading and its proof stay; the member's decision leaves the reading
+// and the gap on screen.
 
 const PVC = "Canalisation PVC DN 40";
 const ROBINET = "Robinet de puisage";
@@ -39,14 +40,38 @@ async function importDpgf(ui: WorkerUi, projectId: string) {
   return created.body.data.id;
 }
 
-/**
- * The import's mapping, as « Modifier le mapping » records it: its quantity read from `quantityColumn`, named as the import
- * stored it (« Qte indice B » is stored `Qte_indice_B`).
- */
-async function mapDpgf(ui: WorkerUi, importId: string, quantityColumn: "Qte" | "Qte_indice_B") {
+/** The import's first mapping, as the mapping screen records it: its quantity read from « Qte ». */
+async function mapDpgf(ui: WorkerUi, importId: string) {
   const mapped = await apiRequest(ui.browser, "POST", "/api/mappings", { action: "create", import_id: importId,
-    mapping: { N: "hex_code", Designation: "designation", Unite: "unit", [quantityColumn]: "quantity" } });
+    mapping: { N: "hex_code", Designation: "designation", Unite: "unit", Qte: "quantity" } });
   expect(mapped.status).toBe(201);
+}
+
+/**
+ * The estimator maps the already mapped import again on screen, its quantity read from the index B column: on « Imports »,
+ * « Voir l’historique » then that import's « Continuer » opens « Mapping DPGF » on it, where each source column gets its field (the column
+ * « Qte indice B » is stored, and shown, as `Qte_indice_B`), then « Enregistrer le mapping ».
+ */
+async function remapQuantityOnScreen(ui: WorkerUi, importId: string) {
+  await ui.app.open("/dashboard/imports");
+  await waitForHydration(ui.browser);
+  const history = ui.screen.getByRole("button", /^Voir l’historique/);
+  await expect(history).toBeVisible({ timeout: 30_000 });
+  await history.click();
+  await ui.screen.getByRole("link", "Continuer le mapping de dpgf-c6-fictive.csv", { exact: true }).click();
+  await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/mappings\\?import_id=${importId}`));
+  await waitForHydration(ui.browser);
+  const field = (column: string) => ui.screen.getByLabel(`Champ cible pour ${column}`, { exact: true });
+  await expect(field("Qte_indice_B")).toBeVisible({ timeout: 30_000 });
+  for (const [column, target] of [["N", "hex_code"], ["Designation", "designation"], ["Unite", "unit"], ["Qte", ""],
+    ["Qte_indice_B", "quantity"]] as const) {
+    await field(column).selectOption({ value: target });
+  }
+  await ui.screen.getByRole("button", "Enregistrer le mapping", { exact: true }).click();
+  await expect(ui.screen.getByText(/^Mapping enregistré avec succès/)).toBeVisible({ timeout: 60_000 });
+  // The import's latest mapping is the one the screen recorded.
+  expect(await querySql(`select column_mapping ->> 'Qte_indice_B', column_mapping ? 'Qte' from public.dpgf_mappings
+    where import_id = '${importId}' order by created_at desc limit 1;`)).toContain("quantity|f");
 }
 
 type ListView = { data: { current: { revision: number } | null;
@@ -103,7 +128,7 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       const dossier = await seedPlanDossier(ui, owner, [{ name: "reseau.pdf", pages: 2 }]);
       const { projectId } = dossier;
       const importId = await importDpgf(ui, projectId);
-      await mapDpgf(ui, importId, "Qte");
+      await mapDpgf(ui, importId);
       expect(await acceptDpgfList(ui, projectId)).toEqual([]);
       const ids = await itemIdsByLabel(projectId);
       expect(Object.keys(ids).sort()).toEqual([PVC, ROBINET].sort());
@@ -176,11 +201,11 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       await expect(evidence.getByText(`Prévu à la DPGF : 13,7 ml (réf. ${PVC_CODE})`, { exact: true })).toBeVisible();
       await expect(evidence.getByText("Écart : 13,7 ml de plus (+100 %)", { exact: true })).toBeVisible();
 
-      // The estimator maps the import's index B column (15,3 m) and accepts the list's next revision: the same items, the
-      // gap moves, the reading and its proof stay.
+      // The estimator maps the import's index B column (15,3 m) on screen and accepts the list's next revision: the same
+      // items, the gap moves, the reading and its proof stay.
       const answersBefore = await querySql(`select string_agg(id::text || ':' || outcome, ',' order by id)
         from public.takeoff_item_answers where project_id = '${projectId}';`);
-      await mapDpgf(ui, importId, "Qte_indice_B");
+      await remapQuantityOnScreen(ui, importId);
       expect(await acceptDpgfList(ui, projectId)).toEqual([]);
       expect(await itemIdsByLabel(projectId)).toEqual(ids);
       expect(await querySql(`select string_agg(id::text || ':' || outcome, ',' order by id)

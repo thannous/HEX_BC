@@ -30,6 +30,8 @@ Les motifs de revue expliquent pourquoi la mesure est retenue ou écartée. Une 
 
 Une confirmation déjà partie reste affichée jusqu’à son reçu, car fermer l’écran ne peut plus annuler la commande.
 
+Le plan mesure, la DPGF compare après la lecture (TI-775). Deux écarts ne se confondent pas. « Écart » est le relevé des plans moins la quantité prévue : il ne change pas avec la décision du chiffreur et n’existe qu’entre unités que le référentiel code pareil. L’écart qui retient un poste de l’acceptation en masse est celui de la quantité à retenir : il s’appelle partout « Quantité à retenir : écart à la DPGF à vérifier », filtre compris, et ne donne son chiffre que dans une unité comparable à celle de la DPGF. « Voir page N » ouvre la même page depuis le tableau et le détail, jamais celle d’une réponse écartée. Une liste qui ne vient pas d’une DPGF le dit, pour que le chiffreur n’attende pas de comparaison.
+
 ### Liens vers une analyse et analyses antérieures (lot 4)
 
 La couverture d’une ancienne analyse dont la liste demandée n’a pas été conservée reste inconnue. Les marques de navigation de la revue assistée ne constituent pas une validation humaine.

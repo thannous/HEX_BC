@@ -125,9 +125,10 @@ export type PlanReadingReservationReach = "told" | "piece_not_read" | "piece_mis
 export function planReadingReservationReach(sources: ReadonlyArray<Pick<TakeoffPreparationSource, "document_id" | "kind">>,
   unknown: Pick<TakeoffPreparationUnknown, "id" | "source_document_id">): PlanReadingReservationReach {
   for (const id of reservationPieces(unknown)) {
-    const kind = sources.find((source) => source.document_id === id)?.kind;
-    if (kind === undefined) return "piece_missing";
-    if (planReadingRole(kind) === null) return "piece_not_read";
+    // Every source of that identifier must be one a reading receives: the rule does not lean on the sealing's uniqueness.
+    const kinds = sources.filter((source) => source.document_id === id).map(({ kind }) => kind);
+    if (!kinds.length) return "piece_missing";
+    if (kinds.some((kind) => planReadingRole(kind) === null)) return "piece_not_read";
   }
   return "told";
 }

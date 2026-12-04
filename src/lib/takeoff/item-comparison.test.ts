@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  describeItemGap, describeItemGapPercent, describeItemReference, hasItemGapToExamine, itemComparison, itemListOriginOf, itemProofObservation,
+  describeItemGap, describeItemGapPercent, describeItemReference, hasItemGapToExamine, itemComparison, itemListOriginOf, itemProofObservation, itemProofPage,
 } from "./item-comparison";
 
 type Line = Parameters<typeof itemComparison>[0];
@@ -45,8 +45,10 @@ describe("itemComparison", () => {
     expect(describeItemGap(tiny.gap!)).toBe("Aucun écart");
     expect(describeItemGapPercent(tiny.gap!)).toBeNull();
     expect(hasItemGapToExamine({ gap: null }, tiny)).toBe(false);
-    expect(hasItemGapToExamine({ gap: { quantity: 0.0004, percent: 0, requiresReview: false } }, tiny)).toBe(false);
-    expect(hasItemGapToExamine({ gap: { quantity: 10, percent: 100, requiresReview: true } }, tiny)).toBe(true);
+    expect(hasItemGapToExamine({ gap: { quantity: 0.0004, unit: "m", percent: 0, requiresReview: false } }, tiny)).toBe(false);
+    // Corrected to 10,05 m: under the 1 % the guard reads, so nothing on screen says it and nothing invites to examine it.
+    expect(hasItemGapToExamine({ gap: { quantity: 0.05, unit: "m", percent: 0.5, requiresReview: false } }, tiny)).toBe(false);
+    expect(hasItemGapToExamine({ gap: { quantity: 10, unit: "m", percent: 100, requiresReview: true } }, tiny)).toBe(true);
     expect(itemComparison(pvc({ observed: { quantity: -1, unit: "m", partial: false } }), affaire).gap).toBeNull();
   });
 
@@ -78,6 +80,19 @@ describe("itemComparison", () => {
     expect(proof?.observation.page).toBe(7);
     expect(itemProofObservation([{ answer: answer(observation(3, "candidate")), decision: null }])?.observation.page).toBe(3);
     expect(itemProofObservation([{ answer: answer(observation(9, "contribution")), decision: { kind: "set_aside" } }])).toBeNull();
+  });
+
+  it("opens a verified count's page only on an answer kept, unless a vector reference is there to show", () => {
+    const answer = (page: number, vectorItemId: string | null = null) =>
+      ({ observations: [{ role: "contribution", page, row: { isExcluded: false }, vectorItemId }] });
+    const marks = (...pages: number[]) => ({ pages });
+    // The count of an answer set aside opens nothing: the kept answer's own page does.
+    expect(itemProofPage([{ answer: answer(1), decision: { kind: "set_aside" }, verifiedMarks: marks(4) },
+      { answer: answer(6), decision: null, verifiedMarks: null }])).toMatchObject({ page: 6, observation: { page: 6 } });
+    expect(itemProofPage([{ answer: answer(1), decision: null, verifiedMarks: marks(4, 5) }])).toMatchObject({ page: 4, observation: null });
+    expect(itemProofPage([{ answer: answer(2, "vecteur-1"), decision: null, verifiedMarks: marks(4) }]))
+      .toMatchObject({ page: 2, observation: { vectorItemId: "vecteur-1" } });
+    expect(itemProofPage([{ answer: answer(1), decision: { kind: "set_aside" }, verifiedMarks: marks(4) }])).toBeNull();
   });
 
   it("reads the list's origin from its revision's recorded sources", () => {

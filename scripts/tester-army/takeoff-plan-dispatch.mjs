@@ -18,9 +18,10 @@ import { createClient } from "@supabase/supabase-js";
 // (poste-reading.test-fixtures.ts): « not found » on every page the call owns unless ARMY_TAKEOFF_ITEM_ANSWERS gives the
 // job, by item label, a measure, an uncertain answer or « omit » (no answer for the item). Pages are local to the copied PDF;
 // its `truncate` cuts the answer in half, as a reading cut short. ARMY_TAKEOFF_PROMPT_MARKERS lists texts a journey looks
-// for in what each call sends the reader: the call records the ones its prompt contains (`promptMarkers`) and the ones its
-// pieces contain, their names and metadata, their raw bytes and the text of each PDF page (`pieceMarkers`), never the
-// prompt or the pieces themselves.
+// for in what a call sends the reader: every call records the ones its pieces contain, their names and metadata, their
+// bytes (as latin1 and as UTF-8) and the text of each PDF page, its fragments joined by a space and without one
+// (`pieceMarkers`); a reading by items also records the ones its prompt contains (`promptMarkers`). Neither the prompt nor
+// the pieces themselves are recorded.
 const [projectId, prefix] = process.argv.slice(2);
 assert(/^[0-9a-f-]{36}$/.test(projectId ?? ""));
 assert(/^ARMY-[A-Za-z0-9-]+$/.test(prefix ?? ""));
@@ -89,15 +90,16 @@ async function markersInPieces(files) {
   const texts = [];
   for (const file of files) {
     const bytes = Buffer.from(file.data, "base64");
-    texts.push(JSON.stringify({ ...file, data: undefined }), bytes.toString("latin1"));
+    texts.push(JSON.stringify({ ...file, data: undefined }), bytes.toString("latin1"), bytes.toString("utf8"));
     if (file.mimeType !== "application/pdf") continue;
     const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
     try {
       const pdf = await loading.promise;
       for (let page = 1; page <= pdf.numPages; page += 1) {
-        const content = await (await pdf.getPage(page)).getTextContent();
-        texts.push(content.items.map((item) => item.str ?? "").join(" "));
+        const fragments = (await (await pdf.getPage(page)).getTextContent()).items.map((item) => item.str ?? "");
+        // A number drawn in two fragments (« 13 » and « ,7 ») is found in the text joined without a separator.
+        texts.push(fragments.join(" "), fragments.join(""));
       }
     } finally {
       await loading.destroy();

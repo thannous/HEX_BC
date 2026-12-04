@@ -823,7 +823,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "state", schema: z.enum(ITEM_AGGREGATE_STATES), description: "États à garder (répétable ou séparé par des virgules)." },
       { name: "family", schema: z.string().max(4000), description: "Chemins de sections à garder (répétable)." },
       { name: "section", schema: z.array(itemTableSectionTitleSchema).max(50), description: "Titres des sections racines à garder (répétable). Intersectés avec family." },
-      { name: "gap", schema: itemTableGapSchema, description: "Ne garder que les écarts DPGF signalés à vérifier. Le seuil est strictement supérieur à 1 %." },
+      { name: "gap", schema: itemTableGapSchema, description: "Ne garder que les postes dont la quantité à retenir (ce qu’une acceptation retiendrait) s’écarte de la quantité DPGF de strictement plus de 1 %, et non l’écart du relevé." },
       { name: "sectionFacet", schema: z.literal("1"), description: "Joindre facets.sections à la réponse : les sections racines de la portée et leur nombre de postes." },
       { name: "listOrigin", schema: z.literal("1"), description: "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other)." },
       { name: "location", schema: z.string().max(200), description: "Localisations de plans à garder (répétable)." },

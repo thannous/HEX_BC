@@ -7529,7 +7529,7 @@
           {
             "name": "gap",
             "in": "query",
-            "description": "Ne garder que les écarts DPGF signalés à vérifier. Le seuil est strictement supérieur à 1 %.",
+            "description": "Ne garder que les postes dont la quantité à retenir (ce qu’une acceptation retiendrait) s’écarte de la quantité DPGF de strictement plus de 1 %, et non l’écart du relevé.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemsGapParameter"
@@ -56084,6 +56084,18 @@
                                 "quantity": {
                                   "type": "number"
                                 },
+                                "unit": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "percent": {
                                   "type": [
                                     "number",
@@ -56096,6 +56108,7 @@
                               },
                               "required": [
                                 "quantity",
+                                "unit",
                                 "percent",
                                 "requiresReview"
                               ],
@@ -57755,6 +57768,18 @@
                           "quantity": {
                             "type": "number"
                           },
+                          "unit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "percent": {
                             "type": [
                               "number",
@@ -57767,6 +57792,7 @@
                         },
                         "required": [
                           "quantity",
+                          "unit",
                           "percent",
                           "requiresReview"
                         ],

@@ -6,7 +6,7 @@ import type { TakeoffReviewController } from "@/components/takeoff/takeoff-revie
 import { TAKEOFF_TOOL_GESTURES, type TakeoffToolGesture } from "@/components/takeoff/takeoff-tool-view";
 import { Button } from "@/components/ui/button";
 import { TAKEOFF_REVIEW_GESTURE_LABELS } from "@/lib/assistant/takeoff-review-contract";
-import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemPercent, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, describeItemRetainedGap, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 
 import { AssistantCard, AssistantCardButton } from "./AssistantCard";
 
@@ -69,9 +69,8 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
   const lot = line.sectionPath[0] ?? null;
   const unit = line.expectedUnit;
   const count = queue ? `${queue.index + 1} / ${queue.total}` : null;
-  const gap = line.gap && decision.shown
-    ? `${line.gap.quantity > 0 ? "+" : ""}${formatItemQuantity(line.gap.quantity, unit)}${line.gap.percent === null ? "" : ` · ${formatItemPercent(line.gap.percent)}`}`
-    : "—";
+  // The figure the reason says (describeItemRetainedGap): none between two units the referential codes otherwise.
+  const gap = (line.gap && decision.shown ? describeItemRetainedGap(line.gap, unit) : null) ?? "—";
   const gestures = canDecide ? TAKEOFF_TOOL_GESTURES.filter((gesture) => offered.includes(gesture)) : [];
   return (
     <AssistantCard label={`Poste à vérifier${count ? ` ${count}` : ""}`} titleRef={title} title={line.label} details={lot}
