@@ -41,14 +41,7 @@ facturée peut dépasser cette estimation. Avant toute activation hors du poste
 local, mesurer sous charge le coût du calcul des compteurs et de la purge,
 y compris les soldes à zéro. L'activation relève du propriétaire du produit.
 
-## Revue guidée des écarts du métré
-
-Une quantité n'est préremplie que si la demande dit un seul nombre, simple et
-non nié : « Non, saisis 40 » donne 40, et, limite, « Ne saisis pas, attends :
-40 » aussi. Aucun motif n'est prérempli si sa phrase porte une négation, ou la
-suivante quand elle répond à sa question (« C'est un doublon ? Non. »), ni si un
-autre motif est cité. Le métreur vérifie la valeur ou le motif affiché avant de
-confirmer.
+## [Revue guidée des écarts du métré](regles-metre.md#tableau-des-postes)
 
 ## Tournée de chiffrage
 
