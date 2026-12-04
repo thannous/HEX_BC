@@ -180,9 +180,13 @@ plan comme la lecture détaillée (au-delà de 15 pages, des fragments de 10 pag
 dont 2 en recouvrement) et la liste en lots d’au plus 40 postes et 64 Kio : chaque
 appel joint un fragment et demande un lot. Le modèle reçoit pour chaque poste une clé
 opaque (`P0001`…), son libellé, son unité attendue, sa base de mesure, ses précisions
-(réseau, matière, diamètre) et ses sections, en entier : ce qui distingue deux postes
-n’est jamais coupé, un poste très long est demandé seul. Il ne reçoit jamais un
-identifiant, un prix, la quantité de référence de la DPGF ni une quantité du devis.
+(réseau, matière, diamètre), ses sections et ses synonymes, en entier : ce qui distingue
+deux postes n’est jamais coupé, un poste très long est demandé seul. Les synonymes
+viennent du gabarit (« EF » pour l’eau froide) : ils aident à reconnaître l’ouvrage
+dans les légendes, étiquettes et nomenclatures, et ne portent aucune quantité. Le
+contrat d’échange est en version `v4` (`takeoff-c-postes-v4`) depuis qu’il les porte.
+Le modèle ne reçoit jamais un identifiant, un prix, la quantité de référence de la DPGF
+ni une quantité du devis.
 Du cadrage, il reçoit seulement ce qui dit comment mesurer : l’objectif, le
 périmètre et ses restrictions, l’unité, la base et les déductions, les questions des
 réserves et leurs réponses telles que les membres les ont écrites ; jamais un

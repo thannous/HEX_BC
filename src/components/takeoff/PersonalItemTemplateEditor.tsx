@@ -1,31 +1,88 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { deletePersonalTemplateAction, savePersonalTemplateAction } from "@/app/dashboard/takeoff/gabarits/actions";
+import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { itemTemplateEditorFamilies, prepareItemTemplateLines, type ItemTemplateAgentLine } from "@/lib/assistant/item-template-contract";
 import { type ItemTemplateDefinition, itemTemplateDefinitionSchema } from "@/lib/takeoff/item-template";
+import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
+import { itemTemplatePrepareWebMcpTool, itemTemplateReadWebMcpTools } from "./item-template-webmcp";
 
 const path = "/dashboard/takeoff/gabarits";
 
-export function PersonalItemTemplateEditor({ tenantId, target, initialDefinition }: {
+export function PersonalItemTemplateEditor({ tenantId, target, initialDefinition, webMcp = false }: {
   tenantId: string;
   target: { id: string; revision: number } | null;
   initialDefinition: ItemTemplateDefinition;
+  /** The page's WebMCP tools (MERGEONE_WEBMCP): list and read the templates, prepare items in this editor. */
+  webMcp?: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [definition, setDefinition] = useState(initialDefinition);
+  /** The items the assistant or the browser's agent added (TI-741): marked until the member saves. */
+  const [prepared, setPrepared] = useState<ReadonlySet<string>>(() => new Set());
+  const [notice, setNotice] = useState<string | null>(null);
   const creationIntent = useRef<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const validation = itemTemplateDefinitionSchema.safeParse(definition);
   const dirty = !target || JSON.stringify(initialDefinition) !== JSON.stringify(definition);
+  const latest = useRef(definition);
+
+  /**
+   * Items an agent prepares (TI-741): added to the editor all or none, at the end of their family, and saved only by the
+   * member's « Enregistrer mon gabarit ». Refused while a save or a deletion is under way; the refusal shows on the page.
+   */
+  function prepareLines(postes: readonly ItemTemplateAgentLine[]): string | null {
+    const refuse = (refusal: string) => {
+      setNotice(refusal);
+      return refusal;
+    };
+    if (pending) return refuse("Un enregistrement est en cours : rien n’a été ajouté.");
+    if (confirmDelete) return refuse("La suppression du gabarit attend votre décision : rien n’a été ajouté.");
+    const result = prepareItemTemplateLines(latest.current, postes, () => crypto.randomUUID());
+    if ("refusal" in result) return refuse(result.refusal);
+    latest.current = result.definition;
+    setDefinition(result.definition);
+    setPrepared(current => new Set([...current, ...result.added]));
+    setNotice(`${result.added.length} poste${result.added.length > 1 ? "s" : ""} préparé${result.added.length > 1 ? "s" : ""} par l’assistant : vérifiez-les, puis enregistrez votre gabarit.`);
+    return null;
+  }
+  const agentPrepare = useRef(prepareLines);
+  useEffect(() => {
+    latest.current = definition;
+    agentPrepare.current = prepareLines;
+  });
+  const templateId = target?.id ?? null;
+  const tools = useMemo(() => [
+    ...itemTemplateReadWebMcpTools(tenantId),
+    itemTemplatePrepareWebMcpTool(postes => agentPrepare.current(postes)),
+  ], [tenantId]);
+  useWebMcpTools(webMcp, tools);
+  // The written assistant and the voice: their request runs in this editor only, the one the question named.
+  const registerTemplates = useDashboardAssistant()?.registerItemTemplatePage;
+  useEffect(() => {
+    if (!registerTemplates) return;
+    return registerTemplates({
+      pathname,
+      // Its families as shown, unsaved: the server checks the items' families against them before sending anything.
+      editor: () => ({ templateId, familles: itemTemplateEditorFamilies(latest.current) }),
+      run(workflow) {
+        if (workflow.kind !== "item_template_lines" || workflow.templateId !== templateId) return false;
+        agentPrepare.current(workflow.postes);
+        return true;
+      },
+    });
+  }, [registerTemplates, pathname, templateId]);
 
   function submit(operation: "save" | "delete") {
     setError(null);
@@ -54,23 +111,25 @@ export function PersonalItemTemplateEditor({ tenantId, target, initialDefinition
           <Input id="personal-template-title" value={definition.title} maxLength={120} required
             onChange={event => setDefinition({ ...definition, title: event.target.value })} />
         </Field>
-        <ItemTemplateFamilies definition={definition} setDefinition={setDefinition} />
+        <ItemTemplateFamilies definition={definition} setDefinition={setDefinition} prepared={prepared} />
       </fieldset>
       {!validation.success && definition.title.trim() && <p className="text-sm text-muted-foreground" role="status">
         {validation.error.issues[0]?.message}
       </p>}
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
+      {notice && <p role="status" className="text-sm">{notice}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={pending || !dirty || !validation.success || confirmDelete}
-          onClick={() => submit("save")}>Enregistrer mon gabarit</Button>
+          data-agent-confirm="Enregistre le gabarit personnel" onClick={() => submit("save")}>Enregistrer mon gabarit</Button>
         <Link href={path} className={buttonVariants({ variant: "ghost" })}>Annuler</Link>
         {target && !confirmDelete && <Button type="button" variant="danger" disabled={pending}
-          onClick={() => setConfirmDelete(true)}>Supprimer mon gabarit</Button>}
+          data-agent-confirm="Demande la suppression du gabarit personnel" onClick={() => setConfirmDelete(true)}>Supprimer mon gabarit</Button>}
       </div>
       {confirmDelete && <section aria-label="Confirmer la suppression du gabarit" className="space-y-3 rounded-control border p-4">
         <p>Supprimer « {initialDefinition.title} » de vos gabarits ? Les listes déjà créées dans les affaires conservent leurs postes.</p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="danger-solid" disabled={pending} onClick={() => submit("delete")}>Confirmer la suppression</Button>
+          <Button type="button" variant="danger-solid" disabled={pending} data-agent-confirm="Supprime le gabarit personnel"
+            onClick={() => submit("delete")}>Confirmer la suppression</Button>
           <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirmDelete(false)}>Conserver le gabarit</Button>
         </div>
       </section>}

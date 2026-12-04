@@ -32,7 +32,8 @@ const LAVABO = "Lavabo sur colonne";
 const WC = "WC suspendu";
 const ROBINET = "Robinet de puisage";
 const ITEMS = [{ id: "lavabo-colonne", label: LAVABO, expectedUnit: "u" }, { id: "wc-suspendu", label: WC, expectedUnit: "u" },
-  { id: "robinet-puisage", label: ROBINET, expectedUnit: "u" }];
+  // Its other names on the plans (TI-741): vocabulary the reader receives, never a quantity.
+  { id: "robinet-puisage", label: ROBINET, expectedUnit: "u", synonyms: ["EF", "Robinet d’eau froide"] }];
 const options = { session: "army" as const, trace: "off" as const, tags: ["critical", "takeoff-worker", "local"], timeout: 300_000 };
 
 /** An affaire of two plans, A (2 pages) and B (1 page), its request admitted by the member's command with the list sealed. */
@@ -102,6 +103,12 @@ armyTest("TKPR01 two plans read against three items: A read while B is read give
       writeFileSync(release, "released");
       const passed = await pass;
       expect(passed.calls.map((call) => call.jobId)).toEqual([jobA.id, jobB.id]);
+      // The reading request as the dispatcher intercepted it: the robinet's synonyms, « EF » among them, and no quantity
+      // for any item (the template has none, and the reference quantity of a list never leaves for the reader).
+      for (const call of passed.calls) {
+        expect(call.requested?.map((item) => [item.label, item.synonyms])).toEqual([[LAVABO, []], [WC, []], [ROBINET, ["EF", "Robinet d’eau froide"]]]);
+        expect(JSON.stringify(call.requested)).not.toMatch(/quantit|reference/i);
+      }
       expect((await readOwnedPlanJobs(dossier.projectId)).map((job) => [job.status, job.analysis_outcome])).toEqual([
         ["completed", "success"], ["completed", "success"]]);
       const full = { expected: 2, answered: 2, inFlight: 0, ended: 0 };

@@ -197,7 +197,9 @@ export async function runOwnedTakeoffCommand(owner: WorkerOwner, args: string[])
 }
 
 export type DispatchAnswer = { event: "result"; pass: { ran: string[]; closed: string[]; nextDueAt: string | null };
-  calls: Array<{ jobId: string; startedAt: number; endedAt: number; files: Array<{ mimeType: string; bytes: number; sha256: string }>; mode: string }>;
+  calls: Array<{ jobId: string; startedAt: number; endedAt: number; files: Array<{ mimeType: string; bytes: number; sha256: string }>; mode: string;
+    /** The items a reading against the list asked, as the dispatcher intercepted its prompt's manifest. */
+    requested?: Array<Record<string, unknown>> }>;
   maxInFlight: number };
 
 export type OwnedPlanLine = { designation: string; quantity: number; unit: string; source_page: number };

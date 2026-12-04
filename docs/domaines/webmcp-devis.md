@@ -43,7 +43,11 @@ L’outil `ouvrir_metre_ligne` quitte l’éditeur comme l’entrée « Ouvrir l
 
 L’éditeur de devis déclare les trois outils WebMCP de UI SDK dès que le
 navigateur propose WebMCP. `MERGEONE_UI_AGENT=0`, défini côté serveur, les
-retire ; le paramètre ne dépend pas de `MERGEONE_WEBMCP`.
+retire ; le paramètre ne dépend pas de `MERGEONE_WEBMCP`. Les écrans des
+gabarits de postes déclarent les mêmes outils (voir
+[Outils de navigateur du métré](webmcp-metre.md#gabarits-de-postes)). Un
+document n’a qu’un pont, [`UiAgentBridge`](../../src/components/webmcp/UiAgentBridge.tsx) :
+il se retire quand le dernier écran qui le monte disparaît.
 
 - `snapshot` liste les composants UI SDK de la page avec leur état.
 - `query` cherche un composant ou les choix d’une liste.

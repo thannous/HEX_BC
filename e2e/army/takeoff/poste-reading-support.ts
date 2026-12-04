@@ -42,11 +42,11 @@ export async function readOwnedPlanItemRows(jobId: string) {
 
 /** The owner's tenant template « plomberie » made of these items alone, published as its administrator publishes it. */
 export async function publishOwnedItemTemplate(setup: SupabaseClient, owner: WorkerOwner,
-  items: Array<{ id: string; label: string; expectedUnit: string }>) {
+  items: Array<{ id: string; label: string; expectedUnit: string; synonyms?: string[] }>) {
   const shipped = PLUMBING_TEMPLATE.families.flatMap((family) => family.lines.map((line) => line.id));
   const definition = { contract: 1, title: "Plomberie", families: [{ id: "sanitaires", title: "Appareils sanitaires",
     lines: items.map((item) => ({ id: item.id, label: item.label, expectedUnit: item.expectedUnit, measurementBasis: null, qualifiers: {},
-      synonyms: [] })) }] };
+      synonyms: item.synonyms ?? [] })) }] };
   const saved = await setup.rpc("save_takeoff_item_template_draft", { p_tenant_id: owner.tenantId, p_actor: owner.userId,
     p_template_key: "plomberie", p_expected_token: null, p_base_version: 1, p_definition: definition, p_shipped_line_ids: shipped });
   const token = (saved.data as Array<{ token: string }> | null)?.[0]?.token;

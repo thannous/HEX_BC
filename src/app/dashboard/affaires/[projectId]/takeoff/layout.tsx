@@ -22,5 +22,5 @@ export default async function AffaireTakeoffLayout({ children, params }: {
   const project = await fetchAffaireProjectBasic(projectId).catch(() => null);
   if (!project) return children;
 
-  return <TakeoffPageTools projectId={projectId} enabled={enabled} atelierMode={atelierMode}>{children}</TakeoffPageTools>;
+  return <TakeoffPageTools projectId={projectId} tenantId={tenantId} enabled={enabled} atelierMode={atelierMode}>{children}</TakeoffPageTools>;
 }

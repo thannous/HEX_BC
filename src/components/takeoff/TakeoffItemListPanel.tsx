@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { DossierItemProposalForm } from "@/components/takeoff/DossierItemProposalForm";
-import { ApplyItemTemplateDialog } from "@/components/takeoff/ApplyItemTemplateDialog";
+import { ApplyItemTemplateDialog, ItemTemplatesUnavailable } from "@/components/takeoff/ApplyItemTemplateDialog";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { TakeoffItemListAddForm, TakeoffItemListProposalForm } from "@/components/takeoff/TakeoffItemListActions";
 import {
@@ -196,7 +196,10 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   if (!list) {
     return (
       <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
-        <div className="journey-panel-body"><p className="text-sm">La liste des postes est indisponible.</p></div>
+        <div className="journey-panel-body">
+          <p className="text-sm">La liste des postes est indisponible.</p>
+          <ItemTemplatesUnavailable reason="La liste des postes est indisponible : aucun gabarit ne peut être appliqué." />
+        </div>
       </JourneyPanel>
     );
   }
@@ -235,8 +238,14 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
         {list.originLine && <p className="text-sm">{list.originLine}</p>}
         {(!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
           && (!list.current?.templateApplication || list.sources.kind !== "template") && <SourceLine list={list} />}
-        {list.templateOptions !== undefined && (
-          <ApplyItemTemplateDialog projectId={projectId} options={list.templateOptions} unavailable={list.templateOptionsUnavailable} />
+        {list.templateOptions !== undefined ? (
+          <ApplyItemTemplateDialog projectId={projectId} options={list.templateOptions} unavailable={list.templateOptionsUnavailable}
+            uiAgent={process.env.MERGEONE_UI_AGENT !== "0"} />
+        ) : (
+          // An agent's request to preview a template (TI-741) says why none applies here.
+          <ItemTemplatesUnavailable reason={!list.canWrite
+            ? "Un membre qui peut modifier la liste des postes de l’affaire peut appliquer un gabarit."
+            : "Une DPGF exploitable fournit la liste des postes de cette affaire : aucun gabarit ne s’applique."} />
         )}
         {prepareFromDossier && planSets.length > 0 && (
           <DossierItemProposalForm key={`${expectedRevision}:${preferred ?? ""}`} projectId={projectId}

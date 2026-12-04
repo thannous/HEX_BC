@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect } from "react";
 
+import type { ItemTemplateEditorRequest, ItemTemplateWorkflow } from "@/lib/assistant/item-template-contract";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { WorkbookSnapshot } from "@/lib/assistant/session-context";
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
@@ -29,6 +30,17 @@ export type RegisteredEstimateTools = EstimateTools & { pathname: string };
 export type Registration = { pathname: string; scope: AssistantScope };
 /** The guided review of the gaps of the takeoff page shown (TI-745): its views and its moves. */
 export type RegisteredTakeoffReview = { pathname: string; controller: TakeoffReviewController };
+/**
+ * What a page lets the assistant do with the item templates (TI-741): the takeoff page opens the preview of an
+ * application, the templates page adds items to the editor it shows. Neither saves anything.
+ */
+export type ItemTemplatePage = {
+  /** The editor the page shows (`templateId` null: a template not saved yet) and its families, or none. */
+  editor?(): ItemTemplateEditorRequest | undefined;
+  /** Runs a request of the written assistant or of the voice; false when it does not apply to this page. */
+  run(workflow: ItemTemplateWorkflow): boolean;
+};
+export type RegisteredItemTemplatePage = ItemTemplatePage & { pathname: string };
 export type WorkbookStatus = {
   running: boolean;
   result: boolean;
@@ -45,6 +57,8 @@ type DockContext = {
   registerEstimateTools?(value: RegisteredEstimateTools): () => void;
   /** Declares the takeoff page's guided review; the returned function withdraws it. */
   registerTakeoffReview?(value: RegisteredTakeoffReview): () => void;
+  /** Declares what the page does with the item templates; the returned function withdraws it. */
+  registerItemTemplatePage?(value: RegisteredItemTemplatePage): () => void;
   workbookControls: HTMLDivElement | null;
   workbookActive: boolean;
   setHeaderTarget(value: HTMLDivElement | null): void;

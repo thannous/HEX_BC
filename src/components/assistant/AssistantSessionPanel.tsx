@@ -420,11 +420,14 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   // in that estimate only.
   const contextVersion = assistantWorkflowScope(context, assistantPageForPath(pathname)).versionId;
   const selected = interaction?.selection?.lineId ? interaction.selection : null;
+  const templateEditor = context.kind === "templates" ? interaction?.itemTemplateEditor?.() : undefined;
   const pageRequest = {
     page: assistantPageForPath(pathname),
     ...(contextVersion ? { selectedLineId: selected?.lineId ?? null } : {}),
     ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
     ...(takeoff ? { takeoffItemId: takeoffState.itemId } : {}),
+    // The templates page's editor: the server lets the agent prepare items in it, and nowhere else.
+    ...(templateEditor ? { itemTemplateEditor: templateEditor } : {}),
   };
   /** Why this page would refuse a new material draft, and the open draft a correction aims at, read when the question leaves. */
   const materialBlocked = () => {

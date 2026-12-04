@@ -1520,3 +1520,128 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
     fixtureStore = undefined;
   }
 });
+
+// TI-741: the item templates' tools, from the chatbox then from WebMCP, on the affaire's takeoff page. The agent lists
+// the member's templates, reads one and opens the preview of its application in « Postes à mesurer »; the affaire's list
+// keeps no revision until the member's « Confirmer l’application ». In the editor of the member's own template, the
+// agent's items wait for the member's check: the template keeps its revision until « Enregistrer mon gabarit ».
+if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l’aperçu d’un gabarit depuis la chatbox puis WebMCP, et rien n’est écrit avant le clic du membre", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  await browser.addInitScript(() => {
+    type Tool = { name: string; execute(input: object, context: { signal: AbortSignal }): Promise<unknown> };
+    const tools = new Map<string, Tool>();
+    Object.defineProperty(document, "modelContext", { configurable: true, value: {
+      async registerTool(tool: Tool, { signal }: { signal: AbortSignal }) {
+        tools.set(tool.name, tool);
+        signal.addEventListener("abort", () => { if (tools.get(tool.name) === tool) tools.delete(tool.name); }, { once: true });
+      },
+    } });
+    Object.defineProperty(window, "__itemTemplateTool", {
+      value: (name: string, input: object) => tools.get(name)?.execute(input, { signal: new AbortController().signal }),
+    });
+  });
+  const call = async (name: string, input: object = {}) => JSON.parse(await browser.evaluate(async (serialized) => {
+    const args = JSON.parse(String(serialized)) as { name: string; input: object };
+    const run = (window as Window & { __itemTemplateTool?: (name: string, input: object) => Promise<unknown> }).__itemTemplateTool;
+    return JSON.stringify(await run?.(args.name, args.input) ?? null);
+  }, JSON.stringify({ name, input })));
+  const exact = { exact: true } as const;
+  const prefix = `ARMY-assistant-gabarits-${Date.now()}`;
+  const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { client } = await localClient();
+  const tenant = await client.rpc("current_tenant_id");
+  expect(tenant.error).toBeNull();
+  // The member's own template: cold water named « EF » on the plans, a synonym and never a quantity.
+  const title = `${prefix} sanitaires`;
+  const created = await client.rpc("create_takeoff_personal_item_template", { p_tenant_id: String(tenant.data), p_creation_intent: randomUUID(),
+    p_definition: { contract: 1, title, families: [{ id: "eau-froide", title: "Eau froide", lines: [
+      { id: "tube-per-ef", label: "Tube PER 16 eau froide", expectedUnit: "m", measurementBasis: "Longueur développée",
+        qualifiers: { network: "EF", diameter: "16" }, synonyms: ["EF", "Eau froide sanitaire"] },
+      { id: "robinet-arret", label: "Robinet d’arrêt quart de tour", expectedUnit: "u", measurementBasis: null, qualifiers: {}, synonyms: [] },
+    ] }] } });
+  expect(created.error).toBeNull();
+  const own = await client.from("takeoff_personal_item_templates").select("id, revision").eq("tenant_id", String(tenant.data))
+    .eq("definition->>title", title).single();
+  expect(own.error).toBeNull();
+  const reference = `personnel:${own.data!.id}`;
+  const { projectId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Gabarits assistant" }, army);
+  const count = async (sql: string) => Number((await querySql(sql)).find((line) => /^\s*\d+\s*$/.test(line)));
+  const revisions = () => count(`select count(*) from public.takeoff_list_revisions where project_id = '${projectId}';`);
+  const templateRevision = () => count(`select revision from public.takeoff_personal_item_templates where id = '${own.data!.id}';`);
+  const preview = screen.getByRole("dialog", "Aperçu de l’application", exact);
+  const asked = "Aperçu ouvert à la demande de l’assistant. Rien n’est appliqué avant votre confirmation.";
+
+  if (!await preparePlanFixture()) throw new Error("ASSIST11 requires its own temporary ChatGPT fixture for its written request.");
+  try {
+    // The chatbox: a written request lists, reads, then opens the preview; the page shows its whole list for it.
+    await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    const assistant = screen.getByRole("region", "Assistant MergeOne", exact);
+    await assistant.getByRole("tab", "Métrés", exact).click(DEV_SERVER_WORK);
+    const field = assistant.getByRole("textbox", "Votre message à l’assistant", exact);
+    await field.fill(`ASSIST11-GABARITS Ouvre l’aperçu de mon gabarit « ${title} ».`);
+    await expect(assistant.getByRole("button", "Envoyer", exact)).toBeEnabled(DEV_SERVER_WORK);
+    await field.press("Enter");
+    await expect(preview.getByText(asked, exact)).toBeVisible(DEV_SERVER_WORK);
+    await expect(preview.getByText("Tube PER 16 eau froide", exact)).toBeVisible();
+    await expect(assistant.getByText(/2 postes lus\. 2 postes à ajouter\./)).toBeVisible(DEV_SERVER_WORK);
+    expect(new URL(await browser.url()).searchParams.get("postes")).toBe("liste");
+    const chatbox = await app.screenshot("assistant-gabarit-apercu-chatbox");
+    expect(await revisions()).toBe(0);
+    const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+      .filter((entry) => entry.task === "assistant-item-templates");
+    expect(sent.map(({ step }) => step)).toEqual([0, 1, 2, 3]);
+    const [listed, read, opened] = sent.at(-1)!.outputs as [{ gabarits: { gabarit: string; origine: string; postes: number }[] },
+      { postes: { designation: string; synonymes?: string[] }[] }, { postes_a_ajouter: number; message: string }];
+    expect(listed.gabarits.find(({ gabarit }) => gabarit === reference)).toMatchObject({ origine: "personnel", postes: 2 });
+    expect(read.postes[0]).toMatchObject({ designation: "Tube PER 16 eau froide", synonymes: ["EF", "Eau froide sanitaire"] });
+    expect(opened.postes_a_ajouter).toBe(2);
+    // What the model read: neither a quantity nor a price nor the preview's token.
+    expect(JSON.stringify(sent.at(-1)!.outputs)).not.toMatch(/quantit|prix|review_token|jeton/i);
+    await preview.getByRole("button", "Annuler", exact).click();
+    await expect(preview).toHaveCount(0);
+
+    // WebMCP: the same three tools, then the screen read through UI SDK, whose confirmation stays the member's.
+    expect(await call("lister_gabarits")).toMatchObject({ gabarits: expect.arrayContaining([expect.objectContaining({ gabarit: reference })]) });
+    expect(await call("lire_gabarit", { gabarit: reference })).toMatchObject({ titre: title, postes: [
+      expect.objectContaining({ synonymes: ["EF", "Eau froide sanitaire"] }), expect.objectContaining({ designation: "Robinet d’arrêt quart de tour" })] });
+    expect(await call("ouvrir_apercu_gabarit", { gabarit: reference })).toMatchObject({ postes_a_ajouter: 2,
+      message: "L’aperçu est ouvert à l’écran. Rien n’est appliqué : l’utilisateur vérifie l’aperçu et confirme lui-même." });
+    await expect(preview.getByText(asked, exact)).toBeVisible(DEV_SERVER_WORK);
+    expect(await call("ouvrir_apercu_gabarit", { gabarit: "entreprise:plomberie" })).toEqual({
+      erreur: "Un aperçu de gabarit est déjà ouvert : confirmez-le ou fermez-le d’abord." });
+    const components = await call("snapshot") as Array<{ label?: string; confirm?: string }>;
+    expect(components.find(({ label }) => label === "Confirmer l’application")?.confirm).toBe("Applique le gabarit à la liste des postes de l’affaire");
+    expect(await call("act", { steps: [{ ref: "Confirmer l’application", action: "press" }] })).toMatchObject({ ok: false });
+    await expect(preview).toBeVisible();
+    expect(await revisions()).toBe(0);
+    const webMcp = await app.screenshot("assistant-gabarit-apercu-webmcp");
+
+    // The member's click writes the list.
+    await preview.getByRole("button", "Confirmer l’application", exact).click();
+    await expect(screen.getByText(`Gabarit personnel appliqué · ${title} · version 1.`, exact)).toBeVisible(DEV_SERVER_WORK);
+    expect(await revisions()).toBe(1);
+
+    // The editor of the member's template: the agent's item waits there, unsaved, for the member's check.
+    await ui.app.open(`/dashboard/takeoff/gabarits?gabarit=${own.data!.id}`);
+    await expect.poll(() => call("preparer_postes_gabarit", { postes: [{ famille: "Eau froide", designation: "Vanne d’arrêt EF",
+      unite: "u", synonymes: ["EF"] }] }), DEV_SERVER_WORK).toEqual({
+      message: "Les postes sont ajoutés dans l’éditeur. Rien n’est enregistré : l’utilisateur les vérifie puis enregistre lui-même son gabarit." });
+    await expect.poll(() => browser.evaluate(() => [...document.querySelectorAll("input")].some((input) => input.value === "Vanne d’arrêt EF")))
+      .toBe(true);
+    await expect(screen.getByText("Préparé par l’assistant · à vérifier", exact)).toBeVisible();
+    const editor = await call("snapshot") as Array<{ label?: string; confirm?: string }>;
+    expect(editor.find(({ label }) => label === "Enregistrer mon gabarit")?.confirm).toEqual(expect.any(String));
+    expect(await templateRevision()).toBe(own.data!.revision);
+    await recordEvidence(army, "assistant-item-templates", {
+      projectId, template: own.data!.id, providerRequests: sent.length, listRevisionsBeforeClick: 0, listRevisionsAfterClick: 1,
+      synonymsRead: read.postes[0].synonymes, provider: "fixture", liveModel: false, screenshots: [chatbox, webMcp],
+    });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});

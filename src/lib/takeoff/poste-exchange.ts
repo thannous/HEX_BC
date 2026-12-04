@@ -15,8 +15,8 @@ import { plural } from "@/lib/text/plural";
  * anything else reads it (`validatePosteExchangeOutput`); a missing answer, a foreign key, a page outside the fragment or
  * a page left unsearched stops the plan's analysis with an explicit error, never a silent « not found ».
  */
-export const POSTE_EXCHANGE_SCHEMA_VERSION = "v3";
-export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v3";
+export const POSTE_EXCHANGE_SCHEMA_VERSION = "v4";
+export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v4";
 
 /**
  * The bounds of one call. A batch holds at most `itemsPerCall` items and `batchBytes` of their entries (an item longer than
@@ -171,6 +171,8 @@ export type PosteExchangeRequestedItem = {
   measurement_basis: string | null;
   qualifiers: PosteQualifiers;
   section: string[];
+  /** The other names the item goes by on plans (« EF » for cold water): vocabulary to recognize it, never a quantity. */
+  synonyms: string[];
 };
 
 /** What one call asks, as the prompt carries it (internal field names, never the screen's words). */
@@ -224,8 +226,8 @@ export function posteExchangeChunkId(fragmentIndex: number, batchIndex: number) 
 const whole = (value: string | null | undefined, fallback = "") => promptLine(value, Number.MAX_SAFE_INTEGER, fallback);
 
 /**
- * A requested item as the model reads it: its texts whole and on one line (what tells two items apart is never cut),
- * nothing else of the stored entry.
+ * A requested item as the model reads it: its texts whole and on one line (what tells two items apart is never cut), its
+ * synonyms among them (TI-741), nothing else of the stored entry.
  */
 export function posteExchangeRequestedItem(key: string, item: Poste): PosteExchangeRequestedItem {
   const qualifiers = Object.fromEntries(Object.entries(item.qualifiers ?? {})
@@ -238,6 +240,7 @@ export function posteExchangeRequestedItem(key: string, item: Poste): PosteExcha
     measurement_basis: whole(item.measurementBasis) || null,
     qualifiers,
     section: item.sections.map((section) => whole(section.title)).filter(Boolean),
+    synonyms: (item.synonyms ?? []).map((synonym) => whole(synonym)).filter(Boolean),
   };
 }
 

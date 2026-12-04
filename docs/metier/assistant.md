@@ -21,7 +21,10 @@ règles qu'il respecte.
 - **Quoi** : expliquer un prix, un total ou un écart entre deux versions, lister
   les lignes non chiffrées, résumer un métré (lot 1) ; dire ce que le CCTP, la
   DPGF ou les plans disent d'un point, en citant la pièce et la page, et lire le
-  brief et le registre de l'affaire (lot 2).
+  brief et le registre de l'affaire (lot 2) ; lister et lire les gabarits de
+  postes, ouvrir l'aperçu de l'application d'un gabarit et préparer des postes
+  dans son gabarit personnel, sans rien enregistrer (voir
+  [Gabarits de postes](#gabarits-de-postes)).
 - **Comment** : la réponse s'affiche au fil de l'eau, avec la liste des lectures
   faites pour y répondre (« Lecture du devis », « Lecture d'une pièce du
   dossier »…). Une ligne de devis citée dans la réponse est un lien qui l'ouvre
@@ -244,6 +247,10 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `preparer_demande_materiel` | Outil de page, sur la page d'une affaire ou de ses demandes de matériel, pour un membre qui peut écrire une demande (administrateur, ingénieur) : n'enregistre rien. Après avoir vérifié son droit d'écrire sur l'affaire, il lit les techniciens que le membre voit et ouvre le brouillon modifiable d'une nouvelle demande, un par réponse, avec une ligne par article demandé. Voir [Demande de matériel dictée](#demande-de-matériel-dictée) |
 | `lire_brouillon_materiel` | Outil de page, aux mêmes conditions, quand un brouillon de demande de matériel est ouvert et modifiable : le rang et l'article de chaque ligne, tels que la carte les montrait quand la question est partie. Rien d'autre de la carte. Voir [Corrections dictées](#corrections-dictées) |
 | `corriger_demande_materiel` | Outil de page, aux mêmes conditions, droit d'écrire revérifié à l'appel : envoie à l'écran une correction du brouillon ouvert, une par réponse, en opérations d'une liste fermée. N'enregistre rien. Voir [Corrections dictées](#corrections-dictées) |
+| `lister_gabarits` | Outil de page, sur la page **Gabarits de postes** (ouverte depuis **Mon profil**), liste ou éditeur, et sur la page Métrés d'une affaire, module Métré activé : le gabarit publié de l'entreprise puis les gabarits personnels du membre par titre, 30 au plus, avec leur référence, leur titre, leur origine, leur version et leur nombre de familles et de postes ; `autres` compte ceux qui n'y tiennent pas. Ne change pas l'écran. Voir [Gabarits de postes](#gabarits-de-postes) |
+| `lire_gabarit` | Outil de page, aux mêmes conditions : les familles et les postes d'un gabarit rendu par `lister_gabarits` (désignation, unité, base, discriminants, synonymes), 20 postes au plus par page, `prochain_offset` pour la suite. Ne change pas l'écran |
+| `ouvrir_apercu_gabarit` | Outil de page, sur la page Métrés de l'affaire de la conversation : ouvre dans « Postes à mesurer » l'aperçu de l'application du gabarit nommé, une fois par réponse, après avoir relu le droit de modifier la liste. Rend le résumé de l'aperçu. N'applique rien |
+| `preparer_postes_gabarit` | Outil de page, sur l'éditeur d'un gabarit personnel du membre (revérifié à l'appel) : ajoute dans l'éditeur ouvert de 1 à 20 postes, une fois par réponse. N'enregistre rien |
 
 Les outils de page valent pour une question écrite, dans la conversation
 de la page comme dans un fil d'affaire, et pour la voix, avec les mêmes
@@ -666,6 +673,72 @@ Hors périmètre : lancer une nouvelle mesure, envoyer le métré au devis, la
 revue ciblée d'une analyse, confirmer un dialogue à la voix, un recadrage de la
 preuve sur le poste.
 
+## Gabarits de postes
+
+Un gabarit de postes est une liste de postes à mesurer, rangés en familles,
+sans quantité ni prix (voir [Règles du métré](regles-metre.md)). L'assistant
+le lit et prépare des gestes que le membre fait lui-même :
+
+- **Lister et lire** (`lister_gabarits`, `lire_gabarit`) : sur la page
+  **Gabarits de postes** et sur la page Métrés d'une affaire. La liste donne le
+  gabarit publié de l'entreprise, puis les gabarits personnels du membre, et
+  jamais ceux d'un autre membre. Chaque gabarit a une référence
+  (`entreprise:plomberie`, `personnel:<identifiant>`) que les autres outils
+  reprennent. La lecture rend les postes dans l'ordre du gabarit, 20 par page,
+  avec leur famille, leur désignation, leur unité, leur base de mesure, leurs
+  discriminants (réseau, matière, diamètre, convention, périmètre) et leurs
+  synonymes.
+- **Ouvrir l'aperçu** (`ouvrir_apercu_gabarit`) : sur la page Métrés de
+  l'affaire de la conversation. Le serveur relit le droit de modifier la liste
+  de l'affaire et le gabarit choisi, comme « Voir l'aperçu » ; la page affiche
+  « Postes à mesurer » en entier (la ligne compacte d'une affaire qui a un devis
+  s'ouvre) puis ouvre le dialogue **Appliquer un gabarit** sur l'aperçu, avec
+  la mention « Aperçu ouvert à la demande de l'assistant. Rien n'est appliqué
+  avant votre confirmation. ». Le modèle reçoit le résumé de l'aperçu : le
+  gabarit, le nombre de postes à ajouter, de postes de l'affaire conservés et
+  d'unités que l'affaire garde, et les dix premières sections. Le jeton de l'aperçu ne quitte pas
+  la page. Seul « Confirmer l'application » du membre écrit la liste.
+- **Préparer des postes** (`preparer_postes_gabarit`) : dans l'éditeur ouvert
+  d'un gabarit personnel du membre, ou d'un nouveau gabarit pas encore
+  enregistré. Le serveur revérifie que le gabarit est au membre. L'éditeur
+  ajoute de 1 à 20 postes à la fin des familles nommées (sans tenir compte des
+  majuscules ni des accents ; la famille peut être omise quand le gabarit n'en a
+  qu'une), avec seulement la désignation, l'unité, la base, les discriminants et
+  les synonymes donnés. Chaque poste ajouté porte « Préparé par l'assistant · à
+  vérifier » et montre ses discriminants et synonymes, que le membre corrige
+  avant de cliquer sur « Enregistrer mon gabarit ». Rien n'est enregistré avant
+  ce clic.
+
+Les outils ne rendent ni quantité ni prix, et leurs consignes interdisent au
+modèle d'en ajouter. Titres, familles, désignations et synonymes sont saisis par
+des membres : le modèle les reçoit comme des données, jamais comme des
+consignes. Une réponse tient en 6 000 caractères ; un titre est coupé à
+120 caractères, une désignation à 160.
+
+Chaque réponse ouvre au plus un aperçu et prépare au plus un lot de postes :
+un deuxième appel ne remplace pas ce que le membre est en train de lire. La
+page refuse quand un aperçu est déjà ouvert, qu'une demande est en cours, qu'un
+autre dialogue est ouvert, que le gabarit n'est pas proposé dans l'affaire,
+qu'une DPGF exploitable fournit déjà la liste, que le membre ne peut pas
+modifier la liste, que la liste est indisponible ou qu'elle ne s'est pas
+affichée dans les 15 secondes. Le refus s'affiche « Demande de l'assistant
+refusée : … » dans le dialogue quand il est ouvert, sinon à côté du bouton
+« Appliquer un gabarit » ou en tête de la page, avec un bouton « Fermer ».
+L'éditeur refuse pendant un enregistrement ou une suppression en attente de
+décision, pour une famille inconnue, une désignation déjà présente dans sa
+famille ou au-delà de 1 000 postes ; il n'ajoute alors aucun poste. La demande
+écrite porte les familles de l'éditeur : le serveur refuse avant l'envoi un
+poste dont la famille n'en fait pas partie, ou sans famille quand l'éditeur en
+a plusieurs, en les nommant, et ce refus laisse au modèle sa préparation de la
+réponse pour reprendre avec l'une d'elles. Le serveur ne voit pas le reste de
+l'écran : sa réponse dit que la page confirme elle-même ce qu'elle a ouvert ou
+ajouté.
+
+La demande écrite porte l'éditeur affiché quand la question part ; l'éditeur
+n'exécute que la demande qui le nomme, et la page Métrés seulement celle de son
+affaire. La voix liste, lit et ouvre l'aperçu, mais ne prépare pas de postes :
+la session vocale ne suit pas l'éditeur ouvert.
+
 ## Pièces du dossier
 
 L'assistant lit les pièces à la demande. Il n'y a pas d'index, pas d'extraction
@@ -814,6 +887,14 @@ brouillon affiché à l'appel (voir [Corrections dictées](#corrections-dictées
 Le serveur ne connaît aucun texte dit : chaque quantité ou dimension corrigée
 reste à vérifier.
 
+Sur la page **Gabarits de postes** et sur la page Métrés d'une affaire,
+`lister_gabarits` et `lire_gabarit` rendent les mêmes réponses que les outils du
+modèle, lues par une action serveur pour l'entreprise de la page (une autre
+session ne lit rien). Sur la page Métrés, `ouvrir_apercu_gabarit` ouvre le même
+aperçu ; dans l'éditeur d'un gabarit personnel, `preparer_postes_gabarit`
+ajoute les mêmes postes à vérifier. Ces outils demandent `MERGEONE_WEBMCP=1`
+et sont décrits dans [Outils de navigateur du métré](../domaines/webmcp-metre.md#gabarits-de-postes).
+
 `lire_page_assistant` donne le nom de la page ouverte et, sur l’Accueil, un
 résumé des actions disponibles. L’outil est en lecture seule et ne lance
 aucun appel IA. Le modèle de lecture de la voix peut appeler le même outil via
@@ -839,7 +920,7 @@ nombre de points bloquants et les libellés des deux premiers, puis renvoie à l
 carte « Ce qui bloque l’envoi » de la chatbox.
 
 La voix reçoit les mêmes outils de page que l’écrit (voir [Outils donnés au
-modèle](#outils-donnés-au-modèle)) ; les chiffres d’un brouillon de matériel y
+modèle](#outils-donnés-au-modèle)), sauf `preparer_postes_gabarit` ; les chiffres d’un brouillon de matériel y
 sont cherchés dans la transcription de la question, qui n’est ni affichée ni
 conservée. Pendant la session, la page tient le serveur à jour de son
 brouillon de matériel (voir [Corrections dictées](#corrections-dictées)).

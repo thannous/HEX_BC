@@ -401,7 +401,7 @@ describe("buildTakeoffItemAnswersPublication", () => {
   it("gives the command the job, its lease, the exchange's versions and the unit's original pages", async () => {
     expect(await publication()).toMatchObject({ p_job_id: JOB, p_lease_token: LEASE, p_completed_at: "2026-11-22T09:00:00.000Z",
       p_model: "controlled", p_prompt_version: POSTE_EXCHANGE_PROMPT_VERSION,
-      p_exchange: { schema_version: "v3", prompt_version: POSTE_EXCHANGE_PROMPT_VERSION }, p_unit_pages: [3, 4, 5, 6] });
+      p_exchange: { schema_version: "v4", prompt_version: POSTE_EXCHANGE_PROMPT_VERSION }, p_unit_pages: [3, 4, 5, 6] });
   });
 
   it.each(["quantity only", "unit only", "missing partial figure"])("publishes the other measures after an unusable indication (%s)", async (defect) => {
@@ -472,7 +472,7 @@ describe("buildTakeoffItemAnswersPublication", () => {
     expect(built.p_items.map((row) => row.id)).toEqual(contributions.map((entry) => entry.takeoff_item_id));
     expect(built.p_items[0]).toMatchObject({ designation: "Lavabo", quantity: 3, unit: "u", source_page: 4, source_file_name: "Plan RDC.pdf",
       is_excluded: false, exclusion_reason: null, metadata: { source_document: { kind: "plan_file", plan_file_id: PLAN },
-        poste: { item_id: LAVABO.id, list_revision_id: REVISION, exchange: "v3", chunk_id: "f1-b1", method: "symbol_count" } } });
+        poste: { item_id: LAVABO.id, list_revision_id: REVISION, exchange: "v4", chunk_id: "f1-b1", method: "symbol_count" } } });
     expect(observations.filter((entry) => entry.role !== "contribution").every((entry) => entry.takeoff_item_id === null)).toBe(true);
     // No row carries a reference quantity of the DPGF.
     expect(JSON.stringify(built)).not.toContain("9876");
@@ -494,7 +494,7 @@ describe("buildTakeoffItemAnswersPublication", () => {
     expect(built.p_result.warnings).toContainEqual({ code: "POSTE_HORS_LISTE", severity: "info",
       message: "Page 3 : Siphon de sol — symbole SdS" });
     expect(built.p_result).toMatchObject({ tables: [], confidence: null, token_count: 1_000, cost_cents: 0,
-      extracted_json: { format: "item_list", schema_version: "v3", prompt_version: POSTE_EXCHANGE_PROMPT_VERSION,
+      extracted_json: { format: "item_list", schema_version: "v4", prompt_version: POSTE_EXCHANGE_PROMPT_VERSION,
         list: { revision_id: REVISION, revision: 3, item_count: 4 }, plan_pages: [3, 4, 5, 6] } });
   });
 });

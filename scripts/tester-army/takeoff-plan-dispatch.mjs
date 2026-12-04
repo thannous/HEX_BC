@@ -111,7 +111,8 @@ const resolveProvider = async (_supabase, job, hooks) => {
       assert(existsSync(releaseFile), "The journey never released the held reading.");
     }
     inFlight -= 1;
-    calls.push({ jobId: job.id, startedAt, endedAt: Date.now(), files, mode });
+    const record = { jobId: job.id, startedAt, endedAt: Date.now(), files, mode };
+    calls.push(record);
     if (mode === "timeout") {
       await hooks.ledger.recordUnknownUsage(paid);
       throw new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, message: "ARMY controlled provider timeout", retryable: false,
@@ -124,6 +125,8 @@ const resolveProvider = async (_supabase, job, hooks) => {
     }
     if (options.context.promptVersion === POSTE_EXCHANGE_PROMPT_VERSION) {
       const manifest = readPosteManifest(options.prompt);
+      // What the reader was asked, as intercepted: each item as the model reads it (TI-741: its synonyms, never a quantity).
+      record.requested = manifest.requested_posts;
       const spec = itemAnswers[job.id] ?? {};
       const unreadable = manifest.page_scope.owned_pages.filter(page => spec.unreadablePages?.includes(page));
       const searched = manifest.page_scope.owned_pages.filter(page => !unreadable.includes(page));

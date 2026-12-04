@@ -45,7 +45,7 @@ function oneCall(items = ITEMS, pageCount = 4): PosteExchangeCall {
 
 function output(call: PosteExchangeCall, responses: PosteExchangeOutput["responses"], extra: Partial<PosteExchangeOutput> = {}): PosteExchangeOutput {
   return PosteExchangeOutputSchema.parse({
-    schema_version: "v3", prompt_version: "takeoff-c-postes-v3", chunk_id: call.manifest.chunk_id, responses,
+    schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: call.manifest.chunk_id, responses,
     unreadable_pages: [], unlisted_findings: [], warnings: [], ...extra,
   });
 }
@@ -101,7 +101,18 @@ describe("planPosteExchangeCalls", () => {
     expect(sent).not.toContain("37");
     expect(sent).not.toMatch(/imp-1|map-1|raw-|mapped-|3\.1\.2|referenceQuantity|reference_quantity/);
     expect(oneCall().manifest.requested_posts[1]).toEqual({ post_id: "P0002", label: "Vanne d'arrêt DN32", expected_unit: "u",
-      measurement_basis: null, qualifiers: { diameter: "DN32" }, section: ["Appareils sanitaires"] });
+      measurement_basis: null, qualifiers: { diameter: "DN32" }, section: ["Appareils sanitaires"], synonyms: [] });
+  });
+
+  // TI-741: the item's other names reach the reader as vocabulary, whole and on one line; its quantities never do.
+  it("sends an item's synonyms to the reader, without any quantity", () => {
+    const cold = poste("55555555-5555-4555-8555-555555555555", "Canalisation eau froide", {
+      expectedUnit: "m", synonyms: ["EF", "Eau froide\nsanitaire", "  "], referenceQuantity: 412.5,
+    });
+    const sent = oneCall([cold]).manifest;
+
+    expect(sent.requested_posts[0].synonyms).toEqual(["EF", "Eau froide sanitaire"]);
+    expect(JSON.stringify(sent)).not.toMatch(/412|37|reference/i);
   });
 
   it("keeps a label of the DPGF on one line", () => {
@@ -228,7 +239,7 @@ describe("PosteExchangeOutputSchema", () => {
     const pages = Array.from({ length: 15 }, (_, index) => L.pages - index);
     let left = L.observationsPerCall;
     const specimen = {
-      schema_version: "v3", prompt_version: "takeoff-c-postes-v3", chunk_id: "f999-b9999", unreadable_pages: pages,
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: "f999-b9999", unreadable_pages: pages,
       responses: Array.from({ length: L.itemsPerCall }, () => {
         const count = Math.min(L.observationsPerAnswer, left);
         left -= count;
@@ -277,7 +288,7 @@ describe("PosteExchangeOutputSchema", () => {
     for (const quantity of [999_999_999.999, 0.0007509328246261776]) {
       let left = L.observationsPerCall;
       const specimen = PosteExchangeOutputSchema.parse({
-        schema_version: "v3", prompt_version: "takeoff-c-postes-v3", chunk_id: "f999-b9999", unreadable_pages: pages,
+        schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: "f999-b9999", unreadable_pages: pages,
         responses: Array.from({ length: L.itemsPerCall }, () => {
           const count = Math.min(L.observationsPerAnswer, left);
           left -= count;
@@ -305,7 +316,7 @@ describe("PosteExchangeOutputSchema", () => {
     const pages = full.manifest.page_scope.pages;
     let left = L.observationsPerCall;
     const answer = PosteExchangeOutputSchema.parse({
-      schema_version: "v3", prompt_version: "takeoff-c-postes-v3", chunk_id: full.manifest.chunk_id, unreadable_pages: pages,
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v4", chunk_id: full.manifest.chunk_id, unreadable_pages: pages,
       responses: full.manifest.requested_posts.map((entry) => {
         const count = Math.min(L.observationsPerAnswer, left);
         left -= count;

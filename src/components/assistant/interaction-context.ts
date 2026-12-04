@@ -7,6 +7,7 @@ import type {
 } from "@/lib/assistant/workflow-contract";
 
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
+import type { ItemTemplateEditorRequest } from "@/lib/assistant/item-template-contract";
 
 import type { EstimateSelection, EstimateTools } from "./dock-context";
 
@@ -33,4 +34,6 @@ export const AssistantInteractionContext = createContext<{
   subscribeMaterialDraft?(listener: () => void): () => void;
   /** The takeoff page's guided review of the gaps, on that page. */
   takeoffReview?: TakeoffReviewController | null;
+  /** The item templates' editor the page shows when the question leaves (TI-741): what a question carries. */
+  itemTemplateEditor?(): ItemTemplateEditorRequest | undefined;
 } | null>(null);

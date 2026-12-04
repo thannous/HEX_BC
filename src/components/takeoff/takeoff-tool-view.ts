@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect } from "react";
 
+import type { ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-contracts";
 import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import type { AtelierPlanVisit, AtelierProof, AtelierReviewNavigation } from "./atelier-review-navigation";
@@ -45,6 +46,12 @@ export type TakeoffToolActions = {
  */
 export type TakeoffToolReview = { id: string; opening: boolean; message: string | null; notice: string | null };
 
+/**
+ * What « Postes à mesurer » did with an agent's request to preview a template: the preview it shows, or why none.
+ * `silent`: no screen of the page says it (the page's own controller refused before any screen was reached).
+ */
+export type TakeoffToolTemplatePreview = { preview: ItemListTemplatePreview } | { refusal: string; silent?: true };
+
 export type TakeoffToolViews = {
   atelierScope: AbortSignal;
   atelier: AtelierReviewNavigation;
@@ -66,6 +73,11 @@ export type TakeoffToolViews = {
   } | { error: string });
   plan: { query: string; identity: TakeoffToolPlanIdentity; name: string | null; painted: boolean; unavailable: string | null };
   review: TakeoffToolReview;
+  /**
+   * « Postes à mesurer » and its dialog that applies a template (TI-741): `open` shows the preview of the template a
+   * reference of lister_gabarits names (`entreprise:…`, `personnel:…`), or says on the page why it does not.
+   */
+  templates: { open(gabarit: string): Promise<TakeoffToolTemplatePreview> };
 };
 
 /**

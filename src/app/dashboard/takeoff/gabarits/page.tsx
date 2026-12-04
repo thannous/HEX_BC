@@ -1,14 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { ItemTemplateReadTools } from "@/components/takeoff/ItemTemplateReadTools";
 import { PersonalItemTemplateEditor } from "@/components/takeoff/PersonalItemTemplateEditor";
 import { buttonVariants } from "@/components/ui/button";
+import { UiAgentBridge } from "@/components/webmcp/UiAgentBridge";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { readPublishedItemTemplate } from "@/lib/takeoff/item-template-server";
 import { listPersonalItemTemplates, readPersonalItemTemplate } from "@/lib/takeoff/personal-item-template-server";
 
 const path = "/dashboard/takeoff/gabarits";
+// The browser's agent (TI-741): the page's WebMCP tools with MERGEONE_WEBMCP=1, the UI SDK bridge unless MERGEONE_UI_AGENT=0.
+const webMcp = () => process.env.MERGEONE_WEBMCP === "1";
+const uiAgent = () => process.env.MERGEONE_UI_AGENT !== "0";
 
 export default async function PersonalItemTemplatesPage({ searchParams }: {
   searchParams: Promise<{ action?: string; gabarit?: string }>;
@@ -26,7 +31,8 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
         <PageHeader title={current ? current.definition.title : "Nouveau gabarit personnel"}
           back={{ href: path, label: "Retour aux gabarits" }}
           description={published ? `Copie de « ${published.definition.title} », version ${published.version}.` : undefined} />
-        <PersonalItemTemplateEditor key={`${context.tenantId}:${gabarit ?? action}:${current?.revision ?? 0}`}
+        {uiAgent() && <UiAgentBridge />}
+        <PersonalItemTemplateEditor key={`${context.tenantId}:${gabarit ?? action}:${current?.revision ?? 0}`} webMcp={webMcp()}
           tenantId={context.tenantId} target={current ? { id: current.id, revision: current.revision } : null}
           initialDefinition={current?.definition ?? (published ? { ...published.definition,
             title: `Copie de ${published.definition.title}`.slice(0, 120) } : {
@@ -42,6 +48,8 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
   return (
     <div className="mx-auto max-w-4xl space-y-8">
       <PageHeader title="Gabarits de postes" back={{ href: "/dashboard/profile", label: "Retour au profil" }} />
+      <ItemTemplateReadTools tenantId={context.tenantId} enabled={webMcp()} />
+      {uiAgent() && <UiAgentBridge />}
       <section aria-labelledby="mes-gabarits" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="mes-gabarits" className="text-lg font-semibold">Mes gabarits personnels</h2>

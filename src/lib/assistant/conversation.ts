@@ -12,7 +12,8 @@ import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop, type AssistantEvent } from "@/lib/assistant/loop";
 import { createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "@/lib/assistant/model";
 import {
-  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantTakeoff, toolForMember, type AssistantWorkflowEvent,
+  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantTakeoff, resolveAssistantTemplates, toolForMember,
+  type AssistantWorkflowEvent,
 } from "@/lib/assistant/page-tools";
 import { assistantScreenSchema, buildAssistantInstructions } from "@/lib/assistant/prompt";
 import { ASSISTANT_AI_SOURCES } from "@/lib/assistant/request-settings";
@@ -223,9 +224,10 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
       : null;
     const today = parisToday();
     const takeoff = await resolveAssistantTakeoff(context, pageScope?.takeoffProjectId, pageScope?.takeoffItemId);
+    const templates = await resolveAssistantTemplates(context, pageScope?.templates);
     const pageTools = buildAssistantPageTools({
       member: context, projectId: project.id, selection: pageScope?.selection, materialProjectId: pageScope?.materialProjectId,
-      materialBlocked: pageScope?.materialBlocked, materialDraft: pageScope?.materialDraft, takeoff,
+      materialBlocked: pageScope?.materialBlocked, materialDraft: pageScope?.materialDraft, takeoff, templates,
       readLine: toolForMember(context, reads.find(({ name }) => name === "lire_ligne_devis")), question: prepared.question.content, today, output: "text",
       publish: emit,
     });
