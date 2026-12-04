@@ -27,12 +27,15 @@ import { stripAccents } from "@/lib/text/fold";
  * range of diameters (« DN 32 à 50 »), a product of three dimensions (« 40 x 40 x 60 cm »), a cable section (« 3 x
  * 2,5 mm² »), a single-level title number without a dot, the word « neuf » (new, or nine), a passage ending on a
  * diameter before a line that opens with « T », « U » or « Ensemble » or that its reader did not read whole, a waste
- * pipe (« chute ») or a loss (« pertes de charge », « pertes thermiques ») in a passage that also prints a percentage.
+ * pipe (« chute ») or a loss (« pertes de charge », « pertes thermiques ») in a passage that also prints a percentage,
+ * a percentage on the line after one that ends on such a word (« Pente vers la chute » / « 2 % minimum »).
  *
  * Known limits on the other side (a number of ouvrages can pass), none of them closed by this rule:
  * - « un » and « une » are articles as much as numbers: « un robinet par logement » is transmitted;
  * - a number after a word of reference is read as that reference: « lot 12 », « article 4 », « page 48 », « n° 6 »;
  * - a count written as the first factor of a dimension in mm or cm: « 4 x 15 mm »;
+ * - an allowance a line break cut from its percentage with other words between them: « Compter des chutes sur les
+ *   tubes de » / « 5 % ». Only a line that ends on the word of the allowance, or on link words after it, is recognised;
  * - the name of a plan, which is not a passage of a CCTP: this rule does not read it.
  */
 
@@ -72,6 +75,15 @@ const QUANTITY_WORD = new RegExp(`${START}(?:(?:quantit[a-z]*|qte|nbre?|tota(?:l
  * characteristic.
  */
 const WASTE = new RegExp(`${START}(?:chutes?|pertes?)(?![a-z0-9])`);
+const PERCENTAGE = /[%‰]/;
+
+/**
+ * A passage that ends on the word of an allowance, before the line break that cut its percentage off: « Prévoir une
+ * surlongueur de » before « 10 % pour les coupes. ». Only link words may follow the word: « de », « est de »,
+ * « d'environ », « de l'ordre de », « : ». « Chutes EU en PVC DN 100 » does not end on it.
+ */
+const ENDS_ON_ALLOWANCE = new RegExp(`${START}(?:surlongueurs?|major(?:ations?|ee?s?)|marges?|foisonnements?|chutes?|pertes?)`
+  + "(?:[ :=,]+(?:de|du|des|d'|a|au|est|sont|soit|environ|d'environ|l'ordre|egale?s?))*[ :=,]*$");
 
 /**
  * A number written in words, exact, approximate (« une vingtaine ») or regional (« septante »), and a pair. « un » and
@@ -136,16 +148,24 @@ export function hasPassageContent(passage: string) {
  * `next` is the passage that follows it in its piece, when it has one: a passage that ends on a number is withheld
  * when the next one opens with a unit of quantity, since a line break may have cut a quantity in two. `null` is a
  * passage its reader did not read whole, and gave no text of: it may have opened with that unit.
+ *
+ * `previous` is the last passage read whole before it in its piece. A line break may also have cut an allowance from
+ * its percentage: a passage that prints a percentage is withheld when `previous` ends on the word of an allowance
+ * without one, and a passage that ends on that word and carries a number is withheld when `next` prints a percentage
+ * or was not read whole.
  */
-export function prescriptionPassage(passage: string, next?: string | null): string | null {
+export function prescriptionPassage(passage: string, next?: string | null, previous?: string): string | null {
   const whole = passage.trim();
   const untitled = whole.replace(NUMBERING, "");
   // What follows the numbering is a unit: it was a number, not a numbering (« 3.5 m de tube », « 2.5 mm d'épaisseur »).
   const written = OPENS_WITH_UNIT.test(fold(untitled)) ? whole : untitled;
   const read = fold(written);
   if (PRICE.test(read) || QUANTITY_WORD.test(read) || NUMBER_WORD.test(read)) return null;
-  if (WASTE.test(read) && /[%‰]/.test(read)) return null;
+  if (WASTE.test(read) && PERCENTAGE.test(read)) return null;
   if (next !== undefined && /\d$/.test(read) && (next === null || OPENS_WITH_QUANTITY_UNIT.test(fold(next)))) return null;
+  const endsOnAllowance = (text: string) => ENDS_ON_ALLOWANCE.test(text) && !PERCENTAGE.test(text);
+  if (PERCENTAGE.test(read) && previous !== undefined && endsOnAllowance(fold(previous))) return null;
+  if (next !== undefined && /\p{N}/u.test(read) && endsOnAllowance(read) && (next === null || PERCENTAGE.test(fold(next)))) return null;
   const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), read);
   return /\p{N}/u.test(left) ? null : written;
 }

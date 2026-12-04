@@ -265,6 +265,20 @@ describe("confirmed preparation reference contents", () => {
     await expect(readCctp(await pdfBytes())).resolves.toMatchObject({ withheld: 0, unreadPages: 0 });
   });
 
+  // A line break between an allowance and its percentage, as a PDF and a plain text both print it: neither line is
+  // transmitted, since « 10 % » alone would read as a characteristic.
+  it.each([
+    ["a PDF", "pdf", async (text: string) => printedPdf([text])],
+    ["a plain text", "text", async (text: string) => Buffer.from(text.replace(/\n/g, "\r\n"), "utf8")],
+  ] as const)("withholds the percentage of an allowance that %s cuts from it at a line break", async (_case, format, make) => {
+    const bytes = await make("Calorifuge en coquilles.\nPrévoir une surlongueur de\n10 % pour les coupes.\nPose sur colliers.");
+    const name = format === "pdf" ? "CCTP.pdf" : "CCTP.txt";
+    const admission = await readPreparationReference({ piece: { kind: "cctp", documentId: DOCUMENT_ID, name, revision: null }, bytes, format,
+      document: { file_name: name, mime_type: format === "pdf" ? "application/pdf" : "text/plain" }, pages: [] }, createPreparationReferenceBudget());
+    expect(attachedText(admission.reference!)).toBe("Calorifuge en coquilles.\nPose sur colliers.");
+    expect(admission.withheld).toBe(2);
+  });
+
   // The sealing runs in a member's request: the references of one analysis share the time PDF.js may take.
   it("gives each PDF at most its own delay of what is left of the references' reading time, then reads no more", async () => {
     const reader = vi.mocked(renderPdfPages);

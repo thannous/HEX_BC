@@ -66,12 +66,12 @@ export function planReadingReferenceSources<Source extends Pick<TakeoffPreparati
 
 /**
  * What a reading receives of a passage of a reference of each kind: the passage to transmit, or null to withhold it,
- * read with the passage that follows it in the piece when it has one (null: one its reader did not read whole). A new
- * kind of reference does not compile until its content is decided here.
+ * read with the passage that follows it in the piece when it has one (null: one its reader did not read whole) and the
+ * last one read whole before it. A new kind of reference does not compile until its content is decided here.
  */
 const TRANSMITTED_PASSAGE = {
   cctp: prescriptionPassage,
-} as const satisfies Record<PlanReadingReferenceKind, (passage: string, next?: string | null) => string | null>;
+} as const satisfies Record<PlanReadingReferenceKind, (passage: string, next?: string | null, previous?: string) => string | null>;
 
 /** What a reading is told of the content of a reference of each kind, in its prompt. */
 const REFERENCE_PROVENANCE = {
@@ -127,7 +127,13 @@ export class PlanReadingReference {
     if (planReadingRole(piece.kind) !== "reference") return null;
     const kind = piece.kind as PlanReadingReferenceKind;
     const read = content.passages.filter((passage) => passage === null || hasPassageContent(passage));
-    const transmitted = read.flatMap((passage, index) => (passage === null ? null : TRANSMITTED_PASSAGE[kind](passage, read[index + 1])) ?? []);
+    let previous: string | undefined;
+    const transmitted = read.flatMap((passage, index) => {
+      if (passage === null) return [];
+      const told = TRANSMITTED_PASSAGE[kind](passage, read[index + 1], previous);
+      previous = passage;
+      return told ?? [];
+    });
     const withheld = read.filter((passage) => passage !== null).length - transmitted.length;
     const unreadPages = content.unreadPages ?? 0;
     if (!transmitted.length) return { reference: null, without: withheld ? "prescription" : "text", withheld, unreadPages };

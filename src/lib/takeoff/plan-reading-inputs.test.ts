@@ -64,6 +64,19 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
       .toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 0 });
   });
 
+  // A line break between an allowance and its percentage: the passage before is the last one read whole, whatever
+  // stands between them (an empty line, a line not read whole).
+  it("withholds a passage that prints a percentage when the last one read before it ends on an allowance", () => {
+    const text = (passages: (string | null)[]) => {
+      const admission = PlanReadingReference.admit(CCTP, { passages });
+      return { withheld: admission?.withheld, text: admission?.reference && Buffer.from(admission.reference.file.data, "base64").toString("utf8") };
+    };
+    expect(text(["Pose sur colliers.", "Prévoir une surlongueur de", "  ", "10 % pour les coupes.", "Mise en œuvre brasée."]))
+      .toEqual({ withheld: 2, text: "Pose sur colliers.\nMise en œuvre brasée." });
+    expect(text(["Compter des chutes de", null, "5 % sur les tubes.", "Pente de 2 % vers le collecteur."]))
+      .toEqual({ withheld: 1, text: "Compter des chutes de\nPente de 2 % vers le collecteur." });
+  });
+
   it("names a reference to a reading by its piece's name only if the rule transmits that name whole", () => {
     const named = (name: string) => PlanReadingReference.admit({ ...CCTP, documentId: name, name },
       { passages: ["Canalisations en PVC DN 40."] })!.reference!;

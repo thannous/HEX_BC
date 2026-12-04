@@ -133,6 +133,40 @@ describe("the passages of a CCTP a reading of plans receives (M653-02)", () => {
     expect(prescriptionPassage(passage, null)).toBe(passage);
   });
 
+  // A line break between the word of an allowance and its percentage: the percentage alone reads as a characteristic.
+  it.each([
+    ["Prévoir une surlongueur de", "10 % pour les coupes."],
+    ["Longueurs majorées de", "5 % pour les coupes."],
+    ["Foisonnement :", "25 % du volume en place."],
+    ["Compter une marge d'environ", "10 % sur les longueurs."],
+    ["Compter des chutes de", "5 % sur les tubes."],
+    ["Pertes de l'ordre de", "5 ‰."],
+  ])("withholds the percentage a line break cut from its allowance: %s / %s", (allowance, percentage) => {
+    expect(prescriptionPassage(percentage, undefined, allowance)).toBeNull();
+    // The same percentage after a line that ends on no allowance is a characteristic.
+    expect(prescriptionPassage(percentage, undefined, "Canalisations en PVC, pose en apparent.")).toBe(percentage);
+    expect(prescriptionPassage(percentage)).toBe(percentage);
+  });
+
+  it("withholds a line that ends on an allowance and carries a number, before its percentage or a line not read whole", () => {
+    const line = "Tubes PVC DN 40, compter des chutes de";
+    expect(prescriptionPassage(line, "5 % sur les tubes.")).toBeNull();
+    expect(prescriptionPassage(line, null)).toBeNull();
+    expect(prescriptionPassage(line, "Mise en œuvre sur colliers.")).toBe(line);
+    // Without a number, the line says nothing of a quantity alone.
+    expect(prescriptionPassage("Compter des chutes de", "5 % sur les tubes.")).toBe("Compter des chutes de");
+  });
+
+  // « Chute » is a waste pipe there, and the line ends on its diameter: the slope that follows is a prescription.
+  it("transmits a waste pipe and the slope printed on the next line", () => {
+    const pipe = "Chutes EU en PVC DN 100";
+    const slope = "Pente 1 % minimum";
+    expect(prescriptionPassage(pipe, slope)).toBe(pipe);
+    expect(prescriptionPassage(slope, undefined, pipe)).toBe(slope);
+    // An allowance that prints its own percentage is whole: the percentage of the next line is not its own.
+    expect(prescriptionPassage(slope, undefined, "Compter 5 % de chutes")).toBe(slope);
+  });
+
   it("transmits a title without the numbering that opens it", () => {
     expect(prescriptionPassage("3.2.1 Canalisations d'évacuation en PVC")).toBe("Canalisations d'évacuation en PVC");
     // The number that ended the line before, in a PDF: it is never transmitted.
