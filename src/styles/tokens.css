@@ -240,7 +240,7 @@
    inset-cell   8 / 16 px comfortable, 4 / 8 px compact (Carbon data table)
    cell-edge    24 px: first and last column of a table that sits inside a card
    inset-card   24 px, 16 px compact or on a phone
-   section      16 px block, 24 px inline: the header band of a section
+   section      16 px block: the header band of a section (inline: the card inset)
    page         24 px gutter, 16 px on a phone */
 :root,
 [data-density] {
@@ -249,7 +249,6 @@
   --inset-cell-edge: var(--space-6);
   --inset-card: var(--density-card-p);
   --inset-section-y: var(--space-4);
-  --inset-section-x: var(--space-6);
   --inset-page: var(--space-6);
 }
 
@@ -380,12 +379,11 @@
   --spacing-8: var(--space-8);
   --spacing-12: var(--space-12);
 
-  /* Role keys: p-card, px-cell-x, py-cell-y, pl-cell-edge, py-section-y, px-section-x, px-page. */
+  /* Role keys: p-card, px-cell-x, py-cell-y, pl-cell-edge, py-section-y, px-page. */
   --spacing-cell-x: var(--inset-cell-x);
   --spacing-cell-y: var(--inset-cell-y);
   --spacing-cell-edge: var(--inset-cell-edge);
   --spacing-card: var(--inset-card);
-  --spacing-section-x: var(--inset-section-x);
   --spacing-section-y: var(--inset-section-y);
   --spacing-page: var(--inset-page);
 

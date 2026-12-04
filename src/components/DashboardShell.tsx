@@ -342,7 +342,7 @@ export function DashboardShell({
           </div>
         ) : (
           <div hidden={showWorkbook}
-              className={`${styles.content} mx-auto w-full px-4 pb-6 sm:px-6 sm:pb-8 ${
+              className={`${styles.content} mx-auto w-full px-page pb-6 sm:pb-8 ${
                 isProductionWorkspace
                   ? "dashboard-workspace-content pt-0"
                   : "py-6 sm:py-8"
