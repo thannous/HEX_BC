@@ -196,12 +196,12 @@ export function useEstimateSupplierComparison({
       const item = itemById.get(comparison.item_id);
       if (!item) continue;
       const { cheapest } = compareOffersForLine(comparison.alternatives, {
-        currency: estimateCurrency, quantity: item.quantity, unit: comparisonLineUnit(item, isV3),
+        currency: estimateCurrency, quantity: item.quantity, unit: comparisonLineUnit(item, isV3), isV3,
       });
       if (!cheapest) continue;
       // No offer retained yet: any applicable offer is worth signalling. Otherwise it must cost less than the retained one.
       const retained = item.selected_supplier_price_id && item.quantity != null && item.unit_price_ht_cents != null
-        ? comparisonLineTotal(item.unit_price_ht_cents, item.quantity) : null;
+        ? comparisonLineTotal(item.unit_price_ht_cents, item.quantity, isV3) : null;
       if (retained === null || (cheapest.totalCents != null && cheapest.totalCents < retained)) {
         ids[item.id] = cheapest.offer.supplier_price_id;
       }

@@ -402,7 +402,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         comparison.selected_supplier_price_id !== (retained ?? null) || comparison.unit_price_ht_cents !== price) {
         return { erreur: "Rechargez le devis pour consulter la version enregistrée." };
       }
-      return quoteSupplierComparison(current, comparison, unit, currency);
+      return quoteSupplierComparison(current, comparison, unit, currency, Boolean(latest.v3Grid));
     }),
     lineTool("lire_ligne_devis", "Lire le détail d’une ligne dans les colonnes affichées : quantité, fourniture, heures, déboursé sec, coefficients et offre fournisseur retenue (fournisseur et référence).", true, item =>
       quoteLineDetail(item, read().meta, read().gridColumns.current, read().offerCache?.current[item.id])),

@@ -80,7 +80,7 @@ describe("suggested prices of a supplier withdrawn from the article", () => {
     expect(reads.at(-1)).toEqual({ table: "estimate_versions", columns: "updated_at", equalities: { tenant_id: TENANT, id: VERSION } });
     const comparison = parseSupplierComparisonResult({ data }, LINE);
     expect(comparison).toMatchObject({ quantity: 4, unit_price_ht_cents: 2000, versionUpdatedAt: revision });
-    const answer = quoteSupplierComparison(savedLine, comparison, savedLine.description, "EUR");
+    const answer = quoteSupplierComparison(savedLine, comparison, savedLine.description, "EUR", false);
     expect(answer).toMatchObject({ offre_retenue: { fournisseur: "Fournisseur Retiré" },
       moins_chere: { fournisseur: "Fournisseur Gardé" }, economie_ht: "20,00\u00a0€",
       lignes: [

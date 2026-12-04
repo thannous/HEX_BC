@@ -55,6 +55,8 @@ type SupplierComparisonPanelProps = {
   estimateCurrency: string;
   quantity?: number | null;
   itemUnit?: string | null;
+  /** Devis v3 : le total d’une offre s’arrondit au demi supérieur, comme le moteur. */
+  isV3?: boolean;
   currentUnitPriceCents?: number | null;
   /** Seuil de fraîcheur des prix (jours) ; affiché avec l'âge des prix anciens quand il est connu. */
   stalePriceDays?: number | null;
@@ -112,13 +114,14 @@ export function SupplierComparisonPanel({
   estimateCurrency,
   quantity,
   itemUnit,
+  isV3 = false,
   currentUnitPriceCents,
   stalePriceDays = null,
   onClose,
   onSelectAlternative,
 }: SupplierComparisonPanelProps) {
   const idPrefix = useId();
-  const { offers, cheapest } = compareOffersForLine(alternatives, { currency: estimateCurrency, quantity, unit: itemUnit });
+  const { offers, cheapest } = compareOffersForLine(alternatives, { currency: estimateCurrency, quantity, unit: itemUnit, isV3 });
   const staleThresholdLabel =
     typeof stalePriceDays === "number" && stalePriceDays > 0
       ? `seuil de fraîcheur : ${stalePriceDays} j`

@@ -6,16 +6,16 @@ import { selectedGridOffer } from "./selected-grid-offer";
 
 type ComparisonLine = Pick<EstimateItem, "id" | "title" | "quantity" | "unit_price_ht_cents" | "selected_supplier_price_id" | "selected_supplier_details">;
 
-export function quoteSupplierComparison(item: ComparisonLine, comparison: SupplierComparisonResult, unit: string | null, currency: string) {
+export function quoteSupplierComparison(item: ComparisonLine, comparison: SupplierComparisonResult, unit: string | null, currency: string, isV3: boolean) {
   const quantity = item.quantity;
-  const { offers, applicable, cheapest } = compareOffersForLine(comparison.alternatives, { currency, quantity, unit });
+  const { offers, applicable, cheapest } = compareOffersForLine(comparison.alternatives, { currency, quantity, unit, isV3 });
   const identity = (name?: string, reference?: string | null) => ({
     fournisseur: name?.slice(0, 60) ?? null, reference: reference?.slice(0, 40) ?? null,
   });
   const retained = selectedGridOffer(item, comparison);
   const retainedPrice = item.unit_price_ht_cents;
   const retainedTotal = typeof retainedPrice === "number" && typeof quantity === "number"
-    ? comparisonLineTotal(retainedPrice, quantity) : null;
+    ? comparisonLineTotal(retainedPrice, quantity, isV3) : null;
   const rows = [...applicable, ...offers.filter(row => row.ineligibility)].slice(0, 8).map(({ offer, ineligibility, linePrice, totalCents }) => ({
     ...identity(offer.supplier_name, offer.supplier_reference),
     unite: linePrice.unit?.slice(0, 32) ?? null,

@@ -103,10 +103,10 @@ function supplierOffer(name: string, price: number, conditions: object = {}) {
     unit: "m²", currency: "EUR", adjusted_unit_price_cents: price, unit_price_cents: price, ...conditions };
 }
 
-function comparisonFixture(offers: ReturnType<typeof supplierOffer>[], retained: string | null = null, savedCost = 320, revision = token) {
-  Object.assign(meta.editorTableProps.items[0], { quantity: 80, description: "m²", unit_price_ht_cents: 320,
+function comparisonFixture(offers: ReturnType<typeof supplierOffer>[], retained: string | null = null, savedCost = 320, revision = token, quantity = 80) {
+  Object.assign(meta.editorTableProps.items[0], { quantity, description: "m²", unit_price_ht_cents: 320,
     selected_supplier_price_id: retained });
-  const reply = () => Response.json({ data: { comparisons: [{ item_id: ligne, quantity: 80, unit: "m²",
+  const reply = () => Response.json({ data: { comparisons: [{ item_id: ligne, quantity, unit: "m²",
     selected_supplier_price_id: retained, unit_price_ht_cents: savedCost, versionUpdatedAt: revision, alternatives: offers }] } });
   const fetcher = vi.fn(async () => reply());
   vi.stubGlobal("fetch", fetcher);
@@ -192,6 +192,14 @@ it("compare une ligne v3 sans unit_code dans l’unité vide du panneau", async 
   meta.editorTableProps.items[0].unit_code = null;
   expect(await run(comparisonTool, { ligne })).toMatchObject({ unite: "u",
     moins_chere: { fournisseur: "Barres" }, lignes: [{ unite: "barre", applicable: true, montant_ht: "32,00\u00a0€" }] });
+});
+
+it("arrondit montant et économie comme le moteur du devis : au pair avant la v3, au demi supérieur en v3", async () => {
+  comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], "Sud", 320, token, 1.5);
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,32\u00a0€", lignes: [{ montant_ht: "4,48\u00a0€" }, {}] });
+  Object.assign(meta, { v3Grid: { lines: new Map() } });
+  meta.editorTableProps.items[0].unit_code = null;
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,31\u00a0€", lignes: [{ montant_ht: "4,49\u00a0€" }, {}] });
 });
 
 it("raccourcit la liste des huit noms longs et compte les offres au-delà de 1 500 caractères", async () => {

@@ -2550,6 +2550,7 @@ export function EstimateEditorTable({
           itemTitle={activeSupplierComparisonItem.title}
           quantity={activeSupplierComparisonItem.quantity}
           itemUnit={activeSupplierComparisonUnit}
+          isV3={isV3Grid}
           currentUnitPriceCents={activeSupplierComparisonItem.unit_price_ht_cents}
           stalePriceDays={activeSupplierComparison?.stale_price_days ?? null}
           alternatives={activeSupplierComparison?.alternatives ?? []}
