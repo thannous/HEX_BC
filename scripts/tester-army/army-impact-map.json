@@ -1160,6 +1160,30 @@
       ]
     },
     {
+      "id": "estimate-variant-plan",
+      "note": "VARIANTE-PLAN compare deux équipements remplacés avec la version de référence et rouvre leurs repères sur le plan.",
+      "paths": [
+        "src/app/dashboard/estimates/[versionId]/diff/**",
+        "src/app/dashboard/affaires/[projectId]/takeoff/page.tsx",
+        "src/components/estimates/EstimateDiffView.tsx",
+        "src/components/takeoff/count-marks/CountMarksLayer.tsx",
+        "src/components/takeoff/count-marks/CountMarksPanel.tsx",
+        "src/components/takeoff/count-marks/CountMarksScope.tsx",
+        "src/components/takeoff/count-marks/CountMarksTools.tsx",
+        "src/components/takeoff/count-marks/countMarksReads.ts",
+        "src/components/takeoff/item-detail/TakeoffItemDetail.tsx",
+        "src/components/takeoff/item-detail/TakeoffItemDetailScreen.tsx",
+        "src/lib/estimates/variant-plan-evidence-server.ts",
+        "src/lib/takeoff/attested-plan-source.ts",
+        "src/lib/takeoff/item-detail-address.ts",
+        "src/lib/takeoff/review-href.ts",
+        "src/lib/takeoff/sent-count-proof-server.ts",
+        "src/lib/takeoff/vectors/read-server.ts",
+        "e2e/army/takeoff/variant-plan.e2e.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/variant-plan.e2e.ts"]
+    },
+    {
       "id": "takeoff-count-marks",
       "note": "Repères comptés d’un poste (lot 5 PR 3b, REPERES01) : lecture par lots, commande de correction, doublon, révision dépassée, rejeu, historique, lecteur, plan envoyé ; rien d’envoyé ne bouge.",
       "paths": [

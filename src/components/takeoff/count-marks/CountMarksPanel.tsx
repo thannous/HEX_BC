@@ -586,6 +586,9 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
   }, [status]);
   const numbers = useMemo(() => Object.fromEntries((marks?.shown ?? []).map((mark, index) => [mark.markId, index + 1])), [marks?.shown]);
   if (!marks || marks.status === "none") return null;
+  if (marks.status === "sent-changed") {
+    return <p role="status" className="border-t border-border px-3 py-2 text-sm">Repères corrigés après l’envoi.</p>;
+  }
   const dialogMark = marks.dialog ? marks.shown.find((mark) => mark.markId === marks.dialog!.markId) ?? null : null;
   const loaded = marks.loaded;
   const selected = marks.shown.find(({ markId }) => markId === marks.activeId)?.mark

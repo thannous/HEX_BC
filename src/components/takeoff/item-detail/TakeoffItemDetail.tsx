@@ -432,7 +432,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   /** A view of the item shown: what the centre shows is named, so that the address parses and reopens it. */
   const go = useCallback((next: Partial<ItemDetailAddress>, planQuery?: URLSearchParams) => {
     navigation.current += 1;
-    replaceAddress({ ...address, ...itemDetailChoiceAddress(choice), ...next }, planQuery);
+    const target = { ...address, ...itemDetailChoiceAddress(choice), ...next };
+    if (target.itemId !== address.itemId || target.planKey !== address.planKey || target.jobId !== address.jobId
+      || target.answerId !== address.answerId || target.versionId !== address.versionId || target.page !== address.page || target.observationId) delete target.marksRevision;
+    replaceAddress(target, planQuery);
   }, [address, choice, replaceAddress]);
   const openItem = useCallback((nextItemId: string) => {
     navigation.current += 1;
@@ -605,7 +608,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     : earlierAnswer && earlierJob ? { answerId: earlierAnswer.answerId, jobId: earlierJob, scopePages: earlierAnswer.scopePages }
       : null), [earlierAnswer, earlierJob, reading]);
   const sentJob = reading?.sent ? reading.answer?.jobId : null;
-  const symbolSource = canReview && loadSymbolSearch && !sentJob && view?.document.kind === "attested"
+  const symbolSource = address.marksRevision === undefined && canReview && loadSymbolSearch && !sentJob && view?.document.kind === "attested"
     && reading?.answer && view.reading?.answer?.answerId === reading.answer.answerId
     ? { answerId: reading.answer.answerId, page: opening.page } : null;
   const tableScope = readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).scope;
@@ -622,7 +625,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const versions = sentJob && !isRightRefusal(revisionRead.error) ? revisionRead.data?.[sentJob] : undefined;
   const destination = versions?.find(v=>v.version_id===address.versionId) ?? (!address.versionId && versions?.length===1 ? versions[0] : undefined);
   const revisionItem = destination?.items.find(i=>i.item_id===itemId);
-  const revisionEditable = !!(canReview && destination?.editable && revisionItem?.current && reading?.unit!=="running" && reading?.unit!=="queued" && reading?.attempt?.unit!=="queued" && reading?.attempt?.unit!=="running");
+  const revisionEditable = address.marksRevision === undefined
+    && !!(canReview && destination?.editable && revisionItem?.current && reading?.unit!=="running" && reading?.unit!=="queued" && reading?.attempt?.unit!=="queued" && reading?.attempt?.unit!=="running");
   const revisionReceipt = revisionEditable ? destination?.receipt_id : null;
   const revisionVersion = destination?.version_id;
   const revisionMarks = useRevisionMarksReader(projectId,sentJob,revisionVersion,revisionReceipt);
@@ -781,9 +785,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               ↑ ↓ poste · Entrée preuve · Échap tableau{canReview ? " · V accepter · E écarter · I inclure · F2 saisir" : ""}
             </p>}
           </aside>
-          <CountMarksScope key={revisionVersion ?? "plan"} reader={revisionMarks} revisionVersion={revisionVersion} projectId={projectId} answer={marksAnswer} page={opening.page} itemLabels={itemLabels} onSaved={marksSaved}
+          <CountMarksScope key={address.marksRevision === undefined ? revisionVersion ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}
+            reader={revisionMarks} revisionVersion={revisionVersion} sentRevision={address.marksRevision} projectId={projectId}
+            answer={address.marksRevision !== undefined && address.answerId !== marksAnswer?.answerId ? null : marksAnswer} page={opening.page} itemLabels={itemLabels} onSaved={marksSaved}
             symbolSearchItemId={loadSymbolSearch ? itemId : undefined}
-            readOnly={earlierAnswer !== null || (!!sentJob && !revisionEditable)} onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
+            readOnly={address.marksRevision !== undefined || earlierAnswer !== null || (!!sentJob && !revisionEditable)}
+            onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
             <CountSymbolSearchScope key={itemId} projectId={projectId} itemId={itemId} source={symbolSource} planName={view?.plan.name}
               readings={loadSymbolSearch && line ? line.readings : []}
               onSaved={(answerIds) => marksSaved(answerIds.map((answerId) => ({ answerId, itemId })))}
@@ -808,7 +815,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       Déductions de surface</Link>
                   )}
                 </>} layer={(frame) => (
-                  <><CountMarksLayer frame={frame} /><CountSymbolSearchLayer frame={frame} /></>
+                  <><CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}</>
                 )} />
               {!analysis && canReview && line && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
                 <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line}
