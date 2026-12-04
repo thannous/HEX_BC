@@ -115,19 +115,33 @@ function reservationPieces(unknown: Pick<TakeoffPreparationUnknown, "id" | "sour
 }
 
 /**
- * The reservations of the framing a reading is told: those a member wrote without a piece, and those raised from a
- * piece a reading may receive. One raised from another piece, or from a piece the preparation no longer knows, is not
- * told: neither its question nor its answer. The rule is the origin of the text, never its content.
+ * Whether a reading is told a reservation of the framing: `told` for one a member wrote without a piece, or raised from
+ * a piece a reading may receive; `piece_not_read` for one raised from a piece no reading receives (a DPGF, an annex);
+ * `piece_missing` for one raised from a piece the preparation no longer knows. The rule is the origin of the text, never
+ * its content. The preparation's screen says it under each reservation from this same function.
+ */
+export type PlanReadingReservationReach = "told" | "piece_not_read" | "piece_missing";
+
+export function planReadingReservationReach(sources: ReadonlyArray<Pick<TakeoffPreparationSource, "document_id" | "kind">>,
+  unknown: Pick<TakeoffPreparationUnknown, "id" | "source_document_id">): PlanReadingReservationReach {
+  for (const id of reservationPieces(unknown)) {
+    const kind = sources.find((source) => source.document_id === id)?.kind;
+    if (kind === undefined) return "piece_missing";
+    if (planReadingRole(kind) === null) return "piece_not_read";
+  }
+  return "told";
+}
+
+/**
+ * The reservations of the framing a reading is told (`planReadingReservationReach`): one that is not told reaches it
+ * neither by its question nor by its answer.
  *
  * Of a reservation told, a reading receives its question, its answer and its status, as the members wrote them: no
  * identifier, no person, no piece.
  */
 export function planReadingReservations(preparation: Pick<TakeoffPreparation, "sources" | "unknowns">) {
-  const kinds = new Map(preparation.sources.map((source) => [source.document_id, source.kind]));
-  return preparation.unknowns.filter((unknown) => reservationPieces(unknown).every((id) => {
-    const kind = kinds.get(id);
-    return kind !== undefined && planReadingRole(kind) !== null;
-  })).map((unknown) => ({ question: unknown.question, answer: unknown.answer, status: unknown.status }));
+  return preparation.unknowns.filter((unknown) => planReadingReservationReach(preparation.sources, unknown) === "told")
+    .map((unknown) => ({ question: unknown.question, answer: unknown.answer, status: unknown.status }));
 }
 
 type SingleObjective = Exclude<TakeoffObjective, null | unknown[]>;
