@@ -574,7 +574,7 @@ const estimateSupplierComparisonAlternativeSchema = z.object({
 const estimateSupplierComparisonSchema = z.object({
   item_id: uuidSchema,
   unit_price_ht_cents: z.number().int().nullable().optional().describe("Coût unitaire HT enregistré sur la ligne, en centimes."),
-  versionUpdatedAt: z.string().optional().describe("Révision de la version lue avec la ligne."),
+  versionUpdatedAt: z.string().optional().describe("Révision du devis relue après le calcul de la comparaison."),
   quantity: z.number().optional(),
   unit: z.string().nullable().optional(),
   selected_supplier_price_id: uuidSchema.nullable(),

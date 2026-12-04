@@ -12,7 +12,17 @@ import { EstimateLineFocusContext, GridSelectionContext } from "./estimate-line-
 import { useGridNavigation } from "@/hooks/useGridNavigation";
 import { useEstimateAssistantSelection, useEstimateAssistantTools } from "../hooks/useEstimateAssistantTools";
 import { isComparableSupplierLine } from "./selected-grid-offer";
+import { supplierComparisonDatabase, VERSION, savedLine, revision, KEPT_PRICE } from "@/test/fixtures/supplier-comparison";
+import { getEstimateSupplierComparisons } from "@/lib/estimates/supplier-comparison-server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { EstimatePageTools } from "./EstimatePageTools";
+
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
+vi.mock("@/lib/feature-flags", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/feature-flags")>(),
+  getFeatureFlagValueForTenant: vi.fn().mockResolvedValue(null),
+  getStalePriceDaysForTenant: vi.fn().mockResolvedValue(90),
+}));
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 const mocks = vi.hoisted(() => ({ push: vi.fn(), plan: vi.fn(), events: vi.fn(), gating: vi.fn(), comparison: vi.fn(), jobs: vi.fn() }));
@@ -146,9 +156,34 @@ it("demande de recharger si le coût enregistré diffère des 3,20 € affichés
   expect(await run(comparisonTool, { ligne })).toEqual({ ligne, libelle: "Sol", erreur: expect.stringMatching(/rechargez/i) });
 });
 
-it("refuse une révision distante différente même si les champs de la comparaison coïncident", async () => {
-  comparisonFixture([supplierOffer("Nord", 200)], null, 320, "2026-10-01T10:00:00.000001Z");
-  expect(await run(comparisonTool, { ligne })).toEqual({ ligne, libelle: "Sol", erreur: expect.stringMatching(/rechargez/i) });
+it("refuse de chiffrer quand une sauvegarde arrive pendant la lecture des conditions", async () => {
+  const updated = "2026-11-10T08:00:00.000001Z";
+  const fake = supplierComparisonDatabase(false, (query, tables) => {
+    if (query.table === "supplier_pricebook" && query.columns?.includes("min_quantity")) {
+      tables.estimate_items[0].unit_price_ht_cents = 250;
+      tables.estimate_versions[0].updated_at = updated;
+    }
+  });
+  const line = { ...savedLine, quantity: 80, description: "m²", unit_price_ht_cents: 320 };
+  Object.assign(fake.tables.estimate_items[0], line);
+  for (const offer of fake.tables.supplier_pricebook) {
+    Object.assign(offer, { unit: "m²", unit_price_cents: offer.id === KEPT_PRICE ? 200 : 320 });
+  }
+  vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const data = await getEstimateSupplierComparisons(VERSION, JSON.parse(String(init.body)).item_ids);
+    expect(data.comparisons[0].unit_price_ht_cents).toBe(320);
+    return Response.json({ data });
+  });
+  Object.assign(meta.editorTableProps.items[0], line);
+  versionId = VERSION;
+  token = revision;
+  history.replaceState(null, "", `/dashboard/estimates/${VERSION}/edit`);
+  mount.rerender(editor());
+  await waitFor(() => expect(tools.has(comparisonTool)).toBe(true));
+  expect(await run(comparisonTool, { ligne: line.id })).toEqual({
+    ligne: line.id, libelle: line.title, erreur: expect.stringMatching(/rechargez/i),
+  });
 });
 
 it("compare une ligne v3 sans unit_code dans l’unité vide du panneau", async () => {

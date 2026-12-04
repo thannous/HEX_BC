@@ -1,6 +1,6 @@
 "use client";
 
-import { comparisonLineUnit } from "../supplier-comparison-amounts";
+import { compareOffersForLine, comparisonLineTotal, comparisonLineUnit } from "../supplier-comparison-amounts";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
 import { GridOfferCacheContext } from "../editor/selected-grid-offer";
@@ -79,9 +79,6 @@ export function useEstimateSupplierComparison({
     toolCache.current = supplierComparisonByItemId;
     return () => { toolCache.current = {}; };
   }, [toolCache, supplierComparisonByItemId]);
-  const [bestSupplierPriceIdByItemId, setBestSupplierPriceIdByItemId] = useState<
-    Record<string, string | null>
-  >({});
   const [isSupplierComparisonLoading, setIsSupplierComparisonLoading] = useState(false);
   const [supplierComparisonError, setSupplierComparisonError] = useState<string | null>(
     null
@@ -126,10 +123,6 @@ export function useEstimateSupplierComparison({
         setSupplierComparisonByItemId((prev) => ({
           ...prev,
           [itemId]: comparison,
-        }));
-        setBestSupplierPriceIdByItemId((prev) => ({
-          ...prev,
-          [itemId]: comparison.best_supplier_price_id,
         }));
       } catch (error) {
         if (abortController.signal.aborted) return;
@@ -197,6 +190,20 @@ export function useEstimateSupplierComparison({
   // Lot 2, sub-lot 2.6 (F26-20): the unit of a v3 line is its referential unit_code, never description
   // (empty on a v3 line); v1 keeps description. Every offer is judged and priced in that unit.
   const isV3 = useEstimateV3IsActive();
+  const bestSupplierPriceIdByItemId = useMemo(() => {
+    const ids: Record<string, string> = {};
+    for (const comparison of Object.values(supplierComparisonByItemId)) {
+      const item = itemById.get(comparison.item_id);
+      if (item?.quantity == null || item.unit_price_ht_cents == null) continue;
+      const { cheapest } = compareOffersForLine(comparison.alternatives, {
+        currency: estimateCurrency, quantity: item.quantity, unit: comparisonLineUnit(item, isV3),
+      });
+      if (cheapest?.totalCents != null && cheapest.totalCents < comparisonLineTotal(item.unit_price_ht_cents, item.quantity)) {
+        ids[item.id] = cheapest.offer.supplier_price_id;
+      }
+    }
+    return ids;
+  }, [estimateCurrency, isV3, itemById, supplierComparisonByItemId]);
   const activeSupplierComparisonUnit = activeSupplierComparisonItem
     ? comparisonLineUnit(activeSupplierComparisonItem, isV3)
     : null;

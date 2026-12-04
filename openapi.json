@@ -102090,7 +102090,7 @@
                       ]
                     },
                     "versionUpdatedAt": {
-                      "description": "Révision de la version lue avec la ligne.",
+                      "description": "Révision du devis relue après le calcul de la comparaison.",
                       "type": "string"
                     },
                     "quantity": {
