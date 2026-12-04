@@ -557,8 +557,12 @@ describe("Gabarits personnels de postes", () => {
       await app.open(`/dashboard/affaires/${projectId}/takeoff?postePlan=${plan.fileId}`);
       await waitForHydration(browser);
       await screen.getByRole("link", `Détail de « ${label} » sur le plan`, exact).click();
-      await expect(evidence.getByRole("heading", label, exact)).toBeVisible();
       await expect(screen.getByRole("img", `${planName}, page 2`, exact)).toBeVisible({ timeout: 30_000 });
+      const proofToggle = detail.getByRole("button", "Preuve", exact);
+      if (await proofToggle.count() && await proofToggle.getAttribute("aria-expanded") === "false") {
+        await proofToggle.click();
+      }
+      await expect(evidence.getByRole("heading", label, exact)).toBeVisible();
       await expect(evidence.getByText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).",
         { exact: false })).toBeVisible();
     };
