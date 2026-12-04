@@ -62,6 +62,15 @@ describe("detectTabularPdfTablesFromLayout", () => {
     expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
   });
 
+  it("rejects a shifted amount under a free-form price heading", async () => {
+    const tables = await extractPositionedTables([
+      ["N", "Désignation", "Unité", "Qté", "Prix fourniture", "Total HT"],
+      article, ["A02", "Réserve", "ml", "3", "", "120,00", "€"],
+      ["", "Sous-total", "", "", "", "55,75"],
+    ]);
+    expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
+  });
+
   it("binds a printed subtotal to its own table when two headings touch", async () => {
     const tables = await extractPositionedTables([
       ["N", "Désignation", "Unité", "Qté", "Remise", "PU HT"], article,

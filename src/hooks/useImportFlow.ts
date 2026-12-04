@@ -33,6 +33,7 @@ export type ImportListItem = {
 export type TabularPdfDetectedRow = {
   rowIndex: number;
   cells: string[];
+  position_uncertain?: true;
 };
 
 export type TabularPdfDetectedTable = {
@@ -379,16 +380,7 @@ async function postReviewedPdfImport(input: {
       validation: {
         approvedTables: input.approvedTables,
       },
-      tables: input.pdfReview.tables.map((table) => ({
-        page: table.page,
-        tableIndex: table.tableIndex,
-        title: table.title,
-        headers: table.headers,
-        rows: table.rows.map((row) => ({
-          rowIndex: row.rowIndex,
-          cells: row.cells,
-        })),
-      })),
+      tables: input.pdfReview.tables,
     }),
   });
 

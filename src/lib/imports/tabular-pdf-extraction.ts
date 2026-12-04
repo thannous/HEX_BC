@@ -501,7 +501,7 @@ function readPositionedRows(lines: DetectedLayoutLine[], headers: string[]): Tab
   return lines.slice(1).map(({ text, bounds: rowBounds }, row_index) => {
     const cells = splitColumns(text);
     const row = { row_index, cells };
-    if (header.bounds === undefined || !financial.length) return row;
+    if (header.bounds === undefined || (!financial.length && !cells.some(cell => /\d/u.test(cell)))) return row;
     if (!bounds || !rowBounds || !boundaries || bounds.length !== headers.length || rowBounds.length !== cells.length) {
       return { ...row, position_uncertain: true };
     }
@@ -523,9 +523,8 @@ function readPositionedRows(lines: DetectedLayoutLine[], headers: string[]): Tab
       }
     }
 
-    if (cells.length === headers.length && financial.every(i =>
-      rowBounds[i][0] >= (boundaries[i - 1] ?? -Infinity) &&
-      rowBounds[i][1] <= (boundaries[i] ?? Infinity))) return row;
+    if (cells.length === headers.length && rowBounds.every(([left, right], i) =>
+      left >= (boundaries[i - 1] ?? -Infinity) && right <= (boundaries[i] ?? Infinity))) return row;
     return { ...row, position_uncertain: true };
   });
 }

@@ -363,7 +363,8 @@ const featureFlagPatchSchema = z.object({
 
 const tabularPdfRowSchema = z.object({
   rowIndex: z.number().int().min(0),
-  cells: z.record(z.string(), z.unknown()),
+  cells: z.array(z.string()),
+  position_uncertain: z.literal(true).optional().describe("La mise en page ne permet pas d’attribuer les cellules à leurs colonnes. Le tableau doit être relu."),
 });
 const tabularPdfTableSchema = z.object({
   page: z.number().int().positive(),
@@ -382,7 +383,7 @@ const importJsonSchema = z
     rows: z.array(jsonRecordSchema).optional(),
     tables: z.array(tabularPdfTableSchema).optional(),
     filename: z.string().optional(),
-    sourceFormat: z.enum(["json", "csv", "xlsx"]).optional(),
+    sourceFormat: z.enum(["json", "csv", "xlsx", "pdf"]).optional(),
     sourceKind: z.enum(["tabular", "tabular_pdf"]).optional(),
     projectId: uuidSchema.nullable().optional(),
     storagePath: z.string().nullable().optional(),

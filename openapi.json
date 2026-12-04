@@ -106862,11 +106862,15 @@
                         "maximum": 9007199254740991
                       },
                       "cells": {
-                        "type": "object",
-                        "propertyNames": {
+                        "type": "array",
+                        "items": {
                           "type": "string"
-                        },
-                        "additionalProperties": {}
+                        }
+                      },
+                      "position_uncertain": {
+                        "description": "La mise en page ne permet pas d’attribuer les cellules à leurs colonnes. Le tableau doit être relu.",
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [
@@ -106892,7 +106896,8 @@
             "enum": [
               "json",
               "csv",
-              "xlsx"
+              "xlsx",
+              "pdf"
             ]
           },
           "sourceKind": {
@@ -107034,11 +107039,15 @@
                         "maximum": 9007199254740991
                       },
                       "cells": {
-                        "type": "object",
-                        "propertyNames": {
+                        "type": "array",
+                        "items": {
                           "type": "string"
-                        },
-                        "additionalProperties": {}
+                        }
+                      },
+                      "position_uncertain": {
+                        "description": "La mise en page ne permet pas d’attribuer les cellules à leurs colonnes. Le tableau doit être relu.",
+                        "type": "boolean",
+                        "const": true
                       }
                     },
                     "required": [
