@@ -52,17 +52,19 @@ describe("toAffaireTakeoffCoverage", () => {
   });
 
   // M653-02: a CCTP nothing of which reached the reading of plans, and the passages the rule kept for the comparison,
-  // counted by piece. A piece the member may not read keeps its count under a neutral name.
-  it("says the CCTP that was not transmitted and how many passages of another were withheld", () => {
+  // counted by piece, as are the pages whose text was not read whole. A piece the member may not read keeps its counts
+  // under a neutral name.
+  it("says the CCTP that was not transmitted, and how many passages and pages of another did not reach the reading", () => {
     const sealed = { ...manifest, coverage: { ...manifest.coverage,
       references_omitted: [{ id: CCTP, name: "CCTP scanné.pdf", reason: "no_text" }, { id: "d2", name: "CCTP bordereau.txt", reason: "no_prescription" }],
-      references_withheld: [{ id: "d3", name: "CCTP lot 9.pdf", passages: 3 }, { id: "d4", name: "CCTP lot 10.pdf", passages: 0 }] } };
+      references_withheld: [{ id: "d3", name: "CCTP lot 9.pdf", passages: 3 }, { id: "d4", name: "CCTP lot 10.pdf", passages: 0 },
+        { id: "d5", name: "CCTP lot 11.pdf", passages: 0, unread_pages: 4 }] } };
     expect(toAffaireTakeoffCoverage(sealed, "all")).toMatchObject({
       referencesOmitted: [{ name: "CCTP scanné.pdf", reason: "no_text" }, { name: "CCTP bordereau.txt", reason: "no_prescription" }],
-      referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }],
+      referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }, { name: "CCTP lot 11.pdf", passages: 0, unreadPages: 4 }],
     });
     expect(toAffaireTakeoffCoverage(sealed, { planFiles: new Set(), documents: new Set() })?.referencesWithheld)
-      .toEqual([{ name: "Pièce 1", passages: 3 }]);
+      .toEqual([{ name: "Pièce 1", passages: 3 }, { name: "Pièce 2", passages: 0, unreadPages: 4 }]);
   });
 
   it("shows no coverage for a request without a sealed manifest", () => {

@@ -505,6 +505,18 @@ describe("the automatic seal of the dossier's pieces", () => {
     expect(JSON.stringify(call.p_manifest)).not.toMatch(/120 m|12,50/u);
   });
 
+  it("records, for a CCTP whose text was read in part, how many of its pages were not read whole", async () => {
+    // The page reader stops after the first page it was asked: a plan's title block is one page, the CCTP three.
+    vi.mocked(renderPdfPages).mockImplementation(async (_bytes, options) => ({ status: "partial", timedOut: true, durationMs: 20_000,
+      pages: options.pages.slice(0, 1).map((page) => ({ page, text: "Canalisations en PVC, pose en apparent.", textTruncated: false, regionText: "" })) }) as never);
+    const { admitted } = dossier({ references: [{ id: CCTP, name: "CCTP.pdf", kind: "cctp", mime: "application/pdf", bytes: await pdfOfPages(3) }] });
+    await evaluateTakeoffLaunchRequests();
+    const call = admitted[0] as Admission;
+    expect(call.p_manifest.references.map((reference) => reference.document_id)).toEqual([CCTP]);
+    expect(call.p_manifest.coverage).toMatchObject({ references_omitted: [],
+      references_withheld: [{ id: CCTP, name: "CCTP.pdf", passages: 0, unread_pages: 2 }] });
+  });
+
   // A piece's row belongs to the affaire; its Storage object must be the one the dossier wrote for it in that affaire.
   it("never reads, with the server's own client, a reference whose Storage key is another affaire's object", async () => {
     const foreign = `${TENANT}/aaaaaaaa-0000-4000-8000-000000000099/${UPLOAD}/${CCTP}/cctp.txt`;

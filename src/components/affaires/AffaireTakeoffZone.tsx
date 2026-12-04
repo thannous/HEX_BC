@@ -237,6 +237,8 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     ...coverage.plansOmitted.map((piece) => `${piece.name} (${OMITTED_PLAN[piece.reason]})`),
     ...coverage.referencesOmitted.map((piece) => `${piece.name} (${OMITTED_REFERENCE[piece.reason]})`),
   ] : [];
+  const withheldPassages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.passages > 0);
+  const unreadPages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.unreadPages);
 
   return (
     <section
@@ -264,10 +266,16 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           </p>
         ) : null}
         {omitted.length > 0 ? <p className="text-xs text-muted-foreground">Pièces non lues : {omitted.join(", ")}.</p> : null}
-        {coverage?.referencesWithheld?.length ? (
+        {withheldPassages.length > 0 ? (
           <p className="text-xs text-muted-foreground">
-            Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : {coverage.referencesWithheld
+            Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : {withheldPassages
               .map((piece) => `${piece.name} (${piece.passages})`).join(", ")}.
+          </p>
+        ) : null}
+        {unreadPages.length > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Pages du CCTP dont le texte n’a pas été lu en entier, non transmises au lecteur de plans : {unreadPages
+              .map((piece) => `${piece.name} (${piece.unreadPages})`).join(", ")}.
           </p>
         ) : null}
         {model.dossierChange ? (

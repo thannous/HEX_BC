@@ -19,7 +19,9 @@ import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot, type T
 import { buildDeducedTakeoffPreparation } from "@/lib/takeoff/preparation-from-dossier";
 import { planReadingReferenceFiles } from "@/lib/takeoff/plan-reading-inputs";
 import { printedPdf } from "@/lib/takeoff/plan-reading.test-fixtures";
-import { loadPlanReadingReferences } from "@/lib/takeoff/preparation-reference-loader";
+import {
+  createPreparationReferenceBudget, loadPlanReadingReferences, readPreparationReference,
+} from "@/lib/takeoff/preparation-reference-loader";
 import { toPreparationIntakeSource, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
 
 const TENANT_ID = "22222222-2222-4222-8222-222222222222";
@@ -189,7 +191,7 @@ describe("confirmed preparation reference contents", () => {
   ] as const)("drops the last line of a PDF page %s", async (_case, read) => {
     const line = "Calorifuge en coquilles.";
     const page = read(line, "Tube cuivre Ø 22 x 35");
-    vi.mocked(renderPdfPages).mockResolvedValueOnce({ pages: [page] } as never);
+    vi.mocked(renderPdfPages).mockResolvedValueOnce({ durationMs: 5, pages: [{ page: 1, ...page }] } as never);
     const bytes = await printedPdf(["Page dense."]);
     const { document, source } = fixture(bytes);
     const [reference] = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
@@ -207,6 +209,49 @@ describe("confirmed preparation reference contents", () => {
     const { document, source } = fixture(bytes);
     const [reference] = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
     expect(attachedText(reference)).toBe(kept);
+  });
+
+  const readCctp = (bytes: Buffer, budget = createPreparationReferenceBudget()) => readPreparationReference({
+    piece: { kind: "cctp", documentId: DOCUMENT_ID, name: "CCTP.pdf", revision: null }, bytes, format: "pdf",
+    document: { file_name: "CCTP.pdf", mime_type: "application/pdf" }, pages: [] }, budget);
+  const pageRead = (page: number, text = "Canalisations en PVC, pose en apparent.") => ({ page, text, textTruncated: false, failed: false });
+
+  // What the reader did not read whole is in no passage: the piece is attached less those pages, which are counted.
+  it("reads every page of a PDF whole, a page without text included", async () => {
+    const pdf = await PDFDocument.load(await pdfBytes());
+    pdf.addPage([300, 300]);
+    await expect(readCctp(Buffer.from(await pdf.save()))).resolves.toMatchObject({ unreadPages: 0, withheld: 2 });
+  });
+
+  it.each([
+    ["not read before the delay", [pageRead(1), pageRead(3)]],
+    ["that could not be read", [pageRead(1), { ...pageRead(2, ""), failed: true }, pageRead(3)]],
+    ["cut at its text bound", [pageRead(1), { ...pageRead(2), textTruncated: true }, pageRead(3)]],
+    ["one line of which is too long to be read whole", [pageRead(1), pageRead(2, `Pose en apparent.\n${"a".repeat(2_000)}`), pageRead(3)]],
+  ])("counts a page of a PDF %s, and attaches the text of the others", async (_case, pages) => {
+    vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "partial", timedOut: true, durationMs: 20_000, pages } as never);
+    const admission = await readCctp(await pdfBytes());
+    expect(admission.unreadPages).toBe(1);
+    expect(attachedText(admission.reference!).split("\n").filter((line) => line.startsWith("Canalisations"))).toHaveLength(2);
+  });
+
+  // The sealing runs in a member's request: the references of one analysis share the time PDF.js may take.
+  it("gives each PDF at most its own delay of what is left of the references' reading time, then reads no more", async () => {
+    const reader = vi.mocked(renderPdfPages);
+    reader.mockClear();
+    const budget = createPreparationReferenceBudget();
+    const bytes = await pdfBytes();
+    const spent = (durationMs: number) => reader.mockResolvedValueOnce({ status: "complete", durationMs, pages: [pageRead(1), pageRead(2), pageRead(3)] } as never);
+    const delays: number[] = [];
+    for (const durationMs of [20_000, 20_000, 15_000, 5_000]) {
+      spent(durationMs);
+      await expect(readCctp(bytes, budget)).resolves.toMatchObject({ unreadPages: 0 });
+      delays.push(reader.mock.lastCall![1].limits!.timeoutMs!);
+    }
+    expect(delays).toEqual([20_000, 20_000, 20_000, 5_000]);
+    // The time is spent: the next piece is one without readable text, its pages unread, and PDF.js is not started.
+    await expect(readCctp(bytes, budget)).resolves.toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 3 });
+    expect(reader).toHaveBeenCalledTimes(4);
   });
 
   // The CSV reading of a piece a reading receives (a CCTP's nomenclature). The same file classified as a DPGF is not

@@ -211,8 +211,11 @@ export type PreparationSealOmission = {
   reason: "unreadable" | "outside_affaire" | "unsupported_format" | "invalid" | "limit" | "no_text" | "no_prescription";
 };
 
-/** A reference a reading attaches, with the passages the reading rule withheld from it: they stay in the piece. */
-export type PreparationSealWithheld = { id: string; name: string; passages: number };
+/**
+ * A reference a reading attaches less a part: the passages the reading rule withheld from it, which stay in the piece,
+ * and the pages its reader did not read whole (`unread_pages`: not read in the time allowed, unreadable, or cut).
+ */
+export type PreparationSealWithheld = { id: string; name: string; passages: number; unread_pages?: number };
 
 /**
  * A plan the sealing could not read: no stored copy to read, a copy it cannot download, one larger than a plan may be,
@@ -333,7 +336,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
   /** A reference as a reading attaches it: the only form in which the sealing hands a reference to its caller. */
   onReferenceRead?: (source: TakeoffPreparationSource, reference: PlanReadingReference) => void;
 }): Promise<{ omittedReferences: PreparationSealOmission[];
-  /** The references attached of which the reading rule withheld passages. */
+  /** The references attached less a part: passages the reading rule withheld, pages their reader did not read whole. */
   withheldPassages: PreparationSealWithheld[];
   assertReadPlans: (read: TakeoffPreparation, bounds: { maxPages: number; perPlan?: boolean }) => void;
   /** The pages of each plan it opened, counted on its bytes: one analysis per plan weighs a whole plan by them. */
@@ -434,7 +437,10 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
         continue;
       }
       if (admission.reference) {
-        if (admission.withheld) withheldPassages.push({ id: source.document_id, name: source.document_name, passages: admission.withheld });
+        if (admission.withheld || admission.unreadPages) {
+          withheldPassages.push({ id: source.document_id, name: source.document_name, passages: admission.withheld,
+            ...(admission.unreadPages ? { unread_pages: admission.unreadPages } : {}) });
+        }
       } else if (options.onReferenceIssue === "omit") {
         // Nothing of it is attached: an automatic start says so. A member's confirmation keeps the piece they retained.
         source.active = false;

@@ -157,11 +157,12 @@ export type TakeoffLaunchManifest = {
     references_omitted: Array<{ id: string; name: string;
       reason: "unreadable" | "outside_affaire" | "unsupported_format" | "invalid" | "limit" | "no_text" | "no_prescription" }>;
     /**
-     * Attached, less the passages the reading rule withheld (M653-02: a planned quantity, a price, a lump sum): how many,
-     * never their text. Absent from a manifest sealed before the rule, and from a member's command, whose confirmation
-     * does not keep the count.
+     * Attached, less the passages the reading rule withheld (M653-02: a planned quantity, a price, a lump sum) and the
+     * pages whose text was not read whole (`unread_pages`: not read in the time allowed, unreadable, or cut at a bound):
+     * how many, never their text. Absent from a manifest sealed before the rule, and from a member's command, whose
+     * confirmation does not keep the count.
      */
-    references_withheld?: Array<{ id: string; name: string; passages: number }>;
+    references_withheld?: Array<{ id: string; name: string; passages: number; unread_pages?: number }>;
   };
   preparation: { revision: number; rule_version: 1 };
   /** The request's budget over every attempt of its jobs (lot 2: the tenant's per-job budget of the detailed reading). */

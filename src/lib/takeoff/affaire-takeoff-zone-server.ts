@@ -74,12 +74,18 @@ function omittedEntries<T extends string>(entries: unknown, reasons: readonly T[
 const PLAN_REASONS = ["alternate", "identical_copy", "unsupported_format", "not_requested", "not_selected"] as const;
 const REFERENCE_REASONS = ["unreadable", "unsupported_format", "limit", "no_text", "no_prescription"] as const;
 
-/** The references of a manifest's coverage of which the reading rule withheld passages (M653-02), as it recorded them. */
+/**
+ * The references of a manifest's coverage attached less a part (M653-02), as it recorded them: the passages the reading
+ * rule withheld, the pages whose text was not read whole.
+ */
 function withheldEntries(entries: unknown) {
+  const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0 ? value as number : 0;
   return (Array.isArray(entries) ? entries : []).flatMap((entry) => {
-    const piece = entry as { id?: unknown; name?: unknown; passages?: unknown };
-    return typeof piece.id === "string" && typeof piece.name === "string" && Number.isSafeInteger(piece.passages) && (piece.passages as number) > 0
-      ? [{ id: piece.id, name: piece.name, passages: piece.passages as number }] : [];
+    const piece = entry as { id?: unknown; name?: unknown; passages?: unknown; unread_pages?: unknown };
+    const passages = count(piece.passages);
+    const unreadPages = count(piece.unread_pages);
+    return typeof piece.id === "string" && typeof piece.name === "string" && (passages || unreadPages)
+      ? [{ id: piece.id, name: piece.name, passages, unreadPages }] : [];
   });
 }
 
@@ -116,7 +122,8 @@ export function toAffaireTakeoffCoverage(manifest: unknown, visible: TakeoffVisi
   const named = <T extends string>(entries: OmittedEntry<T>[], neutral: string) => entries.map((entry, index) => ({
     name: isTakeoffSourceVisible(visible, entry.id) ? entry.name : `${neutral} ${index + 1}`, reason: entry.reason }));
   const withheld = withheldEntries(coverage.references_withheld).map((entry, index) => ({
-    name: isTakeoffSourceVisible(visible, entry.id) ? entry.name : `Pièce ${index + 1}`, passages: entry.passages }));
+    name: isTakeoffSourceVisible(visible, entry.id) ? entry.name : `Pièce ${index + 1}`, passages: entry.passages,
+    ...(entry.unreadPages ? { unreadPages: entry.unreadPages } : {}) }));
   return {
     plansRetained: coverage.plans_retained,
     plansOmitted: named(omittedEntries(coverage.plans_omitted, PLAN_REASONS), "Plan"),

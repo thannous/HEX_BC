@@ -22,13 +22,20 @@ import { sha256Hex } from "@/lib/takeoff/sha256";
  * which at most `referenceTextBytes` for one piece: the largest text every reader's adapter sends
  * (`CHATGPT_TEXT_BASE64_MAX_LENGTH`). The worker applies them below; the sealing of a preparation applies them through
  * the same functions, so that a reference it retains is one the worker reads.
+ *
+ * `textReadingMs`: the time PDF.js may take to read the text of all of them, `pieceTextReadingMs` of it for one piece.
+ * The sealing runs inside a member's request (a confirmation, a proposal of items: 300 s) and inside the lease of an
+ * automatic evaluation (600 s for up to five requests): twenty pieces each given their own delay would outlast both.
+ * A piece PDF.js has no time left to read is one without readable text; a page it did not read in time is counted
+ * (`unreadPages`). Neither is ever attached unread.
  */
 export const PREPARATION_REFERENCE_LIMITS = {
   files: 20, originalBytes: 20 * 1024 * 1024, retainedPages: 200, contextBytes: 20 * 1024 * 1024,
   referenceTextBytes: Math.floor(CHATGPT_TEXT_BASE64_MAX_LENGTH / 4) * 3,
+  textReadingMs: 60_000, pieceTextReadingMs: 20_000,
 } as const;
-/** The text read of one PDF page, and the time the text of a whole reference may take. */
-const REFERENCE_PDF_TEXT = { maxTextCharsPerPage: 40_000, timeoutMs: 45_000 } as const;
+/** The text read of one PDF page. */
+const REFERENCE_PDF_TEXT = { maxTextCharsPerPage: 40_000 } as const;
 const MAX_WORKSHEET_CELLS = 1_000_000;
 const MAX_WORKBOOK_EXPANDED_BYTES = 32 * 1024 * 1024;
 const REFERENCE_SELECT = "id,tenant_id,project_id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,extracted_metadata";
@@ -151,19 +158,29 @@ function spreadsheetPassages(bytes: Buffer, document: Pick<PreparationIntakeDocu
 }
 
 /**
- * The text of the retained pages of a PDF, line by line as PDF.js reads them. No passage for a page without text (a
- * scan), a page PDF.js cannot read or a document it cannot open. A line PDF.js may have cut is no passage: a cut can
- * end a line on the number that a unit followed (« Ø 22 x 35 » of « Ø 22 x 35 m »). So a page that reached the text
- * bound loses its last line, and a line as long as the bound of one text item is dropped.
+ * The text of the retained pages of a PDF, line by line as PDF.js reads them, within what `budget` has left of the
+ * time to read text (charged with the time taken, whatever comes of the piece). No passage for a page without text (a
+ * scan), a page PDF.js cannot read or did not read in time, or a document it cannot open. A line PDF.js may have cut is
+ * no passage: a cut can end a line on the number that a unit followed (« Ø 22 x 35 » of « Ø 22 x 35 m »). So a page
+ * that reached the text bound loses its last line, and a line as long as the bound of one text item is dropped.
+ * `unreadPages` counts the pages not read whole for any of those reasons: a page without text is read whole.
  */
-async function pdfPassages(bytes: Buffer, pages: readonly number[]) {
+async function pdfPassages(bytes: Buffer, pages: readonly number[], budget: PreparationReferenceBudget) {
+  const timeoutMs = Math.min(PREPARATION_REFERENCE_LIMITS.pieceTextReadingMs, PREPARATION_REFERENCE_LIMITS.textReadingMs - budget.textReadingMs);
+  if (timeoutMs <= 0) return { passages: [], unreadPages: pages.length };
   const read = await renderPdfPages(bytes, { pages: [...pages], maxTextCharsPerPage: REFERENCE_PDF_TEXT.maxTextCharsPerPage,
-    textItemOverflow: "truncate", limits: { timeoutMs: REFERENCE_PDF_TEXT.timeoutMs } });
-  return read.pages.flatMap((page) => {
+    textItemOverflow: "truncate", limits: { timeoutMs } });
+  budget.textReadingMs += read.durationMs;
+  const whole = new Set<number>();
+  const passages = read.pages.flatMap((page) => {
     const lines = textLines(page.text);
-    const whole = page.textTruncated || page.text.length >= REFERENCE_PDF_TEXT.maxTextCharsPerPage ? lines.slice(0, -1) : lines;
-    return whole.filter((line) => line.length < PDF_TEXT_ITEM_MAX_CHARS);
+    const cut = page.textTruncated || page.text.length >= REFERENCE_PDF_TEXT.maxTextCharsPerPage;
+    const kept = (cut ? lines.slice(0, -1) : lines).filter((line) => line.length < PDF_TEXT_ITEM_MAX_CHARS);
+    // Whole: read, and none of its lines dropped.
+    if (!page.failed && kept.length === lines.length) whole.add(page.page);
+    return kept;
   });
+  return { passages, unreadPages: pages.filter((page) => !whole.has(page)).length };
 }
 
 export function classifyPreparationReferenceFormat(document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">): "pdf" | "csv" | "spreadsheet" | "text" | null {
@@ -190,11 +207,14 @@ export class PreparationReferenceRefusal extends Error {
   }
 }
 
-/** What the references of one analysis already take of its bounds: a reference is charged only once it is attached. */
-export type PreparationReferenceBudget = { files: number; originalBytes: number; retainedPages: number; contextBytes: number };
+/**
+ * What the references of one analysis already take of its bounds: a reference is charged only once it is attached,
+ * except for the time spent reading text (`textReadingMs`), which is spent whatever comes of the piece.
+ */
+export type PreparationReferenceBudget = { files: number; originalBytes: number; retainedPages: number; contextBytes: number; textReadingMs: number };
 
 export function createPreparationReferenceBudget(): PreparationReferenceBudget {
-  return { files: 0, originalBytes: 0, retainedPages: 0, contextBytes: 0 };
+  return { files: 0, originalBytes: 0, retainedPages: 0, contextBytes: 0, textReadingMs: 0 };
 }
 
 /** A stored size the worker accepts for a reference. */
@@ -221,16 +241,16 @@ export function admitPreparationReferenceFile(budget: PreparationReferenceBudget
  * The worker's reading of one reference from its verified bytes, and what the reading rule admits of it
  * (`PlanReadingReference.admit`): the passages of the selected pages of a PDF, of a decoded text, of every sheet of a
  * workbook, of which the rule transmits the prescription. A reference attached is charged to what `budget` has left of
- * the page and context bounds; a piece the rule attaches nothing of (no readable text: a scan, a protected PDF; or no
- * passage transmitted) charges nothing and is no refusal. Throws a `PreparationReferenceRefusal`, charging nothing,
- * when the worker would not read the piece.
+ * the page and context bounds; a piece the rule attaches nothing of (no readable text: a scan, a protected PDF, a PDF
+ * there is no time left to read; or no passage transmitted) charges nothing of them and is no refusal. Throws a
+ * `PreparationReferenceRefusal`, charging nothing of them, when the worker would not read the piece.
  */
 export async function readPreparationReference(input: {
   piece: { kind: string; documentId: string; name: string; revision: string | null };
   bytes: Buffer; format: PreparationReferenceFormat; document: Pick<PreparationIntakeDocument, "file_name" | "mime_type">;
   pages: readonly number[];
 }, budget: PreparationReferenceBudget): Promise<PlanReadingAdmission> {
-  let passages: string[];
+  let content: { passages: string[]; unreadPages?: number };
   let retained = 0;
   try {
     if (input.format === "pdf") {
@@ -242,17 +262,17 @@ export async function readPreparationReference(input: {
       }
       if (budget.retainedPages + pages.length > PREPARATION_REFERENCE_LIMITS.retainedPages) throw new PreparationReferenceRefusal("page_limit");
       retained = pages.length;
-      passages = await pdfPassages(input.bytes, pages);
+      content = await pdfPassages(input.bytes, pages, budget);
     } else {
       if (input.pages.length) throw new PreparationReferenceRefusal("pages_need_pdf");
-      passages = input.format === "text" ? textLines(decodeText(input.bytes, input.document.mime_type))
-        : spreadsheetPassages(input.bytes, input.document, input.format === "csv");
+      content = { passages: input.format === "text" ? textLines(decodeText(input.bytes, input.document.mime_type))
+        : spreadsheetPassages(input.bytes, input.document, input.format === "csv") };
     }
   } catch (error) {
     if (error instanceof PreparationReferenceRefusal) throw error;
     throw new PreparationReferenceRefusal("invalid_content");
   }
-  const admission = PlanReadingReference.admit(input.piece, { passages });
+  const admission = PlanReadingReference.admit(input.piece, content);
   if (!admission) throw new Error("A piece that no reading receives is not read as a reference.");
   if (!admission.reference) return admission;
   // Base64 of the text attached: three bytes for four characters.
