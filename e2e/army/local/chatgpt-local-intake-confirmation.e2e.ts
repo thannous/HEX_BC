@@ -571,7 +571,8 @@ for (const scenario of copyScenarios) {
         await screen.getByRole("button", "Modifier – Périmètre", { exact: true }).click();
         await screen.getByLabel("Périmètre 1", { exact: true }).fill("Périmètre du dossier mis à jour.");
         await screen.getByRole("button", "Enregistrer", { exact: true }).click();
-        await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+        // Both identical files carry the previous analysis. Go straight to the brief review.
+        await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
         const selection = (await ownedPlanChoices(projectId)).filter(plan => plan.id === id);
         expect(selection).toHaveLength(1);
         // An already-open client can still submit B, with the genuine notice for this payer.
@@ -585,7 +586,7 @@ for (const scenario of copyScenarios) {
         expect(await readOwnedAffaireJobs(projectId)).toHaveLength(1);
         expect(await planReads() - before).toBe(1);
         expect((await bucket.update(filePath, changed, { contentType: "application/pdf" })).error).toBeNull();
-        await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+        await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
         await expect(twin).toBeEnabled();
         return;
       } else if (scenario.startsWith("AUTO11")) {

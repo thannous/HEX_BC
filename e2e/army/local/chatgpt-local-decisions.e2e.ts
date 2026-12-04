@@ -238,7 +238,7 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   await expect(classifications.getByText(file.file_name, { exact: true })).toBeVisible();
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   await dialog.getByRole("button", /Conventions et échelle$/).click();
-  await expect(classifications).toBeHidden();
+  await expect(dialog.getByRole("heading", "Conventions et échelle", { exact: true })).toBeFocused();
   await scopeStep.click();
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   expect(await read()).toEqual(before);
@@ -364,7 +364,6 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   const callsBeforeReload = (await triageCalls()).length;
   await browser.reload();
   await waitForHydration(browser);
-  await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const reopened = await openTakeoffOptions({ ...ui, army });
   await reopened.getByRole("button", /Documents$/).click();
   const reloadedTable = reopened.getByRole("region", "Tri des pages", { exact: true }).getByRole("table", `Tri proposé pour ${name}`, { exact: true });

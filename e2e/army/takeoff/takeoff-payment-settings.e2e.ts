@@ -221,7 +221,7 @@ describe("Paid takeoff request settings", () => {
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
       const row = ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
-      const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+      const dialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
       await expect(dialog.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
       await showOverride(dialog);
       const relaunch = dialog.getByRole("button", "Relancer 1 plan avec ma clé API", { exact: true });
@@ -274,7 +274,7 @@ describe("Paid takeoff request settings", () => {
       await saveProfileKey(ui);
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
       await ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`).getByRole("button", "Relancer ce plan", { exact: true }).click();
-      const relaunch = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+      const relaunch = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
       await expect(relaunch.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
       await showOverride(relaunch);
       await relaunch.getByRole("button", "Relancer 1 plan avec ma clé API", { exact: true }).click();

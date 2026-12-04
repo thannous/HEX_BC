@@ -293,6 +293,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     ]);
 
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+    const planDialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
     const n01 = dialog.getByRole("checkbox", "N01.pdf Échec", { exact: true });
     const n02 = dialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true });
     const launchLabel = (count: number) => `Relancer ${count} plan${count > 1 ? "s" : ""} avec mon forfait`;
@@ -302,7 +303,6 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
       const row = screen.getByTestId(`takeoff-tracking-job-${failedJobs[1].id}`);
       await expect(row).toContainText("N02.pdf", DEV_SERVER_WORK);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
-      const planDialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
       await expect(planDialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true })).toBeChecked(DEV_SERVER_WORK);
       await expect(planDialog.getByRole("checkbox", "N01.pdf Échec", { exact: true })).not.toBeChecked();
       await expect(planDialog.getByRole("button", launchLabel(1), { exact: true })).toBeEnabled();
@@ -362,8 +362,8 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     if (untickSecond) {
       await screen.getByTestId(`takeoff-tracking-job-${failedJobs[1].id}`)
         .getByRole("button", "Relancer ce plan", { exact: true }).click();
-      await expect(n02).toBeChecked(DEV_SERVER_WORK);
-      await launchButton(1).click();
+      await expect(planDialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+      await planDialog.getByRole("button", launchLabel(1), { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[2], DEV_SERVER_WORK)
         .toMatchObject({ outcome: "success", manifest_plans: [second.id] });
       expect((await planCalls()).slice(readsBefore).map(call => call.planChoice)).toEqual(["N01", "N02"]);
@@ -525,7 +525,8 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
-    const oldPlan = dialog.getByRole("checkbox", /N01\.pdf/);
+    const relaunchPlans = dialog.getByRole("group", "Plans à relancer", { exact: true });
+    const oldPlan = relaunchPlans.getByRole("checkbox", "N01.pdf Échec", { exact: true });
     await expect(oldPlan).toBeChecked(DEV_SERVER_WORK);
 
     // Simulate the interval before synchronization has replaced the old plan file and its bytes.
@@ -538,7 +539,7 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
       ) then 'generation changed' else 'generation unchanged' end;`);
     expect(changed).toContain("generation changed");
     await dialog.getByRole("button", "Relancer 2 plans avec mon forfait", { exact: true }).click();
-    const stalePlan = dialog.getByRole("checkbox", /N01\.pdf.*Copie de travail manquante/);
+    const stalePlan = relaunchPlans.getByRole("checkbox", /N01\.pdf.*Copie de travail manquante/);
     await expect(stalePlan).toBeDisabled(DEV_SERVER_WORK);
     await expect(stalePlan).not.toBeChecked();
     expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
