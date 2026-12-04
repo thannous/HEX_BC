@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { expect } from "e2e";
 
@@ -6,7 +6,7 @@ import { armyTest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { startTakeoffEmailCollector } from "./completion-support";
 import {
-  activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, readOwnedLedger, readOwnedPlanItems, readOwnedPlanJobs,
+  activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, FICTIONAL_CCTP_PRESCRIPTION, fictionalPlanPdf, readOwnedLedger, readOwnedPlanItems, readOwnedPlanJobs,
   readOwnedPlanRequests, readOwnedRequestNotices, runOwnedPlanDispatch, runOwnedTakeoffCommand, seedPlanDossier,
 } from "./plan-dispatch-support";
 import { signUpWorkerOwner } from "./worker-support";
@@ -60,8 +60,13 @@ armyTest("TKPD01 a request of three plans gives three analyses read one at a tim
     expect(calls.map((call) => call.jobId)).toEqual(jobs.map((job) => job.id));
     for (let index = 1; index < calls.length; index += 1) expect(calls[index].startedAt).toBeGreaterThanOrEqual(calls[index - 1].endedAt);
     expect(Math.max(...passes.map((pass) => pass.maxInFlight))).toBe(1);
-    // Each reading got its plan's pages and the CCTP, its common context.
-    expect(calls.every((call) => call.files.filter((file) => file.mimeType === "application/pdf").length === 2)).toBe(true);
+    // Each reading got its plan's pages and, of the CCTP, its prescription as text: neither the CCTP's file nor the line
+    // that plans a quantity (M653-02).
+    const prescription = createHash("sha256").update(FICTIONAL_CCTP_PRESCRIPTION).digest("hex");
+    for (const call of calls) {
+      expect(call.files.map((file) => file.mimeType).sort()).toEqual(["application/pdf", "text/plain"]);
+      expect(call.files.find((file) => file.mimeType === "text/plain")?.sha256).toBe(prescription);
+    }
 
     const ended = await readOwnedPlanJobs(dossier.projectId);
     expect(ended.map((job) => [job.status, job.analysis_outcome, job.error_code])).toEqual([
@@ -92,7 +97,7 @@ armyTest("TKPD01 a request of three plans gives three analyses read one at a tim
       file_name: "plan-5-r3.pdf", file_path: path, file_type: "application/pdf", file_size_bytes: bytes.length, page_count: 1 })).error).toBeNull();
     const idle = await runOwnedPlanDispatch(ui, owner, dossier.projectId);
     expect([idle.pass.ran, idle.calls]).toEqual([[], []]);
-    const hash = (await import("node:crypto")).createHash("sha256").update(bytes).digest("hex");
+    const hash = createHash("sha256").update(bytes).digest("hex");
     await dossier.confirm([...dossier.plans, { id: added, name: "plan-5-r3.pdf", bytes, hash, pages: [], inactive: false }], 2);
     // The command names the plan and the analysis it extends (never a first analysis on an affaire that has one).
     const extended = (await readOwnedPlanJobs(dossier.projectId)).find((job) => job.launch_request_id === requestId)!.id;
