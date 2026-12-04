@@ -25,6 +25,8 @@ describe("the passages of a CCTP a reading of plans receives (M653-02)", () => {
     "Ventilation de 100 % des logements, débit de 15 à 30 m3/h par bouche.",
     // « Chute » is the waste pipe of a building before it is an offcut.
     "Chutes EU en PVC DN 100, raccordées en pied de colonne.",
+    // « Perte » is a loss of pressure or of heat before it is an allowance.
+    "Pertes de charge limitées à 15 mm par mètre.",
     // A standard and its number, an article, a page, a lot, a date.
     "Tubes conformes à la NF EN 1329-1 et au DTU 60.1 P1-1 de décembre 2012.",
     "Mise en œuvre selon la norme EN 806-2, la NF P 40-201 et l’arrêté du 30 novembre 2005.",
@@ -107,6 +109,7 @@ describe("the passages of a CCTP a reading of plans receives (M653-02)", () => {
     ["Compter une marge de 10 %", "a margin"],
     ["Foisonnement des terres : 25 %", "a bulking"],
     ["Compter 5 % de chutes sur les tubes", "offcuts beside a percentage"],
+    ["Prévoir 5 % de pertes", "losses beside a percentage"],
   ])("withholds %s (%s)", (passage) => {
     expect(prescriptionPassage(passage)).toBeNull();
   });

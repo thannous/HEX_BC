@@ -26,14 +26,13 @@ import { stripAccents } from "@/lib/text/fold";
  * phrasings (« sur 2 m de hauteur »), a class or material code (M1, PE100, CO2), a capacity in litres, a list or
  * range of diameters (« DN 32 à 50 »), a product of three dimensions (« 40 x 40 x 60 cm »), a cable section (« 3 x
  * 2,5 mm² »), a single-level title number without a dot, the word « neuf » (new, or nine), a passage ending on a
- * diameter before a line that opens with « T », « U » or « Ensemble », a waste pipe (« chute ») in a passage that also
- * prints a percentage.
+ * diameter before a line that opens with « T », « U » or « Ensemble », a waste pipe (« chute ») or a loss (« pertes
+ * de charge », « pertes thermiques ») in a passage that also prints a percentage.
  *
  * Known limits on the other side (a number of ouvrages can pass), none of them closed by this rule:
  * - « un » and « une » are articles as much as numbers: « un robinet par logement » is transmitted;
  * - a number after a word of reference is read as that reference: « lot 12 », « article 4 », « page 48 », « n° 6 »;
  * - a count written as the first factor of a dimension in mm or cm: « 4 x 15 mm »;
- * - a percentage of waste or of loss that names none of the allowance words: « 5 % de pertes »;
  * - the name of a plan, which is not a passage of a CCTP: this rule does not read it.
  */
 
@@ -67,11 +66,12 @@ const PRICE = new RegExp(`€|${START}(?:eur|euros?|ht|h\\.t|ttc|t\\.t\\.c|tva|h
 const QUANTITY_WORD = new RegExp(`${START}(?:(?:quantit[a-z]*|qte|nbre?|tota(?:l|le|ux|les)|surlongueurs?|major(?:ations?|ee?s?)|marges?|foisonnements?)(?![a-z0-9])|nombre d(?:e |'))`);
 
 /**
- * An allowance for offcuts: « 5 % de chutes ». « Chute » is first the waste pipe of a building (« chutes EU en PVC DN
- * 100 »), a prescription: the word withholds a passage only beside a percentage, the one figure of an allowance this
- * rule would otherwise read as a characteristic.
+ * An allowance for offcuts or for losses: « 5 % de chutes », « 5 % de pertes ». « Chute » is first the waste pipe of a
+ * building (« chutes EU en PVC DN 100 ») and « perte » a loss of pressure or of heat, both prescriptions: either word
+ * withholds a passage only beside a percentage, the one figure of an allowance this rule would otherwise read as a
+ * characteristic.
  */
-const OFFCUT = new RegExp(`${START}chutes?(?![a-z0-9])`);
+const WASTE = new RegExp(`${START}(?:chutes?|pertes?)(?![a-z0-9])`);
 
 /**
  * A number written in words, exact, approximate (« une vingtaine ») or regional (« septante »), and a pair. « un » and
@@ -143,7 +143,7 @@ export function prescriptionPassage(passage: string, next?: string): string | nu
   const written = OPENS_WITH_UNIT.test(fold(untitled)) ? whole : untitled;
   const read = fold(written);
   if (PRICE.test(read) || QUANTITY_WORD.test(read) || NUMBER_WORD.test(read)) return null;
-  if (OFFCUT.test(read) && /[%‰]/.test(read)) return null;
+  if (WASTE.test(read) && /[%‰]/.test(read)) return null;
   if (next !== undefined && /\d$/.test(read) && OPENS_WITH_QUANTITY_UNIT.test(fold(next))) return null;
   const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), read);
   return /\p{N}/u.test(left) ? null : written;
