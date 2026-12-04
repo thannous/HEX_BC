@@ -3,6 +3,18 @@
 > Contrat et reçu de campagne historique conservés car un script les référence. Les résultats ci-dessous ne qualifient pas la version actuelle ; pour exécuter les tests, voir [le guide courant](../../e2e/README.md).
 
 
+## Unité du devis pour un prix fournisseur
+
+La comparaison, la présélection, la préparation des commandes et la prévision
+de coût fourniture lisent `unit_code` en moteur 3 et `description` en moteur 1.
+Une unité vide autorise la comparaison, mais la préparation demande « Unité du
+devis à préciser ». Une description DPGF « barre » peut donc subsister sur une
+ligne v3 à 9 €/ml sans autoriser son achat. Une fois « ml » renseigné, 282 ml
+au tarif de 27 € la barre de 3 ml donnent 94 barres à 27 €. Le rapprochement
+des quantités de métré peut toujours utiliser le texte brut importé.
+
+## Recette historique
+
 Plan enregistré le 11 octobre 2026 pour SITE-01A. Les scénarios sont définis
 avant le changement du contrat et de l'écriture produit. Ils complètent
 [le cadrage métier](https://github.com/maxlemeur/HEX_BC/blob/9ee18ca8187d1e4f76e8b196be90d85e2fa1334b/docs/product/purchase-preparation-next-slice.md) et ne

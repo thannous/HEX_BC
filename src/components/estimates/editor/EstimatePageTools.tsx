@@ -16,7 +16,6 @@ import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation"
 import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
 import type { GridSelection } from "./estimate-line-focus-context";
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
-import { comparisonLineUnit } from "../supplier-comparison-amounts";
 import { fetchSupplierComparisons } from "./supplier-comparison-client";
 import { quoteSupplierComparison } from "./quote-supplier-comparison";
 import type { ComparableLineRef, GridOfferCache } from "./selected-grid-offer";
@@ -378,7 +377,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
       const meta = read().meta;
       const token = meta.getVersionToken();
       if (!token) return unavailable;
-      const unit = comparisonLineUnit(item, Boolean(meta.v3Grid));
+      const unit = estimateLineUnit(item, meta.v3Grid ? 3 : 1);
       const { quantity, title, selected_supplier_price_id: retained, unit_price_ht_cents: price } = item;
       const currency = meta.summaryBarProps.currency;
       let comparison;
@@ -394,11 +393,11 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
       if (!current || !read().comparableLine?.current?.(current) || latest.getVersionToken() !== token ||
         current.quantity !== quantity || current.title !== title || current.selected_supplier_price_id !== retained ||
         current.unit_price_ht_cents !== price || latest.summaryBarProps.currency !== currency ||
-        comparisonLineUnit(current, Boolean(latest.v3Grid)) !== unit) {
+        estimateLineUnit(current, latest.v3Grid ? 3 : 1) !== unit) {
         return { erreur: "Le devis a changé. Relisez la ligne après enregistrement." };
       }
       if (!comparison.versionUpdatedAt || !sameEstimateVersionToken(comparison.versionUpdatedAt, token) ||
-        comparison.quantity !== quantity || comparison.unit !== estimateLineUnit(current) ||
+        comparison.quantity !== quantity || comparison.unit !== (unit?.trim() || null) ||
         comparison.selected_supplier_price_id !== (retained ?? null) || comparison.unit_price_ht_cents !== price) {
         return { erreur: "Rechargez le devis pour consulter la version enregistrée." };
       }

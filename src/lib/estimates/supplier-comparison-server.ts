@@ -19,6 +19,7 @@ import {
 import { readSupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
+import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 
 import { isSupplierOfferPriceEligible } from "@/lib/estimates/supplier-offer-price";
 
@@ -675,6 +676,7 @@ export async function getEstimateSupplierComparisons(
   // Devise du devis : un prix fournisseur libellé dans une autre devise ne doit
   // jamais être préselectionné automatiquement, son montant étant écrit tel quel
   // dans unit_price_ht_cents.
+  const engine = resolveEstimateEngineVersion(accessedVersion);
   const estimateCurrency = accessedVersion.currency?.trim() || "EUR";
 
   let itemsQuery = supabase
@@ -870,7 +872,7 @@ export async function getEstimateSupplierComparisons(
     const item = itemById.get(comparison.item_id);
     // The unit of the line: unit_code on an engine 3 line (M4), description otherwise.
     if (item) Object.assign(comparison, {
-      quantity: item.quantity, unit: estimateLineUnit(item), unit_price_ht_cents: item.unit_price_ht_cents,
+      quantity: item.quantity, unit: estimateLineUnit(item, engine)?.trim() || null, unit_price_ht_cents: item.unit_price_ht_cents,
     });
     comparison.alternatives.forEach((alternative) => {
       Object.assign(alternative, conditions.get(alternative.supplier_price_id) ?? { is_active: false });

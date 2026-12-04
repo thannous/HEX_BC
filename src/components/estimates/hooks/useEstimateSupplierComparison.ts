@@ -1,6 +1,7 @@
 "use client";
 
-import { compareOffersForLine, comparisonLineTotal, comparisonLineUnit } from "../supplier-comparison-amounts";
+import { compareOffersForLine, comparisonLineTotal } from "../supplier-comparison-amounts";
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
 import { GridOfferCacheContext } from "../editor/selected-grid-offer";
@@ -187,8 +188,6 @@ export function useEstimateSupplierComparison({
     const item = itemById.get(supplierComparisonPanelItemId);
     return item && item.item_type === "line" ? item : null;
   }, [itemById, supplierComparisonPanelItemId]);
-  // Lot 2, sub-lot 2.6 (F26-20): the unit of a v3 line is its referential unit_code, never description
-  // (empty on a v3 line); v1 keeps description. Every offer is judged and priced in that unit.
   const isV3 = useEstimateV3IsActive();
   const bestSupplierPriceIdByItemId = useMemo(() => {
     const ids: Record<string, string> = {};
@@ -196,7 +195,7 @@ export function useEstimateSupplierComparison({
       const item = itemById.get(comparison.item_id);
       if (!item) continue;
       const { cheapest } = compareOffersForLine(comparison.alternatives, {
-        currency: estimateCurrency, quantity: item.quantity, unit: comparisonLineUnit(item, isV3), isV3,
+        currency: estimateCurrency, quantity: item.quantity, unit: estimateLineUnit(item, isV3 ? 3 : 1), isV3,
       });
       if (!cheapest) continue;
       // No offer retained yet: any applicable offer is worth signalling. Otherwise it must cost less than the retained one.
@@ -209,7 +208,7 @@ export function useEstimateSupplierComparison({
     return ids;
   }, [estimateCurrency, isV3, itemById, supplierComparisonByItemId]);
   const activeSupplierComparisonUnit = activeSupplierComparisonItem
-    ? comparisonLineUnit(activeSupplierComparisonItem, isV3)
+    ? estimateLineUnit(activeSupplierComparisonItem, isV3 ? 3 : 1)
     : null;
 
   const activeSupplierComparison = useMemo(() => {

@@ -464,6 +464,7 @@
     "20261204020858_takeoff_retain_verified_count.sql": "f4dd971ec264d44adb19dcca3ca7c4a479fe2920a9e77a4f54037337481dafde",
     "20261204052000_takeoff_personal_item_templates.sql": "97a789612faf82b561d013d731d87065122367a4134a3f50a122cb61d5fb2cf4",
     "20261204052001_takeoff_company_template_list_application.sql": "3def9e409c911de071fb702148c52fb649528ffe65fab4adc27f1ee578943792",
-    "20261204052002_takeoff_historical_template_dpgf_seal.sql": "8d8b9d02c1bacc4e85b604ae81587359645ffca766ecc779108e5ceccac198fd"
+    "20261204052002_takeoff_historical_template_dpgf_seal.sql": "8d8b9d02c1bacc4e85b604ae81587359645ffca766ecc779108e5ceccac198fd",
+    "20261204124149_estimate_supplier_line_unit.sql": "c39fd5504d5ccae04b12c52c9fd20d80bb8f10c6348643d9e53f310d194694c2"
   }
 }

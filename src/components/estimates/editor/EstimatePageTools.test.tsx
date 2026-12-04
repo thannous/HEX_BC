@@ -103,10 +103,10 @@ function supplierOffer(name: string, price: number, conditions: object = {}) {
     unit: "m²", currency: "EUR", adjusted_unit_price_cents: price, unit_price_cents: price, ...conditions };
 }
 
-function comparisonFixture(offers: ReturnType<typeof supplierOffer>[], retained: string | null = null, savedCost = 320, revision = token, quantity = 80) {
+function comparisonFixture(offers: ReturnType<typeof supplierOffer>[], retained: string | null = null, savedCost = 320, revision = token, quantity = 80, serverUnit: string | null = "m²") {
   Object.assign(meta.editorTableProps.items[0], { quantity, description: "m²", unit_price_ht_cents: 320,
     selected_supplier_price_id: retained });
-  const reply = () => Response.json({ data: { comparisons: [{ item_id: ligne, quantity, unit: "m²",
+  const reply = () => Response.json({ data: { comparisons: [{ item_id: ligne, quantity, unit: serverUnit,
     selected_supplier_price_id: retained, unit_price_ht_cents: savedCost, versionUpdatedAt: revision, alternatives: offers }] } });
   const fetcher = vi.fn(async () => reply());
   vi.stubGlobal("fetch", fetcher);
@@ -187,7 +187,7 @@ it("refuse de chiffrer quand une sauvegarde arrive pendant la lecture des condit
 });
 
 it("compare une ligne v3 sans unit_code dans l’unité vide du panneau", async () => {
-  comparisonFixture([supplierOffer("Barres", 40, { unit: "barre" })]);
+  comparisonFixture([supplierOffer("Barres", 40, { unit: "barre" })], null, 320, token, 80, null);
   Object.assign(meta, { v3Grid: { lines: new Map() } });
   meta.editorTableProps.items[0].unit_code = null;
   expect(await run(comparisonTool, { ligne })).toMatchObject({ unite: "u",
@@ -198,6 +198,7 @@ it("arrondit montant et économie comme le moteur du devis : au pair avant la v3
   comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], "Sud", 320, token, 1.5);
   expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,32\u00a0€", lignes: [{ montant_ht: "4,48\u00a0€" }, {}] });
   Object.assign(meta, { v3Grid: { lines: new Map() } });
+  comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], "Sud", 320, token, 1.5, null);
   meta.editorTableProps.items[0].unit_code = null;
   expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,31\u00a0€", lignes: [{ montant_ht: "4,49\u00a0€" }, {}] });
 });

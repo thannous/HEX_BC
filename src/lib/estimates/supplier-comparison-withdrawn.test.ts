@@ -89,6 +89,22 @@ describe("suggested prices of a supplier withdrawn from the article", () => {
       ] });
   });
 
+  it("compare les offres d’une ligne v3 importée selon son code unité", async () => {
+    const fake = supplierComparisonDatabase(true);
+    Object.assign(fake.tables.estimate_versions[0], { calc_engine_version: 3 });
+    Object.assign(fake.tables.estimate_items[0], { description: "barre", unit_code: null, selected_supplier_price_id: null });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
+    const withoutCode = await getEstimateSupplierComparisons(VERSION, [LINE]);
+    expect(withoutCode.comparisons[0].unit).toBeNull();
+    expect(withoutCode.bulk_preselection.proposals).toMatchObject([{ item_id: LINE, item_unit: null,
+      patch: { selected_supplier_price_id: KEPT_PRICE, unit_price_ht_cents: 1500 } }]);
+
+    fake.tables.estimate_items[0].unit_code = "ml";
+    const withCode = await getEstimateSupplierComparisons(VERSION, [LINE]);
+    expect(withCode.comparisons[0].unit).toBe("ml");
+    expect(withCode.bulk_preselection.proposals).toEqual([]);
+  });
+
   it("counterexample: rank as the best price again once the supplier is restored", async () => {
     seed(false);
     const { comparisons } = await getEstimateSupplierComparisons(VERSION, [LINE]);

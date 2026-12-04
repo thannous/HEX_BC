@@ -270,6 +270,7 @@ async function readCurrentOfferEligibility(
 
 function currentOfferIneligibility(
   line: EstimateLineRecord,
+  unit: string | null,
   eligibility: Awaited<ReturnType<typeof readCurrentOfferEligibility>>,
   stalePriceDays: number,
 ): string | null {
@@ -280,11 +281,11 @@ function currentOfferIneligibility(
   // Purchase orders and their UI are EUR-only today. Never reinterpret the
   // negotiated estimate cost as EUR when the estimate uses another currency.
   if (eligibility.currency?.trim().toUpperCase() !== "EUR") return "Conversion vers EUR requise avant commande";
-  if (!estimateLineUnit(line)) return "Unité du devis à préciser";
+  if (!unit) return "Unité du devis à préciser";
   if (!offer.unit?.trim()) return "Unité de l'offre à préciser";
   if (!offer.currency?.trim()) return "Devise de l'offre à préciser";
   const ineligibility = supplierOfferIneligibility(offer, {
-    currency: eligibility.currency, quantity: line.quantity, unit: estimateLineUnit(line),
+    currency: eligibility.currency, quantity: line.quantity, unit,
   });
   if (ineligibility) return ineligibility;
   if (!offer.valid_from || !offer.valid_to) return "Validité de l'offre à préciser";
@@ -348,7 +349,7 @@ async function prepareEstimatePurchaseOrderDrafts(
   const transfersPromise = startConcurrentRead(contextPromise.then((context) => context.supabase.rpc(
     "get_estimate_purchase_order_transfers", { p_version_id: versionId }
   )));
-  const { items } = await itemsPromise;
+  const { items, engine } = await itemsPromise;
   const context = await contextPromise;
   const scopedLines = items.filter(isSupplierScopedLine);
   const { data: transferData, error: transferError } = await transfersPromise;
@@ -389,12 +390,13 @@ async function prepareEstimatePurchaseOrderDrafts(
     const riskFlags = comparison?.risk_flags ?? [];
     const coverageStatus = comparison?.coverage_status ?? null;
     const selectedSupplierPriceId = line.selected_supplier_price_id ?? null;
-    const offerIneligibility = currentOfferIneligibility(line, eligibility, stale_price_days);
+    const unit = estimateLineUnit(line, engine)?.trim() || null;
+    const offerIneligibility = currentOfferIneligibility(line, unit, eligibility, stale_price_days);
     // 2.9: a converted offer is ordered in its purchase unit (282 ml → 94 bars at the bar price);
     // the totals are those of the order, as in create_estimate_purchase_order_drafts.
     const selectedOffer = selectedSupplierPriceId ? eligibility.offers.get(selectedSupplierPriceId) : undefined;
     // A line already written in the purchase unit is ordered as is (review of 2.9).
-    const offer = selectedOffer ? conversionForLineUnit(selectedOffer, estimateLineUnit(line)) : undefined;
+    const offer = selectedOffer ? conversionForLineUnit(selectedOffer, unit) : undefined;
     const converted = offer !== undefined && hasPurchaseUnitConversion(offer);
     const orderedQuantity = converted && typeof quantity === "number" ? purchaseQuantity(offer, quantity) : quantity;
     const orderedUnitPriceHtCents = converted && typeof unitPriceHtCents === "number"
@@ -454,7 +456,7 @@ async function prepareEstimatePurchaseOrderDrafts(
       item_id: line.id,
       item_title: line.title,
       quantity,
-      unit: estimateLineUnit(line) ?? "",
+      unit: unit ?? "",
       review_fingerprint: "",
       unit_price_ht_cents: unitPriceHtCents,
       tax_rate_bp: taxRateBp,
@@ -465,7 +467,7 @@ async function prepareEstimatePurchaseOrderDrafts(
       supplier_reference: selectedAlternative.supplier_reference,
       product_designation: selectedAlternative.product_designation,
       ordered_quantity: orderedQuantity as number,
-      ordered_unit: converted ? offer.unit.trim() : estimateLineUnit(line) ?? "",
+      ordered_unit: converted ? offer.unit.trim() : unit ?? "",
       ordered_unit_price_ht_cents: orderedUnitPriceHtCents as number,
     };
 

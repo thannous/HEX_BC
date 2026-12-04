@@ -1,3 +1,4 @@
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-numeric";
 /**
  * Lot 2, sous-lot 2.6 - éditeur v3 côté client (conception D4, D5, D7 à D9, D11, §4 ;
@@ -423,10 +424,11 @@ export function resolveEstimateArticleSheetUnit(
   item: Pick<EstimateItem, "unit_code" | "description">,
   unitDraft: string | undefined
 ): { lineUnit: string | null; suggestionRefusal?: (suggestion: CataloguePriceSuggestion) => string | null } {
-  if (!v3) return { lineUnit: unitDraft ?? item.description ?? null };
+  const lineUnit = estimateLineUnit(item, v3 ? 3 : 1);
+  if (!v3) return { lineUnit: unitDraft ?? lineUnit };
   return {
-    lineUnit: item.unit_code ?? null,
-    suggestionRefusal: (suggestion) => resolveEstimateV3SuggestionUnitRefusal(suggestion, item.unit_code),
+    lineUnit,
+    suggestionRefusal: (suggestion) => resolveEstimateV3SuggestionUnitRefusal(suggestion, lineUnit),
   };
 }
 
