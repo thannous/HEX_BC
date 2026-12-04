@@ -3,8 +3,38 @@ import { z } from "zod";
 import { reopenDeducedPlanCandidates } from "@/lib/takeoff/preparation-from-dossier";
 import {
   changeTakeoffObjective, getTakeoffObjectives, takeoffPreparationSchema,
-  takeoffCombinedObjectiveSchema, takeoffSingleObjectiveSchema, type TakeoffPreparation,
+  takeoffCalibrationReferenceLineSchema, takeoffCombinedObjectiveSchema, takeoffSingleObjectiveSchema, type TakeoffPreparation,
 } from "@/lib/takeoff/preparation";
+
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { compareDimension, dimensionSpan, toLengthMetres } from "@/lib/takeoff/vectors/scale";
+
+export const briefTakeoffCalibrationSchema = z.strictObject({
+  documentId: z.string().uuid(),
+  page: z.number().int().positive(),
+  referenceLength: z.number().positive(),
+  referenceUnit: z.enum(["m", "cm", "mm"]),
+  referenceLine: takeoffCalibrationReferenceLineSchema,
+  declaredDenominator: z.number().positive().optional(),
+});
+export type BriefTakeoffCalibration = z.infer<typeof briefTakeoffCalibrationSchema>;
+export type BriefTakeoffCalibrationTarget = {
+  documentId: string;
+  name: string;
+  page: number;
+  requireSinglePagePdf: boolean;
+};
+
+export function checkBriefTakeoffScale(calibration: BriefTakeoffCalibration) {
+  const span = dimensionSpan(calibration.referenceLine.points);
+  const metres = toLengthMetres(calibration.referenceLength, calibration.referenceUnit);
+  const denominator = metres / pointsToMetres(span, 1);
+  if (!Number.isFinite(denominator) || denominator <= 0) return null;
+  const declared = calibration.declaredDenominator;
+  const comparison = declared === undefined ? null
+    : compareDimension("", metres, pointsToMetres(span, declared), 0);
+  return { span, denominator, comparison };
+}
 
 const objective = z.union([takeoffSingleObjectiveSchema, takeoffCombinedObjectiveSchema]);
 
@@ -12,7 +42,9 @@ export const briefTakeoffChoiceSchema = z.strictObject({
   objective,
   explicitDimensions: z.boolean().optional(),
   unit: z.string().trim().min(1).max(40).optional(),
-});
+  useSavedPreparation: z.literal(true).optional(),
+}).refine(({ unit, explicitDimensions, useSavedPreparation }) =>
+  !useSavedPreparation || (unit === undefined && explicitDimensions === undefined));
 export type BriefTakeoffChoice = z.infer<typeof briefTakeoffChoiceSchema>;
 
 export const briefTakeoffFramingSchema = z.strictObject({

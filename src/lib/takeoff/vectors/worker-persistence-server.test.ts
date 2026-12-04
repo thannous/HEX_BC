@@ -107,6 +107,32 @@ describe("source selection with an hypothesis that arrived excluded", () => {
   });
 });
 
+// TI-704 (what stays in review): a network a geometric rule classed (same colour, band, propagation) is measured, yet a
+// rule gave a family to a pipe outside the list on a held-out fictional draw (4/12/2026). Way it fails: the line arrives
+// selected like one the plan names, and its length reaches the estimate with no one having looked at it.
+describe("arrival of a line whose network a rule or a model classed", () => {
+  const record = { location: null, mode: "layers", to_review: 0, scale: { status: "verified" },
+    labels: { incomplete: 0 } } as unknown as VectorPageRecord;
+  const arrival = (doubts: string[]) => buildTakeoffVectorPersistence([{
+    document: { kind: "job_upload", job_id: JOB.id }, fileName: "plan-fictif.pdf", page: 1, record, error: null,
+    items: [{
+      doubts,
+      item: { designation: "ECS cuivre DN 16", quantity: 17, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle",
+        category: "réseau (lecture vectorielle)" },
+      geometry: { kind: "network", network: "ECS", material: "cuivre", dn: 16, segments_m: [[0, 0, 17, 0]] },
+    } as never],
+  }], [], { arrivalPolicy: true }).items[0].metadata;
+
+  it("selects at arrival a readable line the plan names, never one that holds its class from a rule or a model", () => {
+    expect(arrival([])).toMatchObject({ arrival_evidence: true, quantity_source: { exploitable: true } });
+    expect(arrival(["SCALE_NOT_CHECKED", "DASHED_STROKE"])).toMatchObject({ arrival_evidence: true });
+    for (const doubt of ["CLASS_FROM_RULE", "CLASS_FROM_MODEL"]) {
+      expect(arrival([doubt])).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: true },
+        confidence: { doubts: [doubt] } });
+    }
+  });
+});
+
 // TI-749: the doubts travel with the line. Ways they could be lost: the row keeps its confidence without the doubts
 // that set it, keeps only the retained ones (the bench counts the others too), or loses the rule version that read them;
 // or the database's checks of the row leave it out with them.

@@ -17,7 +17,11 @@ import { createClient } from "@supabase/supabase-js";
 // second measuring order) is answered item by item from the manifest of each call, as the model would
 // (poste-reading.test-fixtures.ts): « not found » on every page the call owns unless ARMY_TAKEOFF_ITEM_ANSWERS gives the
 // job, by item label, a measure, an uncertain answer or « omit » (no answer for the item). Pages are local to the copied PDF;
-// its `truncate` cuts the answer in half, as a reading cut short.
+// its `truncate` cuts the answer in half, as a reading cut short. ARMY_TAKEOFF_PROMPT_MARKERS lists texts a journey looks
+// for in what a call sends the reader: every call records the ones its pieces contain, their names and metadata, their
+// bytes (as latin1 and as UTF-8) and the text of each PDF page, its fragments joined by a space and without one
+// (`pieceMarkers`); a reading by items also records the ones its prompt contains (`promptMarkers`). Neither the prompt nor
+// the pieces themselves are recorded.
 const [projectId, prefix] = process.argv.slice(2);
 assert(/^[0-9a-f-]{36}$/.test(projectId ?? ""));
 assert(/^ARMY-[A-Za-z0-9-]+$/.test(prefix ?? ""));
@@ -50,6 +54,8 @@ const isItemAnswer = (answer) => {
     : answer.uncertain === "QUALIFIER_UNREADABLE" && (answer.figure === undefined || hasFigure(answer.figure)));
 };
 assert(Object.values(itemAnswers).every((spec) => spec && typeof spec === "object" && Object.values(spec.items ?? {}).every(isItemAnswer)));
+const promptMarkers = JSON.parse(process.env.ARMY_TAKEOFF_PROMPT_MARKERS ?? "[]");
+assert(Array.isArray(promptMarkers) && promptMarkers.every((marker) => typeof marker === "string" && marker.length > 0));
 const delayMs = Number(process.env.ARMY_TAKEOFF_PROVIDER_DELAY_MS ?? "0");
 assert(Number.isInteger(delayMs) && delayMs >= 0 && delayMs <= 5_000);
 
@@ -78,6 +84,29 @@ const emit = (event) => process.stdout.write("ARMY_DISPATCH " + JSON.stringify(e
 const calls = [];
 let inFlight = 0;
 let maxInFlight = 0;
+
+/** The markers found in the pieces of a call: their metadata, their raw bytes and, for a PDF, the text of every page. */
+async function markersInPieces(files) {
+  const texts = [];
+  for (const file of files) {
+    const bytes = Buffer.from(file.data, "base64");
+    texts.push(JSON.stringify({ ...file, data: undefined }), bytes.toString("latin1"), bytes.toString("utf8"));
+    if (file.mimeType !== "application/pdf") continue;
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
+    try {
+      const pdf = await loading.promise;
+      for (let page = 1; page <= pdf.numPages; page += 1) {
+        const fragments = (await (await pdf.getPage(page)).getTextContent()).items.map((item) => item.str ?? "");
+        // A number drawn in two fragments (« 13 » and « ,7 ») is found in the text joined without a separator.
+        texts.push(fragments.join(" "), fragments.join(""));
+      }
+    } finally {
+      await loading.destroy();
+    }
+  }
+  return promptMarkers.filter((marker) => texts.some((text) => text.includes(marker)));
+}
 
 const resolveProvider = async (_supabase, job, hooks) => {
   assert.equal(job.tenant_id, tenantId);
@@ -123,10 +152,19 @@ const resolveProvider = async (_supabase, job, hooks) => {
       throw new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, message: "ARMY controlled terminal provider failure", retryable: false,
         jobId: job.id, level: "C" });
     }
+    if (promptMarkers.length) {
+      // A piece that cannot be decoded is said, never taken for a piece without the markers.
+      try {
+        record.pieceMarkers = await markersInPieces(options.files ?? []);
+      } catch (error) {
+        record.pieceError = String(error?.stack ?? error).slice(0, 1500);
+      }
+    }
     if (options.context.promptVersion === POSTE_EXCHANGE_PROMPT_VERSION) {
       const manifest = readPosteManifest(options.prompt);
       // What the reader was asked, as intercepted: each item as the model reads it (TI-741: its synonyms, never a quantity).
       record.requested = manifest.requested_posts;
+      record.promptMarkers = promptMarkers.filter((marker) => options.prompt.includes(marker));
       const spec = itemAnswers[job.id] ?? {};
       const unreadable = manifest.page_scope.owned_pages.filter(page => spec.unreadablePages?.includes(page));
       const searched = manifest.page_scope.owned_pages.filter(page => !unreadable.includes(page));

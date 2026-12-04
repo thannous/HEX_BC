@@ -149,6 +149,16 @@ export async function readPlanAgainstItemList(input: {
       // The provider read its answer through the schema; the answer is checked again here against the call itself.
       const output = PosteExchangeOutputSchema.parse(result.data);
       validatePosteExchangeOutput(call, output);
+      if (input.preparation?.preparation.conventions.uncertainty_policy === "report_missing") {
+        for (const response of output.responses) {
+          if (response.reason_code === "ESTIMATE") {
+            for (const observation of response.observations) {
+              observation.quantity = null;
+              observation.unit = null;
+            }
+          }
+        }
+      }
       fragments.push(remapPosteFragmentReading(call, output, (pdfPage) => planPages[pdfPage - 1]));
     } catch (error) {
       const raised = error instanceof PosteExchangeRefusal ? refusalError(error, input.job.id) : error;

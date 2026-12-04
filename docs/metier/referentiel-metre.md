@@ -14,12 +14,18 @@ référence avant de mesurer pousse à retrouver les postes et quantités attend
 Réécrire le relevé pour le faire coïncider avec la référence masque l'écart et
 l'erreur qu'il peut signaler.
 
+C6 est rejoué par
+[`poste-comparaison-dpgf.e2e.ts`](../../e2e/army/takeoff/poste-comparaison-dpgf.e2e.ts) :
+rien de ce que reçoit le lecteur ne porte la quantité DPGF, le relevé reste à côté
+de la quantité prévue et de son écart, et un nouveau mapping du même import fait
+à l'écran déplace l'écart sans toucher au relevé. La préparation signale sous une
+réserve qu'elle n'est pas transmise au lecteur, depuis la règle de
+[`plan-reading-inputs.ts`](../../src/lib/takeoff/plan-reading-inputs.ts).
+
 ### Contrôles à couvrir
 
 - Garder le premier relevé indépendant des quantités, prix et forfaits contenus dans le CCTP, le libellé de poste ou le périmètre venu du brief.
 - Garder l'origine d'un périmètre proposé pendant le cadrage et accepté par le membre.
-- Signaler à l'écran qu'une réserve et sa réponse sont écartées de la lecture avec leur pièce.
-- Vérifier de la lecture au devis qu'un écart important avec la DPGF reste visible sans réécriture du relevé (C6).
 
 ## Décompte
 

@@ -1,6 +1,7 @@
 import { ITEM_AGGREGATE_STATES, type ItemAggregateState } from "./item-answer-aggregation";
-import type { ItemAnswerAnomaly, ItemIneligibility, ItemLineDecision, ItemSetAsideReason } from "./item-table";
+import type { ItemAnswerAnomaly, ItemIneligibility, ItemLineDecision, ItemSetAsideReason, ItemTableLine } from "./item-table";
 import type { TakeoffUnitState } from "./launch-request-coverage";
+import { sameTakeoffDpgfUnit } from "./dpgf-unit";
 import { describePosteStatus, describeStoredPosteReason } from "./poste-aggregation";
 import { COUNT_FORMAT, QUANTITY_FORMAT as quantityFormat } from "@/lib/format/fr";
 
@@ -11,7 +12,7 @@ export const ITEM_STATE_LABELS = Object.fromEntries(ITEM_AGGREGATE_STATES.map((s
   Record<ItemAggregateState, string>;
 
 export const ITEM_DECISION_LABELS: Record<ItemLineDecision, string> = {
-  pending: "À vérifier",
+  pending: "À décider",
   accepted: "Accepté",
   set_aside: "Écarté",
   entered: "Saisi",
@@ -40,7 +41,7 @@ export const ITEM_INELIGIBILITY_LABELS: Record<ItemIneligibility, string> = {
   not_measured: "pas mesuré",
   coverage_incomplete: "des plans restent à lire",
   anomaly: "à vérifier ligne à ligne",
-  dpgf_gap: "écart à la DPGF à vérifier",
+  dpgf_gap: "écart de la quantité à retenir à la DPGF à vérifier",
   unit_conflict: "unités différentes selon les plans",
   already_decided: "déjà décidé",
   quantity_choice: "choisir la quantité sur le plan",
@@ -71,7 +72,7 @@ export function itemReasonLabel(reason: string): string {
   }
   if (reason.startsWith("answer_reason:")) return describeStoredPosteReason(reason.slice("answer_reason:".length)) ?? "Motif de la lecture";
   switch (reason) {
-    case "dpgf_gap": return "Écart à la DPGF à vérifier";
+    case "dpgf_gap": return ITEM_RETAINED_GAP_LABEL;
     case "unit_conflict": return "Unités différentes selon les plans";
     case "quantity_choice": return "Choisir la quantité sur le plan";
     case "hypothesis_to_include": return "Hypothèse saisie, à inclure";
@@ -80,6 +81,31 @@ export function itemReasonLabel(reason: string): string {
     case "sent": return "Plan déjà envoyé au devis";
     default: return "À vérifier";
   }
+}
+
+/**
+ * The gap that keeps a line out of the bulk acceptance (`line.gap`): the quantity an acceptance would retain against the
+ * DPGF, never the reading's gap shown in the « Écart » column (item-comparison.ts). It never goes by « Écart » alone.
+ */
+export const ITEM_RETAINED_GAP_LABEL = "Quantité à retenir : écart à la DPGF à vérifier";
+/** The filter on that gap, and its one option. */
+export const ITEM_RETAINED_GAP_FILTER = { label: "Quantité à retenir : écart DPGF", review: "À vérifier (> 1 %)" } as const;
+
+/**
+ * That gap's figure, « +10 ml, +100 % », in the DPGF's unit (`expectedUnit`); null when the quantity to retain is in a
+ * unit the referential codes otherwise (12 u against 1 ens, 30 m against 10 m2): the guard still reads the gap, the
+ * screen says no figure between two units.
+ */
+export function describeItemRetainedGap(gap: NonNullable<ItemTableLine["gap"]>, expectedUnit: string | null) {
+  const unit = gap.unit ?? null;
+  if (unit !== null && !sameTakeoffDpgfUnit(unit, expectedUnit)) return null;
+  return `${gap.quantity > 0 ? "+" : ""}${formatItemQuantity(gap.quantity, expectedUnit)}${gap.percent === null ? "" : `, ${formatItemPercent(gap.percent)}`}`;
+}
+
+/** A reason of a line, with the figure of the gap of the quantity to retain when that is the reason and it has one. */
+export function itemLineReasonLabel(reason: string, line: Pick<ItemTableLine, "gap" | "expectedUnit">) {
+  const figure = reason === "dpgf_gap" && line.gap ? describeItemRetainedGap(line.gap, line.expectedUnit) : null;
+  return reason !== "dpgf_gap" ? itemReasonLabel(reason) : figure ? `${ITEM_RETAINED_GAP_LABEL} (${figure})` : ITEM_RETAINED_GAP_LABEL;
 }
 
 /** A reason that keeps the line out of the bulk acceptance: said in orange, the colour of what blocks. */

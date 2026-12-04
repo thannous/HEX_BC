@@ -14,7 +14,7 @@ import {
   apiRequest, createEstimateViaWizard, readEstimate, recordEvidence,
 } from "../critical/fixtures";
 import { hydratedUi, waitForHydration } from "../critical/hydration-support";
-import { takeoffZone } from "../critical/preparation-support";
+import { confirmTakeoffSections, openTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { readPlanFiles, readPlanSets } from "../critical/plans-support";
 import {
   chatGptLocalServer, liveProbePath, writeDecisionsControl, writePlanFixture, type ChatGptLocalServer,
@@ -26,7 +26,7 @@ import {
   ownedPlanChoices, makeOwnedDirector, readOwnedAffaireJobs, readOwnedAffaireNotices,
   readOwnedBrief, readOwnedLaunchRequests, readOwnedPayerNoticeBasis, readOwnedVersionCount,
 } from "./automatic-start-support";
-import { approveBriefTakeoffObjectives, createIntakePlanActions, DEFAULT_BRIEF_FRAMING, DEV_SERVER_WORK, PAYER_NOTICE, prepareIntakeBrief } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEFAULT_BRIEF_FRAMING, DEV_SERVER_WORK, PAYER_NOTICE, prepareIntakeBrief, saveDossierTakeoffFraming } from "./chatgpt-local-intake-support";
 
 // The automatic start of the takeoff (lot 2, migration 20261121170448_takeoff_launch_requests.sql). Each journey has
 // owners of its own (createLocalChatGptOwner): their analyses count against no other journey's admission budget, and the
@@ -77,31 +77,36 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     // The member who confirms is told who pays, at the gesture.
     const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, true);
     await confirm.click();
-    const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
-    await expect(dialog.getByRole("checkbox")).toHaveCount(2);
-    await expect(dialog).not.toContainText(PAYER_NOTICE);
-    await dialog.getByRole("checkbox", /plan-rdc\.pdf/).check();
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+    await dialog.getByRole("checkbox", /Utiliser .*plan-toiture\.pdf/).uncheck();
+    await dialog.getByRole("checkbox", /Utiliser .*plan-rdc\.pdf/).check();
     await expect(dialog).toContainText(PAYER_NOTICE);
     const briefBefore = (await readOwnedBrief(ids.projectId))!;
-    const launch = dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true });
-    await expect(launch).toBeDisabled();
-    await expect(dialog.getByRole("button", "Confirmer sans analyser", { exact: true })).toBeEnabled();
+    const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
+    await expect(launch).toBeEnabled();
+    await expect(dialog.getByRole("button", "Confirmer le brief seul", { exact: true })).toBeEnabled();
     const objectives = dialog.getByRole("group", "Objectifs du métré", { exact: true });
     await expect(objectives.getByText("À vérifier un par un", { exact: true })).toBeVisible();
     await expect(objectives.getByText("Derrière relecture", { exact: true })).toHaveCount(2);
     await objectives.scrollIntoView();
     const labelsScreenshot = await app.screenshot("objectifs-du-metre-avant-analyse");
-    await dialog.getByRole("checkbox", "Compter sur les plans", { exact: true }).check();
+    await dialog.getByRole("checkbox", "Compter les équipements", { exact: true }).check();
+    await dialog.getByRole("combobox", /Si une quantité est incertaine/).selectOption({ value: "allow_estimates" });
     await expect(launch).toBeDisabled();
-    await dialog.getByLabel("Je valide les objectifs du métré", { exact: true }).check(DEV_SERVER_WORK);
+    await confirmTakeoffSections(dialog);
     await launch.click();
-    const framing = { choice: { objective: "count" }, preparationRevision: null };
 
     // One request, one detailed analysis of the dossier's plan without a version, on the confirmer's subscription.
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.origin, request.state, request.outcome]),
       { timeout: 180_000 }).toEqual([["automatic", "closed", "success"]]);
     const [request] = await readOwnedLaunchRequests(ids.projectId);
+    const [storedFraming] = await querySql(`select brief_framing from public.takeoff_launch_requests where id='${request.id}'`);
+    const { choice, preparationRevision } = JSON.parse(storedFraming);
+    const framing = { choice, preparationRevision };
+    expect(framing).toMatchObject({ choice: { objective: "count", useSavedPreparation: true } });
     expect(await querySql(`select preparation_snapshot #>> '{preparation,objective}' from public.takeoff_launch_requests where id='${request.id}'`)).toEqual(["count"]);
+    expect(await querySql(`select preparation_snapshot #>> '{preparation,conventions,uncertainty_policy}' from public.takeoff_launch_requests where id='${request.id}'`))
+      .toEqual(["allow_estimates"]);
     expect(request).toMatchObject({ confirmed_by: owner.userId, payer_id: owner.userId,
       mandate_kind: "confirmation", units_expected: 1 });
     const jobs = await readOwnedAffaireJobs(ids.projectId);
@@ -143,12 +148,13 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     const plans = (await ownedPlanChoices(ids.projectId)).filter(({ id }) => id === sealedPlan);
     expect(plans).toHaveLength(1);
     // A later edit to the draft leaves an exact replay of the approved briefing intact.
+    const editedRevision = Number(preparationRevision) + 1;
     const edited = await querySql(`insert into public.takeoff_preparations(tenant_id, project_id, revision, draft, updated_by)
-      select tenant_id, project_id, 2, jsonb_set(preparation_snapshot->'preparation', '{scope,inclusions}', '["Étage"]'), '${owner.userId}'
+      select tenant_id, project_id, ${editedRevision}, jsonb_set(preparation_snapshot->'preparation', '{scope,inclusions}', '["Étage"]'), '${owner.userId}'
       from public.takeoff_launch_requests where id='${request.id}'
       on conflict (tenant_id, project_id) do update set revision=excluded.revision,draft=excluded.draft
       returning revision`);
-    expect(edited).toContain("2");
+    expect(edited).toContain(String(editedRevision));
     const replay = await callServerAction(browser, confirmAction, { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: briefBefore.updated_at, plans, payerNotice: null, framing });
     expect(replay).toMatchObject({ ok: true, errorCode: null });
     const stale = await callServerAction(browser, confirmAction,
@@ -255,12 +261,12 @@ if (!existsSync(liveProbePath)) test("AUTO03 a confirmer whose ChatGPT connectio
     // (the dossier was classified and its brief written while it existed): the notice shown no longer holds.
     const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, true);
     await confirm.click();
-    const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await dialog.getByRole("checkbox", /plan\.pdf/).check();
     await expect(dialog).toContainText(PAYER_NOTICE);
     await rm(store, { force: true });
-    await approveBriefTakeoffObjectives(dialog);
-    await dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+    await confirmTakeoffSections(dialog);
+    await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
     await expect(screen.getByText(/Brief confirmé\. Métré non démarré — la confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.state, request.reason_code]),
       DEV_SERVER_WORK).toEqual([["blocked", "MANDATE_REQUIRED"]]);
@@ -305,10 +311,10 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     const readsBefore = await planReads();
     const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, false);
     await confirm.click();
-    const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await expect(dialog).toBeVisible();
     // The dialog has answered who pays (its read at the opening) before its absence is read and the start turned on.
-    const confirmOnly = dialog.getByRole("button", "Confirmer sans analyser", { exact: true });
+    const confirmOnly = dialog.getByRole("button", "Confirmer le brief seul", { exact: true });
     await expect(confirmOnly).toBeEnabled(DEV_SERVER_WORK);
     await expect(dialog).not.toContainText(PAYER_NOTICE);
     await activateOwnedPlanDispatch();
@@ -324,17 +330,18 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     expect(progress.status).toBe(200);
     expect(progress.body.data.affaires.find((affaire) => affaire.id === ids.projectId)?.lines.filter((line) => line.kind === "takeoff") ?? []).toEqual([]);
     await zone.getByRole("button", "Options du métré", { exact: true }).click();
-    const manual = screen.getByRole("dialog", "Préparer le métré", { exact: true });
+    const manual = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = manual.getByRole("button", "Confirmer et lancer le métré", { exact: true });
     await expect(launch).toBeDisabled();
-    await expect(manual.getByRole("checkbox", /plan-toiture\.pdf/)).toBeVisible();
+    await expect(manual.getByRole("group", "Plans à analyser", { exact: true }).getByRole("checkbox", /plan-toiture\.pdf/)).toBeVisible();
     const firstTab = browser.tabs().find(tab => tab.isActive())!;
     const other = await browser.newTab();
     await other.activate();
     try {
       await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
       await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
-      await manual.getByRole("checkbox", /plan-toiture\.pdf/).check();
+      await manual.getByRole("group", "Plans à analyser", { exact: true }).getByRole("checkbox", /plan-toiture\.pdf/).check();
+      await confirmTakeoffSections(manual);
       const action = await serverActionId("relaunchTakeoffAction", actionManifest());
       const url = `**/dashboard/affaires/${ids.projectId}*`;
       await browser.route(url, async route => {
@@ -347,15 +354,16 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
       } finally { await browser.unroute(url); }
     } finally { await other.close(); await firstTab.activate(); }
     await browser.reload();
-    await waitForHydration(browser);
-    await zone.getByRole("button", "Options du métré", { exact: true }).click();
-    await manual.getByRole("checkbox", /plan\.pdf/).check();
+    await openTakeoffPreparation({ ...ui, army });
+    await manual.getByRole("group", "Plans à analyser", { exact: true }).getByRole("checkbox", /plan\.pdf/).check();
+    await confirmTakeoffSections(manual);
     await launch.click();
     const discard = manual.getByRole("button", "Le mettre de côté", { exact: true });
     await expect(discard).toBeVisible(DEV_SERVER_WORK);
-    await manual.getByRole("checkbox", /plan\.pdf/).uncheck();
-    await manual.getByRole("checkbox", /plan-toiture\.pdf/).check();
+    await manual.getByRole("group", "Plans à analyser", { exact: true }).getByRole("checkbox", /plan\.pdf/).uncheck();
+    await manual.getByRole("group", "Plans à analyser", { exact: true }).getByRole("checkbox", /plan-toiture\.pdf/).check();
     await discard.click();
+    await confirmTakeoffSections(manual);
     await expect(launch).toBeEnabled();
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
     await launch.click();
@@ -420,16 +428,18 @@ if (!existsSync(liveProbePath)) test("AUTO08 unchecked 201-page PDF", {
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeCopyPublication);
     await waitForDossierAnalysis(ui, ids.projectId);
     await (await openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
-    const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
-    await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+    await expect(dialog.getByRole("checkbox", /^Utiliser .*\.pdf$/)).toHaveCount(2);
     const before = await planReads();
-    await dialog.getByRole("button", "Confirmer sans analyser", { exact: true }).click();
+    await dialog.getByRole("button", "Confirmer le brief seul", { exact: true }).click();
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.status, DEV_SERVER_WORK).toBe("confirme");
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
-    const options = screen.getByRole("dialog", "Préparer le métré", { exact: true });
-    await expect(options.getByRole("checkbox", /Plan-long/)).not.toBeChecked();
-    await options.getByRole("checkbox", /-plan\.pdf/).check();
+    const options = screen.getByRole("region", "Préparer le métré", { exact: true });
+    const choice = options.getByRole("group", "Plans à analyser", { exact: true });
+    await expect(choice.getByRole("checkbox", /Plan-long/)).not.toBeChecked();
+    await choice.getByRole("checkbox", /-plan\.pdf/).check();
+    await confirmTakeoffSections(options);
     await options.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0]?.state, DEV_SERVER_WORK).toBe("closed");
     const [request] = await readOwnedLaunchRequests(ids.projectId);
@@ -516,7 +526,7 @@ for (const scenario of copyScenarios) {
         await waitForDossierAnalysis(ui, projectId);
       }
       await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
-      const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+      const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
       const first = dialog.getByRole("checkbox", /Plan-original\.pdf/);
       const twin = dialog.getByRole("checkbox", /Plan-copie\.pdf/);
       await expect(twin).toBeEnabled(DEV_SERVER_WORK);
@@ -526,8 +536,8 @@ for (const scenario of copyScenarios) {
       if (scenario.startsWith("AUTO09")) {
         await first.check();
         await twin.check();
-        await approveBriefTakeoffObjectives(dialog);
-        await dialog.getByRole("button", "Confirmer et analyser 2 plans", { exact: true }).click();
+        await confirmTakeoffSections(dialog);
+        await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
         await expect(dialog).toContainText(/gardez-en un seul/i);
         const refusal = dialog.getByText(/gardez-en un seul/i);
         await expect(refusal).toContainText(name);
@@ -535,9 +545,8 @@ for (const scenario of copyScenarios) {
         await expect(first).toBeChecked();
         await expect(twin).toBeChecked();
         await twin.uncheck();
-        await expect(dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true })).toBeDisabled();
-        await approveBriefTakeoffObjectives(dialog);
-        await expect(dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true })).toBeEnabled();
+        await confirmTakeoffSections(dialog);
+        await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeEnabled();
       } else if (scenario.startsWith("AUTO10")) {
         const route = `**/dashboard/affaires/${projectId}*`;
         let payerNotice: string | null = null;
@@ -549,8 +558,9 @@ for (const scenario of copyScenarios) {
         });
         try {
           await first.check();
-          await approveBriefTakeoffObjectives(dialog);
-          await dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+          await twin.uncheck();
+          await confirmTakeoffSections(dialog);
+          await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
           await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[0]?.outcome, DEV_SERVER_WORK).toBe("success");
         } finally { await browser.unroute(route); }
         expect(payerNotice).toMatch(/^[a-f0-9]{64}$/);
@@ -561,7 +571,8 @@ for (const scenario of copyScenarios) {
         await screen.getByRole("button", "Modifier – Périmètre", { exact: true }).click();
         await screen.getByLabel("Périmètre 1", { exact: true }).fill("Périmètre du dossier mis à jour.");
         await screen.getByRole("button", "Enregistrer", { exact: true }).click();
-        await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+        // Both identical files carry the previous analysis. Go straight to the brief review.
+        await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
         const selection = (await ownedPlanChoices(projectId)).filter(plan => plan.id === id);
         expect(selection).toHaveLength(1);
         // An already-open client can still submit B, with the genuine notice for this payer.
@@ -569,13 +580,13 @@ for (const scenario of copyScenarios) {
           expectedUpdatedAt: (await readOwnedBrief(projectId))!.updated_at });
         expect(answer).toMatchObject({ ok: false, errorMessage: `Ce fichier a déjà été analysé sous le nom « ${name} ».` });
         await expect(twin).toBeDisabled();
-        await expect(dialog.getByRole("checkbox", /Plan-copie\.pdf.*Déjà analysé/)).toBeDisabled();
+        await expect(dialog.getByText("Déjà analysé", { exact: true }).first()).toBeVisible();
         expect((await readOwnedBrief(projectId))?.status).toBe("a_confirmer");
         expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
         expect(await readOwnedAffaireJobs(projectId)).toHaveLength(1);
         expect(await planReads() - before).toBe(1);
         expect((await bucket.update(filePath, changed, { contentType: "application/pdf" })).error).toBeNull();
-        await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+        await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
         await expect(twin).toBeEnabled();
         return;
       } else if (scenario.startsWith("AUTO11")) {
@@ -583,6 +594,8 @@ for (const scenario of copyScenarios) {
         await twin.check();
         const plans = await ownedPlanChoices(projectId);
         expect(plans).toHaveLength(2);
+        const { data: preparation } = await owner.client.from("takeoff_preparations").select("revision").eq("project_id", projectId).single();
+        expect(preparation?.revision).toBeGreaterThan(0);
         const expectedUpdatedAt = (await readOwnedBrief(projectId))!.updated_at;
         // Hold the brief row until the real confirmation RPC reaches it, after both files were hashed.
         const tag = `army_brief_${id}`;
@@ -594,7 +607,8 @@ for (const scenario of copyScenarios) {
         let answer: ReturnType<typeof callServerAction> | undefined;
         try {
           await expect.poll(async () => (await querySql(`select count(*) from pg_stat_activity where application_name='${tag}' and state='idle in transaction';`))[0]).toBe("1");
-          answer = callServerAction(browser, action, { reviewedSections, projectId, expectedUpdatedAt, plans, payerNotice: null, framing: DEFAULT_BRIEF_FRAMING });
+          answer = callServerAction(browser, action, { reviewedSections, projectId, expectedUpdatedAt, plans, payerNotice: null,
+            framing: { ...DEFAULT_BRIEF_FRAMING, preparationRevision: preparation!.revision } });
           await expect.poll(pending, DEV_SERVER_WORK).toBe("1");
           expect((await bucket.update(filePath, original, { contentType: "application/pdf" })).error).toBeNull();
         } finally {
@@ -609,7 +623,7 @@ for (const scenario of copyScenarios) {
         await querySql("insert into private.intake_current_brief_activation(active_from) values(clock_timestamp());");
         try {
           expect(await querySql("select public.intake_current_brief_active();")).toContain("t");
-          await dialog.getByRole("button", "Confirmer sans analyser", { exact: true }).click();
+          await dialog.getByRole("button", "Confirmer le brief seul", { exact: true }).click();
           await expect(dialog).toContainText("Lancez l’analyse pour actualiser le brief avant de confirmer.");
         } finally { await querySql("delete from private.intake_current_brief_activation;"); }
       }
@@ -648,9 +662,9 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
     const readsBefore = await planReads();
     const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, true, "running");
     await confirm.click();
-    const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await expect(dialog).not.toContainText(PAYER_NOTICE);
-    await dialog.getByRole("button", "Confirmer sans analyser", { exact: true }).click();
+    await dialog.getByRole("button", "Confirmer le brief seul", { exact: true }).click();
     await expect(screen.getByText("Attendez la fin de l’analyse du dossier avant de confirmer.", { exact: true }).first()).toBeVisible(DEV_SERVER_WORK);
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
     await rm(store, { force: true });
@@ -701,8 +715,10 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     // A confirmation naming the plan without a payer digest reserves only that copy.
     const plans = await ownedPlanChoices(ids.projectId);
     expect(plans).toHaveLength(1);
+    const preparationRevision = await saveDossierTakeoffFraming(ui);
     const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
-      { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: (await readOwnedBrief(ids.projectId))!.updated_at, plans, payerNotice: null, framing: DEFAULT_BRIEF_FRAMING });
+      { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: (await readOwnedBrief(ids.projectId))!.updated_at, plans, payerNotice: null,
+        framing: { ...DEFAULT_BRIEF_FRAMING, preparationRevision } });
     expect(confirmed.ok).toBe(true);
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.state, request.reason_code]),
       DEV_SERVER_WORK).toEqual([["blocked", "MANDATE_REQUIRED"]]);
@@ -740,11 +756,12 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
 
     // Its options relaunch it as a request on the clicker's subscription, without any version: no draft before the send.
     await zone.getByRole("button", "Options du métré", { exact: true }).click();
-    const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
-    const readAgain = dialog.getByRole("checkbox", new RegExp(prefix));
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+    const readAgain = dialog.getByRole("group", "Plans à relancer", { exact: true }).getByRole("checkbox", new RegExp(prefix));
     await expect(readAgain).toBeVisible(DEV_SERVER_WORK);
     await expect(readAgain).not.toBeChecked();
     await readAgain.check();
+    await confirmTakeoffSections(dialog);
     const relaunch = dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true });
     await expect(relaunch).toBeEnabled(DEV_SERVER_WORK);
     await expect(dialog.getByRole("combobox", "Version cible", { exact: true })).toHaveCount(0);
@@ -761,7 +778,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     // A former launch link of the takeoff page opens the zone's options and launches nothing.
     const [planSet] = await readPlanSets(browser, ids.projectId);
     await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?launch=1&launchPlanSet=${planSet!.id}`);
-    await expect(screen.getByRole("dialog", "Préparer le métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByRole("region", "Préparer le métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     expect(await browser.evaluate(() => `${location.pathname}${location.search}${location.hash}`))
       .toBe(`/dashboard/affaires/${ids.projectId}?view=takeoff&metreOptions=1&launchPlanSet=${planSet!.id}#metre`);
     expect(await readOwnedLaunchRequests(ids.projectId)).toHaveLength(2);
@@ -802,17 +819,18 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
     const readsBefore = await planReads();
 
+    await saveDossierTakeoffFraming(ui);
     // The brief reaches the page by the hub's own reads of the dossier; the member reviews it and confirms.
     await expect(screen.getByText(/^1 pièce reçue · Brief à confirmer$/)).toBeVisible(DEV_SERVER_WORK);
     await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
     await reviewBriefSections(screen);
     await screen.getByRole("button", "Confirmer le brief", { exact: true }).click();
-    const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     // Who pays is read when the dialog opens, for the brief as it is now.
     await dialog.getByRole("checkbox", /plan-rdc\.pdf/).check();
     await expect(dialog).toContainText(PAYER_NOTICE, DEV_SERVER_WORK);
-    await approveBriefTakeoffObjectives(dialog);
-    await dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+    await confirmTakeoffSections(dialog);
+    await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
     expect(await browser.evaluate(() => (window as unknown as { __auto07Page?: true }).__auto07Page === true)).toBe(true);
 
     // One automatic request, one detailed analysis of the dossier's plan on the confirmer's subscription.
@@ -859,13 +877,46 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     await waitForDossierAnalysis(ui, projectId);
     page.node.set(PDFName.of("ArmyPlanChoice"), PDFName.of("TI734-version-ecartee"));
     await uploadDossierPlan(ui, projectId, prefix + "-plan-CVC-indice-B.pdf", owner.email, "opened", "classified", undefined, await pdf.save());
-    const confirm = await openBriefConfirmation(ui, projectId, owner.userId, true);
-    await confirm.click();
-    const dialog = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
-    await expect(dialog.getByRole("checkbox")).toHaveCount(2);
-    await dialog.getByRole("checkbox", /plan-CVC-indice-A\.pdf/).check();
-    await approveBriefTakeoffObjectives(dialog);
-    await dialog.getByRole("button", "Confirmer et analyser 1 plan", { exact: true }).click();
+    await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
+    const incomplete = screen.getByRole("region", "Préparer le métré", { exact: true });
+    for (const title of ["Documents", "Mesures et périmètre", "Conventions et échelle", "Revue et lancement"]) {
+      await expect(incomplete.getByRole("heading", title, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    }
+    await expect(screen.getByRole("dialog", "Préparer le métré", { exact: true })).toHaveCount(0);
+    const retainA = incomplete.getByRole("button", /^Retenir .*plan-CVC-indice-A\.pdf$/);
+    if (await retainA.isVisible()) await retainA.click();
+    else await incomplete.getByRole("checkbox", /Utiliser .*plan-CVC-indice-B\.pdf/).uncheck();
+    await incomplete.getByLabel("Zones", { exact: true }).fill("R+1, local technique");
+    await expect(incomplete.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeDisabled();
+    expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
+
+    const previousViewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+    await browser.setViewport({ width: 1440, height: 900 });
+    await incomplete.getByRole("button", "Vérifier l’échelle sur le plan", { exact: true }).click();
+    const calibration = screen.getByRole("dialog", "Vérifier l’échelle du plan", { exact: true });
+    await expect(calibration.getByRole("button", "Plan de calibration, page 1", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
+    await expect.poll(() => browser.evaluate(() => {
+      const plan = document.querySelector('[aria-label="Vue du plan de calibration"]');
+      const dialog = plan?.closest('dialog, [role="dialog"]');
+      const footer = dialog?.querySelector('[data-slot="dialog-footer"]')?.getBoundingClientRect();
+      return {
+        fullHeight: (dialog?.getBoundingClientRect().height ?? 0) >= window.innerHeight * 0.98,
+        tallPlan: (plan?.getBoundingClientRect().height ?? 0) >= window.innerHeight * 0.55,
+        footerInView: Boolean(footer && footer.top >= 0 && footer.bottom <= window.innerHeight + 1),
+      };
+    }), DEV_SERVER_WORK).toEqual({ fullHeight: true, tallPlan: true, footerInView: true });
+    await calibration.getByRole("button", "Retour à la préparation", { exact: true }).click();
+    await browser.setViewport(previousViewport);
+
+    await incomplete.getByRole("button", "Enregistrer maintenant", { exact: true }).click();
+    await expect(incomplete.getByText(/^Préparation enregistrée · révision \d+$/)).toBeVisible(DEV_SERVER_WORK);
+    await incomplete.getByRole("button", "Retour aux métrés", { exact: true }).click();
+    await screen.getByRole("link", "Paramètres du métré", { exact: true }).click();
+    const preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
+    await expect(preparation.getByLabel("Zones", { exact: true })).toHaveValue("R+1, local technique");
+    await expect(preparation.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeDisabled();
+    await confirmTakeoffSections(preparation);
+    await preparation.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
 
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(({ state, reason_code }) => [state, reason_code]),
       DEV_SERVER_WORK).toEqual([["blocked", "ITEM_LIST_TO_PREPARE"]]);
@@ -890,8 +941,9 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
       .toEqual([[1, 4]]);
     const [recorded] = (await revisions()).data!;
     expect(recorded.sources).toMatchObject({ kind: "dossier", cctp: [], plans: [{ name, pages: [1] }] });
+    // The consumer checks a blocked list again after two minutes, on its next polling pass.
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(({ state, outcome }) => [state, outcome]),
-      { timeout: 180_000 }).toEqual([["closed", "success"]]);
+      { timeout: 220_000 }).toEqual([["closed", "success"]]);
     const [job] = await readOwnedAffaireJobs(projectId);
     const measurement = await owner.client.from("takeoff_items").select("designation, quantity").eq("job_id", job.id);
     expect(measurement.data?.find(({ designation }) => designation === "Cassette intérieure quatre voies")?.quantity).toBe(1);

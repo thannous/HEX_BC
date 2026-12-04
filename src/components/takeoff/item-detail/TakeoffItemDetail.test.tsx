@@ -164,16 +164,17 @@ afterEach(() => {
 function stateQuantities() {
   const state = evidence().getByRole("heading", { name: "État" }).closest("section")!;
   return [...state.querySelectorAll("p")].map((paragraph) => paragraph.textContent?.trim())
-    .filter((value) => /^(Référence DPGF|Observé|Retenu|Écart) :/.test(value ?? ""));
+    .filter((value) => /^(Mesuré sur plan|Prévu à la DPGF|Écart|Retenu au devis) :/.test(value ?? ""));
 }
 
 describe("TakeoffItemDetail, the states of an item", () => {
   it.each([
-    { referenceQuantity: 1, dpgfReference: "3.1.2", expected: ["Référence DPGF : 1 u (réf. 3.1.2)", "Observé : 3 u",
-      "Retenu : —", "Écart : +2 u (+200 %) · à vérifier"] },
-    { referenceQuantity: 3.01, dpgfReference: null, expected: ["Référence DPGF : 3,01 u", "Observé : 3 u",
-      "Retenu : —", "Écart : -0,01 u (-0,33 %)"] },
-    { referenceQuantity: null, dpgfReference: null, expected: ["Observé : 3 u", "Retenu : —"] },
+    { referenceQuantity: 1, dpgfReference: "3.1.2", expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : 1 u (réf. 3.1.2)",
+      "Écart : 2 u de plus (+200 %)", "Retenu au devis : À décider"] },
+    { referenceQuantity: 3.01, dpgfReference: null, expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : 3,01 u",
+      "Écart : 0,01 u de moins (-0,33 %)", "Retenu au devis : À décider"] },
+    { referenceQuantity: null, dpgfReference: null, expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : Quantité DPGF non renseignée",
+      "Retenu au devis : À décider"] },
   ])("shows the state quantities in order with reference $referenceQuantity", async ({ referenceQuantity, dpgfReference, expected }) => {
     const item = { ...DETAIL_ITEMS[0], referenceQuantity, dpgfReference, origin: "dpgf" as const };
     const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0,
@@ -191,7 +192,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     { state: "pending", pending: true, message: "Vérification de la décision sur cette mesure…" },
     { state: "failed", pending: false, message: "Impossible de vérifier la décision sur cette mesure." },
     { state: "disagrees", pending: true, message: "La décision sur cette mesure a changé. Relecture du poste…" },
-  ])("publishes that retained and gap quantities are hidden when the decision is $state", async ({ state, pending, message }) => {
+  ])("hides the retained quantity, never the gap to the plan's measure, when the decision is $state", async ({ state, pending, message }) => {
     const item = { ...DETAIL_ITEMS[0], referenceQuantity: 1, dpgfReference: "3.1.2", origin: "dpgf" as const };
     const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0,
       answer: fixtureAnswer("measured", 3, { jobId: JOB_RDC }) };
@@ -207,9 +208,31 @@ describe("TakeoffItemDetail, the states of an item", () => {
     const toolViews = createTakeoffToolViewStore();
     open(address({}), { items: [item], readings: [reading] }, undefined, toolViews);
     await settle();
-    expect(stateQuantities()).toEqual(["Référence DPGF : 1 u (réf. 3.1.2)", "Observé : 3 u"]);
+    expect(stateQuantities()).toEqual(["Mesuré sur plan : 3 u", "Prévu à la DPGF : 1 u (réf. 3.1.2)", "Écart : 2 u de plus (+200 %)"]);
     expect(evidence().getByText(message)).toBeVisible();
     expect(toolViews.read().detail).toMatchObject({ decision: { shown: false, pending, message } });
+  });
+
+  // TI-775: on a tablet, the detail says what the table says.
+  it("opens the proof's page from « Voir page », keeps an unreadable reading « À vérifier » and names an item absent from the DPGF", async () => {
+    const answer = basinLine.readings[0]!.answer!.answerId;
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, answerId: answer, observationId: "o-rdc-7" }));
+    await settle();
+    expect(rendered.at(-1)?.page).toBe(7);
+    fireEvent.click(evidence().getByRole("button", { name: "Voir page 2" }));
+    await settle();
+    expect(rendered.at(-1)?.page).toBe(2);
+    cleanup();
+
+    const items = [{ ...DETAIL_ITEMS[1], origin: "manual" as const }, { ...DETAIL_ITEMS[4], origin: "dpgf" as const, referenceQuantity: 4 }];
+    open(address({ itemId: ITEMS.scan }), { items, listOrigin: "dpgf" });
+    await settle();
+    expect(stateQuantities().slice(0, 3)).toEqual(["Mesuré sur plan : À vérifier", "Prévu à la DPGF : 4 u", "Écart : —"]);
+    expect(evidence().queryByRole("button", { name: /^Voir page/ })).not.toBeInTheDocument();
+    cleanup();
+    open(address({ itemId: ITEMS.notFound }), { items, listOrigin: "dpgf" });
+    await settle();
+    expect(stateQuantities()).toContain("Prévu à la DPGF : Poste absent de la DPGF");
   });
 
   it("opens a measured item on its first observation's page, with its evidence, its journal and its other plan", async () => {

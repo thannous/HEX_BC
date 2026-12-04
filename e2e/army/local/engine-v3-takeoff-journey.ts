@@ -54,14 +54,14 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       await waitForHydration(browser);
       const preparationEnabled = await prepare.isEnabled();
       await prepare.click();
-      let dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
+      let dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
       const proposal = {
         targetsV3: await dialog.getByLabel("Version cible", { exact: true }).inputValue() === versionId,
         reasonShown: (await dialog.getByText(TAKEOFF_V3_REASON, { exact: true }).count()) > 0,
         launchEnabled: preparationEnabled,
       };
       await captureScreen(ui, army, "v3c08-takeoff-proposal");
-      await browser.keyboard.press("Escape");
+      await dialog.getByRole("button", "Retour aux métrés", { exact: true }).click();
       // Une ligne dans la v3 conserve l'accès manuel à la même préparation (HUB01).
       await seedSupplyLine(ui, versionId, `${army.runPrefix} ligne metre`, 3);
       await app.open(`/dashboard/affaires/${anchor.projectId}#plans`);
@@ -76,7 +76,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       const launchEnabled = await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).isEnabled();
       await captureScreen(ui, army, "v3c08-takeoff-dialog");
       await saveTakeoffPreparation({ ...ui, army });
-      await browser.keyboard.press("Escape");
+      await dialog.getByRole("button", "Retour aux métrés", { exact: true }).click();
       // Une préparation niveau A d'un fichier de métré confirmée sur la v3 : le jeu de plans la refuse ensuite.
       const csvName = `${army.runPrefix}-metre.csv`;
       const csvPath = path.resolve(".e2e/army/critical/artifacts/fixtures", csvName);

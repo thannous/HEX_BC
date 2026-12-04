@@ -69,7 +69,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(brief).not.toBeVisible();
   await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
   await expect(brief).toBeVisible();
-  await expect(screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true })).not.toBeVisible();
+  await expect(screen.getByRole("region", "Préparer le métré", { exact: true })).not.toBeVisible();
   // The brief is now an exclusive dossier surface. Its URL and visible state
   // must agree in both directions of the browser history, not only on reload.
   await browser.back();

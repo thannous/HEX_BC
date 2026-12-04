@@ -186,7 +186,7 @@ export function designTokenChecks(files, read, baseline) {
   const problems = [];
   for (const file of files) {
     if (!file.startsWith("src/") || /\.test(?:-utils)?\.[jt]sx?$/u.test(file) || DESIGN_TOKEN_SOURCES.has(file) ||
-        DOCUMENT_THEME_FILES.test(file)) continue;
+        DOCUMENT_THEME_FILES.test(file) || PLAN_FIXTURE_FILES.test(file)) continue;
     let found;
     if (/\.(?:tsx?|jsx?)$/u.test(file)) {
       found = offScaleClassValues(read(file));
@@ -209,6 +209,8 @@ export function designTokenChecks(files, read, baseline) {
 // src/lib/documents/document-theme.ts, so that the screen, the print and the PDF sent to a client match.
 const DOCUMENT_THEME_FILES =
   /^src\/(?:components\/(?:EstimateDocument|PurchaseOrderDocument)\.tsx|components\/(?:estimate-document|documents)\/|styles\/print\.css|lib\/estimates\/pdf-generator\.tsx|lib\/purchase-orders\/send-document\.tsx|app\/api\/purchase-orders\/\[id\]\/zip\/)/u;
+// The fictional plans of the takeoff bench draw PDF fixtures: their colours are plan data, not interface.
+const PLAN_FIXTURE_FILES = /^src\/lib\/takeoff\/bench\/fictional-plans\//u;
 // Where the values are defined, so where literals belong.
 const DESIGN_TOKEN_SOURCES = new Set(["src/styles/tokens.css", "src/styles/shadcn-bridge.css", "src/lib/design-tokens.ts", "src/lib/documents/document-theme.ts"]);
 const BRIDGE_OWN_VALUES = ["--sidebar-foreground", "--sidebar-primary-foreground", "--sidebar-accent-foreground"];

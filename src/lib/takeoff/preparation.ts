@@ -109,9 +109,23 @@ const scopeSchema = z.object({
   confirmed: z.boolean(),
 }).strict();
 
+export const takeoffCalibrationReferenceLineSchema = z.strictObject({
+  points: calibrationLineSchema,
+  source_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+const uncertaintyPolicySchema = z.enum(["report_missing", "allow_estimates"]);
+const takeoffPurchaseConventionsSchema = z.object({
+  deductions: z.string().trim().max(4000),
+  waste_percent: z.number().min(0).max(100).nullable(),
+  rounding: z.string().trim().max(4000),
+  packaging: z.string().trim().max(4000),
+}).strict();
+
 const conventionsSchema = z.object({
   unit: optionalTextSchema,
   unit_mode: z.literal("per_item").optional(),
+  uncertainty_policy: uncertaintyPolicySchema.optional(),
   measurement_basis: z.enum(["unknown", "dimensioned", "calibrated", "documented", "documentary_evidence"]),
   calibration: z.object({
     document_id: optionalTextSchema,
@@ -120,17 +134,9 @@ const conventionsSchema = z.object({
     reference_unit: z.enum(["m", "cm", "mm"]).nullable(),
     measured_span: z.number().positive().nullable(),
     measured_span_unit: z.enum(["pdf_points", "paper_mm"]).nullable().default(null),
-    reference_line: z.strictObject({
-      points: calibrationLineSchema,
-      source_sha256: z.string().regex(/^[0-9a-f]{64}$/),
-    }).optional(),
+    reference_line: takeoffCalibrationReferenceLineSchema.optional(),
   }).strict().nullable(),
-  purchase: z.object({
-    deductions: z.string().trim().max(4000),
-    waste_percent: z.number().min(0).max(100).nullable(),
-    rounding: z.string().trim().max(4000),
-    packaging: z.string().trim().max(4000),
-  }).strict().nullable(),
+  purchase: takeoffPurchaseConventionsSchema.nullable(),
   confirmed: z.boolean(),
 }).strict();
 
@@ -251,7 +257,7 @@ export function createEmptyTakeoffPreparation(input: {
 }
 
 export function changeTakeoffObjective(preparation: TakeoffPreparation, objective: TakeoffObjective): TakeoffPreparation {
-  const conventions = objective === "measure_all"
+  const conventions: TakeoffPreparation["conventions"] = objective === "measure_all"
     ? { unit: null, unit_mode: "per_item" as const, measurement_basis: "documentary_evidence" as const, calibration: null, purchase: null, confirmed: false }
     : {
       ...preparation.conventions,
@@ -260,6 +266,7 @@ export function changeTakeoffObjective(preparation: TakeoffPreparation, objectiv
       purchase: getTakeoffObjectives(objective).includes("prepare_purchase") ? preparation.conventions.purchase : null,
       confirmed: false,
     };
+  if (objective === "estimate") delete conventions.uncertainty_policy;
   return { ...preparation, objective, objective_confirmed: false, conventions };
 }
 
@@ -276,7 +283,7 @@ export function getUnresolvedRevisionReading(source: Pick<TakeoffPreparationSour
 
 export function evaluateTakeoffPreparation(
   preparation: TakeoffPreparation,
-  { sealed = false }: { sealed?: boolean } = {},
+  { sealed = false, requireExplicitConfirmations = false }: { sealed?: boolean; requireExplicitConfirmations?: boolean } = {},
 ): TakeoffPreparationReadiness {
   const blockers: TakeoffPreparationIssue[] = [];
   const reservations: TakeoffPreparationIssue[] = [];
@@ -284,20 +291,21 @@ export function evaluateTakeoffPreparation(
     blockers.push({ code, path, message, ...(sourceId ? { source_document_id: sourceId } : {}) });
   };
   const deduced = preparation.provenance?.kind === "dossier";
+  const implicitDossierConfirmation = deduced && !requireExplicitConfirmations;
   const measureAll = preparation.objective === "measure_all";
   const objectives = getTakeoffObjectives(preparation.objective);
   const needsGeometry = objectives.includes("measure_length") || objectives.includes("measure_area");
 
   if (!preparation.objective) {
     block("objective_required", "objective", "Choisissez le résultat attendu du métré.");
-  } else if (!(deduced && measureAll) && !preparation.objective_confirmed) {
+  } else if (!(implicitDossierConfirmation && measureAll) && !preparation.objective_confirmed) {
     block("objective_confirmation_required", "objective", "Confirmez le résultat attendu.");
   }
   const { scope } = preparation;
   if (![scope.buildings ?? [], scope.lots, scope.networks, scope.levels, scope.zones, scope.inclusions].some((values) => values.length > 0)) {
     block("scope_required", "scope", "Précisez les lots, réseaux ou zones à analyser, ou indiquez explicitement tout le dossier.");
   }
-  if (!deduced && !scope.confirmed) {
+  if (!implicitDossierConfirmation && !scope.confirmed) {
     block("scope_confirmation_required", "scope", "Confirmez le périmètre et ses exclusions.");
   }
 
@@ -306,6 +314,7 @@ export function evaluateTakeoffPreparation(
     block("sources_required", "sources", "Sélectionnez au moins une pièce de référence.");
   }
   const seenIds = new Set<string>();
+  const selectedPlanCopies = new Map<string, string>();
   const logicalSources = new Map<string, TakeoffPreparationSource>();
   for (const source of activeSources) {
     const path = `sources.${source.document_id}`;
@@ -313,7 +322,15 @@ export function evaluateTakeoffPreparation(
       block("source_duplicate", path, "Une même pièce est sélectionnée plusieurs fois.", source.document_id);
     }
     seenIds.add(source.document_id);
-    if (!deduced && !source.confirmed) {
+    if (requireExplicitConfirmations && source.kind === "plan" && source.content_hash) {
+      const earlierCopy = selectedPlanCopies.get(source.content_hash);
+      if (earlierCopy) {
+        block("source_duplicate", path, `« ${earlierCopy} » et « ${source.document_name} » ont le même contenu. Gardez une seule copie et choisissez les pages à lire.`, source.document_id);
+      } else {
+        selectedPlanCopies.set(source.content_hash, source.document_name);
+      }
+    }
+    if (!implicitDossierConfirmation && !source.confirmed) {
       block("source_confirmation_required", path, `Confirmez la source « ${source.document_name} » et sa version.`, source.document_id);
     }
     if (!source.source_version.trim() && deduced && source.document_id.startsWith("upload:")) {
@@ -359,8 +376,10 @@ export function evaluateTakeoffPreparation(
   if (objectives.some((value) => ["measure_all", "count", "measure_length", "measure_area", "compare_dpgf"].includes(value)) && !activeSources.some((source) => source.kind === "plan")) {
     block("plan_required", "sources", "Ajoutez un plan actif pour ce résultat.");
   }
+  // The plan is read without the DPGF: the comparison follows the reading, so a missing DPGF only defers it.
   if (objectives.includes("compare_dpgf") && !activeSources.some((source) => source.kind === "dpgf")) {
-    block("dpgf_required", "sources", "La comparaison nécessite le DPGF de référence.");
+    reservations.push({ code: "dpgf_missing", path: "sources",
+      message: "Aucune DPGF dans la préparation : la lecture démarre et mesure les plans. La comparaison vient ensuite d’une DPGF importée : dans le tableau des postes, une fois sa liste de postes acceptée ; dans la revue d’une analyse, par la version de devis qui la porte." });
   }
 
   const conventions = preparation.conventions;
@@ -368,7 +387,8 @@ export function evaluateTakeoffPreparation(
     if (conventions.unit_mode !== "per_item" || conventions.unit || conventions.measurement_basis !== "documentary_evidence" || conventions.purchase || conventions.calibration) {
       block("measure_all_conventions_invalid", "conventions", "Tout mesurer utilise l’unité de chaque ouvrage et les preuves du dossier.");
     }
-  } else if (Array.isArray(objective)) {
+  } else if (Array.isArray(objective) || (conventions.uncertainty_policy &&
+    ["extract_quantities", "compare_dpgf", "prepare_purchase"].includes(String(objective)))) {
     if (conventions.unit_mode !== "per_item" || conventions.unit) {
       block("unit_per_item_required", "conventions.unit", "Plusieurs objectifs utilisent l’unité de chaque ouvrage.");
     }
@@ -381,11 +401,12 @@ export function evaluateTakeoffPreparation(
       block("unit_incompatible", "conventions.unit", "Choisissez une unité compatible avec le comptage, la longueur ou la surface demandée.");
     }
   }
-  if (!(deduced && measureAll) && !conventions.confirmed) {
+  if (!(implicitDossierConfirmation && measureAll) && !conventions.confirmed) {
     block("conventions_confirmation_required", "conventions", "Confirmez la méthode et les conventions applicables.");
   }
   if (needsGeometry) {
-    if (!["dimensioned", "calibrated"].includes(conventions.measurement_basis)) {
+    if (!(conventions.uncertainty_policy && conventions.measurement_basis === "documentary_evidence")
+      && !["dimensioned", "calibrated"].includes(conventions.measurement_basis)) {
       block("calibration_required", "conventions.measurement_basis", "Une mesure géométrique nécessite des cotes fiables ou une calibration.");
     } else if (conventions.measurement_basis === "calibrated") {
       const calibration = conventions.calibration;
@@ -440,7 +461,9 @@ export function evaluateTakeoffPreparation(
       }
     }
   }
-  if (!(deduced && preparation.destination.kind === "analysis_only" && !preparation.destination.estimate_version_id && !preparation.destination.reviewer) && !preparation.destination.confirmed) {
+  const { destination } = preparation;
+  const implicitAnalysisOnly = implicitDossierConfirmation && destination.kind === "analysis_only" && !destination.estimate_version_id && !destination.reviewer;
+  if (!implicitAnalysisOnly && !destination.confirmed) {
     block("destination_confirmation_required", "destination", "Confirmez la destination du métré et la revue avant toute application.");
   }
   if (preparation.destination.kind === "estimate_review" && !preparation.destination.estimate_version_id) {
@@ -542,7 +565,7 @@ export function createTakeoffPreparationProfile(input: {
     version: input.version,
     objective: input.preparation.objective,
     scope: { lots: scope.lots, networks: scope.networks, inclusions: scope.inclusions, exclusions: scope.exclusions },
-    conventions: { unit: conventions.unit, unit_mode: conventions.unit_mode, measurement_basis: conventions.measurement_basis, purchase: conventions.purchase },
+    conventions: { unit: conventions.unit, unit_mode: conventions.unit_mode, uncertainty_policy: conventions.uncertainty_policy, measurement_basis: conventions.measurement_basis, purchase: conventions.purchase },
   });
 }
 

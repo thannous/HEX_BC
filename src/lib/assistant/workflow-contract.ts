@@ -69,7 +69,7 @@ export const assistantMaterialDraftTool = {
 };
 
 /**
- * Whether a proposed figure was found in the words of the request (`checkDictatedLine`): a quantity or a size not
+ * Whether a proposed figure was found in the words of the request (`checkDictatedLines`): a quantity or a size not
  * found stays to check until the member marks it checked on screen.
  */
 const draftLineCheckSchema = z.strictObject({

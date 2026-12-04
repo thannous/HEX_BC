@@ -76,6 +76,10 @@ export type LaunchMetreDialogMode =
 
 type LaunchMetreDialogProps = {
   open: boolean;
+  asPage?: boolean;
+  pageNavigating?: boolean;
+  onRegisterSave?: (save: (() => Promise<number | null>) | null) => void;
+  onBusyChange?: (busy: boolean) => void;
   launchMode?: LaunchMetreDialogMode;
   onOpenChange: (open: boolean) => void;
   /** The version is null for a request: it has none until its send. */
@@ -189,6 +193,10 @@ export function LaunchMetreDialog({
 
 function LaunchMetreDialogContent({
   open,
+  asPage = false,
+  pageNavigating = false,
+  onRegisterSave,
+  onBusyChange,
   onOpenChange,
   onLaunched,
   projectId,
@@ -222,7 +230,11 @@ function LaunchMetreDialogContent({
     ? initialPlanSetId : relaunchPlans?.planSetId ?? null;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const savePreparationRef = useRef<(() => Promise<number | null>) | null>(null);
-  const registerPreparationSave = useCallback((save: () => Promise<number | null>) => { savePreparationRef.current = save; }, []);
+  const registerPreparationSave = useCallback((save: (() => Promise<number | null>) | null) => {
+    savePreparationRef.current = save;
+    onRegisterSave?.(save);
+  }, [onRegisterSave]);
+  useEffect(() => { onBusyChange?.(isSubmitting); }, [isSubmitting, onBusyChange]);
   const [launchSuccess, setLaunchSuccess] = useState(false);
   const [launchPlanFileCount, setLaunchPlanFileCount] = useState<number | null>(null);
   const [launchQueuedForRecovery, setLaunchQueuedForRecovery] = useState(false);
@@ -548,13 +560,7 @@ function LaunchMetreDialogContent({
     versionLabel,
   ]);
 
-  return (
-    <Dialog closeOnOutsidePress={false} open={open} onOpenChange={handleOpenChange}>
-      <DialogContent size="lg" showCloseButton={!isSubmitting}>
-        <DialogHeader>
-          <DialogTitle>Préparer le métré</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
+  const content = <>
           {launchSuccess ? (
             <div aria-live="polite" className="space-y-4 py-4 text-center">
               <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-success-light">
@@ -614,10 +620,11 @@ function LaunchMetreDialogContent({
                 <LazyTakeoffPreparationPanel
                   key={predecessorJobId ? `${predecessorJobId}:${singlePlan}:${selectedPlanSet.id}` : undefined}
                   projectId={projectId}
+                  asPage={asPage}
                   planSetId={selectedPlanSet.id}
                   estimateVersionId={versionMode ? selectedVersionOption?.id ?? null : null}
                   analysisOnly={!versionMode}
-                  disabled={isSubmitting}
+                  disabled={pageNavigating || isSubmitting}
                   launchDisabled={!hasTargetVersion || launchMode.kind === "save_only"}
                   launchNotice={launchMode.kind === "save_only" ? launchMode.reason : null}
                   planChoice={launchMode.kind === "request" && launchMode.planDispatch ? "required" : undefined}
@@ -645,7 +652,7 @@ function LaunchMetreDialogContent({
                         setSelectedPlanSetId(next);
                       })
                         .catch((cause) => setErrorMessage(cause instanceof TakeoffActionError ? cause.message : "Impossible d’enregistrer les options du métré."));
-                    }} disabled={isSubmitting}>
+                    }} disabled={pageNavigating || isSubmitting}>
                       {planSetOptions.map((option) => <option key={option.id} value={option.id} disabled={option.fileCount === 0}>{option.name} — {option.fileCount} fichier{option.fileCount > 1 ? "s" : ""}{option.fileCount === 0 ? " · vide" : ""}</option>)}
                     </NativeSelect>
                     <p className="text-xs text-muted-foreground">{isIntakeSyncedPlanSet(selectedPlanSet.source) ? "Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut." : "Toutes les pages du jeu sont retenues par défaut."}</p>
@@ -657,7 +664,7 @@ function LaunchMetreDialogContent({
                       const next = event.target.value;
                       memberVersionChoiceRef.current = { linkVersionId: initialVersionId, versionId: next };
                       setSelectedVersionId(next);
-                    }} disabled={isSubmitting || !hasTargetVersion}>
+                    }} disabled={pageNavigating || isSubmitting || !hasTargetVersion}>
                       {versionOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
                     </NativeSelect>
                     <p className="text-xs text-muted-foreground">{selectedVersionOption?.helper ?? "Aucune version cible disponible."}</p>
@@ -672,7 +679,7 @@ function LaunchMetreDialogContent({
                     <legend className="text-sm font-medium">Choisissez les plans de l’analyse à relire</legend>
                     {planChoice.choice.remaining.map((plan) => (
                       <label key={plan.id} className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={chosenPlans.has(plan.id)} disabled={isSubmitting}
+                        <input type="checkbox" checked={chosenPlans.has(plan.id)} disabled={pageNavigating || isSubmitting}
                           onChange={(event) => setChosenPlans((current) => {
                             const next = new Set(current);
                             if (event.target.checked) next.add(plan.id); else next.delete(plan.id);
@@ -685,7 +692,7 @@ function LaunchMetreDialogContent({
                   {planChoice.paymentChoice?.expectedMaxCostCents && <p className="text-sm">
                     Plafond pour ces plans avec votre clé API OpenAI : {formatUsdCeiling(planChoice.paymentChoice.expectedMaxCostCents * TAKEOFF_NANO_USD_PER_CENT)}.
                   </p>}
-                  <Button type="button" disabled={isSubmitting || chosenPlans.size === 0 || paymentStale}
+                  <Button type="button" disabled={pageNavigating || isSubmitting || chosenPlans.size === 0 || paymentStale}
                     onClick={() => void handleRequestLaunch(planChoice.preparationRevision, chosenPlans.size, [...chosenPlans].sort(), planChoice.paymentChoice)}>
                     Relancer les plans choisis
                   </Button>
@@ -696,7 +703,7 @@ function LaunchMetreDialogContent({
                   <AlertDescription>
                     Un lancement envoyé depuis un autre onglet attend encore sa réponse. Mettez-le de côté,
                     puis confirmez les plans que vous souhaitez lancer.
-                    <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={() => {
+                    <Button type="button" variant="ghost" size="sm" disabled={pageNavigating || isSubmitting} onClick={() => {
                       settleTakeoffLaunch(launchScope, otherTabCommand.intentKey);
                       setOtherTabCommand(null);
                     }}>
@@ -715,7 +722,17 @@ function LaunchMetreDialogContent({
             </div>
 
           )}
-        </DialogBody>
+  </>;
+
+  if (asPage) return content;
+
+  return (
+    <Dialog closeOnOutsidePress={false} open={open} onOpenChange={handleOpenChange}>
+      <DialogContent size="lg" showCloseButton={!isSubmitting}>
+        <DialogHeader>
+          <DialogTitle>Préparer le métré</DialogTitle>
+        </DialogHeader>
+        <DialogBody>{content}</DialogBody>
       </DialogContent>
     </Dialog>
   );

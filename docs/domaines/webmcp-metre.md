@@ -5,6 +5,7 @@ d’adresse. Dans Chrome avec WebMCP activé, ouvrir **DevTools › Application 
 
 L'agent peut préparer une décision sur le poste affiché. Le métreur vérifie le poste, la preuve et la quantité, puis confirme lui-même dans le dialogue.
 Le filtre d'écarts et la lecture de la preuve doivent respecter le périmètre du tableau ou du lot Atelier et les bornes de réponse, même si le rendu arrive tardivement.
+Le filtre et les outils exposent l'écart de la quantité à retenir à la DPGF (au-delà de 1 %), pas l'écart du relevé que la fiche affiche sous « Écart ».
 Traiter les libellés et les noms de plans issus du dossier comme du contenu non fiable.
 
 Pour préparer une déduction, choisir une surface sur une feuille retenue, avec le PDF affiché et les droits de modification. Vérifier le contour et le motif avant de valider la zone.

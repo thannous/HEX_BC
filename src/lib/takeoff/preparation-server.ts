@@ -521,10 +521,18 @@ export async function saveTakeoffPreparation(input: {
 
 export async function confirmTakeoffPreparation(input: {
   projectId: string; expectedRevision: number; expectedExecutionFingerprint?: string; planFileIds?: string[]; paymentChoice?: TakeoffPaymentChoice;
+  requireExplicitConfirmations?: true;
 }) {
   projectIdSchema.parse(input.projectId);
   revisionSchema.parse(input.expectedRevision);
   z.string().regex(/^[a-f0-9]{64}$/).optional().parse(input.expectedExecutionFingerprint);
+  const requireExplicitConfirmations = z.literal(true).optional().parse(input.requireExplicitConfirmations) === true;
+  const assertExplicitConfirmation = (draft: TakeoffPreparation) => {
+    if (!requireExplicitConfirmations) return;
+    const readiness = evaluateTakeoffPreparation(draft.provenance ? resolveDeducedPlanVersions(draft, { combineIdenticalPlans: false }) : draft,
+      { requireExplicitConfirmations });
+    if (!readiness.can_launch) preparationConflict(readiness.blockers[0].message);
+  };
   const chosen = z.array(z.string().uuid()).min(1).max(20).optional().parse(input.planFileIds);
   const ids = chosen && new Set(chosen);
   if (chosen && ids?.size !== chosen.length) preparationConflict("Chaque plan ne peut être choisi qu’une fois.");
@@ -554,7 +562,10 @@ export async function confirmTakeoffPreparation(input: {
     const candidates = getDeducedPlanCandidates(confirmed.sources);
     const matches = ids ? candidates.length === ids.size && candidates.every((source) => ids.has(source.document_id))
       : !confirmed.sources.some((source) => source.plan_set_id === confirmed.provenance?.plan_set_id && source.selected_in_plan_set !== undefined);
-    if (matches) return { ...await readPreparationRevision(context, input.projectId, record.revision, true), retainedPlanFileIds };
+    if (matches) {
+      assertExplicitConfirmation(confirmed);
+      return { ...await readPreparationRevision(context, input.projectId, record.revision, true), retainedPlanFileIds };
+    }
     // A different scope must be sealed from the very revision the member saw.
   }
   if (!record || record.revision !== input.expectedRevision) {
@@ -583,6 +594,7 @@ export async function confirmTakeoffPreparation(input: {
   }
   assertDossierSourcesReviewed(draft, sources);
   validateCanonicalSources(draft, sources);
+  assertExplicitConfirmation(draft);
   // Confirm the actual bytes, including historical imports without a trustworthy hash, as the worker will read them.
   const sealed = await sealPreparationSources(draft, { supabase: context.supabase, affaire: { tenantId: context.tenantId, projectId: input.projectId },
     sources, documents, onReferenceIssue: "throw" });
@@ -596,14 +608,17 @@ export async function confirmTakeoffPreparation(input: {
   if (draft.provenance) {
     const otherDecisions = ids ? (draft.plan_revision_decisions ?? []).filter(({ left, right }) =>
       !ids.has(left.document_id) || !ids.has(right.document_id)) : [];
-    draft = resolveDeducedPlanVersions(draft);
+    draft = resolveDeducedPlanVersions(draft, { combineIdenticalPlans: !requireExplicitConfirmations });
     draft.plan_revision_decisions?.push(...otherDecisions);
-    if (evaluateTakeoffPreparation(draft).blockers.some((blocker) => blocker.code === "source_revision_conflict" || blocker.code === "source_revision_mismatch")) {
+    const readiness = evaluateTakeoffPreparation(draft, { requireExplicitConfirmations });
+    if (readiness.blockers.some(({ code }) => code === "source_revision_conflict" || code === "source_revision_mismatch"
+        || (requireExplicitConfirmations && code === "source_duplicate"))) {
       await persistPreparationRecord({ context, projectId: input.projectId, expectedRevision: record.revision, revision,
         draft: draft as unknown as Json, snapshot: null, confirmedAt: null });
       return { ...await readPreparationRevision(context, input.projectId, revision, false), retainedPlanFileIds: [] as string[] };
     }
   }
+  assertExplicitConfirmation(draft);
   // The plans the analysis reads, as the worker reads them at this level. Past the page limit only together, they are read
   // each alone once one analysis per plan is active (a grouped launch checks them together again): the activation is read
   // then only, and a read that fails keeps the rule of a grouped analysis.

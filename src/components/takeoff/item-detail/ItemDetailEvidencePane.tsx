@@ -34,11 +34,21 @@ import {
   ITEM_SET_ASIDE_REASON_LABELS,
   ITEM_STATE_LABELS,
   ITEM_UNIT_STATE_LABELS,
-  formatItemPercent,
+  describeItemRetainedGap,
   formatItemQuantity,
-  itemReasonLabel,
+  ITEM_RETAINED_GAP_LABEL,
+  itemLineReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import {
+  describeItemGap,
+  describeItemGapPercent,
+  describeItemReference,
+  ITEM_COMPARISON_LABELS as COMPARED,
+  itemComparison,
+  itemProofPage,
+  type ItemListOrigin,
+} from "@/lib/takeoff/item-comparison";
 
 /**
  * The right of the detail of an item: what its plan's reading says of it (the observations and their pages, or the
@@ -58,6 +68,10 @@ type Props = {
   names: Record<string, string>;
   planNames: Record<string, string>;
   outsideFilter: boolean;
+  /** What the affaire's list was made from (an item absent from a DPGF list says so); null when unknown. */
+  listOrigin?: ItemListOrigin | null;
+  /** The line covers every plan of the item (the affaire's scope): only then is it compared with the DPGF. */
+  wholeAffaire?: boolean;
   /** Moves with each change of the item the detail made: the journal is read again with it. */
   historyVersion: number;
   entryScopeActions?: React.ReactNode;
@@ -190,7 +204,7 @@ function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
 }
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
-  { projectId, line, choice, plan, documentState, names, planNames, outsideFilter, historyVersion, onRefused, historyScope, onObservation, onPage, onPlan,
+  { projectId, line, choice, plan, documentState, names, planNames, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage, onPlan,
     decide, entryScopeActions, measureRetention, showPosteDecision, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
@@ -206,8 +220,23 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
     : line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—";
   const reference = earlier ? historical?.reference : line.reference && { value: line.reference.quantity, unit: line.expectedUnit };
   const retained = !earlier && showPosteDecision && line.retained
-    ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}` : "—";
+    ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
+    : !earlier && showPosteDecision && line.decision === "pending" ? COMPARED.toDecide : "—";
   const methods = methodLabels(historical?.observations ?? answer?.observations ?? []);
+  const comparison = itemComparison(line, { listOrigin, wholeAffaire });
+  const measuredText = comparison.measured.kind === "value"
+    ? `${formatItemQuantity(comparison.measured.quantity, comparison.measured.unit)}${comparison.measured.partial ? " (partiel)" : ""}`
+    : comparison.measured.kind === "to_verify" ? COMPARED.toVerify : "—";
+  const referenceText = comparison.reference.kind === "value"
+    ? `${describeItemReference(comparison.reference)}${comparison.reference.dpgfReference ? ` (réf. ${comparison.reference.dpgfReference})` : ""}`
+    : describeItemReference(comparison.reference);
+  const gapPercent = comparison.gap ? describeItemGapPercent(comparison.gap) : null;
+  const gapText = comparison.gap ? `${describeItemGap(comparison.gap)}${gapPercent ? ` (${gapPercent})` : ""}` : "—";
+  // The page of the reading's proof on the plan shown, chosen as the table chooses it (itemProofPage): it opens the
+  // observation there, or the page of the verified count.
+  const proofPage = comparison.measured.kind === "value" && reading && answer
+    ? itemProofPage([{ answer, decision: reading.decision, verifiedMarks: reading.verifiedMarks }]) : null;
+  const proofObservation = proofPage?.observation ?? null;
 
   const wholeEntry = line.wholeEntry ?? (line.entry?.scope === "affaire" ? line.entry : null);
   const canEnter = decide.offer("enter_quantity");
@@ -241,16 +270,15 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
       {showSummary ? <Section title="Quantités">
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Observé</dt><dd className="text-right font-medium tabular-nums">{observed}</dd>
+          <dt className="text-muted-foreground">{COMPARED.measured}</dt><dd className="text-right font-medium tabular-nums">{observed}</dd>
           {reference ? <>
-            <dt className="text-muted-foreground">Référence DPGF</dt>
+            <dt className="text-muted-foreground">{COMPARED.reference}</dt>
             <dd className="text-right tabular-nums">{formatItemQuantity(reference.value, reference.unit)}</dd>
           </> : null}
-          <dt className="text-muted-foreground">Retenu pour le devis</dt><dd className="text-right font-semibold tabular-nums">{retained}</dd>
+          <dt className="text-muted-foreground">{COMPARED.retained}</dt><dd className="text-right font-semibold tabular-nums">{retained}</dd>
         </dl>
         {!earlier && line.gap?.requiresReview ? <p className="text-xs font-medium text-warning">
-          Écart DPGF · {line.gap.quantity > 0 ? "+" : ""}{formatItemQuantity(line.gap.quantity, line.expectedUnit)}
-          {line.gap.percent === null ? "" : ` (${formatItemPercent(line.gap.percent)})`}
+          {[ITEM_RETAINED_GAP_LABEL, describeItemRetainedGap(line.gap, line.expectedUnit)].filter(Boolean).join(" · ")}
         </p> : null}
         {!earlier && wholeEntry ? <p className="text-xs text-muted-foreground">
           Saisie à l’échelle de l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}
@@ -375,21 +403,27 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       {!showSummary ? <Section title="État">
         <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
           {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
-        {line.reference && <p>Référence DPGF : {formatItemQuantity(line.reference.quantity, line.expectedUnit)}
-          {line.reference.dpgfReference && ` (réf. ${line.reference.dpgfReference})`}</p>}
-        <p>Observé : {line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—"}</p>
+        <p className={comparison.measured.kind === "to_verify" ? "font-medium text-warning" : undefined}>{COMPARED.measured} : {measuredText}</p>
+        {proofObservation ? (
+          <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={proofObservation.observationId === selectedObservation}
+            onClick={() => onObservation(proofObservation)}>Voir page {proofObservation.page}</Button>
+        ) : proofPage ? (
+          <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(proofPage.page)}>Voir page {proofPage.page}</Button>
+        ) : null}
+        {referenceText ? <p>{COMPARED.reference} : {referenceText}</p> : null}
+        {comparison.reference.kind === "value" ? (
+          <p>{COMPARED.gap} : {gapText}</p>
+        ) : null}
         {reading?.verifiedMarks?.verified ? <p>{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
           : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
           `${countScope === "historical" ? "Comptage de l’ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
         {wholeEntry ? <p>Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
           Ce total ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p> : null}
         {showPosteDecision && (retainedScope === "unconfirmed" ? <p>Quantité retenue · périmètre du comptage à confirmer</p>
-          : <p>{retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : "Retenu"} : {line.retained
-            ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}` : "—"}</p>)}
-        {showPosteDecision && retainedScope === "current" && line.reference && <p>Écart : {line.gap
-          ? `${line.gap.quantity > 0 ? "+" : ""}${formatItemQuantity(line.gap.quantity, line.expectedUnit)}${line.gap.percent === null ? "" : ` (${formatItemPercent(line.gap.percent)})`}${line.gap.requiresReview ? " · à vérifier" : ""}`
-          : "—"}</p>}
-        {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map(itemReasonLabel))].join(" · ")}</p> : null}
+          : <p>{retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained} : {line.retained
+            ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
+            : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "—"}</p>)}
+        {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" · ")}</p> : null}
       </Section> : null}
 
       <Section title="Source" folded={showSummary}>

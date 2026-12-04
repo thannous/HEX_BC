@@ -22,7 +22,11 @@ import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 // - DASHED_STROKE: a measured group of class n is drawn with a dash pattern of the PDF;
 // - LABEL_CONFLICT: a run of the family has labels that disagree at one place;
 // - LABEL_CROSSING_AMBIGUOUS: a run in this total has a size leader on an unjoined crossing;
-// - CLASS_FROM_MODEL: a measured group of class n holds its class from a model.
+// - CLASS_FROM_MODEL: a measured group of class n holds its class from a model;
+// - CLASS_FROM_RULE: a measured group of class n holds its class from a geometric rule (group-rules.ts: same colour,
+//   band, propagation).
+// The three doubts read on the groups (dashes, a model's class, a rule's) are those of the page's network n, on every
+// total of it: a run does not keep the groups its centreline comes from.
 // « More than » is strict: a share exactly at the threshold is no doubt.
 
 /** The bench's tolerance on lengths (±10 %, bench/score.ts BENCH_TOLERANCES.ml): a share under it cannot move a key out of it. */
@@ -104,6 +108,7 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
     LABEL_CONFLICT: family.some((run) => run.attached === "conflict"),
     LABEL_CROSSING_AMBIGUOUS: mine.some((run) => run.reviewDiameterCrossing),
     CLASS_FROM_MODEL: measured.some((group) => isModelSource(group.source)),
+    CLASS_FROM_RULE: measured.some((group) => group.source === "rule"),
   };
   return CONFIDENCE_DOUBT_CODES.filter((code) => present[code]);
 }

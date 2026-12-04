@@ -242,7 +242,11 @@ export type ItemTableLine = {
   observed: { quantity: number; unit: string; partial: boolean } | null;
   retained: { quantity: number; unit: string; source: ItemQuantitySource | "mixed"; partial: boolean } | null;
   entry: ItemEntryView | null;
-  gap: { quantity: number; percent: number | null; requiresReview: boolean } | null;
+  /**
+   * `unit`: that of the quantity to retain, which the guard does not read; its figure is said only in a unit like the DPGF's.
+   * Absent from an answer to a client that did not ask for it (`gapUnit=1`): an earlier one refuses a property it does not know.
+   */
+  gap: { quantity: number; unit?: string | null; percent: number | null; requiresReview: boolean } | null;
   reasons: string[];
   planCount: number;
   decision: ItemLineDecision;
@@ -353,18 +357,19 @@ function retainedOf(readings: readonly LineReading[], entry: ScopedQuantity | nu
 /** What an acceptance of the line's measured answers would retain: the basis of the DPGF gap and of the unit conflict. */
 function prospectOf(readings: readonly LineReading[], entry: ScopedQuantity | null) {
   if (setAsideAll(readings)) return { total: null, unitConflict: false };
-  if (entry) return { total: entry.included ? { quantity: entry.quantity } : null, unitConflict: false };
+  if (entry) return { total: entry.included ? { quantity: entry.quantity, unit: entry.unit } : null, unitConflict: false };
   const { parts } = partsOf(readings, true);
   if (!parts.length) return { total: null, unitConflict: false };
   if (!oneUnit(parts)) return { total: null, unitConflict: true };
-  return { total: { quantity: itemPartsTotal(parts.map(({ quantity }) => quantity)) }, unitConflict: false };
+  return { total: { quantity: itemPartsTotal(parts.map(({ quantity }) => quantity)), unit: parts[0].unit }, unitConflict: false };
 }
 
-function gapOf(item: ItemTablePoste, basis: { quantity: number } | null, complete: boolean): ItemTableLine["gap"] {
+function gapOf(item: ItemTablePoste, basis: { quantity: number; unit?: string | null } | null, complete: boolean): ItemTableLine["gap"] {
   if (item.referenceQuantity === null || item.referenceQuantity < 0 || !basis || !complete) return null;
   const pair = compareQuantityPairs([{ reference: item.referenceQuantity, measured: basis.quantity }])!;
   const quantity = (Math.round(basis.quantity * SCALE) - Math.round(item.referenceQuantity * SCALE)) / SCALE;
-  return { quantity, percent: item.referenceQuantity > 0 ? Math.round(quantity / item.referenceQuantity * 100 * 100) / 100 : null,
+  return { quantity, unit: basis.unit ?? null,
+    percent: item.referenceQuantity > 0 ? Math.round(quantity / item.referenceQuantity * 100 * 100) / 100 : null,
     requiresReview: pair.requiresReview };
 }
 

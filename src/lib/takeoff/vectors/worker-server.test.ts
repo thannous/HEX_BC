@@ -282,7 +282,7 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     // The item names the groups it measures: never the proposal under the margin.
     expect(network[0].geometry).toMatchObject({ network: "EU", groups: [first.id] });
     expect(network[0].geometry.length_m).toBeCloseTo((900 * 25.4 / 72) * 50 / 1000, 2);
-    expect(record.decisions).toEqual({ prompt_version: "takeoff-vector-groups-v2", rules_version: 5, filtered: { grey: 2 },
+    expect(record.decisions).toEqual({ prompt_version: "takeoff-vector-groups-v2", rules_version: 6, filtered: { grey: 2 },
       ruled: { same_colour: 0, band: 0, propagated: 0 }, candidates: 2, eligible: 2, left_out: 0, dedicated_left_out: 0, answered: 2,
       calls: { batch: 1, dedicated: 0, failed: 0 }, total_tokens: 1000, latency_ms: 0, stop: null });
     // The proposal under the margin and the two grey groups stay « à revoir ».

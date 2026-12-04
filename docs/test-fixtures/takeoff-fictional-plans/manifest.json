@@ -335,6 +335,36 @@
       "role": "truth",
       "duplicate_of": null,
       "notes": "Cinq traits par tube au 1/50 : axe, deux parois, deux bords de calorifuge. Trois diamètres, coudes, piquage et conduites voisines."
+    },
+    {
+      "id": "d-plan-82",
+      "lot": "d",
+      "kind": "plan",
+      "drive_id": "fictional-plans:hors-liste-le-long",
+      "original_title": "Plan fictif · Réseau hors liste le long d’un réseau",
+      "project": "Jeu fictif de plomberie à vérité calculée (TI-747)",
+      "file_type": "pdf",
+      "file_size": 3994,
+      "modified_time": "2026-12-01T00:00:00Z",
+      "raw_status": "binary",
+      "raw_path": "raw/d-plan-82.pdf",
+      "sha256": "2b6ccd9b0a9416b7bc3b8b47ddbf35fa45e399aaca9198ca0edd920b7b2feb7a",
+      "structure_check": {
+        "status": "passed",
+        "method": "pdf-lib : PDF relu après sa génération, nombre de pages",
+        "detail": null
+      },
+      "pages": 1,
+      "format": "A3",
+      "scale": "1/100",
+      "index": "A",
+      "vector": true,
+      "ocg_count": 0,
+      "level": "R+11",
+      "zone": null,
+      "role": "truth",
+      "duplicate_of": null,
+      "notes": "L’« eau mitigée » (EM), hors de la liste du métré, longe l’eau chaude à 12 cm, d’un trait recouvert d’un trait plus clair ; aucun libellé ne la désigne sur le plan, seule la légende la nomme."
     }
   ]
 }

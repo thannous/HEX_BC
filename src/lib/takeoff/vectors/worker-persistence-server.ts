@@ -33,8 +33,10 @@ function hasArrivalEvidence(record: VectorPageOutcome["items"][number]) {
     ? unit === "m2" && (geometry.polygon_m?.length ?? 0) >= 6
     : unit === "ml" && geometry.segments_m.length > 0
       && geometry.network !== null && geometry.material !== null && geometry.dn !== null;
+  // A class a model or a geometric rule gave is measured and shown, never selected without the estimator (TI-704).
   return Boolean(record.item.evidence?.trim()) && localizable && !hasRetainedDoubt(doubts)
-    && !doubts.some(doubt => doubt === "DN_FROM_NEIGHBOUR_ONLY" || doubt === "LABEL_CONFLICT" || doubt === "CLASS_FROM_MODEL");
+    && !doubts.some(doubt => doubt === "DN_FROM_NEIGHBOUR_ONLY" || doubt === "LABEL_CONFLICT" || doubt === "CLASS_FROM_MODEL"
+      || doubt === "CLASS_FROM_RULE");
 }
 
 /** Result warnings use the existing exchange channel so older clients can still open the vector page. */

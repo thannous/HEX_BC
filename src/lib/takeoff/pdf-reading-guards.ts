@@ -14,7 +14,7 @@ export function isPdfMimeType(mimeType: string) {
 
 export function canReviewUnmeasuredPlanQuantities({ preparationSnapshot }: DownloadedTakeoffFile) {
   const objective = preparationSnapshot?.preparation.objective;
-  return objective === "measure_all" || (Array.isArray(objective) &&
+  return Boolean(preparationSnapshot?.preparation.conventions.uncertainty_policy) || objective === "measure_all" || (Array.isArray(objective) &&
     TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES.some((measurement) => objective.includes(measurement)));
 }
 

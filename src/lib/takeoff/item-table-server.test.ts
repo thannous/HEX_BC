@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
@@ -15,6 +16,7 @@ import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemRevi
 import { describeItemUncertainty } from "./item-uncertainty";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
+const OTHER_PROJECT = "88888888-8888-4888-8888-888888888888";
 const TENANT = "77777777-7777-4777-8777-777777777777";
 const MEMBER = "22222222-2222-4222-8222-222222222222";
 const PLAN = "55555555-5555-4555-8555-555555555555";
@@ -63,6 +65,11 @@ let jobRows: Array<Record<string, unknown>> = [];
 let visiblePlanFiles: string[] | null = null;
 /** The answers' counted marks states (lot 5), as a member reads them. */
 let marksStates: Array<{ answer_id: string; revision: number }> = [];
+/**
+ * The recorded sources of the affaire's latest list revision; its earlier revision has the other origin, and another
+ * affaire's revision of a DPGF list stands beside them.
+ */
+let listSources: unknown = { kind: "template" };
 const ranges: Array<[number, number]> = [];
 
 function memberClient() {
@@ -71,7 +78,13 @@ function memberClient() {
     const data = table === "plan_files" ? (visiblePlanFiles ?? []).map((id) => ({ id }))
       : table === "affaire_intake_documents" ? []
       : table === "takeoff_items" ? takeoffRows
-      : table === "takeoff_list_revisions" ? [{ id: "44444444-4444-4444-8444-444444444444", revision: 2, item_count: sectionRows?.length ?? 2 }]
+      : table === "takeoff_list_revisions" ? [
+        { id: "55555555-5555-4555-8555-555555555555", revision: 9, item_count: 1, sources: { kind: "dpgf" }, tenant_id: TENANT, project_id: OTHER_PROJECT },
+        // The earlier revision comes first, as a table without order may give it.
+        { id: "33333333-3333-4333-8333-333333333333", revision: 1, item_count: 1, tenant_id: TENANT, project_id: PROJECT,
+          sources: (listSources as { kind?: string } | null)?.kind === "dpgf" ? { kind: "template", templateKey: "plomberie" } : { kind: "dpgf" } },
+        { id: "44444444-4444-4444-8444-444444444444", revision: 2, item_count: sectionRows?.length ?? 2, sources: listSources, tenant_id: TENANT,
+          project_id: PROJECT }]
         : table === "takeoff_list_revision_entries" ? sectionRows ?? []
         : table === "takeoff_item_review_events" ? events
           : table === "takeoff_jobs" ? jobRows
@@ -84,7 +97,17 @@ function memberClient() {
     let referenceOnly = false;
     let order: { column: string; ascending: boolean } | null = null;
     let range: [number, number] | null = null;
-    for (const method of ["select", "in", "limit", "is"]) builder[method] = () => builder;
+    let columns: string[] | null = null;
+    let limit: number | null = null;
+    for (const method of ["in", "is"]) builder[method] = () => builder;
+    builder.limit = (count: number) => {
+      limit = count;
+      return builder;
+    };
+    builder.select = (selected: string) => {
+      columns = selected.split(",").map((column) => column.trim());
+      return builder;
+    };
     builder.not = (column: string, operator: string, value: unknown) => {
       if (column === "reference_quantity" && operator === "is" && value === null) referenceOnly = true;
       return builder;
@@ -104,6 +127,15 @@ function memberClient() {
     };
     const result = () => {
       if (referenceOnly) return data.filter((row) => "reference_quantity" in row && row.reference_quantity !== null);
+      // A revision is read by its tenant and affaire, in the order and up to the limit asked, with the columns selected only.
+      if (table === "takeoff_list_revisions") {
+        const picked = columns;
+        const by = order;
+        const rows = (data as Array<Record<string, unknown>>).filter((row) => filters.every(([column, value]) => row[column] === value));
+        if (by) rows.sort((left, right) => (Number(left[by.column]) - Number(right[by.column])) * (by.ascending ? 1 : -1));
+        return rows.slice(0, limit ?? rows.length)
+          .map((row) => picked ? Object.fromEntries(picked.map((column) => [column, row[column]])) : row);
+      }
       if (table !== "takeoff_item_review_events") return data;
       const sorted = data.filter((row) => filters.every(([column, value]) => row[column] === value));
       const by = order;
@@ -170,6 +202,7 @@ beforeEach(() => {
   jobRows = [];
   visiblePlanFiles = null;
   marksStates = [];
+  listSources = { kind: "template" };
   sectionRows = null;
   tableRows = [tableRow(0), tableRow(1)];
   takeoffRows = [{ id: rowId(0), quantity: 3, unit: "u", is_verified: false, is_excluded: false, rules_stale: false, rule_results: [], confidence: 0.4, evidence: "Symboles",
@@ -213,6 +246,33 @@ describe("readAffaireItemTable", () => {
     expect(result.facets.families).toHaveLength(501);
     expect(result.facets.sections).toEqual([{ value: "Plomberie", count: 501 }]);
     expect(result.page.total).toBe(501);
+  });
+
+  it("gives the origin of the affaire's list, read from its latest revision's sources, only when asked", async () => {
+    listSources = { kind: "dpgf", importId: "66666666-6666-4666-8666-666666666666" };
+    expect(await readAffaireItemTable(PROJECT, affaireQuery)).not.toHaveProperty("listOrigin");
+    expect(await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeListOrigin: true })).toMatchObject({ listOrigin: "dpgf" });
+    expect(await readAffaireItemLine(PROJECT, itemId(0), false, true)).toMatchObject({ listOrigin: "dpgf" });
+    expect(await readAffaireItemLine(PROJECT, itemId(0))).not.toHaveProperty("listOrigin");
+    listSources = { kind: "template", templateKey: "plomberie" };
+    expect(await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeListOrigin: true })).toMatchObject({ listOrigin: "template" });
+    expect(await readAffaireItemLine(PROJECT, itemId(0), false, true)).toMatchObject({ listOrigin: "template" });
+  });
+
+  // TI-775: a tab opened before `gap.unit` checks a gap with a strict object of three properties and refuses the whole answer
+  // when it carries a fourth; the unit goes only to a client that asks for it, as the list's origin does.
+  it("gives the gap of the quantity to retain its unit only when asked, in the shape an earlier client accepts otherwise", async () => {
+    seedGapRows();
+    const earlierGap = z.object({ quantity: z.number(), percent: z.number().nullable(), requiresReview: z.boolean() }).strict();
+    const gaps = (lines: readonly { gap: unknown }[]) => lines.flatMap(({ gap }) => gap ? [gap] : []);
+    const earlier = gaps((await readAffaireItemTable(PROJECT, affaireQuery)).page.lines);
+    expect(earlier.length).toBeGreaterThan(0);
+    for (const gap of earlier) expect(earlierGap.safeParse(gap).success).toBe(true);
+    const asked = gaps((await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeGapUnit: true })).page.lines);
+    expect(asked).toHaveLength(earlier.length);
+    for (const gap of asked) expect(gap).toHaveProperty("unit", "u");
+    expect(earlierGap.safeParse((await readAffaireItemLine(PROJECT, itemId(0)))?.line.gap).success).toBe(true);
+    expect((await readAffaireItemLine(PROJECT, itemId(0), false, false, true))?.line.gap).toHaveProperty("unit", "u");
   });
 
   it("checks for a DPGF quantity across the revision only when requested, including a zero reference", async () => {

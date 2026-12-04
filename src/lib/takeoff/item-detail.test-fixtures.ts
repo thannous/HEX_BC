@@ -1,3 +1,4 @@
+import type { ItemListOrigin } from "./item-comparison";
 import type { ItemDetailQueueRequest, ItemDetailReader } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailPlanRequest, ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
@@ -152,6 +153,7 @@ export function fixtureItemDetailReader(input: {
   views?: Record<string, ItemDetailPlanView>;
   holdPages?: Promise<void>;
   earlier?: Array<{ itemId: string; planKey: string; jobId: string }>;
+  listOrigin?: ItemListOrigin | null;
 }): { reader: ItemDetailReader; calls: FixtureReaderCalls } {
   const items = input.items ?? DETAIL_ITEMS;
   const readings = input.readings ?? DETAIL_READINGS;
@@ -162,7 +164,8 @@ export function fixtureItemDetailReader(input: {
   const table = (request: { offset?: number; focusItemId?: string | null }) => {
     const read = fixtureItemTable({ items, readings, entries: input.entries, plans: DETAIL_PLANS, limit, canReview: input.canReview,
       ...request });
-    return { page: read.page, canReview: read.canReview, names: read.names, plans: read.plans };
+    return { page: read.page, canReview: read.canReview, names: read.names, plans: read.plans,
+      ...(input.listOrigin !== undefined && { listOrigin: input.listOrigin }) };
   };
   const reader: ItemDetailReader = {
     async readQueue(request) {
@@ -178,7 +181,8 @@ export function fixtureItemDetailReader(input: {
       const all = fixtureItemTable({ items: [...items, ...(input.outside ?? [])], readings, entries: input.entries, plans: DETAIL_PLANS,
         limit: 1000, canReview: input.canReview });
       const line = all.page.lines.find((entry) => entry.itemId === itemId);
-      return line ? { line, canReview: all.canReview, names: all.names, plans: all.plans } : null;
+      return line ? { line, canReview: all.canReview, names: all.names, plans: all.plans,
+        ...(input.listOrigin !== undefined && { listOrigin: input.listOrigin }) } : null;
     },
     async resolvePlan(request) {
       calls.plans.push(request);

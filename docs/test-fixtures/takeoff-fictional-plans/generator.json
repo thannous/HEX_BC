@@ -633,6 +633,63 @@
       ],
       "outside_truth": [],
       "decoys": []
+    },
+    {
+      "document": "d-plan-82",
+      "case": "hors-liste-le-long",
+      "title": "Réseau hors liste le long d’un réseau",
+      "isolates": "L’« eau mitigée » (EM), hors de la liste du métré, longe l’eau chaude à 12 cm, d’un trait recouvert d’un trait plus clair ; aucun libellé ne la désigne sur le plan, seule la légende la nomme.",
+      "level": "R+11",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 43.1,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 34.9,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 35.514,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [
+        {
+          "label": "EM - PER DN 16",
+          "length_m": 15.58,
+          "color": "#e67e22",
+          "expected": "à revoir : « eau mitigée » n’est aucun réseau de la liste ; le long de l’eau chaude, elle ne prend ni sa famille ni aucune longueur"
+        }
+      ],
+      "decoys": []
     }
   ],
   "overview_detail": {
@@ -655,6 +712,7 @@
     "raw/d-plan-79.pdf",
     "raw/d-plan-80.pdf",
     "raw/d-plan-81.pdf",
+    "raw/d-plan-82.pdf",
     "ti-699-ensemble-detail/plan-detail-R+1-Z2.pdf",
     "ti-699-ensemble-detail/plan-ensemble-R+1-Z1.pdf",
     "ti-699-ensemble-detail/truth.json",
@@ -669,6 +727,7 @@
     "truth/d-plan-79.json",
     "truth/d-plan-80.json",
     "truth/d-plan-81.json",
+    "truth/d-plan-82.json",
     "truth/measured/d-plan-71.json",
     "truth/measured/d-plan-72.json",
     "truth/measured/d-plan-73.json",
@@ -680,6 +739,7 @@
     "truth/measured/d-plan-79.json",
     "truth/measured/d-plan-80.json",
     "truth/measured/d-plan-81.json",
+    "truth/measured/d-plan-82.json",
     "truth/noise.json",
     "truth/pages/d-plan-71.json",
     "truth/pages/d-plan-72.json",
@@ -691,6 +751,7 @@
     "truth/pages/d-plan-78.json",
     "truth/pages/d-plan-79.json",
     "truth/pages/d-plan-80.json",
-    "truth/pages/d-plan-81.json"
+    "truth/pages/d-plan-81.json",
+    "truth/pages/d-plan-82.json"
   ]
 }

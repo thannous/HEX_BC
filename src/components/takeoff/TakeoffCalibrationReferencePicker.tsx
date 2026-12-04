@@ -9,16 +9,19 @@ import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import type { Point } from "@/lib/takeoff/vectors/geometry";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
+import { cn } from "@/lib/utils";
 
 type ReferenceLine = NonNullable<NonNullable<TakeoffPreparation["conventions"]["calibration"]>["reference_line"]>;
 const movement: Record<string, readonly [number, number]> = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 };
 
-export function TakeoffCalibrationReferencePicker({ projectId, documentId, page, onUse, onClose }: {
+export function TakeoffCalibrationReferencePicker({ projectId, documentId, page, requireSinglePagePdf = false, fillHeight = false, onUse, onClose }: {
   projectId: string;
   documentId: string;
   page: number;
+  requireSinglePagePdf?: boolean;
+  fillHeight?: boolean;
   onUse: (line: ReferenceLine) => void;
   onClose: () => void;
 }) {
@@ -41,6 +44,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
     url: async () => unwrapTakeoffActionResult(await getTakeoffPreparationSourcePreviewAction({ projectId, documentId })).url,
   } });
   const size = plan.size;
+  const multiplePages = requireSinglePagePdf && (plan.pageCount ?? 0) > 1;
   const [first, second] = points;
   const defaultPoint = size && { x: size.width / 2, y: size.height / 2 };
   const valid = first && second && dimensionSpan([first, second]) > 0;
@@ -88,14 +92,15 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       if (active.current) setSaving(false);
     }
   };
-  return <div className="space-y-2 rounded-control border border-border p-2">
+  return <div className={cn("rounded-control border border-border p-2", fillHeight ? "flex min-h-48 flex-1 flex-col gap-2" : "space-y-2")}>
     <p role="status" className="text-xs">
-      {plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." : !plan.painted ? "Ouverture du plan…" :
+      {multiplePages ? "Ce PDF contient plusieurs pages. Retenez la page à calibrer dans les options du métré." :
+        plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." : !plan.painted ? "Ouverture du plan…" :
         second ? (valid ? "La première cote est pointée." : "Pointez deux extrémités distinctes.") :
         first ? "Pointez la fin de la première cote." : "Pointez le début de la première cote."}
     </p>
-    {!second && plan.painted && <p className="text-xs text-muted-foreground">Cliquez sur le plan ou utilisez les flèches puis Entrée. Maintenez Maj pour un déplacement plus grand.</p>}
-    <div className="flex flex-wrap gap-1">
+    {!multiplePages && !second && plan.painted && <p className="text-xs text-muted-foreground">Cliquez sur le plan ou utilisez les flèches puis Entrée. Maintenez Maj pour un déplacement plus grand.</p>}
+    <div className="flex shrink-0 flex-wrap gap-1">
       <Button type="button" size="xs" variant="outline" aria-label="Réduire le plan de calibration" disabled={scale <= 0.5}
         onClick={() => setScale(value => value / 2)}>−</Button>
       <Button type="button" size="xs" variant="outline" aria-label="Agrandir le plan de calibration" disabled={scale >= 4}
@@ -104,10 +109,11 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         onClick={() => { setPoints([]); setCursor(null); setError(""); }}>Reprendre le pointage</Button>}
       <Button type="button" size="xs" variant="ghost" onClick={onClose}>Fermer le pointage</Button>
     </div>
-    <div ref={viewport} className="max-h-80 overflow-auto rounded-control border border-border-subtle bg-surface-subtle p-1">
+    <div ref={viewport} role="region" aria-label="Vue du plan de calibration"
+      className={cn("overflow-auto rounded-control border border-border-subtle bg-surface-subtle p-1", fillHeight ? "min-h-0 flex-1" : "max-h-80")}>
       <button type="button" aria-label={`Plan de calibration, page ${page}`}
         className="relative block cursor-crosshair focus-visible:outline-2 focus-visible:outline-primary"
-        disabled={!plan.painted || saving} onClick={pick} onKeyDown={move}>
+        disabled={multiplePages || !plan.painted || saving} onClick={pick} onKeyDown={move}>
         <canvas aria-hidden ref={canvas} className="block max-w-none" />
         {size && <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.width * scale} height={size.height * scale}
           viewBox={`0 0 ${size.width} ${size.height}`}>
@@ -119,7 +125,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         </svg>}
       </button>
     </div>
-    {valid && <Button type="button" size="sm" disabled={saving || !plan.painted} onClick={() => void save()}>Utiliser cette cote</Button>}
+    {valid && <Button type="button" size="sm" className="self-start" disabled={saving || !plan.painted} onClick={() => void save()}>Utiliser cette cote</Button>}
     {error && <p role="alert" className="text-xs text-danger">{error}</p>}
   </div>;
 }

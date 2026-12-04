@@ -94,15 +94,29 @@ test("brief document associations remain distinct from proof after edit and relo
   await expect(editedRow.getByRole("button")).toHaveCount(0);
   await expect(unsourcedRow).toContainText(NO_SOURCE_LABEL);
   await expect(brief.getByText("À confirmer", { exact: true })).toBeVisible();
+  await browser.evaluate(() => {
+    const originalGet = Storage.prototype.getItem;
+    const originalSet = Storage.prototype.setItem;
+    Storage.prototype.getItem = function (key) {
+      if (key.startsWith("brief-review:")) throw new DOMException("Brief storage unavailable", "SecurityError");
+      return originalGet.call(this, key);
+    };
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("brief-review:")) throw new DOMException("Brief storage unavailable", "SecurityError");
+      originalSet.call(this, key, value);
+    };
+    return null;
+  });
   await reviewBriefSections(screen);
   await brief.getByRole("button", "Confirmer le brief", { exact: true }).tap();
-  const confirmation = screen.getByRole("alertdialog", "Confirmer ce brief ?", { exact: true });
-  await expect(confirmation).toContainText("ne transforme pas une inférence en preuve");
-  await confirmation.getByRole("button", "Annuler", { exact: true }).tap();
+  const confirmation = screen.getByRole("region", "Préparer le métré", { exact: true });
+  await confirmation.getByText("Points ouverts du brief", { exact: true }).tap();
+  await expect(confirmation.getByText("Ces points restent à traiter après confirmation.", { exact: true })).toBeVisible();
+  await confirmation.getByRole("button", "Retour au brief", { exact: true }).tap();
   await expect(brief.getByText("À confirmer", { exact: true })).toBeVisible();
   await reviewBriefSections(screen);
   await brief.getByRole("button", "Confirmer le brief", { exact: true }).tap();
-  await confirmation.getByRole("button", "Confirmer sans analyser", { exact: true }).tap();
+  await confirmation.getByRole("button", "Confirmer le brief seul", { exact: true }).tap();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();
   await browser.reload();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();

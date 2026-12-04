@@ -3,6 +3,7 @@ import { findPlanRevisionConflicts, getDeclaredPlanReference, hasCyclicPlanRevis
 import { createEmptyTakeoffPreparation, type TakeoffPreparation, type TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 
 export const DETAILED_TAKEOFF_PROCESSING = { level: "C", provider: "chatgpt" } as const;
+export const DEFAULT_DOSSIER_SCOPE_INCLUSION = "Toutes les pages et tous les ouvrages des plans retenus";
 
 export function isDossierDefaultSource(source: TakeoffPreparationSource, planSetId: string) {
   return source.kind === "cctp" || source.kind === "dpgf" || (source.kind === "plan" && source.plan_set_id === planSetId);
@@ -79,7 +80,7 @@ export function buildDeducedTakeoffPreparation(input: {
     processing: DETAILED_TAKEOFF_PROCESSING,
     scope: namesScope ? preparation.scope : {
       ...preparation.scope,
-      inclusions: ["Toutes les pages et tous les ouvrages des plans retenus"],
+      inclusions: [DEFAULT_DOSSIER_SCOPE_INCLUSION],
       confirmed: false,
     },
     sources,
@@ -107,7 +108,9 @@ export function reopenDeducedPlanCandidates(sources: TakeoffPreparationSource[])
   return plans;
 }
 
-export function resolveDeducedPlanVersions(preparation: TakeoffPreparation): TakeoffPreparation {
+export function resolveDeducedPlanVersions(preparation: TakeoffPreparation, {
+  combineIdenticalPlans = true,
+}: { combineIdenticalPlans?: boolean } = {}): TakeoffPreparation {
   const draft = structuredClone(preparation);
   const plans = reopenDeducedPlanCandidates(draft.sources);
   const choices = validPlanRevisionDecisions(plans, draft.plan_revision_decisions ?? []);
@@ -136,8 +139,8 @@ export function resolveDeducedPlanVersions(preparation: TakeoffPreparation): Tak
     omitted.alternate_of = keep.document_id;
   }
   const calibrationId = draft.conventions.calibration?.document_id;
-  const activePlans = plans.filter((plan) => plan.active).sort((a, b) =>
-    Number(b.document_id === calibrationId) - Number(a.document_id === calibrationId) || a.document_id.localeCompare(b.document_id));
+  const activePlans = combineIdenticalPlans ? plans.filter((plan) => plan.active).sort((a, b) =>
+    Number(b.document_id === calibrationId) - Number(a.document_id === calibrationId) || a.document_id.localeCompare(b.document_id)) : [];
   for (const source of activePlans) {
     if (!source.content_hash) continue;
     const prior = retained.get(source.content_hash);

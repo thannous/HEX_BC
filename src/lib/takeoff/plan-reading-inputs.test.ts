@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PlanReadingReference, planReadingObjective, planReadingPreparation, planReadingReferenceSources, planReadingReservations, planReadingRole,
+  PlanReadingReference, planReadingObjective, planReadingPreparation, planReadingReferenceSources, planReadingReservationReach,
+  planReadingReservations, planReadingRole,
 } from "@/lib/takeoff/plan-reading-inputs";
 import { takeoffPreparationSourceSchema, type TakeoffPreparationUnknown } from "@/lib/takeoff/preparation";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
@@ -35,6 +36,25 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
     ] });
     expect(told).toEqual(["membre", "du-plan", "du-cctp", "source_revision:plan"].map((id) => ({
       question: `Question ${id} ?`, answer: `Réponse ${id}.`, status: "answered" })));
+  });
+
+  // The screen of the preparation says it under each reservation from this function, so both read one rule.
+  it("says of each reservation whether a reading is told it, and why not", () => {
+    const reach = (id: string, piece: string | null) => planReadingReservationReach(SOURCES, { id, source_document_id: piece });
+    expect([reach("membre", null), reach("du-plan", "plan"), reach("du-cctp", "cctp"), reach("source_revision:plan", null),
+      reach("de-la-dpgf", "dpgf"), reach("de-l-annexe", "annexe"), reach("de-la-dpgf-ecartee", "dpgf-ecartee"),
+      reach("source_revision:dpgf", null), reach("d-une-piece-retiree", "piece-retiree"), reach("source_revision:retiree", null)])
+      .toEqual(["told", "told", "told", "told", "piece_not_read", "piece_not_read", "piece_not_read", "piece_not_read",
+        "piece_missing", "piece_missing"]);
+  });
+
+  it("tells no reservation of an identifier one of whose sources no reading receives", () => {
+    const twice = [source("double", "plan"), source("double", "dpgf")];
+    const unknown: TakeoffPreparationUnknown = { id: "du-double", question: "Hauteur ?", impact: "reservation", status: "answered",
+      answer: "2,50 m", responsible: null, source_document_id: "double", page: null };
+    expect(planReadingReservationReach(twice, unknown)).toBe("piece_not_read");
+    expect(planReadingReservationReach([...twice].reverse(), unknown)).toBe("piece_not_read");
+    expect(planReadingReservations({ sources: twice, unknowns: [unknown] })).toEqual([]);
   });
 
   it("asks a reading the plans' quantities where the member chose to compare with the DPGF, and points it at no piece", () => {

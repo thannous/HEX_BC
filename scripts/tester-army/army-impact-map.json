@@ -670,6 +670,7 @@
         "e2e/army/takeoff/contracts.e2e.ts",
         "e2e/army/takeoff/intake-dossier.e2e.ts",
         "e2e/army/takeoff/page-once.e2e.ts",
+        "e2e/army/takeoff/poste-comparaison-dpgf.e2e.ts",
         "e2e/army/takeoff/poste-reading.e2e.ts",
         "e2e/army/takeoff/quantity-rules.e2e.ts",
         "e2e/army/takeoff/targeted-policy.e2e.ts",
@@ -1215,9 +1216,10 @@
     },
     {
       "id": "takeoff-item-table",
-      "note": "Tableau des postes (POSTE-REVUE01 et POSTE-ECART01) : lecture paginée, sélection sur deux pages, décisions, filtres par section et écart DPGF, preuve sur le plan.",
+      "note": "Tableau des postes (POSTE-REVUE01 et POSTE-ECART01) : lecture paginée, sélection sur deux pages, décisions, filtres par section et écart DPGF, preuve sur le plan. Mesurer puis comparer (C6, TI-775) : relevé du plan et sa page, quantité DPGF et écart côte à côte, inchangés après la décision.",
       "paths": [
         "src/components/takeoff/item-table/**",
+        "src/lib/takeoff/item-comparison*.ts",
         "src/components/takeoff/TakeoffActivityCenter.tsx",
         "src/app/api/affaires/[projectId]/takeoff/items/**",
         "src/lib/takeoff/item-table*.ts",
@@ -1229,6 +1231,7 @@
       ],
       "journeys": [
         "e2e/army/takeoff/poste-ecart-preuve.e2e.ts",
+        "e2e/army/takeoff/poste-comparaison-dpgf.e2e.ts",
         "e2e/army/takeoff/poste-bulk-review.e2e.ts",
         "e2e/army/takeoff/poste-detail.e2e.ts",
         "e2e/army/takeoff/poste-send.e2e.ts"

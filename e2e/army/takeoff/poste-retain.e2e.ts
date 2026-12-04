@@ -67,7 +67,7 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   if (scenario !== "rule") await dialog.getByRole("checkbox", /écart/).check();
   await dialog.getByRole("button", "Retenir cette mesure", { exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(screen.getByText("Retenu : 3 u", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Retenu au devis : 3 u", { exact: true })).toBeVisible();
   await expect(screen.getByText("Retenu sur ce plan · 3 u", { exact: true })).toBeVisible();
   const { version, line } = await seedRetainDestination(seeded.projectId, item, owner.tenantId, owner.userId, scenario === "both" ? 2 : reference);
   await app.open(address);
@@ -130,7 +130,7 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
     return document.body.textContent?.includes("Quantité observée · 4 u") ?? false;
   }), { timeout: 20_000 }).toBe(true);
   await expect(screen.getByText(/^Retenu sur ce plan/)).toHaveCount(0);
-  await expect(screen.getByText("Retenu : 3 u", { exact: true })).toHaveCount(0);
+  await expect(screen.getByText("Retenu au devis : 3 u", { exact: true })).toHaveCount(0);
   await expect(screen.getByText("Les éléments sur lesquels vous aviez retenu cette mesure ont changé. Vérifiez la mesure à nouveau.")).toBeVisible();
   await expect(screen.getByText("Quantité observée · 4 u", { exact: true })).toBeVisible();
   await expect(screen.getByText("Référence DPGF · 1 u", { exact: true })).toBeVisible();

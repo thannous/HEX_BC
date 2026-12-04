@@ -39,7 +39,9 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 5 (TI-704, P1 of 1/12/2026): no rule gives a network to a group whose own labels name a fluid outside the
 // nomenclature (it keeps its proposal); the labels anchored on a band withhold a class under 80 % agreement, never one
 // stray leader; for the rules, a label never attaches to its own leader (the models' evidence is unchanged).
-export const GROUP_DECISIONS_VERSION = 5;
+// 6 (TI-704, held-out fictional draw of 4/12/2026): a band gives no family to a group the legend names otherwise than
+// a network, on a row sampled in its own colour, nor to the stroke drawn on that group's axis.
+export const GROUP_DECISIONS_VERSION = 6;
 /** Version of the questions and evidence sent per call; bump on any change. */
 export const GROUP_DECISIONS_PROMPT_VERSION = "takeoff-vector-groups-v2";
 export const GROUP_DECISIONS_LIMITS = {

@@ -314,6 +314,29 @@ function outOfList({ networks, random }: CaseInput): FictionalCase {
   });
 }
 
+/** How far from the axis of the hot water main the mixed water pipe runs: 12 cm, 3.4 pt on paper at 1/100. */
+const ALONG_OFFSET_M = 0.12;
+
+function outOfListAlong({ networks, random }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
+  // The hot water label goes under its pipe: the mixed water runs above it.
+  ECS.tags[0] = { kind: "inline", at: [5.6, 9.2], side: -1 };
+  const y = 9.2 + ALONG_OFFSET_M, from = random.between(3, 4.5, 0.1), to = random.between(16, 18.4, 0.1), rise = random.between(11.2, 12.4, 0.1);
+  const mixed: Pipe = {
+    label: "EM - PER DN 16", key: null,
+    expected: "à revoir : « eau mitigée » n’est aucun réseau de la liste ; le long de l’eau chaude, elle ne prend ni sa famille ni aucune longueur",
+    legend: { code: "EM", description: "Eau mitigée" }, color: "#e67e22", width: 1.4, style: "cased", view: PLAN_VIEW.name, connects: [ECS.label],
+    runs: [[[from, y], [to, y], [to, rise]]],
+    // No label on the plan: the legend alone names it.
+    tags: [],
+  };
+  return witnessSheet({
+    slug: "hors-liste-le-long", sheet: "PF-12", title: "Réseau hors liste le long d’un réseau", level: "R+11", pipes: [EF, ECS, EU, mixed],
+    isolates: "L’« eau mitigée » (EM), hors de la liste du métré, longe l’eau chaude à 12 cm, d’un trait recouvert d’un trait plus clair ; "
+      + "aucun libellé ne la désigne sur le plan, seule la légende la nomme.",
+  });
+}
+
 const AXIS: Stroke = { color: "#ff00ff", width: 0.35, dash: [14, 3, 2, 3] };
 const DUCT: Stroke = { color: "#2e9d5b", width: 0.6 };
 const HATCH: Stroke = { color: "#a6a6a6", width: 0.25 };
@@ -459,7 +482,8 @@ export function witnessCases(seed: number): FictionalCase[] {
   return builders.map((build, index) => build({ networks, random: seededRandom(seed * 1000 + 1 + index) }));
 }
 
-/** Stable document order. The independent single-scale witness follows the original sheets. */
+/** Stable document order. The independent single-scale witness follows the original sheets; a later sheet follows it, with a draw of its own. */
 export function fictionalCases(seed: number): FictionalCase[] {
-  return [...witnessCases(seed), insulatedPipes()];
+  const networks = () => witnessPipes(seededRandom(seed * 1000));
+  return [...witnessCases(seed), insulatedPipes(), outOfListAlong({ networks, random: seededRandom(seed * 1000 + 12) })];
 }

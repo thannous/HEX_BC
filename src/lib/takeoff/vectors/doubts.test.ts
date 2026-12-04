@@ -12,7 +12,7 @@ import type { VectorGroupReading, VectorPageReading } from "@/lib/takeoff/vector
 // - the family takes a network unrelated to the total's (EF for an ECS total), or misses its parent or a sibling;
 // - a run on the same axis as another counts as its twin, or a run outside the band or turned beyond 3° does;
 // - a run of the total of 2 × BAND_MAX_PT exactly is not a fragment;
-// - a doubt that is not retained is not computed (scale, neighbour DN, dashes, conflicts, a model's class).
+// - a doubt that is not retained is not computed (scale, neighbour DN, dashes, conflicts, a model's class, a rule's).
 
 type RunInput = Partial<Omit<NetworkRun, "segment">> & { from?: [number, number]; to?: [number, number] };
 
@@ -103,7 +103,7 @@ describe("the doubts of a vector length (rule version 1)", () => {
     expect(doubtsOf([run(), shared(10.5, ["ECS", "RECS"])])).toEqual([]);
   });
 
-  it("computes the doubts it does not retain: scale, a DN from a neighbour only, dashes, label conflicts, a model's class", () => {
+  it("computes the doubts it does not retain: scale, a DN from a neighbour only, dashes, label conflicts, a model's class, a rule's", () => {
     expect(doubtsOf([run()], total(), { scale: "format" })).toEqual(["SCALE_NOT_CHECKED"]);
     expect(doubtsOf([run()], total(), { scale: "calibrated" })).toEqual([]);
     expect(doubtsOf([run({ attached: "propagated" })])).toEqual(["DN_FROM_NEIGHBOUR_ONLY"]);
@@ -113,5 +113,8 @@ describe("the doubts of a vector length (rule version 1)", () => {
     expect(doubtsOf([run(), run({ dn: null, attached: "conflict", from: [0, 50], length_pt: 5 })])).toEqual(["LABEL_CONFLICT"]);
     expect(doubtsOf([run()], total(), { groups: [group("EF", { source: "decisions", confidence: 0.99 })] })).toEqual(["CLASS_FROM_MODEL"]);
     expect(doubtsOf([run()], total(), { groups: [group("EF", { source: "decisions", confidence: 0.1 })] })).toEqual([]);
+    // A geometric rule's class (TI-704): of this network only, beside a group the legend names.
+    expect(doubtsOf([run()], total(), { groups: [group("EF"), group("EF", { id: "c:band", source: "rule" })] })).toEqual(["CLASS_FROM_RULE"]);
+    expect(doubtsOf([run()], total(), { groups: [group("EF"), group("ECS", { source: "rule" })] })).toEqual([]);
   });
 });
