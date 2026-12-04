@@ -1,6 +1,6 @@
-// Regénère docs/audit/AUDIT-2026-07-inventaire.md depuis :
+// Régénère le registre historique de l'audit depuis :
 //
-//   - la source canonique normalisée JSON versionnée dans docs/user_story ;
+//   - la source canonique docs/audit/AUDIT-2026-07-source.normalized.json ;
 //   - l'export HTML historique, lorsqu'il est disponible.
 //
 //   node scripts/extract-audit-artifact.mjs <source.json|artefact.html> <sortie.md>
@@ -16,6 +16,7 @@
 // Extrait l'audit (27 bugs + 73 constats UX) de l'artefact HTML vers un
 // inventaire markdown exploitable et versionnable.
 import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 
 const parseTableCells = (line) =>
   line
@@ -151,7 +152,7 @@ if (args[0] === "--normalize-ledger") {
     schema_version: 1,
     source_kind: "normalized_audit_ledger",
     provenance: {
-      normalized_from: "docs/audit/AUDIT-2026-07-inventaire.md",
+      normalized_from: basename(ledgerPath),
       original_artifact_url:
         "https://claude.ai/code/artifact/91124126-27a6-4450-ac6d-b9b7745b0403",
       original_html_available: false,
