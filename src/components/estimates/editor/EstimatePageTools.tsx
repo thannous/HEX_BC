@@ -5,7 +5,7 @@ import { canWriteEstimateWorkflows, type EstimateTenantRole } from "@/lib/estima
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { formatDecimalInput, parseQuantity } from "@/lib/numeric-input/parsers";
 import type { ColumnKey } from "@/hooks/useColumnVisibility";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { readEstimateLineTakeoffPlan } from "@/app/dashboard/_actions/estimate-takeoff";
 import { estimateLineTakeoffItemIds } from "@/lib/takeoff/page-contributions";
@@ -27,6 +27,9 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import type { ExclusionsProposal, ProposalSession, PasteSession, PasteProposal } from "./proposal-context";
+
+import { StructureProposalDialog, type StructureProposal } from "./StructureProposalDialog";
+import { sectionDestinationAllowed, sectionPlacement } from "@/lib/estimates/structure-proposal";
 
 type Props = {
   canReadSendControl?: boolean;
@@ -114,9 +117,9 @@ async function searchWhileIdle(versionId: string, title: string, signal: AbortSi
   }
 }
 
-function build(lookup: { current: AbortController | null }, active: { current: ProposalSession | null }, versionId: string, isAdmin: boolean, editable: boolean, read: () => Props, navigate: (href: string) => void) {
+function build(openStructure: (value: StructureProposal) => void, lookup: { current: AbortController | null }, active: { current: ProposalSession | null }, versionId: string, isAdmin: boolean, editable: boolean, read: () => Props, navigate: (href: string) => void) {
   let busy = false;
-  function reserve() {
+  function reserve(destinationValid = () => true) {
     const controller = new AbortController();
     const token = read().meta.getVersionToken();
     if (!token) throw new Error("Version indisponible.");
@@ -124,7 +127,7 @@ function build(lookup: { current: AbortController | null }, active: { current: P
     const session: PasteSession = {
       token,
       signal: controller.signal,
-      valid: () => !controller.signal.aborted && writable(read()) && read().versionId === versionId && token === read().meta.getVersionToken(),
+      valid: () => !controller.signal.aborted && writable(read()) && read().versionId === versionId && destinationValid() && token === read().meta.getVersionToken(),
       beforeSend: queuedToken => {
         if (queuedToken !== token || !session.valid()) throw new Error("Proposition annulée ou périmée.");
         sending = true;
@@ -185,6 +188,21 @@ function build(lookup: { current: AbortController | null }, active: { current: P
   }
   return [
     ...(editable ? [
+      tool("preparer_structure_devis", "Préparer un à huit titres de sections à ajouter sous une même destination.", z.strictObject({
+        section: z.uuid().nullable(),
+        titres: z.array(text(200)).min(1).max(8),
+      }), false, ({ section, titres }, signal) => {
+        const table = read().meta.editorTableProps;
+        if (!ready() || !table.appendSections) return awaitingSave;
+        const validParent = () => sectionDestinationAllowed(read().meta.editorTableProps.items, section);
+        let placement;
+        try { placement = sectionPlacement(table.items, section, table.maxSectionDepth); }
+        catch (error) { return { erreur: error instanceof Error ? error.message : "Destination invalide." }; }
+        const session = reserve(validParent);
+        signal.addEventListener("abort", session.finish, { once: true, signal: session.signal });
+        openStructure({ id: crypto.randomUUID(), section, titres, placement, session });
+        return { nombre: titres.length, indication: "Aperçu ouvert. Le chiffreur doit valider la création." };
+      }, true),
       tool("preparer_lignes_brouillon", "Préparer de 1 à 8 lignes dans l’aperçu du collage, dans une seule section.", z.strictObject({
         section: z.uuid().nullable(), lignes: z.array(z.strictObject({
           designation: text(200), quantite: z.number().min(0).max(1000000).multipleOf(0.001).refine(value => parseQuantity(formatDecimalInput(value)) === value), unite: text(32).refine(value => Boolean(normalizeMeasurementUnit(value).unitCode)),
@@ -366,6 +384,8 @@ function build(lookup: { current: AbortController | null }, active: { current: P
 export function EstimatePageTools(props: Props) {
   const { meta, versionId } = props;
   const router = useRouter();
+  const [structure, setStructure] = useState<StructureProposal | null>(null);
+  const closeStructure = useCallback(() => setStructure(current => current === structure ? null : current), [structure]);
   const latest = useRef(props);
   useLayoutEffect(() => { latest.current = props; }, [props]);
   const isAdmin = meta.drawerProps.isAdmin;
@@ -377,8 +397,8 @@ export function EstimatePageTools(props: Props) {
     if (active.current && !active.current.valid()) active.current.finish();
   });
   useLayoutEffect(() => () => active.current?.finish(), []);
-  const tools = useMemo(() => build(lookup, active, versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
+  const tools = useMemo(() => build(setStructure, lookup, active, versionId, isAdmin, editable, () => latest.current, href => router.push(href)), [versionId, isAdmin, editable, router]);
   const declared = useMemo(() => tools.filter(tool => tool.name === "lire_blocages_envoi" ? props.canReadSendControl : !props.onlySendControl), [tools, props.canReadSendControl, props.onlySendControl]);
   useWebMcpTools(true, declared);
-  return null;
+  return structure && meta.editorTableProps.appendSections ? <StructureProposalDialog proposal={structure} append={meta.editorTableProps.appendSections} key={structure.id} close={closeStructure} /> : null;
 }

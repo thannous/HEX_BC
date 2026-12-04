@@ -1,5 +1,7 @@
 "use client";
 
+import type { AppendSections } from "@/lib/estimates/structure-proposal";
+import { EstimateApiError, isEstimateApiError } from "@/lib/estimates/client-errors";
 import type { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsOperation";
 
@@ -190,7 +192,7 @@ export function useEstimateEditorPasteController({
       beforeSend?: (token: string) => void;
       actionLabel: string;
       historyLabel: string;
-      messages: { create: string; reposition: string };
+      messages: { create: string; reposition: string; refused?: string };
       resolvePlacement: (snapshot: EditorEstimateItem[]) => RowPlacement | string;
       buildPayloads: (input: {
         versionId: string;
@@ -268,8 +270,11 @@ export function useEstimateEditorPasteController({
             const failedResult = batchResult.results.find(
               (result) => result.status === "error"
             );
+            if (messages.refused && failedResult) {
+              throw new EstimateApiError(failedResult.message, 422, undefined, failedResult.code);
+            }
             throw new Error(
-              failedResult?.message ??
+              messages.refused ?? failedResult?.message ??
                 "Une opération de création groupée a échoué."
             );
           }
@@ -305,6 +310,10 @@ export function useEstimateEditorPasteController({
         }
       } catch (error) {
         if (!isDocumentCurrent() || getVersionSnapshot()?.id !== targetVersionId) return null;
+        if (messages.refused && isEstimateApiError(error) && error.code === "LOCK_REQUIRED") {
+          reportError(messages.refused + " " + error.message);
+          throw error;
+        }
         const hasConflict = handleVersionConflict(error, {
           persistDraft: true,
         });
@@ -316,6 +325,9 @@ export function useEstimateEditorPasteController({
           return null;
         }
         if (hasConflict) return null;
+        if (messages.refused && isEstimateApiError(error) && [400, 401, 403, 404, 409, 413, 422].includes(error.status) && error.code && error.code !== "BATCH_OUTCOME_UNKNOWN") {
+          throw new Error(messages.refused + " " + error.message);
+        }
         throw new Error(
           resolveErrorMessage(
             error instanceof Error
@@ -825,9 +837,27 @@ export function useEstimateEditorPasteController({
     [insertRows]
   );
 
+  const appendSections = useCallback<AppendSections>((parentId, titles, beforeSend, checkPlacement) =>
+    insertRows({
+      actionLabel: "ajouter les sections",
+      historyLabel: "append-sections",
+      messages: { create: "Création des sections impossible.", reposition: "Placement impossible.", refused: "Le lot a été refusé. Aucune section créée." },
+      resolvePlacement: snapshot => {
+        checkPlacement(snapshot, getVersionSnapshot()?.max_section_depth);
+        return { parentId, insertAfterId: null };
+      },
+      beforeSend: token => {
+        checkPlacement(getItemsSnapshot(), getVersionSnapshot()?.max_section_depth);
+        beforeSend(token);
+      },
+      buildPayloads: ({ versionId, nextPosition }) => titles.map(title => ({
+        version_id: versionId, parent_id: parentId, item_type: "section", position: nextPosition(), title,
+      })),
+    }), [getItemsSnapshot, getVersionSnapshot, insertRows]);
+
   const actions = useMemo(
-    () => ({ pasteRows, insertLineBelow, duplicateLineBelow, insertSectionBelow }),
-    [pasteRows, insertLineBelow, duplicateLineBelow, insertSectionBelow]
+    () => ({ appendSections, pasteRows, insertLineBelow, duplicateLineBelow, insertSectionBelow }),
+    [appendSections, pasteRows, insertLineBelow, duplicateLineBelow, insertSectionBelow]
   );
   return { actions };
 }
