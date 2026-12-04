@@ -79,6 +79,12 @@ describe("Correction d’un apport de plan au devis", () => {
       await expect(ui.browser).toHaveURL(/\/edit\?focusItemId=/, { timeout: 60_000 });
       const [line] = (await readOwnedLines(seeded.projectId)).filter((l) => l.item_type === "line");
       expect(line.quantity).toBe(3);
+      // The grid shows before its lease is granted. Leaving in between releases first and is granted after:
+      // the dead page's lease then refuses the save below until it expires.
+      const editableQuantity = ui.browser.locator(
+        `[data-estimate-item-id="${line.id}"] input:enabled[aria-label="Quantité pour Lavabo"]`,
+      );
+      await expect(editableQuantity).toHaveValue("3");
       await app.open(table);
       await waitForHydration(ui.browser);
       const saveLine = async (fields: Record<string, unknown>) => {
@@ -210,9 +216,7 @@ describe("Correction d’un apport de plan au devis", () => {
       expect(changed.quantity).toBe(2);
       expect(changed.inputs.unit_price_ht_cents).toBe(4200);
       await app.open(`/dashboard/estimates/${line.version_id}/edit?focusItemId=${line.id}`);
-      await expect(
-        ui.browser.locator(`[data-estimate-item-id="${line.id}"] input[aria-label="Quantité pour Lavabo"]`),
-      ).toHaveValue("2");
+      await expect(editableQuantity).toHaveValue("2");
       await app.open(table);
       await waitForHydration(ui.browser);
       await saveLine({ unit_code: "m" });
