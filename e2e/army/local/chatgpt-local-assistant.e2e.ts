@@ -1740,21 +1740,11 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await opening.getByRole("button", "Ligne suivante →", exact).click();
     await expect(roundCard(valve.title)).toContainText("Ligne à chiffrer 1 / 3", DEV_SERVER_WORK);
     await expect(chip).toHaveText(`Ligne · ${valve.title}`, DEV_SERVER_WORK);
-    // Review 1, finding 12: the round started by a written question filters the grid on « Lignes à chiffrer ».
-    // « Lignes affichées » sits in the « Contrôles » panel of the command bar.
-    const controls = screen.getByTestId("estimate-editor-controls-button");
-    const shownLines = screen.getByRole("combobox", "Lignes affichées", exact);
-    const panel = async (open: boolean) => {
-      if (await controls.getAttribute("aria-expanded") !== String(open)) await controls.click();
-    };
-    const filter = async () => {
-      await panel(true);
-      const value = await shownLines.inputValue();
-      await panel(false);
-      return value;
-    };
-    await expect(screen.getByLabel(`Quantité pour ${tube.title}`, exact)).toHaveCount(0, DEV_SERVER_WORK);
-    expect(await filter()).toBe("to_price");
+    // Review 1, finding 12: the round started by a written question filters the grid on « Lignes à chiffrer » (the
+    // simplified editor has no « Lignes affichées » select): the priced line is hidden, the lines to price are shown.
+    const tubeRow = screen.getByLabel(`Quantité pour ${tube.title}`, exact);
+    await expect(tubeRow).toHaveCount(0, DEV_SERVER_WORK);
+    await expect(screen.getByLabel(`Quantité pour ${clamp.title}`, exact)).toBeVisible();
 
     // The offer read, retained by its identifier: the card shows the engine's simulation and nothing is written.
     await write("ASSIST12-OFFRE Retiens l’offre la moins chère.");
@@ -1822,14 +1812,12 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     expect([last.version.total_ht_cents, lineOf(last, clamp.id).pricing_status]).toEqual([kFoTotal, "priced"]);
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ etape: "terminée" });
 
-    // Review 1, finding 12: the chip starts the round again, with the filter the member had switched off.
-    await panel(true);
-    await shownLines.selectOption({ value: "all_lines" });
-    await panel(false);
-    await expect(screen.getByLabel(`Quantité pour ${tube.title}`, exact)).toBeVisible(DEV_SERVER_WORK);
+    // Review 1, finding 12: the chip starts the round again and filters the grid once more. The first « Appliquer »
+    // showed its line, priced by then, so the grid had left the filter and shows the priced line.
+    await expect(tubeRow).toBeVisible(DEV_SERVER_WORK);
     await assistant.getByRole("group", "Actions de la page", exact).getByRole("button", "1 ligne sans prix", exact).click(DEV_SERVER_WORK);
-    await expect(screen.getByLabel(`Quantité pour ${tube.title}`, exact)).toHaveCount(0, DEV_SERVER_WORK);
-    expect(await filter()).toBe("to_price");
+    await expect(tubeRow).toHaveCount(0, DEV_SERVER_WORK);
+    await expect(screen.getByLabel(`Quantité pour ${clamp.title}`, exact)).toBeVisible();
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ ligne: clamp.id, position: 1, total: 1 });
 
     // Test plan, cases 12 and 13: another tab takes the draft's lock and saves another line after the simulation. The
