@@ -5,12 +5,11 @@ import { useMemo, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
 import {
   diffItemTemplateDefinitions,
   itemTemplateDefinitionSchema,
   type ItemTemplateDefinition,
-  type ItemTemplateLine,
 } from "@/lib/takeoff/item-template";
 
 type Props = {
@@ -19,17 +18,6 @@ type Props = {
   published: { version: number; definition: ItemTemplateDefinition; publishedAt: string | null; usedLineIds: string[] };
   draft: { revision: number; token: string; definition: ItemTemplateDefinition } | null;
 };
-
-function slug(text: string) {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "").slice(0, 56) || "poste";
-}
-
-function freshId(base: string, taken: Set<string>) {
-  let id = slug(base);
-  for (let n = 2; taken.has(id); n += 1) id = `${slug(base)}-${n}`;
-  return id;
-}
 
 async function send(method: string, url: string, body: unknown) {
   const response = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -58,20 +46,6 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
   const validation = itemTemplateDefinitionSchema.safeParse(definition);
   const base = `/api/takeoff/item-templates/${templateKey}`;
 
-  const updateLine = (familyIndex: number, lineIndex: number, change: Partial<ItemTemplateLine>) =>
-    setDefinition((current) => ({ ...current, families: current.families.map((family, index) => index !== familyIndex ? family
-      : { ...family, lines: family.lines.map((line, position) => position === lineIndex ? { ...line, ...change } : line) }) }));
-  const removeLine = (familyIndex: number, lineIndex: number) =>
-    setDefinition((current) => ({ ...current, families: current.families.map((family, index) => index !== familyIndex ? family
-      : { ...family, lines: family.lines.filter((_, position) => position !== lineIndex) }) }));
-  const addLine = (familyIndex: number, label: string) => setDefinition((current) => {
-    // Never an identifier the template ever used: an item made from a retired line would follow it.
-    const taken = new Set([...published.usedLineIds, ...current.families.flatMap((family) => family.lines.map(({ id }) => id))]);
-    const line: ItemTemplateLine = { id: freshId(label, taken), label, expectedUnit: null, measurementBasis: null,
-      qualifiers: {}, synonyms: [] };
-    return { ...current, families: current.families.map((family, index) => index !== familyIndex ? family
-      : { ...family, lines: [...family.lines, line] }) };
-  });
   const run = async (action: () => Promise<void>) => {
     setPending(true);
     setError(null);
@@ -112,33 +86,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
         Version publiée : {published.version}{published.publishedAt ? "" : " (livrée avec l’application)"}.{" "}
         {revision > 0 ? `Brouillon enregistré (révision ${revision}).` : "Aucun brouillon enregistré."}
       </p>
-      {definition.families.map((family, familyIndex) => (
-        <fieldset key={family.id} className="space-y-3 rounded-md border p-3">
-          <legend className="px-1 text-sm font-semibold">{family.title}</legend>
-          {family.lines.map((line, lineIndex) => (
-            <div key={line.id} className="grid gap-2 sm:grid-cols-[2fr_1fr_2fr_auto]" role="group" aria-label={`Poste ${line.id}`}>
-              <Input aria-label={`Désignation du poste ${line.id}`} value={line.label}
-                onChange={(event) => updateLine(familyIndex, lineIndex, { label: event.target.value })} />
-              <Input aria-label={`Unité du poste ${line.id}`} value={line.expectedUnit ?? ""}
-                onChange={(event) => updateLine(familyIndex, lineIndex, { expectedUnit: event.target.value || null })} />
-              <Input aria-label={`Base de mesure du poste ${line.id}`} value={line.measurementBasis ?? ""}
-                onChange={(event) => updateLine(familyIndex, lineIndex, { measurementBasis: event.target.value || null })} />
-              <Button type="button" variant="danger" size="sm" onClick={() => removeLine(familyIndex, lineIndex)}>
-                Retirer le poste {line.id}
-              </Button>
-            </div>
-          ))}
-          <form className="flex gap-2" onSubmit={(event) => {
-            event.preventDefault();
-            const input = event.currentTarget.elements.namedItem("label") as HTMLInputElement;
-            if (input.value.trim()) addLine(familyIndex, input.value.trim());
-            input.value = "";
-          }}>
-            <Input name="label" aria-label={`Nouveau poste de ${family.title}`} placeholder="Désignation du nouveau poste" />
-            <Button type="submit" variant="outline" size="sm">Ajouter à {family.title}</Button>
-          </form>
-        </fieldset>
-      ))}
+      <ItemTemplateFamilies definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
       <section aria-label="Aperçu de la publication" className="space-y-2 rounded-md border p-3 text-sm">
         <p className="font-medium">
           Par rapport à la version {published.version} : {diff.added.length} ajouté{diff.added.length > 1 ? "s" : ""},{" "}

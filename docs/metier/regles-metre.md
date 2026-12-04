@@ -136,9 +136,28 @@ retiré : la base le refuse à la publication, et une affaire se voit proposer u
 rapprochement au lieu de le subir. Un onglet périmé ne publie, n’abandonne ni
 n’écrase le brouillon d’un autre administrateur : chaque enregistrement du brouillon
 lui donne un jeton jamais réutilisé. Rejouer une publication ne rend son reçu que pour
-le brouillon qu’elle a publié. La nouvelle version vaut pour les affaires sans
-liste. Une affaire qui a déjà une liste se voit proposer l’écart. Une publication ne
-modifie aucun devis, aucune analyse et aucune demande déjà scellée.
+le brouillon qu’elle a publié. Une affaire sans liste peut utiliser la nouvelle
+version. Si sa liste suit déjà les publications de l’entreprise, l’affaire propose
+les changements au chiffreur pour acceptation. S’il a choisi une version depuis
+**Appliquer un gabarit**, il garde cette version et peut rouvrir le sélecteur pour
+examiner la suivante. Les devis et les analyses déjà scellées gardent leur contenu.
+
+**Gabarits personnels.** Depuis **Mon profil › Mes gabarits de postes**, chaque membre
+peut partir d’une liste vide ou copier la version publiée de l’entreprise, puis
+nommer, modifier et supprimer ses propres gabarits. Un administrateur voit
+uniquement ses propres gabarits personnels et gère séparément le brouillon
+et la publication de l’entreprise.
+
+Dans **Affaire › Métrés › Postes à mesurer › Appliquer un gabarit**, un membre qui
+peut modifier la liste choisit son gabarit ou celui de l’entreprise. L’aperçu
+montre les sections, désignations et unités, les ajouts proposés et les postes
+déjà présents. Si un poste déjà identifié a changé d’unité, l’aperçu indique
+l’unité que l’affaire conservera. Le membre peut annuler ou confirmer.
+La confirmation ajoute les postes à mesurer et conserve les postes, les mesures,
+les preuves et les corrections déjà enregistrés. Les nouveaux postes attendent
+leur propre mesure. Les lecteurs retrouvent le titre et la version choisis
+même si le gabarit est ensuite modifié ou supprimé. Une DPGF exploitable
+reste prioritaire.
 
 **Demande d’analyse.** Une demande scelle la liste à son admission derrière
 l’activation du second ordre de mesure : la révision enregistrée, son numéro,

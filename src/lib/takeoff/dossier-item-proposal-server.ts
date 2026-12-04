@@ -10,8 +10,6 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { conflict, internalError, mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import type { Json } from "@/types/database";
-import { asRecord } from "@/lib/value-guards";
 import { stripAccents } from "@/lib/text/fold";
 
 import {
@@ -23,9 +21,9 @@ import { TAKEOFF_C_MAX_PDF_PAGES_DEFAULT } from "./constants";
 import { PLAN_SET_MAX_TOTAL_SIZE_BYTES } from "./plans";
 import { proposeItemListRevision } from "./item-list";
 import {
-  itemListGestureDigest, readStoredItemList, recordItemListRevision, recordedByIntent, requireListWriter, sourcesSummary,
+  itemListGestureDigest, readStoredItemList, recordItemListRevision, recordedByIntent, requireListWriter,
 } from "./item-list-server";
-import { hasUsableDpgf, resolveItemListSources, resolveTemplateItemListSource } from "./item-list-sources-server";
+import { hasUsableDpgf, resolveDpgfItemListSource } from "./item-list-sources-server";
 import { digestPosteFacts, type PosteDraft, type PosteListScope } from "./poste-list";
 import { reopenDeducedPlanCandidates, resolveDeducedPlanVersions } from "./preparation-from-dossier";
 import { readPreparationSourceRows } from "./preparation-repository";
@@ -222,47 +220,38 @@ export async function prepareDossierItemList(rawProjectId: string, request: unkn
     !timingSafeEqual(signature(input.proposal, scope, context.userId), Buffer.from(input.signature, "hex")))) {
     throw stale();
   }
-  const gestureSha256 = input.kind === "generate" ? null : itemListGestureDigest(input.kind === "accept"
-    ? { kind: "dossier", signature: input.signature, retained: [...input.retained].sort() }
-    : { kind: "template_fallback", expectedRevision: input.expectedRevision });
-  if (input.kind !== "generate" && gestureSha256) {
+  const gestureSha256 = input.kind === "accept" ? itemListGestureDigest(
+    { kind: "dossier", signature: input.signature, retained: [...input.retained].sort() }) : null;
+  if (input.kind === "accept" && gestureSha256) {
     const receipt = await recordedByIntent(service, scope, input.intentKey, gestureSha256);
     if (receipt) return { kind: "recorded" as const, ...receipt };
   }
-  const [sources, stored] = await Promise.all([resolveItemListSources(scope, service), readStoredItemList(service, scope)]);
+  const [sources, stored] = await Promise.all([resolveDpgfItemListSource(scope, service), readStoredItemList(service, scope)]);
   if (hasUsableDpgf(sources)) {
     throw conflict("Une DPGF exploitable fournit la liste des postes. Rechargez la liste des postes de l’affaire.");
   }
   const revision = stored?.row.revision ?? 0;
   if (input.kind === "generate") return generateProposal(context, projectId, input.planSetId, revision);
-  const expectedRevision = input.kind === "accept" ? input.proposal.expectedRevision : input.expectedRevision;
+  const expectedRevision = input.proposal.expectedRevision;
   if (expectedRevision !== revision) {
     const receipt = await recordedByIntent(service, scope, input.intentKey, gestureSha256!);
     if (receipt) return { kind: "recorded" as const, ...receipt };
     throw stale();
   }
-  let drafts: PosteDraft[];
-  let listSources: Json;
-  if (input.kind === "accept") {
-    const current = await readDossier(context, projectId, input.proposal.planSetId, false);
-    if (current.sourceFingerprint !== input.proposal.sourceFingerprint
-      || hasUsableDpgf(await resolveItemListSources(scope, service))) throw stale();
-    const retained = new Set(input.retained);
-    const selected = input.proposal.items.filter(({ key }) => retained.has(key));
-    if (selected.length !== retained.size) throw stale();
-    drafts = selected.map(asDraft);
-    listSources = { kind: "dossier", planSetId: input.proposal.planSetId, plans: input.proposal.plans,
-      cctp: input.proposal.cctp, promptVersion: DOSSIER_PROPOSAL_PROMPT_VERSION };
-  } else {
-    const template = sources.kind === "template" ? sources : await resolveTemplateItemListSource(scope, service);
-    drafts = template.drafts;
-    listSources = { ...asRecord(sourcesSummary(template)) as Record<string, Json>, fallback: true };
-  }
-  const accepted = proposeItemListRevision({ scope, current: stored?.revision ?? null, sourceDrafts: drafts,
+
+  const current = await readDossier(context, projectId, input.proposal.planSetId, false);
+  if (current.sourceFingerprint !== input.proposal.sourceFingerprint
+    || hasUsableDpgf(await resolveDpgfItemListSource(scope, service))) throw stale();
+  const retained = new Set(input.retained);
+  const selected = input.proposal.items.filter(({ key }) => retained.has(key));
+  if (selected.length !== retained.size) throw stale();
+  const accepted = proposeItemListRevision({ scope, current: stored?.revision ?? null, sourceDrafts: selected.map(asDraft),
     registeredKeys: stored?.registeredKeys });
   const result = await recordItemListRevision(service, {
     scope, actor: context.userId, expectedRevision, intentKey: input.intentKey, gestureSha256: gestureSha256!,
-    cause: accepted.cause, sources: listSources, revision: accepted.candidate,
+    cause: accepted.cause, revision: accepted.candidate,
+    sources: { kind: "dossier", planSetId: input.proposal.planSetId, plans: input.proposal.plans,
+      cctp: input.proposal.cctp, promptVersion: DOSSIER_PROPOSAL_PROMPT_VERSION },
   });
   return { kind: "recorded" as const, ...result };
 }

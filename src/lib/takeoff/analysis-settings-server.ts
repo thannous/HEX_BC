@@ -9,6 +9,7 @@ import { takeoffObjectiveSchema } from "./preparation";
 import { assertTakeoffEnabled } from "./feature-flags";
 import { itemTemplateDefinitionFromTemplate, itemTemplateDefinitionSchema } from "./item-template";
 import { PLUMBING_TEMPLATE } from "./plumbing-template";
+import { readSealedItemListItems } from "./item-list-server";
 
 type Client = Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"];
 type Scope = { tenantId: string; projectId: string };
@@ -27,10 +28,27 @@ async function readSealedList(client: Client, { tenantId, projectId }: Scope, id
   }
   const title = toNonEmptyString(stored?.title);
   const version = stored?.version;
-  const key = toNonEmptyString(stored?.templateKey);
-  if (stored?.kind !== "template" || !title || typeof version !== "number" || !Number.isSafeInteger(version) || version < 1 || !key) {
+  if (stored?.kind !== "template" || !title || typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
     return { ...list, source: { kind: "unknown" } };
   }
+
+  if (stored.templateScope === "personal" || stored.templateScope === "company") {
+    const items = await readSealedItemListItems(client, { tenantId, projectId, revisionId: id, itemCount: row.item_count });
+    const families = new Map<string, { title: string; lines: Array<{ label: string; unit: string | null }> }>();
+    for (const { origin, sections, label, expectedUnit } of items) {
+      const path = sections.map(section => section.title).join(" / ");
+      const sourceLabel = origin.kind === "template" ? `version ${origin.version}`
+        : { manual: "Ajout manuel", dpgf: "DPGF", dossier: "Plans du dossier" }[origin.kind];
+      const key = JSON.stringify([origin.kind, origin.kind === "template" && [origin.templateId, origin.version],
+        sections.map(section => section.id)]);
+      const family = families.get(key) ?? { title: [path, sourceLabel].filter(Boolean).join(" · "), lines: [] };
+      family.lines.push({ label, unit: expectedUnit });
+      families.set(key, family);
+    }
+    return { ...list, source: { kind: "template", scope: stored.templateScope, title, version, families: [...families.values()] } };
+  }
+  const key = toNonEmptyString(stored.templateKey);
+  if (!key) return { ...list, source: { kind: "unknown" } };
 
   let definition = null;
   const publicationId = toNonEmptyString(stored.publicationId);

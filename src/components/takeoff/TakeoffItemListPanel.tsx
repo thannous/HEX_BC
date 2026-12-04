@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { DossierItemProposalForm } from "@/components/takeoff/DossierItemProposalForm";
+import { ApplyItemTemplateDialog } from "@/components/takeoff/ApplyItemTemplateDialog";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { TakeoffItemListAddForm, TakeoffItemListProposalForm } from "@/components/takeoff/TakeoffItemListActions";
 import {
@@ -191,7 +192,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
       </p>
     );
   }
-  const list = await loadAffaireItemList(projectId).catch(() => null);
+  const list = await loadAffaireItemList(projectId, { includePersonalTemplates: true }).catch(() => null);
   if (!list) {
     return (
       <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
@@ -225,7 +226,6 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   ] : [];
   const sectionChoices = [...new Map((list.current?.items ?? []).filter(({ sections }) => sections.length)
     .map((item) => [sectionPath(item), { itemId: item.id, label: sectionPath(item) }])).values()];
-  const offerFallback = !list.fallbackConfirmed;
   const preferred = planSets.find(({ id }) => id === query.dossierPlans)?.id;
   const author = list.current ? list.names[list.current.created_by] : null;
 
@@ -233,11 +233,14 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
     <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
       <div className="journey-panel-body space-y-3">
         {list.originLine && <p className="text-sm">{list.originLine}</p>}
-        {(!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans) && <SourceLine list={list} />}
-        {prepareFromDossier && (planSets.length > 0 || offerFallback) && (
+        {(!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
+          && (!list.current?.templateApplication || list.sources.kind !== "template") && <SourceLine list={list} />}
+        {list.templateOptions !== undefined && (
+          <ApplyItemTemplateDialog projectId={projectId} options={list.templateOptions} unavailable={list.templateOptionsUnavailable} />
+        )}
+        {prepareFromDossier && planSets.length > 0 && (
           <DossierItemProposalForm key={`${expectedRevision}:${preferred ?? ""}`} projectId={projectId}
-            planSets={planSets} initialPlanSetId={preferred} revision={expectedRevision}
-            offerFallback={offerFallback} />
+            planSets={planSets} initialPlanSetId={preferred} revision={expectedRevision} />
         )}
         {list.current ? (
           <p className="text-sm">
@@ -364,6 +367,10 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                   Révision {revision.revision} · {CAUSE_LABELS[revision.cause]} · {revision.item_count} postes · le{" "}
                   {dateFormat.format(new Date(revision.created_at))}
                   {list.names[revision.created_by] ? ` par ${list.names[revision.created_by]}` : ""}
+                  {revision.templateApplication && <p>
+                    {revision.templateApplication.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"}
+                    {" · "}{revision.templateApplication.title} · version {revision.templateApplication.version}
+                  </p>}
                   <Omissions omissions={revision.omissions} sourceFormat={sourceFormat}
                     label={`Ce que la révision ${revision.revision} a écarté`} />
                 </li>

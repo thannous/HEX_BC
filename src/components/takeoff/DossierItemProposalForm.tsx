@@ -10,25 +10,24 @@ import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/act
 import { DOSSIER_ITEM_STAGES, type DossierItemProposal, type DossierItemProposalRequest } from "@/lib/takeoff/dossier-item-proposal";
 import { useRefreshItemList } from "./TakeoffItemListActions";
 
-export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId, revision, offerFallback }: {
+export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId, revision }: {
   projectId: string;
   planSets: { id: string; name: string }[];
   initialPlanSetId?: string;
   revision: number;
-  offerFallback: boolean;
 }) {
   const labelId = useId();
   const refresh = useRefreshItemList(projectId);
   const [planSetId, setPlanSetId] = useState(initialPlanSetId ?? planSets[0]?.id ?? "");
   const [preview, setPreview] = useState<{ proposal: DossierItemProposal; signature: string } | null>(null);
   const [retained, setRetained] = useState<Set<string>>(new Set());
-  const [status, setStatus] = useState<"generate" | "accept" | "template" | null>(null);
+  const [status, setStatus] = useState<"generate" | "accept" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const outstanding = useRef<{ gesture: string; key: string } | null>(null);
   const busy = useRef(false);
 
-  async function submit(request: DossierItemProposalRequest) {
+  async function submit(request: Exclude<DossierItemProposalRequest, { kind: "template" }>) {
     if (busy.current) return;
     busy.current = true;
     setStatus(request.kind);
@@ -42,7 +41,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
       } else {
         outstanding.current = null;
         setPreview(null);
-        setSaved(request.kind === "template" ? "Gabarit de repli enregistré." : "Liste validée pour le métré.");
+        setSaved("Liste validée pour le métré.");
         await refresh();
       }
     } catch (failure) {
@@ -138,11 +137,6 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
             }}>Écarter la proposition</Button>
           </div>
         </div>
-      )}
-      {offerFallback && !preview && (
-        <Button type="button" variant="outline" disabled={Boolean(status)} onClick={() => {
-          void submit({ kind: "template", expectedRevision: revision, intentKey: intentKey(`template:${revision}`) });
-        }}>{status === "template" ? "Enregistrement…" : revision > 0 ? "Remplacer par le gabarit de repli" : "Utiliser le gabarit de repli"}</Button>
       )}
     </section>
   );

@@ -180,9 +180,13 @@ export async function decideUnlistedFinds(projectId: string, command: FindComman
     item_id: posteSourceId(scope,{ kind: "manual", intentId: a.intentId, addedBy: actor, addedAt,
       addedInRevision: command.expectedRevision + 1 }) }));
   if (new Set(refs.map(ref => ref.item_id)).size !== refs.length) throw unprocessableEntity("Un ouvrage figure deux fois dans la sélection.");
+  const previousEntries = new Map(stored?.entries.map((entry) => [entry.item_id, entry]));
+  // The recorder requires every existing entry to stay whole, including an accepted source key.
+  const entries = current && stored ? itemListEntries(withAddedItems(stored.revision, additions))
+    .map((entry) => previousEntries.get(entry.item_id) ?? entry) : [];
   const result = await service.rpc("add_takeoff_finds_to_list",{ ...args, p_expected_revision: command.expectedRevision,
     p_intent_key: command.intentKey, p_gesture_sha256: itemListGestureDigest(command), p_finds: refs,
-    p_entries: current && stored ? itemListEntries(withAddedItems(stored.revision,additions)) as unknown as Json : [] });
+    p_entries: entries as unknown as Json });
   if (result.error) writeFailure(result.error);
   return { itemIds: refs.map(ref => ref.item_id) };
 }

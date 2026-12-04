@@ -9,6 +9,7 @@ import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
+import { openTemplateSelection, selectNamedTemplate, showTemplatePreview } from "./item-template-application-support";
 import {
   activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, readOwnedPlanItems, readOwnedPlanJobs, runOwnedPlanDispatch,
   runOwnedTakeoffCommand, seedPlanDossier,
@@ -305,7 +306,11 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         const takeoff = `/dashboard/affaires/${first.projectId}/takeoff`;
         await ui.app.open(`${takeoff}?postes=liste`);
         await waitForHydration(ui.browser);
-        await ui.screen.getByRole("button", "Utiliser le gabarit de repli", { exact: true }).click();
+        const picker = await openTemplateSelection(ui.screen);
+        await selectNamedTemplate(picker, "Entreprise", "Plomberie");
+        const preview = await showTemplatePreview(ui.screen);
+        await expect(preview).toContainText("3 postes à ajouter");
+        await preview.getByRole("button", "Confirmer l’application", { exact: true }).click();
         await expect(ui.screen.getByText("Liste enregistrée · révision 1 · 3 postes", { exact: false })).toBeVisible();
         const ids = await itemIdsByLabel(first.projectId);
         await ui.app.open(`${takeoff}?poste=${ids[WC]}`);
