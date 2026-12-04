@@ -49,32 +49,47 @@ it("opens the collapsed section of the first line without a price, filters the g
   const { hook, props, navigation, onQualityFilterChange, expandSection, tools } = setup();
   act(() => tools().showMissingPrices());
   expect(expandSection).toHaveBeenCalledWith(section.id);
-  expect(onQualityFilterChange).toHaveBeenCalledWith("missing_price");
+  expect(onQualityFilterChange).toHaveBeenCalledWith("to_price");
   expect(navigation.selectCell).not.toHaveBeenCalled();
 
   // The editor applies the filter and opens the section: the line is rendered.
-  hook.rerender({ ...props, qualityFilter: "missing_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
+  hook.rerender({ ...props, qualityFilter: "to_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
   expect(navigation.selectCell).toHaveBeenCalledWith({ rowId: `key-${unpriced.id}`, columnKey: "quantity" }, { focus: true });
 });
 
 it("applies the filter and focuses the line while another quality filter hides it", () => {
   const { hook, props, navigation, onQualityFilterChange, tools } = setup({ qualityFilter: "missing_quantity", rows: [] });
   act(() => tools().showMissingPrices());
-  expect(onQualityFilterChange).toHaveBeenCalledWith("missing_price");
-  hook.rerender({ ...props, qualityFilter: "missing_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
+  expect(onQualityFilterChange).toHaveBeenCalledWith("to_price");
+  hook.rerender({ ...props, qualityFilter: "to_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
   expect(navigation.selectCell).toHaveBeenCalledWith({ rowId: `key-${unpriced.id}`, columnKey: "quantity" }, { focus: true });
 });
 
 it("applies the filter under a search that hides the line, and keeps no focus request beyond the click", () => {
   const { hook, props, navigation, onQualityFilterChange, tools } = setup({ rows: [row(priced)] });
   act(() => tools().showMissingPrices());
-  expect(onQualityFilterChange).toHaveBeenCalledWith("missing_price");
+  expect(onQualityFilterChange).toHaveBeenCalledWith("to_price");
   // The filter applies but the member's search still hides the line: the request is dropped, the search kept.
-  hook.rerender({ ...props, qualityFilter: "missing_price", collapsedSectionIds: new Set(), rows: [row(section)] });
+  hook.rerender({ ...props, qualityFilter: "to_price", collapsedSectionIds: new Set(), rows: [row(section)] });
   hook.rerender({ ...props, qualityFilter: "all_lines", collapsedSectionIds: new Set(), rows: [row(priced), row(section), row(unpriced)] });
-  // Later, the member picks « Prix manquant » from the editor's own controls: nothing takes the focus.
-  hook.rerender({ ...props, qualityFilter: "missing_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
+  // Later, the member picks « Lignes à chiffrer » from the editor's own controls: nothing takes the focus.
+  hook.rerender({ ...props, qualityFilter: "to_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
   expect(navigation.selectCell).not.toHaveBeenCalled();
+});
+
+// TI-746: the chip counts the « Non chiffrée » lines with the missing prices, and shows the first in the grid's order.
+it("counts a « Non chiffrée » line among the lines to price and shows it first, in the grid's order", () => {
+  const notPriced = { ...priced, pricing_status: "not_priced" } as Item;
+  const { hook, props, navigation, onQualityFilterChange, expandSection, tools } = setup({
+    itemById: new Map([[notPriced.id, notPriced], [section.id, section], [unpriced.id, unpriced]]),
+    itemsByParent: new Map([[getParentKey(null), [notPriced, section]], [getParentKey(section.id), [unpriced]]]),
+  });
+  expect(tools().missingPrices).toBe(2);
+  act(() => tools().showMissingPrices());
+  expect(onQualityFilterChange).toHaveBeenCalledWith("to_price");
+  expect(expandSection).not.toHaveBeenCalled();
+  hook.rerender({ ...props, qualityFilter: "to_price", rows: [row(notPriced), row(section)] });
+  expect(navigation.selectCell).toHaveBeenCalledWith({ rowId: `key-${notPriced.id}`, columnKey: "quantity" }, { focus: true });
 });
 
 it("declares the blockers of the send check the editor read, and withdraws the chip once there is none", () => {

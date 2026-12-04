@@ -162,8 +162,7 @@ export function useEstimateAssistantTools({
 
   // « Non chiffrée » lines carry no quality flag: they join the « Prix manquant » ones in the chip's count.
   const linesToPrice = useMemo(() => missingPrices + [...itemById.values()].filter((item) =>
-    item.pricing_status === "not_priced" && isPricingRoundLine(item, qualityFlagsByItemId[item.id])
-    && !qualityFlagsByItemId[item.id]?.includes("missing_price")).length, [missingPrices, itemById, qualityFlagsByItemId]);
+    item.item_type === "line" && item.pricing_status === "not_priced" && !qualityFlagsByItemId[item.id]?.includes("missing_price")).length, [missingPrices, itemById, qualityFlagsByItemId]);
   const sendBlockerCount = sendBlockers ? sendBlockers.count : undefined;
   useEffect(() => {
     if (!register || !versionId) return;
