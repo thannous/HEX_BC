@@ -35,7 +35,15 @@ import { resolveLocalTakeoffProvider, type LocalTakeoffProvider } from "@/lib/ai
 import { readTakeoffVectorPages, takeoffVectorLocalGroupsHook } from "@/lib/takeoff/vectors/worker-server";
 import { processItemListLevelC, readTakeoffItemListOrder } from "@/lib/takeoff/poste-reading-job-server";
 import { publishTakeoffItemAnswers } from "@/lib/takeoff/poste-publication-server";
-import { createSupabaseFake } from "@/lib/takeoff/metre-m3.test-utils";
+import { createSupabaseFake, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
+import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
+import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
+import { sealedMeasuringOrder } from "@/lib/takeoff/item-list-seal-server";
+import {
+  ANNEX_NAME_FIGURE, CCTP_PRESCRIPTION, DPGF_FIGURES, DPGF_NAME_FIGURE, DPGF_RESERVATION_FIGURE, fictionalAnnex,
+  fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan, fictionalPreparationSnapshot, forbiddenFigures, MEMBER_RESERVATION,
+  PLAN_PRINT, readerRequestText, type DocumentaryFigures,
+} from "@/lib/takeoff/plan-reading.test-fixtures";
 
 import type { StructuredCall, StructuredCallResult } from "@/lib/ai/structured-call";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
@@ -3619,5 +3627,203 @@ describe("an attempt of the second measuring order", () => {
     expect(processItemListLevelC).not.toHaveBeenCalled();
     expect(call).toHaveBeenCalled();
     expect(mock.state.job.prompt_version).toBe("takeoff-c-v1");
+  });
+});
+
+// M653-02 at the reader's frontier: the free extraction run whole (the worker's own loading of the job's pieces, its
+// reading, its prompt), the model's call replaced. Each test reads what a call hands its reader: its prompt and each
+// attached file decoded. The dossier is fictional (plan-reading.test-fixtures.ts): its DPGF, its annex and the
+// reservation raised from the DPGF carry figures found nowhere else.
+describe("what the free extraction hands its reader", () => {
+  const PROJECT_ID = "99999999-9999-4999-8999-999999999999";
+  const DOSSIER_PLAN_SET = "88888888-8888-4888-8888-888888888888";
+  const REQUEST = "77777777-7777-4777-8777-777777777777";
+  type Received = { prompt: string; files: Array<{ data: string; mimeType: string }> };
+  beforeEach(() => {
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "0");
+    vi.clearAllMocks();
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  /**
+   * A job on the dossier's plan set whose preparation retained every piece of the dossier (as one confirmed before the
+   * reading rule did): the plan, a DPGF, an unclassified annex and the CCTP. The dossier's rows and files are served
+   * beside the processor's own tables, by the filters of each query.
+   */
+  async function dossierJob(input: { level: "B" | "C"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
+    featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown }) {
+    const plan = await fictionalPlan(input.planPages ?? 1);
+    const dossier = fictionalDossier({ tenantId: TENANT_ID, projectId: PROJECT_ID, planSetId: DOSSIER_PLAN_SET },
+      { plan, pieces: [await fictionalDpgf(input.dpgf ?? "csv", input.figures), fictionalAnnex(), await fictionalCctp()] });
+    const snapshot = fictionalPreparationSnapshot(dossier.sources);
+    const mock = createTakeoffProcessorSupabaseMock({ featureFlags: input.featureFlags, job: { level: input.level,
+      plan_set_id: DOSSIER_PLAN_SET, preparation_snapshot: snapshot, source_file_name: null, source_file_path: null,
+      source_file_type: null, ...input.job } });
+    const one = (rows: Array<Record<string, unknown>>, query: FakeQuery) => {
+      const served = servedRows(rows, query);
+      return query.cardinality === "many" ? served : { ...served, data: (served.data as unknown[])[0] ?? null };
+    };
+    const fake = createSupabaseFake({
+      tables: {
+        ...dossier.tables,
+        estimate_versions: (query) => one([{ id: ESTIMATE_VERSION_ID, tenant_id: TENANT_ID, project_id: PROJECT_ID }], query),
+        takeoff_launch_requests: (query) => one(input.manifest ? [{ id: REQUEST, tenant_id: TENANT_ID, project_id: PROJECT_ID,
+          manifest: input.manifest, item_list_revision_id: null }] : [], query),
+      },
+      storage: { [AFFAIRE_INTAKE_BUCKET]: dossier.download, [PLAN_FILES_BUCKET]: dossier.download },
+    });
+    const own = mock.supabase.from;
+    mock.supabase.from = vi.fn((table: string) => {
+      if (table === "plan_files") {
+        return { ...(own(table) as object), select: (...args: [string, { count?: string }?]) => fake.client.from(table).select(...args) };
+      }
+      return ["affaire_intake_documents", "estimate_versions", "takeoff_launch_requests"].includes(table) ? fake.client.from(table) : own(table);
+    });
+    mock.supabase.storage.from = fake.client.storage.from as never;
+    // What the request of a job has left, read before its paid attempt (takeoff_job_may_pay).
+    const ownRpc = mock.supabase.rpc;
+    if (input.manifest) {
+      mock.supabase.rpc = vi.fn((fn: string, args: Record<string, unknown>) => fn === "takeoff_job_may_pay"
+        ? Promise.resolve({ data: [{ reason: null, remaining_tokens: 400_000, remaining_cost_cents: 2_500 }], error: null })
+        : ownRpc(fn, args)) as never;
+    }
+    const received: Received[] = [];
+    const call = vi.fn(async (options: Received) => {
+      received.push({ prompt: options.prompt, files: options.files });
+      return buildProviderResult(buildTakeoffExchange([{ designation: "Tube PVC", quantity: 12, unit: "ml", source_page: 1,
+        confidence: 0.9, evidence: "Tracé lu sur le plan" }], [], { level: input.level, file_type: "application/pdf",
+        prompt_version: `takeoff-${input.level.toLowerCase()}-v1` }));
+    });
+    const read = () => (input.level === "B" ? processLevelB : processLevelC)(JOB_ID, { supabase: mock.supabase as never,
+      tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(call) });
+    return { dossier, mock, fake, received, call, read };
+  }
+
+  /** Nothing of a piece no reading receives: none of its figures, its name, its identifier, nor a person of the preparation. */
+  async function expectNothingDocumentary(received: Received, figures?: DocumentaryFigures) {
+    const text = await readerRequestText(received);
+    for (const figure of forbiddenFigures(figures)) expect(text).not.toContain(figure);
+    expect(text).not.toMatch(/dpgf|bordereau|Camille Fictive|aaaaaaaa-0000-4000-8000-0000000000d[12]/iu);
+    return text;
+  }
+
+  it.each([["C", "csv"], ["C", "workbook"], ["C", "pdf"], ["B", "csv"]] as const)("level %s sends the plan, the CCTP and the member's "
+    + "own words, and nothing of a DPGF in %s or of an annex its preparation retained", async (level, dpgf) => {
+    const { read, received, fake, dossier } = await dossierJob({ level, dpgf });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    expect(received).toHaveLength(1);
+    const text = await expectNothingDocumentary(received[0]);
+    // The CCTP, then the plan: what the plan prints, the prescription, the member's scope and answer, the instruction.
+    expect(received[0].files.map((file) => file.mimeType)).toEqual(["application/pdf", "application/pdf"]);
+    expect(text).toContain(`${PLAN_PRINT} feuille 1`);
+    expect(text).toContain(CCTP_PRESCRIPTION);
+    expect(text).toContain("CCTP plomberie.pdf");
+    expect(text).toContain(`Réseaux ${PLAN_PRINT} du RDC`);
+    expect(text).toContain(MEMBER_RESERVATION.answer);
+    expect(received[0].prompt).toContain("Relève les quantités imprimées sur les plans");
+    // Neither looked up nor downloaded: only the CCTP's row is asked, only the plan and the CCTP are fetched.
+    const [cctp] = dossier.documents.filter((document) => document.document_kind === "cctp");
+    expect(fake.queries.filter((query) => query.table === "affaire_intake_documents")
+      .map((query) => query.filters.find((filter) => filter.column === "id")?.value)).toEqual([[cctp.id], [cctp.id]]);
+    expect(fake.storageCalls.map((entry) => entry.paths[0]).sort()).toEqual([cctp.storage_path, dossier.planFile.file_path].sort());
+  });
+
+  it("sends every fragment of a plan read in fragments the same pieces, and its own pages", async () => {
+    const { read, received } = await dossierJob({ level: "C", planPages: 5, featureFlags: { TAKEOFF_C_CHUNK_THRESHOLD_PAGES: "2",
+      TAKEOFF_C_CHUNK_SIZE_PAGES: "2", TAKEOFF_C_CHUNK_OVERLAP_PAGES: "1" } });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    expect(received.length).toBeGreaterThan(2);
+    const pages = new Set<number>();
+    for (const fragment of received) {
+      const text = await expectNothingDocumentary(fragment);
+      expect(text).toContain(CCTP_PRESCRIPTION);
+      for (const [, page] of text.matchAll(/feuille (\d)/gu)) pages.add(Number(page));
+    }
+    expect([...pages].sort()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  // A new attempt of the same job loads its pieces again, by the same rule.
+  it("sends a new attempt, after a call that failed, the same request as the first", async () => {
+    const { read, call } = await dossierJob({ level: "C" });
+    call.mockRejectedValueOnce(new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, retryable: true, message: "Panne fictive du fournisseur." }));
+    await expect(read()).rejects.toMatchObject({ code: TakeoffErrorCode.AI_PROVIDER });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    const attempts = call.mock.calls.map(([options]) => ({ prompt: options.prompt, files: options.files }));
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
+    await expectNothingDocumentary(attempts[1]);
+  });
+
+  // The decisive test: the DPGF's quantity and amount change, and nothing a reader receives does.
+  it("sends identical requests for two dossiers that differ only by the DPGF's quantity and amount", async () => {
+    const first = await dossierJob({ level: "C" });
+    const second = await dossierJob({ level: "C", figures: { quantity: "1954", decimal: "3,33", price: "127,90" } });
+    expect(second.dossier.sources.find((source) => source.kind === "dpgf")!.content_hash)
+      .not.toBe(first.dossier.sources.find((source) => source.kind === "dpgf")!.content_hash);
+    await first.read();
+    await second.read();
+    expect(first.received).toHaveLength(1);
+    expect(second.received).toEqual(first.received);
+  });
+
+  // Every way a job comes to the free extraction instead of the reading by items: the three the admission seals
+  // (`sealedMeasuringOrder`) and a job that has no launch request at all.
+  const none = () => ({ data: [], error: null, count: 0 });
+  const emptyList = { id: "revision-0", revision: 1, cause: "initial", sources: {}, item_count: 0, content_sha256: "b".repeat(64),
+    created_by: USER_ID, created_at: "2026-12-01T00:00:00Z", intent_key: "k", tenant_id: TENANT_ID, project_id: PROJECT_ID };
+  it.each<[string, { perPlan: boolean; active?: boolean } | null]>([
+    ["a request that is not read plan by plan", { perPlan: false }],
+    ["a request sealed while the reading by items is not activated", { perPlan: true, active: false }],
+    ["a request whose sealed list has no item", { perPlan: true, active: true }],
+    ["a job without a launch request", null],
+  ])("reads %s by the free extraction, without anything of the DPGF", async (_case, admission) => {
+    let manifest: unknown;
+    if (admission) {
+      const service = createSupabaseFake({
+        rpc: { takeoff_item_list_order_is_active: () => ({ data: admission.active, error: null }) },
+        tables: { dpgf_imports: none, affaire_intake_documents: none, takeoff_item_template_versions: none,
+          takeoff_list_revisions: (query) => servedRows([emptyList], query), takeoff_list_revision_entries: none,
+          takeoff_list_item_sources: none },
+      });
+      const sealed = await sealedMeasuringOrder(service.client as never, { tenantId: TENANT_ID, projectId: PROJECT_ID, payerId: USER_ID,
+        perPlan: admission.perPlan, plans: [] });
+      manifest = { order: (sealed as { order: unknown }).order };
+    }
+    const { read, received } = await dossierJob({ level: "C", manifest, job: admission ? { launch_request_id: REQUEST } as never : {} });
+    await expect(read()).resolves.toMatchObject({ status: "completed" });
+    expect(processItemListLevelC).not.toHaveBeenCalled();
+    expect(received).toHaveLength(1);
+    const text = await expectNothingDocumentary(received[0]);
+    expect(text).toContain(`${PLAN_PRINT} feuille 1`);
+  });
+
+  // The former level A reads the one file its analysis was started on (no screen starts it any more; a preparation that
+  // retains another piece beside it is refused before any call, `assertPreparedUploadBytes`). Its file is its subject. Of
+  // a DPGF and an annex its preparation knows, set aside, it is told nothing: not the reservation raised from the DPGF.
+  it("level A sends the file its analysis was started on, and nothing raised from a DPGF its preparation knows", async () => {
+    const bytes = toArrayBuffer("designation,quantity,unit\nTube PVC,12,ml\n");
+    const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+    const { sources } = fictionalDossier({ tenantId: TENANT_ID, projectId: PROJECT_ID, planSetId: DOSSIER_PLAN_SET },
+      { plan: await fictionalPlan(), pieces: [await fictionalDpgf("csv"), fictionalAnnex()] });
+    const snapshot = fictionalPreparationSnapshot([
+      { ...confirmedPreparationFixture().preparation.sources[0], document_id: `upload:${hash}`, source_version: hash, content_hash: hash,
+        document_name: "Relevé fictif.csv" },
+      ...sources.filter((source) => source.kind !== "plan").map((source) => ({ ...source, active: false }))],
+    { objective: "extract_quantities" });
+    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: snapshot, source_file_name: "Relevé fictif.csv" },
+      downloadFile: { bytes, mimeType: "text/csv" } });
+    const received: Received[] = [];
+    const call = vi.fn(async (options: Received) => {
+      received.push({ prompt: options.prompt, files: options.files });
+      return buildProviderResult(buildTakeoffExchange([{ designation: "Tube PVC", quantity: 12, unit: "ml" }]));
+    });
+    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
+      resolveProvider: localProvider(call) })).resolves.toMatchObject({ status: "completed" });
+    expect(received).toHaveLength(1);
+    const text = await readerRequestText(received[0]);
+    for (const figure of [DPGF_NAME_FIGURE, ANNEX_NAME_FIGURE, DPGF_RESERVATION_FIGURE, DPGF_FIGURES.quantity]) expect(text).not.toContain(figure);
+    expect(text).not.toMatch(/dpgf|bordereau|Camille Fictive|aaaaaaaa-0000-4000-8000-0000000000d[12]/iu);
+    expect(text).toContain("Tube PVC,12,ml");
+    expect(text).toContain(MEMBER_RESERVATION.answer);
   });
 });

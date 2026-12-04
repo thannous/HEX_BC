@@ -15,9 +15,7 @@ import { buildLevelCRunMetricRows } from "@/lib/takeoff/level-c-chunk-metrics";
 import { prepareLevelCReading, type ProcessLevelCMetricsSummary } from "@/lib/takeoff/level-c-reading";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { buildTakeoffItemAnswersPublication, publishTakeoffItemAnswers } from "@/lib/takeoff/poste-publication-server";
-import {
-  finishPlanReading, planPagesOf, posteVectorReadings, readPlanAgainstItemList, type PosteReadingReference,
-} from "@/lib/takeoff/poste-reading";
+import { finishPlanReading, planPagesOf, posteVectorReadings, readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
 import { logCompletedAuditEvent } from "@/lib/takeoff/processing-audit";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import { refreshTakeoffRulesAfterResult } from "@/lib/takeoff/result-finalization";
@@ -216,11 +214,8 @@ export async function processItemListLevelC(input: {
   const markReading = await prepareCountMarkReading({ jobId: job.id, snapshot: job.preparation_snapshot, items,
     planFileId: planFile.plan_file_id, bytes: original && new Uint8Array(original.bytes), pages: readPages,
     pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
-  // Each context file with its kind (the reading keeps the CCTP only); a file whose kind is not known is never attached.
-  const references: PosteReadingReference[] = (sourceFile.contextFiles ?? []).map((file, index) => ({ ...file,
-    ...(sourceFile.contextReferences?.[index] ?? { kind: "other" as const, name: "Pièce", revision: null }) }));
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
-    config, references, preparation: sourceFile.preparationSnapshot,
+    config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot,
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage } });
   // The vector reading travels with the answers: what the database could not store of it is left out before the call.
   const pages = await input.readVectors(paidClassifier);

@@ -55,4 +55,14 @@ describe("explicit acceptance of preparation proposals", () => {
     expect(result.unknowns[0]).toMatchObject({ status: "open", answer: null, responsible: null, source_document_id: "plan-a" });
     expect(result.sources[0].confirmed).toBe(false);
   });
+
+  // M653-02: a reservation records one piece, and a reading is told a reservation by that piece. A question drawn from
+  // a plan and the DPGF is recorded on the DPGF, which no reading receives.
+  it("records a question that cites a plan and a DPGF on the DPGF", () => {
+    const preparation = draft();
+    preparation.sources.push({ ...preparation.sources[0], document_id: "dpgf-a", document_name: "DPGF fictive.xlsx", kind: "dpgf" });
+    const result = createTakeoffPreparationQuestion(preparation, { id: "question:b", question: "Le linéaire de la DPGF couvre-t-il le R+1 ?",
+      source_document_ids: ["plan-a", "dpgf-a"], explanation: "Écart à préciser", status: "proposed" });
+    expect(result.unknowns[0]).toMatchObject({ status: "open", source_document_id: "dpgf-a" });
+  });
 });

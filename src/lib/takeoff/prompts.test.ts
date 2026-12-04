@@ -70,13 +70,16 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
     snapshot.preparation.conventions.calibration = { document_id: "doc-calibration-secret", page: 2, reference_length: 5,
       reference_unit: "m", measured_span: 120, measured_span_unit: "pdf_points" };
     snapshot.preparation.conventions.purchase = { deductions: "Déduire les trémies", waste_percent: 5, rounding: "au mètre", packaging: "" };
+    // The reservation comes from the CCTP, a piece a reading receives: its question and answer go, its piece is not named.
+    snapshot.preparation.sources.push({ ...snapshot.preparation.sources[0], document_id: "doc-reservation-secret",
+      document_name: "CCTP fictif.pdf", kind: "cctp" });
     snapshot.preparation.unknowns = [{ id: "unknown-secret-id", question: "Le bouclage ECS est-il compris ?", impact: "reservation",
       status: "answered", answer: "Oui, jusqu’aux nourrices.", responsible: "Camille Exemple", source_document_id: "doc-reservation-secret",
       page: 3 }];
     const sent = getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Plan RDC.pdf", preparation: snapshot });
 
     for (const hidden of ["doc-calibration-secret", "doc-reservation-secret", "unknown-secret-id", "Camille Exemple", "fixture-document",
-      "Quantités fictives.csv", "11111111-1111-4111-8111-111111111111"]) expect(sent).not.toContain(hidden);
+      "Quantités fictives.csv", "CCTP fictif.pdf", "11111111-1111-4111-8111-111111111111"]) expect(sent).not.toContain(hidden);
     for (const shown of ["measure_all", "EF", "Quantités documentaires du dossier fictif", "Variantes non retenues", "Déduire les trémies",
       "Le bouclage ECS est-il compris ?", "Oui, jusqu’aux nourrices."]) expect(sent).toContain(shown);
   });
@@ -89,6 +92,50 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
     for (const prompt of [extraction, itemReading]) {
       expect(prompt).toContain('"objective":["count","measure_length"]');
       expect(prompt).toContain("Employer l’unité et la preuve propres à chaque ouvrage");
+    }
+  });
+
+  // M653-02: a reservation is told by its origin. One raised from the DPGF goes to neither reader, whatever it says; a
+  // member's own text goes as written, a figure it shares with the DPGF included.
+  it("tells both readers a member's reservation as written, and nothing of one raised from the DPGF", () => {
+    const snapshot = confirmedPreparationFixture();
+    snapshot.preparation.sources.push({ ...snapshot.preparation.sources[0], document_id: "dpgf-fictive", document_name: "DPGF 4242.xlsx",
+      kind: "dpgf" });
+    snapshot.preparation.unknowns = [
+      { id: "de-la-dpgf", question: "La DPGF prévoit 2031 ml : est-ce le marché ?", impact: "reservation", status: "answered",
+        answer: "Oui, 2031 ml à 7,77 €.", responsible: "Camille Exemple", source_document_id: "dpgf-fictive", page: null },
+      { id: "du-membre", question: "Quel diamètre pour la descente ?", impact: "reservation", status: "answered",
+        answer: "DN 40, comme au plan.", responsible: "Camille Exemple", source_document_id: null, page: null }];
+    const extraction = getTakeoffPrompt("C", { preparation: snapshot });
+    const itemReading = getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Plan RDC.pdf", preparation: snapshot });
+    for (const prompt of [extraction, itemReading]) {
+      expect(prompt).not.toMatch(/2031|7,77|4242|marché|dpgf-fictive|Camille Exemple|du-membre/u);
+      expect(prompt).toContain("Quel diamètre pour la descente ?");
+      expect(prompt).toContain("DN 40, comme au plan.");
+    }
+  });
+
+  // The brief's lots, buildings and zones are drawn from every piece of the dossier, the DPGF included: the free
+  // extraction is told that its framing comes from the dossier, and none of those texts.
+  it("says of a dossier's framing where it comes from, and nothing of the brief's context", () => {
+    const snapshot = confirmedPreparationFixture();
+    snapshot.preparation.provenance = { kind: "dossier", rule_version: 1, converted_from_legacy: false, plan_set_id: "jeu-fictif",
+      brief_context: { buildings: ["Bâtiment 7070"], lots: ["Lot 9090 selon DPGF"], zones: ["Zone 6060"] } };
+    const extraction = getTakeoffPrompt("C", { preparation: snapshot });
+    expect(extraction).toContain("CADRAGE DU DOSSIER");
+    expect(extraction).toContain('"provenance":{"kind":"dossier"}');
+    expect(extraction).not.toMatch(/7070|9090|6060|brief_context|jeu-fictif/u);
+  });
+
+  it("asks neither reader to compare with the DPGF: the objective reaches them as the plans' quantities", () => {
+    const snapshot = confirmedPreparationFixture();
+    snapshot.preparation.objective = ["extract_quantities", "compare_dpgf"];
+    const extraction = getTakeoffPrompt("C", { preparation: snapshot });
+    const itemReading = getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Plan RDC.pdf", preparation: snapshot });
+    for (const prompt of [extraction, itemReading]) {
+      expect(prompt).not.toMatch(/dpgf/iu);
+      expect(prompt).toContain('"objective":["extract_quantities","read_plan_quantities"]');
+      expect(prompt).toContain("Relève les quantités imprimées sur les plans (nomenclatures, tableaux, étiquettes)");
     }
   });
 

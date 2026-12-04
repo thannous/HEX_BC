@@ -22,6 +22,7 @@ import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
 import { isPdfMimeType } from "@/lib/takeoff/pdf-reading-guards";
 import { inspectTakeoffPdfBytes } from "@/lib/takeoff/pdf-validation";
 import { persistDetectedPlanFilePageCounts } from "@/lib/takeoff/plan-file-page-counts";
+import { planReadingReferenceFiles } from "@/lib/takeoff/plan-reading-inputs";
 import { TAKEOFF_LEVEL_B, type Supabase } from "@/lib/takeoff/processing-context";
 import { getTakeoffPrompt } from "@/lib/takeoff/prompts";
 import {
@@ -199,7 +200,7 @@ export async function processLevelBChunks(input: {
         : input.sourceFile.fileName;
     const prompt = getTakeoffPrompt(TAKEOFF_LEVEL_B, {
       preparation: input.sourceFile.preparationSnapshot,
-      contextSourceHints: input.sourceFile.contextSourceHints,
+      references: input.sourceFile.readingReferences,
       fileType: input.sourceFile.mimeType,
       schemaVersion: input.schemaVersion,
       sourceHint,
@@ -215,7 +216,7 @@ export async function processLevelBChunks(input: {
     const result = await input.call<TakeoffExchange>({
       prompt,
       schema: TakeoffChunkExchangeSchema,
-      files: [...(input.sourceFile.contextFiles ?? []),
+      files: [...planReadingReferenceFiles(input.sourceFile.readingReferences),
         {
           data: Buffer.from(bytesForChunk).toString("base64"),
           mimeType: "application/pdf",

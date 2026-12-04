@@ -29,7 +29,7 @@ import { persistTakeoffDispatchOutcome } from "@/lib/takeoff/dispatch-state";
 import { runLocalTakeoffAttempts } from "@/lib/takeoff/local-dispatch";
 import type { AnyTakeoffLaunchManifest } from "@/lib/takeoff/launch-request";
 import { createSupabaseFake, filterValue, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
-import { loadPreparationReferenceFiles } from "@/lib/takeoff/preparation-reference-loader";
+import { loadPlanReadingReferences } from "@/lib/takeoff/preparation-reference-loader";
 import { createTakeoffPreparationSnapshot, takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
 import { fictionalPlanPdf } from "@/lib/takeoff/preparation.test-utils";
 import { buildDeducedTakeoffPreparation } from "@/lib/takeoff/preparation-from-dossier";
@@ -456,7 +456,7 @@ describe("the automatic seal of the dossier's pieces", () => {
 
   it.each([
     ["a corrupt PDF", { id: CCTP, name: "CCTP abîmé.pdf", kind: "cctp", mime: "application/pdf", bytes: new TextEncoder().encode("%PDF-1.4 fichier tronqué") }],
-    ["an invalid workbook", { id: DPGF, name: "DPGF.xlsx", kind: "dpgf", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ["an invalid workbook", { id: CCTP, name: "Nomenclature CCTP.xlsx", kind: "cctp", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       bytes: new TextEncoder().encode("ceci n'est pas un classeur") }],
   ] as const)("leaves out %s the worker could not read, named as invalid, and starts on the plans", async (_case, reference) => {
     const { admitted } = dossier({ references: [reference] });
@@ -482,26 +482,34 @@ describe("the automatic seal of the dossier's pieces", () => {
 
   it("keeps a usable reference after one whose stored file is missing, its size never reserved", async () => {
     const big = 19 * 1024 * 1024;
-    const DPGF_TEXT = "aaaaaaaa-0000-4000-8000-000000000065";
+    const CCTP_TEXT = "aaaaaaaa-0000-4000-8000-000000000065";
     const { admitted } = dossier({ references: [
       { id: CCTP, name: "CCTP absent.pdf", kind: "cctp", mime: "application/pdf", bytes: new Uint8Array(1), recordedSize: big, missing: true },
-      { id: DPGF_TEXT, name: "DPGF.txt", kind: "dpgf", mime: "text/plain", bytes: new TextEncoder().encode("x".repeat(2 * 1024 * 1024)) },
+      { id: CCTP_TEXT, name: "CCTP annexe.txt", kind: "cctp", mime: "text/plain", bytes: new TextEncoder().encode("x".repeat(2 * 1024 * 1024)) },
     ] });
     await evaluateTakeoffLaunchRequests();
     const call = admitted[0] as Admission;
-    expect(call.p_manifest.references.map((reference) => reference.document_id)).toEqual([DPGF_TEXT]);
+    expect(call.p_manifest.references.map((reference) => reference.document_id)).toEqual([CCTP_TEXT]);
     expect(call.p_manifest.coverage.references_omitted).toEqual([{ id: CCTP, name: "CCTP absent.pdf", reason: "unreadable" }]);
   });
 
-  it("keeps the references the worker reads: a CCTP of 200 pages and a DPGF in text", async () => {
+  // M653-02: no reading receives the DPGF, so the bounds and formats of a reading's references are not its own. It stays
+  // a source of the preparation, sealed with its digest, for the member and the comparison: here 5 pages beside a CCTP
+  // that fills the 200 pages of a reading, and a format no reading attaches.
+  it("seals the DPGF as a source of the preparation beside a CCTP of 200 pages, outside the bounds and formats of a reading", async () => {
+    const DPGF_ODS = "aaaaaaaa-0000-4000-8000-000000000066";
     const { admitted } = dossier({ references: [
       { id: CCTP, name: "CCTP lot plomberie.pdf", kind: "cctp", mime: "application/pdf", bytes: await pdfOfPages(200) },
-      { id: DPGF, name: "DPGF.csv", kind: "dpgf", mime: "text/csv", bytes: new TextEncoder().encode("Désignation;Quantité\nTube cuivre;12\n") },
+      { id: DPGF, name: "DPGF.pdf", kind: "dpgf", mime: "application/pdf", bytes: await pdfOfPages(5) },
+      { id: DPGF_ODS, name: "DPGF variante.ods", kind: "dpgf", mime: "application/vnd.oasis.opendocument.spreadsheet",
+        bytes: new TextEncoder().encode("classeur fictif") },
     ] });
     await evaluateTakeoffLaunchRequests();
     const call = admitted[0] as Admission;
-    expect(call.p_manifest.references.map((reference) => reference.document_id)).toEqual([CCTP, DPGF]);
+    expect(call.p_manifest.references.map((reference) => [reference.document_id, reference.kind, /^[a-f0-9]{64}$/u.test(reference.content_sha256)]))
+      .toEqual([[CCTP, "cctp", true], [DPGF, "dpgf", true], [DPGF_ODS, "dpgf", true]]);
     expect(call.p_manifest.coverage.references_omitted).toEqual([]);
+    expect(call.p_snapshot.preparation.sources.filter((source) => source.kind === "dpgf").map((source) => source.active)).toEqual([true, true]);
   });
 
   // The worker reads a plan without its title block: a page the renderer cannot draw leaves the index unread, as a
@@ -588,9 +596,10 @@ describe("the automatic seal of the dossier's pieces", () => {
     expect(admitted).toEqual([]);
   });
 
-  // What the seal keeps, the worker reads: its references loaded from the snapshot the automatic start admitted, within
-  // the same bounds (150 + 50 pages attached; a third PDF past 200 pages and an invalid workbook left out).
-  it("admits only references the worker then loads from the admitted snapshot", async () => {
+  // What the seal keeps of the references a reading attaches, the worker reads: loaded from the snapshot the automatic
+  // start admitted, within the same bounds (150 + 50 pages attached; a third PDF past 200 pages left out). The DPGF, which
+  // no reading receives, stays sealed whatever its content, and the worker neither asks for its row nor fetches its file.
+  it("admits only references the worker then loads from the admitted snapshot, the DPGF sealed and never fetched", async () => {
     const CCTP_B = "aaaaaaaa-0000-4000-8000-000000000063";
     const CCTP_C = "aaaaaaaa-0000-4000-8000-000000000064";
     const references: DossierReference[] = [
@@ -603,8 +612,8 @@ describe("the automatic seal of the dossier's pieces", () => {
     const { admitted } = dossier({ references });
     await evaluateTakeoffLaunchRequests();
     const call = admitted[0] as Admission;
-    expect(call.p_manifest.coverage.references_omitted.map(({ id, reason }) => [id, reason]))
-      .toEqual([[CCTP_C, "limit"], [DPGF, "invalid"]]);
+    expect(call.p_manifest.coverage.references_omitted.map(({ id, reason }) => [id, reason])).toEqual([[CCTP_C, "limit"]]);
+    expect(call.p_snapshot.preparation.sources.find((source) => source.document_id === DPGF)).toMatchObject({ active: true });
     const rows = references.map((reference) => ({ id: reference.id, tenant_id: TENANT, project_id: PROJECT, file_name: reference.name,
       upload_id: UPLOAD, storage_path: referenceKey(reference), size_bytes: reference.bytes.byteLength, mime_type: reference.mime,
       document_kind: reference.kind, updated_at: "2026-11-21T08:00:00Z", extracted_metadata: {}, upload_status: "uploaded",
@@ -616,10 +625,12 @@ describe("the automatic seal of the dossier's pieces", () => {
         return { data: new Blob([Uint8Array.from(reference.bytes)]), error: null };
       } },
     });
-    const loaded = await loadPreparationReferenceFiles({ supabase: worker.client as never, snapshot: call.p_snapshot,
+    const loaded = await loadPlanReadingReferences({ supabase: worker.client as never, snapshot: call.p_snapshot,
       job: { id: call.p_job.id, tenant_id: TENANT, project_id: PROJECT, estimate_version_id: null } as never });
-    expect(loaded.files).toHaveLength(2);
-    expect(loaded.sourceHints.map((hint) => hint.match(/"document_id":"([^"]+)"/)?.[1])).toEqual([CCTP, CCTP_B]);
+    expect(loaded.map((reference) => reference.documentId)).toEqual([CCTP, CCTP_B]);
+    expect(worker.queries.map((query) => query.filters.find((filter) => filter.column === "id")?.value)).toEqual([[CCTP, CCTP_B], [CCTP, CCTP_B]]);
+    expect(worker.storageCalls.map((entry) => entry.paths[0]).sort())
+      .toEqual(references.slice(0, 2).map((reference) => referenceKey(reference)).sort());
   });
 
   // The review serves a plan's locations and its original PDF only for a source its preparation attested: the job of an

@@ -36,6 +36,7 @@ import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-an
 import { canReviewUnmeasuredPlanQuantities, isPdfMimeType } from "@/lib/takeoff/pdf-reading-guards";
 import { inspectTakeoffPdfBytes } from "@/lib/takeoff/pdf-validation";
 import { persistDetectedPlanFilePageCounts } from "@/lib/takeoff/plan-file-page-counts";
+import { planReadingReferenceFiles } from "@/lib/takeoff/plan-reading-inputs";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import { getTakeoffPrompt } from "@/lib/takeoff/prompts";
 import { TakeoffExchangeSchema } from "@/lib/takeoff/schemas";
@@ -197,7 +198,7 @@ export async function processLevelCChunks(input: {
   for (const chunk of chunks) {
     const chunkPrompt = getTakeoffPrompt(TAKEOFF_LEVEL_C, {
       preparation: input.sourceFile.preparationSnapshot,
-      contextSourceHints: input.sourceFile.contextSourceHints,
+      references: input.sourceFile.readingReferences,
       fileType: input.sourceFile.mimeType,
       schemaVersion: input.schemaVersion,
       sourceHint: createChunkPromptSourceHint({
@@ -216,7 +217,7 @@ export async function processLevelCChunks(input: {
       const result = await input.call<TakeoffExchange>({
         prompt: chunkPrompt,
         schema: TakeoffExchangeSchema,
-        files: [...(input.sourceFile.contextFiles ?? []),
+        files: [...planReadingReferenceFiles(input.sourceFile.readingReferences),
           {
             data: Buffer.from(chunkBytes).toString("base64"),
             mimeType: "application/pdf",

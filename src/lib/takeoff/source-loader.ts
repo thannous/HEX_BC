@@ -13,7 +13,8 @@ import { resolveTakeoffPdfMimeType } from "@/lib/takeoff/pdf-validation";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { assertPreparedUploadBytes, loadPreparedPlanSource, parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
-import { loadPreparationReferenceFiles } from "@/lib/takeoff/preparation-reference-loader";
+import type { PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
+import { loadPlanReadingReferences } from "@/lib/takeoff/preparation-reference-loader";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import {
   inspectPlanSetResourceBudget,
@@ -50,10 +51,8 @@ export type DownloadedTakeoffFile = {
   sourceDocumentsByPage?: TakeoffSourceDocumentRef[];
   sourcePageNumbersByPage?: number[];
   preparationSnapshot?: TakeoffPreparationSnapshot;
-  contextFiles?: Array<{ data: string; mimeType: string }>;
-  contextSourceHints?: string[];
-  /** Each context file's kind, name and indice, in the same order (lot 4: the reading against the list keeps the CCTP only). */
-  contextReferences?: Array<{ kind: "dpgf" | "cctp" | "other"; name: string; revision: string | null }>;
+  /** The references every reading of this source attaches beside its plans: those the reading rule admitted, nothing else. */
+  readingReferences?: PlanReadingReference[];
   sourcePlanFilePageCounts?: Array<{
     filePath: string;
     pageCount: number;
@@ -187,8 +186,7 @@ export async function loadTakeoffSource(input: {
       supabase: input.supabase, job: input.job, snapshot: preparationSnapshot,
       maxPages: await getPlanSetMaxPdfPages({ supabase: input.supabase, tenantId: input.job.tenant_id, level: input.level }),
     });
-    const context = await loadPreparationReferenceFiles({ supabase: input.supabase, job: input.job, snapshot: preparationSnapshot });
-    return { ...source, contextFiles: context.files, contextSourceHints: context.sourceHints, contextReferences: context.references };
+    return { ...source, readingReferences: await loadPlanReadingReferences({ supabase: input.supabase, job: input.job, snapshot: preparationSnapshot }) };
   }
   if (planSetId) {
     const { data: planFilesData, error: planFilesError } = await readAllRows(() => input.supabase

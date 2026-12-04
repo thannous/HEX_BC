@@ -37,7 +37,7 @@ export const TAKEOFF_OBJECTIVE_DETAILS = {
   count: "Dénombre les éléments repérables sur les plans, en unités.",
   measure_length: "Mesure à l’axe les longueurs dessinées à partir de cotes ou d’une échelle vérifiable.",
   measure_area: "Mesure les surfaces des zones indiquées à partir de cotes ou d’une échelle vérifiable.",
-  extract_quantities: "Reprend les quantités écrites dans les pièces et conserve leur unité d’origine.",
+  extract_quantities: "Reprend les quantités imprimées sur les plans (nomenclatures, tableaux, étiquettes) et conserve leur unité d’origine.",
   compare_dpgf: "Signale les écarts entre les quantités issues des plans et celles du DPGF de référence.",
   prepare_purchase: "Prépare des quantités d’achat à partir des besoins relevés, avec les pertes, arrondis et conditionnements confirmés.",
   estimate: "Produit des quantités indicatives et rend explicites les hypothèses à valider.",

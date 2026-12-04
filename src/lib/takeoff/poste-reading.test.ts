@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { extractLevelCChunkMetricsFromError } from "@/lib/takeoff/level-c-chunk-metrics";
 import type { Poste } from "@/lib/takeoff/poste-list";
+import { PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
 import {
   finishPlanReading,
   posteVectorReadings,
   readPlanAgainstItemList,
-  type PosteReadingReference,
 } from "@/lib/takeoff/poste-reading";
 import { controlledPosteCall, posteMeasured, posteNotFound, readPosteManifest } from "@/lib/takeoff/poste-reading.test-fixtures";
 import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
@@ -35,17 +35,24 @@ async function plan(pages: number) {
 }
 
 const DPGF_ROWS = "Lavabo;9876,5;u;120,00 €";
-const REFERENCES: PosteReadingReference[] = [
-  { kind: "dpgf", name: "DPGF plomberie.xlsx", revision: "A", data: Buffer.from(DPGF_ROWS, "utf8").toString("base64"), mimeType: "text/csv" },
-  { kind: "cctp", name: "CCTP plomberie.pdf", revision: "B", data: Buffer.from("%PDF-1.4 cctp").toString("base64"),
-    mimeType: "application/pdf" },
-];
+const DPGF_PIECE = { kind: "dpgf", documentId: "77777777-7777-4777-8777-777777777771", name: "DPGF plomberie.xlsx", revision: "A" };
+const DPGF_CONTENT = { data: Buffer.from(DPGF_ROWS, "utf8"), mimeType: "text/plain" as const, provenance: "Classeur joint en CSV." };
+
+/** The written pieces a preparation retains, as the reading rule admits them: the CCTP, and nothing for the DPGF. */
+async function admittedReferences() {
+  const admitted = await Promise.all([
+    PlanReadingReference.admit(DPGF_PIECE, DPGF_CONTENT),
+    PlanReadingReference.admit({ kind: "cctp", documentId: "77777777-7777-4777-8777-777777777772", name: "CCTP plomberie.pdf", revision: "B" },
+      { data: Buffer.from("%PDF-1.4 cctp"), mimeType: "application/pdf", provenance: "Pages du PDF joint." }),
+  ]);
+  return admitted.filter((reference) => reference !== null);
+}
 
 /** A plan of 20 retained pages, the original pages 101 to 120 of its file: fragments 1–10, 9–18, 17–20. */
 async function read(call = controlledPosteCall(), items = ITEMS) {
   return readPlanAgainstItemList({ call, job: JOB, items, listRevision: 5, model: "controlled", config: CONFIG,
     pdf: { fileName: "Plan RDC.pdf", bytes: await plan(20), originalPageNumbers: Array.from({ length: 20 }, (_, index) => 101 + index) },
-    references: REFERENCES });
+    references: await admittedReferences() });
 }
 
 describe("readPlanAgainstItemList", () => {
@@ -77,10 +84,21 @@ describe("readPlanAgainstItemList", () => {
       expect(received.files.map((file) => file.mimeType)).toEqual(["application/pdf", "application/pdf"]);
       expect(Buffer.from(received.files[0].data, "base64").toString()).toBe("%PDF-1.4 cctp");
       expect(received.prompt).toContain("CCTP plomberie.pdf");
-      expect(received.prompt).not.toMatch(/DPGF plomberie|9876|120,00|00000000-0000-4000-8000|99999999-|88888888-/u);
+      expect(received.prompt).not.toMatch(/DPGF plomberie|9876|120,00|00000000-0000-4000-8000|77777777-|99999999-|88888888-/u);
     }
     const fragment = await PDFDocument.load(Buffer.from(call.received[2].files[1].data, "base64"));
     expect(fragment.getPageCount()).toBe(4);
+  });
+
+  // The reading rule alone makes a reference (`PlanReadingReference.admit`): a value shaped like one stops the reading
+  // before any call, whatever its caller's types said.
+  it("sends nothing when handed a piece the reading rule did not admit", async () => {
+    const call = controlledPosteCall();
+    const forged = { ...DPGF_PIECE, provenance: DPGF_CONTENT.provenance,
+      file: { data: DPGF_CONTENT.data.toString("base64"), mimeType: "text/plain" } } as unknown as PlanReadingReference;
+    await expect(readPlanAgainstItemList({ call, job: JOB, items: ITEMS, listRevision: 5, model: "controlled", config: CONFIG,
+      pdf: { fileName: "Plan RDC.pdf", bytes: await plan(2) }, references: [forged] })).rejects.toThrow("did not admit");
+    expect(call.received).toEqual([]);
   });
 
   it("asks a long list in batches, each item keeping its key over the plan", async () => {
