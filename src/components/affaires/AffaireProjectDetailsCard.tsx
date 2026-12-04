@@ -284,7 +284,7 @@ export function AffaireProjectDetailsCard({
   // Laid out like a drawing's title block: identity, ruled facts, then the affaire's actions.
   return (
     <section className="animate-fade-in rounded-card border border-border border-l-4 border-l-brand-accent bg-surface shadow-sm">
-      <div className="flex items-start gap-4 px-4 pb-4 pt-6 sm:gap-4 sm:px-6 lg:px-6">
+      <div className="flex items-start gap-4 px-card pb-4 pt-6">
         <div className="flex size-12 shrink-0 items-center justify-center rounded-control border border-primary/15 bg-primary/5 text-primary sm:size-14">
           <ProjectIcon iconKey={iconKey} size={30} className="shrink-0" />
         </div>
@@ -315,7 +315,7 @@ export function AffaireProjectDetailsCard({
           return (
             <div
               key={fact.label}
-              className={`min-w-0 border-border px-4 py-4 sm:px-6 lg:px-6 ${fact.cell}`}
+              className={`min-w-0 border-border px-card py-4 ${fact.cell}`}
             >
               <dt className="font-mono text-micro font-medium uppercase tracking-widest text-muted-foreground">
                 {fact.label}
@@ -333,7 +333,7 @@ export function AffaireProjectDetailsCard({
       </dl>
 
       {footer ? (
-        <div className="min-w-0 rounded-bl-control rounded-br-control border-t border-border bg-surface-subtle px-card py-section-y lg:px-6">
+        <div className="min-w-0 rounded-bl-control rounded-br-control border-t border-border bg-surface-subtle px-card py-section-y">
           {footer}
         </div>
       ) : null}

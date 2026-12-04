@@ -45,7 +45,7 @@ export function TabularPdfRegionCells({ headers, rows, uncertainCells, disabled,
             <tr className="border-b border-border">
               <th scope="col" className="px-cell-x py-cell-y text-muted-foreground">Ligne</th>
               {headers.map((header, column) => (
-                <th scope="col" key={column} className="min-w-32 px-cell-x py-cell-y">
+                <th scope="col" key={column} className="min-w-32 px-1 py-1">
                   <Input size="sm" aria-label={`Nom de la colonne ${column + 1}`} value={header} disabled={disabled}
                     onChange={event => onHeaderChange(column, event.target.value)} />
                 </th>
@@ -63,7 +63,7 @@ export function TabularPdfRegionCells({ headers, rows, uncertainCells, disabled,
                     const warnings = fragments.get(key);
                     const description = warnings ? `${caption}-${key}` : undefined;
                     return (
-                      <td key={column} className={warnings ? "bg-warning-subtle px-cell-x py-cell-y align-top" : "px-cell-x py-cell-y align-top"}>
+                      <td key={column} className={warnings ? "bg-warning-subtle px-2 py-1 align-top" : "px-2 py-1 align-top"}>
                         <Input size="sm" aria-label={`${headers[column].trim() || `Colonne ${column + 1}`}, ligne ${rowIndex + 1}`}
                           aria-describedby={description} value={cell} disabled={disabled}
                           onChange={event => onCellChange(rowIndex, column, event.target.value)} />

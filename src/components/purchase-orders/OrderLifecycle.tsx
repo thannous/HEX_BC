@@ -290,11 +290,11 @@ function ConfirmationDialog({
         <table className="sheet-table w-full text-sm">
           <thead>
             <tr className="text-left text-muted-foreground">
-              <th className="py-cell-y font-medium">Ligne</th>
-              <th className="py-cell-y font-medium">Quantité</th>
-              <th className="py-cell-y font-medium">Prix réel HT</th>
-              <th className="py-cell-y font-medium">Lot</th>
-              <th className="py-cell-y text-right font-medium">Total HT</th>
+              <th className="px-cell-x py-cell-y font-medium">Ligne</th>
+              <th className="px-cell-x py-cell-y font-medium">Quantité</th>
+              <th className="px-cell-x py-cell-y font-medium">Prix réel HT</th>
+              <th className="px-cell-x py-cell-y font-medium">Lot</th>
+              <th className="px-cell-x py-cell-y text-right font-medium">Total HT</th>
             </tr>
           </thead>
           <tbody>
@@ -329,15 +329,15 @@ function ConfirmationDialog({
                     {PURCHASE_ORDER_PRICE_PER.map((per) => <option key={per} value={per}>{per === 1 ? "pour 1" : formatPriceLot(per)}</option>)}
                   </NativeSelect>
                 </td>
-                <td className="py-cell-y text-right whitespace-nowrap" data-testid={`confirmation-line-total-${line.id}`}>
+                <td className="px-cell-x py-cell-y text-right whitespace-nowrap" data-testid={`confirmation-line-total-${line.id}`}>
                   {lineTotal === null ? "—" : formatEUR(lineTotal)}
                 </td>
               </tr>
             ))}
             {checkoutPendingDiscountCents > 0 ? (
               <tr className="border-t border-border">
-                <td colSpan={4} className="py-2 font-medium">Remise commune du fournisseur</td>
-                <td className="py-cell-y text-right whitespace-nowrap">{formatEUR(-checkoutPendingDiscountCents)}</td>
+                <td colSpan={4} className="px-cell-x py-2 font-medium">Remise commune du fournisseur</td>
+                <td className="px-cell-x py-cell-y text-right whitespace-nowrap">{formatEUR(-checkoutPendingDiscountCents)}</td>
               </tr>
             ) : null}
           </tbody>

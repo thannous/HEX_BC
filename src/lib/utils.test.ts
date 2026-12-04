@@ -11,6 +11,7 @@ describe("cn", () => {
   it("dedupes the brand radii", () => {
     expect(cn("rounded-tag", "rounded-full")).toBe("rounded-full");
     expect(cn("rounded-card", "rounded-control")).toBe("rounded-control");
+    expect(cn("rounded-bl-control", "rounded-bl-none")).toBe("rounded-bl-none");
   });
 
   it("keeps the meta size next to a text colour", () => {

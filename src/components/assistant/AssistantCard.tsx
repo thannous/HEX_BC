@@ -52,7 +52,7 @@ export function AssistantCardRows({ rows }: { rows: readonly AssistantCardRowPro
                 {label}
                 {detail ? <span className="block text-xs font-normal text-(--workbook-composer-muted) min-[520px]:hidden">{detail}</span> : null}
               </th>
-              <td className={cn(cell, "hidden px-cell-x text-end text-(--workbook-composer-muted) [overflow-wrap:anywhere] min-[520px]:table-cell")}>{detail}</td>
+              <td className={cn(cell, "hidden pe-cell-x text-end text-(--workbook-composer-muted) [overflow-wrap:anywhere] min-[520px]:table-cell")}>{detail}</td>
               <td className={cn(cell, "whitespace-nowrap text-end")}>{value}</td>
             </tr>
           );

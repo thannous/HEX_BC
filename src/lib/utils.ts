@@ -8,10 +8,10 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       spacing: ["card", "cell-x", "cell-y", "cell-edge", "section-y", "page"],
+      radius: ["tag", "control", "card"],
     },
     classGroups: {
       "font-size": [{ text: ["micro"] }],
-      rounded: [{ rounded: ["tag", "control", "card"] }],
     },
   },
 });

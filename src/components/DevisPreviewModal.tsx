@@ -353,7 +353,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                     ) : emailPreview.html ? (
                       <iframe
                         title={devis.name}
-                        data-slot="card" className="h-[70vh] w-full rounded-card border border-border bg-surface shadow-card"
+                        className="h-[70vh] w-full rounded-card border border-border bg-surface shadow-card"
                         sandbox=""
                         referrerPolicy="no-referrer"
                         srcDoc={buildEmailHtmlDocument(emailPreview.html)}

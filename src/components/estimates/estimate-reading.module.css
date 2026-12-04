@@ -432,14 +432,6 @@
   overflow-wrap: anywhere;
 }
 
-.libraryTable > :is(thead, tbody) > tr > :is(th, td):first-child {
-  padding-inline-start: var(--inset-card);
-}
-
-.libraryTable > :is(thead, tbody) > tr > :is(th, td):last-child {
-  padding-inline-end: var(--inset-card);
-}
-
 .libraryTable > thead {
   background: var(--surface-subtle);
   color: var(--muted-foreground);
@@ -472,6 +464,14 @@
 }
 
 @container estimate-library (width >= 40rem) {
+  .libraryTable > :is(thead, tbody) > tr > :is(th, td):first-child {
+    padding-inline-start: var(--inset-card);
+  }
+
+  .libraryTable > :is(thead, tbody) > tr > :is(th, td):last-child {
+    padding-inline-end: var(--inset-card);
+  }
+
   .previewTableFrame .libraryTable > :is(thead, tbody) > tr > :is(th, td) {
     padding-inline: var(--space-2);
   }

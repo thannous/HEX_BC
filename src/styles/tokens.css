@@ -260,13 +260,14 @@
   }
 }
 
-/* A table set flush in a card lines its outer columns up with the card's own inset, so the first
-   column starts under the card title. Unlayered: it must win over a cell's px-cell-x. */
-[data-slot="card"] table:not([data-slot="card-content"] table, .p-card table) > * > tr > :is(th, td):first-child {
+/* A table set flush in a card (its own child, or inside one or two scroll wrappers) lines its outer
+   columns up with the card's inset, so the first column starts under the card title. Unlayered so it
+   beats a cell's px-cell-x utility; wrapped in :where so any component or module rule still wins. */
+:where(:where([data-slot="card"]:not(.p-card) > table, [data-slot="card"]:not(.p-card) > div > table, [data-slot="card"]:not(.p-card) > div > div > table) > * > tr > :is(th, td):first-child) {
   padding-inline-start: var(--inset-card);
 }
 
-[data-slot="card"] table:not([data-slot="card-content"] table, .p-card table) > * > tr > :is(th, td):last-child {
+:where(:where([data-slot="card"]:not(.p-card) > table, [data-slot="card"]:not(.p-card) > div > table, [data-slot="card"]:not(.p-card) > div > div > table) > * > tr > :is(th, td):last-child) {
   padding-inline-end: var(--inset-card);
 }
 
