@@ -1612,6 +1612,25 @@
         "Les huit corps de fonction correspondent au SQL fusionné, avec un search_path vide. Les droits des fonctions de revue et de validation existantes sont inchangés. Parmi les rôles API, seul service_role peut lire la nouvelle empreinte de périmètre. Une lecture sur un périmètre vide renvoie une empreinte valide.",
         "Le conseiller de sécurité a retourné les quatre mêmes avis. Les parcours vannes et les contrôles d’isolation ont utilisé une pile locale avec des plans fictifs."
       ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Métré · gabarits de postes personnels et application dans une affaire (TI-741, PR #940)",
+      "migrations": [
+        "20261204052000_takeoff_personal_item_templates",
+        "20261204052001_takeoff_company_template_list_application",
+        "20261204052002_takeoff_historical_template_dpgf_seal"
+      ],
+      "checks": [
+        "La PR #940 a passé les six contrôles obligatoires et a été fusionnée au commit cbeae3e5c1f0aaa2756979e48b0a63263063da1f. Les trois fichiers réhorodatés correspondent octet pour octet au SQL relu. https://github.com/thannous/HEX_BC/pull/940",
+        "Le registre partagé est passé de 515 à 518 entrées. Les 515 couples historiques sont présents avec leur version et leur nom. Chaque nouvelle version contient un bloc SQL qui correspond au fichier fusionné et au manifeste.",
+        "La version 20261204065234 contient 21 438 octets. SHA-256 97a789612faf82b561d013d731d87065122367a4134a3f50a122cb61d5fb2cf4.",
+        "La version 20261204065257 contient 5 512 octets. SHA-256 3def9e409c911de071fb702148c52fb649528ffe65fab4adc27f1ee578943792.",
+        "La version 20261204065319 contient 993 octets. SHA-256 8d8b9d02c1bacc4e85b604ae81587359645ffca766ecc779108e5ceccac198fd.",
+        "La RLS des gabarits personnels associe le propriétaire à son entreprise active. Les trois fonctions publiques de gestion s’exécutent avec les droits du membre. Les trois fonctions de lecture de génération et d’enregistrement des révisions sont réservées à service_role parmi les rôles API.",
+        "Les deux tables privées, le déclencheur de validation, les 21 déclencheurs de génération et le déclencheur de déplacement d’import sont présents. Le scellement vérifie la génération DPGF des listes actuelles et historiques.",
+        "Le projet a indiqué ACTIVE_HEALTHY et le conseiller de sécurité a retourné les quatre mêmes catégories avec les mêmes effectifs avant et après. Les huit parcours Chromium de qualification ont utilisé des affaires fictives sur une pile locale."
+      ]
     }
   ]
 }
