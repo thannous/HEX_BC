@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PRICING_ROUND_FREE_PRICE_REFUSAL, pricingRoundChange, pricingRoundPrepareTool, saidDecimals, saidEuroCents, type SaidOffer,
+  PRICING_ROUND_FREE_PRICE_REFUSAL, pricingRoundChange, pricingRoundPrepareTool, saidEuroCents, type SaidOffer,
 } from "./pricing-round-contract";
 
 const cheap: SaidOffer = {
@@ -15,12 +15,6 @@ const offers = [cheap, dear, expired];
 const offer = (id: string) => ({ changement: "retenir_offre" as const, offre: id });
 
 describe("the numbers a request says", () => {
-  it.each([
-    ["mets le K FO à 1,15", [1.15]], ["k fo 1.2 sur la ligne 5.2.1", [1.2]], ["1 200,50 et 84", [1200.5, 84]], ["-5", []],
-  ])("reads %j as %j", (text, numbers) => {
-    expect(saidDecimals(text)).toEqual(numbers);
-  });
-
   it.each([
     ["mets 90 euros", [9_000]], ["à 84,5 € HT", [8_450]], ["1 200 EUR", [120_000]], ["le K FO à 1,15", []],
   ])("reads the euros of %j as %j cents", (text, cents) => {
@@ -75,6 +69,88 @@ describe("the change a request prepares", () => {
       .toEqual({ change: { type: "status", status: "included", reason: "included_elsewhere" } });
     expect(pricingRoundChange(status, null, "passe-la en inclus")).toEqual({ change: { type: "status", status: "included", reason: null } });
     expect(pricingRoundChange(status, null, "elle n’est pas incluse")).toEqual({ refusal: expect.stringContaining("doit être dit") });
+  });
+
+  // Review 1, finding 8: a K FO is a plain number said right next to « K FO » or « coefficient » (said-numbers.ts).
+  it.each([
+    ["Ligne 2 : K FO 1,35", 2], ["Pas 1,5 : mets le K FO à 1,35", 1.5], ["K FO 1,2 ou 1,3 ? je ne sais pas encore", 1.3],
+    ["Les 3 robinets, K FO 1,2", 3], ["offre du 4 décembre, K FO 1,2", 4], ["passe à la ligne 2", 2],
+    ["K FO 1,2 ou 1,3 ? je ne sais pas encore", 1.2], ["ne mets pas le K FO à 1,5", 1.5], ["mets le K FO de la ligne 2 à 1,35", 2],
+  ])("takes no K FO from %j with %j", (question, kFo) => {
+    expect(pricingRoundChange({ changement: "k_fo", kFo }, null, question)).toEqual({ refusal: expect.stringContaining("K FO") });
+  });
+
+  it.each([
+    ["Ligne 2 : K FO 1,35", 1.35], ["passe le K FO à 1,15", 1.15], ["K FO : 1.2", 1.2], ["mets un coefficient de 1,35", 1.35],
+    ["mets le K FO de la ligne 2 à 1,35", 1.35], ["Non, mets le K FO à 1,25", 1.25], ["kfo 1,4 sur cette ligne", 1.4],
+  ])("takes the K FO said in %j", (question, kFo) => {
+    expect(pricingRoundChange({ changement: "k_fo", kFo }, null, question)).toEqual({ change: { type: "k_fo", kFo } });
+  });
+
+  // Review 1, finding 9: the negations of said-numbers.ts (« n’ », « ne … plus », « nulle part ») deny a status, a
+  // reason and an offer's name, reference or price.
+  describe("with a negation", () => {
+    const rexel: SaidOffer = { ...dear, id: "55555555-5555-4555-8555-555555555555", supplierName: "Rexel", reference: "RX-77", linePriceCents: 12_000 };
+    const cedeo: SaidOffer = { ...cheap, id: "66666666-6666-4666-8666-666666666666", supplierName: "Cedeo", reference: "CED-100" };
+    const pair = [rexel, cedeo];
+
+    it.each([
+      ["Ne retiens surtout pas Rexel, prends Cedeo", rexel], ["pas l’offre à 120 euros, celle de Cedeo", rexel],
+      ["ne prends pas la moins chère", cedeo], ["N’oublie pas : surtout pas RX-77, Cedeo", rexel],
+    ])("takes no offer denied in %j", (question, chosen) => {
+      expect(pricingRoundChange(offer(chosen.id), pair, question)).toEqual({ refusal: expect.any(String) });
+    });
+
+    it.each([
+      ["Ne retiens surtout pas Rexel, prends Cedeo"], ["pas l’offre à 120 euros, celle de Cedeo"], ["n’oublie pas de retenir Cedeo"],
+    ])("takes the offer said beside a denied one in %j", (question) => {
+      expect(pricingRoundChange(offer(cedeo.id), pair, question)).toEqual({ change: { type: "offer", offerId: cedeo.id } });
+    });
+
+    it.each([
+      ["Cette ligne n’est plus incluse, elle n’est plus comprise ailleurs", "inclus", "compris_ailleurs"],
+      ["Elle n’est incluse nulle part", "inclus", null], ["ce n’est pas pour mémoire", "pour_memoire", null],
+    ] as const)("takes no status denied in %j", (question, statut, motif) => {
+      expect(pricingRoundChange({ changement: "statut", statut, ...(motif ? { motif } : {}) }, null, question))
+        .toEqual({ refusal: expect.stringContaining("doit être dit") });
+    });
+
+    it("takes no reason denied, and keeps the status said", () => {
+      expect(pricingRoundChange({ changement: "statut", statut: "inclus", motif: "compris_ailleurs" }, null, "Passe-la en inclus, ce n’est pas compris ailleurs"))
+        .toEqual({ change: { type: "status", status: "included", reason: null } });
+      expect(pricingRoundChange({ changement: "statut", statut: "inclus", motif: "compris_ailleurs" }, null, "Non, passe-la en inclus : c’est compris ailleurs"))
+        .toEqual({ change: { type: "status", status: "included", reason: "included_elsewhere" } });
+    });
+  });
+
+  // Review 1, finding 10: a supplier or a reference is named by whole words, and names one offer of the line only.
+  describe("by its supplier or reference", () => {
+    const cedeo: SaidOffer = { ...cheap, id: "77777777-7777-4777-8777-777777777777", supplierName: "Cedeo", reference: "CED-100" };
+    const lot: SaidOffer = { ...dear, id: "88888888-8888-4888-8888-888888888888", supplierName: "Lot", reference: "R-77" };
+    const off: SaidOffer = { ...dear, id: "99999999-9999-4999-8999-999999999999", supplierName: "Rexel", reference: "OFF", linePriceCents: 9_500 };
+    const cedeoDear: SaidOffer = { ...dear, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", supplierName: "Cedeo", reference: "CED-200", linePriceCents: 9_900 };
+    const pointP: SaidOffer = { ...dear, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", supplierName: "Point P", reference: "PP-1", linePriceCents: 9_700 };
+    const lines = [cedeo, lot, off, pointP];
+
+    it.each([
+      ["Retiens l’offre de Cedeo pour ce lot", lot], ["Retiens l’offre de Cedeo", off], ["Retiens l’offre de Cedeo pour ce lot", cedeo],
+      ["Mets le point sur cette ligne", pointP], ["Retiens Lotus", lot], ["prends CED-1000", cedeo],
+    ])("names no single offer in %j with %s", (question, chosen) => {
+      expect(pricingRoundChange(offer(chosen.id), lines, question)).toEqual({ refusal: expect.any(String) });
+    });
+
+    it.each([
+      ["Retiens Point P", pointP], ["prends l’offre ced-100", cedeo], ["Retiens l’offre Lot", lot], ["la référence OFF", off],
+    ])("names one offer in %j", (question, chosen) => {
+      expect(pricingRoundChange(offer(chosen.id), lines, question)).toEqual({ change: { type: "offer", offerId: chosen.id } });
+    });
+
+    it("asks for the price or the reference when the supplier has two offers on the line", () => {
+      const both = [cedeo, cedeoDear];
+      expect(pricingRoundChange(offer(cedeoDear.id), both, "Retiens Cedeo")).toEqual({ refusal: expect.stringMatching(/prix|référence/) });
+      expect(pricingRoundChange(offer(cedeoDear.id), both, "Retiens Cedeo à 99 euros")).toEqual({ change: { type: "offer", offerId: cedeoDear.id } });
+      expect(pricingRoundChange(offer(cedeoDear.id), both, "Retiens Cedeo, CED-200")).toEqual({ change: { type: "offer", offerId: cedeoDear.id } });
+    });
   });
 
   it("acts on WebMCP's input without a question, an offer still being one read", () => {

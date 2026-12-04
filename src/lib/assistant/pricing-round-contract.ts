@@ -5,6 +5,8 @@ import {
   type PricingRoundReason, type PricingRoundStatus,
 } from "@/lib/estimates/pricing-round";
 
+import { deniedBefore, prepareSentence, saidNumbers } from "./said-numbers";
+
 /**
  * The pricing round of a draft (TI-746, delivery 2), declared once for WebMCP, the written assistant and the voice. The
  * page acts: it walks the lines to price, reads a line's offers, and shows on a card the simulation of one change on one
@@ -90,28 +92,58 @@ export const PRICING_ROUND_APPLY_REFUSAL = "Je n’applique rien moi-même : cli
 /** What a dictated price gets: a price comes from an offer read, or from the keyboard (owner's decision 2). */
 export const PRICING_ROUND_FREE_PRICE_REFUSAL = "Un prix dicté n’est pas retenu : un prix vient d’une offre lue ou d’une saisie au clavier dans la ligne. Rien n’a été préparé.";
 
-const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr")
-  .replace(/[’'`]/g, " ").replace(/\s+/g, " ");
-const negated = (said: string, index: number) =>
-  /\b(pas|non|aucun|aucune|jamais|ni|sans)\b/.test(said.slice(0, index).split(" ").slice(-4).join(" "));
-/** Words said at least once without a negation just before (« pas inclus » says none). */
-function says(said: string, words: RegExp) {
-  return [...said.matchAll(new RegExp(words.source, "g"))].some(({ index }) => !negated(said, index));
+/**
+ * A question as the checks read it: `text` is said-numbers' prepared sentence, `folded` the same characters one for one
+ * (accents dropped, lower case, apostrophes as spaces), so that a word found in `folded` is denied or not in `text`.
+ */
+type Question = { text: string; folded: string };
+const fold = (value: string) => Array.from(value, (character) => {
+  const plain = character.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr");
+  return plain.length === character.length ? plain : character;
+}).join("").replace(/[’'`]/g, " ");
+function readQuestion(question: string): Question {
+  const text = prepareSentence(question);
+  return { text, folded: fold(text) };
 }
+/** Where words are said without a negation before them in their clause (« n’est plus incluse » says none). */
+function saidAt(question: Question, words: RegExp) {
+  const pattern = new RegExp(words.source.replaceAll(" ", "\\s+"), "gu");
+  return [...question.folded.matchAll(pattern)].map(({ index }) => index).filter((index) => !deniedBefore(question.text, index));
+}
+const says = (question: Question, words: RegExp) => saidAt(question, words).length > 0;
+/** A supplier's name or a reference as whole words: « Lot » is not said by « lotus », « OFF » not by « offre ». */
+const wholeWords = (value: string) => new RegExp(`(?<![\\p{L}\\p{N}])${fold(value).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`);
+
+/** The amounts a sentence says in euros (« 90 € », « 90 euros », « 84,50 EUR »), in cents, with where they stand. */
+function saidEuros(text: string) {
+  const amount = /(?<![\d.,\-−])(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*(?:€|euros?\b|eur\b)/gi;
+  return [...text.matchAll(amount)].map(({ 1: whole, 2: decimals, index }) => ({
+    index, cents: Number(whole.replace(/\D/g, "")) * 100 + Number((decimals ?? "0").padEnd(2, "0")),
+  }));
+}
+
+/** The amounts a sentence says in euros, in cents. */
+export function saidEuroCents(text: string) {
+  return saidEuros(text).map(({ cents }) => cents);
+}
+
+/** « K FO », « KFO », « coef », « coefficient »: what a K FO is said after. */
+const K_FO_WORD = /(?<![\p{L}\p{N}])(?:k\s*\.?\s*fo|coef(?:ficient)?)(?!\p{L})/gu;
+/** Between « K FO » and its figure, a few words of the same sentence: « K FO à 1,2 », « K FO : 1,2 », « K FO de la ligne 2 à 1,2 ». */
+const K_FO_GAP = /^[^,;!?\n]{0,40}$/u;
 
 /**
- * The numbers a sentence says, in digits, decimal ones included: « 1,15 », « 1.15 », « 84 », « 1 200,50 ». A part of a
- * reference (« 5.2.1 ») or a negative number says none.
+ * Whether the question says this K FO: a plain number (no rank, date, bound, alternative, reference, sign or negation,
+ * as said-numbers.ts reads them), the first one said after « K FO » or « coefficient » in the same sentence.
  */
-export function saidDecimals(text: string) {
-  const number = /(?<![\d.,\-−])(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,](\d+))?(?![\d]|[.,]\d|[   ]\d{3}\b)/g;
-  return [...text.matchAll(number)].map(([, whole, decimals]) => Number(`${whole.replace(/\D/g, "")}.${decimals ?? "0"}`));
-}
-
-/** The amounts a sentence says in euros (« 90 € », « 90 euros », « 84,50 EUR »), in cents. */
-export function saidEuroCents(text: string) {
-  const amount = /(?<![\d.,\-−])(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*(?:€|euros?\b|eur\b)/gi;
-  return [...text.matchAll(amount)].map(([, whole, decimals]) => Number(whole.replace(/\D/g, "")) * 100 + Number((decimals ?? "0").padEnd(2, "0")));
+function saysKFo(question: Question, kFo: number) {
+  const numbers = saidNumbers(question.text);
+  return [...question.folded.matchAll(K_FO_WORD)].some(({ index, 0: word }) => {
+    const after = index + word.length;
+    const figure = numbers.find((number) => number.start >= after && number.kind === "plain" && !deniedBefore(question.text, number.start)
+      && K_FO_GAP.test(question.text.slice(after, number.start)) && !/\.\s/u.test(question.text.slice(after, number.start)));
+    return figure !== undefined && figure.value !== null && Math.abs(figure.value - kFo) < 1e-9;
+  });
 }
 
 /** An offer of the line as the comparator reads it: what the member may have named it by. */
@@ -129,23 +161,31 @@ export type SaidOffer = {
 export function pricingRoundChange(
   input: PricingRoundPrepareInput, offers: readonly SaidOffer[] | null, question?: string,
 ): { change: PricingRoundChange } | { refusal: string } {
-  const said = question === undefined ? null : normalized(question);
-  const euros = question === undefined ? [] : saidEuroCents(question);
+  const said = question === undefined ? null : readQuestion(question);
+  // A price denied (« pas l’offre à 120 euros ») is no price said.
+  const euros = said === null ? [] : saidEuros(said.text).filter(({ index }) => !deniedBefore(said.text, index));
   if (input.changement === "retenir_offre") {
     const offer = offers?.find(({ id }) => id === input.offre);
-    if (!input.offre || !offer) return { refusal: "Cette offre n’est pas une offre lue de la ligne : appelle lire_offres_ligne, puis retiens l’une des offres lues. Rien n’a été préparé." };
+    if (!input.offre || !offer || !offers) return { refusal: "Cette offre n’est pas une offre lue de la ligne : appelle lire_offres_ligne, puis retiens l’une des offres lues. Rien n’a été préparé." };
     if (!offer.applicable) return { refusal: "Cette offre n’est pas applicable à la ligne (unité, devise, minimum ou validité) : rien n’a été préparé." };
-    if (euros.some((cents) => cents !== offer.linePriceCents)) return { refusal: PRICING_ROUND_FREE_PRICE_REFUSAL };
-    if (said !== null && !saysOffer(said, euros, offer)) {
-      return { refusal: "L’offre retenue doit être nommée dans la demande (fournisseur, référence, prix lu ou « la moins chère ») : rien n’a été préparé." };
+    if (euros.some(({ cents }) => cents !== offer.linePriceCents)) return { refusal: PRICING_ROUND_FREE_PRICE_REFUSAL };
+    if (said !== null) {
+      const named = namedOffers(said, euros.map(({ cents }) => cents), offers);
+      if (!named.includes(offer)) {
+        return { refusal: "L’offre retenue doit être nommée dans la demande (fournisseur, référence, prix lu ou « la moins chère ») : rien n’a été préparé." };
+      }
+      // An offer that may not be retained (expired, another unit) leaves the choice to the one that may.
+      if (named.filter(({ applicable }) => applicable).length > 1) {
+        return { refusal: "Plusieurs offres de la ligne répondent à la demande : demande au chiffreur le prix ou la référence de celle à retenir. Rien n’a été préparé." };
+      }
     }
     return { change: { type: "offer", offerId: offer.id } };
   }
   if (euros.length) return { refusal: PRICING_ROUND_FREE_PRICE_REFUSAL };
   if (input.changement === "k_fo") {
     if (input.kFo === undefined) return { refusal: "Le K FO demandé manque : rien n’a été préparé." };
-    if (question !== undefined && !saidDecimals(question).includes(input.kFo)) {
-      return { refusal: "Le K FO doit être dit dans la demande, en chiffres : rien n’a été préparé." };
+    if (said !== null && !saysKFo(said, input.kFo)) {
+      return { refusal: "Le K FO doit être dit dans la demande, en chiffres, juste après « K FO » ou « coefficient » : rien n’a été préparé." };
     }
     return { change: { type: "k_fo", kFo: input.kFo } };
   }
@@ -159,9 +199,24 @@ export function pricingRoundChange(
   return { change: { type: "status", status, reason: reason && (said === null || says(said, REASON_WORDS[reason])) ? reason : null } };
 }
 
-function saysOffer(said: string, euros: readonly number[], offer: SaidOffer) {
-  const name = normalized(offer.supplierName).trim();
-  const reference = offer.reference ? normalized(offer.reference).trim() : "";
-  return (name.length >= 2 && said.includes(name)) || (reference.length >= 3 && said.includes(reference))
-    || euros.includes(offer.linePriceCents) || (offer.cheapest && says(said, /\b(la |l )?moins chere?\b|\bmeilleur prix\b/));
+/**
+ * The offers of the line the question names: each thing it says (a supplier, a reference, a price read, « la moins
+ * chère ») names some offers, and the question names those that every one of them names. A word denied names none.
+ */
+function namedOffers(said: Question, euros: readonly number[], offers: readonly SaidOffer[]) {
+  const groups: SaidOffer[][] = [];
+  const byWords = (value: (offer: SaidOffer) => string | null, shortest: number) => {
+    const values = new Map<string, SaidOffer[]>();
+    for (const offer of offers) {
+      const key = fold(value(offer) ?? "").trim();
+      if (key.length >= shortest) values.set(key, [...values.get(key) ?? [], offer]);
+    }
+    for (const [key, named] of values) if (says(said, wholeWords(key))) groups.push(named);
+  };
+  byWords((offer) => offer.supplierName, 2);
+  byWords((offer) => offer.reference, 3);
+  for (const cents of new Set(euros)) groups.push(offers.filter((offer) => offer.linePriceCents === cents));
+  if (says(said, /\b(la |l )?moins chere?\b|\bmeilleur prix\b/)) groups.push(offers.filter((offer) => offer.cheapest));
+  if (!groups.length) return [];
+  return groups.reduce((kept, named) => kept.filter((offer) => named.includes(offer)));
 }
