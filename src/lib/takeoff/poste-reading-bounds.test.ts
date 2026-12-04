@@ -263,6 +263,11 @@ describe("the bytes of a plan's answers", () => {
     expect(reference.units[0].publicationBytes).toBeLessThan(TAKEOFF_ITEM_ANSWER_LIMITS.answersBytes);
   });
 
+  it.each([[1, 1_162], [154, 65]])("admits the largest publishable list on a %i-page plan", (pages, items) => {
+    expect(onePlan(items, pages)).toMatchObject({ ok: true, units: [{ exceeded: [] }] });
+    expect(onePlan(items + 1, pages)).toMatchObject({ ok: false, units: [{ exceeded: ["publication_bytes"] }] });
+  });
+
   it("counts a plan's highest page in its answers' pages", () => {
     expect(posteAnswersMaxBytes({ batches: [40], fragments: 1, pages: 4, maxPage: 1_000 }))
       .toBeGreaterThan(posteAnswersMaxBytes({ batches: [40], fragments: 1, pages: 4, maxPage: 4 }));
