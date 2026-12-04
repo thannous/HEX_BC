@@ -2,7 +2,7 @@ import "server-only";
 
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
-import { ApiError, badRequest, conflict } from "@/lib/http/api-response";
+import { ApiError, badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
 import { normalizeEstimateDraftLockSessionId } from "@/lib/estimates/lock-session";
 import { loadVerifiedOfferDocument } from "@/lib/estimates/offer-document";
@@ -36,7 +36,7 @@ import { getServiceRoleSupabaseClient } from "@/lib/estimates/version-workflow-c
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import type { Json } from "@/types/database";
 
-export async function getEstimateSendGating(versionId: string) {
+export async function getEstimateSendGating(versionId: string, options?: { rereadRevision: boolean }) {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
   // Shared with the order readiness of the same request: both read after the approval projection.
@@ -49,8 +49,17 @@ export async function getEstimateSendGating(versionId: string) {
     project,
   });
 
+  let revision: Pick<typeof version, "updated_at" | "status"> = version;
+  if (options?.rereadRevision) {
+    const { data, error } = await supabase.from("estimate_versions")
+      .select("updated_at,status").eq("tenant_id", tenantId).eq("id", versionId)
+      .abortSignal(new AbortController().signal).maybeSingle();
+    if (error) throw mapSupabaseError(error, "Impossible de vérifier la version du chiffrage.");
+    if (!data) throw notFound("Version de chiffrage introuvable.");
+    revision = data;
+  }
   return {
-    gating,
+    gating: { ...gating, versionUpdatedAt: revision.updated_at, draft: revision.status === "draft" },
   };
 }
 

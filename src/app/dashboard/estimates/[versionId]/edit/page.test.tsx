@@ -1,6 +1,8 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const access = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock("@/lib/estimates/request-version-access", () => ({ readEditorVersionAccess: access }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }),
@@ -30,6 +32,26 @@ describe("the quote editor's route", () => {
     vi.stubEnv("MERGEONE_UI_AGENT", "");
     vi.stubEnv("MERGEONE_WEBMCP", "1");
     expect(await enabled()).toBe(true);
+  });
+
+  it("transmet le droit du serveur lorsque seul l’assistant est actif", async () => {
+    vi.stubEnv("MERGEONE_WEBMCP", "0");
+    vi.stubEnv("MERGEONE_ASSISTANT", "1");
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "local");
+    const allowed = async () => (await pageChildren()).some(child =>
+      (child.props as { canReadSendControl?: boolean }).canReadSendControl === true);
+    expect(await allowed()).toBe(true);
+    access.mockRejectedValueOnce(new Error("Accès refusé"));
+    expect(await allowed()).toBe(false);
+  });
+
+  it("évite la lecture des droits avec les deux fonctions désactivées", async () => {
+    access.mockClear();
+    vi.stubEnv("MERGEONE_WEBMCP", "0");
+    vi.stubEnv("MERGEONE_ASSISTANT", "0");
+    await pageChildren();
+    expect(access).not.toHaveBeenCalled();
   });
 
   it("declares the agent bridge unless MERGEONE_UI_AGENT=0 turns it off", async () => {

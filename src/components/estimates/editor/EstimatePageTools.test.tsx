@@ -1,6 +1,6 @@
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ComponentProps } from "react";
+import { useLayoutEffect, type ComponentProps } from "react";
 import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
 import { EstimateV3SettingsSection } from "@/components/estimates/v3/EstimateV3SettingsSection";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
@@ -8,6 +8,7 @@ import { EstimatePageTools } from "./EstimatePageTools";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 const mocks = vi.hoisted(() => ({ push: vi.fn(), plan: vi.fn(), events: vi.fn(), gating: vi.fn(), comparison: vi.fn() }));
+vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/dashboard/_actions/estimate-takeoff", () => ({ readEstimateLineTakeoffPlan: mocks.plan }));
 vi.mock("@/lib/estimates/version-events-client", () => ({ fetchEstimateVersionEvents: mocks.events }));
@@ -33,9 +34,14 @@ const offerCache: NonNullable<Props["offerCache"]> = { current: {} };
 const pasteProposal = { current: vi.fn() };
 const proposeExclusions = vi.fn();
 
-function editor() {
-  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><EstimatePageTools role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
-    showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /></>;
+function DuringLayout({ read }: { read?: () => void }) {
+  useLayoutEffect(() => { read?.(); }, [read]);
+  return null;
+}
+
+function editor(canReadSendControl = true, duringLayout?: () => void) {
+  return <><button id={ligne}>Sol</button><input aria-label="Quantité" /><input type="checkbox" aria-label="Sélectionner la ligne" /><EstimatePageTools canReadSendControl={canReadSendControl} role={role} pasteProposal={pasteProposal} proposeExclusions={proposeExclusions} meta={meta} versionId={versionId} gridColumns={gridColumns} offerCache={offerCache}
+    showLine={id => { document.getElementById(id)?.focus(); return document.activeElement?.id === id; }} /><DuringLayout read={duringLayout} /></>;
 }
 
 beforeEach(async () => {
@@ -96,11 +102,57 @@ it("rapporte le changement de section entre les versions demandées", async () =
   expect(await run("expliquer_ecart_versions", { version_precedente: autre })).toMatchObject({ lignes: [{ libelle: "Dalle", changement: "added", ecart_ht_section: expect.stringContaining("2,50") }] });
   expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/changelog?compare=${autre}`, { signal: expect.anything() });
 });
+it("retire la déclaration et refuse une ancienne référence après perte du droit", async () => {
+  const prior = tools.get("lire_blocages_envoi")!;
+  let reading: Promise<object> | undefined;
+  mount.rerender(editor(false, () => { reading = prior.execute({}, { signal: new AbortController().signal }); }));
+  await waitFor(() => expect(tools.size).toBe(10));
+  await act(async () => {});
+  expect(tools.has(prior.name)).toBe(false);
+  expect(await reading).toHaveProperty("erreur");
+  expect(mocks.gating).not.toHaveBeenCalled();
+});
+
 it("rapporte les contrôles du devis demandé", async () => {
-  mocks.gating.mockResolvedValue({ blockingFlags: [{ severity: "blocking", label: "PDF", count: 2 }], warningFlags: [] });
-  expect(await run("lister_controles_avant_envoi")).toEqual({ lignes: [{ niveau: "blocking", controle: "PDF", nombre: 2 }], autres: 0 });
+  const block = { itemIds: [ligne], key: "missing_price", category: "estimate_quality", severity: "blocking", label: "Prix absent", count: 1 };
+  const warning = { itemIds: [], key: "missing_pdf", severity: "warning", label: "PDF absent", count: 1 };
+  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token.replace("Z", "+00:00"), blockingFlags: [block], warningFlags: [warning] });
+  expect(await run("lire_blocages_envoi")).toEqual({ envoi_possible: false, brouillon: true, bloquants: [{ libelle: "Prix absent", nombre: 1 }],
+    avertissements: [{ libelle: "PDF absent", nombre: 1 }], autres: 0 });
+  expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toMatchObject({
+    bloquants: [{ lignes: [{ ligne, libelle: "Sol" }], autres_lignes: 0 }],
+  });
   expect(mocks.gating).toHaveBeenCalledWith(version, expect.any(AbortSignal));
 });
+it("tient compte des modifications enregistrées dans un autre onglet", async () => {
+  const client = await vi.importActual<typeof import("@/lib/estimates/version-lifecycle-client")>("@/lib/estimates/version-lifecycle-client");
+  const remote = { canSend: false, draft: true, versionUpdatedAt: token, checkedAt: token, stalePriceDays: 30,
+    blockingFlags: [{ item_ids: ["00000000-0000-4000-8000-000000000004"], key: "missing_price", category: "estimate_quality", severity: "blocking",
+      label: "Prix absent", description: "Renseigner le prix.", count: 1 }], warningFlags: [] };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    expect([url, init.method]).toEqual([`/api/estimates/${version}/gating`, "GET"]);
+    return Response.json({ data: { gating: remote } });
+  });
+  mocks.gating.mockImplementation(client.fetchEstimateSendGating);
+  expect(await run("lire_blocages_envoi", { inclure_lignes: true })).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  expect(await run("lire_blocages_envoi")).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  remote.blockingFlags = [];
+  remote.versionUpdatedAt = "2026-10-01T10:01:00Z";
+  expect(await run("lire_blocages_envoi")).toEqual({ erreur: expect.stringMatching(/rechargez/i) });
+  remote.draft = false;
+  expect(await run("lire_blocages_envoi")).toEqual({ brouillon: false, envoi_possible: false });
+});
+
+it("lit le contrôle quand la case cochée garde le focus", async () => {
+  const checkbox = mount.getByRole("checkbox");
+  checkbox.click();
+  checkbox.focus();
+  mocks.gating.mockResolvedValue({ draft: true, versionUpdatedAt: token, blockingFlags: [], warningFlags: [] });
+  expect(await run("lire_blocages_envoi")).toMatchObject({ brouillon: true, envoi_possible: true });
+  expect(checkbox).toBeChecked();
+  expect(checkbox).toHaveFocus();
+});
+
 it("borne les événements du plus récent au plus ancien", async () => {
   mocks.events.mockResolvedValue(Array.from({ length: 10 }, (_, i) => ({ occurredAt: `2026-01-${String(i+1).padStart(2, "0")}`, eventType: "sent" })));
   const result = await run("lire_historique_devis") as { lignes: { date: string }[]; autres: number };
@@ -230,7 +282,7 @@ it("conserve l’écart TTC d’arrondi sans ligne modifiée", async () => {
 
 it.each(["pending", "saving"] as const)("protège les contrôles et la sortie du devis %s", async status => {
   Object.assign(meta.toolbarProps, { hasPendingChanges: status === "pending", autoSaveStatus: status === "saving" ? "saving" : "idle" });
-  expect(await run("lister_controles_avant_envoi")).toHaveProperty("erreur");
+  expect(await run("lire_blocages_envoi")).toHaveProperty("erreur");
   expect(await run("ouvrir_metre_ligne", { ligne })).toHaveProperty("erreur");
   expect(mocks.gating).not.toHaveBeenCalled();
   expect(mocks.plan).not.toHaveBeenCalled();
@@ -247,10 +299,10 @@ it("reste sur le devis modifié pendant la recherche du plan", async () => {
   expect(router.push).not.toHaveBeenCalled();
 });
 
-it.each(["ouvrir_metre_ligne", "lister_controles_avant_envoi"])("libère la consultation annulée de %s", async name => {
+it.each(["ouvrir_metre_ligne", "lire_blocages_envoi"])("libère la consultation annulée de %s", async name => {
   mocks.plan.mockReturnValue(new Promise(() => {}));
   const fetcher = vi.fn<(url: string, init: RequestInit) => Promise<Response>>().mockReturnValue(new Promise(() => {}));
-  if (name === "lister_controles_avant_envoi") {
+  if (name === "lire_blocages_envoi") {
     const client = await vi.importActual<typeof import("@/lib/estimates/version-lifecycle-client")>("@/lib/estimates/version-lifecycle-client");
     mocks.gating.mockImplementationOnce(client.fetchEstimateSendGating);
     vi.stubGlobal("fetch", fetcher);
@@ -259,7 +311,7 @@ it.each(["ouvrir_metre_ligne", "lister_controles_avant_envoi"])("libère la cons
   const first = tools.get(name)!.execute(name === "ouvrir_metre_ligne" ? { ligne } : {}, { signal: caller.signal });
   caller.abort();
   expect(await first).toHaveProperty("erreur");
-  if (name === "lister_controles_avant_envoi") {
+  if (name === "lire_blocages_envoi") {
     expect(fetcher).toHaveBeenCalledWith(`/api/estimates/${version}/gating`, expect.objectContaining({ method: "GET" }));
     expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(true);
   }
@@ -287,12 +339,21 @@ it("combine les critères de section, prix, quantité et marque", async () => {
 
 it("écarte les contrôles d’une révision dont la sauvegarde suivante a déjà abouti", async () => {
   let answer!: (result: object) => void;
-  mocks.gating.mockReturnValue(new Promise(resolve => { answer = resolve; }));
-  const pending = run("lister_controles_avant_envoi");
+  mocks.gating.mockReturnValueOnce(new Promise(resolve => { answer = resolve; })).mockImplementation(async () => ({ draft: true, versionUpdatedAt: token, blockingFlags: [], warningFlags: [] }));
+  const pending = run("lire_blocages_envoi");
   expect(mocks.gating).toHaveBeenCalledOnce();
   token = "2026-10-01T10:00:02Z";
   answer({ blockingFlags: [{ severity: "blocking", label: "Ancien prix", count: 1 }], warningFlags: [] });
-  expect(await pending).toHaveProperty("erreur");
+  expect(await pending).toMatchObject({ envoi_possible: true, bloquants: [] });
+});
+
+it("refuse après trois lectures périmées", async () => {
+  mocks.gating.mockImplementation(async () => {
+    token += "x";
+    return { blockingFlags: [], warningFlags: [] };
+  });
+  expect(await run("lire_blocages_envoi")).toHaveProperty("erreur");
+  expect(mocks.gating).toHaveBeenCalledTimes(3);
 });
 
 it("vérifie le droit de lire le journal au retour du serveur", async () => {

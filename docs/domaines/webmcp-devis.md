@@ -1,6 +1,6 @@
 # Outils de navigateur du devis
 
-Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils dans les navigateurs qui proposent `document.modelContext.registerTool`. Quitter l’éditeur retire les déclarations. Les trois outils de UI SDK décrits plus bas se déclarent indépendamment, sous leur propre paramètre `MERGEONE_UI_AGENT`.
+Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils dans les navigateurs qui proposent `document.modelContext.registerTool`. Le contrôle `lire_blocages_envoi` est également disponible avec l’assistant seul, pour le propriétaire de l’affaire ou un administrateur. Quitter l’éditeur retire les déclarations. Les trois outils de UI SDK décrits plus bas se déclarent indépendamment, sous leur propre paramètre `MERGEONE_UI_AGENT`.
 
 | Outil | Entrée | Résultat |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils 
 | `lire_source_quantite` | `ligne` | Origine, métré et postes contributeurs. Le bloc `import_dpgf` identifie la ligne, le fichier et la page importés. Le bloc `plan` concerne les lignes de source métré. |
 | `comparer_devis_metre` | `metre` (identifiant du traitement de métré) | Quantités du devis et quantités retenues différentes parmi les lignes DPGF rapprochées de ce métré. |
 | `expliquer_ecart_versions` | `version_precedente` | Écarts globaux HT et TTC, même pour un simple arrondi, puis changements depuis cette version, désignation, section et écart HT de la section. |
-| `lister_controles_avant_envoi` | Objet vide | Blocages et avertissements avec leur libellé et le nombre concerné. |
+| `lire_blocages_envoi` | `inclure_lignes` booléen facultatif | Possibilité d’envoi, puis blocages et avertissements avec leur libellé et le nombre concerné. Avec `inclure_lignes: true`, chaque contrôle de lignes fournit jusqu’à trois entrées dans `lignes` et le nombre restant dans `autres_lignes`. Pour un devis déjà émis, `brouillon: false` et `envoi_possible: false`. |
 | `lire_historique_devis` | Objet vide | Outil déclaré pour les administrateurs qui voient le journal. Événements de la version, date et auteur, du plus récent au plus ancien. |
 | `preparer_lignes_brouillon` | `section` (UUID ou null), `lignes` | Ouvre l’aperçu du collage avec 1 à 8 lignes dans une même section. Désignation de 200 caractères, unité du référentiel (32 caractères au plus), quantité entre 0 et 1 000 000 avec trois décimales au plus. L’aperçu affiche le numéro et le titre de la section de destination et fixe l’association des trois colonnes. Le chiffreur sélectionne les lignes et confirme leur insertion. |
 | `preparer_exclusions` | `texte` | Affiche un ajout éditable à côté des exclusions existantes. Seul « Ajouter aux précisions » transmet le texte aux réglages. Le total est limité à 5 000 caractères. |
@@ -19,9 +19,9 @@ Avec `MERGEONE_WEBMCP=1` côté serveur, l’éditeur prêt déclare les outils 
 | `ouvrir_reglages_devis` | `rubrique` parmi `marge`, `remise`, `tva`, `arrondi` | Ouvre les réglages sur la rubrique demandée. La marge historique est indisponible en v3. |
 | `ouvrir_metre_ligne` | `ligne` | Ouvre le plan retenu de la ligne DPGF quand le rapprochement identifie un plan unique. |
 
-Le détail de ligne respecte les colonnes affichées dans la grille. Le filtre `marge_sous` exige la colonne « Marque % ». Un contrôle avant envoi doit être relancé si une sauvegarde change la version pendant sa lecture.
+Le détail de ligne respecte les colonnes affichées dans la grille. Le filtre `marge_sous` exige la colonne « Marque % ». Si une sauvegarde locale change la version pendant le contrôle, l’outil recommence automatiquement, jusqu’à trois lectures. Si l’éditeur est en retard sur le serveur, il demande de recharger le devis.
 
-Les identifiants sont des UUID. Chaque liste contient au plus huit entrées dans `lignes`, avec le nombre restant dans `autres`. Les valeurs indisponibles sont nulles. Un refus renvoie un objet `erreur`. Une saisie active ou un dialogue modal empêche les trois actions de navigation.
+Les identifiants sont des UUID. Hors contrôle d’envoi, chaque liste contient au plus huit entrées dans `lignes`, avec le nombre restant dans `autres`. Les valeurs indisponibles sont nulles. Un refus renvoie un objet `erreur`. Une saisie active ou un dialogue modal empêche les trois actions de navigation.
 
 La comparaison de versions peut rafraîchir le cache de comparaison comme à l’ouverture de cet écran, sans modifier les versions. Le rapprochement DPGF utilise le mode de lecture qui conserve les preuves existantes. Les contrôles avant envoi et l’ouverture du métré attendent que le devis soit enregistré. Une annulation libère la consultation en cours.
 

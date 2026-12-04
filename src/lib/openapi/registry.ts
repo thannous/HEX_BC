@@ -739,6 +739,8 @@ const estimateGatingFlagSchema = z.object({
 });
 
 const estimateGatingSchema = z.object({
+  draft: z.boolean(),
+  versionUpdatedAt: z.string(),
   canSend: z.boolean(),
   blockingFlags: z.array(estimateGatingFlagSchema),
   warningFlags: z.array(estimateGatingFlagSchema),

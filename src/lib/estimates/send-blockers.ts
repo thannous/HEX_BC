@@ -61,8 +61,12 @@ export function isNeverForcedSendBlocker(key: string) {
 }
 
 /** Only the line flags name lines, as the send-blocked alert counts them. */
-function namesLines(flag: GatingFlag) {
+function namesLines(flag: Pick<GatingFlag, "category" | "key">) {
   return (flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key)) === "estimate_quality";
+}
+
+export function sendControlLineIds(flag: EstimateSendGatingFlag, versionId: string) {
+  return namesLines(flag) && !formatSendBlockerRegisterAction(flag) ? sendBlockerLineIds(flag.itemIds, versionId) : [];
 }
 
 /** Whether a line flag names lines (not only the version itself): the reading then needs the version's lines in order. */

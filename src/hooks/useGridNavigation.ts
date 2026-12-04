@@ -118,6 +118,9 @@ export type GridNavigationResult = SpreadsheetNavigationResult & {
   subscribe: (listener: () => void) => () => void;
   getRowSignature: (rowId: string) => string;
   getActiveRowId: () => string | null;
+  /** The row selected by a gesture, excluding any focus the grid restores. */
+  getSelectedRowId: () => string | null;
+  clearCellSelection: () => void;
   getSelection: () => GridSelection | null;
   selectCell: (cell: SpreadsheetCell, options?: { focus?: boolean }) => void;
   focusActiveCell: () => void;
@@ -387,6 +390,7 @@ export function createGridEngine(): GridEngine {
 
   let activeId: string | null = null;
   let activeCell: SpreadsheetCell | null = null;
+  let hasCellSelection = false;
   let extentId: string | null = null;
   let editingId: string | null = null;
   let editingCell: SpreadsheetCell | null = null;
@@ -421,7 +425,8 @@ export function createGridEngine(): GridEngine {
     return rangeBounds;
   }
 
-  function setActive(cellId: string | null) {
+  function setActive(cellId: string | null, selected = false) {
+    hasCellSelection = selected;
     activeId = cellId;
     activeCell = cellId ? parseGridCellId(cellId) : null;
   }
@@ -560,10 +565,10 @@ export function createGridEngine(): GridEngine {
     }, 0);
   }
 
-  function activate(cellId: string, { focus = false }: { focus?: boolean } = {}) {
-    const changed = activeId !== cellId || extentId !== null;
+  function activate(cellId: string, { focus = false, select = true } = {}) {
+    const changed = activeId !== cellId || extentId !== null || hasCellSelection !== select;
     if (changed) {
-      setActive(cellId);
+      setActive(cellId, select);
       extentId = null;
       pendingFocusId = null;
       emit();
@@ -573,7 +578,8 @@ export function createGridEngine(): GridEngine {
 
   function setExtent(cellId: string) {
     const next = cellId === activeId ? null : cellId;
-    if (next === extentId) return;
+    if (next === extentId && hasCellSelection) return;
+    hasCellSelection = true;
     extentId = next;
     emit();
   }
@@ -590,7 +596,7 @@ export function createGridEngine(): GridEngine {
     editInitialValue = editor.value;
     editMode = pendingEditMode ?? "edit";
     pendingEditMode = null;
-    setActive(cellId);
+    setActive(cellId, activeId === cellId && hasCellSelection);
     extentId = null;
     pendingFocusId = null;
     emit();
@@ -644,7 +650,7 @@ export function createGridEngine(): GridEngine {
       const target = from ? resolveGridMove(model, from, direction, pageSize()) : null;
       if (!target) return false;
       const targetId = toGridCellId(target);
-      setExtent(targetId);
+      if (targetId !== (extentId ?? activeId)) setExtent(targetId);
       const node = cells.get(targetId);
       if (node) {
         reveal(node);
@@ -658,7 +664,7 @@ export function createGridEngine(): GridEngine {
     if (!target) return false;
     const targetId = toGridCellId(target);
     const moved = targetId !== activeId || extentId !== null;
-    activate(targetId, { focus: true });
+    activate(targetId, { focus: true, select: targetId !== activeId || hasCellSelection });
     return moved;
   }
 
@@ -671,7 +677,7 @@ export function createGridEngine(): GridEngine {
       // Commit now: the target row has to be scrolled in before it gets focus.
       editor.blur();
     }
-    activate(targetId, { focus: true });
+    activate(targetId, { focus: true, select: targetId !== cellId || hasCellSelection });
   }
 
   function cancelEditing(cellId: string, editor: SpreadsheetEditorElement) {
@@ -748,7 +754,7 @@ export function createGridEngine(): GridEngine {
       return;
     }
     if (activeId !== cellId) {
-      activate(cellId);
+      activate(cellId, { select: false });
     }
   }
 
@@ -771,7 +777,6 @@ export function createGridEngine(): GridEngine {
     if (event.ctrlKey || event.metaKey) return;
 
     const nativeTarget = isNativePointerTarget(target, node, cellId);
-
     if (event.shiftKey) {
       if (nativeTarget || !activeId || !isInModel(cellId) || !isInModel(activeId)) return;
       if (options.shouldExtendOnShiftClick?.() === false) return;
@@ -786,15 +791,12 @@ export function createGridEngine(): GridEngine {
       return;
     }
 
-    // Touch and pen: a tap edits, so the virtual keyboard opens.
-    if (lastPointerType !== "mouse") return;
     // Already editing here: the press places the caret.
-    if (editingId === cellId) return;
-    if (nativeTarget) return;
-
-    event.preventDefault();
-    activate(cellId, { focus: true });
-    if (isInModel(cellId)) {
+    if (editingId === cellId || nativeTarget) return;
+    const mouse = lastPointerType === "mouse";
+    if (mouse) event.preventDefault();
+    activate(cellId, { focus: mouse });
+    if (mouse && isInModel(cellId)) {
       dragging = true;
       window.addEventListener("mouseup", stopDragging, true);
     }
@@ -819,10 +821,6 @@ export function createGridEngine(): GridEngine {
     if (editingId === cellId) return;
     if (target instanceof Element && isNativePointerTarget(target, node, cellId)) return;
     startEditingById(cellId, "edit");
-  }
-
-  function handleCellClick() {
-    // Selection happens on mouse down, like a spreadsheet.
   }
 
   function isComposing(event: KeyboardEvent<Element>) {
@@ -1067,7 +1065,7 @@ export function createGridEngine(): GridEngine {
       onKeyDown: handleCellKeyDown,
       onMouseDown: handleCellMouseDown,
       onMouseEnter: handleCellMouseEnter,
-      onClick: handleCellClick,
+      onClick: () => {},
       onDoubleClick: handleCellDoubleClick,
       "aria-selected": isCellSelected(cell) ? true : undefined,
       "data-testid": "estimate-cell",
@@ -1214,10 +1212,21 @@ export function createGridEngine(): GridEngine {
     },
     getRowSignature,
     getActiveRowId: () => activeCell?.rowId ?? null,
+    getSelectedRowId: () => {
+      if (!hasCellSelection) return null;
+      const bounds = getBounds();
+      return bounds && bounds.rowStart !== bounds.rowEnd ? null : activeCell?.rowId ?? null;
+    },
+    clearCellSelection: () => {
+      if (!hasCellSelection) return;
+      hasCellSelection = false;
+      emit();
+    },
     getSelection,
     selectCell: (cell, selectOptions) => {
       if (disabled) return;
-      activate(toGridCellId(cell), { focus: selectOptions?.focus !== false });
+      const cellId = toGridCellId(cell);
+      activate(cellId, { focus: selectOptions?.focus !== false, select: activeId === cellId && hasCellSelection });
     },
     focusActiveCell: () => {
       if (disabled || !activeId) return;
@@ -1225,7 +1234,7 @@ export function createGridEngine(): GridEngine {
     },
     startEditing: (cell, mode = "edit") => {
       const cellId = toGridCellId(cell);
-      if (activeId !== cellId) activate(cellId);
+      if (activeId !== cellId) activate(cellId, { select: false });
       return startEditingById(cellId, mode);
     },
     collapseSelection,
