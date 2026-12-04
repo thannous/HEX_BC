@@ -64,7 +64,6 @@ describe("the values of one answer, checked against what was said", () => {
     ["a size in inches said in words", "une vanne d’arrêt 1/2 pouce", [[1, "1/2"]], ["not_found/found"]],
     ["a written bullet list", "- 12 coudes cuivre 42\n- 6 vannes DN 50", [[12, "42"], [6, "DN 50"]], ["found/found", "found/found"]],
     ["a line rank set to a quantity", "mets la ligne 3 à 25", [[25, null]], ["found/none"]],
-    ["two line ranks set to quantities", "la ligne 2 à 10 et la 3 à 5", [[10, null], [5, null]], ["found/none", "found/none"]],
     ["a line rank set to a quantity of an article", "ligne 4 à 12 coudes", [[12, null]], ["found/none"]],
     ["a negation that governs no number", "3 coudes sans soudure et 4 tés", [[3, null], [4, null]], ["found/none", "found/none"]],
     ["a reminder", "n’oublie pas 4 bouchons, sans oublier 2 vannes", [[4, null], [2, null]], ["found/none", "found/none"]],
@@ -74,7 +73,38 @@ describe("the values of one answer, checked against what was said", () => {
     ["« non » before the number said", "non c’est 4", [[4, null]], ["found/none"]],
     ["the number alone of a nominal size", "6 vannes DN 50", [[6, "50"]], ["found/found"]],
     ["words around a dash", "tube laiton - chromé", [[null, "laiton-chromé"]], ["missing/found"]],
-    ["two sizes said, one value over both", "2 vannes DN50 PN16", [[2, "DN50 PN16"]], ["found/not_found"]],
+    // Review 2: dictations main accepted, accepted again.
+    ["a valve named « à sphère »", "2 vannes à sphère DN 50", [[2, "DN 50"]], ["found/found"]],
+    ["a fitting named « à sertir »", "8 raccords à sertir 20", [[8, "20"]], ["found/found"]],
+    ["fittings named « à souder » and « à visser »", "12 coudes à souder 22 et 4 tés à visser", [[12, "22"], [4, null]], ["found/found", "found/none"]],
+    ["an angle after « à »", "12 coudes à 90 et 4 tés", [[12, null], [4, null]], ["found/none", "found/none"]],
+    ["a total after « soit »", "3 couronnes soit 150 m", [[3, null]], ["found/none"]],
+    ["a count after « soit »", "4 boîtes soit 400 vis", [[4, null]], ["found/none"]],
+    ["a correction « par »", "remplace 4 par 6", [[6, null]], ["found/none"]],
+    ["another correction « par »", "change 12 par 14", [[14, null]], ["found/none"]],
+    ["a spacing « par »", "10 colliers par 2 mètres", [[10, null]], ["found/none"]],
+    ["« le » before a quantity", "je prends le 40 coudes", [[40, null]], ["found/none"]],
+    ["« le » before a quantity, short", "le 3 coudes", [[3, null]], ["found/none"]],
+    ["a rank, then what is said of it", "mets-en 4, la 2 c’est 6", [[4, null], [6, null]], ["found/none", "found/none"]],
+    ["a bullet list, dashes glued", "-12 coudes\n-6 vannes", [[12, null], [6, null]], ["found/none", "found/none"]],
+    ["a numbered list", "1. 12 coudes\n2. 6 vannes", [[12, null], [6, null]], ["found/none", "found/none"]],
+    ["a size with an upper-case letter", "4 boîtes de vis M3", [[4, "M3"]], ["found/found"]],
+    ["a size with a bar after « du »", "6 mamelons du 20/27", [[6, "20/27"]], ["found/found"]],
+    ["a reducer from one size to another", "4 réductions du 20/27 au 15/21", [[4, "20/27"]], ["found/found"]],
+    ["a size in inches after « du »", "2 vannes du 3/4\"", [[2, "3/4\""]], ["found/found"]],
+    ["a size with dots and a space", "2 vannes D.N. 50", [[2, "D.N. 50"]], ["found/found"]],
+    ["a size with a whole and a fraction", "2 vannes 1 1/2\"", [[2, "1 1/2\""]], ["found/found"]],
+    ["two sizes said, one value over both", "2 vannes DN50 PN16", [[2, "DN50 PN16"]], ["found/found"]],
+    // Review 2: not said without ambiguity.
+    ["the next number after « la N » that is no rank", "la ligne 2 à 10 et la 3 à 5", [[10, null], [5, null]], ["found/none", "not_found/none"]],
+    ["the bound after a reference", "lot 8 à 10 coudes", [[10, null]], ["not_found/none"]],
+    ["the bound after a number", "n° 12 à 15 coudes", [[15, null]], ["not_found/none"]],
+    ["the bound after « le N »", "mets le 12 à 15", [[15, null]], ["not_found/none"]],
+    ["the alternative after « la N »", "prends la 12 ou 15", [[15, null]], ["not_found/none"]],
+    ["« soit » twice said", "soit 40 soit 50", [[40, null]], ["not_found/none"]],
+    ["a single dash that opens a line", "12 coudes\n- 6 vannes", [[12, null], [6, null]], ["found/none", "not_found/none"]],
+    ["the numbers of a numbered list", "1. 12 coudes\n2. 6 vannes", [[1, null], [2, null]], ["not_found/none", "not_found/none"]],
+    ["a size over two numbers said apart", "coudes 12 6 vannes", [[null, "126"]], ["missing/not_found"]],
     // Not found, as before.
     ["a digit that only exists inside a larger number", DICTATION, [[2, null]], ["not_found/none"]],
     ["the integer part of a decimal", "30,5 mètres", [[30, null]], ["not_found/none"]],
@@ -90,6 +120,26 @@ describe("the values of one answer, checked against what was said", () => {
     ["any value, with no words to check it against (WebMCP)", "", [[12, "42"]], ["not_found/not_found"]],
   ])("%s", (_case, request, lines, expected) => {
     expect(check(request, ...lines)).toEqual(expected);
+  });
+
+  it.each([
+    ["dimension « 5 »", "5 ".repeat(2000), "5"],
+    ["dimension « DN 5 »", "DN 5 ".repeat(800), "DN 5"],
+    ["dimension « Ø 5 »", "Ø 5 ".repeat(1000), "5"],
+  ])("checks 50 lines in a bounded time: %s", (_case, request, dimension) => {
+    const lines = Array.from({ length: 50 }, () => ({ quantity: 5, dimension }));
+    const started = performance.now();
+    checkDictatedLines(lines, request);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  it("checks 50 lines with as many writings of a size in a bounded time", () => {
+    // Fifty writings of « 5 », each looked up on its own among the 2 000 numbers said.
+    const lines = Array.from({ length: 50 }, (_, index) => ({ quantity: null, dimension: `${" ".repeat(index)}5` }));
+    const request = "5 ".repeat(2000);
+    const started = performance.now();
+    checkDictatedLines(lines, request);
+    expect(performance.now() - started).toBeLessThan(50);
   });
 
   it("does not depend on the order of the lines", () => {

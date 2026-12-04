@@ -38,24 +38,31 @@ function wordsFound(value: string, request: string) {
 }
 
 /**
- * Where a size with digits is written in the request, case aside, the multiplication sign as an x, and spaces free only
- * where letters meet digits or around the cross: « DN 50 » is « dn50 » and « 42 x 1,5 » is « 42x1,5 », but « 12 6 »
- * is never « 126 ».
+ * Where a size with digits is written in the request, case aside and the multiplication sign as an x. Spaces are free
+ * except between two digits or two letters, where they are as in the size: « DN 50 » is « dn50 », « 42 x 1,5 » is
+ * « 42x1,5 » and « D.N. 50 » is « D.N.50 », but « 12 6 » is never « 126 » and « 1 1/2 » never « 11/2 ».
  */
 function sizeWritings(value: string, request: string) {
-  const chars = [...prepareSentence(value).toLowerCase().replace(/\s+/gu, "").replaceAll("×", "x")];
+  const chars = [...prepareSentence(value).toLowerCase().replaceAll("×", "x").trim()];
   const source = chars.map((char, index) => {
-    const previous = chars[index - 1];
-    const space = previous !== undefined && (LETTER.test(previous) !== LETTER.test(char) || previous === "x" || char === "x");
-    return (space ? "\\s*" : "") + (char === "x" ? "[x×]" : char.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
+    if (/\s/u.test(char)) return "";
+    const spaced = /\s/u.test(chars[index - 1] ?? "");
+    const previous = chars.slice(0, index).findLast((before) => !/\s/u.test(before));
+    const joined = previous !== undefined && ((/[\p{Nd},.]/u.test(previous) && DIGIT.test(char)) || (LETTER.test(previous) && LETTER.test(char)));
+    const space = previous === undefined ? "" : joined ? (spaced ? "\\s+" : "") : "\\s*";
+    return space + (char === "x" ? "[x×]" : char.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
   }).join("");
   const pattern = new RegExp(`${LETTER.test(chars[0]) ? "(?<!\\p{L})" : ""}${source}${LETTER.test(chars.at(-1)!) ? "(?!\\p{L})" : ""}`, "iuy");
   const spans: Array<[number, number]> = [];
+  const first = chars[0];
   for (let at = 0; at < request.length; at += 1) {
+    // Only where the size's first character stands.
+    if (request[at].toLowerCase() !== first && !(first === "x" && request[at] === "×")) continue;
     pattern.lastIndex = at;
     const match = pattern.exec(request);
     if (match) spans.push([at, at + match[0].length]);
   }
+  // In order of start, as `sizeCandidates` searches them.
   return spans;
 }
 
@@ -68,19 +75,30 @@ function quantityCandidates(quantity: number, said: readonly SaidNumber[]) {
 }
 
 /**
- * The numbers said that may be `size`: an occurrence the size is written over, whole, with no digit of another number
- * (« 42 » is not in « 42×1,5 », nor « DN50 PN16 » over two sizes said), or the number alone of a marked size (« 42 » in
- * « Ø 42 » or « 42 mm », « 50 » in « DN 50 »).
+ * The numbers said that may be `size`: an occurrence the size is written over whole (« 42 » is not in « 42×1,5 »), or
+ * the number alone of a marked size (« 42 » in « Ø 42 » or « 42 mm », « 50 » in « DN 50 »). Each occurrence is looked
+ * up once among the writings, sorted by start: the check stays linear in the request.
  */
 function sizeCandidates(size: string, request: string, said: readonly SaidNumber[]) {
   const spans = sizeWritings(size, request);
-  return said.flatMap((number, index) => usable(number) && spans.some(([start, end]) => {
-    const whole = start <= number.start && end >= number.end;
-    const alone = number.size !== null && start === number.size.start && end === number.size.end;
-    const digitsOutside = [...request.slice(start, end)].some((char, offset) =>
-      DIGIT.test(char) && (start + offset < number.start || start + offset >= number.end));
-    return (whole || alone) && !digitsOutside;
-  }) ? [index] : []);
+  const alone = new Set(spans.map(([start, end]) => `${start}:${end}`));
+  // The furthest end among the writings that start at or before each one: a writing covers [start, end] when it starts
+  // at or before `start` and ends at or after `end`.
+  const furthest: number[] = [];
+  spans.forEach(([, end], index) => furthest.push(Math.max(end, furthest[index - 1] ?? -1)));
+  const covered = (start: number, end: number) => {
+    let low = 0;
+    let high = spans.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (spans[middle][0] <= start) low = middle + 1;
+      else high = middle;
+    }
+    return low > 0 && furthest[low - 1] >= end;
+  };
+  return said.flatMap((number, index) => usable(number)
+    && (covered(number.start, number.end) || (number.size !== null && alone.has(`${number.size.start}:${number.size.end}`)))
+    ? [index] : []);
 }
 
 /**
@@ -98,7 +116,12 @@ function vouched(candidates: ReadonlyArray<readonly number[]>) {
     else group[root(claim)] = root(other);
   }));
   const holder = new Map<number, number>();
+  // A free number first; otherwise one held by a claim that can move to another.
   const take = (claim: number, seen: Set<number>): boolean => candidates[claim].some((number) => {
+    if (holder.has(number)) return false;
+    holder.set(number, claim);
+    return true;
+  }) || candidates[claim].some((number) => {
     if (seen.has(number)) return false;
     seen.add(number);
     const current = holder.get(number);
@@ -124,9 +147,11 @@ export type DictatedLineCheck = {
 export function checkDictatedLines(lines: readonly DictatedValues[], request: string): DictatedLineCheck[] {
   const text = prepareSentence(request);
   const said = saidNumbers(text);
+  const sizes = new Map<string, number[]>();
+  const sizeNumbers = (size: string) => sizes.get(size) ?? sizes.set(size, sizeCandidates(size, text, said)).get(size)!;
   const claims = lines.flatMap(({ quantity, dimension }, line) => [
     ...(quantity === null ? [] : [{ line, field: "quantity" as const, numbers: quantityCandidates(quantity, said) }]),
-    ...(dimension === null || !DIGIT.test(dimension) ? [] : [{ line, field: "dimension" as const, numbers: sizeCandidates(dimension, text, said) }]),
+    ...(dimension === null || !DIGIT.test(dimension) ? [] : [{ line, field: "dimension" as const, numbers: sizeNumbers(dimension) }]),
   ]);
   const sure = vouched(claims.map(({ numbers }) => numbers));
   const isSure = (line: number, field: "quantity" | "dimension") =>

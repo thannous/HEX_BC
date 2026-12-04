@@ -10,26 +10,28 @@ Le modèle peut préparer un geste dont le membre vérifie le résultat à l'éc
 
 ## Demande de matériel dictée
 
-Une quantité ou une dimension n'est tenue pour dite que si un nombre en chiffres
-de la demande lui correspond. Un nombre ne vaut que pour une valeur dans toute
-la réponse : si deux valeurs s'en disputent un, les deux restent à vérifier. Un
-rang, une taille, une borne, une date, une alternative, un signe, une référence
-ou une négation qui le gouverne (« pas 40 ») lui ôtent toute quantité ;
-« 12 coudes, non 14 » garde 14. Un nombre aux milliers groupés (« 1 200 »)
-reste à vérifier.
+Une valeur n'est tenue pour dite que si un nombre en chiffres de la demande lui
+correspond, un nombre par valeur de la réponse : si deux valeurs s'en disputent
+un, les deux restent à vérifier. Un rang, une taille, une borne, une date, une
+alternative, un signe, une référence, des milliers groupés ou une négation qui
+le gouverne (« pas 40 ») lui ôtent toute quantité. Pour les deux contrôles, une
+négation ne vaut que dans la proposition du nombre (coupée sur `, ; : . ! ?` et
+les lignes), avant lui. Un tiret ou « 1. » en tête de ligne n'est une puce ou un
+numéro que si deux lignes commencent ainsi.
 
-Ne sont pas reconnus : le rattachement d'un nombre à son article (« 4 tés et
-2 coudes » lu à l'envers passe), une borne dite en mots (« au moins 40 »), une
-négation qui suit le nombre (« 40 ? non ») et un tiret entre deux articles
-d'une ligne (« 12 coudes - 6 vannes », lu comme un signe). La relecture avant
-enregistrement sert à vérifier ce rattachement.
+Restent à relire : le lien d'un nombre à son article (« 4 tés et 2 coudes »
+inversés), une borne en mots (« au moins 40 »), une négation après le nombre,
+un tiret entre deux articles d'une ligne (signe), l'angle « 22 à 90 » sans mot
+entre les nombres (plage) et, aux deux contrôles, une marque loin de
+son nombre (« diamètre nominal de la vanne : 50 »).
 
 ### Corrections dictées
 
-Un rang valide ne lève pas une ambiguïté comme « retire le tube » quand deux
-lignes désignent des tubes. Préserver la saisie humaine en cours sur la ligne
-visée. Seule la carte sait si elle a pris la correction. La voix annonce
-l'envoi de la proposition à l'écran.
+Un rang valide ne lève pas l'ambiguïté de « retire le tube » quand deux lignes
+désignent des tubes. « passe de 12 à 15 » reste à vérifier (plage
+possible). Préserver la saisie humaine en cours sur la ligne visée. Seule la
+carte sait si elle a pris la correction. La voix annonce l'envoi de la
+proposition à l'écran.
 
 ## Arbitrer une exigence du CCTP
 
@@ -43,14 +45,12 @@ y compris les soldes à zéro. L'activation relève du propriétaire du produit.
 
 ## Revue guidée des écarts du métré
 
-Une quantité n'est préremplie que si la demande ne dit qu'un nombre, simple,
-sans négation avant lui dans sa phrase : « Ne saisis pas, attends : 40 » ne
-préremplit rien. Un motif ne l'est que sans négation avant lui dans sa phrase
-ni après lui, et sans autre motif cité : « C'est un doublon ? Non. » ne
-préremplit rien.
-
-Le préremplissage reprend des mots sans en établir le sens. Le métreur vérifie
-la valeur ou le motif affiché avant de confirmer.
+Une quantité n'est préremplie que si la demande ne dit qu'un nombre, simple et
+non nié : « Non, saisis 40 » donne 40, et aussi, limite, « Ne saisis pas,
+attends : 40 ». Un motif ne l'est pas si sa phrase porte une négation, ou la
+suivante quand elle répond à sa question (« C'est un doublon ? Non. »), ni si un
+autre motif est cité. Le métreur vérifie la valeur ou le motif affiché avant de
+confirmer.
 
 ## Gabarits de postes
 
