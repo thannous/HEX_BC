@@ -995,6 +995,19 @@
       ]
     },
     {
+      "id": "intake-plan-revision-impact",
+      "paths": [
+        "src/lib/affaires/intake-plan-*.ts",
+        "src/lib/affaires/intake-workspace-server.ts",
+        "src/components/affaires/IntakePlanRevision.tsx",
+        "src/lib/takeoff/item-detail*.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/plan-revision-impact.e2e.ts"
+      ]
+    },
+    {
       "id": "chatgpt-local-intake",
       "note": "Parcours ChatGPT local du dossier d'affaire (classification, brief, OCR/Word, lancement automatique, reprise) : sélectionnés seulement quand le dossier/intake IA change.",
       "paths": [

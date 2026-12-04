@@ -19,9 +19,9 @@ describe("Indices des plans du dossier", () => {
     const notices = intakePlanRevisionNotices([drawing(6, "A"), drawing(5, "B", "r+1"), drawing(4, "B", "rdc", "3"),
       drawing(2, "B"), drawing(1, "A"), drawing(3, "B")]);
     expect(Object.fromEntries(notices)).toEqual({
-      2: { kind: "new_revision", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "B" },
-      3: { kind: "probable_reexport", previousName: "plan-2.pdf", previousRevision: "B", currentRevision: "B" },
-      6: { kind: "probable_reexport", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "A" },
+      2: { kind: "new_revision", previousDocumentId: "1", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "B" },
+      3: { kind: "probable_reexport", previousDocumentId: "2", previousName: "plan-2.pdf", previousRevision: "B", currentRevision: "B" },
+      6: { kind: "probable_reexport", previousDocumentId: "1", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "A" },
     });
   });
 

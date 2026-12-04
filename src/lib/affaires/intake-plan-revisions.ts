@@ -3,10 +3,21 @@ import type { IntakePlanRevisionProof } from "./intake";
 
 export type IntakePlanRevisionNotice = {
   kind: "new_revision" | "probable_reexport";
+  previousDocumentId: string;
   previousName: string;
   previousRevision: string;
   currentRevision: string;
   inferredFromName?: true;
+};
+
+export type IntakePlanRevisionImpact = {
+  itemId: string;
+  label: string;
+  answerId: string;
+  jobId: string;
+  documentId: string;
+  revision: string;
+  page: number;
 };
 
 export function formatIntakePlanRevisionNotice(notice: IntakePlanRevisionNotice) {
@@ -92,7 +103,8 @@ export function intakePlanRevisionNotices(documents: readonly PlanDocument[]) {
       if ((indexChanged || comparableBytes) && (!comparableBytes || previousHash !== currentHash)) {
         const fromName = !readsIndexFromTitleBlock(document) || !readsIndexFromTitleBlock(previous.document);
         notices.set(document.id, { kind: indexChanged ? "new_revision" : "probable_reexport",
-          previousName: previous.document.file_name, previousRevision: previous.identity.revision, currentRevision: plan.revision,
+          previousDocumentId: previous.document.id, previousName: previous.document.file_name,
+          previousRevision: previous.identity.revision, currentRevision: plan.revision,
           ...(fromName && { inferredFromName: true }) });
       }
     }

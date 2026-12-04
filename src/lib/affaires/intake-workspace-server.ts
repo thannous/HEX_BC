@@ -41,8 +41,9 @@ import {
   fetchAffaireBriefForProject,
 } from "@/lib/affaires/intake-brief-store";
 import { getMissingPiecesForProject } from "@/lib/affaires/intake-missing-pieces";
-import { intakePlanRevisionNotices, type IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
+import { intakePlanRevisionNotices, type IntakePlanRevisionImpact, type IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { withLegacyIntakePlanIdentities } from "@/lib/affaires/intake-plan-revisions-server";
+import { readIntakePlanRevisionImpacts } from "@/lib/affaires/intake-plan-impact-server";
 
 type AuthenticatedContext = Awaited<ReturnType<typeof getAuthenticatedContext>>;
 
@@ -79,6 +80,7 @@ export type AffaireIntakeWorkspace = {
     confidence: number;
     extractedMetadata: AffaireIntakeExtractedMetadata;
     planRevisionNotice?: IntakePlanRevisionNotice;
+    planRevisionImpacts?: IntakePlanRevisionImpact[];
     issues: string[];
   }>;
   missingPieces: AffaireIntakeWorkspaceMissingPiece[];
@@ -189,6 +191,10 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   const closedIds = new Set(closedLots.data?.map(lot => lot.id));
   const retryableIds = new Set(retryCandidates.filter(doc => closedIds.has(doc.upload_id)).map(doc => doc.id));
   const revisions = intakePlanRevisionNotices(await withLegacyIntakePlanIdentities(context.supabase, documents));
+  const impacts = await readIntakePlanRevisionImpacts({ context, project }, revisions).catch((error: unknown) => {
+    console.warn("Could not read the takeoff impact of an intake revision", { projectId: project.id, error });
+    return null;
+  });
   const workspaceDocuments = documents.map((document) => ({
     documentId: document.id,
     fileName: document.file_name,
@@ -208,6 +214,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
     confidence: document.confidence ?? 0,
     extractedMetadata: document.extracted_metadata,
     planRevisionNotice: revisions.get(document.id),
+    planRevisionImpacts: impacts?.get(document.id),
     issues: [
       ...document.issues,
       ...(document.rejection_reason ? [document.rejection_reason] : []),
