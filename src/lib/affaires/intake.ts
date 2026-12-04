@@ -1,4 +1,6 @@
 import { z } from "zod";
+// TesterArmy also loads the canonical intake contract directly in Node.
+import { planIdentitySchema } from "../takeoff/plan-revision-identity.ts";
 
 export const AFFAIRE_INTAKE_BUCKET = "affaire-intake";
 export const AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
@@ -185,8 +187,16 @@ export const affaireIntakeCategoryProposalSchema = z.object({
   nature: z.string().trim().min(1).max(160).nullable(),
 }).strict();
 
+const intakePlanRevisionProofSchema = z.object({
+  identity: planIdentitySchema,
+  source: z.enum(["title_block", "filename"]),
+  indexSource: z.literal("filename").optional(),
+}).strict().nullable();
+export type IntakePlanRevisionProof = z.infer<typeof intakePlanRevisionProofSchema>;
+
 export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchema.extend({
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
+  planRevisionProof: intakePlanRevisionProofSchema.optional(),
 }).strict();
 
 export const affaireIntakeClassificationResultSchema = z
@@ -509,11 +519,14 @@ export function normalizeAffaireIntakeExtractedMetadata(
     return parsed.data;
   }
 
-  if (value && typeof value === "object" && "aiCategoryProposal" in value) {
-    const { aiCategoryProposal: _proposal, ...facts } = value;
-    void _proposal;
+  if (value && typeof value === "object") {
+    const { aiCategoryProposal: proposal, planRevisionProof: proof, ...facts } = value as Record<string, unknown>;
     const base = affaireIntakeAiMetadataSchema.safeParse(facts);
-    if (base.success) return base.data;
+    const category = affaireIntakeCategoryProposalSchema.safeParse(proposal);
+    const plan = intakePlanRevisionProofSchema.safeParse(proof);
+    return { ...(base.success ? base.data : createEmptyAffaireIntakeExtractedMetadata()),
+      ...(base.success && category.success && { aiCategoryProposal: category.data }),
+      ...(plan.success && { planRevisionProof: plan.data }) };
   }
   return createEmptyAffaireIntakeExtractedMetadata();
 }

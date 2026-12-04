@@ -10,7 +10,7 @@ export const planRevisionDecisionSchema = z.object({
   left: fingerprintSchema, right: fingerprintSchema, choice: z.enum(["left", "right", "distinct"]),
 }).strict();
 
-type PlanIdentity = z.infer<typeof planIdentitySchema>;
+export type PlanIdentity = z.infer<typeof planIdentitySchema>;
 export type PlanRevisionDecision = z.infer<typeof planRevisionDecisionSchema>;
 
 type PlanIdentitySource = {
@@ -40,7 +40,8 @@ function filenameIdentity(name: string) {
     }).replace(/[\s_-]+$/, "");
     if (next === stem) {
       const drawing = stem.match(drawingIndexSuffix);
-      return { name: (drawing?.[1] ?? stem).replace(/[^a-z0-9]+/g, " ").trim(), revision };
+      return { name: (drawing?.[1] ?? stem).replace(/[^a-z0-9]+/g, " ").trim(), revision,
+        drawingIndex: drawing?.[2].toUpperCase() ?? null };
     }
     stem = next;
   }
@@ -48,6 +49,17 @@ function filenameIdentity(name: string) {
 
 export function readPlanFilenameRevision(name: string) {
   return filenameIdentity(name).revision;
+}
+
+/** Use a compact drawing number or an indexed drawing filename as an intake hint. */
+export function readIndexedPlanFilename(name: string): PlanIdentity | null {
+  const parsed = filenameIdentity(name);
+  if (!/\.pdf$/i.test(name.trim()) || /^(?:dpgf|cctp|dqe|bpu|devis|bordereau|annexe|facture|courrier)\b/.test(parsed.name)) return null;
+  const coded = parsed.name.match(/^([a-z][a-z0-9]*(?: [a-z0-9]{1,12}){4,9} \d{4,6}) ([a-z]\d{2})$/);
+  const compact = /^[a-z]{1,14} ?[0-9]+(?: [a-z0-9]+){0,2}$/.test(parsed.name);
+  const revision = parsed.revision ?? parsed.drawingIndex ?? coded?.[2].toUpperCase() ?? null;
+  if (!coded && (!compact || (!revision && !/\d{2}/.test(parsed.name)))) return null;
+  return { number: (coded?.[1] ?? parsed.name).replaceAll(" ", "-"), building: null, level: null, discipline: null, revision };
 }
 
 export function inferPlanLogicalReference(source: PlanIdentitySource, confirmedSamePlan = false) {
@@ -64,13 +76,15 @@ export function inferPlanLogicalReference(source: PlanIdentitySource, confirmedS
 
 export function readPlanTitleBlock(text: string): PlanIdentity | null {
   const labels = {
-    number: "(?:n[°o]\\s*(?:de\\s+)?plan|numero\\s+(?:de\\s+)?plan|reference\\s+(?:du\\s+)?plan|plan\\s+n[°o])",
+    number: "(?:(?:n[°o]|numero|reference)\\s*(?:(?:de|du)\\s+)?(?:plan|dessin)|(?:plan|dessin)\\s+n[°o])",
     building: "(?:batiment|bat[.])", level: "(?:niveau|etage)",
     discipline: "(?:discipline|corps d.etat)", revision: "(?:indice|revision|rev[.]?)",
   };
   const input = normalized(text);
   const read = (label: keyof typeof labels) => {
-    const value = label === "revision" ? "[a-z]\\d{0,2}|\\d{1,3}" : "[a-z0-9][a-z0-9+._/-]{0,39}";
+    const token = "[a-z0-9][a-z0-9+._/-]{0,39}";
+    const value = label === "revision" ? "[a-z]\\d{0,2}|\\d{1,3}"
+      : label === "number" ? `[a-z]{1,14}[ \\t]+[0-9][a-z0-9+._/-]{0,24}|${token}` : token;
     const match = new RegExp(`(?:^|\\s)${labels[label]}(?:\\s*[:=]\\s*|[ \\t]+)(${value})(?=\\s|$)`, "g");
     const values = new Set(Array.from(input.matchAll(match), (entry) => entry[1]));
     return values.size === 1 ? [...values][0] : null;

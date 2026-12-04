@@ -272,7 +272,8 @@ async function processClaimedAffaireIntakeUpload(input: {
             document_kind: classification.result.documentKind,
             confidence: classification.result.confidence,
             issues: classification.result.issues,
-            extracted_metadata: classification.result.extractedMetadata,
+            extracted_metadata: { ...classification.result.extractedMetadata,
+              ...(document.extracted_metadata.planRevisionProof !== undefined && { planRevisionProof: document.extracted_metadata.planRevisionProof }) },
             classification_source: classification.source,
             classified_at: nowIso,
             ...(claim.launch && (!claim.launch.readScans || !canTranscribeIntakeDocument(mimeType))

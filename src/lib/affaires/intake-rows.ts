@@ -47,6 +47,7 @@ export type AffaireIntakeDocumentRow = {
   file_name: string;
   mime_type: string | null;
   size_bytes: number;
+  content_sha256?: string | null;
   upload_status: AffaireIntakeDocumentUploadStatus;
   rejection_reason: string | null;
   classification_status: AffaireIntakeClassificationStatus;
@@ -135,6 +136,7 @@ export const DOCUMENT_SELECT = [
   "file_name",
   "mime_type",
   "size_bytes",
+  "content_sha256",
   "upload_status",
   "rejection_reason",
   "classification_status",
@@ -273,6 +275,7 @@ export function normalizeDocumentRow(row: unknown): AffaireIntakeDocumentRow | n
     file_name: typeof row.file_name === "string" ? row.file_name : "",
     mime_type: toStringOrNull(row.mime_type),
     size_bytes: Math.max(0, Math.trunc(toNumberOrZero(row.size_bytes))),
+    content_sha256: toStringOrNull(row.content_sha256),
     upload_status: uploadStatus.data,
     rejection_reason: toStringOrNull(row.rejection_reason),
     classification_status: classificationStatus.data,
