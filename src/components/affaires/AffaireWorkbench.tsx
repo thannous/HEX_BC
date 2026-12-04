@@ -215,7 +215,7 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
             <h3>Pièces du dossier</h3>
             {workspace ? <Button variant="outline" onClick={isReadOnly || !workspace.canManageDocuments ? onOpenDocuments : onAddDocuments}><Plus size={16} aria-hidden="true" />{isReadOnly || !workspace.canManageDocuments ? "Consulter les pièces" : "Ajouter des pièces"}</Button> : null}
           </div>
-          {canManage && workspace ? <SupplierDocumentsHint projectId={workspace.projectId} className="affaire-workbench-supplier-hint" /> : null}
+          {canManage && workspace ? <SupplierDocumentsHint className="affaire-workbench-supplier-hint" /> : null}
           {documents.length > 0 ? (
             <>
               {selectedDocuments.length > 0 ? <div className="affaire-file-selection" role="group" aria-label="Actions sur les pièces sélectionnées">

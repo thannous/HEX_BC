@@ -867,7 +867,7 @@ export function AffaireDocumentDesk({
               Ajoutez les pièces du dossier de consultation.
             </DialogDescription>
           </DialogHeader>
-          <SupplierDocumentsHint projectId={projectId} />
+          <SupplierDocumentsHint />
           <IntakeDropzone
             projectId={projectId}
             onUploadComplete={() => void onReload()}

@@ -14,14 +14,13 @@ test(
     await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
     const steps = [
       { route: "/dashboard/orders", heading: "Bons de commande", global: true },
-      { route: "/dashboard/referentiel", heading: "Référentiel", global: true, group: "Outils" },
+      { route: "/dashboard/referentiel", heading: "Référentiel", global: true },
       { route: "/dashboard/products", heading: "Produits & prix de référence", global: false },
       { route: "/dashboard/affaires", heading: "Affaires", global: true },
     ];
     const results = [];
     for (let repeat = 0; repeat < 2; repeat += 1) {
       for (const step of steps) {
-        if (step.group) await screen.getByRole("menuitem", step.group, { exact: true }).tap();
         const from = new URL(await browser.url()).pathname;
         await browser.evaluate(({ destination, heading }) => {
           type Probe = { start: number | null; urlAt: number | null; headingAt: number | null; loadingAt: number | null };

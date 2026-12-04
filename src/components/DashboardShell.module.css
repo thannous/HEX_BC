@@ -1,16 +1,22 @@
+/* Application shell. From 64rem: the rail on the left (spaces, search, analyses, assistant, account), the
+   sidebar beside it (the space's pages), then the content column, ending with the status bar.
+   Under 64rem the rail turns into the top bar and the sidebar folds into the « Menu » popover.
+   The offsets it takes (--shell-*) are resolved on :root in tokens.css. */
+
 .root {
-  container: dashboard / inline-size;
+  min-block-size: 100dvh;
 }
 
-.header {
+/* ---------- rail ---------- */
+
+.rail {
   position: sticky;
   inset-block-start: 0;
   z-index: var(--z-topbar);
   display: flex;
   align-items: center;
-  flex: none;
-  gap: var(--space-8);
-  min-block-size: 3.125rem;
+  gap: var(--space-2);
+  block-size: var(--shell-topbar-height);
   padding-inline: var(--space-4);
   background: var(--dashboard-header-background);
   color: var(--on-dark);
@@ -22,68 +28,89 @@
   display: inline-flex;
   align-items: center;
   flex: none;
+  gap: var(--space-2);
   min-block-size: 2.75rem;
   border-radius: var(--radius-control);
   color: inherit;
+}
+
+.brandMark {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--radius-control);
+  background: var(--dashboard-header-active);
+  font-family: var(--font-display-family);
+  font-size: var(--type-panel-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+.brandName {
   font-family: var(--font-display-family);
   font-size: var(--type-screen-title);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-heading);
 }
 
-.navigation, .actions, .navGroup {
+.navigation,
+.actions {
   display: flex;
   align-items: center;
-}
-.navigation { gap: var(--space-1); }
-.navGroup { position: relative; }
-.navGroup.active::before {
-  position: absolute;
-  inset: 0.375rem 0;
-  border-radius: var(--radius-control);
-  background: var(--dashboard-header-active);
-  content: "";
-  pointer-events: none;
+  gap: var(--space-1);
 }
 
-.header :is(.navItem, .compactMenu, .action) {
+.navigation { display: none; }
+.actions { flex: none; margin-inline-start: auto; }
+
+.rail :is(.railItem, .compactMenu, .action) {
   position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: 2.75rem;
   min-block-size: 2.75rem;
-  color: inherit;
+  padding: 0;
+  border-radius: var(--radius-control);
+  color: color-mix(in oklab, var(--on-dark) 78%, transparent);
   font-family: inherit;
   font-size: var(--type-action);
 }
-.header .navItem { padding-inline: var(--space-4); font-weight: var(--font-weight-medium); }
-.header .active .navItem { font-weight: var(--font-weight-semibold); }
-.header .split { inline-size: 2.75rem; margin-inline-start: calc(-1 * var(--space-2)); padding: 0; }
-.header .navItem svg { inline-size: 0.75rem; block-size: 0.75rem; }
-.header .compactMenu { display: none; font-weight: var(--font-weight-semibold); }
-.header .compactMenu::before {
-  position: absolute;
-  inset: 0.375rem 0;
-  border-radius: var(--radius-control);
+
+.rail :is(.railItem, .action) svg { inline-size: 1.25rem; block-size: 1.25rem; }
+.rail .railItem.active,
+.rail .railItem[aria-current="page"] {
   background: var(--dashboard-header-active);
-  content: "";
-  pointer-events: none;
-}
-.header .compactMenu span { position: relative; }
-.header :is(.navItem, .compactMenu, .action):is(:hover, [aria-expanded="true"], [data-active="true"].action) {
-  background: color-mix(in oklab, var(--on-dark) 10%, transparent);
   color: var(--on-dark);
 }
-.header :is(.brand, .navItem, .compactMenu, .action):focus-visible {
+
+.rail :is(.railItem, .compactMenu, .action):is(:hover, [aria-expanded="true"], [data-active="true"].action) {
+  background: color-mix(in oklab, var(--on-dark) 12%, transparent);
+  color: var(--on-dark);
+}
+
+.rail :is(.brand, .railItem, .compactMenu, .action):focus-visible {
   outline: 2px solid var(--on-dark);
   outline-offset: -2px;
 }
-.actions { flex: none; margin-inline-start: auto; }
-.header .action {
-  flex: none;
-  min-inline-size: 2.75rem;
-  padding: 0;
+
+.rail .compactMenu {
+  padding-inline: var(--space-4);
+  background: var(--dashboard-header-active);
+  color: var(--on-dark);
+  font-weight: var(--font-weight-semibold);
 }
-.header .action svg { inline-size: 1.125rem; block-size: 1.125rem; }
-.header .account { font-size: var(--type-caption); font-weight: var(--font-weight-bold); }
-.header .actions [data-testid="assistant-toggle"] { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+
+.rail .account {
+  border: 1px solid color-mix(in oklab, var(--on-dark) 35%, transparent);
+  border-radius: var(--radius-pill);
+  font-size: var(--type-caption);
+  font-weight: var(--font-weight-bold);
+}
+
+.rail .actions [data-testid="assistant-toggle"] { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+.sidebarToggle { display: none !important; }
 
 .unread {
   position: absolute;
@@ -95,17 +122,195 @@
   background: var(--dashboard-header-unread);
 }
 
-@container dashboard (width < 60rem) {
-  .header { gap: var(--space-2); }
-  .navigation { display: none; }
-  .header .compactMenu { display: inline-flex; margin-inline-start: auto; padding-inline: var(--space-4); }
-  .actions { margin-inline-start: 0; }
+.brandRail { display: none; }
+
+@media (width < 30rem) {
+  .rail { gap: var(--space-1); padding-inline: var(--space-2); }
+  .brandName { display: none; }
 }
 
-@container dashboard (width < 28rem) {
-  .header { flex-wrap: wrap; column-gap: var(--space-1); row-gap: 0; padding-inline: var(--space-2); }
-  .actions { max-inline-size: 100%; flex-wrap: wrap; margin-inline-start: auto; }
+/* A 320 px phone: the five actions and « Menu » still fit on one row. */
+@media (width < 24rem) {
+  .rail { gap: 0; }
+  .rail :is(.compactMenu, .action) { min-inline-size: 2.5rem; }
+  .rail .compactMenu { padding-inline: var(--space-2); }
 }
+
+/* ---------- sidebar ---------- */
+
+.sidebar {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-inline-end: 1px solid var(--border);
+  background: var(--surface);
+  font-family: var(--font-geist), sans-serif;
+}
+
+.sidebarHeader,
+.sidebarItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  text-align: start;
+}
+
+.sidebarHeader {
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  color: var(--foreground-secondary);
+}
+
+.mark svg { inline-size: 1.125rem; block-size: 1.125rem; }
+
+.itemText {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.itemLabel {
+  overflow: hidden;
+  font-size: var(--type-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemDescription {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--type-caption);
+  line-height: var(--line-height-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebarNav { min-block-size: 0; overflow-y: auto; }
+.sidebarList { display: grid; gap: var(--space-1); }
+.sidebarItem:hover { background: var(--muted); }
+.sidebarItem[data-active="true"] { background: color-mix(in oklab, var(--primary) 8%, var(--surface)); }
+.sidebarItem[data-active="true"] .mark { background: var(--primary); color: var(--on-dark); }
+.sidebarItem[data-active="true"] .itemLabel { color: var(--primary); font-weight: var(--font-weight-semibold); }
+.sidebarItem:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+/* ---------- content column and status bar ---------- */
+
+.column {
+  container: dashboard / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: calc(100dvh - var(--shell-top-offset));
+  margin-inline-start: var(--shell-inline-start);
+}
+
+.statusBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-block-size: var(--shell-statusbar-height);
+  padding-inline: var(--inset-page);
+  border-block-start: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--subtle-foreground);
+  font-family: var(--font-geist), sans-serif;
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--tracking-wide);
+}
+
+.statusText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusEnd {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-4);
+}
+
+.statusBar .statusAction {
+  block-size: 1.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-micro);
+}
+
+.statusKey {
+  padding-inline: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-micro);
+}
+
+/* ---------- from 64rem: rail on the left, sidebar beside it, status bar held at the bottom ---------- */
+
+@media (width >= 64rem) {
+  .rail {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    flex-direction: column;
+    gap: var(--space-2);
+    inline-size: var(--shell-rail-width);
+    block-size: auto;
+    padding: var(--space-4) 0;
+    /* A short laptop screen scrolls the rail rather than hiding the account. */
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .brandLink { display: none; }
+  .brandRail { display: inline-flex; }
+
+  .navigation { display: flex; flex-direction: column; margin-block-start: var(--space-2); }
+  .actions { flex-direction: column; margin-block-start: auto; margin-inline-start: 0; }
+  .rail .compactMenu { display: none; }
+  .sidebarToggle { display: inline-grid !important; }
+
+  .sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: var(--shell-rail-width);
+    z-index: var(--z-topbar);
+    inline-size: var(--shell-sidebar-width);
+  }
+
+  .root[data-sidebar="open"] .sidebar { display: flex; }
+
+  .statusBar {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: var(--z-topbar);
+  }
+}
+
+@media (width >= 80rem) {
+  .root[data-sidebar="auto"] .sidebar { display: flex; }
+}
+
+/* ---------- compact menu ---------- */
 
 .menuGroup { display: grid; gap: var(--space-1); }
 .menuGroup + .menuGroup { margin-block-start: var(--space-2); }
@@ -159,9 +364,14 @@
   max-inline-size: none;
   padding: 0;
 }
-.root:has([data-typography-workshop]) .footer { display: none; }
+.root:has([data-typography-workshop]) .column {
+  block-size: calc(100dvh - var(--shell-top-offset));
+  min-block-size: 0;
+}
+.root:has([data-typography-workshop]) .statusBar { display: none; }
 
-/* Existing tool panels and production ribbons use a 60 px shell. */
-.root:is([data-production-workspace], [data-tool-workspace]):not(:has([data-typography-workshop])) .header {
-  min-block-size: 3.75rem;
+/* A tool workspace owns the height between the bars; under 64rem the status bar is not held at the bottom, so it
+   would push the page into a scroll. */
+@media (width < 64rem) {
+  .root[data-tool-workspace] .statusBar { display: none; }
 }

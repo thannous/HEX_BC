@@ -462,14 +462,14 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
             if (open) collapse();
             else openAssistant();
           }}
-          className="relative size-9 rounded-full border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) focus-visible:ring-on-dark xl:w-auto xl:px-4"
+          className="relative size-9 rounded-full border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) focus-visible:ring-on-dark"
         >
+          {/* The shell's rail holds one icon per action: the name and the workbook status are read, not shown. */}
           <Sparkles aria-hidden="true" className="size-4 text-(--workbook-composer-send)" />
-          <span className="hidden xl:inline">Assistant MergeOne</span>
           {workbookUpdate ? (
             <>
-              <span aria-hidden="true" className="absolute end-0.5 top-0.5 size-2 rounded-full bg-(--workbook-composer-send) 2xl:hidden" />
-              <span id="mergeone-assistant-workbook-status" className="sr-only 2xl:not-sr-only 2xl:rounded-full 2xl:bg-(--workbook-composer-control) 2xl:px-2 2xl:text-xs">
+              <span aria-hidden="true" className="absolute end-0.5 top-0.5 size-2 rounded-full bg-(--workbook-composer-send)" />
+              <span id="mergeone-assistant-workbook-status" className="sr-only">
                 {workbookUpdate}
               </span>
             </>
@@ -477,7 +477,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
         </Button>,
         headerTarget,
       ) : null}
-      <div ref={location} hidden={!canShow || !open} className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(var(--space-2),env(safe-area-inset-bottom))] sm:px-6">
+      <div ref={location} hidden={!canShow || !open} className="no-print pointer-events-none fixed end-0 start-(--shell-inline-start) bottom-(--shell-bottom-offset) z-40 px-2 pb-[max(var(--space-2),env(safe-area-inset-bottom))] sm:px-6">
         <div className="pointer-events-auto mx-auto w-full max-w-4xl">
           <section ref={panel} id="mergeone-assistant" aria-label="Assistant MergeOne" tabIndex={-1}
             className="overflow-hidden rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-sm leading-reading text-(--workbook-composer-text) shadow-xl"

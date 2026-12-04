@@ -477,8 +477,11 @@ armyTest("A remembered affaire and bookmarks respect the active engineer's owner
 
   await ui.browser.setViewport({ width: 1440, height: 900 });
   await ui.app.open(`${projectPath}/plans`);
-  await ui.screen.getByRole("button", { name: "Autres pages Affaires", exact: true }).click();
-  const desktopMetres = ui.screen.getByRole("menuitem", { name: "Métrés", exact: true });
+  // The affaire has its own navigation, so the shell's sidebar of the space's pages starts closed there.
+  await waitForHydration(ui.browser);
+  await ui.screen.getByRole("button", { name: "Afficher les pages", exact: true }).click();
+  const desktopMetres = ui.screen.getByRole("navigation", { name: "Pages Affaires", exact: true })
+    .getByRole("link", { name: "Métrés", exact: true });
   await expect(desktopMetres).toHaveAttribute("aria-current", "page");
   await expect(desktopMetres).toHaveAttribute("href", takeoffPath);
   expect(await clearRememberedAffaire()).toBe(true);

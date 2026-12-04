@@ -198,7 +198,7 @@ export function AssistedReviewPanel({
         })}
       </div>
 
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-4">
+      <div className="sticky bottom-(--shell-bottom-offset) z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-4">
         <p className="text-sm text-muted-foreground">
           {(readiness.canOpen ? readiness.guidance : readiness.message) ?? `${acceptedCount} item${acceptedCount !== 1 ? "s" : ""} prêt${acceptedCount !== 1 ? "s" : ""} à appliquer`}
         </p>
