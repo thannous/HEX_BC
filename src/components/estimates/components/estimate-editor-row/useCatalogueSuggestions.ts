@@ -174,6 +174,7 @@ export function useCatalogueSuggestions({
       isCatalogueLoading ||
       Boolean(catalogueError));
 
+  const lineUnit = estimateLineUnit(item, isV3 ? 3 : 1);
   const applyCatalogueSuggestion = useCallback(
     (suggestion: CataloguePriceSuggestion, alternative?: SupplierAlternative) => {
       if (isReadOnly || item.item_type !== "line") {
@@ -187,7 +188,6 @@ export function useCatalogueSuggestions({
       // 2.6, F26-10). Keep it; on v1 fill it from the chosen offer only when the line has none
       // (sub-lot 2.2: the designation was written there before), and never price a line with an
       // offer in another unit. A v3 line unit is never replaced by a suggestion.
-      const lineUnit = estimateLineUnit(item, isV3 ? 3 : 1);
       // 2.9: a converted offer prices a line in metres per metre, a line in bars per bar.
       const linePrice = alternativePriceForLineUnit(alternative ?? suggestion, lineUnit);
       const suggestedUnit = linePrice.unit?.trim() ?? "";
@@ -214,7 +214,7 @@ export function useCatalogueSuggestions({
       onPatchItem(item.id, patch, { persist: true });
       setIsTitleFocused(false);
     },
-    [supplyTypes, isReadOnly, isV3, item.description, item.id, item.item_type, item.unit_code, onClearTitleDraft, onPatchItem]
+    [supplyTypes, isReadOnly, isV3, item.description, item.id, item.item_type, lineUnit, onClearTitleDraft, onPatchItem]
   );
 
   const handleLineTitleFocus = useCallback(

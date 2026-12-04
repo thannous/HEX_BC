@@ -18,5 +18,8 @@ export function estimateLineUnit(
   line: { unit_code?: string | null; description?: string | null },
   engine: EstimateEngineVersion,
 ): string | null {
-  return (engine === 3 ? line.unit_code : line.description) ?? null;
+  switch (engine) {
+    case 1: return line.description ?? null;
+    case 3: return line.unit_code ?? null;
+  }
 }
