@@ -47,11 +47,12 @@ interruption ou des lancements simultanés. Le garder protège une éventuelle
 
 ## CCTP sans texte
 
-Un CCTP numérisé, protégé ou sans passage de prescription ne bloque pas la
-confirmation : le lecteur de plans n’en reçoit rien. Le démarrage automatique
-le nomme parmi les pièces non lues et compte, pour les autres CCTP, les
-passages chiffrés restés au dossier. Après la confirmation d’un membre, ce
-constat n’est pas encore affiché.
+Un CCTP numérisé, protégé, sans passage de prescription ou lu hors délai ne
+bloque pas la confirmation : le lecteur de plans n’en reçoit rien, pas même son
+nom. Le démarrage automatique le nomme parmi les pièces non lues et compte,
+pour les autres CCTP, les passages chiffrés restés au dossier et les pages non
+lues en entier. Après la confirmation d’un membre, ce constat n’est pas encore
+affiché.
 
 ## Qualification
 
