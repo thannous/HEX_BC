@@ -83,7 +83,7 @@ describe("SupplierComparisonPanel", () => {
 
   it("attribue le badge au meilleur prix applicable sans déplacer le minimum de 150 m²", () => {
     render(<SupplierComparisonPanel isOpen itemTitle="Sol" isLoading={false} error={null} isReadOnly={false}
-      estimateCurrency="EUR" quantity={80} itemUnit="m²" onClose={vi.fn()} onSelectAlternative={vi.fn()}
+      estimateCurrency="EUR" quantity={80} itemUnit="m²" isV3={false} onClose={vi.fn()} onSelectAlternative={vi.fn()}
       alternatives={[
         { ...alternatives[0], unit: "m²", min_quantity: 150 },
         { ...alternatives[1], unit: "m²" },
@@ -104,6 +104,7 @@ describe("SupplierComparisonPanel", () => {
     render(
       <SupplierComparisonPanel
         isOpen
+        isV3={false}
         itemTitle="Faux plafond acoustique"
         alternatives={[
           {
@@ -137,6 +138,7 @@ describe("SupplierComparisonPanel", () => {
     render(
       <SupplierComparisonPanel
         isOpen
+        isV3={false}
         itemTitle="Faux plafond acoustique"
         alternatives={[
           { ...alternatives[0]!, currency: "USD" },
@@ -170,6 +172,7 @@ describe("SupplierComparisonPanel", () => {
     render(
       <SupplierComparisonPanel
         isOpen
+        isV3={false}
         itemTitle="Faux plafond acoustique"
         alternatives={[{ ...alternatives[0]!, currency: null }]}
         isLoading={false}

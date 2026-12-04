@@ -56,7 +56,7 @@ type SupplierComparisonPanelProps = {
   quantity?: number | null;
   itemUnit?: string | null;
   /** Devis v3 : le total d’une offre s’arrondit au demi supérieur, comme le moteur. */
-  isV3?: boolean;
+  isV3: boolean;
   currentUnitPriceCents?: number | null;
   /** Seuil de fraîcheur des prix (jours) ; affiché avec l'âge des prix anciens quand il est connu. */
   stalePriceDays?: number | null;
@@ -114,7 +114,7 @@ export function SupplierComparisonPanel({
   estimateCurrency,
   quantity,
   itemUnit,
-  isV3 = false,
+  isV3,
   currentUnitPriceCents,
   stalePriceDays = null,
   onClose,
