@@ -30,11 +30,11 @@ function reviewSettings(review: TakeoffAnalysisSettings["review"]): TakeoffAnaly
 const latest = fixtureThreePlans();
 const older = fixtureRequest([fixtureUnit("d", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
   [fixtureActivityJob("d")], { id: "30000000-0000-4000-8000-000000000002", createdAt: "2026-11-20T09:00:00.000Z",
-    outcome: "failure", closedAt: "2026-11-20T09:10:00.000Z" });
+    state: "closed", outcome: "failure", closedAt: "2026-11-20T09:10:00.000Z" });
 
 function renderOverview(reviewLeads?: boolean) {
   return render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={latest}
-    history={[older]} standaloneJobs={[]} describeStatus={(request) => request.outcome === "failure" ? "Échec" : "En cours"}
+    history={[older]} standaloneJobs={[]}
     canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} reviewLeads={reviewLeads} />);
 }
 
@@ -94,7 +94,7 @@ describe("TakeoffAnalysisOverview", () => {
     const [first, second] = within(history).getAllByRole("button");
     expect(first).toHaveAttribute("aria-pressed", "true");
     expect(second).toHaveAttribute("aria-pressed", "false");
-    expect(second).toHaveTextContent("Échec");
+    expect(second).toHaveTextContent("Échouée");
     fireEvent.click(second);
     expect(String(replace.mock.calls.at(-1)?.[2])).toContain(`${TAKEOFF_ANALYSIS_PARAM}=request%3A${older.id}`);
     replace.mockRestore();

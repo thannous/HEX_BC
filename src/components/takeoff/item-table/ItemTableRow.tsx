@@ -24,7 +24,7 @@ import {
   itemProofPage,
 } from "@/lib/takeoff/item-comparison";
 import type { ItemListOrigin } from "@/lib/takeoff/item-comparison";
-import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
+import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { formatItemQuantity, itemLineReasonLabel, itemReasonBlocks } from "@/lib/takeoff/item-table-labels";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import type { UnlistedFind } from "@/lib/takeoff/unlisted-finds";
@@ -47,13 +47,16 @@ export function itemLineReasons(line: ItemTableResponseLine) {
 }
 
 /**
- * The DPGF's two columns (« Prévu à la DPGF », « Écart ») follow the list, never the page shown: a page turned, filtered
- * or scoped to a plan keeps the columns of its list. A list taken from a gabarit or from the dossier's plans leaves them
- * out (a column of dashes the table would pay in width) unless the person filters on the gap to the DPGF; a DPGF list,
- * one of another or unknown source, or a read that does not say keeps them, as before the columns could fold.
+ * The DPGF's two columns (« Prévu à la DPGF », « Écart ») follow what the list holds, never where it comes from nor the
+ * page shown: they show when one line of the whole list carries a DPGF quantity (the server's `hasDpgfReference`), so a
+ * gabarit's list compares the lines that carry one, and a page turned, filtered or scoped keeps the columns of its list.
+ * A list with no DPGF quantity anywhere keeps no column of dashes, unless the person filters on the gap to the DPGF. A
+ * DPGF's own list keeps them even then: each line says what the DPGF holds for it (« Quantité DPGF non renseignée »,
+ * « Poste absent de la DPGF »). A read that does not say (a server from before) keeps them, as before they could fold.
  */
-export function itemTableShowsDpgf(listOrigin: ItemListOrigin | null | undefined, gapFiltered: boolean) {
-  return gapFiltered || (listOrigin !== "template" && listOrigin !== "dossier");
+export function itemTableShowsDpgf(list: Pick<ItemTableResponse, "hasDpgfReference" | "listOrigin"> | undefined,
+  gapFiltered: boolean) {
+  return gapFiltered || list?.hasDpgfReference !== false || list.listOrigin === "dpgf";
 }
 
 function QuantityColumnHelp({ label, description }: { label: string; description: string }) {
@@ -213,14 +216,16 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
             onChange={(event) => onSelect(event.target.checked)} />
         </td>
       ) : null}
-      <th scope="row" data-sticky="start" className="takeoff-item-label">
+      {/* Named by the designation alone: a screen reader says the row's header with each of its cells, never the badge,
+          the source or the blocking reason that also sit here (those are read in the cell itself). */}
+      <th scope="row" data-sticky="start" className="takeoff-item-label" aria-labelledby={`poste-libelle-${line.itemId}`}>
         {/* A wrapping line: the label grows to its own width only, so what follows it stays beside it; what opens or
             unfolds under it takes a line of its own (CellDisclosure). */}
         <span className="flex min-w-0 flex-wrap items-center gap-x-1">
           <Link href={proofHref} prefetch={false} data-poste-label-link="" title={line.label} onNavigate={remember("label")}
             className="min-w-0 max-w-fit grow basis-0 font-medium text-primary underline underline-offset-2">
             {/* Two lines tell long designations apart; the line's detail says it whole. */}
-            <span className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere]">{line.label}</span>
+            <span id={`poste-libelle-${line.itemId}`} className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere]">{line.label}</span>
           </Link>
           {/* Shown only once « Famille » has folded, so a missing unit is never hidden with it. */}
           {line.expectedUnit === null ? <Badge variant="warning" size="sm" className="shrink-0" data-unfold="2">Unité à préciser</Badge> : null}

@@ -50,7 +50,7 @@ export function describeTakeoffRequestState(request: TakeoffRequestActivity) {
   }
 }
 
-function fromRequest(request: TakeoffRequestActivity, describeStatus: (request: TakeoffRequestActivity) => string): TakeoffReading {
+function fromRequest(request: TakeoffRequestActivity): TakeoffReading {
   const reviewing = new Map(request.jobs.map((job) => [job.jobId, job]));
   const units = request.units?.units ?? [];
   const plans = request.units?.format === "grouped" ? request.groupedPlans
@@ -61,7 +61,7 @@ function fromRequest(request: TakeoffRequestActivity, describeStatus: (request: 
     : request.outcome === "partial" ? "warning" : "neutral";
 
   return {
-    id: request.id, kind: "request", createdAt: request.createdAt, status: describeStatus(request), tone, plans,
+    id: request.id, kind: "request", createdAt: request.createdAt, status: describeTakeoffRequestState(request), tone, plans,
     settingsRevision: [request.admittedAt, request.closedAt, ...request.jobs.map((job) => job.lastTransitionAt)].join("|"),
     readsList: request.order === "item_list",
     order: request.units ? (request.order === "item_list" ? "Lecture sur la liste des postes" : "Lecture libre") : null,
@@ -103,14 +103,13 @@ export function takeoffHistoryReadings(read: TakeoffRequestActivityResponse | un
 }
 
 /** Every reading the card lists, newest first: the latest request, the older ones, the standalone analyses. */
-export function takeoffReadings({ current, history, standaloneJobs, describeStatus = describeTakeoffRequestState }: {
+export function takeoffReadings({ current, history, standaloneJobs }: {
   current: TakeoffRequestActivity | null;
   history: TakeoffRequestActivity[];
   standaloneJobs: StandaloneJob[];
-  describeStatus?: (request: TakeoffRequestActivity) => string;
 }) {
   return [...(current ? [current] : []), ...history.filter((entry) => entry.id !== current?.id)]
-    .map((entry) => fromRequest(entry, describeStatus)).concat(standaloneJobs.map(fromJob))
+    .map((entry) => fromRequest(entry)).concat(standaloneJobs.map(fromJob))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 

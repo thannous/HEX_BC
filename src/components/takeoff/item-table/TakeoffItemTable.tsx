@@ -105,7 +105,9 @@ type Gesture = "accept" | "set_aside" | "reinstate" | "entry" | "remeasure";
 type Draft = { quantity: string; unit: string; needsRead?: boolean };
 type Notice = { tone: "success" | "info" | "danger"; text: string };
 
-const fetchTable = ([, , projectId, address]: readonly [string, string, string, ItemTableAddress]) => fetchItemTable(projectId, address);
+// The list's DPGF quantities decide its DPGF columns, whatever the page in view holds.
+const fetchTable = ([, , projectId, address]: readonly [string, string, string, ItemTableAddress]) =>
+  fetchItemTable(projectId, address, false, { includeDpgfReference: true });
 
 function scopeLabel(scope: ItemTableScope, plans: Array<{ key: string; name: string }>) {
   if (scope.kind === "affaire") return "Portée : toute l’affaire";
@@ -536,7 +538,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const sends = planScope ? planSends(pageLines, planScope.planKey) : [];
   const allOnPage = pageLines.length > 0 && pageLines.every(({ itemId }) => itemId in selection.items);
   const hasFilter = Object.keys(address.filter).length > 0 || address.scope.kind === "plan";
-  const showDpgf = itemTableShowsDpgf(data?.listOrigin, Boolean(address.filter.gap));
+  const showDpgf = itemTableShowsDpgf(data, Boolean(address.filter.gap));
   const columns = itemTableColumns(canReview, showDpgf);
   const listHref = `${pathname}?${new URLSearchParams({ ...Object.fromEntries(searchParams), postes: "liste" })}#postes-a-mesurer`;
 
@@ -587,7 +589,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
         ) : (
           <>
             <ItemListOriginLine originLine={finds?.originLine} listOrigin={data.listOrigin} list={data.list} href={listHref}
-              hasReferences={pageLines.some(({ reference }) => reference)} />
+              hasReferences={data.hasDpgfReference ?? pageLines.some(({ reference }) => reference)} />
             {findRead.error && <p role="alert" className="text-sm">Impossible de lire les ouvrages hors liste.{" "}
               <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void findRead.mutate()}>Réessayer</Button></p>}
             {finds?.notices.filter(n => listMismatchesPlan(n) && (address.scope.kind !== "plan" || address.scope.planKey === n.planKey)).map(n =>
