@@ -614,7 +614,7 @@ export function MappingRulesManager() {
                 </div>
               ) : editorError ? (
                 <p role="alert" className="m-0 flex min-w-0 items-start gap-2 text-sm text-danger">
-                  <StateSign kind="blocking" className="mt-0.5" />
+                  <span className="flex h-5 items-center"><StateSign kind="blocking" /></span>
                   <span className="min-w-0 break-words">{editorError}</span>
                 </p>
               ) : null}
