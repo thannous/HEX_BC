@@ -1,5 +1,5 @@
 /* Application shell. The work is at the centre and the shell stands around it. The header is at the top at every
-   width: the logo, the page's trail, the links that matter everywhere (new affaire, search, analyses, assistant).
+   width: the name, the page's trail, the links that matter everywhere (new affaire, search, analyses, assistant).
    Scrolling the page down hides it, to leave the whole height to the work; scrolling up brings it back.
 
    From 64rem the shell's parts are cards laid on the ground (a hairline, no shadow: a shadow is for a tool that
@@ -14,6 +14,9 @@
 /* A column: the header, the page growing into the room left, then the status bar where it is in the flow (under
    64rem). A page whose content fits the screen never scrolls, whatever the bars take. */
 .root {
+  /* The glyph of a rail or header control: the header's name starts on the line the rail's glyphs draw. */
+  --shell-icon-size: 1.25rem;
+
   display: flex;
   flex-direction: column;
   min-block-size: 100dvh;
@@ -24,7 +27,6 @@
 .header {
   /* Its controls are touch targets until a mouse is the pointer on a wide screen. */
   --shell-control-size: 2.75rem;
-  --shell-brand-mark-size: 2rem;
 
   position: sticky;
   inset-block-start: 0;
@@ -50,25 +52,12 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  gap: var(--space-2);
   min-block-size: var(--shell-control-size);
+  /* Room for the focus ring around the name, which stays on its line. */
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
   border-radius: var(--radius-control);
   color: inherit;
-}
-
-/* The blue is the brand's: the header and the rail stay paper. */
-.brandMark {
-  display: grid;
-  place-items: center;
-  inline-size: var(--shell-brand-mark-size);
-  block-size: var(--shell-brand-mark-size);
-  border-radius: var(--radius-control);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-family: var(--font-display-family);
-  font-size: var(--type-panel-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
 }
 
 .brandName {
@@ -102,7 +91,7 @@
 }
 
 .header .action svg,
-.rail :is(.railItem, .action) svg { inline-size: 1.25rem; block-size: 1.25rem; }
+.rail :is(.railItem, .action) svg { inline-size: var(--shell-icon-size); block-size: var(--shell-icon-size); }
 
 :is(.header, .rail) :is(.compactMenu, .action):is(:hover, [aria-expanded="true"], [data-active="true"]),
 .rail .railItem:hover {
@@ -251,11 +240,11 @@
   background: var(--primary);
 }
 
-/* The compact header cannot wrap: below 36rem the wordmark gives way, so « Menu » and the five actions
-   keep their room (the full bar needs about 520 px). */
+/* The compact header cannot wrap: below 36rem the name gives way, so « Menu » and the five actions
+   keep their room (the full bar needs about 520 px); « Menu » holds the way home. */
 @media (width < 36rem) {
   .header { gap: var(--space-1); padding-inline: var(--space-2); }
-  .brandName { display: none; }
+  .brand { display: none; }
 }
 
 /* A 320 px phone: the five actions and « Menu » still fit on one row. */
@@ -484,8 +473,8 @@
   /* The header's band is the ground's, and the card is drawn in it: the page passes under the band whole. */
   .header {
     padding-block: var(--shell-gutter);
-    /* The logo stands over the rail's icons. */
-    padding-inline: calc(var(--shell-gutter) + (var(--shell-rail-width) - var(--shell-brand-mark-size)) / 2) calc(var(--shell-gutter) + var(--space-2));
+    /* The name starts on the line of the rail's glyphs. */
+    padding-inline: calc(var(--shell-gutter) + (var(--shell-rail-width) - var(--shell-icon-size)) / 2) calc(var(--shell-gutter) + var(--space-2));
     border: 0;
     background: var(--background);
   }

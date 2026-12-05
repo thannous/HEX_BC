@@ -358,7 +358,6 @@ export function DashboardShell({
 
         <header ref={headerRef} aria-label="MergeOne" className={cn("no-print", styles.header)} data-dashboard-header>
           <Link href="/dashboard" prefetch={false} className={styles.brand}>
-            <span className={styles.brandMark} aria-hidden="true">M</span>
             <span className={styles.brandName}>MergeOne</span>
             <span className="sr-only"> — Accueil</span>
           </Link>
