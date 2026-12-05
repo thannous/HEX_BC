@@ -695,17 +695,22 @@ describe("TakeoffItemTable", () => {
   it("shows the bulk decisions disabled at zero before a tick, so the first tick moves nothing under the pen", async () => {
     renderTable();
     const toolbar = await screen.findByRole("toolbar", { name: "Gestes sur la sélection" });
+    // The gestures as a person tabs through and reads them, the count stripped: what a tick changes is the count only.
+    const order = () => within(toolbar).getAllByRole("button").map((button) => button.textContent!.replace(/\(\d+\)/, "(n)").trim());
     expect(within(toolbar).getByTestId("poste-selection-count")).toHaveTextContent(/^0 poste sélectionné/);
     expect(within(toolbar).getByRole("button", { name: /^Sélectionner les \d+ résultats du filtre$/ })).toBeEnabled();
     const gestures = ["Accepter les mesurés sans anomalie (0)", "Écarter la sélection (0)", "Demander une nouvelle mesure (0)"];
     for (const name of gestures) expect(within(toolbar).getByRole("button", { name })).toBeDisabled();
     expect(within(toolbar).queryByRole("button", { name: "Vider la sélection" })).toBeNull();
+    const before = order();
     // Baignoire was not found anywhere: ticked alone, nothing can be accepted, the gesture stays in place and disabled;
     // it can be set aside.
     tick("Baignoire");
     expect(await within(toolbar).findByRole("button", { name: "Écarter la sélection (1)" })).toBeEnabled();
     expect(within(toolbar).getByRole("button", { name: "Accepter les mesurés sans anomalie (0)" })).toBeDisabled();
     expect(within(toolbar).getByRole("button", { name: "Vider la sélection" })).toBeEnabled();
+    // Every control already there keeps its place; what the tick brings comes after them.
+    expect(order()).toEqual([...before, "Vider la sélection"]);
   });
 
   it("says a line's designation and its reasons whole in the line's detail", async () => {
