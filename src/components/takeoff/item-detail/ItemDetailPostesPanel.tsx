@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { Fragment, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -44,7 +44,6 @@ type Props = {
   } | null;
   /** The review's previous and next items (its own buttons), or the keys of the list. */
   steps?: { previous: boolean; next: boolean; onStep: (step: -1 | 1) => void; hidden: boolean } | null;
-  canReview: boolean;
 };
 
 /**
@@ -52,12 +51,13 @@ type Props = {
  * Entrée to the evidence, Échap back to the table, V E I F2 to decide), the review's items not found folded at its end,
  * and at its foot the review's previous and next, or the keys of the list.
  */
-export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps, canReview }: Props) {
+export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps }: Props) {
   const selected = rows.some((row) => row.itemId === itemId);
   // Shown at every width until the reader folds it: the list holds the keyboard (the detail opens with the focus on it),
   // so a narrow workspace does not fold it into a sheet's heading as it folds the other panels.
   const [collapsed, setCollapsed] = useState(false);
-  const keys = `↑ ↓ poste · Entrée preuve · Échap tableau${canReview ? " · V accepter · E écarter · I inclure · F2 saisir" : ""}`;
+  // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
+  const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
   return (
     <WorkspacePanel title="Postes" count={count ?? undefined} collapsed={collapsed} onCollapsedChange={setCollapsed}
       footer={steps ? (steps.hidden ? null : (
@@ -65,7 +65,14 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
           <Button variant="ghost" size="xs" disabled={!steps.previous} onClick={() => steps.onStep(-1)}>Précédent</Button>
           <Button variant="ghost" size="xs" className="ml-auto" disabled={!steps.next} onClick={() => steps.onStep(1)}>Suivant</Button>
         </>
-      )) : <p className="typo-meta m-0 min-w-0 truncate normal-case" title={keys}>{keys}</p>}>
+      )) : (
+        // A hint is read whole: it wraps between its keys at any column width, never inside one, never cut.
+        <p className="typo-meta m-0 min-w-0 normal-case">
+          {keys.map((key, index) => (
+            <Fragment key={key}>{index > 0 ? " · " : null}<span className="whitespace-nowrap">{key}</span></Fragment>
+          ))}
+        </p>
+      )}>
       {note ? <p className="border-b border-border-subtle px-4 py-2 text-xs text-muted-foreground">{note}</p> : null}
       {loading ? (
         <p className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des postes…</p>
@@ -78,8 +85,8 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
             <li key={row.itemId} id={`poste-detail-${row.itemId}`} role="option" aria-selected={row.itemId === itemId}
               title={`${row.label} · ${row.state}`}
               onClick={() => { if (row.itemId !== itemId) onOpen(row.itemId); list.current?.focus(); }}
-              className={cn(workspaceContent.row, styles.posteRow, row.itemId === itemId && workspaceContent.rowSelected)}>
-              <span className="font-medium text-foreground">{row.label}</span>
+              className={cn(workspaceContent.row, styles.posteRow, styles.twoLines, row.itemId === itemId && workspaceContent.rowSelected)}>
+              <span className={cn(styles.label, "font-medium text-foreground")}>{row.label}</span>
               <span className="sr-only">{row.state}</span>
               <span className="typo-data text-end">{row.quantity ?? "—"}</span>
               <span className={styles.sign}>{row.sign ? <StateSign kind={row.sign} /> : null}</span>
@@ -99,8 +106,8 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
                 <li key={row.itemId}>
                   <Button type="button" variant="ghost" size="sm" aria-current={row.itemId === itemId ? "true" : undefined} title={row.label}
                     onClick={() => onOpen(row.itemId)}
-                    className={cn(workspaceContent.row, "h-auto w-full justify-start font-normal", row.itemId === itemId && workspaceContent.rowSelected)}>
-                    <span>{row.label}</span>
+                    className={cn(workspaceContent.row, styles.twoLines, "h-auto w-full justify-start font-normal", row.itemId === itemId && workspaceContent.rowSelected)}>
+                    <span className={styles.label}>{row.label}</span>
                   </Button>
                 </li>
               ))}

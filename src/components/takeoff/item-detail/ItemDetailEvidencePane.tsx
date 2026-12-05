@@ -170,6 +170,21 @@ export function itemDetailTag(line: ItemDetailLine, { earlierOutcome, showPosteD
   return { label, variant };
 }
 
+const metaWords = (fact: string) => fact.split("/").map((word) => word.trim().toLocaleLowerCase("fr"));
+
+/**
+ * The meta line above the item's name, each fact said once: of its family and its section, one whose words the other
+ * already holds is left out (« Plomberie / Réseaux » says « Plomberie »); its unit only when the figure under its name
+ * shows another one.
+ */
+export function itemDetailMeta(line: Pick<ItemDetailLine, "family" | "sectionPath" | "expectedUnit">, figureUnit: string | null) {
+  const facts = [line.family, line.sectionPath[0]].filter((fact): fact is string => Boolean(fact?.trim()));
+  const covers = (wider: string, fact: string) => metaWords(fact).every((word) => metaWords(wider).includes(word));
+  const said = facts.filter((fact, index) => !facts.some((other, at) => at !== index && covers(other, fact)
+    && (other.length > fact.length || at < index)));
+  return [...said, line.expectedUnit && line.expectedUnit !== figureUnit ? line.expectedUnit : null].filter(Boolean).join(" · ");
+}
+
 const who = (names: Record<string, string>, actorId: string) => names[actorId] ?? "un membre";
 const ROLE_LABELS = { contribution: "Comptée", candidate: "Indice, non compté", alternative: "Autre lecture, non comptée" } as const;
 
@@ -304,7 +319,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "—";
   const sourcePage = proofObservation?.page ?? proofPage?.page ?? null;
   const shownPlanName = plan?.plan.name ?? (choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null);
-  const meta = [line.family, line.expectedUnit, line.sectionPath[0]].filter(Boolean).join(" · ");
+  // With no figure yet, the dash still carries the unit expected (« — m »).
+  const figureUnit = figure ? figure.unit ?? null : line.expectedUnit;
+  const meta = itemDetailMeta(line, figureUnit);
 
   return (
     <aside aria-label="Preuve et décisions du poste" className="flex min-h-0 flex-1 flex-col">
@@ -315,8 +332,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           {line.label}
         </h2>
         {outsideFilter ? <Badge size="sm" variant="outline">Hors du filtre</Badge> : null}
-        <KeyFigure size="atelier" className="pt-1" label={figure?.label} value={figure ? QUANTITY_FORMAT.format(figure.quantity) : "—"}
-          unit={figure?.unit ?? undefined} note={figure ? figure.partial ? "Quantité partielle" : undefined : figureReason} />
+        <KeyFigure size="atelier" className="pt-1" label={figure?.label} value={figure ? QUANTITY_FORMAT.format(figure.quantity) : null}
+          unit={figureUnit ?? undefined} note={figure ? figure.partial ? "Quantité partielle" : undefined : figureReason} />
       </header>
 
       {reading?.sent ? (

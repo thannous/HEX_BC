@@ -126,7 +126,8 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       {finds.length > 0 ? <ul className="m-0 flex list-none flex-col gap-4 p-0">
         {finds.map((find) => (
           <li key={find.index} className="flex min-w-0 flex-col gap-1">
-            <OneLine as="p" className="text-sm font-medium">{find.designation}</OneLine>
+            {/* Two lines before the cut: the end of a designation (its diameter) is often what sets it apart. */}
+            <p className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]" title={find.designation}>{find.designation}</p>
             <FindPlace find={find} />
             {data?.canWrite ? (
               <Button type="button" size="xs" variant="outline" className="mt-1 w-fit" disabled={saving || preparing}
@@ -141,7 +142,9 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       </ul> : null}
       {!denied ? pending.map((entry) => (
         <div key={entry.intent} className="flex min-w-0 flex-col gap-1">
-          <OneLine as="p" className="text-sm">{`${entry.find.designation} · Poste ajouté`}</OneLine>
+          <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]" title={`${entry.find.designation} · Poste ajouté`}>
+            {`${entry.find.designation} · Poste ajouté`}
+          </p>
           <FindPlace find={entry.find} />
           <Button type="button" size="xs" variant="outline" className="mt-1 w-fit" disabled={saving || preparing}
             onClick={() => void prepareMeasure(entry)}>Poursuivre la mesure</Button>

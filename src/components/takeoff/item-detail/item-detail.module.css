@@ -181,8 +181,32 @@
   background: var(--muted);
 }
 
-/* The state sign keeps its column when a row has none. */
+/* A row of a list is not a table row: what tells two items apart is often at the end of their designation (its
+   diameter), so the designation wraps on two lines before it is cut. The row keeps its 36 px for one line (the padding
+   centres that line), its data on the first line's baseline. Doubled classes: they outweigh the frame's one-line row,
+   whichever sheet loads last. */
+.twoLines.twoLines {
+  align-items: baseline;
+  padding-block: calc((var(--workspace-row-block-size) - 1lh) / 2);
+  white-space: normal;
+}
+
+.twoLines.twoLines > .label.label {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* The state sign keeps its column when a row has none, centred on the first line. */
 .sign {
   display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
   inline-size: 0.875rem;
+  block-size: 1lh;
 }

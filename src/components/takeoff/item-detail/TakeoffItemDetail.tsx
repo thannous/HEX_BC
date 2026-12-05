@@ -811,7 +811,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               start={blocked ? null : <>
                 <ItemDetailPostesPanel rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
                   count={toDecide > 0 ? `${toDecide} à décider` : listTotal !== null ? String(listTotal) : null}
-                  loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis} canReview={canReview}
+                  loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis}
                   note={analysis && analysis.initial.withdrawnCount > 0 ? analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste"
                     : `${analysis.initial.withdrawnCount} postes retirés de la liste` : null}
                   notFound={analysis ? { count: notFoundCount, open: showNonFound, rows: nonFound.map((entry) => ({ itemId: entry.itemId,

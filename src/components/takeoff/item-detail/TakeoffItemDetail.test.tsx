@@ -24,6 +24,7 @@ const { getDocument, loads, destroyed } = vi.hoisted(() => ({ getDocument: vi.fn
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
+import { itemDetailMeta } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { TakeoffItemDetail, type ItemDetailGestureRequest } from "@/components/takeoff/item-detail/TakeoffItemDetail";
 import { Button } from "@/components/ui/button";
 import { WorkspacePanel } from "@/components/workspace";
@@ -269,6 +270,26 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(evidence().queryByRole("table", { name: "Observations" })).toBeNull();
     expect(rendered.at(-1)?.page).toBe(1);
     expect(screen.getByLabelText("Page affichée")).toHaveValue("1");
+  });
+
+  it("says each fact of an item once above its name, and a missing quantity as a dash with the unit expected", async () => {
+    open(address({ itemId: ITEMS.notFound }));
+    await settle();
+    const panel = screen.getByRole("complementary", { name: "Preuve et décisions du poste" });
+    // Its family and its section both say « Plomberie », said once; its unit is the figure's, beside the dash.
+    expect(evidence().getAllByRole("heading", { level: 2 })[0]!.previousElementSibling?.textContent).toBe("Plomberie");
+    const figure = panel.querySelector("[data-slot=key-figure]")!;
+    expect(figure).toHaveAttribute("data-empty");
+    expect(within(figure as HTMLElement).getByText("—")).toBeVisible();
+    expect(within(figure as HTMLElement).getByText("u")).toBeVisible();
+  });
+
+  it("names the keys that move in the list's hint, and each decision's key on its own button", async () => {
+    open(address({ itemId: ITEMS.notFound }));
+    await settle();
+    expect(screen.getByText("Échap tableau").closest("p")!.textContent).toBe("↑ ↓ poste · Entrée preuve · Échap tableau");
+    expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Écarter/ }))
+      .toHaveAttribute("title", "Écarter · touche E dans la liste des postes");
   });
 
   it("opens an item never measured on the plan the dossier retains, by its signed address", async () => {
@@ -1432,5 +1453,21 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     await settle();
     expect(inks()).toEqual([screen.getByRole("button", { name: "Aperçu de l’envoi" })]);
     expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Accepter/ })).toBeVisible();
+  });
+});
+
+describe("itemDetailMeta", () => {
+  const line = { family: "Plomberie / Réseaux", sectionPath: ["Plomberie", "Réseaux"], expectedUnit: "m" };
+
+  it("leaves out a section its family already says, and the unit the figure shows", () => {
+    expect(itemDetailMeta(line, "m")).toBe("Plomberie / Réseaux");
+  });
+
+  it("keeps a section the family does not say, and a unit the figure does not show", () => {
+    expect(itemDetailMeta({ ...line, family: "Chauffage / Réseaux" }, "u")).toBe("Chauffage / Réseaux · Plomberie · m");
+  });
+
+  it("says a fact given twice once, whatever its case", () => {
+    expect(itemDetailMeta({ family: "Plomberie", sectionPath: ["PLOMBERIE"], expectedUnit: null }, null)).toBe("Plomberie");
   });
 });
