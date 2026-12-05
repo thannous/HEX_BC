@@ -333,8 +333,9 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expectFocus("Réseau EF · " + pipe);
       if (canvas.columns) await expect.poll(planState).toEqual(picked);
       else {
+        // The inspector gone, the sheet it folded comes back: the sheets as they were, the plan where it was.
         await waitFitted();
-        expect((await planState()).selected).toBe(picked.selected);
+        await expect.poll(planState).toEqual({ ...shown, selected: picked.selected });
       }
       layouts.push({ shown, picked, canvas });
     }

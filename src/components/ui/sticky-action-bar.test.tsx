@@ -52,4 +52,27 @@ describe("StickyActionBar", () => {
     unmount();
     expect(scroller.style.getPropertyValue("scroll-padding-block-end")).toBe("1rem");
   });
+
+  it("falls back to the document when nothing around the bar scrolls, and gives the document its own value back", () => {
+    const barHeight = 64;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const height = this.dataset.slot === "sticky-action-bar" ? barHeight : 0;
+      return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) } as DOMRect;
+    });
+    const page = document.documentElement;
+    page.style.setProperty("scroll-padding-block-end", "2rem");
+    try {
+      const { unmount } = render(
+        <div>
+          <label>Titre du gabarit <input defaultValue="Plomberie d’essai" /></label>
+          <StickyActionBar label="Publication du gabarit"><button type="button">Publier la version 2</button></StickyActionBar>
+        </div>,
+      );
+      expect(roomAtEnd(page, 56)).toBe(56 + barHeight);
+      unmount();
+      expect(page.style.getPropertyValue("scroll-padding-block-end")).toBe("2rem");
+    } finally {
+      page.style.removeProperty("scroll-padding-block-end");
+    }
+  });
 });
