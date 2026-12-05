@@ -4,7 +4,9 @@ import { useLayoutEffect, useMemo, type ReactNode, type RefObject } from "react"
 
 import { DefinitionList } from "@/components/ui/definition-list";
 import { Spinner } from "@/components/ui/spinner";
-import { useWorkspacePanel, Workspace, workspaceContent, WorkspaceNote, WorkspacePanel } from "@/components/workspace";
+import {
+  useWorkspacePanel, useWorkspacePanelState, Workspace, workspaceContent, WorkspaceNote, WorkspacePanel,
+} from "@/components/workspace";
 import { CountMarksLayer } from "./CountMarksLayer";
 import { CountMarksPanel } from "./CountMarksPanel";
 import { CountMarksScope, useCountMarks } from "./CountMarksScope";
@@ -64,8 +66,9 @@ function CountReferenceComparison({ line }: { line: ItemDetailLine }) {
  */
 function CountPanel({ line, sent, confirmationHref }: { line: ItemDetailLine; sent: boolean; confirmationHref: string | null }) {
   const marks = useCountMarks();
-  // The marks' state holds the choice; the frame's fold stays here, apart from it.
-  const control = useWorkspacePanel(marks?.panelOpen ?? false, (open) => marks?.setPanelOpen(open));
+  // The marks' scope holds the choice and counts every ask to open it; the frame's fold stays here, apart from it.
+  const outsideScope = useWorkspacePanelState(false);
+  const control = useWorkspacePanel(marks?.panel ?? outsideScope);
   return <WorkspacePanel title="Comptage" control={control}
     bodyClassName={workspaceContent.flush}>
     <CountReferenceComparison line={line} />

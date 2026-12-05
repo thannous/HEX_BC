@@ -32,7 +32,7 @@ export function CountSymbolReviewReader({ children, className }: { children: Rea
   const review = useCountSymbolReviewQueue();
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!readerKey(event) || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "z") return;
-    if (!review?.queue || !event.currentTarget.querySelector("[data-count-symbol-review]") || !marks?.panelOpen || !marks.canEdit || marks.saving || marks.dialog || marks.question || marks.refusedQuestion
+    if (!review?.queue || !event.currentTarget.querySelector("[data-count-symbol-review]") || !marks?.panel.open || !marks.canEdit || marks.saving || marks.dialog || marks.question || marks.refusedQuestion
       || marks.mode.kind !== "idle" || marks.pointingBlocked || !search?.current || search.previousSearch || search.checkingScope
       || search.result?.stale !== false || search.busy || search.selecting) return;
     const entry = marks.draft?.entries.at(-1);

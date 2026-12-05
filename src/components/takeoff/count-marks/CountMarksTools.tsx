@@ -25,8 +25,8 @@ export function CountMarksToolbarTools() {
           disabled={Boolean(marks.pointingBlocked) || !marks.planFrame}
           onClick={() => (adding ? marks.cancelMode() : marks.startAdd())} />
       ) : null}
-      <WorkspaceToolButton label="Repères du poste" icon={<MapPin />} expanded={marks.panelOpen} controls={COUNT_MARKS_PANEL_ID}
-        onClick={() => marks.setPanelOpen(!marks.panelOpen)} />
+      <WorkspaceToolButton label="Repères du poste" icon={<MapPin />} expanded={marks.panel.open} controls={COUNT_MARKS_PANEL_ID}
+        onClick={() => marks.panel.set(!marks.panel.open)} />
     </>
   );
 }

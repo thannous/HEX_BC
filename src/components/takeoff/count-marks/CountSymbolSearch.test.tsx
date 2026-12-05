@@ -7,13 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
-import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountMarksScope, useCountMarks, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
-import { Workspace, WorkspacePanel } from "@/components/workspace";
+import { useWorkspacePanel, Workspace, WorkspacePanel } from "@/components/workspace";
 
 const PROJECT = "e0000000-0000-4000-8000-000000000001";
 const ANSWER = "a0000000-0000-4000-8000-000000000001";
@@ -66,6 +66,27 @@ function Screen({ pageFrame, framed = false }: { pageFrame: ItemDetailPageFrame;
   );
 }
 
+/** « Comptage », as the count's review lays it: a panel of the frame whose choice the marks' scope keeps. */
+function CountPanel() {
+  const marks = useCountMarks();
+  const control = useWorkspacePanel(marks!.panel);
+  return <WorkspacePanel title="Comptage" control={control}><CountMarksPanel /></WorkspacePanel>;
+}
+
+/** The count's review under 64rem: « Comptage » at the start, « Poste » at the end, the search's tools below. */
+function CountReview({ pageFrame }: { pageFrame: ItemDetailPageFrame }) {
+  return (
+    <CountMarksScope projectId={PROJECT} answer={answer} page={2} itemLabels={{}} reader={reader} defaultPanelOpen={false}>
+      <CountSymbolSearchScope projectId={PROJECT} itemId={ITEM} source={{ answerId: ANSWER, page: 2 }} readings={readings}
+        onSaved={() => {}} onPage={() => {}}>
+        <Workspace canvasLabel="Plan du poste" canvas={<><CountMarksLayer frame={pageFrame} /><CountSymbolSearchLayer frame={pageFrame} /></>}
+          start={<CountPanel />} bottom={<CountSymbolSearchTools />}
+          end={<WorkspacePanel title="Poste">La preuve</WorkspacePanel>} />
+      </CountSymbolSearchScope>
+    </CountMarksScope>
+  );
+}
+
 // The rectangle is drawn over the sheet: a pointer position is read against its box, here the sheet at the frame's scale.
 function sheetBox(element: Element, pageFrame: ItemDetailPageFrame) {
   vi.spyOn(element, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, x: 0, y: 0, width: SIZE.width * pageFrame.scale,
@@ -75,6 +96,28 @@ function sheetBox(element: Element, pageFrame: ItemDetailPageFrame) {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+// The frame's fourth review: « Comptage » chosen open but folded by the frame (the member opened « Poste »), a search
+// asked it open through the marks' scope, and the control never heard it: the member did not see what they asked for.
+describe("the count's panel under 64rem", () => {
+  it("shows « Comptage » again when the search asks it open, though the frame had folded it", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() =>
+      ({ left: 0, top: 0, right: 820, bottom: 1080, x: 0, y: 0, width: 820, height: 1080, toJSON: () => ({}) }) as DOMRect);
+    render(<CountReview pageFrame={frame()} />);
+    const count = await screen.findByRole("button", { name: "Comptage" });
+    const poste = screen.getByRole("button", { name: "Poste" });
+    fireEvent.click(count);
+    expect(count).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(poste);
+    expect(poste).toHaveAttribute("aria-expanded", "true");
+    expect(count).toHaveAttribute("aria-expanded", "false");
+
+    // The search starts: it asks the marks' panel open, already chosen open; the frame's fold ends.
+    fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
+    expect(count).toHaveAttribute("aria-expanded", "true");
+    expect(within(screen.getByRole("region", { name: "Comptage" })).getByText("Tracez un rectangle serré autour du symbole sur la feuille.")).toBeVisible();
+  });
 });
 
 describe("the search by example's rectangle", () => {

@@ -8,7 +8,8 @@ export { sameWorkspaceArea, watchWorkspaceFreeArea, WorkspaceFreeArea, workspace
 export { WorkspaceNav, type WorkspaceNavItem } from "./WorkspaceNav";
 export { WorkspacePanel, type WorkspacePanelProps } from "./WorkspacePanel";
 export {
-  useWorkspacePanel, useWorkspacePanels, type WorkspacePanelControl, type WorkspacePanels,
+  useWorkspacePanel, useWorkspacePanels, useWorkspacePanelState, type WorkspacePanelControl, type WorkspacePanels,
+  type WorkspacePanelState,
 } from "./useWorkspacePanels";
 export { WorkspaceNote, WorkspaceStrip } from "./WorkspaceStrip";
 export { WorkspaceTabs, type WorkspaceDocumentTab, type WorkspaceTabsProps } from "./WorkspaceTabs";

@@ -577,9 +577,9 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
 } = {}) {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
-  const setPanelOpen = marks?.setPanelOpen;
+  const setPanelOpen = marks?.panel.set;
   const armed = Boolean(search?.selecting) || (marks?.mode.kind ?? "idle") !== "idle";
-  useWorkspaceToolSheet(Boolean(sheet) && marks?.panelOpen === true, () => setPanelOpen?.(false), armed);
+  useWorkspaceToolSheet(Boolean(sheet) && marks?.panel.open === true, () => setPanelOpen?.(false), armed);
   const symbolReview = Boolean(search?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
   const [withRemoved, setWithRemoved] = useState(false);
@@ -630,11 +630,11 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const selectedSymbol = symbolSearchProposal(selected);
 
   return (
-    <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panelOpen}
+    <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panel.open}
       className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau">
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
       <CountSymbolSearchInstruction />
-      <CountSymbolReview enabled={tab === "list" && marks.panelOpen} />
+      <CountSymbolReview enabled={tab === "list" && marks.panel.open} />
       {marks.status === "refused" ? (
         <p ref={refusal} tabIndex={-1} className="px-4 py-2 text-sm text-danger" data-testid="reperes-refus">
           Les repères de ce poste ne vous sont pas accessibles.

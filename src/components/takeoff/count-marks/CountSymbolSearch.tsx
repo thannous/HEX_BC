@@ -162,7 +162,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
     }
     marks?.cancelMode();
     // The marks' panel says what the tool waits for, as it shows what the search found: it opens with the tool.
-    marks?.setPanelOpen(true);
+    marks?.panel.set(true);
     setOpenedExample(null);
     setError(null);
     setMode({ ...source, kind });
@@ -179,7 +179,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
     setDraft(selecting === "example"
       ? { example: area.data, exclusions: selection.exclusions }
       : { ...selection, exclusions: [...selection.exclusions, area.data] });
-    if (selecting === "exclusion") marks?.setPanelOpen(true);
+    if (selecting === "exclusion") marks?.panel.set(true);
     setMode(null);
   }
 
@@ -203,7 +203,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
       if (signal.aborted) return { erreur: "La recherche a été interrompue." };
       setLast(result);
       setDraft(null);
-      marks?.setPanelOpen(true);
+      marks?.panel.set(true);
       marks?.readAgain();
       if (result.answerIds.length) onSaved(result.answerIds);
       return result;
