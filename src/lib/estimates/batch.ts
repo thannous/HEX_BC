@@ -46,6 +46,11 @@ export type ExecuteEstimateBatchOptions = {
    * after every save to learn it.
    */
   currentContentRevision?: boolean;
+  /**
+   * Single-item writers that delegate to the batch (PATCH /items on a v1 tiered draft): an operation the preparation
+   * refuses is thrown as its own error instead of being returned as a refused batch result.
+   */
+  throwPreparationErrors?: boolean;
 };
 
 export function resolveEstimateBatchMaxOperations(override?: number) {
@@ -230,6 +235,7 @@ export async function executeEstimateBatch(
       targetItems: options.targetItems, version, dryRun: options.dryRun });
   } catch (error) {
     if (!(error instanceof EstimateBatchPreparationError)) throw error;
+    if (options.throwPreparationErrors) throw error.failure;
     return { committed: false, version: initialVersion, results: [
       ...operations.slice(0, error.index).map((operation, index) => ({
         index, op: operation.op, status: "ok" as const, data: { rolled_back: true },

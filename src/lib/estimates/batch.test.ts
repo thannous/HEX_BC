@@ -21,6 +21,7 @@ vi.mock("node:crypto", async (importOriginal) => {
 import { persistAtomicEstimateItem } from "@/lib/estimates/atomic-item-creation";
 import { executeEstimateBatch } from "@/lib/estimates/batch";
 import { POST } from "@/app/api/estimates/[versionId]/batch/route";
+import { PATCH as PATCH_ITEMS } from "@/app/api/estimates/[versionId]/items/route";
 import { parseEstimateBatchResponse } from "@/lib/estimates/batch-contracts";
 import type { BatchOperationInput } from "@/lib/estimates/schemas";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
@@ -786,6 +787,153 @@ describe("executeEstimateBatch", () => {
       tiered();
       Object.assign(db.version, { margin_mode: "fixed", margin_multiplier: 1.3 });
       expect(await created()).toEqual({ item: 650, lines: {}, total: 1300 });
+    });
+
+    // The direct route (PATCH /items, also used by price suggestions) prices the draft the same way.
+    const COMMITTED_AT = "2026-02-21T10:00:05.000Z";
+    const patchItems = async (body: Record<string, unknown>) => {
+      // The columns the response contract of the route reads on a persisted line.
+      for (const item of db.rows.estimate_items) {
+        Object.assign(item, { h_mo_per_unit: null, h_mo_atelier_per_unit: null, h_mo_chantier_per_unit: null,
+          unit_code: null, pricing_status: "priced", snapshot_gross_ht_cents: null, snapshot_gross_fo_ht_cents: null });
+      }
+      vi.mocked(randomUUID).mockReturnValue(OPERATION_KEY);
+      const response = await PATCH_ITEMS(new Request(`http://localhost/api/estimates/${VERSION_ID}/items`, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }), { params: Promise.resolve({ versionId: VERSION_ID }) });
+      const payload = await response.json() as { data?: { item: Row; version: Row }; error?: { code: string } };
+      const stored = db.rows.estimate_items.filter((item) => item.item_type === "line");
+      return { status: response.status, payload,
+        lines: Object.fromEntries(stored.map((item) => [item.id, item.line_total_ht_cents])),
+        storedLinesSum: stored.reduce((sum, item) => sum + Number(item.line_total_ht_cents), 0),
+        totalHt: db.version.total_ht_cents };
+    };
+    /** The direct writes of the route (fixed margin, conversions), applied to the stored rows. */
+    const allowDirectItemWrites = () => {
+      const read = db.from.getMockImplementation()!;
+      db.from.mockImplementation(((table: string) => {
+        const query = read(table);
+        if (table !== "estimate_items") return query;
+        return { ...query, update: (patch: Row) => {
+          const target = { ...query, eq: (column: string, value: unknown) => {
+            // The response contract requires a majoration on every item: the double keeps the stored one.
+            const { h_mo_majoration: majoration, ...rest } = patch;
+            if (column === "id") Object.assign(db.rows.estimate_items.find((item) => item.id === value)!, rest,
+              majoration == null ? {} : { h_mo_majoration: majoration });
+            query.eq(column, value);
+            return target;
+          } };
+          return target;
+        } };
+      }) as never);
+    };
+    /** A database double that applies what the batch commit sends, as the SQL writer does. */
+    const commitApplies = () => {
+      db.commit.mockImplementation(async (input) => {
+        const operations = input.p_operations as BatchOperationInput[];
+        const byId = new Map(db.rows.estimate_items.map((item) => [item.id, item]));
+        for (const operation of operations) {
+          if (operation.op === "update") Object.assign(byId.get(operation.id)!, operation.data);
+        }
+        for (const projection of input.p_item_updates as Row[]) Object.assign(byId.get(String(projection.id))!, projection);
+        Object.assign(db.version, input.p_version_patch, { updated_at: COMMITTED_AT });
+        const totals = input.p_version_patch as Record<string, number>;
+        return { data: {
+          committed: true,
+          results: operations.map((operation, index) => ({ index, op: operation.op, status: "ok",
+            data: { item: byId.get((operation as { id: string }).id) } })),
+          version: { id: VERSION_ID, updated_at: COMMITTED_AT },
+          totals: { total_ht_cents: totals.total_ht_cents, total_tax_cents: totals.total_tax_cents,
+            total_ttc_cents: totals.total_ttc_cents },
+          receipt: { operation_key: input.p_operation_key, actor_id: ACTOR_ID, version_id: VERSION_ID,
+            expected_updated_at: UPDATED_AT, operations, committed_at: COMMITTED_AT },
+          replayed: false,
+          current_version: { id: VERSION_ID, updated_at: COMMITTED_AT, status: "draft" },
+        }, error: null };
+      });
+    };
+
+    it("re-prices every line and the footer when PATCH /items moves the draft below the threshold", async () => {
+      tiered();
+      commitApplies();
+      const result = await patchItems({ id: OTHER_ID, unit_price_ht_cents: 499 });
+      expect(result.status, JSON.stringify(result.payload)).toBe(200);
+      // 500 + 499 = 999 < 1 000: both lines leave 1.1 for 1.3, and the stored lines add up to the stored total.
+      expect(result.payload.data?.item).toMatchObject({ id: OTHER_ID, unit_price_ht_cents: 499, line_total_ht_cents: 649 });
+      expect(result.payload.data?.version).toMatchObject({ id: VERSION_ID, updated_at: COMMITTED_AT });
+      expect(result.lines).toEqual({ [ITEM_ID]: 650, [OTHER_ID]: 649 });
+      expect([result.storedLinesSum, result.totalHt]).toEqual([1299, 1299]);
+      expect(db.forbiddenWrite).not.toHaveBeenCalled();
+    });
+
+    it("re-prices every line when PATCH /items moves the draft up to the next tier", async () => {
+      tiered();
+      // One line of 500 and one of 499: 999 at 1.3. Raising the second to 500 reaches the 1 000 threshold.
+      Object.assign(db.rows.estimate_items[1], { pu_ht_cents: 650, line_total_ht_cents: 650, line_total_ttc_cents: 650 });
+      Object.assign(db.rows.estimate_items[2], { unit_price_ht_cents: 499, pu_ht_cents: 649, line_total_ht_cents: 649,
+        line_total_ttc_cents: 649 });
+      Object.assign(db.version, { total_ht_cents: 1299, total_ttc_cents: 1299 });
+      commitApplies();
+      const result = await patchItems({ id: OTHER_ID, unit_price_ht_cents: 500 });
+      expect(result.status, JSON.stringify(result.payload)).toBe(200);
+      expect(result.payload.data?.item).toMatchObject({ line_total_ht_cents: 550 });
+      expect(result.lines).toEqual({ [ITEM_ID]: 550, [OTHER_ID]: 550 });
+      expect([result.storedLinesSum, result.totalHt]).toEqual([1100, 1100]);
+    });
+
+    it("answers the refusal of the edit by its own error, with nothing written", async () => {
+      tiered();
+      commitApplies();
+      // An engine 3 column on an engine 1 line: the batch writer refuses it by name.
+      const result = await patchItems({ id: OTHER_ID, unit_price_ht_cents: 499, h_mo_per_unit: 1 });
+      expect([result.status, result.payload.error?.code]).toEqual([400, "ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED"]);
+      expect(db.commit).not.toHaveBeenCalled();
+      expect([result.lines, result.totalHt]).toEqual([{ [ITEM_ID]: 550, [OTHER_ID]: 550 }, 1100]);
+    });
+
+    it("answers the committed line when the commit outcome is lost in transport", async () => {
+      tiered();
+      commitApplies();
+      const applied = db.commit.getMockImplementation()!;
+      let receipt: unknown = null;
+      db.commit.mockImplementation(async (input) => {
+        receipt = ((await applied(input)) as { data: unknown }).data;
+        throw new Error("Connection reset");
+      });
+      const rpc = db.rpc.getMockImplementation()!;
+      db.rpc.mockImplementation(async (name: string, input: Record<string, unknown>) =>
+        name === "get_estimate_batch_receipt" ? { data: receipt, error: null } : rpc(name, input));
+      // A price suggestion keeps its applied state only if the line really carries the price.
+      const result = await patchItems({ id: OTHER_ID, unit_price_ht_cents: 499 });
+      expect(result.status, JSON.stringify(result.payload)).toBe(200);
+      expect(result.payload.data?.item).toMatchObject({ unit_price_ht_cents: 499, line_total_ht_cents: 649 });
+      expect([result.storedLinesSum, result.totalHt]).toEqual([1299, 1299]);
+    });
+
+    it("re-prices the remaining lines and the footer when PATCH /items converts a line into a section", async () => {
+      tiered();
+      Object.assign(db.version, { max_section_depth: 2 });
+      allowDirectItemWrites();
+      commitApplies();
+      // The second line leaves the cost of the draft: 500 < 1 000, the first line goes back to 1.3.
+      const result = await patchItems({ id: OTHER_ID, item_type: "section" });
+      expect(result.status, JSON.stringify(result.payload)).toBe(200);
+      expect(result.payload.data).toMatchObject({ converted_from_item_type: "line",
+        item: { id: OTHER_ID, item_type: "section" }, version: { updated_at: COMMITTED_AT } });
+      expect(result.lines).toEqual({ [ITEM_ID]: 650 });
+      expect([result.storedLinesSum, result.totalHt]).toEqual([650, 650]);
+    });
+
+    it("keeps the direct write of PATCH /items under a fixed margin", async () => {
+      tiered();
+      Object.assign(db.version, { margin_mode: "fixed", margin_multiplier: 1.3 });
+      allowDirectItemWrites();
+      const result = await patchItems({ id: OTHER_ID, unit_price_ht_cents: 499 });
+      expect(result.status, JSON.stringify(result.payload)).toBe(200);
+      // Only the written line moves, at the fixed multiplier, as before.
+      expect(result.payload.data?.item).toMatchObject({ unit_price_ht_cents: 499, line_total_ht_cents: 649 });
+      expect(result.lines).toEqual({ [ITEM_ID]: 550, [OTHER_ID]: 649 });
+      expect(db.commit).not.toHaveBeenCalled();
     });
   });
 
