@@ -111,12 +111,15 @@ annule les preuves plus anciennes. Un parcours prouvé que ces chemins
 n’atteignent pas ne tourne pas. Le filtre par modèle ne le juge pas. Le résumé
 de sélection le liste sous « Parcours reportés » avec son run de preuve.
 
+Une fusion de `main` qui touche un chemin partagé, comme la coquille de
+l’application, annule aussi les preuves. Pour garder les reports, fusionner
+`main` avant de corriger plutôt qu’entre deux corrections.
+
 Une erreur de lecture, plus de 90 s d’API, un commit introuvable, un ledger
 d’une autre PR, d’une fork ou d’un autre schéma relancent la sélection par
-impact complète. Le label
-`army-full` ignore les ledgers. Pour vérifier un report, ouvrir le run de
-preuve cité dans le résumé de sélection. Full rejoue tous les parcours sur `main` après
-la fusion. Les phases calc-v3 ne sont pas reportées : leurs preuves sont des
+impact complète. Le label `army-full` ignore les ledgers. Pour vérifier un
+report, ouvrir le run de preuve cité dans le résumé de sélection. Full rejoue
+tous les parcours sur `main` après la fusion. Les phases calc-v3 ne sont pas reportées : leurs preuves sont des
 phases, et la phase `journeys` fournit le reçu des parcours partagés du même
 run.
 
