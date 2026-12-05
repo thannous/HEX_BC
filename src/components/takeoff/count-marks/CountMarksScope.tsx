@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { useWorkspacePanelState, type WorkspacePanelState } from "@/components/workspace";
 import { isRightRefusal, useCompletions, type Completion, type CompletionTarget } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import {
@@ -197,8 +198,7 @@ export type CountMarksContextValue = {
   summary: TakeoffCountMarkSummary | null;
   reader: CountMarksReader;
   dialog: CountMarksDialog;
-  panelOpen: boolean;
-  setPanelOpen: (open: boolean) => void;
+  panel: WorkspacePanelState; // The marks' panel's choice: every ask to open it ends a fold of the frame.
   openDialog: (kind: "remove" | "reattribute", markId?: string | null) => void;
   closeDialog: () => void;
   /** A refused read met elsewhere (the history): everything is withdrawn. Returns whether it was one. */
@@ -307,7 +307,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const [refused, setRefused] = useState(false);
   const [dialog, setDialog] = useState<CountMarksDialog>(null);
   const reviewing = useCountSymbolReviewQueue()?.queue != null;
-  const [panelOpen, setPanelOpen] = useState(defaultPanelOpen || reviewing);
+  const panel = useWorkspacePanelState(defaultPanelOpen || reviewing);
   // The items a mark of this answer may be given to: the other items of its reading, read from the server when the member
   // first asks to give one (whatever the table of items shows).
   const [destinations, setDestinations] = useState<Record<string, CountMarksTarget[]>>({});
@@ -1261,7 +1261,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setFailure(null);
       setAttempt((value) => value + 1);
     },
-    dialog, panelOpen, setPanelOpen, openDialog, closeDialog: () => setDialog(null),
+    dialog, panel, openDialog, closeDialog: () => setDialog(null),
     refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, decide, reattribute,
     verifyPage, withoutEntry, giveDistinct, save, discard, loadMore, showRemoved, dismissNotice: () => setNotice(""),
     start, screen, readAgain,

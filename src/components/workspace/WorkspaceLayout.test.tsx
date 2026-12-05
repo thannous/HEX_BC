@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   measureWorkspaceFreeArea,
+  useWorkspacePanel,
   useWorkspacePanels,
+  useWorkspacePanelState,
   useWorkspaceToolSheet,
   Workspace,
   WorkspaceNav,
@@ -455,6 +457,30 @@ describe("Workspace sheets as the workspace turns", () => {
     expect(screen.queryByRole("region", { name: "Comptage" })).not.toBeInTheDocument();
     expect(toggle("Postes")).toHaveAttribute("aria-expanded", "false");
     expect(opened).toEqual([]);
+  });
+
+  // The frame's fourth review: a panel whose choice lives in a shared state, asked open from elsewhere on the screen
+  // while the frame had folded it, stayed folded.
+  it("hears every ask to open a panel whose choice a shared state keeps, from wherever on the screen", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    function Shared() {
+      const marks = useWorkspacePanelState(true);
+      const control = useWorkspacePanel(marks);
+      return <>
+        <Workspace canvasLabel="Plan" canvas={null}
+          start={<WorkspacePanel title="Comptage" control={control}>marques</WorkspacePanel>}
+          end={<WorkspacePanel title="Poste">poste</WorkspacePanel>} />
+        <button type="button" onClick={() => marks.set(true)}>Chercher le symbole</button>
+      </>;
+    }
+    render(<Shared />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    await user.click(toggle("Poste"));
+    expect(toggle("Comptage")).toHaveAttribute("aria-expanded", "false");
+    await user.click(screen.getByRole("button", { name: "Chercher le symbole" }));
+    expect(toggle("Comptage")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
   });
 
   it("never saves a fold of the frame as the member's choice in the browser", async () => {

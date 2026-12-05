@@ -10,7 +10,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { StackedBar } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
 import {
-  bareKeyMayDecide, useWorkspaceNarrow, useWorkspacePanel, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, WorkspaceToolAction,
+  bareKeyMayDecide, useWorkspaceNarrow, useWorkspacePanels, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, WorkspaceToolAction,
   workspaceContent,
 } from "@/components/workspace";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
@@ -29,6 +29,9 @@ type StateFilter = "todo" | "all" | "good" | "bad";
 const KEYS_HELP = "B : pas bon · S : passer · G : bon · Échap : annuler le dernier verdict";
 
 /** « 78 / 156 évalués · 17 bons · 61 pas bons · 77 à parcourir »: évalués = bons + pas bons; « Passer » only leaves « à parcourir ». */
+/** The one panel this screen shows: the model's answer to judge. */
+const ANSWER_PANEL = ["answer"] as const;
+
 export function progressText(input: { total: number; good: number; bad: number; skipped: number }) {
   const judged = input.good + input.bad;
   const toBrowse = Math.max(0, input.total - judged - input.skipped);
@@ -80,8 +83,6 @@ export function LabVerdictsScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
   const [currentId, setCurrentId] = useState<string | null>(null);
-  /** The element whose answer the member folded: the next one to judge opens with its answer on screen. */
-  const [foldedFor, setFoldedFor] = useState<string | null>(null);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -132,8 +133,14 @@ export function LabVerdictsScreen() {
   const queue = useMemo(() => filtered.filter((element) => stateFilter === "todo" ? element.verdict === null && !skipped.has(element.id)
     : stateFilter === "good" ? element.verdict === "good" : stateFilter === "bad" ? element.verdict === "bad" : true), [filtered, stateFilter, skipped]);
   const current = queue.find((element) => element.id === currentId) ?? queue[0] ?? null;
-  // The member folds the answer for this element only; a fold of the frame stays the frame's from element to element.
-  const answer = useWorkspacePanel(!(current && foldedFor === current.id), (open) => setFoldedFor(open || !current ? null : current.id));
+  // The member folds the answer for this element only (the next one to judge opens with its answer on screen); a fold
+  // of the frame stays the frame's from element to element.
+  const answerPanel = useWorkspacePanels(ANSWER_PANEL, { answer: true });
+  const [answerFor, setAnswerFor] = useState(current?.id ?? null);
+  if ((current?.id ?? null) !== answerFor) {
+    setAnswerFor(current?.id ?? null);
+    answerPanel.forget("answer");
+  }
   const counts = useMemo(() => ({
     total: filtered.length,
     good: filtered.filter((element) => element.verdict === "good").length,
@@ -305,7 +312,7 @@ export function LabVerdictsScreen() {
         )}
         end={current ? (
           // Open whenever there is something to judge, at every width: the member may fold it for this element only.
-          <WorkspacePanel title="Réponse du modèle" bodyClassName={workspaceContent.flush} control={answer}>
+          <WorkspacePanel title="Réponse du modèle" bodyClassName={workspaceContent.flush} control={answerPanel.control("answer")}>
             <article aria-label="Élément à juger" className="flex min-w-0 flex-col">
               <header className="flex flex-col gap-1 border-b border-border-subtle px-4 py-2">
                 <div className="flex min-w-0 items-center gap-2">

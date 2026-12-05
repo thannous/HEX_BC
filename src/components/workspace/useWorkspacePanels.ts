@@ -88,21 +88,42 @@ export function useWorkspacePanels<Name extends string>(
 }
 
 /**
- * One panel whose choice the screen keeps elsewhere (a shared state): the frame's fold is kept here, apart from it.
- * A choice the screen sets without this control's `set` does not end the frame's fold; give it this `set`.
+ * A panel's choice kept in a screen's shared state (a scope that several parts of the screen read and set): whether it
+ * is open, and how many times it was asked open. Only useWorkspacePanelState makes one, and its `set` counts every ask,
+ * so wherever the screen asks the panel open, the panel's control hears it.
  */
-export function useWorkspacePanel(choice: boolean | undefined, setChoice: (open: boolean) => void): WorkspacePanelControl {
+export type WorkspacePanelState = {
+  readonly open: boolean;
+  /** How many times the panel was asked open, already open or not. */
+  readonly asks: number;
+  readonly set: (open: boolean) => void;
+};
+
+/** The shared choice of one panel, for a screen's scope; give it to useWorkspacePanel where the panel is drawn. */
+export function useWorkspacePanelState(initial: boolean): WorkspacePanelState {
+  const [state, setState] = React.useState({ open: initial, asks: 0 });
+  const set = React.useCallback((open: boolean) => {
+    setState((current) => open ? { open, asks: current.asks + 1 } : current.open ? { ...current, open } : current);
+  }, []);
+  return { open: state.open, asks: state.asks, set };
+}
+
+/**
+ * The control of one panel whose choice lives in a screen's shared state: the frame's fold is kept here, apart from it,
+ * and every ask to open the panel, from wherever on the screen, ends that fold (the state counts its asks).
+ */
+export function useWorkspacePanel(state: WorkspacePanelState): WorkspacePanelControl {
   const [frameFolded, setFrameFolded] = React.useState(false);
-  const [opened, setOpened] = React.useState(0);
+  const [heardAsks, setHeardAsks] = React.useState(state.asks);
+  if (state.asks !== heardAsks) {
+    setHeardAsks(state.asks);
+    setFrameFolded(false);
+  }
   return {
-    choice,
+    choice: state.open,
     frameFolded,
-    opened,
-    set: (open) => {
-      setFrameFolded(false);
-      if (open) setOpened((count) => count + 1);
-      setChoice(open);
-    },
+    opened: state.asks,
+    set: state.set,
     frame: setFrameFolded,
   };
 }
