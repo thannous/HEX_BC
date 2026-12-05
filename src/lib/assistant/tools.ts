@@ -10,6 +10,8 @@ import { listAffaireEstimateVersions, loadEstimateReading } from "@/lib/assistan
 import { AssistantToolError, AssistantToolResult, withUserFacingRefusals, type AssistantTool } from "@/lib/assistant/loop";
 import { SEND_BLOCKERS_ACTIVITY, SEND_BLOCKERS_TOOL_DESCRIPTION, SEND_BLOCKERS_TOOL_NAME, sendBlockersToolOutput } from "@/lib/assistant/send-blockers";
 import { readEstimateSendBlockers } from "@/lib/assistant/send-blockers-server";
+import { ASSISTANT_TAKEOFF_DECISION_TOOL, assistantTakeoffDecisionInput } from "@/lib/assistant/takeoff-decision-contract";
+import { readAssistantTakeoffDecision } from "@/lib/assistant/takeoff-decision-server";
 import { takeoffLinesPage } from "@/lib/assistant/takeoff-reading";
 import type { AuthenticatedContext } from "@/lib/estimates/server-context";
 import { getTakeoffJobDetails, listTakeoffJobs } from "@/lib/takeoff/job-read-server";
@@ -34,6 +36,7 @@ export function buildAssistantTools(scope: {
   context: AuthenticatedContext; projectId: string;
   /** What this answer read of the affaire's documents: its pages alone may be cited. */
   documents?: AssistantDocumentLedger;
+  output?: "voice";
 }): AssistantTool[] {
   const documents = scope.documents ?? new AssistantDocumentLedger();
   // One answer reads several ranges of a plan set in turn: the document read last is kept, and only it, so that
@@ -43,7 +46,7 @@ export function buildAssistantTools(scope: {
   const readings = new Map<string, EstimateReading>();
   const reading = (versionId: string) => loadEstimateReading({ versionId, projectId: scope.projectId, cache: readings });
 
-  return [
+  const tools: AssistantTool[] = [
     {
       name: "lister_devis", activity: "Liste des devis de l’affaire",
       description: "Liste les versions de devis de l’affaire (identifiant, version, statut). À utiliser quand aucun devis n’est ouvert ou pour comparer deux versions.",
@@ -94,6 +97,12 @@ export function buildAssistantTools(scope: {
       run: async (input) => sendBlockersToolOutput(await readEstimateSendBlockers({
         versionId: (input as { versionId: string }).versionId, projectId: scope.projectId,
       })),
+    },
+    {
+      name: ASSISTANT_TAKEOFF_DECISION_TOOL, activity: "Lecture du report de la quantité depuis le métré",
+      description: "Pour expliquer pourquoi une quantité a été retenue ou reportée au devis, lis le dernier report direct confirmé de cette ligne. Il donne la référence DPGF au moment du report, le mesuré, le retenu, ce qui a été écrit et la quantité actuelle du devis. Indique si la source est à revoir. Si une citation est fournie, reprends-la telle quelle pour ouvrir la page du plan d’origine.",
+      input: assistantTakeoffDecisionInput,
+      run: (input) => withUserFacingRefusals(() => readAssistantTakeoffDecision(scope.projectId, assistantTakeoffDecisionInput.parse(input), documents)),
     },
     {
       name: "lire_metre", activity: "Lecture du métré",
@@ -171,4 +180,5 @@ export function buildAssistantTools(scope: {
       run: () => readAffaireBriefAndRegister(scope.projectId),
     },
   ];
+  return scope.output === "voice" ? tools.filter(({ name }) => name !== ASSISTANT_TAKEOFF_DECISION_TOOL) : tools;
 }

@@ -113,7 +113,7 @@ export async function prepareSessionTools(
     addSource({ href: "/dashboard/affaires/" + project.id, label: "Ouvrir l’affaire" });
     return {
       projectId: project.id,
-      tools: [...tools, ...buildAssistantTools({ context, projectId: project.id, documents })],
+      tools: [...tools, ...buildAssistantTools({ context, projectId: project.id, documents, output })],
       instructions: buildAssistantInstructions({
         project: { name: project.name, reference: project.reference, clientName: project.client_name },
         screen: projectScope.screen, today, output,
