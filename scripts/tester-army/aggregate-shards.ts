@@ -346,7 +346,10 @@ function checkReport(unitDirectory: string, phase: string, where: string, proble
   for (const problem of quarantineProblems(outcomes.quarantined)) problems.push(`${where} ${relative}: ${problem}.`);
   if (["failed", "skipped", "flaky", "interrupted"].some((key) => (summary[key] ?? 0) !== 0) ||
     ["selected", "executed", "passed"].some((key) => summary[key] !== results.length) || run.exitCode !== 0) {
-    problems.push(`${where} ${relative} counts do not add up to every selected result executed and passed.`);
+    // Results the summary does not account for (a partial report): no file of the unit is proven.
+    const problem = `${where} ${relative} counts do not add up to every selected result executed and passed.`;
+    if (summary.selected !== results.length || summary.executed !== results.length) broken(problem);
+    else problems.push(problem);
   }
   const discovered = (Array.isArray(run.results) ? run.results : []).map((result) => String(record(result).file));
   const files = sorted(results.map((result) => String(result.file)));
@@ -640,7 +643,9 @@ function provenFiles(input: AggregateInput, plan: Plan | undefined, records: Uni
   if (sources.size !== 1 || !input.revision || shards.some((unit) => !unit.source || unit.source.revision !== input.revision)) return { proven: [], ran };
   const proven = shards.filter((unit) => unit.verified).flatMap((unit) => {
     const planned = unit.journeyFiles?.length ? unit.journeyFiles : undefined;
-    return (unit.reports?.[0]?.passed ?? []).filter((file) => file !== SETUP && (!planned || planned.includes(file)));
+    // A file red in any phase of the unit (the development phase of an unsharded run) is not proven.
+    const failing = new Set((unit.reports ?? []).flatMap((report) => report.files.filter((file) => !report.passed.includes(file))));
+    return (unit.reports?.[0]?.passed ?? []).filter((file) => file !== SETUP && !failing.has(file) && (!planned || planned.includes(file)));
   });
   return { proven: sorted(proven), ran };
 }
@@ -739,13 +744,18 @@ function main() {
   const result = aggregateEvidence(input);
   if (process.env.GITHUB_OUTPUT && result.evidence) fs.appendFileSync(process.env.GITHUB_OUTPUT, `evidence=${result.evidence}\n`);
   const ledgerFile = values.get("--ledger");
-  const ledger = ledgerFile ? aggregateLedger(input, result, Number(process.env.GITHUB_RUN_ID)) : null;
-  if (ledgerFile && ledger) {
-    // Red or green: what passed is proven, and a later push does not run it again unless its changes reach it.
-    fs.mkdirSync(path.dirname(path.resolve(ledgerFile)), { recursive: true });
-    fs.writeFileSync(ledgerFile, `${JSON.stringify(ledger, null, 2)}\n`);
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `ledger=${ledgerFile}\n`);
-    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ledgerSummary(ledger, result.proven.length));
+  // Red or green: what passed is proven, and a later push does not run it again unless its changes reach it. A
+  // ledger that cannot be written only costs the next push its carry-over, never this check its verdict.
+  try {
+    const ledger = ledgerFile ? aggregateLedger(input, result, Number(process.env.GITHUB_RUN_ID)) : null;
+    if (ledgerFile && ledger) {
+      fs.mkdirSync(path.dirname(path.resolve(ledgerFile)), { recursive: true });
+      fs.writeFileSync(ledgerFile, `${JSON.stringify(ledger, null, 2)}\n`);
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `ledger=${ledgerFile}\n`);
+      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ledgerSummary(ledger, result.proven.length));
+    }
+  } catch (error) {
+    console.log(`::warning title=TesterArmy carry-over::Ledger not written: ${(error as Error).message.replace(/\r?\n/gu, " ")}`);
   }
   if (process.env.GITHUB_OUTPUT && result.status === "passed" && result.sharedReceipt) {
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `shared_receipt=${JSON.stringify(result.sharedReceipt)}\n`);

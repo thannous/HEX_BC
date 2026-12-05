@@ -45,7 +45,9 @@ import { fileURLToPath } from "node:url";
 import { CRITICAL_JOURNEY_FILE, FULL_JOURNEY_FILE, FULL_ONLY_JOURNEY_FILE } from "./journey-files.mjs";
 import { durationWarnings } from "./file-durations.ts";
 import { FULL_SELECTION, LOCAL_BUSINESS_SUITE, LOGIN_SETUP, TAKEOFF_JOURNEYS } from "./journey-selections.mjs";
-import { LEDGER_SUITES, RUNS_FILE, ledgerPath, readLedger, trustedEntries, type EarlierRun, type LedgerEntry, type LedgerSuite } from "./carry-ledger.ts";
+import {
+  LEDGER_SUITES, MERGE_BASES_FILE, RUNS_FILE, SOURCES_FILE, ledgerPath, pairKey, readLedger, trustedEntries, type EarlierRun, type LedgerEntry, type LedgerSuite,
+} from "./carry-ledger.ts";
 
 export type ImpactRule = { id: string; note?: string; paths: string[]; journeys: string[] };
 /** army-impact-map.json as stored: the roles of a few journeys and the hand-curated globs and rules, never the journey lists. */
@@ -361,9 +363,9 @@ function referenceMatchesRoute(reference: ApiReference, route: string[], asPrefi
   return rest.length === 0 || (rest.length === 1 && rest[0].startsWith("[[..."));
 }
 
-function git(root: string, args: string[]) {
+function git(root: string, args: string[], timeout?: number) {
   return spawnSync("git", ["-c", "safe.directory=*", ...args], {
-    cwd: root, encoding: "buffer", maxBuffer: 256 * 1024 * 1024, windowsHide: true,
+    cwd: root, encoding: "buffer", maxBuffer: 256 * 1024 * 1024, windowsHide: true, ...(timeout ? { timeout } : {}),
   });
 }
 
@@ -1100,8 +1102,9 @@ export function narrowSelection(input: { map: ImpactMap; selection: Selection; l
   // The anchor stays with the setup: a selection without an authenticated business journey is refused by the
   // runner before any stack, and some journeys of the suite (the hub's fresh start) use no session of their own.
   const pinned = new Set([setup, map.suite.anchor]);
+  // An empty diff runs the full suite; carried over to a list, it keeps the same pin.
   if (selection.changedPaths.some((change) => change.path === PASTE_TABLE) ||
-      selection.changedPaths.length === 0 && selection.mode === "full") pinned.add(PASTE_REGRESSION);
+      selection.changedPaths.length === 0 && (selection.mode === "full" || selection.carryOver?.applied === true)) pinned.add(PASTE_REGRESSION);
   const dropped = new Map((critical?.leftOut ?? []).filter((entry) => !pinned.has(entry.file)).map((entry) => [entry.file, entry.reason]));
   const droppedFullOnly = new Map((takeoff?.leftOut ?? []).filter((entry) => entry.file !== setup).map((entry) => [entry.file, entry.reason]));
   const removal = withoutJourneys(map, selection, new Set(dropped.keys()), new Set(droppedFullOnly.keys()), {
@@ -1121,8 +1124,10 @@ export function narrowSelection(input: { map: ImpactMap; selection: Selection; l
 }
 
 /**
- * The paths changed since a ledger entry was proven: `git diff entry.base current.base` (the base branch moved)
- * with `git diff entry.head current.head` (the pull request moved). null: a commit cannot be read, nothing is carried.
+ * The paths changed since a ledger entry was proven: `git diff entry.base current.base` (the base branch moved),
+ * `git diff entry.head current.head` (the pull request moved) and the diff of their merge bases (a merge of the
+ * base branch into the pull request moves it). Each path of the tested merge commit is a function of those three
+ * commits' versions of it. null: a commit or a merge base cannot be read, nothing is carried.
  */
 export type ChangedSince = (entry: { base: string; head: string }) => string[] | null;
 
@@ -1208,20 +1213,23 @@ export function carryOver(input: {
 
 const COMMIT = /^[0-9a-f]{40}$/u;
 
-/** ChangedSince on this checkout, fetching (one commit deep) what it lacks from origin. */
-export function gitChangedSince(root: string, current: { base: string; head: string }): ChangedSince {
+/** ChangedSince on this checkout, fetching (one commit deep) what it lacks from origin; mergeBases by pairKey. */
+export function gitChangedSince(root: string, current: { base: string; head: string }, mergeBases: Readonly<Record<string, string>>): ChangedSince {
   const present = (revision: string) => git(root, ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`]).status === 0;
   const diff = (from: string, to: string) => {
     const result = git(root, ["diff", "--name-only", "--no-renames", "-z", from, to]);
     return result.status === 0 ? result.stdout.toString("utf8").split("\0").filter(Boolean) : null;
   };
   return (entry) => {
-    const commits = [entry.base, entry.head, current.base, current.head];
+    const provenMergeBase = mergeBases[pairKey(entry)];
+    const currentMergeBase = mergeBases[pairKey(current)];
+    if (provenMergeBase === undefined || currentMergeBase === undefined) return null;
+    const commits = [entry.base, entry.head, current.base, current.head, provenMergeBase, currentMergeBase];
     if (!commits.every((commit) => COMMIT.test(commit))) return null;
     const missing = [...new Set(commits.filter((commit) => !present(commit)))];
-    if (missing.length) git(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", ...missing]);
+    if (missing.length) git(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", ...missing], 60_000);
     if (!commits.every(present)) return null;
-    const since = [diff(entry.base, current.base), diff(entry.head, current.head)];
+    const since = [diff(entry.base, current.base), diff(entry.head, current.head), diff(provenMergeBase, currentMergeBase)];
     return since.some((paths) => paths === null) ? null : [...new Set(since.flat() as string[])];
   };
 }
@@ -1230,16 +1238,28 @@ export function gitChangedSince(root: string, current: { base: string; head: str
  * The ledgers `carry-ledger.ts fetch` left in a directory: their trusted entries, the entries refused, or why
  * none can be used. Never throws: an unreadable ledger carries nothing.
  */
-export function loadCarryLedgers(directory: string, pullRequest: number | null): { entries: LedgerEntry[]; dropped: string[]; unavailable: string | null } {
-  if (pullRequest === null) return { entries: [], dropped: [], unavailable: "no pull request number" };
+export function loadCarryLedgers(directory: string, pullRequest: number | null): {
+  entries: LedgerEntry[]; dropped: string[]; unavailable: string | null; mergeBases: Record<string, string>;
+} {
+  const none = (why: string) => ({ entries: [], dropped: [], unavailable: why, mergeBases: {} });
+  if (pullRequest === null) return none("no pull request number");
   let runs: EarlierRun[];
   try {
     const value: unknown = JSON.parse(fs.readFileSync(path.join(directory, RUNS_FILE), "utf8"));
     if (!Array.isArray(value) || !value.every((run) => Number.isSafeInteger(run?.id) && typeof run?.headSha === "string")) throw new Error("unreadable");
     runs = value as EarlierRun[];
   } catch {
-    return { entries: [], dropped: [], unavailable: "the earlier runs of this pull request could not be listed" };
+    return none("the earlier runs of this pull request could not be listed");
   }
+  const readObject = (file: string): Record<string, unknown> => {
+    try {
+      const value: unknown = JSON.parse(fs.readFileSync(path.join(directory, file), "utf8"));
+      return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+    } catch { return {}; }
+  };
+  const sources = readObject(SOURCES_FILE);
+  const mergeBases = Object.fromEntries(Object.entries(readObject(MERGE_BASES_FILE)).filter((pair): pair is [string, string] =>
+    typeof pair[1] === "string" && COMMIT.test(pair[1])));
   const entries: LedgerEntry[] = [];
   const dropped: string[] = [];
   let read = 0;
@@ -1248,14 +1268,16 @@ export function loadCarryLedgers(directory: string, pullRequest: number | null):
     if (!fs.existsSync(file)) continue;
     read += 1;
     try {
-      const trusted = trustedEntries(readLedger(JSON.parse(fs.readFileSync(file, "utf8")), suite, pullRequest), runs);
+      const ledger = readLedger(JSON.parse(fs.readFileSync(file, "utf8")), suite, pullRequest);
+      if (ledger.runId !== sources[suite]) throw new Error(`it names run ${ledger.runId}, downloaded from run ${String(sources[suite])}`);
+      const trusted = trustedEntries(ledger, runs);
       entries.push(...trusted.entries);
       dropped.push(...trusted.dropped);
     } catch (error) {
       dropped.push(`${suite} ledger refused: ${(error as Error).message}`);
     }
   }
-  return { entries, dropped, unavailable: read ? null : "no earlier run of this pull request left a ledger" };
+  return { entries, dropped, unavailable: read ? null : "no earlier run of this pull request left a ledger", mergeBases };
 }
 
 /** The stored map with the journeys of the tree (withSuiteJourneys); sha256 identifies the stored file. */
@@ -1328,11 +1350,18 @@ export function selectFromRepository(root: string, request: SelectionRequest): S
       // Before the decision model, which is then not asked about the carried journeys.
       const pullRequest = request.pullRequest ?? null;
       const ledgers = request.carryDirectory === undefined
-        ? { entries: [], dropped: [], unavailable: "no ledger was read (label army-full, or not asked)" }
+        ? { entries: [], dropped: [], unavailable: "no ledger was read (label army-full, or not asked)", mergeBases: {} }
         : loadCarryLedgers(request.carryDirectory, pullRequest);
-      const currentHead = request.prHead;
-      selection = carryOver({ map, graph, selection, head: currentHead, pullRequest, ...ledgers, shards,
-        changedSince: request.changedSince ?? gitChangedSince(root, { base: base ?? "", head: currentHead }) });
+      const { mergeBases, ...read } = ledgers;
+      const byImpact = selection;
+      try {
+        selection = carryOver({ map, graph, selection, head: request.prHead, pullRequest, ...read, shards,
+          changedSince: request.changedSince ?? gitChangedSince(root, { base: base ?? "", head: request.prHead }, mergeBases) });
+      } catch (error) {
+        // The selection by impact stands, and still records the head for the ledgers.
+        selection = { ...byImpact, carried: [], carryOver: { head: request.prHead, pullRequest, applied: false,
+          reason: `carry-over failed: ${(error as Error).message}`, dropped: [] } };
+      }
     }
     if (request.decisionFile === undefined) return selection;
     // An unreadable file is no reason to run the full suite: the selection by impact stands.
@@ -1369,7 +1398,7 @@ function summary(selection: Selection): string {
   if (selection.files.length) lines.push(...selection.files.map((file) => `- \`${file}\``), "");
   const fullOnly = selection.fullOnly;
   lines.push("#### Parcours du métré (job army-takeoff)", "", fullOnly.mode === "none"
-    ? "Aucun parcours du métré concerné : job ignoré (succès explicite)."
+    ? `Aucun parcours du métré ${selection.carried?.some((entry) => entry.suite === "takeoff") ? "à relancer" : "concerné"} : job ignoré (succès explicite).`
     : fullOnly.files.length
       ? `Exécution enregistrée « filtered-full » : ${fullOnly.files.length} fichiers (${fullOnly.mode === "all" ? "tous" : "sélection par impact"}).`
       : "Liste indisponible : sélection full complète.", "", `Motif : ${fullOnly.reason}.`, "");

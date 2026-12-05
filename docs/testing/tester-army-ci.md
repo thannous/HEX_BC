@@ -99,15 +99,17 @@ de la PR testés et le run qui l’a prouvée. Les reports non relancés passent
 tels quels dans le ledger suivant.
 
 Au push suivant, `army-select` lit le ledger du dernier run antérieur de la
-même PR, puis compare la base et le head de chaque preuve aux commits courants.
+même PR. Il compare la base, le head et leur base de fusion de chaque preuve
+aux commits courants.
 Le sélecteur classe ces chemins comme ceux de la PR. Un chemin partagé, un
 chemin inconnu ou un changement de la sélection, du runner ou du workflow
 annule les preuves plus anciennes. Un parcours prouvé que ces chemins
 n’atteignent pas ne tourne pas. Le filtre par modèle ne le juge pas. Le résumé
 de sélection le liste sous « Parcours reportés » avec son run de preuve.
 
-Une erreur de lecture, un commit introuvable, un ledger d’une autre PR, d’une
-fork ou d’un autre schéma relancent la sélection par impact complète. Le label
+Une erreur de lecture, plus de 90 s d’API, un commit introuvable, un ledger
+d’une autre PR, d’une fork ou d’un autre schéma relancent la sélection par
+impact complète. Le label
 `army-full` ignore les ledgers. Full rejoue tous les parcours sur `main` après
 la fusion. Les phases calc-v3 ne sont pas reportées : leurs preuves sont des
 phases, et la phase `journeys` fournit le reçu des parcours partagés du même

@@ -897,6 +897,11 @@ describe("TesterArmy carry-over ledger", () => {
     }
   });
 
+  it("proves nothing from a partial report, nor a file red in another phase of its unit", () => {
+    writeCriticalShards(undefined, (index) => (index === 2 ? { summary: { selected: 5, executed: 5 } } : {}));
+    expect(ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file)).toEqual([A, C, D].sort());
+  });
+
   it("proves nothing from evidence that is not a shard's own, nor from shards of another commit", () => {
     writeCriticalShards();
     fs.appendFileSync(path.join(evidence, "army-critical-shard-2-evidence", "critical", "report.json"), " ");

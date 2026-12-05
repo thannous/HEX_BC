@@ -14,6 +14,7 @@
 //    journeys, or runs a journey it also calls carried;
 // 6. the decision model is asked about a carried journey, or its narrowing drops the carried list;
 // 7. the fetch of the ledger takes another pull request's, a later run's or another head repository's run.
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,10 +22,11 @@ import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
-  LEDGER_SCHEMA, RUNS_FILE, fetchLedgers, ledgerFor, ledgerPath, readLedger, trustedEntries, type Ledger, type LedgerEntry,
+  LEDGER_SCHEMA, MERGE_BASES_FILE, RUNS_FILE, SOURCES_FILE, fetchLedgers, ledgerFor, ledgerPath, pairKey, readLedger, trustedEntries, type Ledger,
+  type LedgerEntry,
 } from "../../scripts/tester-army/carry-ledger";
 import {
-  buildSourceGraph, carryOver, decisionSkipped, expandJourneys, listRepositoryFiles, loadImpactMap, loadShardDurations, matchesAny,
+  buildSourceGraph, carryOver, decisionSkipped, expandJourneys, gitChangedSince, listRepositoryFiles, loadImpactMap, loadShardDurations, matchesAny,
   narrowSelection, selectFromRepository, selectJourneys, type Selection, type SourceGraph,
 } from "../../scripts/tester-army/select-journeys";
 
@@ -237,6 +239,7 @@ describe("the carry-over ledger", () => {
   it("is read from the fetch directory by the selector, and a refused ledger leaves the selection by impact as it is", () => {
     const directory = temporary();
     fs.writeFileSync(path.join(directory, RUNS_FILE), JSON.stringify([{ id: RUN, headSha: PROVEN_HEAD }]));
+    fs.writeFileSync(path.join(directory, SOURCES_FILE), JSON.stringify({ critical: RUN, takeoff: RUN }));
     fs.writeFileSync(ledgerPath(directory, "critical"), JSON.stringify(ledger()));
     fs.writeFileSync(ledgerPath(directory, "takeoff"), JSON.stringify(ledger({ suite: "takeoff" }, everyJourney().filter((entry) => entry.suite === "takeoff"))));
     const request = { event: "pull_request", base: BASE, paths: [sharedPath], repositoryFiles, prHead: HEAD, pullRequest: PR, carryDirectory: directory,
@@ -251,10 +254,43 @@ describe("the carry-over ledger", () => {
     expect(partly.fullOnly.mode).toBe("none");
     expect(partly.carryOver?.dropped).toEqual([expect.stringContaining("critical ledger refused")]);
 
+    // A ledger that names another run than the one it was downloaded from is refused too.
+    fs.writeFileSync(ledgerPath(directory, "critical"), JSON.stringify(ledger()));
+    fs.writeFileSync(path.join(directory, SOURCES_FILE), JSON.stringify({ critical: RUN + 1, takeoff: RUN }));
+    expect(selectFromRepository(root, request).carryOver?.dropped).toEqual([expect.stringContaining(`downloaded from run ${RUN + 1}`)]);
+
     const nothing = selectFromRepository(root, { ...request, carryDirectory: temporary() });
     expect(nothing).toMatchObject({ mode: "full", carried: [], carryOver: { applied: false, reason: expect.stringContaining("could not be listed") } });
     // Without a pull request head (the label army-full, a push), nothing is recorded for a ledger.
     expect(selectFromRepository(root, { ...request, prHead: null }).carryOver).toBeUndefined();
+  });
+});
+
+describe("the paths changed since a proof, on a checkout", () => {
+  it("counts what only the merge base changed, and reads nothing without a merge base", () => {
+    // A repository where the pull request head moved without changing its tree, and its merge base changed p:
+    // a merge of the base branch followed by a revert. Neither the base nor the head diff names p.
+    const repository = temporary();
+    const run = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args],
+      { cwd: repository, encoding: "utf8" }).stdout.trim();
+    run("init", "-q");
+    fs.writeFileSync(path.join(repository, "p.txt"), "Y\n");
+    run("add", "p.txt");
+    run("commit", "-q", "-m", "c0");
+    const older = run("rev-parse", "HEAD");
+    fs.writeFileSync(path.join(repository, "p.txt"), "X\n");
+    run("commit", "-q", "-am", "c1");
+    const base = run("rev-parse", "HEAD");
+    run("commit", "-q", "--allow-empty", "-m", "e1");
+    const provenHead = run("rev-parse", "HEAD");
+    run("commit", "-q", "--allow-empty", "-m", "e2");
+    const head = run("rev-parse", "HEAD");
+    const proven = { base, head: provenHead };
+    const current = { base, head };
+    const since = gitChangedSince(repository, current, { [pairKey(proven)]: base, [pairKey(current)]: older });
+    expect(since(proven)).toEqual(["p.txt"]);
+    expect(gitChangedSince(repository, current, { [pairKey(current)]: older })(proven)).toBeNull();
+    expect(gitChangedSince(repository, current, { [pairKey(proven)]: base, [pairKey(current)]: base })(proven)).toEqual([]);
   });
 });
 
@@ -284,14 +320,20 @@ describe("the fetch of the ledger", () => {
       [`${api}/zip/496`]: { body: null },
       [`${api}/repos/${OWN}/actions/runs/497/artifacts?name=army-takeoff-ledger&per_page=10`]: { body: { artifacts: [{ name: "army-takeoff-ledger", expired: true, archive_download_url: `${api}/zip/497` }] } },
       [`${api}/repos/${OWN}/actions/runs/496/artifacts?name=army-takeoff-ledger&per_page=10`]: { body: { artifacts: [] } },
+      [`${api}/repos/${OWN}/compare/${BASE}...${HEAD}?per_page=1`]: { body: { merge_base_commit: { sha: "8".repeat(40) } } },
+      [`${api}/repos/${OWN}/compare/${PROVEN_BASE}...${PROVEN_HEAD}?per_page=1`]: { body: { merge_base_commit: { sha: "9".repeat(40) } } },
     };
     const result = await fetchLedgers({ api, repository: OWN, token: "t", runId: 500, pullRequest: PR, headRepository: OWN, headRef: "feat/x", out,
-      fetcher: fetcher(routes, calls), unzip: (_archive, directory) => {
+      current: { base: BASE, head: HEAD }, fetcher: fetcher(routes, calls), unzip: (_archive, directory) => {
         fs.mkdirSync(directory, { recursive: true });
-        fs.writeFileSync(path.join(directory, "ledger.json"), "{}");
+        fs.writeFileSync(path.join(directory, "ledger.json"), JSON.stringify({ entries: [everyJourney()[0]] }));
       } });
     expect(result.runs).toEqual([{ id: 497, headSha: "7".repeat(40) }, { id: 496, headSha: "6".repeat(40) }]);
     expect(result.ledgers).toEqual({ critical: 496 });
+    expect(JSON.parse(fs.readFileSync(path.join(out, SOURCES_FILE), "utf8"))).toEqual({ critical: 496 });
+    // The merge bases of the current pair and of every entry's pair.
+    expect(JSON.parse(fs.readFileSync(path.join(out, MERGE_BASES_FILE), "utf8"))).toEqual({
+      [pairKey({ base: BASE, head: HEAD })]: "8".repeat(40), [pairKey({ base: PROVEN_BASE, head: PROVEN_HEAD })]: "9".repeat(40) });
     expect(JSON.parse(fs.readFileSync(path.join(out, RUNS_FILE), "utf8"))).toEqual(result.runs);
     expect(fs.existsSync(ledgerPath(out, "critical"))).toBe(true);
     expect(fs.existsSync(ledgerPath(out, "takeoff"))).toBe(false);
@@ -302,6 +344,24 @@ describe("the fetch of the ledger", () => {
 
   it("throws on an API failure, which the step reports as nothing to carry", async () => {
     await expect(fetchLedgers({ api, repository: OWN, token: "t", runId: 500, pullRequest: PR, headRepository: OWN, headRef: "x", out: temporary(),
-      fetcher: fetcher({}, []) })).rejects.toThrow("answered 404");
+      current: { base: BASE, head: HEAD }, fetcher: fetcher({}, []) })).rejects.toThrow("answered 404");
+  });
+});
+
+describe("the workflow around the ledger", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/e2e-army-critical.yml"), "utf8");
+
+  it("reads the Actions API only in army-select, bounds the read in time and never fails the job on it", () => {
+    expect(workflow.split("\n      actions: read\n").length - 1).toBe(1);
+    const select = workflow.slice(workflow.indexOf("\n  army-select:"), workflow.indexOf("\n  army-build:"));
+    expect(select).toContain("permissions:\n      contents: read\n      actions: read\n");
+    const step = select.slice(select.indexOf("- name: Read the carry-over ledger"), select.indexOf("- name: Select the critical journeys"));
+    expect(step).toContain("!contains(github.event.pull_request.labels.*.name, 'army-full')");
+    expect(step).toContain("timeout 120 \\\n");
+    expect(step).toMatch(/\|\| \{ rm -f [^\n]*; echo "::notice/u);
+    expect(step).toContain("timeout-minutes: 4");
+    for (const suite of ["critical", "takeoff"]) {
+      expect(workflow).toContain(`\n          name: army-${suite}-ledger\n`);
+    }
   });
 });

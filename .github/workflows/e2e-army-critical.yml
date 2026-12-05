@@ -171,17 +171,21 @@ jobs:
       # The ledgers of this pull request's latest earlier run, through the API
       # with this job's token (actions: read). Any failure, a fork's pull
       # request included, leaves nothing to carry: never a failed job.
+      # The script gives up after 90 s; `timeout` bounds it even if it hangs.
       - name: Read the carry-over ledger of this pull request's earlier runs
         id: carry
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'army-full')
+        timeout-minutes: 4
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/carry-ledger.ts fetch --out "$RUNNER_TEMP/army-carry" \
-            || echo "::notice title=TesterArmy carry-over::Ledger not read; the selection by impact stands."
+          PR_BASE_SHA="$(git rev-parse --verify --quiet 'HEAD^1' || true)" timeout 120 \
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/carry-ledger.ts fetch --out "$RUNNER_TEMP/army-carry" \
+            || { rm -f "$RUNNER_TEMP/army-carry/critical.json" "$RUNNER_TEMP/army-carry/takeoff.json"; echo "::notice title=TesterArmy carry-over::Ledger not read; the selection by impact stands."; }
       # Plain Node, no install: a "none" selection starts no shard. A selector
       # error selects the full suite; a missing or empty output also runs it,
       # since only an explicit "none" skips the journeys.

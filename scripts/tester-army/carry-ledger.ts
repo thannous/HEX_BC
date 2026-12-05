@@ -111,6 +111,14 @@ export function ledgerFor(input: {
 
 /** What `fetch` leaves in its directory for `select-journeys.ts --carry`. */
 export const RUNS_FILE = "runs.json";
+/** The run each suite's ledger was downloaded from: a ledger that names another run is refused. */
+export const SOURCES_FILE = "sources.json";
+/**
+ * The merge base of each base and head pair (the current one and every ledger entry's), by "<base> <head>". The
+ * tested merge commit's tree depends on the merge base too: a path that only the merge base changed must count.
+ */
+export const MERGE_BASES_FILE = "merge-bases.json";
+export const pairKey = (pair: { base: string; head: string }) => `${pair.base} ${pair.head}`;
 export const ledgerPath = (directory: string, suite: LedgerSuite) => path.join(directory, `${suite}.json`);
 
 type Fetcher = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>;
@@ -128,12 +136,14 @@ export async function fetchLedgers(input: {
   pullRequest: number;
   headRepository: string;
   headRef: string;
+  /** The base and head this run tests: their merge base is recorded with those of the ledgers' entries. */
+  current: { base: string; head: string };
   out: string;
   fetcher?: Fetcher;
   unzip?: (archive: string, directory: string) => void;
   log?: (line: string) => void;
-}): Promise<{ runs: EarlierRun[]; ledgers: Partial<Record<LedgerSuite, number>> }> {
-  const fetcher: Fetcher = input.fetcher ?? ((url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(20_000) }));
+}): Promise<{ runs: EarlierRun[]; ledgers: Partial<Record<LedgerSuite, number>>; mergeBases: Record<string, string> }> {
+  const fetcher: Fetcher = input.fetcher ?? ((url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) }));
   const log = input.log ?? (() => undefined);
   const headers = { Accept: "application/vnd.github+json", Authorization: `Bearer ${input.token}`, "X-GitHub-Api-Version": "2022-11-28" };
   const get = async (route: string) => {
@@ -156,7 +166,7 @@ export async function fetchLedgers(input: {
   log(`${runs.length} earlier run(s) of pull request ${input.pullRequest}.`);
   const ledgers: Partial<Record<LedgerSuite, number>> = {};
   for (const suite of LEDGER_SUITES) {
-    for (const run of runs.slice(0, 20)) {
+    for (const run of runs.slice(0, 10)) {
       const artifacts = await get(`/actions/runs/${run.id}/artifacts?name=${ledgerArtifact(suite)}&per_page=10`);
       const artifact = (Array.isArray(artifacts.artifacts) ? artifacts.artifacts : []).map(record)
         .find((entry) => entry.name === ledgerArtifact(suite) && entry.expired !== true && typeof entry.archive_download_url === "string");
@@ -175,7 +185,27 @@ export async function fetchLedgers(input: {
     }
     if (ledgers[suite] === undefined) log(`${suite}: no ledger among the earlier runs.`);
   }
-  return { runs, ledgers };
+  fs.writeFileSync(path.join(input.out, SOURCES_FILE), `${JSON.stringify(ledgers, null, 2)}\n`);
+  // The merge bases, from the compare API: the checkout is two commits deep and cannot compute them.
+  const pairs = new Map<string, { base: string; head: string }>();
+  if (Object.keys(ledgers).length) pairs.set(pairKey(input.current), input.current);
+  for (const suite of LEDGER_SUITES) {
+    if (ledgers[suite] === undefined) continue;
+    const entries = record(JSON.parse(fs.readFileSync(ledgerPath(input.out, suite), "utf8"))).entries;
+    for (const entry of (Array.isArray(entries) ? entries : []).map(record)) {
+      if (typeof entry.base === "string" && SHA.test(entry.base) && typeof entry.head === "string" && SHA.test(entry.head)) {
+        pairs.set(pairKey({ base: entry.base, head: entry.head }), { base: entry.base, head: entry.head });
+      }
+    }
+  }
+  const mergeBases: Record<string, string> = {};
+  for (const [key, pair] of [...pairs].slice(0, 12)) {
+    const compared = await get(`/compare/${pair.base}...${pair.head}?per_page=1`);
+    const sha = record(compared.merge_base_commit).sha;
+    if (typeof sha === "string" && SHA.test(sha)) mergeBases[key] = sha;
+  }
+  fs.writeFileSync(path.join(input.out, MERGE_BASES_FILE), `${JSON.stringify(mergeBases, null, 2)}\n`);
+  return { runs, ledgers, mergeBases };
 }
 
 function unzip(archive: string, directory: string) {
@@ -190,17 +220,29 @@ async function main() {
   const env = process.env;
   const runId = Number(env.GITHUB_RUN_ID);
   const pullRequest = Number(env.PR_NUMBER);
-  const missing = ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "PR_NUMBER", "PR_HEAD_REPOSITORY", "PR_HEAD_REF"].filter((name) => !env[name]);
+  const missing = ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "PR_NUMBER", "PR_HEAD_REPOSITORY", "PR_HEAD_REF", "PR_BASE_SHA", "PR_HEAD_SHA"]
+    .filter((name) => !env[name]);
+  const nothing = (why: string) => {
+    // Nothing to carry: the selection by impact runs every journey it reaches, as before the ledger existed.
+    for (const suite of LEDGER_SUITES) fs.rmSync(ledgerPath(out, suite), { force: true });
+    console.log(`::notice title=TesterArmy carry-over::No ledger read (${why}); the selection by impact stands.`);
+  };
+  // A slow API must not hold the selection: past this budget, nothing is carried.
+  const deadline = setTimeout(() => {
+    nothing("the GitHub API did not answer within 90 s");
+    process.exit(0);
+  }, 90_000);
   try {
     if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
     const { runs, ledgers } = await fetchLedgers({ api: env.GITHUB_API_URL || "https://api.github.com", repository: env.GITHUB_REPOSITORY!, token: env.GITHUB_TOKEN!,
-      runId, pullRequest, headRepository: env.PR_HEAD_REPOSITORY!, headRef: env.PR_HEAD_REF!, out, log: (line) => console.log(line) });
+      runId, pullRequest, headRepository: env.PR_HEAD_REPOSITORY!, headRef: env.PR_HEAD_REF!, current: { base: env.PR_BASE_SHA!, head: env.PR_HEAD_SHA! },
+      out, log: (line) => console.log(line) });
     const found = LEDGER_SUITES.filter((suite) => ledgers[suite] !== undefined).map((suite) => `${suite} (run ${ledgers[suite]})`);
     console.log(`::notice title=TesterArmy carry-over::${found.length ? `Ledger(s) found: ${found.join(", ")}` : `No ledger among ${runs.length} earlier run(s)`}.`);
   } catch (error) {
-    // Nothing to carry: the selection by impact runs every journey it reaches, as before the ledger existed.
-    for (const suite of LEDGER_SUITES) fs.rmSync(ledgerPath(out, suite), { force: true });
-    console.log(`::notice title=TesterArmy carry-over::No ledger read (${(error as Error).message}); the selection by impact stands.`);
+    nothing((error as Error).message);
+  } finally {
+    clearTimeout(deadline);
   }
 }
 
