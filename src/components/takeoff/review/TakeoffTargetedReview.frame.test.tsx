@@ -269,6 +269,40 @@ describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
   });
 });
 
+// Round 3 of the lot's review: with nothing to decide, « Décision » opened and covered a third of the plan for one
+// sentence (« Choisissez une ligne à revoir. »).
+describe("TakeoffTargetedReview, « Décision » with or without a line", () => {
+  it("folds « Décision » to its named heading while there is no line to decide", async () => {
+    job("B", ITEMS.map((line) => ({ ...line, rule_results: [], confidence: 0.99 })));
+    stubFetch({ ...CONTEXT, unlinked_item_ids: [], posts: [] });
+    review();
+    await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    await waitFor(() => expect(screen.queryAllByRole("option")).toHaveLength(0));
+    const decision = screen.getByRole("button", { name: "Décision" });
+    expect(decision).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Lignes à revoir" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Couverture" })).toHaveAttribute("aria-expanded", "false");
+    // The sentence is reachable by opening it.
+    fireEvent.click(decision);
+    expect(screen.getByText("Choisissez une ligne à revoir.")).toBeVisible();
+  });
+
+  it("opens « Décision » with the line chosen, and keeps the member's fold as the line changes", async () => {
+    stubFetch(CONTEXT);
+    review();
+    const list = await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    await within(list).findByText("Réseau fictif A");
+    const decision = screen.getByRole("button", { name: "Décision" });
+    await waitFor(() => expect(decision).toHaveAttribute("aria-expanded", "true"));
+    fireEvent.click(decision);
+    expect(decision).toHaveAttribute("aria-expanded", "false");
+    act(() => list.focus());
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(within(list).getByRole("option", { selected: true })).toHaveTextContent("Réseau fictif B");
+    expect(decision).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
 describe("TakeoffTargetedReview, why the send waits", () => {
   // What hides a neutral note in « Plan seul » is the frame's stylesheet: its notice rules are in the page.
   let removeRules: () => void = () => undefined;

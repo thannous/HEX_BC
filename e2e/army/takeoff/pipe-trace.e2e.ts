@@ -133,9 +133,9 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await settings.click();
     await expect(viewer.getByRole("region", "Échelles des zones")).toContainText("DÉTAIL A · 1/50");
     await viewer.getByRole("button", "Zoom avant", { exact: true }).click();
-    // Zoomed in, the detail at the right of the sheet lies under the « Décision » column, empty here: folded, it gives
-    // the plan back.
-    await viewer.getByRole("button", "Décision", { exact: true }).click();
+    // Zoomed in, the detail at the right of the sheet would lie under the « Décision » column: with no line chosen here it
+    // is folded on arrival, its heading alone, and gives the plan back.
+    await expect(viewer.getByRole("button", "Décision", { exact: true })).toHaveAttribute("aria-expanded", "false");
     await viewer.getByRole("button", "Suivre cette conduite", { exact: true }).click();
     const click = await browser.evaluate(selector => {
       const svg = document.querySelector<SVGSVGElement>(selector)!;

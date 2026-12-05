@@ -172,7 +172,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null; reductionTarget?: QuantityReductionTarget } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null);
+  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null);
   const setPanel = panels.set;
   // The decision column's width, kept from line to line (main's « Largeur du détail »).
   const [decisionWidth, setDecisionWidth] = useState(DECISION_WIDTH.initial);
