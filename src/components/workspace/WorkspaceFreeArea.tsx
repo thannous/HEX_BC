@@ -13,8 +13,18 @@ const SLOT = "data-workspace-slot";
 
 function slotBox(root: Element | null, name: string): DOMRect | null {
   const slot = root?.querySelector<HTMLElement>(`[${SLOT}="${name}"]`);
-  // An empty slot covers nothing.
-  return slot && slot.childElementCount > 0 ? slot.getBoundingClientRect() : null;
+  // An empty slot covers nothing, nor one « Plan seul » hides.
+  if (!slot || slot.childElementCount === 0) return null;
+  const box = slot.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 ? box : null;
+}
+
+/** The top of the toolbar's band: what the bottom slot holds less its corners (« Plan seul », the assistant's
+ *  entry), which alone cost the plan no band. */
+function toolbarTop(root: Element | null): number | null {
+  const tops = [...root?.querySelectorAll<HTMLElement>(`[${SLOT}="bottom"] > :not([data-workspace-corner])`) ?? []]
+    .map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0).map((box) => box.top);
+  return tops.length > 0 ? Math.min(...tops) : null;
 }
 
 function insetPixels(root: Element | null): number {
@@ -42,8 +52,8 @@ export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
     const row = slotBox(root, name);
     if (row) top = Math.max(top, row.bottom + inset);
   }
-  const toolbar = slotBox(root, "bottom");
-  if (toolbar) bottom = Math.min(bottom, toolbar.top - inset);
+  const toolbar = toolbarTop(root);
+  if (toolbar !== null) bottom = Math.min(bottom, toolbar - inset);
   const middle = bounds.top + bounds.height / 2;
   for (const side of ["start", "end"] as const) {
     const column = slotBox(root, side);

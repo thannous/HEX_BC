@@ -17,4 +17,5 @@ export {
   WorkspaceToolGroup,
   WorkspaceToolLink,
 } from "./WorkspaceToolbar";
+export { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
 export { measureWorkspaceFreeArea, useWorkspaceFreeArea, type WorkspaceFreeInsets } from "./useWorkspaceFreeArea";

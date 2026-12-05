@@ -1,9 +1,10 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useFitsRoom } from "@/components/workspace/WorkspacePlanOnly";
 
 import styles from "./assistant-entry.module.css";
 
@@ -21,21 +22,8 @@ export function AssistantEntry({ open, shortcut, keyShortcuts, onToggle, buttonR
   onToggle(): void;
   buttonRef: RefObject<HTMLButtonElement | null>;
 }>) {
-  const [compact, setCompact] = useState(false);
-  const fullWidth = useRef(0);
-  useLayoutEffect(() => {
-    const button = buttonRef.current;
-    const room = button?.parentElement;
-    if (!button || !room) return;
-    // The room is the frame's place beside the toolbar; the whole pill's width is read while it shows its words.
-    const observer = new ResizeObserver(() => {
-      if (!button.hasAttribute("data-compact")) fullWidth.current = button.getBoundingClientRect().width;
-      setCompact(fullWidth.current > room.getBoundingClientRect().width + 0.5);
-    });
-    observer.observe(room);
-    observer.observe(button);
-    return () => observer.disconnect();
-  }, [buttonRef]);
+  // The room is the frame's place beside the toolbar.
+  const compact = !useFitsRoom(buttonRef);
   return (
     // The house button, its look given by the atelier's floating parts (the module's rules sit outside the layers).
     <Button ref={buttonRef} variant="outline" className={styles.entry} data-testid="assistant-entry"

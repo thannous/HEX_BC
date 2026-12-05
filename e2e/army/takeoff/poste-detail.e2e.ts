@@ -146,6 +146,33 @@ describe("Détail du poste", () => {
       await expect(evidence).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
       shots.measured = await app.screenshot("poste-detail-measured");
 
+      // « Plan seul » gives the plan the whole screen: the panels and the shell leave, the strip and the toolbar stay.
+      // The way back brings each part as it was, the folded « Postes » folded.
+      const planRegion = screen.getByRole("region", "Plan du poste", { exact: true });
+      const postesPanel = screen.getByRole("button", "Postes", { exact: true });
+      const planOnly = screen.getByRole("button", "Plan seul", { exact: true });
+      await postesPanel.click();
+      await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
+      const framed = await planRegion.boundingBox();
+      await planOnly.click();
+      const showInterface = screen.getByRole("button", "Afficher l’interface", { exact: true });
+      await expect(showInterface).toHaveAttribute("aria-pressed", "true");
+      await expect(evidence).toHaveCount(0);
+      await expect(postesPanel).toHaveCount(0);
+      await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toHaveCount(0);
+      await expect(screen.getByRole("toolbar").first()).toBeVisible();
+      await expect.poll(async () => (await planRegion.boundingBox())!.width).toBeGreaterThan(framed!.width);
+      await expect.poll(async () => (await planRegion.boundingBox())!.height).toBeGreaterThan(framed!.height);
+      shots.planOnly = await app.screenshot("poste-detail-plan-seul");
+      await planRegion.press("m");
+      await expect(planOnly).toHaveAttribute("aria-pressed", "false");
+      await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
+      await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
+      await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toBeVisible();
+      await expect.poll(async () => (await planRegion.boundingBox())!.width).toBe(framed!.width);
+      await postesPanel.click();
+      await expect(list).toBeVisible();
+
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.
       const historyLength = await ui.browser.evaluate(() => history.length);
       await expect(detail).toContainText("Poste 1 sur 4");

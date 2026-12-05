@@ -6,43 +6,45 @@ Le plan ou le document occupe toute la zone ; les outils flottent par-dessus dan
 
 | Emplacement | Rôle | Composant |
 |---|---|---|
-| `canvas` | Le dessin ou le document, sous tout le reste, avec pointeur, défilement et zoom, sur un fond pointillé | Celui de l'écran |
+| `canvas` | Le dessin ou le document, sous le reste, avec pointeur, défilement et zoom, sur fond pointillé | Celui de l'écran |
 | `top` | Les documents ouverts, le long du bord haut ; ou les écrans d'un outil, en liens | `WorkspaceTabs` ou `WorkspaceNav` |
 | `topEnd` | En haut à droite : le nom de l'écran et son action principale | `WorkspaceStrip` |
-| `notice` | En haut au centre du canvas : un message sur le document, ou les faits d'une page sur un bandeau. Plusieurs s'empilent. | `WorkspaceNote`, `WorkspaceStrip` |
+| `notice` | En haut au centre : un message sur le document, ou les faits d'une page en bandeau. Plusieurs s'empilent. | `WorkspaceNote`, `WorkspaceStrip` |
 | `start` | Calques, arborescence, liste | Un ou plusieurs `WorkspacePanel` |
 | `end` | Propriétés et détails de la sélection | `WorkspacePanel` |
 | `bottom` | La barre d'outils, centrée entre les panneaux | `WorkspaceToolbar` |
 
-Une grille de zones recouvre le canvas, `--workspace-inset` pour marge et écart. Les parties flottantes ne se chevauchent pas ; une zone vide laisse passer le pointeur. Placer les panneaux directement dans leur emplacement : un conteneur pleine hauteur masquerait le canvas.
+Une grille de zones couvre le canvas, `--workspace-inset` pour marge et écart. Les parties flottantes ne se chevauchent pas ; une zone vide laisse passer le pointeur. Placer les panneaux directement : un conteneur pleine hauteur masquerait le canvas.
 
 ## Coquille
 
-Dès 64rem, l'écran publie dans la barre d'état les faits connus du document affiché : `usePageStatus({ sheet, scale, format, page, activity })`, ou `PublishPageStatus` (serveur). Le plus profond gagne.
+Dès 64rem, l'écran publie dans la barre d'état les faits du document : `usePageStatus({ sheet, scale, format, page, activity })`. Le plus profond gagne.
 
-Avec l'assistant, le cadre offre une entrée à côté de la barre d'outils et, dès 64rem, une place au-dessus où il flotte sans rien réserver.
+Avec l'assistant, le cadre offre dès 64rem une entrée près de la barre d'outils et une place au-dessus où il flotte sans rien réserver.
+
+« Plan seul » (près de la barre d'outils, ou M hors saisie) ne laisse, coquille comprise, que plan, barre, bandeau, alertes et entrée de l'assistant ; tout revient intact. Éteint à chaque montage ; `planOnly={false}` sans plan.
 
 ## Clavier
 
 - F6 passe au volet suivant (canvas, onglets, bandeau, panneaux de gauche puis de droite, barre d'outils) et Maj+F6 au précédent. Chaque volet retrouve son focus. La note n'est pas un volet : son bouton se joint par Tab.
-- Sans `onClose`, aucun onglet ne se ferme ; `name` donne à un onglet son nom accessible quand le libellé ne le distingue pas (deux pages d'un même plan).
-- Dans les onglets, les flèches déplacent le focus et Entrée ou Espace ouvre le document. Suppr ou la croix demande la fermeture : l'écran retire l'onglet, ou le garde pour confirmer. Le focus passe à l'onglet voisin, ou au canvas après le dernier. La croix ne sert qu'au pointeur : l'écran offre aussi la fermeture dans son menu.
-- La barre d'outils est un seul arrêt de tabulation, parcouru aux flèches. L'outil actif reste enfoncé ; l'infobulle montre son raccourci, lié par l'écran. Outre `WorkspaceToolButton` (`pressed` pour une bascule de l'écran), `WorkspaceToolLink` ouvre une page, `WorkspaceToolbarText` lit une position et `WorkspaceToolAction` pose une décision avec sa touche en indice ; `primary` la met à l'encre, une par écran. Désactivés, les outils restent atteignables (`aria-disabled`).
+- Sans `onClose`, aucun onglet ne se ferme ; `name` nomme un onglet que son libellé ne distingue pas (deux pages d'un plan).
+- Dans les onglets, les flèches déplacent le focus et Entrée ou Espace ouvre le document. Suppr ou la croix demande la fermeture : l'écran retire l'onglet, ou le garde pour confirmer. Le focus passe à l'onglet voisin ou au canvas après le dernier. La croix sert au pointeur ; l'écran offre aussi la fermeture en menu.
+- La barre d'outils est un seul arrêt de tabulation, parcouru aux flèches. L'outil actif reste enfoncé ; l'infobulle montre son raccourci, lié par l'écran. Outre `WorkspaceToolButton` (`pressed` : bascule de l'écran), `WorkspaceToolLink` ouvre une page, `WorkspaceToolbarText` lit une position et `WorkspaceToolAction` pose une décision avec sa touche en indice ; `primary` la met à l'encre, une par écran. Désactivés, ils restent atteignables (`aria-disabled`).
 
 ## Panneaux
 
-Le titre nomme la région et la replie. `landmark="complementary"` en fait un aside (détail de la sélection). `count` s'affiche à côté et décrit le bouton sans le renommer. Le corps défile seul et reste monté une fois replié ; `footer` reste épinglé dessous et disparaît avec lui. Avec `persistKey`, le choix est conservé dans ce navigateur. Le contenu se compose avec `workspaceContent` : `bodyClassName={workspaceContent.body}`, des `section` à sous-titre, des lignes `row` de 36 px ; `flush` sans marge (colonnes, `.register-table`).
+Le titre nomme la région et la replie. `landmark="complementary"` en fait un aside (détail de la sélection). `count` s'affiche à côté et décrit le bouton sans le renommer. Le corps défile seul, monté même replié ; `footer` reste épinglé dessous et part avec lui. `persistKey` garde le choix dans ce navigateur. Le contenu se compose avec `workspaceContent` : `bodyClassName={workspaceContent.body}`, des `section` à sous-titre, des lignes `row` de 36 px ; `flush` sans marge (colonnes, `.register-table`).
 
 ## Largeurs
 
-De 80rem, les colonnes mesurent 18rem et 20rem ; entre 64rem et 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées au départ sauf choix déjà fait. La note y est pleine largeur. Le bandeau du haut passe sous les onglets, à droite, quand les deux ne tiennent plus sur une ligne.
+De 80rem, les colonnes mesurent 18rem et 20rem ; entre 64rem et 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées sauf choix déjà fait. La note y est pleine largeur. Le bandeau du haut passe sous les onglets, à droite, quand les deux ne tiennent plus.
 
-Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`), laissant au canvas au moins un tiers. Son séparateur se glisse, ou se règle aux flèches, Début et Fin.
+Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`), laissant au canvas au moins un tiers. Son séparateur se glisse ou se règle aux flèches, Début et Fin.
 
 La zone libre du canvas se lit avec `workspaceFreeArea` ou `useWorkspaceFreeArea(ref)`, qui suit les panneaux ; `WorkspaceFreeArea` y pose un document à cadre propre.
 
 ## Adopter l'espace sur un écran
 
-1. Inscrire la route dans `TOOL_WORKSPACE_ROUTE_PATTERNS` (`src/lib/navigation/dashboard-navigation-mode.ts`) : toute la hauteur entre les barres de la coquille.
+1. Inscrire la route dans `TOOL_WORKSPACE_ROUTE_PATTERNS` (`src/lib/navigation/dashboard-navigation-mode.ts`) : toute la hauteur entre les barres.
 2. Rendre `<Workspace canvasLabel="Plan" canvas={…} … />` avec les seuls emplacements utiles.
 3. Garder dans le canvas ce qui suit le pointeur et le zoom ; ce qui se règle ou se consulte va dans un panneau.

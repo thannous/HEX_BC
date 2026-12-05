@@ -62,30 +62,24 @@ it("opens the assistant from the entry beside the toolbar, says it is open, and 
   await waitFor(() => expect(screen.getByTestId("assistant-toggle")).toHaveFocus());
 });
 
-it("floats over the place the frame shows, reserving no height under the page", async () => {
+it("floats over the place the frame shows, and becomes the page's bar again once the screen leaves", async () => {
   const user = userEvent.setup();
-  const { container } = withAssistant();
-  const main = document.createElement("main");
-  main.id = "dashboard-main-content";
-  document.body.append(main);
-  try {
-    const place = container.querySelector<HTMLElement>("[data-workspace-assistant]")!;
-    expect(place).not.toBeNull();
-    await user.click(await screen.findByRole("button", { name: "Message à l’assistant" }));
-    const region = screen.getByRole("region", { name: "Assistant MergeOne" });
-    const location = region.closest<HTMLElement>("[hidden], div.fixed")!;
-    // jsdom lays out nothing: the place has no size, so the dock stays the page's bar.
-    expect(location).not.toHaveAttribute("data-docked");
+  const view = render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><ToolScreen /></DashboardAssistantWorkspace>);
+  await user.click(await screen.findByRole("button", { name: "Message à l’assistant" }));
+  const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
+  const docked = () => chatbox.closest("[data-docked]") !== null;
+  // jsdom lays out nothing: the place has no size, so the chatbox stays the page's bar.
+  expect(docked()).toBe(false);
 
-    place.getBoundingClientRect = () => DOMRect.fromRect({ x: 320, y: 80, width: 720, height: 560 });
-    act(() => window.dispatchEvent(new Event("resize")));
-    await waitFor(() => expect(location).toHaveAttribute("data-docked"));
-    expect(location.style.getPropertyValue("--assistant-dock-left")).toBe("320px");
-    expect(location.style.getPropertyValue("--assistant-dock-bottom")).toBe("640px");
-    expect(location.style.getPropertyValue("--assistant-dock-inline-size")).toBe("720px");
-    expect(main.style.getPropertyValue("--assistant-dock-reserve")).toBe("0px");
-    expect(await screen.findByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
-  } finally {
-    main.remove();
-  }
+  // The frame lays its place out over the canvas: the chatbox floats there, its message field at hand.
+  const place = screen.getByRole("region", { name: "Plan" }).parentElement!.querySelector<HTMLElement>("[data-workspace-assistant]")!;
+  place.getBoundingClientRect = () => DOMRect.fromRect({ x: 320, y: 80, width: 720, height: 560 });
+  act(() => window.dispatchEvent(new Event("resize")));
+  await waitFor(() => expect(docked()).toBe(true));
+  expect(await screen.findByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
+
+  // A client navigation to a page without a frame: the place goes, and the chatbox with it.
+  view.rerender(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Liste des affaires</p></DashboardAssistantWorkspace>);
+  await waitFor(() => expect(docked()).toBe(false));
+  expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
 });

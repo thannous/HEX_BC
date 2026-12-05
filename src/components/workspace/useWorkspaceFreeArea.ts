@@ -24,10 +24,12 @@ function cutAround(free: Box, part: Box, gap: number): Box {
   return candidates.reduce((best, candidate) => (area(candidate) > area(best) ? candidate : best));
 }
 
-/** The floating parts of a Workspace: what its slots hold, not the slots (an empty cell covers nothing). */
+/** The floating parts of a Workspace: what its slots hold, not the slots (an empty cell covers nothing). The corners
+ *  beside the toolbar (« Plan seul », the assistant's entry) are left out: with a toolbar they stand in its band, and
+ *  without one they would cost the plan a band for two small buttons. */
 function floatingParts(root: Element): Element[] {
   return [...root.querySelectorAll("[data-workspace-slot] > *")].filter((part) => (
-    part.getAttribute("role") !== "separator"
+    part.getAttribute("role") !== "separator" && !part.hasAttribute("data-workspace-corner")
     && (typeof (part as HTMLElement).checkVisibility !== "function" || (part as HTMLElement).checkVisibility())
   ));
 }

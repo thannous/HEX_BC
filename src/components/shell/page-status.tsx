@@ -89,9 +89,3 @@ export function usePageStatus(status: PageStatus | null) {
   useEffect(() => { publish?.(owner, json); }, [publish, owner, json]);
   useEffect(() => () => publish?.(owner, null), [publish, owner]);
 }
-
-/** `usePageStatus` for a page rendered by a server component. */
-export function PublishPageStatus({ status }: Readonly<{ status: PageStatus }>) {
-  usePageStatus(status);
-  return null;
-}

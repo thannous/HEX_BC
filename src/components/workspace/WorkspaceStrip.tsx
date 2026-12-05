@@ -4,12 +4,13 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-import { WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import { useWorkspaceNoticeHidden, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
 import styles from "./workspace.module.css";
 
 /**
  * The floating strip of the `topEnd` slot: what the screen is (« Résidence des Tilleuls · Métré ») and its main
- * action. A pane of the F6 cycle; with a label, a group named by it.
+ * action. A pane of the F6 cycle; with a label, a group named by it. In the `notice` slot (the facts of a page), it
+ * leaves with the interface in « Plan seul ».
  */
 export function WorkspaceStrip({ label, children, className }: Readonly<{
   /** Muted line before the actions. It may hold the page heading: <h1>…</h1>. */
@@ -18,8 +19,10 @@ export function WorkspaceStrip({ label, children, className }: Readonly<{
   className?: string;
 }>) {
   const labelId = React.useId();
+  const hidden = useWorkspaceNoticeHidden("neutral");
   return (
     <div
+      hidden={hidden}
       role={label ? "group" : undefined}
       aria-labelledby={label ? labelId : undefined}
       tabIndex={-1}
@@ -35,7 +38,8 @@ export function WorkspaceStrip({ label, children, className }: Readonly<{
 /**
  * A small floating note about the document, for the `notice` slot: loading, unavailable, a notice with one
  * button. A status by default; « alert » for what interrupts the work. Keep the note mounted and change its
- * text, so assistive technologies announce the change.
+ * text, so assistive technologies announce the change. A neutral note leaves with the interface in « Plan seul »; a
+ * warning or a refusal stays.
  */
 export function WorkspaceNote({ tone = "neutral", role = "status", children, className }: Readonly<{
   tone?: "neutral" | "warning" | "danger";
@@ -43,8 +47,9 @@ export function WorkspaceNote({ tone = "neutral", role = "status", children, cla
   children: React.ReactNode;
   className?: string;
 }>) {
+  const hidden = useWorkspaceNoticeHidden(tone);
   return (
-    <div role={role} data-tone={tone} className={cn(styles.note, className)}>
+    <div role={role} data-tone={tone} hidden={hidden} className={cn(styles.note, className)}>
       {children}
     </div>
   );

@@ -72,8 +72,8 @@ type DockContext = {
    * panels, and a place beside the toolbar for the assistant's entry. Both are stable setters, as `setHeaderTarget`:
    * the dock lays itself there after mount, and the page's tree never renders again for it.
    */
-  setWorkspacePlace?(value: HTMLElement | null): void;
-  setWorkspaceEntry?(value: HTMLElement | null): void;
+  setWorkspacePlace(value: HTMLElement | null): void;
+  setWorkspaceEntry(value: HTMLElement | null): void;
   setWorkbookStatus(value: WorkbookStatus | null): void;
   /** Opens the assistant on the analysis of the workbook the import page holds. */
   openWorkbook(): void;

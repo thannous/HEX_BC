@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { AppStatusBar } from "./AppStatusBar";
-import { PageStatusProvider, pagePosition, PublishPageStatus, usePageStatus, usePageStatusHost, type PageStatus } from "./page-status";
+import { PageStatusProvider, pagePosition, usePageStatus, usePageStatusHost, type PageStatus } from "./page-status";
 
 /** The shell, reduced to what the facts need: a status bar that says them, and the page under the channel. */
 function Shell({ children, onRender }: Readonly<{ children: ReactNode; onRender?: () => void }>) {
@@ -106,9 +106,25 @@ describe("the facts of the document on screen in the status bar", () => {
     expect(shellRenders).toHaveBeenCalledTimes(before);
   });
 
-  it("publishes the facts of a server-rendered page", () => {
-    render(<Shell><PublishPageStatus status={{ sheet: "P-201", scale: "1/50" }} /></Shell>);
-    expect(sentence()).toBe("Document affiché : P-201, 1/50");
+  it("does not render the page's own tree again when its facts reach the status bar", () => {
+    const pageRenders = vi.fn();
+    // The page as the shell holds it: its tree above the screen that publishes, which changes the facts on its own.
+    function Page() {
+      pageRenders();
+      return <Sheet />;
+    }
+    function Sheet() {
+      const [page, setPage] = useState(1);
+      usePageStatus({ sheet: "P-201", page: pagePosition(page, 2) });
+      return <button type="button" onClick={() => setPage(2)}>Page suivante</button>;
+    }
+    render(<Shell><Page /></Shell>);
+    const before = pageRenders.mock.calls.length;
+    expect(sentence()).toContain("p. 1/2");
+
+    act(() => screen.getByRole("button", { name: "Page suivante" }).click());
+    expect(sentence()).toContain("p. 2/2");
+    expect(pageRenders).toHaveBeenCalledTimes(before);
   });
 
   it("does nothing outside a shell", () => {

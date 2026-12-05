@@ -66,6 +66,17 @@
   pointer-events: auto;
 }
 
+/* « Plan seul » hides a slot, or the top row when it holds only the tabs: out of the screen and of the tree. */
+:is(.slot, .topRow)[hidden] {
+  display: none;
+}
+
+/* What a screen puts in the notice slot outside the kit's note and strip (which hide themselves) leaves with the
+   interface in « Plan seul », unless it warns or refuses. */
+.root[data-plan-only] .notice > :not(.note, .strip):not(:has([data-tone="warning"], [data-tone="danger"])) {
+  display: none;
+}
+
 /* The tabs ask for their whole width, so the strip wraps under them before a tab is cut; only tabs wider than the
    row itself shrink and scroll sideways. */
 .top {
@@ -147,6 +158,98 @@
   justify-content: center;
 }
 
+/* ---------- the corners beside the toolbar: « Plan seul » before it, the assistant's entry after it ----------
+   Three columns: the toolbar centred while the room allows, each corner in the room on its side, which keeps the
+   corner's least width only while the corner shows. A toolbar too wide for the rest scrolls in its own column. */
+.bottom:has(> .corner) {
+  --workspace-corner-min-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  --workspace-plan-only-room: 0px;
+  --workspace-entry-room: 0px;
+
+  display: grid;
+  grid-template-columns:
+    minmax(var(--workspace-plan-only-room), 1fr)
+    auto
+    minmax(var(--workspace-entry-room), 1fr);
+  column-gap: var(--workspace-inset);
+}
+
+.bottom:has(> .planOnlyRoom) {
+  --workspace-plan-only-room: var(--workspace-corner-min-size);
+}
+
+.bottom:has(> .corner) > :not(.corner) {
+  grid-column: 2;
+  min-inline-size: 0;
+}
+
+/* The room, not its button, spans the column: it lets the pointer through to the canvas. */
+.bottom > .corner {
+  display: flex;
+  min-inline-size: 0;
+  pointer-events: none;
+}
+
+.corner > * {
+  pointer-events: auto;
+}
+
+.planOnlyRoom {
+  grid-column: 1;
+  justify-content: end;
+}
+
+/* A pill as tall as the toolbar, paper and hairline like the parts floating over the plan, its key a mono hint;
+   pressed, in ink like a pressed tool. */
+.planOnlyToggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  block-size: auto;
+  min-block-size: var(--workspace-corner-min-size);
+  min-inline-size: var(--workspace-corner-min-size);
+  padding-inline: var(--space-4);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.planOnlyToggle:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.planOnlyToggle[aria-pressed="true"] {
+  border-color: var(--action-primary);
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+.planOnlyToggle[data-compact] {
+  padding-inline: 0;
+}
+
+.planOnlyToggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.planOnlyToggle svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
 /* Between 64rem and 80rem the side columns narrow, so the drawing between them keeps a useful width. */
 @container (64rem <= width < 80rem) {
   .start {
@@ -219,27 +322,19 @@
 }
 
 /* ---------- the assistant's places (only when the dashboard has an assistant) ----------
-   Its entry beside the toolbar: the toolbar stays centred while the room allows, the entry in the room on its end.
-   That room keeps the entry's least width, taken from the start's room first, so the toolbar keeps its whole width. */
-.bottom:has(> .assistantEntry) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(var(--workspace-entry-min-size), 1fr);
-  align-items: end;
-  column-gap: var(--workspace-inset);
-  --workspace-entry-min-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
-}
-
-.bottom:has(> .assistantEntry) > :not(.assistantEntry) {
-  grid-column: 2;
-  min-inline-size: 0;
-}
-
-/* The room, not the entry, spans the column: it lets the pointer through to the canvas. */
+   Its entry beside the toolbar, where its place over the canvas exists (from 64rem): under it the header's button
+   opens the assistant, and the toolbar keeps the room. In « Plan seul » the header leaves, so the entry shows. */
 .bottom > .assistantEntry {
-  display: flex;
+  display: none;
   grid-column: 3;
-  min-inline-size: 0;
-  pointer-events: none;
+}
+
+.root[data-plan-only] .bottom > .assistantEntry {
+  display: flex;
+}
+
+.root[data-plan-only] .bottom:has(> .assistantEntry) {
+  --workspace-entry-room: var(--workspace-corner-min-size);
 }
 
 /* The chatbox's place over the canvas, from 64rem: under the notes, above the toolbar (or the sheets), between the
@@ -256,6 +351,16 @@
     min-block-size: 0;
   }
 
+  .bottom > .assistantEntry {
+    display: flex;
+  }
+
+  .bottom:has(> .assistantEntry) {
+    --workspace-entry-room: var(--workspace-corner-min-size);
+  }
+
+  /* The place takes the free row of each of the frame's three layouts, in the same order and with the same weight as
+     the layouts themselves, so the narrowest frame (a sidebar open beside it) still stacks its sheets. */
   .overlay:has(> .assistantPlace) {
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -274,6 +379,19 @@
         "assistant assistant"
         "start end"
         "bottom bottom";
+    }
+  }
+
+  @container (width < 40rem) {
+    .overlay:has(> .assistantPlace) {
+      grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
+      grid-template-areas:
+        "top"
+        "notice"
+        "assistant"
+        "start"
+        "end"
+        "bottom";
     }
   }
 }
@@ -778,6 +896,11 @@ a.tab {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
   }
+
+  /* The corners stay as tall as the toolbar of touch-sized tools. */
+  .bottom:has(> .corner) {
+    --workspace-corner-min-size: calc(2.75rem + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  }
 }
 
 /* The brand's pace: 180 ms for a panel, 120 ms for a hover. */
@@ -787,6 +910,7 @@ a.tab {
   }
 
   .panelToggle,
+  .planOnlyToggle,
   .tabItem,
   .tool,
   .toolAction,

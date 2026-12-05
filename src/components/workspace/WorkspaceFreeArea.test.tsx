@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  measureWorkspaceFreeArea,
   Workspace,
   WorkspaceFreeArea,
   workspaceFreeArea,
@@ -18,6 +19,12 @@ function layOut(boxes: Record<string, DOMRect>) {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const slot = this.getAttribute("data-workspace-slot");
     if (slot && boxes[slot]) return boxes[slot];
+    // « Plan seul » and the assistant's entry, beside the toolbar's place.
+    if (this.hasAttribute("data-workspace-corner")) return boxes.corner ?? box(0, 0, 0, 0);
+    // The toolbar fills the bottom slot; its corners (« Plan seul ») are left out of the area anyway.
+    if (this.parentElement?.getAttribute("data-workspace-slot") === "bottom" && !this.hasAttribute("data-workspace-corner")) {
+      return boxes.bottom ?? box(0, 0, 0, 0);
+    }
     if (this.hasAttribute("data-free-area-probe")) return boxes.canvas;
     return box(0, 0, 0, 0);
   });
@@ -64,6 +71,32 @@ describe("workspaceFreeArea", () => {
     render(<Frame narrow />);
     const area = workspaceFreeArea(document.querySelector<HTMLElement>("[data-free-area-probe]")!);
     expect(area).toEqual({ x: 0, y: 48, width: 800, height: 652 });
+  });
+
+  it("costs the plan no band for the corners beside the toolbar when the screen has no toolbar", () => {
+    layOut({ canvas: box(0, 0, 1440, 900), corner: box(560, 844, 140, 48) });
+    render(<Workspace canvasLabel="Plan" canvas={<div data-free-area-probe="" />} />);
+    expect(screen.getByRole("button", { name: "Plan seul" })).toBeInTheDocument();
+    const probe = document.querySelector<HTMLElement>("[data-free-area-probe]")!;
+    expect(workspaceFreeArea(probe)).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+    expect(measureWorkspaceFreeArea(probe)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+  });
+
+  it("gives the plan the room of the panels « Plan seul » hides", () => {
+    const boxes = {
+      canvas: box(0, 0, 1440, 900),
+      top: box(8, 8, 600, 40),
+      start: box(8, 56, 288, 836),
+      end: box(1112, 56, 320, 836),
+      bottom: box(560, 844, 320, 48),
+    };
+    layOut(boxes);
+    render(<Frame />);
+    act(() => screen.getByRole("button", { name: "Plan seul" }).click());
+    // Hidden, the columns and the tabs have no box, as in a browser.
+    for (const slot of ["top", "start", "end"] as const) boxes[slot] = box(0, 0, 0, 0);
+    const area = workspaceFreeArea(document.querySelector<HTMLElement>("[data-free-area-probe]")!);
+    expect(area).toEqual({ x: 0, y: 0, width: 1440, height: 844 });
   });
 
   it("lays a document with its own frame on the free area", () => {
