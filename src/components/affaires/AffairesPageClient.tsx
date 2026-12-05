@@ -691,8 +691,9 @@ export function AffairesPageClient({
       {/* Result count, with draft selection as a quiet action until something is selected */}
       <div className="journey-result-row flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="min-h-6">
-          {/* The header already gives the count: the row shows it when a filter or a search narrows it. Mounted from
-              the start (only out of sight until then), its live region announces the first narrowing too. */}
+          {/* The header already gives the count: the row shows it when a filter or a search narrows it, and keeps it out
+              of sight, for assistive technologies, until then. While a search or a filter refreshes the list, the
+              loading state stands in its place and is the one announced; the count comes back with the result. */}
           {isSearchPending ? (
             <LoadingState label="Actualisation des affaires…" className="justify-start py-0" />
           ) : (

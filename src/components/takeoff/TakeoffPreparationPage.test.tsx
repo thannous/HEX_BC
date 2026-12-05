@@ -341,18 +341,47 @@ describe("TakeoffPreparationPanel as a page", () => {
     await waitFor(() => expect(launch).toBeEnabled());
     await user.click(launch);
     await waitFor(() => expect(actions.confirm).toHaveBeenCalled());
-    // Until the launch settles, every step still opens and reads, and none of its fields can change what it confirms.
+    // Until the launch settles, every step still opens and reads, and none of its fields can change what it confirms;
+    // what only reads (a plan's preview) stays usable, as before the steps.
+    const reads = /^(Retour|Continuer|Voir le plan .*)$/;
     for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"]) {
       await user.click(step(title));
       const shown = openStep();
       expect(shown).toHaveAccessibleName(new RegExp(title));
       const fields = (["textbox", "radio", "checkbox", "combobox", "spinbutton"] as const).flatMap((role) => within(shown).queryAllByRole(role));
-      const actionsOfStep = within(shown).queryAllByRole("button").filter((button) => !["Retour", "Continuer"].includes(button.textContent ?? ""));
+      const actionsOfStep = within(shown).queryAllByRole("button").filter((button) => !reads.test(button.getAttribute("aria-label") ?? button.textContent ?? ""));
       expect([...fields, ...actionsOfStep].length).toBeGreaterThan(0);
       for (const control of [...fields, ...actionsOfStep]) expect(control).toBeDisabled();
     }
     expect(screen.getByRole("button", { name: "Retenir Plan rev A.pdf", hidden: true })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Ce sont deux plans distincts", hidden: true })).toBeDisabled();
+  });
+
+  // The second review: the steps wrapped whole in a disabled fieldset, so a locked preparation also lost what only reads
+  // or chooses where to look, which the page left usable before (the plan set, a plan's preview, the proposed triage).
+  it("leaves what only reads usable while the preparation is locked, and launches nothing", async () => {
+    const triage = { source_version: "version-a", page_count: 2, questions_fingerprint: "a".repeat(64), model: "gpt-6-luna",
+      prompt_version: "takeoff-page-triage-v1", usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 }, generated_at: "2026-11-03T10:00:00.000Z",
+      accepted: false, pages: [1, 2].map((page) => ({ page, request_fingerprint: "b".repeat(64), type: "reseau" as const, level: null, zone: null,
+        confidence: 0.9, proposal: page === 1 ? "keep" as const : "exclude" as const, status: "proposed" as const, reason: null })) };
+    stored.sources = stored.sources.map((source) => ({ ...source, page_count: 2, file_path: "tenant/set/plan-1.pdf", page_triage: triage }));
+    actions.triageAvailability.mockResolvedValue(success({ status: "available", message: "Tri disponible.", model: "gpt-6-luna", max_pages: 60 }));
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} disabled documentControls={(
+      <label>Jeu de plans à analyser <select defaultValue="a"><option value="a">Jeu A</option><option value="b">Jeu B</option></select></label>
+    )} />);
+    await steps();
+    await user.click(step("Mes documents"));
+    expect(within(openStep()).getByRole("combobox", { name: "Jeu de plans à analyser" })).toBeEnabled();
+    expect(within(openStep()).getByRole("button", { name: /^Voir le plan Plan plomberie R\+1\.pdf/ })).toBeEnabled();
+    expect(within(openStep()).getByRole("checkbox", { name: "Utiliser Plan plomberie R+1.pdf" })).toBeDisabled();
+    expect(within(openStep()).getByRole("button", { name: "Accepter le tri de Plan plomberie R+1.pdf" })).toBeDisabled();
+
+    await user.click(step("Vérifier et lancer"));
+    const launch = screen.getByRole("region", { name: "Lancement" });
+    expect(within(launch).getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+    await user.click(within(launch).getByRole("button", { name: "Voir le tri proposé" }));
+    expect(step("Mes documents")).toHaveAttribute("aria-current", "step");
   });
 
   it("opens the scope filters only when one is already set", async () => {

@@ -82,3 +82,19 @@ it("describes the choice by what it asks, the preview by what the list becomes, 
     "Vérifiez les postes et les unités avant de confirmer. Les mesures, corrections et preuves de l’affaire sont conservées.");
   expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^Liste après application 1\s*poste .*Gabarit Sanitaires/);
 });
+
+// The second review: the template's name was cut to one line, its end only in a tooltip.
+it("names the template applied whole before the confirmation, never only in a tooltip", async () => {
+  const title = "Sanitaires des logements collectifs, salles d’eau et cuisines, version validée avec le bureau d’études";
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ ok: true, data: { ...preview, source: { ...preview.source, title } } })));
+  render(<ApplyItemTemplateDialog projectId="affaire" options={[{ source, title }]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Appliquer un gabarit" }));
+  fireEvent.click(await screen.findByRole("button", { name: title }));
+  fireEvent.click(screen.getByRole("button", { name: "Voir l’aperçu" }));
+  await screen.findByRole("button", { name: "Confirmer l’application" });
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent(`Gabarit de l’entreprise · ${title}`);
+  expect(screen.getByText(title)).toBeVisible();
+  expect(screen.queryByTitle(title)).toBeNull();
+  expect(screen.queryByTitle(`Gabarit de l’entreprise · ${title}`)).toBeNull();
+});

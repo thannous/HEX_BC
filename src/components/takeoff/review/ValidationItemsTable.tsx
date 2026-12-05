@@ -141,9 +141,10 @@ export function ValidationItemsTable({
                     <span>{confidence.label}</span>
                     {signals.length > 0 ? <OneLine className="text-muted-foreground">{`· ${signals.join(" · ")}`}</OneLine> : null}
                   </span>
+                  {/* A refused save and what to do about it are read whole, wrapping in the cell at every width. */}
                   {item._saving || item._error ? (
-                    <span role="status" className={`block text-xs ${item._error ? "text-danger" : "text-muted-foreground"}`}>
-                      {item._error ? <OneLine>{item._error}</OneLine> : "Sauvegarde en cours…"}
+                    <span role="status" className={`block text-xs whitespace-normal wrap-anywhere ${item._error ? "text-danger" : "text-muted-foreground"}`}>
+                      {item._error ? item._error : "Sauvegarde en cours…"}
                     </span>
                   ) : null}
                 </td>
