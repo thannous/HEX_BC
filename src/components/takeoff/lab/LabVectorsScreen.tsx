@@ -26,6 +26,7 @@ import {
 import { CLASS_SOURCE_LABELS } from "@/lib/takeoff/vectors/classify";
 import { cn } from "@/lib/utils";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
+import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 
 // Vectors page of the takeoff lab (TI-662), on the lab's Workspace: the page fills the canvas with the visible groups
 // of traces drawn over it; the start panel holds the document and its layers and colours (one row per group: shown
@@ -245,6 +246,9 @@ export function LabVectorsScreen() {
   const scale = reading?.scale ?? null;
   const config = run?.configs[0] ?? null;
   const url = document ? labApi.documentUrl(document.id) : null;
+  // The plan file, its page and a scale the reading stands behind, for the shell's status bar.
+  const trustedScale = scale?.denominator && (scale.status === "verified" || scale.status === "format" || scale.status === "calibrated") ? `1/${formatDenominator(scale.denominator)}` : null;
+  usePageStatus(document ? { sheet: document.label, scale: trustedScale, page: pagePosition(page, document.pages) } : null);
   const launchLine = blocked ?? `${pending} groupe${pending > 1 ? "s" : ""} sans classe par mots-clés · page ${page} · campagne ${campaign}.`;
 
   // The page's facts, one quiet strip at the top of the canvas, clear of the plan's centre.

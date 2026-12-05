@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { cn } from "@/lib/utils";
 
 import styles from "./workspace.module.css";
@@ -79,6 +80,7 @@ export function Workspace({
   const resizable = endResize && end && !narrow ? endResize : null;
   const endMax = resizable ? widestEnd(layout, resizable.min) : null;
   const endWidth = resizable ? Math.max(resizable.min, Math.min(resizable.value, endMax ?? resizable.value)) : null;
+  const assistant = useAssistantPlaces();
   return (
     <WorkspaceContext.Provider value={context}>
       <div
@@ -107,11 +109,30 @@ export function Workspace({
               {end}
             </div>
           ) : null}
-          {bottom ? <div className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">{bottom}</div> : null}
+          {bottom || assistant ? (
+            <div className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
+              {bottom}
+              {assistant ? <div ref={assistant.entry} className={styles.assistantEntry} data-workspace-assistant-entry="" /> : null}
+            </div>
+          ) : null}
+          {assistant ? <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" /> : null}
         </div>
       </div>
     </WorkspaceContext.Provider>
   );
+}
+
+/**
+ * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar, and its
+ * chatbox's place over the canvas, above the toolbar and between the panels (from 64rem). The chatbox lays itself over
+ * that place without entering it: the frame's zones never overlap and the canvas never moves. Without an assistant
+ * (the hosted site) neither exists and nothing shifts.
+ */
+function useAssistantPlaces() {
+  const assistant = useDashboardAssistant();
+  const place = assistant?.setWorkspacePlace;
+  const entry = assistant?.setWorkspaceEntry;
+  return place && entry ? { place, entry } : null;
 }
 
 type LayoutWidths = { narrow: boolean; width: number; start: number; inset: number };

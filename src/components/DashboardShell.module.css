@@ -149,11 +149,6 @@
 
 .account:is(:hover, [aria-expanded="true"], [data-active="true"]) .accountMark { background: var(--muted); }
 
-.header .actions [data-testid="assistant-toggle"] {
-  min-inline-size: var(--shell-control-size);
-  min-block-size: var(--shell-control-size);
-}
-
 .sidebarToggle { display: none !important; }
 
 /* A link or a labelled control of the header: its icon, then its words from 80rem. */
@@ -414,6 +409,54 @@
   white-space: nowrap;
 }
 
+/* The facts of the document on screen (page-status.tsx), mono as on the board. One line that never grows: lines that
+   wrap are clipped, so the last facts leave first; the sheet's name starts at what it keeps and grows to its whole
+   width, so it shortens before any fact leaves. The organisation keeps its name until the facts have given way. */
+.statusFacts {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  min-inline-size: 0;
+  block-size: 1lh;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-regular);
+  letter-spacing: normal;
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+}
+
+.statusSheet {
+  display: flex;
+  flex: 1 1 var(--status-sheet-keep);
+  min-inline-size: 0;
+  max-inline-size: max-content;
+}
+
+/* Its spaces kept as written: a name cut after a space keeps it before the end. */
+.statusSheetHead {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.statusSheetTail,
+.statusFact { flex: none; white-space: pre; }
+
+.statusSeparator { padding-inline: 1ch; }
+
+.statusActivity {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-4);
+}
+
 .statusEnd {
   display: flex;
   align-items: center;
@@ -634,10 +677,9 @@
   block-size: calc(100dvh - var(--shell-bar-height));
   min-block-size: 0;
 }
-.root:has([data-typography-workshop]) .statusBar { display: none; }
-
-/* A tool workspace owns the height between the bars; under 64rem the status bar is not held at the bottom, so it
-   would push the page into a scroll. */
+/* A tool screen, by its route (data-tool-workspace) or as a state of its page (data-typography-workshop), owns the
+   height between the bars. From 64rem the status bar stands under it in its band, saying the document on the table;
+   under 64rem the bar is not held at the bottom, so it would push the page into a scroll. */
 @media (width < 64rem) {
-  .root[data-tool-workspace] .statusBar { display: none; }
+  .root:is([data-tool-workspace], :has([data-typography-workshop])) .statusBar { display: none; }
 }

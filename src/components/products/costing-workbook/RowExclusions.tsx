@@ -323,7 +323,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                 Analyse :
                 <NativeSelect ref={scopeSelect} size="sm"
                   wrapperClassName="w-auto max-w-full [&>svg]:text-(--workbook-composer-muted)"
-                  className="rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) [color-scheme:dark] hover:border-(--workbook-composer-muted) focus-visible:border-(--workbook-composer-muted) focus-visible:ring-0 disabled:bg-(--workbook-composer-control)"
+                  className="rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) hover:border-(--workbook-composer-muted) focus-visible:border-(--workbook-composer-muted) focus-visible:ring-0 disabled:bg-(--workbook-composer-control)"
                   value={activeScope} disabled={loading}
                   onChange={(event) => { setScope(event.target.value); resetProposal(); }}>
                   <option value="all">{wholeSheet}</option>

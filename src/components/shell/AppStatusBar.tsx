@@ -1,23 +1,29 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { KeyboardIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { PageStatus } from "./page-status";
 
 import styles from "../DashboardShell.module.css";
 
-/** The status bar: the organisation on the left; the shortcuts and the version on the right. */
-export function AppStatusBar({ tenantName, appVersion, appBuildId, onShowShortcuts, className }: {
+/** The status bar: the organisation and the facts of the document on screen on the left; the shortcuts and the
+ *  version on the right. */
+export function AppStatusBar({ tenantName, appVersion, appBuildId, onShowShortcuts, status = null, className }: {
   tenantName: string | null;
   appVersion: string;
   appBuildId: string | null;
   onShowShortcuts: () => void;
+  /** What the page on screen handed over (page-status.tsx). */
+  status?: PageStatus | null;
   className?: string;
 }) {
   return (
     <footer className={cn("no-print", styles.statusBar, className)}>
       <p className={styles.statusText}>{tenantName ?? "MergeOne"}</p>
+      {status ? <StatusFacts status={status} /> : null}
       <div className={styles.statusEnd}>
         <Button
           variant="ghost"
@@ -39,5 +45,64 @@ export function AppStatusBar({ tenantName, appVersion, appBuildId, onShowShortcu
         </p>
       </div>
     </footer>
+  );
+}
+
+/** Between two facts: the board's middle dot, a comma for a screen reader. */
+function Separator() {
+  return <><span aria-hidden="true" className={styles.statusSeparator}>·</span><span className="sr-only">, </span></>;
+}
+
+/**
+ * One line that never grows: the sheet's name gives way first, cut in its middle; then the facts leave from the end,
+ * the activity first. Read as one sentence naming the document; not announced as it changes, since the screens say
+ * their own changes.
+ */
+function StatusFacts({ status }: Readonly<{ status: PageStatus }>) {
+  const facts = [status.scale, status.format, status.page].filter((fact): fact is string => Boolean(fact));
+  const names = Boolean(status.sheet) || facts.length > 0;
+  return (
+    <p className={styles.statusFacts}>
+      {names ? <span className="sr-only">Document affiché : </span> : null}
+      {status.sheet ? <StatusSheet label={status.sheet} /> : null}
+      {facts.map((fact, index) => (
+        <span key={index} className={styles.statusFact}>
+          {index > 0 || status.sheet ? <Separator /> : null}
+          {fact}
+        </span>
+      ))}
+      {status.activity ? (
+        <span className={styles.statusActivity}>
+          {names ? <span className="sr-only">. </span> : null}
+          {status.activity}
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+// The end of a sheet's name is kept whole: sheets of one set share their start and differ there (level, zone, index).
+const KEPT_END = 16;
+const NAME_BREAK = /[\s_\-.·/]/;
+
+/** Where the kept end of a name starts: its last 16 characters, from the word they cut into. */
+function sheetKeptEnd(label: string): number {
+  if (label.length <= KEPT_END + 4) return 0;
+  let start = label.length - KEPT_END;
+  while (start > 0 && !NAME_BREAK.test(label[start - 1]) && label.length - start < KEPT_END + 8) start -= 1;
+  return start > 0 && NAME_BREAK.test(label[start - 1]) ? start : label.length - KEPT_END;
+}
+
+function StatusSheet({ label }: Readonly<{ label: string }>) {
+  const cut = sheetKeptEnd(label);
+  const head = label.slice(0, cut);
+  const tail = label.slice(cut);
+  // What the sheet keeps when the bar lacks room: its end and the ellipsis before it, in characters of the mono font.
+  const keep = { "--status-sheet-keep": `${tail.length + (head ? 1 : 0)}ch` } as CSSProperties;
+  return (
+    <span className={styles.statusSheet} title={label} style={keep}>
+      {head ? <span className={styles.statusSheetHead}>{head}</span> : null}
+      <span className={styles.statusSheetTail}>{tail}</span>
+    </span>
   );
 }

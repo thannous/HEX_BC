@@ -20,6 +20,7 @@ import { LabPdfToolbar, useLabPdfView, type LabPdfView } from "@/components/take
 import { errorMessage, labApi } from "@/components/takeoff/lab/lab-api";
 import { configLabel, promptVersionLabel, type LabCampaignElement, type LabVerdict } from "@/lib/takeoff/lab/contracts";
 import { plural } from "@/lib/text/plural";
+import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 
 type StateFilter = "todo" | "all" | "good" | "bad";
 
@@ -212,6 +213,8 @@ export function LabVerdictsScreen() {
 
   const shownPage = current ? (current.crop ? current.crop.page : Math.min(Math.max(1, current.source_page ?? 1), current.document.pages)) : 1;
   const url = current ? labApi.documentUrl(current.document.id, current.document.sha256) : null;
+  // The judged element's document and page, for the shell's status bar.
+  usePageStatus(current ? { sheet: current.document.id, page: pagePosition(shownPage, current.document.pages) } : null);
   const toBrowse = Math.max(0, counts.total - counts.good - counts.bad - counts.skipped);
   const empty = loading ? "Chargement de la campagne…" : !campaign ? "Aucune campagne : lancez un essai."
     : stateFilter === "todo" ? "Rien à parcourir dans cette sélection." : "Aucun élément dans cette sélection.";

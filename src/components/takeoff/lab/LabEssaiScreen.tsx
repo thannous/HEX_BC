@@ -31,6 +31,7 @@ import {
 import type { NormalizedBox } from "@/lib/takeoff/lab/geometry";
 import { describedByIds } from "@/components/ui/invalid-draft-reason";
 import { cn } from "@/lib/utils";
+import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 
 const RESULTS_MIN = 320;
 
@@ -221,6 +222,8 @@ export function LabEssaiScreen() {
   const datasetDocuments = state.documents.filter((entry) => entry.source === "dataset");
   const fixtureDocuments = state.documents.filter((entry) => entry.source === "fixture");
   const url = document ? labApi.documentUrl(document.id) : null;
+  // The plan file and its page on the table, for the shell's status bar.
+  usePageStatus(document ? { sheet: document.label, page: pagePosition(page, document.pages) } : null);
   const choosePage = (next: number) => { setPage(next); setBox(null); };
   const launchLabel = `Lancer · ${configs.length} configuration${configs.length > 1 ? "s" : ""}`;
   const launchLine = blocked ?? `${crop ? (box ? "Zone recadrée" : `Page ${page}`) : "PDF entier"} · campagne ${campaign}. Les configurations passent l’une après l’autre.`;

@@ -8,6 +8,7 @@ import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
+import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 import { RevisionPanel } from "@/components/takeoff/contribution-revision/RevisionPanel";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
 import { useRevisionMarksReader } from "@/components/takeoff/contribution-revision/useRevisionMarksReader";
@@ -712,6 +713,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
     emptyMessage: "Aucun plan n’est associé à ce poste pour le moment.", insets });
+  // The plan and its page on the table, for the shell's status bar.
+  usePageStatus(!blocked && !hideItem && plan.view ? { sheet: plan.view.plan.name, page: pagePosition(plan.page, plan.pageCount) } : null);
   const surfaceHref = surfaceId && answer ? takeoffReviewHref({
     projectId, jobId: answer.jobId, targeted: true, line: surfaceId, surface: surfaceId,
     versionId: surface?.vectorItemId ? undefined : address.versionId,
