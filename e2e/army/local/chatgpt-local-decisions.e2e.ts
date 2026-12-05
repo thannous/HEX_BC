@@ -15,7 +15,7 @@ import {
   restrictCriticalBrowser,
 } from "../critical/fixtures";
 import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
-import { fillTakeoffPreparation, openAdvancedSettings, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import {
@@ -151,14 +151,17 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
-    // The launch finds two indices of one plan: it asks which one to keep, in the plans, and launches nothing.
+    // The launch finds two indices of one plan: it asks which one to keep, back in the plans' step, and launches nothing.
+    await openPreparationStep(dialog, "Vérifier et lancer");
     await launch.click();
     await expect(dialog.getByText("Quelle version retenir ?", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    const screenshot = await app.screenshot("localrev01-plan-choice");
     // Until a version is kept, nothing can be launched.
+    await openPreparationStep(dialog, "Vérifier et lancer");
     await expect(launch).toBeDisabled();
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);
-    const screenshot = await app.screenshot("localrev01-plan-choice");
+    await openPreparationStep(dialog, "Mes documents");
     await dialog.getByRole("button", `Retenir ${b}`, { exact: true }).click();
     await openAdvancedSettings(dialog);
     await expect(dialog.getByText(/army-plan-model · Effort moyen[.]/)).toBeVisible();
@@ -237,8 +240,11 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   await expect(classifications).toBeVisible();
   await expect(classifications.getByText(file.file_name, { exact: true })).toBeVisible();
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
+  // The assistance sits at the foot of the steps: closing the advanced settings or moving to another step keeps its
+  // proposal, and sends nothing.
   await dialog.getByText("Réglages avancés", { exact: true }).click();
-  await expect(classifications).toBeHidden();
+  await openPreparationStep(dialog, "Mes documents");
+  await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   await openAdvancedSettings(dialog);
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   expect(await read()).toEqual(before);
@@ -331,6 +337,8 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
     const draft = result.data!.draft as TakeoffPreparation;
     return { row: result.data!, source: draft.sources.find((entry) => entry.document_id === planFile.id)! };
   };
+  // The page triage sits under the plans, in their step.
+  await openPreparationStep(dialog, "Mes documents");
   const triage = dialog.getByRole("region", "Tri des pages", { exact: true });
   const propose = triage.getByRole("button", "Proposer le tri des pages", { exact: true });
   await expect(propose).toBeEnabled();
@@ -363,9 +371,9 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   const callsBeforeReload = (await triageCalls()).length;
   await browser.reload();
   await waitForHydration(browser);
-  // The address keeps the page open across the reload; the accepted triage sits among the advanced settings.
+  // The address keeps the page open across the reload; the accepted triage sits under the plans.
   const reopened = await openTakeoffPreparation({ ...ui, army });
-  await openAdvancedSettings(reopened);
+  await openPreparationStep(reopened, "Mes documents");
   const reloadedTable = reopened.getByRole("region", "Tri des pages", { exact: true }).getByRole("table", `Tri proposé pour ${name}`, { exact: true });
   await expect(reloadedTable.getByRole("row", /^Page 1\b.*Corrigée/)).toBeVisible();
   await expect(reopened.getByLabel(`Retenir la page 1 de ${name}`, { exact: true })).toBeChecked();

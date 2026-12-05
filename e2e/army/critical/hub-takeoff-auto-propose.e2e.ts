@@ -3,7 +3,7 @@ import { expect } from "e2e";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 import { createPlanSet, duplicateHubVersion, markOwnedPlansAsIntake, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openAdvancedSettings, openTakeoffPreparation, takeoffZone } from "./preparation-support";
+import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-auto-propose"], timeout: 180_000 };
@@ -86,6 +86,7 @@ armyTest("HUB09 intake-synced plans retain provenance and analysis choices in th
   const provenance = /synchronis|depuis le dossier|sans reupload|affaire-intake/i;
   await expect(plansSection.getByText(provenance).first()).toBeVisible();
   const dialog = await openTakeoffPreparation(ui);
+  await openPreparationStep(dialog, "Mes documents");
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
   await expect(dialog.getByText("Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut.", { exact: true })).toBeVisible();
   // Before the automatic start is activated, the options still launch on a version, chosen among the advanced settings.
