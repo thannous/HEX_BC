@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 //   in size: the free area grew and the scale was its fit times the zoom; the pages kept across pages (TI-721) drift
 //   the same way;
 // - the page of a multi-page reading is chosen in a select of the settings, out of reach under the plan's tools;
-// - « Aucun emplacement repéré » shown with no line in focus; the page's unverified scale a paragraph in a folded panel;
+// - « Aucun emplacement repéré » shown while the review has no line chosen; the page's unverified scale a paragraph in
+//   a folded panel;
 // - the status bar does not say which plan is shown.
 // jsdom lays nothing out: the frame measures 1200 × 800 px, the start column covers its left `startWidth` pixels.
 
@@ -189,12 +190,18 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     expect(within(toolbar).queryByRole("button", { name: /^Page/ })).not.toBeInTheDocument();
   });
 
-  it("says a line has no place on the page only for a line in focus, in the host's words", async () => {
+  it("says its host's subject has no place on the page, in the host's words, and nothing while the host has no subject", async () => {
     stubReading([page(1, 1)]);
     const noLocation = "Aucun emplacement repéré pour cette ligne sur cette page.";
-    const { rerender } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop({ noLocation })} />);
+    const atelier = "Aucun emplacement repéré pour ce poste sur cette feuille.";
+    // The review with no line chosen: nothing to say.
+    const { rerender } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop({ noLocation: null })} />);
     await settle();
-    expect(screen.queryByText(noLocation)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aucun emplacement repéré/)).not.toBeInTheDocument();
+    // The atelier always shows a post: one with nothing located on the sheet says so.
+    rerender(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    expect(screen.getByText(atelier)).toHaveAttribute("role", "status");
     rerender(<TakeoffVectorViewer jobId={JOB} planSetId={null} focusItemIds={["99999999-9999-4999-8999-999999999999"]}
       workshop={workshop({ noLocation })} />);
     await settle();

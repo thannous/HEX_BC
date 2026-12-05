@@ -126,8 +126,9 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     const pageRow = new RegExp(`${escaped(relaunchName)}, page 1 : déjà au devis par le métré du \\d{2}/\\d{2}/\\d{4} \\(${escaped(fileName)}\\), 1 ligne`);
     await ui.app.open(targeted);
     await waitForHydration(ui.browser);
-    // A one-line note over the plan says it; its « Voir la couverture » opens the coverage, where the banner lies.
-    await expect(ui.screen.getByText("1 page de ce métré est déjà au devis.", { exact: true })).toBeVisible();
+    // A one-line note over the plan says it (with any other point of the coverage to see, as a count); its « Voir la
+    // couverture » opens the coverage, where the banner lies.
+    await expect(ui.screen.getByText(/^(1 page de ce métré est déjà au devis\.|\d+ points de couverture à voir\.)$/)).toBeVisible();
     await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
     const banner = ui.screen.getByRole("region", REGION, { exact: true });
     await expect(banner).toBeVisible();

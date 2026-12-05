@@ -1068,6 +1068,9 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await replacement.getByRole("button", "Enregistrer le remplacement", { exact: true }).click();
   await expect(control.getByText("Contrôle remplacé.", { exact: true })).toBeVisible();
   await browser.reload();
+  await waitForHydration(browser);
+  // Folded again on arrival.
+  await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
   const active = control.getByRole("list", "Résultats du contrôle d’échelle", { exact: true });
   await expect(active.getByText("Dans la tolérance", { exact: true })).toHaveCount(2, { timeout: 30_000 });
   await expect(active.getByText("Hors tolérance", { exact: true })).toHaveCount(0);

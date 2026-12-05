@@ -78,8 +78,8 @@ type VectorItem = VectorPage["items"][number];
  * posts it shows, and the post's panel (`poste`, with its `posteFooter`). The panels' state is the workshop's (it lives
  * across the posts and sheets the viewer is mounted again for). Two hosts lay it out: the atelier (its « Postes » and
  * « Poste », the defaults) and the targeted review, which names its panels (`names`), adds its own under the posts
- * (`startPanels`), says the note of a line without geometry in its words (`noLocation`) and keeps a resizable end
- * column (`endResize`).
+ * (`startPanels`), says the note of a line without geometry in its words (`noLocation`; `null` while it has no line
+ * chosen) and keeps a resizable end column (`endResize`).
  */
 type Workshop = {
   root: RefObject<HTMLElement | null>;
@@ -98,7 +98,7 @@ type Workshop = {
   blocksNavigation?: RefObject<(() => boolean) | null>;
   names?: WorkshopPanelNames;
   startPanels?: readonly WorkshopPanel[];
-  noLocation?: string;
+  noLocation?: string | null;
   endResize?: WorkspaceEndResize;
 };
 type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
@@ -510,8 +510,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // Page metres back to sheet points, then to screen pixels.
   const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
   const toScreen = (metres: number) => metres * pixelsPerMetre;
-  // Said only for a line in focus (a post of the atelier, the line chosen in the review) that has nothing to draw here.
-  const missingLocation = workshop && page && focus.size > 0 && !page.items.some(({ takeoff_item_id, geometry }) => {
+  // Said of the host's subject (the post of the atelier, the line chosen in the review) when it has nothing to draw here.
+  const missingLocation = workshop && page && workshop.noLocation !== null && !page.items.some(({ takeoff_item_id, geometry }) => {
     if (!focus.has(takeoff_item_id)) return false;
     if (geometry.kind === "surface") return pixelsPerMetre > 0 && (geometry.polygon_m?.length ?? 0) >= 6;
     const zone = geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[geometry.scale_zone];

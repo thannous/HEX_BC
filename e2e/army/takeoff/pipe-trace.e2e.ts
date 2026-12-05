@@ -133,6 +133,9 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await settings.click();
     await expect(viewer.getByRole("region", "Échelles des zones")).toContainText("DÉTAIL A · 1/50");
     await viewer.getByRole("button", "Zoom avant", { exact: true }).click();
+    // Zoomed in, the detail at the right of the sheet lies under the « Décision » column, empty here: folded, it gives
+    // the plan back.
+    await viewer.getByRole("button", "Décision", { exact: true }).click();
     await viewer.getByRole("button", "Suivre cette conduite", { exact: true }).click();
     const click = await browser.evaluate(selector => {
       const svg = document.querySelector<SVGSVGElement>(selector)!;
@@ -149,6 +152,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
       const matrix = line.getScreenCTM();
       if (!matrix) throw new Error("Détail hors écran.");
       const point = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(matrix);
+      // Nothing of the screen covers the axis: the click reaches the plan.
+      if (!svg.parentElement?.contains(document.elementFromPoint(point.x, point.y))) throw new Error("Axe ECS couvert par un panneau.");
       return { x: point.x, y: point.y };
     }, map);
     await browser.mouse.move(click.x, click.y);

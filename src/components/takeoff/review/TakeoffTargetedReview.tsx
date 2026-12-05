@@ -842,7 +842,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               setDpgfRead(value => value + 1);
             } : undefined}
             workshop={{ root: rootRef, postLabel: current?.item.designation ?? "", panels, topEnd: strip, notice,
-              posts: lines, poste: decision, endResize, noLocation: NO_LOCATION,
+              posts: lines, poste: decision, endResize, noLocation: current ? NO_LOCATION : null,
               names: { posts: { title: TARGETED_LINES_TITLE, count: linesCount ?? undefined },
                 poste: { title: TARGETED_DECISION_TITLE, landmark: "complementary" } },
               startPanels: [{ title: TARGETED_COVERAGE_TITLE, count: coverageCount, collapsed: !panels.open.coverage,
