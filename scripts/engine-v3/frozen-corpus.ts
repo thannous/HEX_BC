@@ -11,7 +11,9 @@
  * Chaîne rejouée, celle de l'application :
  *  - brouillon : computeInitialDiscountCents puis computeEstimateBreakdown
  *    (`calculateEstimateSnapshotForItems`, src/lib/estimates/version-totals.ts) ;
- *    normalizeDraftItems (colonnes de ligne écrites par l'éditeur) ;
+ *    normalizeDraftItems (colonnes de ligne écrites par l'éditeur avant SET-C01 ; l'éditeur lui passe
+ *    désormais les tranches et l'autoliquidation, le corpus garde le multiplicateur fixe et le taux de
+ *    la version : il fige des lignes v1 historiques) ;
  *  - v1 envoyée : lignes de normalizeDraftItems, pied de computeEstimateBreakdown, puis
  *    computeStoredDiscountCents et computeReadOnlyTotals (lecture seule de l'éditeur) ;
  *  - v2 : computeReadOnlyTotals vivant, gel par buildEstimateV2SnapshotProjection, puis relecture

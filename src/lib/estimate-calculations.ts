@@ -1602,7 +1602,10 @@ export function computeStoredDiscountCents(
 
 /**
  * Recalculate all draft lines with the current version settings.
- * Ensures values stored in items match the version margin / tax rate.
+ * Ensures values stored in items match the version margin / tax rate. Given the tenant's tiers, a tiered draft takes
+ * the multiplier of the tier its whole cost reaches, and a reverse-charge draft stores no line tax, as
+ * computeEstimateBreakdown and the writers do. Without them, every line takes margin_multiplier and the version tax
+ * rate: the behaviour the frozen engine corpus records.
  */
 export function normalizeDraftItems<
   T extends EstimateItemRecord
@@ -1613,6 +1616,8 @@ export function normalizeDraftItems<
   rateAtelierById,
   rateChantierById,
   isLaborSplitEnabled,
+  marginTiers,
+  vatReverseCharge = false,
 }: {
   items: T[];
   version: EstimateVersionForCalc;
@@ -1630,9 +1635,13 @@ export function normalizeDraftItems<
   rateChantierById?: Map<string, number>;
   isLaborSplitEnabled: boolean;
   calcEngineVersion?: CalcEngineVersion;
+  /** The tenant's tiers: a tiered draft is priced at its applied tier only when they are given. */
+  marginTiers?: MarginTier[];
+  /** A subcontractor draft (VAT reverse charge) stores its lines without tax, as the server does. */
+  vatReverseCharge?: boolean;
 }): T[] {
-  return items.map((item) => {
-    if (item.item_type !== "line") return item;
+  const lines = items.map((item) => {
+    if (item.item_type !== "line") return null;
     const kFo = item.k_fo ?? 1;
     const hMo = item.h_mo ?? 0;
     const hMoMajoration = item.h_mo_majoration ?? 1;
@@ -1653,24 +1662,30 @@ export function normalizeDraftItems<
           0)
       : 0;
     const taxRate = version.tax_rate_bp ?? item.tax_rate_bp ?? 0;
-    const lineValues = computeEstimateLineValues(
-      {
-        ...item,
-        k_fo: kFo,
-        h_mo: hMo,
-        h_mo_majoration: hMoMajoration,
-        k_mo: kMo,
-        tax_rate_bp: taxRate,
-        labor_role_hourly_rate_cents: hourlyRate,
-        labor_role_atelier_hourly_rate_cents: hourlyRateAtelier,
-        labor_role_chantier_hourly_rate_cents: hourlyRateChantier,
-      },
-      {
-        marginMultiplier: version.margin_multiplier,
-        taxRateBp: taxRate,
-        isLaborSplitEnabled,
-      }
-    );
+    const input = {
+      ...item,
+      k_fo: kFo,
+      h_mo: hMo,
+      h_mo_majoration: hMoMajoration,
+      k_mo: kMo,
+      tax_rate_bp: taxRate,
+      labor_role_hourly_rate_cents: hourlyRate,
+      labor_role_atelier_hourly_rate_cents: hourlyRateAtelier,
+      labor_role_chantier_hourly_rate_cents: hourlyRateChantier,
+    };
+    const price = (marginMultiplier: number) => computeEstimateLineValues(input,
+      { marginMultiplier, taxRateBp: vatReverseCharge ? 0 : taxRate, isLaborSplitEnabled });
+    return { kFo, hMo, hMoMajoration, kMo, taxRate, price, costLineCents: price(1).costLineCents };
+  });
+  const marginMultiplier = version.margin_mode === "tiered" && marginTiers
+    ? clampMarginMultiplier(resolveMarginMultiplier(
+        lines.reduce((sum, line) => sum + (line?.costLineCents ?? 0), 0), marginTiers))
+    : version.margin_multiplier;
+  return items.map((item, index) => {
+    const line = lines[index];
+    if (!line) return item;
+    const { kFo, hMo, hMoMajoration, kMo, taxRate } = line;
+    const lineValues = line.price(marginMultiplier);
     return {
       ...item,
       tax_rate_bp: taxRate,

@@ -26,8 +26,11 @@ import type { MarginTier } from "@/lib/estimates/margin-tiers";
 import { applyEstimateV3PreviewToItems, indexEstimateV3Lines, toEstimateV3ItemWrite } from "@/lib/estimates/v3-editor";
 
 type EngineVersionSource = { calc_engine_version?: number | null } | null | undefined;
-type DraftNormalizationInput<T extends EstimateItemRecord> = Omit<Parameters<typeof normalizeDraftItems<T>>[0], "calcEngineVersion"> & {
+type DraftNormalizationInput<T extends EstimateItemRecord> = Omit<Parameters<typeof normalizeDraftItems<T>>[0], "calcEngineVersion" | "marginTiers" | "vatReverseCharge"> & {
   version: Parameters<typeof normalizeDraftItems<T>>[0]["version"] & { status?: string | null };
+  /** The editor prices a tiered draft at its applied tier, and a reverse-charge draft without line tax, as the server does. */
+  marginTiers: MarginTier[];
+  vatReverseCharge: boolean;
 };
 
 /** Moteur de la version ouverte : 1, 2 ou 3 ; au-delà, refus nommé (jamais relu comme une v1). */

@@ -59,11 +59,11 @@ export function prepareEstimateEditorRead(
     rateAtelierById: new Map(roles.map((role) => [role.id, resolveLaborRoleHourlyRate(role, "atelier")])),
     rateChantierById: new Map(roles.map((role) => [role.id, resolveLaborRoleHourlyRate(role, "chantier")])),
     isLaborSplitEnabled,
+    marginTiers: confirmed.marginTiers,
+    vatReverseCharge: confirmed.version.contractor_role === "subcontractor",
   };
   const items = normalizeEditorDraftItems(context);
-  const discountCents = resolveEditorInitialDiscountCents({
-    ...context, marginTiers: confirmed.marginTiers,
-  });
+  const discountCents = resolveEditorInitialDiscountCents(context);
   const settings = buildEditorSettingsFromVersion(confirmed.version, {
     discountCents, marginTiers: confirmed.marginTiers,
   });
