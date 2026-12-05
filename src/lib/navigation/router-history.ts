@@ -9,24 +9,39 @@
  * wait on a request to the server. Back onto an entry without the marker makes the router reload the document
  * (`handlePopState` in `next/dist/client/components/app-router.js`), and the page loses its focus and what is open.
  *
- * Marking the current entry first keeps every entry the page writes restorable. The router restores an entry without
- * its tree from the tree on screen (its restore reducer); a later write of the router completes the entry only while it
- * is still the current one.
+ * The current entry is completed first with the marker and the route tree the router last wrote for this page: Back
+ * onto it, or onto an entry written from it, restores this page, even from another page of the application (the
+ * router's restore reducer renders the entry's tree, and the tree on screen only when the entry has none). Without a
+ * known tree for this page the entry is left as it is: the router then reloads it on Back, which shows the right page.
  */
 export function writeRouterHistory(mode: "push" | "replace", url: string | URL) {
+  rememberRouterEntry();
   const state: unknown = window.history.state;
-  if (!isRouterEntry(state)) {
+  const tree = lastRouterEntry?.path === window.location.pathname ? lastRouterEntry.tree : undefined;
+  if (!hasRouterTree(state) && tree !== undefined) {
     // A state that carries the marker goes through Next's patch as it is, without a second catch-up.
-    window.history.replaceState({ ...(isRecord(state) ? state : {}), __NA: true }, "", window.location.href);
+    window.history.replaceState({ ...(isRecord(state) ? state : {}), __NA: true, [TREE]: tree }, "", window.location.href);
   }
   if (mode === "push") window.history.pushState(null, "", url);
   else window.history.replaceState(null, "", url);
 }
 
+/**
+ * Keeps the route tree of the current entry when the router wrote it, for the entries of the same page it has not
+ * written. A page that writes with `writeRouterHistory` calls it once it is shown, after the router's write.
+ */
+export function rememberRouterEntry() {
+  const state: unknown = window.history.state;
+  if (hasRouterTree(state)) lastRouterEntry = { path: window.location.pathname, tree: state[TREE] };
+}
+
+const TREE = "__PRIVATE_NEXTJS_INTERNALS_TREE";
+let lastRouterEntry: { path: string; tree: unknown } | null = null;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isRouterEntry(state: unknown) {
-  return isRecord(state) && state.__NA === true;
+function hasRouterTree(state: unknown): state is Record<string, unknown> {
+  return isRecord(state) && state.__NA === true && state[TREE] != null;
 }

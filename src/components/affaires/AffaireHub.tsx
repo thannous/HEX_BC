@@ -102,7 +102,7 @@ import { usePageNavigation } from "@/components/shell/page-navigation";
 import { AFFAIRE_SECTION_LABELS, affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
-import { writeRouterHistory } from "@/lib/navigation/router-history";
+import { rememberRouterEntry, writeRouterHistory } from "@/lib/navigation/router-history";
 import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
@@ -547,6 +547,8 @@ export function AffaireHub({
   useEffect(() => {
     if (activeSection === "overview" || activeSection === "submission") setJourneyRequested(true);
   }, [activeSection]);
+  // The route tree the router wrote for the hub, for the entries it has not written (router-history.ts).
+  useEffect(() => { rememberRouterEntry(); }, []);
   const selectSection = useCallback((section: AffaireWorkbenchSection) => {
     setActiveSection(section);
     setDetailsOpen(false);
