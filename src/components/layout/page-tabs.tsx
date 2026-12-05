@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { cn } from "@/lib/utils";
 
-import { useHasShellSection } from "./shell-sections";
+import { useHasNavSection } from "./nav-sections";
 
 import styles from "./page-layout.module.css";
 
@@ -44,7 +44,7 @@ export function PageTabs({ label, tabs, section }: {
   /** The sidebar item (nav id) the tabs belong to: a user whose navigation lacks it sees no tabs. */
   section?: string;
 }) {
-  const visible = useHasShellSection(section);
+  const visible = useHasNavSection(section);
   const pathname = usePathname() ?? "";
   const current = currentPageTab(pathname, tabs);
   const navRef = useRef<HTMLElement>(null);

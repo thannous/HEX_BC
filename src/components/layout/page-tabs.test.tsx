@@ -7,12 +7,12 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean }) => <a data-prefetch={String(prefetch)} {...props} />,
 }));
 
+import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
 import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 import { activeDashboardNavItem, isDashboardNavItemActive } from "@/lib/navigation/dashboard-nav-active";
 import { REFERENTIEL_TABS, TARIFS_TABS } from "@/lib/navigation/section-tabs";
 
 import { currentPageTab, PageTabs } from "./page-tabs";
-import { ShellSectionsProvider } from "./shell-sections";
 
 function renderTabs(pathname: string) {
   navigation.pathname = pathname;
@@ -62,10 +62,15 @@ describe("sections in the sidebar", () => {
 
   it("shows a section's tabs only to a user whose navigation holds the section", () => {
     navigation.pathname = "/dashboard/estimates/assemblies";
+    const profile = (tenant_role: UserProfile["tenant_role"]): UserProfile => ({
+      id: "user-fictif", full_name: "Utilisateur fictif", phone: null, job_title: null, work_email: null,
+      role: "buyer", ui_mode: "expert", tenant_id: "tenant-fictif", tenant_role,
+    });
     const tabs = <PageTabs label="Pages du référentiel" tabs={REFERENTIEL_TABS} section="referentiel" />;
-    const { rerender } = render(<ShellSectionsProvider value={new Set(["takeoff"])}>{tabs}</ShellSectionsProvider>);
+    const { unmount } = render(<UserProvider initialUserEmail="fictif@example.test" initialProfile={profile("director")}>{tabs}</UserProvider>);
     expect(screen.queryByRole("navigation", { name: "Pages du référentiel" })).toBeNull();
-    rerender(<ShellSectionsProvider value={new Set(["referentiel"])}>{tabs}</ShellSectionsProvider>);
+    unmount();
+    render(<UserProvider initialUserEmail="fictif@example.test" initialProfile={profile("admin")}>{tabs}</UserProvider>);
     expect(screen.getByRole("navigation", { name: "Pages du référentiel" })).toBeInTheDocument();
   });
 });
