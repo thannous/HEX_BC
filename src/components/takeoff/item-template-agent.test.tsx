@@ -88,7 +88,9 @@ describe("the preview of a template asked by an agent", () => {
 
     // A second request never replaces the preview the member is reading.
     expect(await execute("ouvrir_apercu_gabarit", { gabarit: "entreprise:plomberie" })).toEqual({ erreur: ITEM_TEMPLATE_PREVIEW_OPEN });
-    expect(await within(screen.getByRole("dialog")).findByRole("status")).toHaveTextContent(`Demande de l’assistant refusée : ${ITEM_TEMPLATE_PREVIEW_OPEN}`);
+    // Among the dialog's status regions (its footer's note says what is kept), the one that says the refusal.
+    const refusal = await within(screen.getByRole("dialog")).findByText(`Demande de l’assistant refusée : ${ITEM_TEMPLATE_PREVIEW_OPEN}`);
+    expect(refusal).toHaveAttribute("role", "status");
     const confirm = screen.getByRole("button", { name: "Confirmer l’application" });
     expect(confirm).toHaveAttribute("data-agent-confirm");
     expect(request).toHaveBeenCalledTimes(1);
@@ -132,9 +134,10 @@ describe("the preview of a template asked by an agent", () => {
     await waitFor(() => expect(window.location.search).toBe("?postes=liste"));
     cancel.abort();
     await expect(answer).resolves.toEqual({ erreur: "La consultation a été interrompue." });
-    expect(await screen.findByRole("status")).toHaveTextContent("Demande de l’assistant refusée : La consultation a été interrompue.");
+    const refusal = await screen.findByText("Demande de l’assistant refusée : La consultation a été interrompue.");
+    expect(refusal.closest("[role=status]")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(refusal).not.toBeInTheDocument();
   });
 
   it("does not ask for a preview after the user switches to an earlier analysis while the list loads", async () => {

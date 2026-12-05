@@ -66,3 +66,19 @@ it("discards a refused review and requires a new selection before confirming aga
   expect(screen.getByRole("button", { name: "Voir l’aperçu" })).toBeDisabled();
   expect(request).toHaveBeenCalledTimes(2);
 });
+
+it("describes the choice by what it asks, the preview by what the list becomes, and the confirmation by what to check", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ ok: true, data: preview })));
+  render(<ApplyItemTemplateDialog projectId="affaire" options={[{ source, title: "Sanitaires" }]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Appliquer un gabarit" }));
+  expect(await screen.findByRole("dialog", { description: "Choisissez les postes à reprendre dans cette affaire." })).toBeVisible();
+  // Nothing chosen yet: the preview cannot be asked.
+  expect(screen.getByRole("button", { name: "Voir l’aperçu" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Sanitaires" }));
+  fireEvent.click(screen.getByRole("button", { name: "Voir l’aperçu" }));
+  const confirm = await screen.findByRole("button", { name: "Confirmer l’application" });
+  expect(confirm).toBeEnabled();
+  expect(confirm).toHaveAccessibleDescription(
+    "Vérifiez les postes et les unités avant de confirmer. Les mesures, corrections et preuves de l’affaire sont conservées.");
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^Liste après application 1\s*poste .*Gabarit Sanitaires/);
+});
