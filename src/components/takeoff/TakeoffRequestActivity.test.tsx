@@ -131,7 +131,10 @@ describe("TakeoffRequestActivity", () => {
     )));
     const [row] = units();
     // Read without pressing anything, in the plan's own row; never in a title alone.
-    expect(within(row).getByText("Le PDF est invalide ou protégé.")).toBeVisible();
+    const reason = within(row).getByText("Le PDF est invalide ou protégé.");
+    expect(reason).toBeVisible();
+    // On the line of the state it explains, not on a line of its own.
+    expect(reason.parentElement).toHaveTextContent(/^Échec/);
     expect(row.querySelector("[title]")?.getAttribute("title") ?? "").not.toMatch(/Le PDF est invalide/);
     const detail = within(row).getByRole("button", { name: /^Détail de l’état de / });
     expect(detail).toHaveAttribute("aria-expanded", "false");

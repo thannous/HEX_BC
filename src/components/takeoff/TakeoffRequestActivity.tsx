@@ -117,10 +117,10 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   const grouped = units.format === "grouped";
 
   return (
-    <RegisterTableScroll label={grouped ? "Liste de l’analyse groupée" : "Liste des plans de l’analyse"} className="takeoff-request-units">
+    <RegisterTableScroll label={grouped ? "Liste de l’analyse groupée" : "Liste des plans de l’analyse"} className="register-table-frame takeoff-request-units">
       {/* The register's table: one line per plan, the plan's name cut to one line (whole in its title), the state as a
-          sign and its word, the date in mono and the row's gestures as quiet buttons. What a plan has more to say (why it
-          stopped, the plans of a grouped reading) wraps under its name. */}
+          sign and its word (and, for a plan that stopped, why), the date in mono and the row's gestures as quiet buttons.
+          The plans of a grouped reading list under its name. */}
       <table className="register-table" data-register="synthese" aria-label={grouped ? "Analyse groupée" : "Plans de l’analyse"}>
         <thead>
           <tr>
@@ -182,6 +182,8 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                   <span className="inline-flex items-center gap-2">
                     {sign ? <StateSign kind={sign} /> : null}
                     {describeTakeoffRequestUnitState(unit, job)}
+                    {/* Why the plan stopped, on the line of its signed state, read without pressing anything. */}
+                    {failure ? <span className="takeoff-request-unit-reason">{failure}</span> : null}
                     {notes.length > 0 ? (
                       <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
                         aria-expanded={detailOpen} aria-controls={detailId} aria-label={`Détail de l’état de ${name}`}
@@ -196,9 +198,6 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                       </Button>
                     ) : null}
                   </span>
-                  {/* Why the plan stopped, under its signed state without pressing anything: the reason a failed plan
-                      gives, wrapped rather than cut. */}
-                  {failure ? <span className="takeoff-request-unit-reason">{failure}</span> : null}
                 </td>
                 <td className="typo-data text-muted-foreground">
                   {/* The analysis's own last transition (created, started, ended), never a renewal of its lease. */}
