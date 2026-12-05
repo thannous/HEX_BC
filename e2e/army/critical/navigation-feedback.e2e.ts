@@ -54,7 +54,9 @@ armyTest("LOAD02 affaire filters and favorites stay busy until the server respon
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
   ownEstimate(army, estimate);
   await app.open("/dashboard/affaires");
-  await expect(screen.getByRole("heading", name, { exact: true })).toBeVisible();
+  // From 1280 px the affaires are the register's table, in either mode: each named by its row header, its link to the
+  // affaire (narrower screens list them as cards titled by the name).
+  await expect(screen.getByRole("rowheader", name, { exact: true })).toBeVisible();
   const filterGate = requestGate();
   let filterRequested = false;
   await browser.route("**/dashboard/affaires?**", async (route) => {
@@ -75,7 +77,7 @@ armyTest("LOAD02 affaire filters and favorites stay busy until the server respon
     filterGate.release();
   }
   await expect(screen.getByRole("region", "Liste des affaires")).toHaveAttribute("aria-busy", "false");
-  await expect(screen.getByRole("heading", name, { exact: true })).toBeVisible();
+  await expect(screen.getByRole("rowheader", name, { exact: true })).toBeVisible();
   await expect(screen.getByText("Actualisation des affaires…", { exact: true })).toHaveCount(0);
 
   const favoriteGate = requestGate();
