@@ -22,14 +22,15 @@ Dès 64rem, l'écran publie dans la barre d'état les faits du document : `usePa
 
 Avec l'assistant, le cadre offre dès 64rem une entrée près de la barre d'outils et, au-dessus, une place où il flotte.
 
-« Plan seul » (près de la barre d'outils, ou M hors saisie) ne laisse, coquille comprise, que plan, barre, bandeau, alertes et entrée de l'assistant ; tout revient intact. Éteint à chaque montage ; `planOnly={false}` sans plan.
+« Plan seul » (près de la barre d'outils, ou M hors saisie) ne laisse, coquille comprise, que plan, barre, bandeau, alertes et entrée de l'assistant ; tout revient intact. Du `notice` reste ce qui avertit : une note à ton, un bandeau `warns`, une alerte. Éteint à chaque montage ; `planOnly={false}` sans plan.
 
 ## Clavier
 
 - F6 passe au volet suivant (canvas, onglets, bandeau, panneaux de gauche puis de droite, barre d'outils) et Maj+F6 au précédent. Chaque volet retrouve son focus. La note n'est pas un volet : son bouton se joint par Tab.
 - Sans `onClose`, aucun onglet ne se ferme ; `name` nomme un onglet que son libellé ne distingue pas (deux pages).
 - Dans les onglets, les flèches déplacent le focus et Entrée ou Espace ouvre le document. Suppr ou la croix demande la fermeture : l'écran retire l'onglet, ou le garde pour confirmer. Le focus passe à l'onglet voisin ou au canvas après le dernier. La croix sert au pointeur ; l'écran offre aussi la fermeture en menu.
-- La barre d'outils est un seul arrêt de tabulation, parcouru aux flèches. L'outil actif reste enfoncé ; l'infobulle montre son raccourci, lié par l'écran. Outre `WorkspaceToolButton` (`pressed` : bascule ; `expanded`, `controls` : ouvre un panneau), `WorkspaceToolLink` ouvre une page, `WorkspaceToolbarText` lit une position et `WorkspaceToolAction` pose une décision avec sa touche en indice ; `primary` la met à l'encre, une par écran. Désactivés, ils restent atteignables (`aria-disabled`).
+- La barre d'outils est un seul arrêt de tabulation, parcouru aux flèches. L'outil actif reste enfoncé ; l'infobulle montre son raccourci, lié par l'écran. Outre `WorkspaceToolButton` (`pressed` : bascule ; `expanded`, `controls` : ouvre un panneau), `WorkspaceToolLink` ouvre une page, `WorkspaceToolbarText` lit une position et `WorkspaceToolAction` pose une décision avec sa touche en indice ; `primary` la met à l'encre, une par écran. Désactivés, ils restent atteignables (`aria-disabled`). `WorkspaceToolbarSelect` choisit parmi des options depuis une lecture (la page lue) ; `WorkspaceToolbarStack` empile des rangées et laisse le pointeur au plan entre elles.
+- Une touche nue ne décide que si `bareKeyMayDecide(event, root)` l'accorde : depuis le travail ou sans focus, jamais depuis `top`, `topEnd`, l'assistant, un champ ou un dialogue (`bareKeyWithheld` est la garde commune, M compris).
 
 ## Panneaux
 
@@ -37,11 +38,11 @@ Le titre nomme la région et la replie. `landmark="complementary"` en fait un as
 
 ## Largeurs
 
-De 80rem, les colonnes mesurent 18rem et 20rem ; de 64rem à 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées sauf choix déjà fait, une ouverte à la fois. La note y est pleine largeur, le plan dessous. Le bandeau du haut passe sous les onglets, à droite, faute de place.
+De 80rem, les colonnes mesurent 18rem et 20rem ; de 64rem à 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées sauf choix déjà fait, une ouverte à la fois : la dernière utilisée reste, et un repli du cadre, qui n'est pas le choix du membre, se défait seul. La racine porte alors `data-workspace-narrow`, que lisent mesures et parcours. Un panneau d'outil hors `WorkspacePanel` suit la règle par `useWorkspaceToolSheet(open, close)`. La note y est pleine largeur, le plan dessous. Le bandeau du haut passe sous les onglets, à droite, faute de place.
 
-Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`, `max`), laissant un tiers au canvas. Son séparateur se glisse ou suit les flèches, Début et Fin.
+Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`, `max`), laissant un tiers au canvas. Son séparateur se glisse ou suit les flèches, Début et Fin. La colonne a la hauteur de ses panneaux : dessous, le plan garde le pointeur.
 
-La zone libre se lit avec `workspaceFreeArea` ou `useWorkspaceFreeArea(ref)`, qui suit les panneaux ; `WorkspaceFreeArea` y pose un document à cadre propre.
+La zone libre se lit avec `workspaceFreeArea` ou `useWorkspaceFreeArea(ref)`, qui suit les panneaux ; `watchWorkspaceFreeArea(element, onChange)` prévient un dessin qui s'y ajuste ; `WorkspaceFreeArea` y pose un document à cadre propre.
 
 ## Adopter l'espace sur un écran
 

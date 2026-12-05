@@ -19,12 +19,12 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 | `KeyFigure` (`ui/key-figure`) | Le chiffre clé d'une carte ou d'un panneau, avec sa ligne méta, son unité et sa note ; `tone` s'il dit un état. Sans chiffre, un tiret discret, unité à côté. |
 | `KeyFigureGrid` (`ui/key-figure-grid`) | Les chiffres d'une période, filets entre eux. |
 | `StackedBar` (`ui/stacked-bar`) | Les parts d'un total sur un filet, nommé et décrit ; `StackedBarSwatch` pour sa légende. |
-| `RegisterPageHeader` (`ui/register-page-header`) | L'en-tête d'une page de synthèse : méta, titre, étiquette, actions. |
+| `RegisterPageHeader` (`ui/register-page-header`) | L'en-tête d'une page de synthèse : méta, titre, étiquette, actions. L'écran lui remet ses actions nues : l'en-tête tient leur rangée, qui passe à la ligne. |
 | `JourneySectionHeader` (`journey/JourneyPage`) | Une section sous ce titre : h2 Geist 22 / 600, étiquette, une ligne de faits, actions. |
-| `RegisterCard` (`ui/register-card`) | Une carte posée nommée par son titre (sans titre sous un en-tête de section), avec son fait et son pied ; `RegisterTableScroll` et `RegisterCardNote` pour son tableau ou sa phrase vide. |
+| `RegisterCard` (`ui/register-card`) | Une carte posée nommée par son titre (sans titre sous un en-tête de section), avec son fait et son pied (`fact` et `actions` exigent un titre) ; `RegisterTableScroll` et `RegisterCardNote` pour son tableau ou sa phrase vide. |
 | `CellInput` (`ui/cell-input`) | Un champ lu comme une cellule de tableau. |
 | `StickyActionBar` (`ui/sticky-action-bar`) | Les actions d'une longue page au pied de l'écran, l'état du travail à gauche. |
-| `TaskDialogContent` (`ui/task-dialog`) | Le cadre d'une tâche en dialogue : titre et ligne méta figés, corps seul défilant, pied avec la note à gauche et les actions à droite, une seule à l'encre. |
+| `TaskDialogContent` (`ui/task-dialog`) | Le cadre d'une tâche en dialogue : titre et ligne méta figés, corps seul défilant, pied avec la note à gauche et les actions à droite, une seule à l'encre ; `opensInField` quand la tâche est d'écrire : le dialogue s'ouvre dans son premier champ. |
 | `TaskOutcome`, `TaskSection`, `TaskReason` (`ui/task-dialog`) | Dans ce cadre : le résultat d'abord, les parties titrées avec leur compte, la raison qui retient la confirmation. |
 | `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite ; une valeur longue (un nom de fichier en `OneLine`) prend la place que les termes laissent une fois sur une ligne. |
 | `Steps` (`ui/steps`) | Des étapes numérotées : texte, à choisir (`mode="select"`) ou à déplier (`mode="expand"`), état, étiquette, barre hachurée de l'étape en cours. |
