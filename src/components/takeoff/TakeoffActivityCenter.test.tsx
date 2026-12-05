@@ -4,7 +4,7 @@ import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { buttonVariants } from "@/components/ui/button";
 
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
-import { fixtureActivityResponse, fixtureJob, fixtureThreePlans } from "@/lib/takeoff/request-activity.test-fixtures";
+import { FIXTURE_REQUEST, fixtureActivityResponse, fixtureJob, fixtureThreePlans } from "@/lib/takeoff/request-activity.test-fixtures";
 import type { TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
 const useSWRMock = vi.hoisted(() => vi.fn());
@@ -53,7 +53,11 @@ vi.mock("./TakeoffApplicationHistoryTab", () => ({
 }));
 
 // The reading card has its own tests (TakeoffAnalysisOverview.test.tsx); here only its presence matters.
-vi.mock("./TakeoffAnalysisOverview", () => ({ TakeoffAnalysisOverview: () => <p>Lecture affichée</p> }));
+const overviewProps = vi.hoisted(() => ({ last: null as null | { reviewLeads?: boolean } }));
+vi.mock("./TakeoffAnalysisOverview", () => ({ TakeoffAnalysisOverview: (props: { reviewLeads?: boolean }) => {
+  overviewProps.last = props;
+  return <p>Lecture affichée</p>;
+} }));
 
 // The table of items has its own tests (item-table/TakeoffItemTable.test.tsx).
 vi.mock("./item-table/TakeoffItemTable", () => ({ TakeoffItemTable: () => null }));
@@ -277,21 +281,51 @@ describe("TakeoffActivityCenter", () => {
     expect(screen.queryByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeNull();
   });
 
-  // One ink button per page: the reading card's review leads once it is shown, the next step keeps its destination in
-  // outline; without the card (the affaire hub's own variants) the next step stays the primary action.
-  it("leaves the primary action to the reading card once it is shown", () => {
-    const step = () => {
-      const heading = screen.getByRole("heading", { name: "Premiers plans prêts à revoir" });
-      const scope = heading.closest("section, [role='region'], div") as HTMLElement;
-      return within(scope.parentElement as HTMLElement).getAllByRole("link").find((link) => link.className.includes("max-w-full"));
-    };
+  // One place says what to do now, with the page's one ink button. Three states: the reading's review is the next step
+  // (no next-step card, « Ouvrir la revue » leads); a reading is shown but the step is another (the card leads, the
+  // review steps back to outline); no reading yet (the card leads).
+  describe("the next step", () => {
+    // A is ready in the latest request: the step is its review, the review the reading card opens.
     const requestActivity = fixtureActivityResponse(fixtureThreePlans());
-    renderCenter({ requestActivity });
-    expect(step()?.className).toBe(buttonVariants({ variant: "primary", className: "max-w-full" }));
-    cleanup();
-    renderCenter({ requestActivity, analysisOverview: true });
-    expect(screen.getByText("Lecture affichée")).toBeInTheDocument();
-    expect(step()?.className).toBe(buttonVariants({ variant: "outline", className: "max-w-full" }));
+    const withJobs = { ...EMPTY_RESPONSE, pagination: { limit: 20, offset: 0, total: 1 }, jobs: [{ jobId: fixtureJob("a"),
+      launchRequestId: FIXTURE_REQUEST, createdAt: "2026-11-21T09:00:05.000Z" }] } as unknown as TakeoffActivityCenterResponse;
+    const stepAction = () => screen.getAllByRole("link").find((link) => link.className.includes("max-w-full"));
+
+    it("says the reading's review once, by the reading card, when it is the next step", () => {
+      renderCenter({ requestActivity, response: withJobs, analysisOverview: true });
+      expect(screen.getByText("Lecture affichée")).toBeInTheDocument();
+      expect(overviewProps.last?.reviewLeads).toBe(true);
+      expect(screen.queryByRole("region", { name: "Métré de l’affaire" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeNull();
+      // The step is still announced, and the facts and the way to the plans join the analyses' card.
+      expect(screen.getAllByRole("status").some((status) => status.textContent === "Premiers plans prêts à revoir")).toBe(true);
+      const tracking = screen.getByRole("region", { name: "Suivi des analyses" });
+      expect(within(tracking).getByTestId("takeoff-tracking-facts")).toHaveTextContent(
+        "Analyses en cours : 0 · Analyses exploitables : 0 · Jeux de plans : 0");
+      expect(within(tracking).getByRole("link", { name: "Gérer les plans" })).toBeInTheDocument();
+      expect(stepAction()).toBeUndefined();
+    });
+
+    it("leads with the next-step card when the reading shown is not the one the step is about", () => {
+      searchParams = new URLSearchParams("lectureAnalyse=request%3A30000000-0000-4000-8000-000000000009");
+      renderCenter({ requestActivity, response: withJobs, analysisOverview: true });
+      expect(overviewProps.last?.reviewLeads).toBe(false);
+      expect(screen.getByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeVisible();
+      expect(stepAction()?.className).toBe(buttonVariants({ variant: "primary", className: "max-w-full" }));
+      expect(screen.getByRole("complementary", { name: "Repères des métrés" })).toBeInTheDocument();
+      expect(screen.queryByTestId("takeoff-tracking-facts")).toBeNull();
+    });
+
+    it("leads with the next-step card before any reading", () => {
+      renderCenter({ requestActivity, analysisOverview: false });
+      expect(screen.getByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeVisible();
+      expect(stepAction()?.className).toBe(buttonVariants({ variant: "primary", className: "max-w-full" }));
+      cleanup();
+      // The overview's empty history is shown; nothing in it is the page's primary action.
+      renderCenter({ analysisOverview: true });
+      expect(overviewProps.last?.reviewLeads).toBe(false);
+      expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBeInTheDocument();
+    });
   });
 
   // Lot 3 PR 4 stopped the list of analyses polling on its own (it was read every 20 s while a row waited); the light

@@ -5,7 +5,7 @@ import { formatItemCount } from "@/lib/takeoff/item-table-labels";
 
 /**
  * The gestures on the ticked items, on one line above the table: the count and its scope, the whole filter in one tick,
- * then every gesture as an outline button — none of them is the page's one primary action.
+ * then, once rows are ticked, every gesture as an outline button — none of them is the page's one primary action.
  */
 export function ItemSelectionToolbar({ counts, scopeLabel, filterTotal, entries, busy, onSelectFilter, onClear, onAccept,
   onSetAside, onRemeasure, onReinstate, onEntry }: {
@@ -33,16 +33,21 @@ export function ItemSelectionToolbar({ counts, scopeLabel, filterTotal, entries,
           Sélectionner les {formatItemCount(filterTotal, "résultat", "résultats")} du filtre
         </Button>
       ) : null}
-      {counts.total > 0 ? <Button variant="ghost" size="sm" className={touch} onClick={onClear}>Vider la sélection</Button> : null}
-      <Button size="sm" variant="outline" className={touch} disabled={counts.accept_measured === 0 || busy} onClick={onAccept}>
-        Accepter les mesurés sans anomalie ({counts.accept_measured})
-      </Button>
-      <Button size="sm" variant="outline" className={touch} disabled={counts.set_aside === 0 || busy} onClick={onSetAside}>
-        Écarter la sélection ({counts.set_aside})
-      </Button>
-      <Button size="sm" variant="outline" className={touch} disabled={counts.remeasure === 0 || busy} onClick={onRemeasure}>
-        Demander une nouvelle mesure ({counts.remeasure})
-      </Button>
+      {/* The gestures come with a selection: before one, they would be three disabled buttons widening the head. */}
+      {counts.total > 0 ? (
+        <>
+          <Button variant="ghost" size="sm" className={touch} onClick={onClear}>Vider la sélection</Button>
+          <Button size="sm" variant="outline" className={touch} disabled={counts.accept_measured === 0 || busy} onClick={onAccept}>
+            Accepter les mesurés sans anomalie ({counts.accept_measured})
+          </Button>
+          <Button size="sm" variant="outline" className={touch} disabled={counts.set_aside === 0 || busy} onClick={onSetAside}>
+            Écarter la sélection ({counts.set_aside})
+          </Button>
+          <Button size="sm" variant="outline" className={touch} disabled={counts.remeasure === 0 || busy} onClick={onRemeasure}>
+            Demander une nouvelle mesure ({counts.remeasure})
+          </Button>
+        </>
+      ) : null}
       {counts.reinstate > 0 ? (
         <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={onReinstate}>
           Réintégrer ({counts.reinstate})

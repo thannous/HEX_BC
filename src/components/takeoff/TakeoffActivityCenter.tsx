@@ -12,7 +12,7 @@ import {
   type TakeoffActivityCenterResponse,
 } from "@/lib/takeoff/client";
 import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-shared";
-import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
+import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM, takeoffAnalysisSelectionKey } from "@/lib/takeoff/atelier-proof";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import {
@@ -472,12 +472,23 @@ function TakeoffActivityCenterView({
     ? resolveErrorTitle(errorStatus)
     : nextStep?.title ?? (isSlowLoading ? "Le chargement prend plus de temps que prévu…" : "");
 
-  // One ink button per page: once the reading card of the overview is shown, its review is the primary action and the
-  // next step keeps its destination in outline; on an empty affaire or in preparation, the next step leads.
+  // One place says what to do now. When the reading card shows the analysis the next step is about and that step is its
+  // review, « Ouvrir la revue » says it: the next-step card would only repeat it (its announcement stays mounted).
+  // Otherwise the card leads, under the page's header, and the reading's review steps back to an outline button.
   const readingShown = Boolean(analysisOverview) && (Boolean(lightData?.current) || hasAnalyses);
+  const leading = requestLeads && currentRequest
+    ? { key: takeoffAnalysisSelectionKey({ kind: "request", id: currentRequest.id }),
+      jobs: (currentRequest.units?.units ?? []).filter(({ reviewable }) => reviewable).map(({ jobId }) => jobId) }
+    : latestJob && !latestJob.launchRequestId
+      ? { key: takeoffAnalysisSelectionKey({ kind: "job", id: latestJob.jobId }), jobs: [latestJob.jobId] } : null;
+  const selectedReading = searchParams.get(TAKEOFF_ANALYSIS_PARAM);
+  const stepReview = nextStep?.action?.kind === "href" ? /\/takeoff\/([^/?#]+)\/review(?:[?#]|$)/.exec(nextStep.action.href)?.[1] : undefined;
+  const reviewIsNext = readingShown && !pageError && !linked && showTracking && leading !== null
+    && (!selectedReading || selectedReading === leading.key) && stepReview !== undefined && leading.jobs.includes(stepReview);
   function renderNextAction(action: TakeoffNextStepAction | null) {
     if (!action) return null;
-    const variant = readingShown ? "outline" : "primary";
+    // The card is shown only when its step is not the reading's review: its action is then the page's one ink button.
+    const variant = "primary";
     // A plan file name in the label keeps one line; the button's name stays the whole label.
     const content = <><OneLine className="max-w-[24rem]">{action.label}</OneLine><ArrowRight size={14} aria-hidden="true" /></>;
     return action.kind === "href" ? (
@@ -505,6 +516,7 @@ function TakeoffActivityCenterView({
       overview={analysisOverview ? {
         canManageTemplate: analysisOverview.canManageTemplate,
         emptyAction: analysisOverview.emptyAction,
+        reviewLeads: Boolean(analysisOverview.only) || reviewIsNext,
         standaloneJobs: (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
           .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId))),
       } : undefined}
@@ -524,59 +536,59 @@ function TakeoffActivityCenterView({
     return <div className="journey-page">{header}{requestPanel}</div>;
   }
 
+  const facts = [
+    { label: "Analyses en cours", value: countFact(counters?.technicalJobs) },
+    { label: "Analyses exploitables", value: countFact(counters?.usableJobs) },
+    { label: "Jeux de plans", value: formatCount(planSets.length) },
+  ];
+  const plansLink = (
+    <JourneyTextLink href={`/dashboard/affaires/${projectId}/plans`}>
+      Gérer les plans
+    </JourneyTextLink>
+  );
+
   return (
     <div className="journey-page">
       {header}
-      {analysisOverview ? requestPanel : null}
+      {/* Always mounted, so a step that changes by itself is announced even when the card is not shown. */}
+      <p className="sr-only" role="status">{announcement}</p>
+      {reviewIsNext ? null : (
+        <div className="journey-grid">
+          <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
+            {pageError ? (
+              <JourneyNext
+                title={resolveErrorTitle(errorStatus)}
+                description={errorMessage}
+                action={
+                  <Button variant="outline" onClick={() => (refused ? refreshEverything() : void mutateSummary())}>
+                    Réessayer
+                  </Button>
+                }
+              />
+            ) : nextStep ? (
+              <JourneyNext
+                title={nextStep.title}
+                description={nextStep.description}
+                action={renderNextAction(nextStep.action)}
+              />
+            ) : (
+              <div className="journey-panel-body">
+                <p className="text-sm text-muted-foreground">
+                  {isSlowLoading
+                    ? "Le chargement prend plus de temps que prévu…"
+                    : "Chargement des analyses…"}
+                </p>
+              </div>
+            )}
+          </JourneyPanel>
 
-      <div className="journey-grid">
-        <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
-          <p className="sr-only" role="status">{announcement}</p>
-          {pageError ? (
-            <JourneyNext
-              title={resolveErrorTitle(errorStatus)}
-              description={errorMessage}
-              action={
-                <Button variant="outline" onClick={() => (refused ? refreshEverything() : void mutateSummary())}>
-                  Réessayer
-                </Button>
-              }
-            />
-          ) : nextStep ? (
-            <JourneyNext
-              title={nextStep.title}
-              description={nextStep.description}
-              action={renderNextAction(nextStep.action)}
-            />
-          ) : (
-            <div className="journey-panel-body">
-              <p className="text-sm text-muted-foreground">
-                {isSlowLoading
-                  ? "Le chargement prend plus de temps que prévu…"
-                  : "Chargement des analyses…"}
-              </p>
-            </div>
-          )}
-        </JourneyPanel>
-
-        <JourneyFacts
-          label="Repères des métrés"
-          facts={[
-            { label: "Analyses en cours", value: countFact(counters?.technicalJobs) },
-            { label: "Analyses exploitables", value: countFact(counters?.usableJobs) },
-            { label: "Jeux de plans", value: formatCount(planSets.length) },
-          ]}
-        >
-          <div className="journey-facts-actions">
-            <JourneyTextLink href={`/dashboard/affaires/${projectId}/plans`}>
-              Gérer les plans
-            </JourneyTextLink>
-          </div>
-          {help}
-        </JourneyFacts>
-      </div>
-
-      {!analysisOverview ? requestPanel : null}
+          <JourneyFacts label="Repères des métrés" facts={facts}>
+            <div className="journey-facts-actions">{plansLink}</div>
+            {help}
+          </JourneyFacts>
+        </div>
+      )}
+      {requestPanel}
       {!analysisOverview && !refused ? <>{itemTable}{itemList}</> : null}
       {/* Give the keyboard back to the control that opened the reading. */}
       {refused ? null : <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey} />}
@@ -585,7 +597,15 @@ function TakeoffActivityCenterView({
       {showTracking ? (
         <section className="journey-panel" aria-labelledby="takeoff-tracking-heading">
           <header className="journey-panel-heading">
-            <h2 id="takeoff-tracking-heading">Suivi des analyses</h2>
+            <div className="min-w-0">
+              <h2 id="takeoff-tracking-heading">Suivi des analyses</h2>
+              {/* Without the next-step card, its facts become this card's: one line under its title. */}
+              {reviewIsNext ? (
+                <p className="typo-data mt-1 text-muted-foreground" data-testid="takeoff-tracking-facts">
+                  {facts.map(({ label, value }) => `${label} : ${value}`).join(" · ")}
+                </p>
+              ) : null}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <div
                 ref={tabListRef}
@@ -927,6 +947,12 @@ function TakeoffActivityCenterView({
               </div>
             )}
           </div>
+          {reviewIsNext ? (
+            <div className="journey-panel-body flex flex-wrap items-start justify-between gap-4 border-t border-border-subtle">
+              {plansLink}
+              {help}
+            </div>
+          ) : null}
         </section>
       ) : null}
 

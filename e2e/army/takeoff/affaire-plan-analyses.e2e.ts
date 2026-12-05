@@ -234,7 +234,9 @@ commit;`);
   await ui.browser.setViewport({ width: 1280, height: 800 });
   const reviewA = takeoffReviewHref({ projectId, jobId: jobs.a });
   await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`).first()).toHaveAttribute("href", reviewA);
-  await expect(ui.screen.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toBeVisible();
+  // The step is A's review, which the reading card offers: the next-step card is not repeated, its step is announced.
+  await expect(ui.screen.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toHaveCount(0);
+  await expect(ui.screen.getByRole("status").filter({ hasText: "Premiers plans prêts à revoir" })).toBeAttached();
   const openMethod = () => ui.screen.getByRole("button", "Voir la méthode du métré", { exact: true }).click();
   const method = ui.screen.getByRole("dialog", "Méthode du métré", { exact: true });
   const historyPanel = ui.screen.getByRole("region", "Historique", { exact: true });
@@ -366,7 +368,8 @@ commit;`);
   const settled = [count("marker"), count("light")];
   await new Promise((resolve) => setTimeout(resolve, 11_000));
   expect([count("marker"), count("light")]).toEqual(settled);
-  await expect(ui.screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toHaveCount(0);
+  await expect(ui.screen.getByRole("status").filter({ hasText: "Vérifier le métré proposé" })).toBeAttached();
   expect(detailsOnTheActivity).toBe(0);
   // Reading never wrote: no audit row since the fixture.
   expect(await auditCount()).toBe(auditsBefore);

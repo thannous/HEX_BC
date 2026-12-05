@@ -6,7 +6,6 @@ import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { TakeoffItemListAddForm, TakeoffItemListProposalForm } from "@/components/takeoff/TakeoffItemListActions";
 import {
   loadAffaireItemList,
-  loadAffaireItemListSummary,
   type AffaireItemListView,
   type ItemListRevisionOmissions,
   type ItemListViewPoste as Poste,
@@ -173,25 +172,12 @@ function Omissions({ omissions, sourceFormat, label }: {
 
 /**
  * The affaire's item list, for any of its readers: where it comes from, the revision stored, the revision the sources
- * propose (accepted by an operator, never applied on its own) and the items. `compact` keeps one line on the takeoff
- * page of an affaire that already has an estimate, with a link to the whole list.
+ * propose (accepted by an operator, never applied on its own) and the items. On the takeoff page of an affaire that
+ * already has an estimate, the table of items says where the list comes from and opens this panel on demand.
  */
-export async function TakeoffItemListPanel({ projectId, query, planSets = [], dossierOrder = false, compact = false, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
-  projectId: string; query: Query; planSets?: { id: string; name: string }[]; dossierOrder?: boolean; compact?: boolean; pathname?: string;
+export async function TakeoffItemListPanel({ projectId, query, planSets = [], dossierOrder = false, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
+  projectId: string; query: Query; planSets?: { id: string; name: string }[]; dossierOrder?: boolean; pathname?: string;
 }) {
-  if (compact && query.postes !== "liste") {
-    // One line from the stored revision: the sources and the proposal are read when the whole list is opened.
-    const summary = await loadAffaireItemListSummary(projectId).catch(() => null);
-    return (
-      <p className="text-sm">
-        {summary?.originLine && <span>{summary.originLine} </span>}
-        Liste des postes · {summary?.revision ? `révision ${summary.revision} · ${summary.itemCount} postes` : "non enregistrée"}{" "}
-        <Link href={{ pathname, query: { ...query, postes: "liste" }, hash: "postes-a-mesurer" }} className="underline">
-          Voir la liste des postes
-        </Link>
-      </p>
-    );
-  }
   const list = await loadAffaireItemList(projectId, { includePersonalTemplates: true }).catch(() => null);
   if (!list) {
     return (

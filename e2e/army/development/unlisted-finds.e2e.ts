@@ -53,7 +53,9 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
         await ui.browser.setViewport({ width,height: 844 });
         await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (3)");
         await expect(row(finds[0].designation)).toContainText("Repère fictif V1");
-        await expect(row(finds[0].designation)).toContainText("ventilation.pdf · page 2");
+        // The affaire has one plan: each find says its page, not the plan's name again.
+        await expect(row(finds[0].designation)).toContainText("page 2");
+        await expect(row(finds[0].designation)).not.toContainText("ventilation.pdf");
         await expect(block).toContainText("davantage d’ouvrages");
         await expect(ui.screen.getByText(/2 postes sur 3 non trouvés et 3 ouvrages vus hors liste/)).toBeVisible();
         await expect(ui.screen.getByText(/Aucun DPGF dans le dossier : liste issue du gabarit Plomberie, version 2 \(3 postes\)/)).toHaveCount(2);

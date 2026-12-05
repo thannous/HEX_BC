@@ -180,13 +180,15 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
   );
 }
 
-function ReviewAction({ projectId, analysis, exceptions = false }: {
+function ReviewAction({ projectId, analysis, exceptions = false, leads = true }: {
   projectId: string; analysis: Analysis; exceptions?: boolean;
+  /** The review is the page's next step, so its one ink button; outline when the page's next step is another. */
+  leads?: boolean;
 }) {
   const { reviews } = analysis;
   if (reviews.length === 0) return null;
   const label = exceptions ? "Voir tous les points" : "Ouvrir la revue";
-  const variant = exceptions ? "link" : "primary";
+  const variant = exceptions ? "link" : leads ? "primary" : "outline";
   const toReview = exceptions && analysis.readsList ? takeoffDpgfExceptionsHref : takeoffReviewHref;
   const href = (job: Analysis["reviews"][number]) => toReview({ projectId, jobId: job.id, versionId: job.versionId });
 
@@ -354,8 +356,8 @@ function useAnalysisSettings(projectId: string, viewerKey: string, analysis: Ana
   return { settings: isTakeoffReadRefusal(error) ? undefined : data, error, mutate };
 }
 
-function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate }: {
-  projectId: string; viewerKey: string; analysis: Analysis; canManageTemplate: boolean;
+function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads }: {
+  projectId: string; viewerKey: string; analysis: Analysis; canManageTemplate: boolean; reviewLeads: boolean;
 }) {
   const { settings, error, mutate } = useAnalysisSettings(projectId, viewerKey, analysis);
   const source = settings?.list?.source;
@@ -405,7 +407,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate }: 
           <Button size="sm" variant="outline" onClick={() => void mutate()}>Relire les réglages</Button>
         </div>
       ) : !settings ? <p role="status" className="takeoff-overview-note">Chargement des réglages…</p> : null}
-      <ReviewAction projectId={projectId} analysis={analysis} />
+      <ReviewAction projectId={projectId} analysis={analysis} leads={reviewLeads} />
     </section>
   );
 }
@@ -423,7 +425,7 @@ function historyName(analysis: Analysis) {
 }
 
 export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs, describeStatus,
-  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction }: {
+  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, reviewLeads = true }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
@@ -435,6 +437,8 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   loading: boolean;
   paginatedHistory: boolean;
   emptyAction?: ReactNode;
+  /** Whether « Ouvrir la revue » is the page's next step (its one ink button); the page says so, by default it is. */
+  reviewLeads?: boolean;
 }) {
   const query = useSearchParams()?.toString() ?? "";
   const selectedKey = new URLSearchParams(query).get(TAKEOFF_ANALYSIS_PARAM);
@@ -458,7 +462,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
       {/* The reading is the work; the history only picks which reading, so it stays beside it, narrower. */}
       <div className="takeoff-overview-band">
         {selected ? <SelectedReading key={selection} projectId={projectId} viewerKey={viewerKey} analysis={selected}
-          canManageTemplate={canManageTemplate} /> : null}
+          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} /> : null}
         <section className="takeoff-overview-card takeoff-overview-history" aria-labelledby="takeoff-overview-history">
           <header className="takeoff-overview-card-heading"><h2 id="takeoff-overview-history">Historique</h2></header>
           {analyses.length > 0 ? (

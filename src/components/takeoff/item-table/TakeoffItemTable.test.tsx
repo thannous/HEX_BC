@@ -629,6 +629,37 @@ describe("TakeoffItemTable", () => {
     expect(screen.getByRole("combobox", { name: "Quantité à retenir : écart DPGF" })).toBeInTheDocument();
   });
 
+  it("folds its filters behind one button that counts the active ones, the folded group opening on demand", async () => {
+    searchParams = new URLSearchParams("posteSection=Plomberie&posteGap=review");
+    renderTable();
+    const toggle = await screen.findByRole("button", { name: /^Filtres/ });
+    // An active filter is never at work unseen: the button says how many.
+    expect(toggle).toHaveTextContent("Filtres2 actifs");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const group = screen.getByRole("group", { name: "Filtres des postes" });
+    expect(toggle).toHaveAttribute("aria-controls", group.id);
+    expect(group).not.toHaveAttribute("data-open");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(group).toHaveAttribute("data-open");
+    expect(within(group).getByRole("combobox", { name: "Section" })).toHaveValue("Plomberie");
+  });
+
+  it("offers the gestures on a selection only once rows are ticked", async () => {
+    renderTable();
+    const toolbar = await screen.findByRole("toolbar", { name: "Gestes sur la sélection" });
+    expect(within(toolbar).getByTestId("poste-selection-count")).toHaveTextContent(/^0 poste sélectionné/);
+    expect(within(toolbar).getByRole("button", { name: /^Sélectionner les \d+ résultats du filtre$/ })).toBeInTheDocument();
+    expect(within(toolbar).queryByRole("button", { name: /^Accepter les mesurés sans anomalie/ })).toBeNull();
+    expect(within(toolbar).queryByRole("button", { name: /^Écarter la sélection/ })).toBeNull();
+    expect(within(toolbar).queryByRole("button", { name: /^Demander une nouvelle mesure/ })).toBeNull();
+    // Baignoire was not found anywhere: ticked alone, nothing can be accepted, the gesture stays shown and disabled.
+    tick("Baignoire");
+    expect(await within(toolbar).findByRole("button", { name: "Accepter les mesurés sans anomalie (0)" })).toBeDisabled();
+    expect(within(toolbar).getByRole("button", { name: /^Écarter la sélection/ })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Vider la sélection" })).toBeInTheDocument();
+  });
+
   it("keeps a row on one line and its reasons whole in the cell's title and in the line's detail", async () => {
     renderTable();
     const vanne = await screen.findByRole("row", { name: /Vanne DN32/ });
@@ -778,7 +809,11 @@ describe("TakeoffItemTable", () => {
     client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(13, "Siphon de sol", { origin: "manual" })],
       listOrigin: "template", readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null))] }));
     renderTable();
-    expect(await screen.findByText("Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer.")).toBeInTheDocument();
+    // Said once, under the table's title, with the list's revision and the way to it.
+    const origin = await screen.findByTestId("poste-origine");
+    expect(origin).toHaveTextContent(/^Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer\. Liste des postes · révision \d+ · \d+ postes? · Voir la liste des postes$/);
+    expect(within(origin).getByRole("link", { name: "Voir la liste des postes" }).getAttribute("href")).toMatch(/postes=liste.*#postes-a-mesurer$/);
+    expect(screen.getAllByText(/ne vient pas d’une DPGF/)).toHaveLength(1);
     await screen.findByRole("row", { name: /Siphon de sol/ });
     expect(screen.queryByText("Poste absent de la DPGF")).not.toBeInTheDocument();
   });
@@ -789,8 +824,9 @@ describe("TakeoffItemTable", () => {
       fixturePoste(14, "Siphon de cour", { origin: "dpgf", referenceQuantity: 2 }),
     ], readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null)), fixtureReading(14, RDC, fixtureAnswer("measured", 2))] }));
     renderTable();
-    expect(await screen.findByText("Cette liste ne vient pas d’une DPGF : seuls les postes qui portent une quantité prévue sont comparés."))
-      .toBeInTheDocument();
+    await screen.findByRole("row", { name: /Siphon de cour/ });
+    expect(await screen.findByTestId("poste-origine"))
+      .toHaveTextContent("Cette liste ne vient pas d’une DPGF : seuls les postes qui portent une quantité prévue sont comparés.");
   });
 
   // TI-749: an observation's confidence reads as a level, never as a share. Ways it fails: « confiance 90 % ».

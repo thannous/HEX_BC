@@ -161,9 +161,11 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
         </>
       }
       analysisOverview={details ? undefined : { canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction }}
-      itemList={!overviewOnly && versionsResult.status === "fulfilled" ? (
+      // Once the affaire has an estimate, the table of items says where its list comes from, with the way to it: the
+      // whole list shows only when asked for (« Voir la liste des postes »).
+      itemList={!overviewOnly && versionsResult.status === "fulfilled" && (versions.length === 0 || query.postes === "liste") ? (
         <Suspense>
-          <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} pathname={pathname}
+          <TakeoffItemListPanel projectId={projectId} query={query} pathname={pathname}
             dossierOrder={dossierOrder} planSets={planSets.filter(({ file_count }) => file_count > 0).sort((a, b) =>
               Number(b.id === plansSummary?.defaultPlanSetId) - Number(a.id === plansSummary?.defaultPlanSetId))
               .map(({ id, name }) => ({ id, name }))} />
