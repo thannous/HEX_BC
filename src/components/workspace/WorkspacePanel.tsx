@@ -7,28 +7,22 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import type { WorkspacePanelControl } from "./useWorkspacePanels";
 import styles from "./workspace.module.css";
-
-/** Who changed a panel's open state: the frame (`byFrame`), to keep one sheet open under 64rem, or the member. */
-export type WorkspacePanelChange = { byFrame: boolean };
-const BY_FRAME: WorkspacePanelChange = { byFrame: true };
 
 export type WorkspacePanelProps = {
   /** The heading: it names the panel's region and its collapse button. */
   title: string;
   /** Saves the member's collapse choice in this browser under this key, e.g. "takeoff-review.layers".
-   *  Ignored while `collapsed` controls the panel: the screen then keeps the state. */
+   *  Ignored while `control` controls the panel: the screen then keeps the state. */
   persistKey?: string;
   /** Collapsed when nothing was chosen yet. In a Workspace narrower than 64rem, a panel without a choice
    *  (saved, or made since the page opened) starts collapsed. */
   defaultCollapsed?: boolean;
-  /** Controls the collapse from the screen, e.g. to open the properties when something is selected. */
-  collapsed?: boolean;
-  /** Every change of the panel's open state, the member's and the frame's: under 64rem the frame folds a sheet to keep
-   *  one open, and opens it again (`change.byFrame`). The screen's state stays the one truth, so a later « open » from
-   *  the screen is a real change. A screen that saves its choices skips the frame's changes; one that keeps them in
-   *  memory may keep them apart from the member's, so they never outlive the layout's defaults. */
-  onCollapsedChange?: (collapsed: boolean, change?: WorkspacePanelChange) => void;
+  /** The screen controls the panel (to open the properties when something is selected): the control useWorkspacePanels
+   *  or useWorkspacePanel makes, the only way, so the frame's folds under 64rem stay apart from the member's choices and
+   *  the screen still knows the one open state the panel shows. Without it, the panel keeps its own state. */
+  control?: WorkspacePanelControl;
   /** Keeps the panel as it is, open or collapsed, and says why, e.g. while a task on the plan needs it so: its
    *  heading button stays reachable, announced disabled and described by this reason, which shows whole under the
    *  heading, folded or open. */
@@ -102,8 +96,7 @@ export function WorkspacePanel({
   title,
   persistKey,
   defaultCollapsed = false,
-  collapsed,
-  onCollapsedChange,
+  control,
   locked,
   actions,
   count,
@@ -123,9 +116,11 @@ export function WorkspacePanel({
   // A choice the browser would not save still holds in memory until the page reloads.
   const choice = persistKey ? localChoice ?? stored : localChoice;
   // Without a screen controlling it, the frame's fold stays here, apart from the member's choice: never saved.
-  const [frameFolded, setFrameFolded] = React.useState(false);
-  const controlled = collapsed !== undefined;
-  const isCollapsed = controlled ? collapsed : frameFolded || (choice ?? (narrow || defaultCollapsed));
+  const [ownFrameFold, setOwnFrameFold] = React.useState(false);
+  const frameFolded = control ? control.frameFolded : ownFrameFold;
+  const screenChoice = control?.choice;
+  const chosenOpen = control ? screenChoice : choice === null ? undefined : !choice;
+  const isCollapsed = frameFolded || (chosenOpen === undefined ? narrow || defaultCollapsed : !chosenOpen);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const toggleRef = React.useRef<HTMLButtonElement>(null);
   // When the member last opened or touched the panel, or the screen opened it: the sheet used last is the one kept.
@@ -137,33 +132,37 @@ export function WorkspacePanel({
   const describedBy = [hasCount ? countId : null, locked ? lockId : null].filter(Boolean).join(" ") || undefined;
 
   const onOpenChange = (open: boolean) => {
-    const next = !open;
-    if (!controlled) setFrameFolded(false);
     if (open) touch();
-    if (collapsed === undefined) {
-      if (persistKey) setLocalChoice(writeStored(persistKey, next) ? null : next);
-      else setLocalChoice(next);
+    if (control) {
+      control.set(open);
+      return;
     }
-    onCollapsedChange?.(next);
+    setOwnFrameFold(false);
+    const next = !open;
+    if (persistKey) setLocalChoice(writeStored(persistKey, next) ? null : next);
+    else setLocalChoice(next);
   };
+  // Asked open by the screen (or opened at first by its choice): the sheet used last.
+  const opened = control?.opened ?? 0;
   React.useEffect(() => {
-    if (collapsed === false) used.current = nextSheetUse();
-  }, [collapsed]);
+    if (screenChoice === true) used.current = nextSheetUse();
+  }, [screenChoice, opened]);
   useWorkspaceSheet(!isCollapsed, {
     fold: () => {
       if (locked) return;
       // Folded under the member's focus: the focus goes to the heading's button, still shown, never to the page.
       const holdsFocus = panelRef.current?.contains(document.activeElement) ?? false;
-      if (controlled) onCollapsedChange?.(true, BY_FRAME);
-      else setFrameFolded(true);
+      if (control) control.frame(true);
+      else setOwnFrameFold(true);
       if (holdsFocus) toggleRef.current?.focus({ preventScroll: true });
     },
     unfold: () => {
-      if (controlled) onCollapsedChange?.(false, BY_FRAME);
-      else setFrameFolded(false);
+      if (control) control.frame(false);
+      else setOwnFrameFold(false);
     },
     usedAt: () => used.current,
     held: () => Boolean(locked),
+    touch,
   });
 
   return (

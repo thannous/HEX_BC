@@ -43,7 +43,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { Workspace, WORKSPACE_PANE_ATTRIBUTE, WorkspaceNote, WorkspacePanel, workspaceContent } from "@/components/workspace";
+import {
+  useWorkspacePanels, Workspace, WORKSPACE_PANE_ATTRIBUTE, WorkspaceNote, WorkspacePanel, workspaceContent,
+} from "@/components/workspace";
 import { useWorkspaceFreeArea } from "@/components/takeoff/workshop/useWorkspaceFreeArea";
 import { cn } from "@/lib/utils";
 import { itemDetailHref, ITEM_TABLE_PARAM_PREFIX, itemTablePageOffset, itemTableReturnHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
@@ -147,6 +149,9 @@ const PLAN_READ_AGAIN_AFTER_MS = 1_000;
 const readers = new WeakMap<ItemDetailReader, number>();
 const identities = { next: 0 };
 /** The identity of a reader: the detail is rebuilt from nothing for another one. */
+/** The detail's panels: the queue of posts, and the post itself. */
+const DETAIL_PANELS = ["postes", "poste"] as const;
+
 function readerIdentity(reader: ItemDetailReader) {
   const known = readers.get(reader);
   if (known !== undefined) return known;
@@ -206,7 +211,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const [anchor, setAnchor] = useState<number | null>(analysis?.initial.page.offset ?? null);
   const [notice, setNotice] = useState("");
   /** The « Poste » panel as the member left it; opened again when the evidence is asked for (Entrée, a link). */
-  const [posteCollapsed, setPosteCollapsed] = useState<boolean | undefined>(undefined);
+  // « Postes » open at first at every width (the list holds the keyboard); « Poste » follows the frame's default until
+  // the screen or the member chooses. The frame's folds stay apart from these choices.
+  const panels = useWorkspacePanels(DETAIL_PANELS, { postes: true });
+  const setPanel = panels.set;
   const [focusEvidence, setFocusEvidence] = useState(false);
   const [freeArea, insets] = useWorkspaceFreeArea();
   const [showNonFound, setShowNonFound] = useState(openNonFound);
@@ -541,7 +549,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   latestActions.current = {
     move: (step) => void move(step),
     evidence() {
-      setPosteCollapsed(false);
+      panels.set("poste", true);
       setFocusEvidence(true);
     },
     prepare(requested, prefill) {
@@ -597,7 +605,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (action.kind === "move") void move(action.step);
     else if (action.kind === "evidence") {
       // A collapsed « Poste » panel (a sheet under 64rem) is opened first; the focus follows once it is shown.
-      setPosteCollapsed(false);
+      panels.set("poste", true);
       setFocusEvidence(true);
     } else if (action.kind === "back") back();
     else gesture(action.gesture, action.initial);
@@ -605,34 +613,33 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const shownItemId = line?.itemId;
   useEffect(() => {
     if (!shownItemId || window.location.hash !== `#${COUNT_CONFIRMATION_TARGET}`) return;
-    setPosteCollapsed(false);
+    setPanel("poste", true);
     setFocusEvidence(true);
-  }, [shownItemId]);
+  }, [shownItemId, setPanel]);
   useEffect(() => {
-    if (!focusEvidence || posteCollapsed !== false) return;
+    if (!focusEvidence || panels.open.poste !== true) return;
     setFocusEvidence(false);
     evidence.current?.focus();
-  }, [focusEvidence, posteCollapsed]);
+  }, [focusEvidence, panels.open.poste]);
 
   // A guided review owns the focus when it opens another plan in the filtered reader.
   const guidingSymbols = Boolean(useCountSymbolReviewQueue()?.queue?.length);
   // The list holds the item keys: a folded « Postes » opens before the screen gives it the focus, else the focus would
   // land on a hidden list and the keyboard be left nowhere. The member may fold it again.
-  const [postesCollapsed, setPostesCollapsed] = useState(false);
   const [focusList, setFocusList] = useState(false);
   const focusPostes = useEffectEvent(() => {
     if (guidingSymbols) return;
-    setPostesCollapsed(false);
+    panels.set("postes", true);
     setFocusList(true);
   });
   useEffect(() => {
     if (!analysis && load.state === "ready") focusPostes();
   }, [analysis, load.state]);
   useEffect(() => {
-    if (!focusList || postesCollapsed) return;
+    if (!focusList || panels.open.postes !== true) return;
     setFocusList(false);
     list.current?.focus({ preventScroll: true });
-  }, [focusList, postesCollapsed]);
+  }, [focusList, panels.open.postes]);
 
   useEffect(() => {
     if (!analysis || document.activeElement !== list.current) return;
@@ -836,7 +843,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   .filter(Boolean).join(" · ") : null} />}
               start={<>{blocked ? null : <>
                 <ItemDetailPostesPanel rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
-                  collapsed={postesCollapsed} onCollapsedChange={setPostesCollapsed}
+                  control={panels.control("postes")}
                   count={toDecide > 0 ? `${toDecide} à décider` : listTotal !== null ? String(listTotal) : null}
                   loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis}
                   note={analysis && analysis.initial.withdrawnCount > 0 ? analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste"
@@ -861,7 +868,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 </WorkspacePanel> : null}
               </>}
               end={showItem && line ? <>
-                <WorkspacePanel title="Poste" collapsed={posteCollapsed} onCollapsedChange={setPosteCollapsed} bodyClassName={styles.ownBody}
+                <WorkspacePanel title="Poste" control={panels.control("poste")} bodyClassName={styles.ownBody}
                   actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
                   <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
                     <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}

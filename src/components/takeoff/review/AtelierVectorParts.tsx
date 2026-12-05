@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type ReactNode, type RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { ChevronLeft, ChevronRight, Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
 import {
+  useWorkspacePanels,
   workspaceContent,
   WorkspaceTool,
   WorkspaceToolbar,
@@ -15,7 +16,7 @@ import {
   WorkspaceToolButton,
   WorkspaceToolGroup,
   WorkspacePanel,
-  type WorkspacePanelChange,
+  type WorkspacePanelControl,
   type WorkspaceToolbarOption,
 } from "@/components/workspace";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
@@ -41,8 +42,8 @@ export type WorkshopPanelNames = Partial<Record<"posts" | "poste", {
 export type WorkshopPanel = {
   title: string;
   count?: ReactNode;
-  collapsed: boolean;
-  onCollapsedChange: (collapsed: boolean) => void;
+  /** The host screen's control of it (useWorkspacePanels). */
+  control: WorkspacePanelControl;
   children: ReactNode;
 };
 
@@ -149,7 +150,8 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
   closeRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
-  const [folded, setFolded] = useState(false);
+  // Open when it shows up; the member's fold and the frame's apart.
+  const inspector = useWorkspacePanels(INSPECTOR_PANEL, { inspector: true });
   const { length_m: length, area_m2: area, dn } = item.geometry;
   const details: DefinitionItem[] = [
     ...(postLabel !== null ? [{ term: "Poste", value: postLabel, mono: false }] : []),
@@ -158,7 +160,7 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
     ...(dn !== null ? [{ term: "Diamètre nominal", value: `DN ${dn}` }] : []),
     { term: "Feuille", value: sheet, mono: false },
   ];
-  return <WorkspacePanel title="Élément sélectionné" landmark="complementary" collapsed={folded} onCollapsedChange={setFolded}
+  return <WorkspacePanel title="Élément sélectionné" landmark="complementary" control={inspector.control("inspector")}
     bodyClassName={workspaceContent.body}
     actions={<Button ref={closeRef} size="icon-sm" variant="ghost" aria-label="Replier l’inspecteur" onClick={onClose}><X aria-hidden /></Button>}>
     <p className={styles.inspectedTitle}>
@@ -174,16 +176,16 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
 const TRACE_HOLDS: Partial<Record<AtelierPanelName, "open" | "collapsed">> = { settings: "open", posts: "collapsed" };
 export const ATELIER_TRACE_LOCK = "Indisponible pendant le suivi de conduite : validez ou annulez d’abord le parcours.";
 
-/** A workshop panel's props from the member's choice, unless a trace going on holds it. */
+/** A workshop panel's props from the member's choice, unless a trace going on holds it (open whatever folded it). */
 export function atelierPanelProps(name: AtelierPanelName, panels: AtelierPanels, tracing: boolean) {
   const held = tracing ? TRACE_HOLDS[name] : undefined;
   return {
-    collapsed: held ? held === "collapsed" : !panels.open[name],
+    control: panels.control(name, held === undefined ? undefined : held === "open"),
     locked: held ? ATELIER_TRACE_LOCK : undefined,
-    // The frame's own change goes through even while a trace holds the panel: its fold ends there.
-    onCollapsedChange: (collapsed: boolean, change?: WorkspacePanelChange) => { if (!held || change?.byFrame) panels.set(name, !collapsed, change); },
   };
 }
+
+const INSPECTOR_PANEL = ["inspector"] as const;
 
 /** Marks the icon of a toolbar tool, to give it the focus back (the toolbar's buttons hold no ref of the screen). */
 export const ATELIER_TOOL_ATTRIBUTE = "data-atelier-tool";

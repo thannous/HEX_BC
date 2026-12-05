@@ -110,8 +110,7 @@ export function AtelierPostePanel({ line, listOrigin, wholeAffaire, sheet }: {
 
 /** The post's panel where the workshop lays it out itself (the count): the viewer lays it in its end column. */
 export function AtelierPosteFrame({ panels, footer, children }: { panels: AtelierPanels; footer?: ReactNode; children: ReactNode }) {
-  return <WorkspacePanel title="Poste" collapsed={!panels.open.poste} onCollapsedChange={(collapsed, change) => panels.set("poste", !collapsed, change)}
-    footer={footer}>
+  return <WorkspacePanel title="Poste" control={panels.control("poste")} footer={footer}>
     {children}
   </WorkspacePanel>;
 }

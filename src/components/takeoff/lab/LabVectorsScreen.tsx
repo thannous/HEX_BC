@@ -11,7 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
 import { Spinner } from "@/components/ui/spinner";
 import { StateSign } from "@/components/ui/state-sign";
-import { Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, workspaceContent } from "@/components/workspace";
+import { useWorkspacePanels, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, workspaceContent } from "@/components/workspace";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
 import { LabScreens, LabShellNote, LabStateStrip } from "@/components/takeoff/lab/LabTop";
 import { LabField, LabHistoryPanel, LabStep } from "@/components/takeoff/lab/LabPanelParts";
@@ -65,6 +65,9 @@ function pathOf(geometry: readonly number[]) {
   return path;
 }
 
+/** The one panel this screen opens itself: its results. */
+const RESULTS_PANEL = ["results"] as const;
+
 export function LabVectorsScreen() {
   const { state, refresh } = useTakeoffLab();
   const task = state.tasks.find((entry) => entry.id === LAB_VECTOR_TASK_ID) ?? null;
@@ -76,7 +79,8 @@ export function LabVectorsScreen() {
   const [runId, setRunId] = useState<string | null>(null);
   const [run, setRun] = useState<LabRun | null>(null);
   // The classement's fold, once the member or a result decided it: a classement just finished or shown opens it.
-  const [resultsFolded, setResultsFolded] = useState<boolean | undefined>(undefined);
+  // The results' panel: no choice at first (its default), the member's choice and the frame's fold apart.
+  const results = useWorkspacePanels(RESULTS_PANEL);
   // The last reading answered, with the (document, page, run) it answers.
   const [answered, setAnswered] = useState<{ key: string; reading: LabVectorPage | null; error: string | null } | null>(null);
   const readingKey = JSON.stringify([documentId, page, runId]);
@@ -152,7 +156,7 @@ export function LabVectorsScreen() {
       setHidden(new Set());
       setRun(shown);
       setRunId(shown.id);
-      setResultsFolded(false);
+      results.set("results", true);
     } catch (error) {
       setLaunchError(errorMessage(error));
     }
@@ -226,7 +230,7 @@ export function LabVectorsScreen() {
       if (result.document.id === selection.current.documentId && (result.crop?.page ?? 1) === selection.current.page) {
         setRun(result);
         setRunId(result.id);
-        setResultsFolded(false);
+        results.set("results", true);
       } else {
         setLaunchNotice(`Ce classement porte sur une autre sélection (${result.document.id}, page ${result.crop?.page ?? 1}) : retrouvez-le dans l’historique de ce document.`);
       }
@@ -405,8 +409,7 @@ export function LabVectorsScreen() {
       start={layers}
       end={(
         <>
-          <WorkspacePanel title="Classement Decisions" bodyClassName={workspaceContent.flush} collapsed={resultsFolded}
-            onCollapsedChange={setResultsFolded}>
+          <WorkspacePanel title="Classement Decisions" bodyClassName={workspaceContent.flush} control={results.control("results")}>
             {run ? (
               <OneLine as="p" className="typo-data m-0 border-b border-border-subtle px-4 py-2 text-muted-foreground">
                 {`${new Date(run.created_at).toLocaleString("fr-FR")} · ${promptVersionLabel(run.prompt.version)}`}

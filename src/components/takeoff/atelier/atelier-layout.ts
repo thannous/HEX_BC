@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 
-import type { WorkspacePanelChange } from "@/components/workspace";
+import { useWorkspacePanels, type WorkspacePanelControl } from "@/components/workspace";
 
 /**
  * The metering workshop's panels follow the Workspace frame (src/components/workspace): from 80rem of workspace width
@@ -21,38 +21,15 @@ export const ATELIER_PANEL_DEFAULTS: Record<AtelierLayout, Record<AtelierPanelNa
   overlay: { posts: false, networks: false, settings: false, poste: false },
 };
 
-/** The member's choices, panel by panel; a panel without one follows the layout. */
-export type AtelierPanelChoices = Partial<Record<AtelierPanelName, boolean>>;
-
 export type AtelierPanels = {
   layout: AtelierLayout;
+  /** Whether each panel shows open now (a fold of the frame included). */
   open: Record<AtelierPanelName, boolean>;
-  /** The member's or the screen's change, or the frame's (`change.byFrame`): see useFrameFolds. */
-  set: (panel: AtelierPanelName, open: boolean, change?: WorkspacePanelChange) => void;
+  /** The member's or the screen's choice: it opens a panel the frame folded. */
+  set: (panel: AtelierPanelName, open: boolean) => void;
+  /** The control to give the panel's WorkspacePanel; `held`: a task holds it so. */
+  control: (panel: AtelierPanelName, held?: boolean) => WorkspacePanelControl;
 };
-
-/**
- * The panels the Workspace folded under 64rem to keep one sheet open, kept apart from the member's choices so that they
- * never outlive the layout's defaults: the frame opens them again itself, and any opening by the member or the screen
- * clears its fold (a real change, though the panel was open before the frame folded it). `note` records a change and
- * says whether it was the frame's, which the choices then skip.
- */
-export function useFrameFolds<Name extends string>() {
-  const [folds, setFolds] = useState<ReadonlySet<Name>>(() => new Set());
-  const note = useCallback((panel: Name, open: boolean, change?: WorkspacePanelChange) => {
-    const byFrame = Boolean(change?.byFrame);
-    const folded = byFrame && !open;
-    setFolds((current) => {
-      if (current.has(panel) === folded) return current;
-      const next = new Set(current);
-      if (folded) next.add(panel);
-      else next.delete(panel);
-      return next;
-    });
-    return byFrame;
-  }, []);
-  return [folds, note] as const;
-}
 
 // The Workspace frame's widths (workspace.module.css): its columns narrow under 80rem and become sheets under 64rem.
 const COLUMNS_REM = 80;
@@ -84,17 +61,9 @@ export function useAtelierLayout(frame: RefObject<HTMLElement | null>, mounted: 
   return layout;
 }
 
-/** The panels' state: the member's choices over the layout's defaults. `reset` forgets the choices (a new visit). */
+/** The panels' state: the member's choices over the layout's defaults, the frame's folds apart (the kit's
+ *  useWorkspacePanels). `reset` forgets both (a new visit). */
 export function useAtelierPanels(layout: AtelierLayout) {
-  const [choices, setChoices] = useState<AtelierPanelChoices>({});
-  const [folds, note] = useFrameFolds<AtelierPanelName>();
-  const set = useCallback((panel: AtelierPanelName, open: boolean, change?: WorkspacePanelChange) => {
-    if (note(panel, open, change)) return;
-    setChoices(current => current[panel] === open ? current : { ...current, [panel]: open });
-  }, [note]);
-  const reset = useCallback(() => setChoices(current => Object.keys(current).length ? {} : current), []);
-  const defaults = ATELIER_PANEL_DEFAULTS[layout];
-  const open = Object.fromEntries(ATELIER_PANEL_NAMES.map(name => [name, !folds.has(name) && (choices[name] ?? defaults[name])])) as
-    Record<AtelierPanelName, boolean>;
-  return { panels: { layout, open, set } satisfies AtelierPanels, reset };
+  const { open, set, reset, control } = useWorkspacePanels(ATELIER_PANEL_NAMES, ATELIER_PANEL_DEFAULTS[layout]);
+  return { panels: { layout, open: open as Record<AtelierPanelName, boolean>, set, control } satisfies AtelierPanels, reset };
 }

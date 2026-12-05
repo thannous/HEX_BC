@@ -5,7 +5,7 @@ import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type RefObject } fr
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
-import { WorkspacePanel, workspaceContent } from "@/components/workspace";
+import { WorkspacePanel, workspaceContent, type WorkspacePanelControl } from "@/components/workspace";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { cn } from "@/lib/utils";
 
@@ -46,8 +46,7 @@ type Props = {
   steps?: { previous: boolean; next: boolean; onStep: (step: -1 | 1) => void; hidden: boolean } | null;
   /** Folded by the member; the detail opens it again before it gives the list the focus. Shown at every width until
    *  then: the list holds the keyboard, so a narrow workspace does not fold it into a sheet's heading. */
-  collapsed: boolean;
-  onCollapsedChange: (collapsed: boolean) => void;
+  control: WorkspacePanelControl;
 };
 
 /**
@@ -56,12 +55,12 @@ type Props = {
  * and at its foot the review's previous and next, or the keys of the list.
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps,
-  collapsed, onCollapsedChange }: Props) {
+  control }: Props) {
   const selected = rows.some((row) => row.itemId === itemId);
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
   const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
   return (
-    <WorkspacePanel title="Postes" count={count ?? undefined} collapsed={collapsed} onCollapsedChange={onCollapsedChange}
+    <WorkspacePanel title="Postes" count={count ?? undefined} control={control}
       footer={steps ? (steps.hidden ? null : (
         <>
           <Button variant="ghost" size="xs" disabled={!steps.previous} onClick={() => steps.onStep(-1)}>Précédent</Button>

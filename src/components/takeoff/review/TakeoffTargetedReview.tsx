@@ -97,6 +97,7 @@ type Job = TakeoffJobDetailResponse["job"];
 const SEND_STATUS_ID = "targeted-review-send-status";
 // What holds the send for a moment, not something the member settles: neutral notes, which leave in « Plan seul ».
 const LOADING_JOB = "Chargement du métré…";
+const READ_ONLY_SENTENCE = "Ce métré est accessible en lecture seule.";
 const SAVING = "Enregistrement en cours…";
 const LOADING_DPGF = "Chargement du rapprochement DPGF…";
 const PASSING_SEND_STATES: ReadonlySet<string> = new Set([LOADING_JOB, SAVING, LOADING_DPGF]);
@@ -651,7 +652,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   useEffect(() => { if (itemListSend.itemList) setWizardOpen(false); }, [itemListSend.itemList]);
 
   const included = items.filter((item) => !item.is_excluded);
-  const applyBlocker = !canEdit ? "Ce métré est accessible en lecture seule."
+  const applyBlocker = !canEdit ? READ_ONLY_SENTENCE
     : !job ? LOADING_JOB
     : applied ? "Ce métré a déjà été appliqué au chiffrage."
       : job.status !== "completed" ? "Le métré doit être terminé avant l’application."
@@ -725,13 +726,18 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   ];
   const coverageCount = targetedCoverageCount(coveragePoints);
   // What stops the send offered here: the estimate table's blockers where the table send is offered; a plan sent item by
-  // item has another gesture (its own dialog checks it), so nothing of the table's stands beside it.
-  const sendBlocker = itemListSend.itemList ? null : applyBlocker;
+  // item has another gesture (its own dialog checks it), so none of the table's stands beside it, but a member who only
+  // reads still reads why nothing is offered.
+  const sendBlocker = itemListSend.itemList ? (canEdit ? null : READ_ONLY_SENTENCE) : applyBlocker;
   // A blocker that names the complete review links to it, at every width (the strip's link leaves a phone).
   const blockerInReview = sendBlocker?.endsWith("dans la revue complète.") === true;
   const notice = <>
     {itemListSend.itemList ? (
-      <WorkspaceNote><span data-testid="item-send-review-notice">{itemListSend.notice}</span></WorkspaceNote>
+      <WorkspaceNote>
+        <span data-testid="item-send-review-notice">{itemListSend.notice}</span>
+        {/* The strip's « Revue complète » leaves a phone: the complete review stays one link away at every width. */}
+        <Link className="shrink-0 underline underline-offset-4 sm:hidden" href={reviewHref}>Ouvrir la revue complète</Link>
+      </WorkspaceNote>
     ) : null}
     {/* What stops the send, wherever its button is: one note, announced when it changes, empty (and out of sight) once
         nothing does. What the member settles before sending is a warning, so it stays in « Plan seul » beside the
@@ -821,7 +827,6 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   );
 
   const decision = <>
-    <p role="status" className="sr-only">{lineAnnouncement}</p>
     <TargetedReviewDecision line={current} loaded={loaded} fromMeasure={!!answerId && !!contribution} level={level} guidance={guidance}
       acceptance={acceptance} detailScaleWarnings={current ? scaleWarnings.get(current.item.id) : undefined}
       busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={current ? lineErrors[current.item.id] ?? null : null} jobId={jobId}
@@ -859,6 +864,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
 
   return (
     <div ref={rootRef} tabIndex={-1} className={styles.root}>
+      {/* The line the arrows reach, said wherever the focus is: never inside « Décision », which a sheet may fold. */}
+      <p role="status" className="sr-only">{lineAnnouncement}</p>
       {level === "C" ? (
         // The lines wait for the reading's frame rather than mount twice: the keys and the address follow one list.
         <Suspense fallback={ownFrame("Chargement de la lecture vectorielle…", false)}>
@@ -882,8 +889,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               posts: lines, poste: decision, endResize, noLocation: current ? NO_LOCATION : null,
               names: { posts: { title: TARGETED_LINES_TITLE, count: linesCount ?? undefined },
                 poste: { title: TARGETED_DECISION_TITLE, landmark: "complementary" } },
-              startPanels: [{ title: TARGETED_COVERAGE_TITLE, count: coverageCount, collapsed: !panels.open.coverage,
-                onCollapsedChange: (collapsed) => setPanel("coverage", !collapsed), children: coverage }] }} />
+              startPanels: [{ title: TARGETED_COVERAGE_TITLE, count: coverageCount, control: panels.control("coverage"),
+                children: coverage }] }} />
         </Suspense>
       ) : ownFrame(job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null, true)}
 

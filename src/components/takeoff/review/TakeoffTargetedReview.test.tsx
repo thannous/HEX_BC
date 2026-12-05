@@ -777,12 +777,25 @@ describe("TakeoffTargetedReview", () => {
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [], pagination: { total: 0, offset: 0, limit: 200 } },
     } as never);
-    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+    const editable = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
     await screen.findByRole("listbox", { name: "Lignes à trancher" });
     expect(screen.getByTestId("item-send-review-notice")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Envoyer ce plan au devis" })).toBeEnabled();
-    expect(screen.queryByText("Incluez au moins une ligne avant l’envoi.")).not.toBeInTheDocument();
-    expect(document.querySelector("[role='status'][data-tone='warning']:not(:empty)")).toBeNull();
+    // Nothing of the table's send is said beside it, in any status of the page.
+    for (const status of screen.queryAllByRole("status")) {
+      expect(status).not.toHaveTextContent(/Incluez au moins une ligne|lecture seule|à trancher avant|anomalies bloquantes/);
+    }
+    // The complete review stays one link away at every width (the strip's link leaves a phone).
+    expect(screen.getAllByRole("link", { name: /^(Ouvrir la revue complète|Revue complète)$/ }).length).toBeGreaterThan(0);
+    editable.unmount();
+
+    // The frame's third review, E: a member who only reads lost the sentence that says why nothing is offered.
+    requestActivity.current = activity(false);
+    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" canEdit={false} />);
+    await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    expect(screen.queryByRole("button", { name: /^Envoyer/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Ce métré est accessible en lecture seule.").closest("[role='status']")).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Ouvrir la revue complète" })).toBeInTheDocument();
   });
 
   // TI-682 lot D, PR 1: the page this takeoff re-reads is already in the estimate through an earlier takeoff. The

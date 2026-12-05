@@ -93,7 +93,9 @@ async function settle() {
   for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
-const panels = { layout: "wide" as const, open: { posts: true, networks: false, settings: false, poste: false }, set: () => undefined };
+const OPEN = { posts: true, networks: false, settings: false, poste: false };
+const control = (choice: boolean, set: (open: boolean) => void = () => undefined) => ({ choice, frameFolded: false, opened: 0, set, frame: () => undefined });
+const panels = { layout: "wide" as const, open: OPEN, set: () => undefined, control: (name: keyof typeof OPEN) => control(OPEN[name]) };
 const workshop = (extra: object = {}) => ({ root: createRef<HTMLElement>(), postLabel: "Ligne fictive", panels,
   posts: <p>Les lignes</p>, ...extra });
 
@@ -180,19 +182,26 @@ describe("TakeoffVectorViewer in a workshop, when the free area changes (F12)", 
     ["the pointer leaving the plan", (plan: HTMLElement) => fireEvent.pointerOut(plan, { pointerId: 1, isPrimary: true, relatedTarget: document.body })],
     ["a second finger", (plan: HTMLElement) => fireEvent.pointerDown(plan, { pointerId: 2, isPrimary: false, button: 0, clientX: 600, clientY: 400 })],
     ["Ctrl + wheel", (plan: HTMLElement) => fireEvent.wheel(plan, { ctrlKey: true, deltaY: -100 })],
-  ])("takes the free area held during a drag once it ends by %s", async (_way, end) => {
+  ])("takes the free area held during a drag once it ends by %s", async (way, end) => {
     stubReading([page(1, 1)]);
     if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => undefined;
     const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
     await settle();
     const plan = container.querySelector<HTMLElement>("[data-workshop-frame]")!;
-    const fitArea = () => container.querySelector<HTMLElement>("[data-workshop-fit-area]")!.style.left;
+    // The fitted plan does not move under the member's finger while the free area changes; once the drag ends, a plan
+    // still fitted fits itself in what the panels now leave free. Ctrl + wheel zooms it: it is no longer fitted, and
+    // the next « Ajuster » fits it there.
     fireEvent.pointerDown(plan, { pointerId: 1, isPrimary: true, button: 0, clientX: 500, clientY: 400 });
     await freeAreaFrom(100);
-    expect(fitArea()).toBe("300px");
+    expect(geometryWidth()).toBe(rounded(A3[0] * fitOf(A3, 300)));
     act(() => { end(plan); });
     await settle();
-    expect(fitArea()).toBe("100px");
+    if (way === "Ctrl + wheel") {
+      expect(geometryWidth()).toBeGreaterThan(rounded(A3[0] * fitOf(A3, 300)));
+      fireEvent.click(screen.getByRole("button", { name: /^Ajuster/ }));
+      await settle();
+    }
+    expect(geometryWidth()).toBe(rounded(A3[0] * fitOf(A3, 100)));
   });
 
   it("keeps the meaning of a page's view left on another page while the free area changed", async () => {
@@ -311,7 +320,7 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop({
       names: { posts: { title: "Lignes à revoir", count: 3 }, poste: { title: "Décision", landmark: "complementary" } },
       poste: <p>La décision</p>,
-      startPanels: [{ title: "Couverture", count: "2 à voir", collapsed: false, onCollapsedChange: fold, children: <button type="button">Dedans</button> }],
+      startPanels: [{ title: "Couverture", count: "2 à voir", control: control(true, fold), children: <button type="button">Dedans</button> }],
     })} />);
     await settle();
     expect(screen.getByRole("button", { name: "Lignes à revoir" })).toHaveAccessibleDescription("3");
@@ -319,6 +328,6 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     const start = screen.getByRole("button", { name: "Lignes à revoir" }).closest("[data-workspace-slot]")!;
     expect([...start.querySelectorAll("h2")].map((heading) => heading.textContent)).toEqual(["Lignes à revoir", "Couverture", "Réseaux", "Réglages et preuves"]);
     fireEvent.keyDown(screen.getByRole("button", { name: "Dedans" }), { key: "Escape" });
-    expect(fold).toHaveBeenCalledWith(true);
+    expect(fold).toHaveBeenCalledWith(false);
   });
 });

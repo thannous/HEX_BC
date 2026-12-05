@@ -1012,10 +1012,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       if (trace.active && !trace.pending) {
         event.stopPropagation();
         cancelTrace();
-      } else if (section && ((name && panels.open[name]) || (hostPanel && !hostPanel.collapsed))) {
+      } else if (section && ((name && panels.open[name]) || (hostPanel && section.querySelector("h2 [aria-expanded=true]")))) {
         event.stopPropagation();
         if (name) panels.set(name, false);
-        else hostPanel?.onCollapsedChange(true);
+        else hostPanel?.control.set(false);
         section.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
       } else if (inspectorOpen && pickedItem) {
         event.stopPropagation();
@@ -1039,7 +1039,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             {workshop.posts}
           </WorkspacePanel>
           {hostPanels.map((entry) => <WorkspacePanel key={entry.title} title={entry.title} count={entry.count}
-            collapsed={entry.collapsed} onCollapsedChange={entry.onCollapsedChange}>{entry.children}</WorkspacePanel>)}
+            control={entry.control}>{entry.children}</WorkspacePanel>)}
           {planShown && <WorkspacePanel title={titles.networks} {...panelProps("networks")}
             count={<span aria-live="polite">{shownItems} / {page?.items.length ?? 0} éléments affichés</span>}>
             <div className={workspaceContent.body}>{toggles(true)}</div>
