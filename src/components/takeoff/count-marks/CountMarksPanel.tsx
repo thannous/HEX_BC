@@ -569,15 +569,18 @@ function continueInPanel(panel: HTMLElement | null, heading: HTMLElement | null)
 export function CountMarksPanel({ sent = false, confirmationHref = null, sheet = false, className }: {
   sent?: boolean; confirmationHref?: string | null;
   /** Laid in a Workspace slot of its own, not in a WorkspacePanel (which already is one): under 64rem it is a bottom
-   *  sheet and obeys the frame's rule, one sheet at a time. Opening it folds the others, so the plan keeps the screen
-   *  while a tool waits for a gesture on it; another sheet opening folds it. */
+   *  sheet and obeys the frame's rule, one sheet at a time: opening it folds the others, another sheet opening folds it.
+   *  While one of its tools waits for a gesture on the plan (the search's rectangle, a mark placed or moved), whose
+   *  instruction it shows, it is held: neither folded nor folding, beside the other sheet. */
   sheet?: boolean;
   className?: string;
 } = {}) {
   const marks = useCountMarks();
+  const search = useCountSymbolSearch();
   const setPanelOpen = marks?.setPanelOpen;
-  useWorkspaceToolSheet(Boolean(sheet) && marks?.panelOpen === true, () => setPanelOpen?.(false));
-  const symbolReview = Boolean(useCountSymbolSearch()?.result);
+  const armed = Boolean(search?.selecting) || (marks?.mode.kind ?? "idle") !== "idle";
+  useWorkspaceToolSheet(Boolean(sheet) && marks?.panelOpen === true, () => setPanelOpen?.(false), armed);
+  const symbolReview = Boolean(search?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
   const [withRemoved, setWithRemoved] = useState(false);
   const guideQueue = useCountSymbolReviewQueue()?.queue;
