@@ -30,7 +30,9 @@ type DisclosureProps = Omit<React.ComponentProps<"div">, "children" | "title"> &
  * under it on a hairline. The content stays in the document while folded, `hidden="until-found"`, as a native `details`
  * would: the browser's find in page reaches it and opens the row on a match (`beforematch`), the row's state following;
  * where the browser lacks it, the content is plainly hidden. The trigger says its state (`aria-expanded`) and what it
- * opens (`aria-controls`). Controlled, `onOpenChange(true)` follows such a match and the owner opens the row.
+ * opens (`aria-controls`). Controlled, `onOpenChange(true)` follows such a match and the owner opens the row. A row that
+ * folds by itself (`folds` or `open` changed by its owner) while the focus is in its content gives the focus to its own
+ * button: the person is told where they are and can open it again.
  */
 export function Disclosure({ label, count, open: openProp, defaultOpen = false, onOpenChange, folds = true, triggerTestId,
   contentClassName, className, children, ...props }: Readonly<DisclosureProps>) {
@@ -38,6 +40,7 @@ export function Disclosure({ label, count, open: openProp, defaultOpen = false, 
   const open = !folds || (openProp ?? ownOpen)
   const contentId = React.useId()
   const content = React.useRef<HTMLDivElement>(null)
+  const trigger = React.useRef<HTMLButtonElement>(null)
   const change = (next: boolean) => {
     if (openProp === undefined) setOwnOpen(next)
     onOpenChange?.(next)
@@ -47,7 +50,11 @@ export function Disclosure({ label, count, open: openProp, defaultOpen = false, 
   // React writes `hidden` as a boolean: the server's markup hides the folded content, and before the first paint it is
   // made findable. The browser shows a match itself (removing the attribute), then says so.
   React.useLayoutEffect(() => {
-    if (!open) content.current?.setAttribute("hidden", "until-found")
+    if (open) return
+    const element = content.current
+    element?.setAttribute("hidden", "until-found")
+    // Still the active element until the browser next renders: hand the focus over before it falls to the page.
+    if (element?.contains(document.activeElement)) trigger.current?.focus()
   }, [open])
   React.useEffect(() => {
     const element = content.current
@@ -59,6 +66,7 @@ export function Disclosure({ label, count, open: openProp, defaultOpen = false, 
   return (
     <div data-slot="disclosure" data-open={open ? "" : undefined} className={cn("min-w-0", className)} {...props}>
       {folds ? <button
+        ref={trigger}
         type="button"
         aria-expanded={open}
         aria-controls={contentId}
