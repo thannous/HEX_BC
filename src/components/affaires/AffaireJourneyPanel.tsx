@@ -5,6 +5,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
+import { canDecideDirectionAlert, DirectionAlertNoteForm, useDirectionAlertDecision, type DirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
 import { directionAlertHref } from "@/components/direction/RiskAlertBanner";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { Badge } from "@/components/ui/badge";
@@ -72,6 +73,34 @@ function JourneyAction({ action, onOpenSurface }: { action: PilotageAction; onOp
   return onOpenSurface ? <Button variant="link" size="sm" onClick={() => onOpenSurface(action.surfaceId)}>{action.label}<ArrowRight aria-hidden="true" /></Button> : null;
 }
 
+/**
+ * A direction alert's own point: its review, and its decision as quiet actions while it can be decided. A decision
+ * opens its note under the point; the status editing itself is the direction's (DirectionAlertDecision).
+ */
+function directionAlertPoint(alert: DirectionSyntheticAlert, decision: DirectionAlertDecision): NumberedItem {
+  const editingStatus = decision.editingStatus(alert);
+  const decidable = canDecideDirectionAlert(alert);
+  const key = (status: string) => `${alert.alertKey}:${status}`;
+  return {
+    id: alert.alertKey,
+    title: alert.label,
+    sentence: alert.reasons.join(" "),
+    tag: alert.status === "to_process" ? SEVERITY_TAGS[alert.level] : <Badge variant="neutral">{ALERT_STATUS_LABELS[alert.status]}</Badge>,
+    action: <div className="affaire-point-actions">
+      <JourneyLink href={directionAlertHref(alert)}>Ouvrir la revue</JourneyLink>
+      {decidable && !editingStatus ? alert.status === "to_process" ? <>
+        <Button variant="link" size="sm" ref={decision.triggerRef(key("assumed"))} disabled={decision.isPending}
+          onClick={() => decision.open(alert, "assumed", key("assumed"))}>Assumer</Button>
+        <Button variant="link" size="sm" ref={decision.triggerRef(key("false_positive"))} disabled={decision.isPending}
+          onClick={() => decision.open(alert, "false_positive", key("false_positive"))}>Fausse alerte</Button>
+      </> : <Button variant="link" size="sm" ref={decision.triggerRef(key("to_process"))} disabled={decision.isPending}
+          onClick={() => decision.reset(alert, key("to_process"))}>Remettre à traiter</Button> : null}
+    </div>,
+    content: decidable && editingStatus ? <DirectionAlertNoteForm alert={alert} decision={decision}
+      confirmLabel="Confirmer" confirmVariant="outline" /> : undefined,
+  };
+}
+
 /** The open stage: what to do now in a sentence, its one ink action, then what else it offers. */
 function StageContent({ title, sentence, action, secondary, children }: {
   title: string;
@@ -93,6 +122,7 @@ function StageContent({ title, sentence, action, secondary, children }: {
 export function AffairePilotagePanel(props: Props) {
   const { projectId, projectName, intakeWorkspace, registerSummary, currentVersion, onOpenDocuments, onOpenSurface, studyContent } = props;
   const hash = useSyncExternalStore(subscribeHash, readHash, emptyHash);
+  const alertDecision = useDirectionAlertDecision();
   const journey = buildAffaireJourney({ ...props, revealPurchases: hash === "#finish-line-orders" });
   const scope = `${projectId}:${currentVersion?.id ?? "none"}:${journey.current}`;
   const [selection, setSelection] = useState<{ scope: string; hash: string; stage: JourneyStage | null } | null>(null);
@@ -118,11 +148,8 @@ export function AffairePilotagePanel(props: Props) {
         id: item.id, title: item.title, sentence: item.summary, tag: SEVERITY_TAGS[item.severity],
         action: <JourneyAction action={item.action} onOpenSurface={onOpenSurface} />,
       })),
-    ...(props.directionAlerts ?? []).map((alert) => ({
-      id: alert.alertKey, title: alert.label, sentence: alert.reasons.join(" "),
-      tag: alert.status === "to_process" ? SEVERITY_TAGS[alert.level] : <Badge variant="neutral">{ALERT_STATUS_LABELS[alert.status]}</Badge>,
-      action: <JourneyLink href={directionAlertHref(alert)}>Ouvrir la revue</JourneyLink>,
-    })),
+    // Every alert of this affaire: its groups are few (one per kind of signal), unlike the direction's portfolio.
+    ...(props.directionAlerts ?? []).map((alert) => directionAlertPoint(alert, alertDecision)),
   ];
   const documents = intakeWorkspace?.documents ?? [];
   const validPlans = documents.filter((doc) => doc.uploadStatus === "uploaded" && doc.detectedCategory === "plans" && doc.classificationStatus === "classified" && !doc.isBeingDeleted).length;

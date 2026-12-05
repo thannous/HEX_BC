@@ -18,6 +18,8 @@ export type NumberedItem = {
   sentence?: React.ReactNode
   /** A link or a small button under the sentence. */
   action?: React.ReactNode
+  /** What the item opens under its action (a short form, a detail), across the item's whole width. */
+  content?: React.ReactNode
 }
 
 /**
@@ -44,6 +46,7 @@ export function NumberedItems({ label, items, className }: Readonly<{
             </div>
             {item.sentence ? <p className={styles.itemSentence}>{item.sentence}</p> : null}
             {item.action}
+            {item.content ? <div className={styles.itemContent}>{item.content}</div> : null}
           </div>
         </li>
       ))}

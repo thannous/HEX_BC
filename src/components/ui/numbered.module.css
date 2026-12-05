@@ -210,6 +210,12 @@
   font-size: var(--font-size-xs);
 }
 
+/* The body's items keep their own width; what an item opens takes the whole column. */
+.itemContent {
+  align-self: stretch;
+  padding-block-start: var(--space-2);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .header {
     transition: background-color 120ms ease;

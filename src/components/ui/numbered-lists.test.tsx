@@ -133,4 +133,19 @@ describe("NumberedItems", () => {
     expect(within(items[0]).getByRole("link", { name: "Ouvrir le plan" })).toBeInTheDocument();
     expect(within(items[1]).getByText("Marque de robinetterie imposée")).toHaveAttribute("title", "Marque de robinetterie imposée");
   });
+
+  it("holds what an item opens under its action, inside that item", () => {
+    render(
+      <NumberedItems
+        label="Points à traiter"
+        items={[
+          { id: "echelle", title: "Échelle absente sur P-203", action: <button type="button">Assumer</button>, content: <label>Note<textarea /></label> },
+          { id: "marque", title: "Marque de robinetterie imposée" },
+        ]}
+      />,
+    );
+    const [opened, closed] = within(screen.getByRole("list", { name: "Points à traiter" })).getAllByRole("listitem");
+    expect(within(opened).getByRole("textbox", { name: "Note" })).toBeVisible();
+    expect(within(closed).queryByRole("textbox")).not.toBeInTheDocument();
+  });
 });

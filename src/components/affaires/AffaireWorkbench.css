@@ -92,6 +92,8 @@
 .affaire-dossier-blockers { display: grid; gap: var(--space-2); }
 /* Numbered points read at the size of the rows beside them. */
 .affaire-points, .affaire-dossier-blockers { font-size: var(--font-size-sm); }
+/* A point's review link and its quiet decisions share one wrapping line. */
+.affaire-point-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
 .affaire-dossier-blockers h3 { font-size: var(--font-size-sm); font-weight: 600; }
 .affaire-dossier-brief-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .affaire-dossier-brief-actions > .affaire-review-brief { width: 100%; }

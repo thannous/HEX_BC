@@ -27,7 +27,7 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 | `TaskOutcome`, `TaskSection`, `TaskReason` (`ui/task-dialog`) | Dans ce cadre : le résultat d'abord, les parties titrées avec leur compte, la raison qui retient la confirmation. |
 | `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite ; une valeur longue (un nom de fichier en `OneLine`) prend la place que les termes laissent une fois sur une ligne. |
 | `Steps` (`ui/steps`) | Des étapes numérotées : texte, à choisir (`mode="select"`) ou à déplier (`mode="expand"`), état, étiquette, barre hachurée de l'étape en cours. |
-| `NumberedItems` (`ui/numbered-items`) | Des points numérotés à traiter ou à préciser : titre, étiquette, phrase, action. |
+| `NumberedItems` (`ui/numbered-items`) | Des points numérotés à traiter ou à préciser : titre, étiquette, phrase, action, et ce qu'un point ouvre sous son action (`content` : une note à saisir, un détail) sur toute la largeur du point. |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. |
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). |
 | `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées sur la marge de la carte. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne ; un en-tête de ligne (`th scope="row"`) se lit comme une cellule, et la ligne visée par l'adresse (`aria-current="true"`) est sur Sable comme une ligne sélectionnée. |

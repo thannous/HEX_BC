@@ -44,6 +44,7 @@ export function AffaireHubActionBar({
   onDuplicate,
   onCreateVariant,
   onOpenTakeoffZone,
+  quiet = false,
 }: {
   summary: AffaireHubSummaryResult;
   versionZeroSummary?: VersionZeroDraftSummary | null;
@@ -56,6 +57,8 @@ export function AffaireHubActionBar({
   onCreateVariant: () => void;
   /** Leads to the takeoff's zone on the affaire: its state, its options and its gestures. */
   onOpenTakeoffZone: () => void;
+  /** The section shown under the bar carries its own next step in ink: the version's edit steps back to outline. */
+  quiet?: boolean;
 }) {
   const { currentVersion, versionsCount } = summary;
   // A closing menu gives the focus back to its trigger: after « État du métré », the takeoff's zone keeps it.
@@ -92,7 +95,7 @@ export function AffaireHubActionBar({
       <Link
         href={`/dashboard/estimates/${currentVersion.id}/edit`}
         className={cn(
-          buttonVariants({ variant: "primary", size: "md" }),
+          buttonVariants({ variant: quiet ? "outline" : "primary", size: "md" }),
           "min-h-11 sm:min-h-9",
           ACTION_CLASS
         )}
@@ -219,12 +222,13 @@ export function AffaireHubActionBar({
   );
 }
 
-export function AffaireHubFirstVersionActionBar({ projectId }: { projectId: string }) {
+/** Before any version. `quiet` as on the bar above: the section's own step to start is then the ink. */
+export function AffaireHubFirstVersionActionBar({ projectId, quiet = false }: { projectId: string; quiet?: boolean }) {
   return (
     <div className="action-bar animate-fade-in stagger-1">
       <Link
         href={`/dashboard/estimates/new?projectId=${projectId}`}
-        className={buttonVariants({ variant: "primary", size: "md" })}
+        className={buttonVariants({ variant: quiet ? "outline" : "primary", size: "md" })}
       >
         <PlusIcon aria-hidden="true" />
         Créer un premier devis manuel
