@@ -110,24 +110,15 @@ PR interne. Chaque push peut répéter les appels au modèle.
 
 ## Report des parcours prouvés
 
-Sur une PR, `army-critical` et `army-takeoff` publient un ledger, même rouges.
-Un parcours y figure s’il est passé du premier coup, hors quarantaine, dans un
-shard dont la preuve, la source et le build sont restés intègres.
-
-Au push suivant, `army-select` relit le ledger du dernier run de la PR et
-compare l’arbre testé par chaque preuve à l’arbre courant. Un parcours que ce
-diff n’atteint pas ne tourne pas. Le résumé de sélection le liste sous
-« Parcours reportés » avec son run de preuve. Rien n’est reporté dans ces cas :
-
-- un chemin partagé, un chemin inconnu, un changement du sélecteur ou du workflow ;
-- un arbre testé qui ne se reconstruit pas à l’identique ;
-- un run relancé depuis sa preuve, ou un autre runner (`CI_LARGE_RUNNER`) ;
-- une erreur de lecture ou un délai dépassé.
+Sur une PR, `army-critical` et `army-takeoff` publient un ledger des parcours
+passés du premier coup dans un shard intègre. Au push suivant, `army-select`
+ne relance pas un parcours prouvé que le diff entre l’arbre testé par sa preuve
+et l’arbre courant n’atteint pas. Le résumé de sélection le liste sous
+« Parcours reportés » avec son run de preuve.
 
 Une fusion de `main` qui touche un chemin partagé, comme la coquille, annule
-aussi les preuves : fusionner `main` avant une série de corrections. Le label
-`army-full` ignore les ledgers, et Full rejoue tout sur `main`. Les phases
-calc-v3 ne sont pas reportées.
+les preuves : fusionner `main` avant une série de corrections. Le label
+`army-full` ignore les ledgers, et Full rejoue tout sur `main`.
 
 ## Check rouge sur une pull request
 
