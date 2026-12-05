@@ -5,6 +5,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
+import { nativeStackRegistryId, registryIdPattern } from "../../src/test/local-dev-supabase-owner";
 import { BROWSER_RESTRICTED_LOCAL_PORTS } from "../../src/test/local-supabase-ci";
 import { CALC_V3_FORBIDDEN_PORTS } from "./calc-v3-phases";
 import { sqlInventory } from "./local-recipe-common.mjs";
@@ -394,13 +395,34 @@ export interface RegisteredStack {
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? (error instanceof SyntaxError ? "malformed JSON" : "unknown error");
 
 /**
+ * The registry ids the stack started with `--workdir rootDirectory` can have,
+ * or null when they cannot be computed. The CLI names an entry
+ * `nativeStackRegistryId(identity.projectRoot, branchContext, stackName)`. The
+ * loop's stack is a `start --runtime native --workdir` in a fresh temporary
+ * directory outside any Git repository, with no stack name: branch context
+ * "ordinary-workspace", stack "default". The CLI records the resolved workdir
+ * (macOS: /private/var/folders/...), which `canonicalPath` rebuilds through the
+ * nearest existing ancestor once the workdir is gone; the path as recorded by
+ * the loop (/var/folders/...) is kept as well, so either form is accepted.
+ */
+function expectedRegistryIds(rootDirectory: string): ReadonlySet<string> | null {
+  if (!path.isAbsolute(rootDirectory)) return null;
+  return new Set([path.resolve(rootDirectory), canonicalPath(rootDirectory)].map((root) => nativeStackRegistryId(root)));
+}
+
+/**
  * The native registry entry of the stack started with `--workdir rootDirectory`,
- * and every entry whose identity could not be read. The entry outlives its
- * workdir (a WSL restart empties /tmp) and holds the stack's data. Only
- * `identity.projectRoot` and the `api` port are read; the entry's credentials
- * never leave its state.json. An entry directory whose state.json is missing,
- * unreadable, malformed or without a project root may be that stack: it is
- * reported, never skipped. Plain files (the registry lock) are not entries.
+ * and every entry whose identity could not be read and that may be it. The
+ * entry outlives its workdir (a WSL restart empties /tmp) and holds the stack's
+ * data. Only `identity.projectRoot` and the `api` port are read; the entry's
+ * credentials never leave its state.json. An entry directory whose state.json
+ * is missing, unreadable, malformed or without a project root is reported,
+ * never skipped, unless its name proves it belongs to another root: a 64-hex
+ * name that is none of the ids this root hashes to (`expectedRegistryIds`).
+ * Every other session's `stack destroy` leaves such a leftover (an empty
+ * `data/`, no state.json); reporting it would leave this stack's cleanup
+ * unproven forever. Any other name, or a root whose ids cannot be computed,
+ * keeps the entry reported. Plain files (the registry lock) are not entries.
  */
 export function inspectRegistry(rootDirectory: string, registry = SUPABASE_STACK_REGISTRY) {
   const unreadable: string[] = [];
@@ -411,13 +433,15 @@ export function inspectRegistry(rootDirectory: string, registry = SUPABASE_STACK
     return { registered: null, unreadable: [`${registry} (${errorCode(error)})`] };
   }
   const wanted = canonicalPath(rootDirectory);
+  const wantedIds = expectedRegistryIds(rootDirectory);
+  const foreign = (name: string) => wantedIds !== null && registryIdPattern.test(name) && !wantedIds.has(name);
   for (const name of names.sort()) {
     const directory = path.join(registry, name);
     let isDirectory: boolean;
     try { isDirectory = fs.statSync(directory).isDirectory(); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; // removed meanwhile
-      unreadable.push(`${name} (${errorCode(error)})`);
+      if (!foreign(name)) unreadable.push(`${name} (${errorCode(error)})`);
       continue;
     }
     if (!isDirectory) continue;
@@ -426,12 +450,12 @@ export function inspectRegistry(rootDirectory: string, registry = SUPABASE_STACK
     catch (error) {
       // Removed by its own `stack destroy` meanwhile: no longer an entry.
       if ((error as NodeJS.ErrnoException).code === "ENOENT" && !fs.existsSync(directory)) continue;
-      unreadable.push(`${name} (state.json: ${errorCode(error)})`);
+      if (!foreign(name)) unreadable.push(`${name} (state.json: ${errorCode(error)})`);
       continue;
     }
     const projectRoot = entry?.identity?.projectRoot;
     if (typeof projectRoot !== "string") {
-      unreadable.push(`${name} (state.json: no identity.projectRoot)`);
+      if (!foreign(name)) unreadable.push(`${name} (state.json: no identity.projectRoot)`);
       continue;
     }
     if (canonicalPath(projectRoot) !== wanted) continue;
@@ -467,9 +491,10 @@ export interface StackProof { projectDirectoryRemoved: boolean; registryEntryRem
 
 /**
  * A stack is destroyed only once its workdir, its native registry entry and
- * every recorded port are gone. A registry entry that cannot be read may be
- * that stack, so it leaves the destruction unproven; it is read once more
- * after a second, in case another session's CLI was writing it.
+ * every recorded port are gone. A registry entry that cannot be read and whose
+ * name does not prove it another root's (`inspectRegistry`) may be that stack,
+ * so it leaves the destruction unproven; it is read once more after a second,
+ * in case another session's CLI was writing it.
  */
 export async function proveStackDestroyed(stack: LoopState["stack"], registry = SUPABASE_STACK_REGISTRY): Promise<StackProof> {
   const listening = await waitForClosedPorts(stack?.ports ?? []);
