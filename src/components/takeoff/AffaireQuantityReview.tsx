@@ -24,7 +24,7 @@ import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
   readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
-import { AtelierCompactTrail, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip,
+import { AtelierCompactTrail, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick,
   type AtelierSheet } from "./atelier/AtelierFrameParts";
 import { AffaireReviewList } from "./atelier/AffaireReviewList";
 import { useAtelierLayout, useAtelierPanels } from "./atelier/atelier-layout";
@@ -205,10 +205,16 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       return toolViews?.publish("atelierPlan", { query, answerRevision, visitId, name: null, painted: false, unavailable });
     }
   }, [toolViews, query, answerRevision, visitId, unavailable]);
+  // A sheet picked from « Postes »: its list takes the keyboard back once shown with it (AtelierPostsTable); any other
+  // way to a sheet gives it to the workshop's heading.
+  const postsPick = useRef<string | null>(null);
+  const shownAnswerId = reading?.answer?.answerId;
   useEffect(() => {
+    if (workshop && selectedId && shownAnswerId && postsPick.current === atelierPostPick({ itemId: selectedId, answerId: shownAnswerId, page })) return;
+    postsPick.current = null;
     if (workshop) heading.current?.focus({ preventScroll: true });
     else if (selectedId) opener.current?.focus();
-  }, [workshop, selectedId, reading?.answer?.answerId, page]);
+  }, [workshop, selectedId, shownAnswerId, page]);
 
   useEffect(() => {
     if (!workshop) return;
@@ -390,7 +396,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               posts: <AtelierPostsTable rows={rows} selected={{ itemId: selected.itemId, answerId: selectedAnswer.answerId, page }}
                 sections={address.filter.sections} gapReview={address.filter.gap === "review"}
                 planKey={returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined}
-                proofName={proofChoice} open={target => { if (allowLeave()) navigation?.open(target); }} /> }}
+                proofName={proofChoice} open={target => { if (allowLeave()) navigation?.open(target); }} picked={postsPick} /> }}
             reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])} attestedPlan fill />
           : frame(<WorkspaceNote>{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}
             {returnToItems ? "Revenez aux postes pour choisir une autre lecture." : "Revenez à la revue pour choisir la feuille."}</WorkspaceNote>)}

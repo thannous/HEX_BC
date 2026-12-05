@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createRef } from "react";
+import { createRef, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The viewer laid out as a workshop (the atelier, the targeted review), as the member meets it. Ways it fails, written
@@ -20,7 +20,10 @@ const { getDocument, documents } = vi.hoisted(() => ({
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { PageStatusProvider } from "@/components/shell/page-status";
+import { useAtelierPanels } from "@/components/takeoff/atelier/atelier-layout";
+import { atelierPostPick, AtelierPostsTable } from "@/components/takeoff/atelier/AtelierFrameParts";
 import { TakeoffVectorViewer } from "@/components/takeoff/review/TakeoffVectorViewer";
+import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
 const JOB = "11111111-1111-4111-8111-111111111111";
 const UPLOAD = "http://127.0.0.1:54321/storage/v1/object/sign/takeoff-files/t/j/plan-fictif.pdf?token=fictional";
@@ -40,13 +43,15 @@ function page(index: number, sourcePage: number, size = A3, scaleStatus = "forma
 }
 
 let startWidth = 300;
+let frameWidth = 1200;
 const box = (left: number, top: number, right: number, bottom: number) =>
   ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON: () => ({}) }) as DOMRect;
 const observers: Array<() => void> = [];
 
 beforeEach(() => {
   startWidth = 300;
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => 1200);
+  frameWidth = 1200;
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => frameWidth);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 800);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const slot = this.getAttribute("data-workspace-slot");
@@ -55,7 +60,7 @@ beforeEach(() => {
     // The toolbar's band is read from what the bottom slot holds: here it covers nothing.
     if (slot === "bottom" || this.parentElement?.getAttribute("data-workspace-slot") === "bottom") return box(0, 800, 1200, 800);
     if (slot === "top" || slot === "top-end") return box(0, 0, 1200, 0);
-    return box(0, 0, 1200, 800);
+    return box(0, 0, frameWidth, 800);
   });
   vi.stubGlobal("ResizeObserver", class {
     constructor(private readonly callback: () => void) { observers.push(() => this.callback()); }
@@ -94,7 +99,7 @@ async function settle() {
 }
 
 const OPEN = { posts: true, networks: false, settings: false, poste: false };
-const control = (choice: boolean, set: (open: boolean) => void = () => undefined) => ({ choice, frameFolded: false, opened: 0, set, frame: () => undefined });
+const control = (choice: boolean, set: (open: boolean) => void = () => undefined) => ({ choice, frameFolded: false, usedAt: () => 0, use: () => undefined, set, frame: () => undefined });
 const panels = { layout: "wide" as const, open: OPEN, set: () => undefined, control: (name: keyof typeof OPEN) => control(OPEN[name]) };
 const workshop = (extra: object = {}) => ({ root: createRef<HTMLElement>(), postLabel: "Ligne fictive", panels,
   posts: <p>Les lignes</p>, ...extra });
@@ -113,7 +118,6 @@ async function freeAreaFrom(left: number) {
   await settle();
 }
 const fitOf = (size: number[], left: number) => Math.min((1200 - left) / size[0], 800 / size[1]);
-
 describe("TakeoffVectorViewer in a workshop, when the free area changes (F12)", () => {
   it("fits a fitted plan again in the new free area", async () => {
     stubReading([page(1, 1)]);
@@ -329,5 +333,48 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     expect([...start.querySelectorAll("h2")].map((heading) => heading.textContent)).toEqual(["Lignes à revoir", "Couverture", "Réseaux", "Réglages et preuves"]);
     fireEvent.keyDown(screen.getByRole("button", { name: "Dedans" }), { key: "Escape" });
     expect(fold).toHaveBeenCalledWith(false);
+  });
+});
+
+// Fifth review of the frame: the workshop mounts its viewer again for each sheet it shows. Under 64rem the new frame kept
+// open the sheet last in the tree (« Poste »), not the one the member was working in: a post picked from « Postes »
+// folded the list it was picked from, and the keyboard was left on the page.
+describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picked", () => {
+  const post = (index: number) => ({ itemId: itemOf(index), label: `Poste fictif ${index}`, expectedUnit: "ml", reference: null, observed: null,
+    readings: [{ planKey: "plan-fictif", answer: { answerId: `6666666${index}-6666-4666-8666-666666666666`, revision: "r1", observations: [{ page: 1 }] } }],
+  }) as unknown as ItemTableResponseLine;
+  const ROWS = [post(1), post(2)];
+
+  function Atelier() {
+    const root = useRef<HTMLElement>(null);
+    const { panels } = useAtelierPanels("overlay");
+    const picked = useRef<string | null>(null);
+    const [shown, setShown] = useState({ itemId: itemOf(1), answerId: "66666661-6666-4666-8666-666666666666", page: 1 });
+    return <section ref={root}>
+      <TakeoffVectorViewer key={atelierPostPick(shown)} jobId={JOB} planSetId={null} workshop={{ root, panels, postLabel: "Poste fictif",
+        poste: <p>Le poste montré</p>,
+        posts: <AtelierPostsTable rows={ROWS} selected={shown} sections={null} gapReview={false} planKey={undefined}
+          proofName={() => "Feuille 1"} open={({ itemId, answerId, page }) => setShown({ itemId, answerId, page })} picked={picked} /> }} />
+    </section>;
+  }
+
+  it("keeps « Postes » open with the keyboard on the post picked, « Poste » used before it staying folded", async () => {
+    frameWidth = 820;
+    stubReading([page(1, 1)]);
+    render(<Atelier />);
+    await settle();
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(toggle("Poste"));
+    fireEvent.click(toggle("Postes"));
+    await settle();
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    const list = () => screen.getByRole("table", { name: "Postes affichés dans l’atelier" });
+    within(list()).getByRole("button", { name: "Poste fictif 2" }).focus();
+    fireEvent.click(within(list()).getByRole("button", { name: "Poste fictif 2" }));
+    await settle();
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(list()).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement).toHaveTextContent("Poste fictif 2");
   });
 });

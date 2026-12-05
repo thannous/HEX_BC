@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Maximize, Minimize } from "lucide-react";
-import type { ReactNode, RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -115,11 +115,17 @@ export function AtelierPosteFrame({ panels, footer, children }: { panels: Atelie
   </WorkspacePanel>;
 }
 
+/** The sheet of a post as the posts' list names it: which one was picked there. */
+export const atelierPostPick = (target: { itemId: string; answerId: string; page: number }) =>
+  `${target.itemId}:${target.answerId}:${target.page}`;
+
 /**
  * The posts the workshop shows (a lot, the gaps to settle), in the start column: each row opens its sheet, one per
  * sheet when a post was read on several; the post shown is on sand and its sheet is not a link.
+ * `picked`, kept by the workshop: the sheet last picked here. The frame is mounted again with the sheet it opens, and the
+ * keyboard lost with the link: the list shown with that sheet takes it back on the post shown, where the member left it.
  */
-export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey, proofName, open }: {
+export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey, proofName, open, picked }: {
   rows: readonly ItemTableResponseLine[];
   selected: { itemId: string; answerId: string; page: number };
   sections: readonly string[] | null | undefined;
@@ -127,7 +133,16 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
   planKey: string | undefined;
   proofName: (answerId: string, page: number, index: number) => string;
   open: (target: AtelierProof) => void;
+  picked?: RefObject<string | null>;
 }) {
+  const shown = useRef<HTMLSpanElement>(null);
+  const shownPick = atelierPostPick(selected);
+  useEffect(() => {
+    const focused = document.activeElement;
+    // A focus the member moved elsewhere meanwhile stays where it is.
+    if (picked?.current !== shownPick || (focused && focused !== document.body && focused.isConnected)) return;
+    shown.current?.focus({ preventScroll: true });
+  }, [picked, shownPick]);
   const quantity = (value: number, unit: string | null | undefined, partial = false) => `${value} ${unit ?? ""}${partial ? " (partiel)" : ""}`;
   return <table aria-label="Postes affichés dans l’atelier" className={`register-table ${styles.posts}`} data-register="atelier">
     <caption className="typo-meta">
@@ -142,8 +157,11 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
           const key = `${target.answerId}:${target.page}`;
           const label = targets.length > 1 ? `${row.label} · ${proofName(target.answerId, target.page, index)}` : row.label;
           return current && target.answerId === selected.answerId && target.page === selected.page
-            ? <span key={key} className={styles.postLabel}>{label}</span>
-            : <Button key={key} variant="link" className={styles.postLink} onClick={() => open(target)}>{label}</Button>;
+            ? <span key={key} ref={shown} tabIndex={-1} className={styles.postLabel}>{label}</span>
+            : <Button key={key} variant="link" className={styles.postLink} onClick={() => {
+              if (picked) picked.current = atelierPostPick(target);
+              open(target);
+            }}>{label}</Button>;
         })}</th>
         <td data-figure>{row.reference ? quantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
         <td data-figure>{row.observed ? quantity(row.observed.quantity, row.observed.unit, row.observed.partial) : "—"}</td>
