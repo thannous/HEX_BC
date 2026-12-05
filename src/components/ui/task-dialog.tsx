@@ -80,17 +80,27 @@ export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, ope
   const nameId = React.useId()
   const bodyRef = React.useRef<HTMLDivElement>(null)
   const actionsRef = React.useRef<HTMLDivElement>(null)
-  // Whether focus was on one of the footer's actions and has not gone anywhere else since: an action that focus leaves
-  // because it was disabled or replaced (a confirmation that becomes the link to its receipt) did not send it elsewhere.
-  const actionHeldFocus = React.useRef(false)
-  // The ink action stands last: when focus fell from an action to nowhere, it goes back there as soon as that action can
-  // take it, rather than staying lost inside the modal.
+  // Which of the footer's actions held focus, as long as focus has not gone anywhere else since: an action that focus
+  // leaves because it was disabled or replaced (a confirmation that becomes the link to its receipt) did not send it
+  // elsewhere. The confirmation stands last.
+  const actionHeldFocus = React.useRef<"confirmation" | "other" | null>(null)
+  // When focus fell from an action to nowhere (or stays on it while it is disabled), it never stays lost inside the
+  // modal: fallen from the confirmation, it goes to what stands in its place as soon as that can take it; fallen from
+  // any other action (« Annuler » disabled while a request runs), it goes to the body, never to a confirmation that an
+  // Enter would then press.
   React.useLayoutEffect(() => {
     const actionsElement = actionsRef.current
-    if (!actionHeldFocus.current || !actionsElement) return
+    const held = actionHeldFocus.current
+    if (!held || !actionsElement) return
     const active = document.activeElement
     const lost = active === null || active === document.body || active.matches("[role=dialog]")
+      || (actionsElement.contains(active) && active.matches(":disabled"))
     if (!lost) return
+    if (held === "other") {
+      actionHeldFocus.current = null
+      bodyRef.current?.focus()
+      return
+    }
     const last = actionsElement.lastElementChild
     if (last instanceof HTMLElement && !last.matches(":disabled")) last.focus()
   })
@@ -140,10 +150,13 @@ export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, ope
           </div>
           {actions ? (
             <div ref={actionsRef} className="flex flex-wrap items-center justify-end gap-2"
-              onFocus={() => { actionHeldFocus.current = true }}
+              onFocus={(event) => {
+                const confirmation = event.currentTarget.lastElementChild
+                actionHeldFocus.current = confirmation !== null && confirmation.contains(event.target) ? "confirmation" : "other"
+              }}
               onBlur={(event) => {
                 // Focus sent somewhere: by the member, never by an action going away (that blur has nowhere to go).
-                if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget)) actionHeldFocus.current = false
+                if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget)) actionHeldFocus.current = null
               }}>
               {actions}
             </div>

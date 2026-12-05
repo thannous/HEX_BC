@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { KeyboardIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { PageStatus } from "./page-status";
 
@@ -93,6 +94,10 @@ function sheetKeptEnd(label: string): number {
   return start > 0 && NAME_BREAK.test(label[start - 1]) ? start : label.length - KEPT_END;
 }
 
+/**
+ * The sheet's name, cut in its middle when the bar lacks room. A press (a pen, a finger, Enter) shows it whole above
+ * the bar: a name read only in a tooltip would be out of reach without a mouse. The bar keeps its one line.
+ */
 function StatusSheet({ label }: Readonly<{ label: string }>) {
   const cut = sheetKeptEnd(label);
   const head = label.slice(0, cut);
@@ -100,9 +105,19 @@ function StatusSheet({ label }: Readonly<{ label: string }>) {
   // What the sheet keeps when the bar lacks room: its end and the ellipsis before it, in characters of the mono font.
   const keep = { "--status-sheet-keep": `${tail.length + (head ? 1 : 0)}ch` } as CSSProperties;
   return (
-    <span className={styles.statusSheet} title={label} style={keep}>
-      {head ? <span className={styles.statusSheetHead}>{head}</span> : null}
-      <span className={styles.statusSheetTail}>{tail}</span>
-    </span>
+    <Popover>
+      <PopoverTrigger render={(
+        // eslint-disable-next-line mergeone/no-raw-primitive -- the bar's mono name, cut in its middle: no house button keeps that one line.
+        <button type="button" style={keep} className={cn(styles.statusSheet,
+          "cursor-pointer rounded-tag border-0 bg-transparent p-0 text-start text-inherit [font:inherit] focus-visible:outline-2 focus-visible:outline-ring")} />
+      )}>
+        {head ? <span className={styles.statusSheetHead}>{head}</span> : null}
+        <span className={styles.statusSheetTail}>{tail}</span>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-auto max-w-[min(36rem,calc(100vw-2rem))]">
+        <PopoverTitle className="typo-meta m-0">Document affiché</PopoverTitle>
+        <p className="typo-data m-0 break-all">{label}</p>
+      </PopoverContent>
+    </Popover>
   );
 }

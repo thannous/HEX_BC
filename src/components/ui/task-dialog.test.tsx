@@ -149,6 +149,45 @@ describe("TaskDialogContent", () => {
     expect(screen.getByRole("link", { name: "Ouvrir le devis" })).toHaveFocus();
   });
 
+  // The second review: focus that fell from « Annuler » (disabled while a request runs) landed on the confirmation once
+  // the actions came back, where an Enter would confirm.
+  it("sends focus that falls from « Annuler » to the body, never to the confirmation", async () => {
+    const frame = (pending: boolean) => (
+      <Dialog open onOpenChange={() => undefined}>
+        <TaskDialogContent title="Appliquer un gabarit" bodyLabel="Postes du gabarit"
+          actions={<><Button variant="outline" disabled={pending}>Annuler</Button><Button loading={pending}>Confirmer l’application</Button></>}>
+          <p>Corps</p>
+        </TaskDialogContent>
+      </Dialog>
+    );
+    const { rerender } = render(frame(false));
+    const body = screen.getByRole("region", { name: "Postes du gabarit" });
+    await waitFor(() => expect(body).toHaveFocus());
+    act(() => screen.getByRole("button", { name: "Annuler" }).focus());
+    rerender(frame(true));
+    expect(body).toHaveFocus();
+    rerender(frame(false));
+    expect(body).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Confirmer l’application" })).not.toHaveFocus();
+  });
+
+  it("gives focus back to the confirmation it fell from once the confirmation can take it again", async () => {
+    const frame = (pending: boolean) => (
+      <Dialog open onOpenChange={() => undefined}>
+        <TaskDialogContent title="Appliquer un gabarit" bodyLabel="Postes du gabarit"
+          actions={<><Button variant="outline" disabled={pending}>Annuler</Button><Button loading={pending}>Confirmer l’application</Button></>}>
+          <p>Corps</p>
+        </TaskDialogContent>
+      </Dialog>
+    );
+    const { rerender } = render(frame(false));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Postes du gabarit" })).toHaveFocus());
+    act(() => screen.getByRole("button", { name: "Confirmer l’application" }).focus());
+    rerender(frame(true));
+    rerender(frame(false));
+    expect(screen.getByRole("button", { name: "Confirmer l’application" })).toHaveFocus();
+  });
+
   it("leaves focus where the member put it when an action is replaced", async () => {
     const frame = (sent: boolean) => (
       <Dialog open onOpenChange={() => undefined}>
