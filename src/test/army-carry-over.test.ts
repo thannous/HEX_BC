@@ -219,6 +219,28 @@ describe("the journeys a pull request carries over", () => {
     }
   });
 
+  it("keeps an anchor whose proof was invalidated through the decision model's narrowing, even alone", () => {
+    // The anonymous journeys were never proven (they run, with the anchor beside them); the anchor's proof is
+    // invalidated by the paths changed since. The model then leaves out every anonymous journey.
+    const anonymous = new Set(map.suite.anonymous);
+    // The pull request edits the anonymous journeys only: by impact, the anchor runs beside them.
+    const selection = select([...anonymous]);
+    expect(selection.files).toEqual([anchor, ...anonymous, setup].sort());
+    const proven = carry(selection, everyJourney().filter((entry) => !anonymous.has(entry.file)), [anchor]);
+    expect(proven.files).toEqual(selection.files);
+    expect(proven.carryOver?.anchorStays).toBe(true);
+    // A plan without measured durations is never too small for the model to be asked.
+    const carried: Selection = { ...proven, shards: { ...proven.shards, durationsSha256: null } };
+    expect(decisionSkipped(carried)).toBeNull();
+    const listing = { schemaVersion: "army-decision-1", model: "m", minPercent: 20, base: BASE,
+      critical: { judged: anonymous.size + 1, leftOut: [...anonymous].map((file) => ({ file, reason: "5%" })), notes: [], failure: null }, takeoff: null };
+    const narrowed = narrowSelection({ map, selection: carried, listing, shards });
+    expect(narrowed.decision?.leftOut.map((entry) => entry.file).sort()).toEqual([...anonymous].sort());
+    expect(narrowed.mode).toBe("files");
+    expect(narrowed.files).toEqual([anchor, setup].sort());
+    expect(covered(narrowed.shards)).toEqual(narrowed.files);
+  });
+
   it("asks the decision model only about what still runs, and its narrowing keeps the carried list", () => {
     const carried = carry(select([sharedPath]), everyJourney(), [ruled()]);
     const carriedFile = carried.carried!.find((entry) => entry.suite === "critical")!.file;
@@ -417,6 +439,9 @@ describe("the fetch of the ledger", () => {
   const api = "https://api.test";
   const runs = (list: unknown[]) => ({ workflow_runs: list });
   const run = (id: number, overrides: Record<string, unknown> = {}) => ({ id, head_sha: String(id % 10).repeat(40), head_repository: { full_name: OWN }, pull_requests: [{ number: PR }], ...overrides });
+  const jobs = (list: unknown[], total = list.length) => ({ total_count: total, jobs: list });
+  const shardJob = (suite: string, conclusion: string, steps: unknown[]) => ({ name: `army-${suite} shard 1/2`, status: "completed", conclusion, steps });
+  const ranStep = (conclusion: string) => ({ name: "Run the journeys", status: "completed", conclusion });
 
   it("takes the latest earlier run of the same pull request and head repository that left a ledger", async () => {
     const out = temporary();
@@ -431,6 +456,10 @@ describe("the fetch of the ledger", () => {
       [`${api}/zip/496`]: { body: null },
       [`${api}/repos/${OWN}/actions/runs/497/artifacts?name=army-takeoff-ledger&per_page=10`]: { body: { artifacts: [{ name: "army-takeoff-ledger", expired: true, archive_download_url: `${api}/zip/497` }] } },
       [`${api}/repos/${OWN}/actions/runs/496/artifacts?name=army-takeoff-ledger&per_page=10`]: { body: { artifacts: [] } },
+      // The later run left no ledger, and started no shard: it ran no journey, the search goes on past it.
+      [`${api}/repos/${OWN}/actions/runs/497/jobs?filter=all&per_page=100`]: { body: jobs([shardJob("critical", "skipped", []),
+        shardJob("takeoff", "cancelled", [])]) },
+      [`${api}/repos/${OWN}/actions/runs/496/jobs?filter=all&per_page=100`]: { body: jobs([]) },
       [`${api}/repos/${OWN}/compare/${BASE}...${HEAD}?per_page=1`]: { body: { merge_base_commit: { sha: "8".repeat(40) } } },
       [`${api}/repos/${OWN}/compare/${PROVEN_BASE}...${PROVEN_HEAD}?per_page=1`]: { body: { merge_base_commit: { sha: "9".repeat(40) } } },
     };
@@ -453,22 +482,42 @@ describe("the fetch of the ledger", () => {
     expect(calls.filter((url) => /runs\/(?:501|499|498)\//u.test(url))).toEqual([]);
   });
 
-  it("reads nothing older than a rerun that left no ledger", async () => {
-    const out = temporary();
-    const calls: string[] = [];
-    const routes: Record<string, Route> = {
-      [`${api}/repos/${OWN}/actions/runs/500`]: { body: { workflow_id: 9 } },
-      [`${api}/repos/${OWN}/actions/workflows/9/runs?event=pull_request&branch=x&per_page=100`]: { body: runs([run(497, { run_attempt: 2 }), run(496)]) },
-      [`${api}/repos/${OWN}/actions/runs/497/artifacts?name=army-critical-ledger&per_page=10`]: { body: { artifacts: [] } },
-      [`${api}/repos/${OWN}/actions/runs/497/artifacts?name=army-takeoff-ledger&per_page=10`]: { body: { artifacts: [] } },
-    };
-    const logged: string[] = [];
-    const result = await fetchLedgers({ api, repository: OWN, token: "t", runId: 500, pullRequest: PR, headRepository: OWN, headRef: "x", out,
-      current: { base: BASE, head: HEAD }, fetcher: fetcher(routes, calls), log: (line) => logged.push(line) });
-    expect(result.runs[0]).toEqual({ id: 497, headSha: "7".repeat(40), attempt: 2 });
-    expect(result.ledgers).toEqual({});
-    expect(calls.filter((url) => url.includes("/runs/496/"))).toEqual([]);
-    expect(logged).toContain("critical: run 497 is at attempt 2 and left no ledger; nothing older is read.");
+  it("reads nothing older than a later run that started shards and left no ledger", async () => {
+    // Run 497 ran the journeys again, one failed, and its ledger upload failed: 496's older proof must not stand.
+    const ledgerOf496 = { artifacts: [{ name: "army-critical-ledger", expired: false, archive_download_url: `${api}/zip/496` }] };
+    const cases: Array<[label: string, listing: unknown, stops: boolean]> = [
+      ["a red shard", jobs([shardJob("critical", "failure", [ranStep("failure")])]), true],
+      ["a shard cancelled while its journeys ran", jobs([shardJob("critical", "cancelled", [ranStep("cancelled")])]), true],
+      ["a shard still running", jobs([{ name: "army-critical shard 2/2", status: "in_progress", conclusion: null, steps: [] }]), true],
+      ["a listing that is not complete", jobs([], 120), true],
+      ["only another suite's shards", jobs([shardJob("takeoff", "failure", [ranStep("failure")])]), false],
+      ["a shard cancelled before its first step", jobs([shardJob("critical", "cancelled", [])]), false],
+    ];
+    for (const [label, listing, stops] of cases) {
+      const calls: string[] = [];
+      const logged: string[] = [];
+      const routes: Record<string, Route> = {
+        [`${api}/repos/${OWN}/actions/runs/500`]: { body: { workflow_id: 9 } },
+        [`${api}/repos/${OWN}/actions/workflows/9/runs?event=pull_request&branch=x&per_page=100`]: { body: runs([run(497), run(496)]) },
+        [`${api}/repos/${OWN}/actions/runs/497/artifacts?name=army-critical-ledger&per_page=10`]: { body: { artifacts: [] } },
+        [`${api}/repos/${OWN}/actions/runs/497/artifacts?name=army-takeoff-ledger&per_page=10`]: { body: { artifacts: [] } },
+        [`${api}/repos/${OWN}/actions/runs/496/artifacts?name=army-critical-ledger&per_page=10`]: { body: ledgerOf496 },
+        [`${api}/repos/${OWN}/actions/runs/496/artifacts?name=army-takeoff-ledger&per_page=10`]: { body: { artifacts: [] } },
+        [`${api}/repos/${OWN}/actions/runs/497/jobs?filter=all&per_page=100`]: { body: listing },
+        [`${api}/repos/${OWN}/actions/runs/496/jobs?filter=all&per_page=100`]: { body: jobs([]) },
+        [`${api}/zip/496`]: { body: null },
+        [`${api}/repos/${OWN}/compare/${BASE}...${HEAD}?per_page=1`]: { body: { merge_base_commit: { sha: "8".repeat(40) } } },
+        [`${api}/repos/${OWN}/compare/${PROVEN_BASE}...${PROVEN_HEAD}?per_page=1`]: { body: { merge_base_commit: { sha: "9".repeat(40) } } },
+      };
+      const result = await fetchLedgers({ api, repository: OWN, token: "t", runId: 500, pullRequest: PR, headRepository: OWN, headRef: "x", out: temporary(),
+        current: { base: BASE, head: HEAD }, fetcher: fetcher(routes, calls), log: (line) => logged.push(line), unzip: (_archive, directory) => {
+          fs.mkdirSync(directory, { recursive: true });
+          fs.writeFileSync(path.join(directory, "ledger.json"), JSON.stringify({ entries: [everyJourney()[0]] }));
+        } });
+      expect(result.ledgers, label).toEqual(stops ? {} : { critical: 496 });
+      expect(calls.includes(`${api}/zip/496`), label).toBe(!stops);
+      if (stops) expect(logged, label).toContain("critical: run 497 started critical shards and left no ledger; nothing older is read.");
+    }
   });
 
   it("throws on an API failure, which the step reports as nothing to carry", async () => {

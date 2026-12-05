@@ -167,6 +167,11 @@ export type CarryOver = {
   reason: string;
   /** Ledger entries refused, one line each (another head, a commit that cannot be fetched, a shared path since). */
   dropped: string[];
+  /**
+   * True when the selection holds the anchor and no valid proof of it was carried: it runs, even alone, through
+   * every later removal (the decision model's included).
+   */
+  anchorStays?: boolean;
 };
 /** One suite of scripts/tester-army/decision-listing.ts: the journey files the decision model left out entirely. */
 export type DecisionSuite = {
@@ -1109,11 +1114,14 @@ export function narrowSelection(input: { map: ImpactMap; selection: Selection; l
   // An empty diff runs the full suite; carried over to a list, it keeps the same pin.
   if (selection.changedPaths.some((change) => change.path === PASTE_TABLE) ||
       selection.changedPaths.length === 0 && (selection.mode === "full" || selection.carryOver?.applied === true)) pinned.add(PASTE_REGRESSION);
+  // An anchor whose proof the changes since an earlier run invalidated runs even alone: the model judges the pull
+  // request's diff, not those changes.
+  const anchorStays = selection.carryOver?.anchorStays === true;
   const dropped = new Map((critical?.leftOut ?? []).filter((entry) => !pinned.has(entry.file)).map((entry) => [entry.file, entry.reason]));
   const droppedFullOnly = new Map((takeoff?.leftOut ?? []).filter((entry) => entry.file !== setup).map((entry) => [entry.file, entry.reason]));
   const removal = withoutJourneys(map, selection, new Set(dropped.keys()), new Set(droppedFullOnly.keys()), {
     all: (count) => `the decision model left out the ${count} selected by impact`, some: (count) => `the decision model left out ${count}`,
-  });
+  }, anchorStays);
   const { mode, reason, files, fullOnly } = removal;
   const leftOut: AppliedDecision["leftOut"] = [
     ...removal.critical.map((file) => ({ suite: "critical" as const, file, reason: dropped.get(file)! })),
@@ -1215,7 +1223,7 @@ export function carryOver(input: {
   const reason = kept.length
     ? `${kept.length} journey file(s) proven earlier on this pull request and not reached since; ${removed} of them would have run`
     : "no journey file proven earlier on this pull request is left unreached";
-  const result: Selection = { ...selection, carryOver: record(kept.length > 0, reason), carried: kept };
+  const result: Selection = { ...selection, carryOver: { ...record(kept.length > 0, reason), ...(anchorStays ? { anchorStays } : {}) }, carried: kept };
   if (!removed) return result;
   return { ...result, mode: removal.mode, reason: removal.reason, files: removal.files, fullOnly: removal.fullOnly,
     shards: criticalShards(map, removal.mode, removal.files, input.shards), takeoffShards: takeoffShards(map.suite.setup, removal.fullOnly, input.shards) };

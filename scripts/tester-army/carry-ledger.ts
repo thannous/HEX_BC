@@ -9,7 +9,7 @@
 //   job, or from an attempt its run has since rerun, is refused whole; an entry whose head is not the head its run
 //   tested, or whose run was rerun since, is dropped;
 // - fetchLedgers (`node carry-ledger.ts fetch`, army-select): the ledger of the latest earlier run of the same
-//   pull request, through the GitHub API with the job's token. Any failure leaves nothing to carry, never a
+//   pull request, through the GitHub API with the job's token, unless a later run started shards and left none. Any failure leaves nothing to carry, never a
 //   failed job: the selection by impact then runs as before.
 //
 // What may be carried, and when nothing is, is decided by carryOver in select-journeys.ts.
@@ -154,8 +154,9 @@ type Fetcher = (url: string, init?: { headers?: Record<string, string> }) => Pro
 
 /**
  * Lists the earlier runs of this workflow for the pull request (same head repository and number), then, for each
- * suite, downloads the ledger of the most recent one that left it. A fork's runs carry no pull request number
- * in the API: nothing is listed for them.
+ * suite, downloads the ledger of the most recent one that left it. A more recent run that started shards of the
+ * suite without leaving a ledger stops the search: none is read. A fork's runs carry no pull request number in the
+ * API: nothing is listed for them.
  */
 export async function fetchLedgers(input: {
   api: string;
@@ -193,6 +194,22 @@ export async function fetchLedgers(input: {
     .sort((a, b) => b.id - a.id);
   fs.writeFileSync(path.join(input.out, RUNS_FILE), `${JSON.stringify(runs, null, 2)}\n`);
   log(`${runs.length} earlier run(s) of pull request ${input.pullRequest}.`);
+  // Whether a run, any attempt of it, started a shard job of the suite (army-critical shard N/M, army-takeoff shard
+  // N/M): a job cancelled or skipped before its first step ran no journey. A listing that is not complete counts as
+  // started.
+  const jobsOf = new Map<number, Record<string, unknown>[] | null>();
+  const shardsStarted = async (runId: number, suite: LedgerSuite) => {
+    if (!jobsOf.has(runId)) {
+      const listing = await get(`/actions/runs/${runId}/jobs?filter=all&per_page=100`);
+      const jobs = (Array.isArray(listing.jobs) ? listing.jobs : []).map(record);
+      jobsOf.set(runId, Number.isSafeInteger(listing.total_count) && (listing.total_count as number) <= jobs.length ? jobs : null);
+    }
+    const jobs = jobsOf.get(runId);
+    if (!jobs) return true;
+    return jobs.some((job) => typeof job.name === "string" && job.name.startsWith(`army-${suite} shard `) && job.conclusion !== "skipped" &&
+      (job.status === "in_progress" || (Array.isArray(job.steps) ? job.steps : []).map(record)
+        .some((step) => step.status !== "queued" && step.status !== "pending" && step.conclusion !== "skipped")));
+  };
   const ledgers: Partial<Record<LedgerSuite, number>> = {};
   for (const suite of LEDGER_SUITES) {
     for (const run of runs.slice(0, 10)) {
@@ -200,9 +217,10 @@ export async function fetchLedgers(input: {
       const artifact = (Array.isArray(artifacts.artifacts) ? artifacts.artifacts : []).map(record)
         .find((entry) => entry.name === ledgerArtifact(suite) && entry.expired !== true && typeof entry.archive_download_url === "string");
       if (!artifact) {
-        // A rerun that left no ledger may have failed what an older run proved: nothing older is read.
-        if (run.attempt > 1) {
-          log(`${suite}: run ${run.id} is at attempt ${run.attempt} and left no ledger; nothing older is read.`);
+        // A later run without a ledger may have failed what an older run proved (a red run whose upload failed, a
+        // rerun, a forced run, a cancelled one): once its shards started, nothing older is read.
+        if (await shardsStarted(run.id, suite)) {
+          log(`${suite}: run ${run.id} started ${suite} shards and left no ledger; nothing older is read.`);
           break;
         }
         continue;
