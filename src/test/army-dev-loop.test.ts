@@ -71,15 +71,21 @@
 //    cleanup-failed until someone deletes other sessions' entries by hand.
 //    Its name, the CLI's hash of another root, proves it foreign; an entry
 //    named after this root's hash, or not named by a hash, still blocks (18).
+// 22. the shell this stack's own `stack destroy` leaves (named after its root,
+//    no state.json, empty directories only) keeps every stop cleanup-failed
+//    until someone removes it by hand; or the proof removes more than empty
+//    directories, an entry holding a file or another session's entry, or
+//    removes it before the workdir, the ports and every stack host naming it
+//    are proven gone.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { runDevLoopSession } from "../../scripts/tester-army/dev-loop";
+import { cleanUpAbandonedLoop, runDevLoopSession } from "../../scripts/tester-army/dev-loop";
 import {
   applicationSourceDigest,
   createLoopState,
@@ -102,7 +108,8 @@ import {
   writeLoopState,
 } from "../../scripts/tester-army/dev-loop-state";
 import { buildSourceEvidence, buildSourceScopes, prepareArmyTypeScriptConfig } from "../../scripts/tester-army/local-recipe-common.mjs";
-import { nativeStackRegistryId } from "./local-dev-supabase-owner";
+import { inspectRegistryShell, nativeStackRegistryId, removeRegistryShell } from "./local-dev-supabase-owner";
+import { nativeStackHostsFor } from "./native-stack-guard";
 
 const root = process.cwd();
 const temporary: string[] = [];
@@ -422,12 +429,18 @@ describe("TesterArmy dev loop", () => {
     // Leftovers of other roots, as other sessions' `stack destroy` leave them, beside the registry lock (21).
     const shared = registry({ [foreignId]: null, [nativeStackRegistryId("/fictional/third-root")]: "{", [nativeStackRegistryId("/fictional/fourth-root")]: "{}" });
     fs.writeFileSync(path.join(shared, "registry.lock"), "");
-    expect(inspectRegistry(workdir, shared)).toEqual({ registered: null, unreadable: [] });
-    expect(await proveStackDestroyed(stack, shared)).toEqual({ projectDirectoryRemoved: true, registryEntryRemoved: true, portsClosed: true, problems: [] });
+    expect(inspectRegistry(workdir, shared)).toEqual({ registered: null, unreadable: [], leftovers: [] });
+    expect(await proveStackDestroyed(stack, shared)).toEqual({
+      projectDirectoryRemoved: true, registryEntryRemoved: true, portsClosed: true, leftoversRemoved: [], problems: [],
+    });
 
-    // Named after this root's hash, in either form, or not named by a hash: it may be this stack (18).
-    for (const name of [nativeStackRegistryId(resolved), nativeStackRegistryId(workdir), "leftover-stack", foreignId.toUpperCase()]) {
+    // Not named by a hash: it may be this stack (18).
+    for (const name of ["leftover-stack", foreignId.toUpperCase()]) {
       expect(inspectRegistry(workdir, registry({ [name]: null, [foreignId]: null })).unreadable, name).toEqual([`${name} (state.json: ENOENT)`]);
+    }
+    // Named after this root's hash, in either form, and holding no file: its own teardown shell (22).
+    for (const name of [nativeStackRegistryId(resolved), nativeStackRegistryId(workdir)]) {
+      expect(inspectRegistry(workdir, registry({ [name]: null, [foreignId]: null })), name).toEqual({ registered: null, unreadable: [], leftovers: [name] });
     }
     const own = registry({ [nativeStackRegistryId(resolved)]: "{}", [foreignId]: null });
     expect(await proveStackDestroyed(stack, own)).toMatchObject({
@@ -444,6 +457,276 @@ describe("TesterArmy dev loop", () => {
     });
     expect(findRegisteredStack(workdir, found)).toEqual({ id, directory: path.join(found, id), apiPort: 16001 });
     expect(await proveStackDestroyed(stack, found)).toMatchObject({ registryEntryRemoved: false, problems: [`native registry entry ${id} remains (stack data kept)`] });
+  });
+
+  describe.skipIf(process.platform === "win32")("the shell this stack's own `stack destroy` leaves (22)", () => {
+    // The loop's workdir, gone as at stop; the CLI names the entry after its resolved form.
+    const gone = () => {
+      const workdir = temporaryDirectory("miaouffrage-supabase-ci-");
+      fs.rmSync(workdir, { recursive: true });
+      const id = nativeStackRegistryId(path.join(fs.realpathSync(os.tmpdir()), path.basename(workdir)));
+      return { workdir, id, stack: { projectId: "miaouffrage-ci-4242-abcd1234", rootDirectory: workdir, ports: [] as number[] } };
+    };
+    const foreignId = nativeStackRegistryId("/fictional/other-session/miaouffrage-supabase-ci-other");
+    /** A registry holding this stack's entry as `stack destroy` leaves it, `files` added, beside another session's shell. */
+    const registryWith = (id: string, files: Record<string, string> = {}, directories = ["data"]) => {
+      const directory = temporaryDirectory("army-dev-loop-registry-");
+      for (const name of directories) fs.mkdirSync(path.join(directory, id, name), { recursive: true });
+      for (const [file, contents] of Object.entries(files)) write(path.join(directory, id), file, contents);
+      fs.mkdirSync(path.join(directory, foreignId, "data"), { recursive: true });
+      return directory;
+    };
+    const hostsListing = (listing: string[]) => {
+      const calls: string[][] = [];
+      return { calls, stackHosts: (ids: ReadonlySet<string>) => { calls.push([...ids]); return listing; } };
+    };
+
+    it("is removed, empty directory by empty directory, and the stop concludes", async () => {
+      const { workdir, id, stack } = gone();
+      const registry = registryWith(id, {}, ["data/base", "data/pg_wal", "logs"]);
+      const hosts = hostsListing([]);
+      expect(await proveStackDestroyed(stack, registry, { stackHosts: hosts.stackHosts, retryDelayMs: 0 })).toEqual({
+        projectDirectoryRemoved: true, registryEntryRemoved: true, portsClosed: true, leftoversRemoved: [id], problems: [],
+      });
+      expect(hosts.calls).toEqual([[id]]);
+      expect(fs.readdirSync(registry)).toEqual([foreignId]);
+      // Another session's shell is never touched.
+      expect(fs.readdirSync(path.join(registry, foreignId))).toEqual(["data"]);
+
+      // `stop` on the state a supervisor left cleanup-failed: the state goes, nothing is destroyed.
+      const shell = registryWith(id);
+      const statePath = path.join(temporaryDirectory(), "state.json");
+      const state = loopState({ status: "cleanup-failed", stack: { ...stack, rootDirectory: workdir } });
+      createLoopState(statePath, state);
+      const cleanup = await cleanUpAbandonedLoop(statePath, state, {
+        registry: shell, supabase: () => { throw new Error("no CLI call expected"); }, proof: { stackHosts: () => [], retryDelayMs: 0 },
+      });
+      expect(cleanup).toMatchObject({ errors: [], proof: { registryEntryRemoved: true, leftoversRemoved: [id], problems: [] } });
+      expect(cleanup.notes).toEqual([`removed native registry entry ${id}: the empty directories its stack destroy left`]);
+      expect(fs.existsSync(statePath)).toBe(false);
+      expect(fs.readdirSync(shell)).toEqual([foreignId]);
+    });
+
+    it("holding a file, a symbolic link or a state.json, still leaves the cleanup unproven and loses nothing", async () => {
+      const { workdir, id, stack } = gone();
+      for (const [entry, found] of [
+        [{ "data/PG_VERSION": "17\n" }, "holds data/PG_VERSION"],
+        [{ "owner.lock": "" }, "holds owner.lock"],
+      ] as const) {
+        const registry = registryWith(id, entry);
+        const hosts = hostsListing([]);
+        expect(inspectRegistry(workdir, registry)).toEqual({ registered: null, unreadable: [`${id} (state.json: ENOENT; ${found})`], leftovers: [] });
+        expect(await proveStackDestroyed(stack, registry, { stackHosts: hosts.stackHosts, retryDelayMs: 0 })).toEqual({
+          projectDirectoryRemoved: true, registryEntryRemoved: false, portsClosed: true, leftoversRemoved: [],
+          problems: [`native registry entry ${id} (state.json: ENOENT; ${found}) is unreadable, so it may be this stack: cleanup unproven`],
+        });
+        expect(hosts.calls).toEqual([]);
+        for (const file of Object.keys(entry)) expect(fs.existsSync(path.join(registry, id, file)), file).toBe(true);
+      }
+      const linked = registryWith(id);
+      fs.symlinkSync(temporaryDirectory(), path.join(linked, id, "data", "elsewhere"));
+      expect(inspectRegistry(workdir, linked).unreadable).toEqual([`${id} (state.json: ENOENT; holds the symbolic link ${path.join("data", "elsewhere")})`]);
+      // A state.json that names no project root is read, not taken for a shell (18).
+      expect(inspectRegistry(workdir, registryWith(id, { "state.json": "{}" })).unreadable).toEqual([`${id} (state.json: no identity.projectRoot)`]);
+    });
+
+    it("is kept until the workdir, the stack hosts and their listing are proven gone", async () => {
+      const { workdir, id, stack } = gone();
+      // The workdir is still there: nothing of the registry is removed, no host is listed.
+      fs.mkdirSync(workdir);
+      const early = registryWith(id);
+      const unlisted = hostsListing([]);
+      expect(await proveStackDestroyed(stack, early, { stackHosts: unlisted.stackHosts, retryDelayMs: 0 })).toMatchObject({
+        projectDirectoryRemoved: false, registryEntryRemoved: false, leftoversRemoved: [],
+        problems: ["project directory remains", `native registry entry ${id} (the empty shell of its stack destroy) kept until the rest of the cleanup is proven`],
+      });
+      expect(unlisted.calls).toEqual([]);
+      expect(fs.readdirSync(path.join(early, id))).toEqual(["data"]);
+      fs.rmdirSync(workdir);
+
+      // Beside an entry that may be this stack (no hash name, no state.json): kept, read twice, no host listed.
+      const doubtful = registryWith(id);
+      fs.mkdirSync(path.join(doubtful, "leftover-stack", "data"), { recursive: true });
+      expect(await proveStackDestroyed(stack, doubtful, { stackHosts: unlisted.stackHosts, retryDelayMs: 0 })).toEqual({
+        projectDirectoryRemoved: true, registryEntryRemoved: false, portsClosed: true, leftoversRemoved: [],
+        problems: [
+          "native registry entry leftover-stack (state.json: ENOENT) is unreadable, so it may be this stack: cleanup unproven",
+          `native registry entry ${id} (the empty shell of its stack destroy) kept until the rest of the cleanup is proven`,
+        ],
+      });
+      // Beside a readable registration of the same root under another name (sorted after the shell, so both are seen).
+      const registeredElsewhere = registryWith(id, {
+        "../zz-registered/state.json": JSON.stringify({ identity: { projectRoot: workdir }, ports: [{ key: "api", port: 16001 }] }),
+      });
+      expect(await proveStackDestroyed(stack, registeredElsewhere, { stackHosts: unlisted.stackHosts, retryDelayMs: 0 })).toMatchObject({
+        registryEntryRemoved: false, leftoversRemoved: [],
+        problems: [
+          "native registry entry zz-registered remains (stack data kept)",
+          `native registry entry ${id} (the empty shell of its stack destroy) kept until the rest of the cleanup is proven`,
+        ],
+      });
+      // While one of the stack's ports still listens.
+      const server = net.createServer();
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const port = (server.address() as net.AddressInfo).port;
+      const listening = registryWith(id);
+      try {
+        expect(await proveStackDestroyed({ ...stack, ports: [port] }, listening, { stackHosts: unlisted.stackHosts, retryDelayMs: 0 })).toMatchObject({
+          portsClosed: false, registryEntryRemoved: false, leftoversRemoved: [],
+          problems: [`native registry entry ${id} (the empty shell of its stack destroy) kept until the rest of the cleanup is proven`, `ports still listening: ${port}`],
+        });
+      } finally {
+        await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      }
+      expect(unlisted.calls).toEqual([]);
+      for (const registry of [doubtful, registeredElsewhere, listening]) expect(fs.readdirSync(path.join(registry, id))).toEqual(["data"]);
+
+      // A stack host naming it on the first reads, gone on a later one: removed then.
+      const exiting = registryWith(id);
+      let reads = 0;
+      expect(await proveStackDestroyed(stack, exiting, { stackHosts: () => (reads += 1) < 3 ? ["PID 4343 (stack x)"] : [], retryDelayMs: 0 }))
+        .toMatchObject({ registryEntryRemoved: true, leftoversRemoved: [id], problems: [] });
+      expect(reads).toBe(3);
+      expect(fs.existsSync(path.join(exiting, id))).toBe(false);
+
+      // A stack host naming it, still there after its rereads.
+      const serving = registryWith(id);
+      const host = hostsListing(["PID 4343 (stack x)"]);
+      expect(await proveStackDestroyed(stack, serving, { stackHosts: host.stackHosts, retryDelayMs: 0 })).toMatchObject({
+        registryEntryRemoved: false, leftoversRemoved: [],
+        problems: [`native registry entry ${id} kept: a native stack host may still serve it (PID 4343 (stack x)), cleanup unproven`],
+      });
+      expect(host.calls).toHaveLength(5);
+      expect(fs.readdirSync(path.join(serving, id))).toEqual(["data"]);
+
+      // The processes cannot be listed.
+      const blind = registryWith(id);
+      expect(await proveStackDestroyed(stack, blind, { stackHosts: () => { throw new Error("ps failed"); }, retryDelayMs: 0 })).toMatchObject({
+        registryEntryRemoved: false, problems: [`native registry entry ${id} kept: its native stack hosts could not be listed (ps failed), cleanup unproven`],
+      });
+      expect(fs.readdirSync(path.join(blind, id))).toEqual(["data"]);
+    });
+
+    it("is never removed recursively, and stays when something appears in it before its removal", async () => {
+      const { workdir, id, stack } = gone();
+      // Written while the hosts are listed, after the shell was recognised.
+      for (const [file, kept] of [["data/PG_VERSION", ["data"]], ["owner.lock", ["data", "owner.lock"]]] as const) {
+        const registry = registryWith(id);
+        const stackHosts = () => { write(path.join(registry, id), file, "17\n"); return []; };
+        expect(await proveStackDestroyed(stack, registry, { stackHosts, retryDelayMs: 0 })).toEqual({
+          projectDirectoryRemoved: true, registryEntryRemoved: false, portsClosed: true, leftoversRemoved: [],
+          problems: [`native registry entry ${id} (state.json: ENOENT; holds ${file}) is unreadable, so it may be this stack: cleanup unproven`],
+        });
+        // Nothing removed, not even the empty data/ beside a new top-level file.
+        expect(fs.readdirSync(path.join(registry, id)).sort(), file).toEqual([...kept]);
+        expect(fs.readFileSync(path.join(registry, id, file), "utf8")).toBe("17\n");
+      }
+
+      // Two forms of this root's id (macOS: /var and /private/var), one written meanwhile: only the other is reported removed.
+      const rawId = nativeStackRegistryId(workdir);
+      if (rawId !== id) {
+        const registry = registryWith(id);
+        fs.mkdirSync(path.join(registry, rawId, "data"), { recursive: true });
+        const stackHosts = () => { write(path.join(registry, rawId), "data/PG_VERSION", "17\n"); return []; };
+        expect(await proveStackDestroyed(stack, registry, { stackHosts, retryDelayMs: 0 })).toMatchObject({
+          registryEntryRemoved: false, leftoversRemoved: [id],
+          problems: [`native registry entry ${rawId} (state.json: ENOENT; holds data/PG_VERSION) is unreadable, so it may be this stack: cleanup unproven`],
+        });
+        expect(fs.existsSync(path.join(registry, id))).toBe(false);
+        expect(fs.existsSync(path.join(registry, rawId, "data/PG_VERSION"))).toBe(true);
+      }
+    });
+
+    it("removes and inspects a shell one entry at a time, never following a link", () => {
+      const entry = () => {
+        const directory = path.join(temporaryDirectory("army-dev-loop-registry-"), "entry");
+        fs.mkdirSync(path.join(directory, "data", "base"), { recursive: true });
+        fs.mkdirSync(path.join(directory, "logs"));
+        return directory;
+      };
+      const nested = entry();
+      expect(inspectRegistryShell(nested)).toEqual({
+        shell: true, directories: [path.join(nested, "data", "base"), path.join(nested, "data"), path.join(nested, "logs"), nested],
+      });
+      expect(removeRegistryShell(nested)).toBeNull();
+      expect(fs.existsSync(nested)).toBe(false);
+      expect(inspectRegistryShell(nested)).toEqual({ shell: true, directories: [] });
+
+      const holding = entry();
+      write(holding, "data/base/PG_VERSION", "17\n");
+      expect(removeRegistryShell(holding)).toBe(`holds ${path.join("data", "base", "PG_VERSION")}`);
+      expect(fs.readdirSync(holding).sort()).toEqual(["data", "logs"]);
+
+      // Written between two removals: the next rmdir fails, the removal stops there and its fresh inspection names it.
+      const racing = entry();
+      const rmdir = fs.rmdirSync;
+      const spy = vi.spyOn(fs, "rmdirSync").mockImplementation((target: fs.PathLike) => {
+        if (target === path.join(racing, "data", "base")) write(racing, "data/PG_VERSION", "17\n");
+        rmdir(target);
+      });
+      try { expect(removeRegistryShell(racing)).toBe(`holds ${path.join("data", "PG_VERSION")}`); } finally { spy.mockRestore(); }
+      expect(fs.readdirSync(racing).sort()).toEqual(["data", "logs"]);
+      expect(fs.readFileSync(path.join(racing, "data", "PG_VERSION"), "utf8")).toBe("17\n");
+
+      const rootLink = path.join(temporaryDirectory("army-dev-loop-registry-"), "entry");
+      fs.symlinkSync(entry(), rootLink);
+      expect(inspectRegistryShell(rootLink)).toEqual({ shell: false, found: "the entry is a symbolic link" });
+      expect(removeRegistryShell(rootLink)).toBe("the entry is a symbolic link");
+      const deepLink = entry();
+      fs.symlinkSync(temporaryDirectory(), path.join(deepLink, "data", "base", "elsewhere"));
+      expect(inspectRegistryShell(deepLink)).toEqual({ shell: false, found: `holds the symbolic link ${path.join("data", "base", "elsewhere")}` });
+
+      // Permissions mean nothing to root.
+      if (process.getuid?.() !== 0) {
+        const locked = entry();
+        fs.chmodSync(path.join(locked, "data", "base"), 0o000);
+        try {
+          expect(inspectRegistryShell(locked)).toEqual({ shell: false, found: `${path.join("data", "base")} unreadable (EACCES)` });
+        } finally { fs.chmodSync(path.join(locked, "data", "base"), 0o700); }
+        // The entry's own removal refused: what it removed stays removed, the entry is named.
+        const fixed = entry();
+        fs.chmodSync(path.dirname(fixed), 0o500);
+        try {
+          expect(removeRegistryShell(fixed)).toBe("the entry not removed (EACCES)");
+        } finally { fs.chmodSync(path.dirname(fixed), 0o700); }
+        expect(fs.readdirSync(fixed)).toEqual([]);
+      }
+    });
+
+    it("is kept and reported, as any unreadable entry, when the recorded root is not one this loop creates", async () => {
+      const outside = path.join(temporaryDirectory("army-dev-loop-elsewhere-"), "miaouffrage-supabase-ci-moved");
+      const wrongPrefix = temporaryDirectory("army-dev-loop-unit-");
+      fs.rmSync(wrongPrefix, { recursive: true });
+      for (const root of [outside, wrongPrefix]) {
+        const id = nativeStackRegistryId(path.join(fs.realpathSync(path.dirname(root)), path.basename(root)));
+        const registry = registryWith(id);
+        const hosts = hostsListing([]);
+        expect(inspectRegistry(root, registry), root).toEqual({ registered: null, unreadable: [`${id} (state.json: ENOENT)`], leftovers: [] });
+        expect(await proveStackDestroyed({ projectId: "miaouffrage-ci-4242-abcd1234", rootDirectory: root, ports: [] }, registry,
+          { stackHosts: hosts.stackHosts, retryDelayMs: 0 })).toEqual({
+          projectDirectoryRemoved: true, registryEntryRemoved: false, portsClosed: true, leftoversRemoved: [],
+          problems: [`native registry entry ${id} (state.json: ENOENT) is unreadable, so it may be this stack: cleanup unproven`],
+        });
+        expect(hosts.calls).toEqual([]);
+        expect(fs.readdirSync(path.join(registry, id))).toEqual(["data"]);
+      }
+    });
+
+    it("counts a native stack host as this stack's when it names its id or no id at all", () => {
+      const id = nativeStackRegistryId("/fictional/workdir");
+      const cli = "/fictional/node_modules/@supabase/cli-darwin-arm64/bin/supabase";
+      const host = (stackId: string) =>
+        `${cli} __supabase_stack_host__ /fictional/home/.supabase/stacks /fictional/home/.supabase/cache/stack ${stackId} ` +
+        `/fictional/home/.supabase/stacks/${stackId}/startup-${"0".repeat(32)}.json`;
+      const listing = [
+        ` 4343 1 ${host(id)}`,
+        ` 4444 1 ${host(foreignId)}`,
+        ` 4545 1 ${cli} __supabase_stack_host__ /fictional/state {"identity":{"projectRoot":"/fictional/legacy"}}`,
+        ` 4646 1 grep __supabase_stack_host__ ${id}`,
+      ];
+      expect(nativeStackHostsFor(new Set([id]), () => listing)).toEqual([`PID 4343 (stack ${id.slice(0, 12)})`, "PID 4545 (identity unavailable)"]);
+      expect(nativeStackHostsFor(new Set([nativeStackRegistryId("/fictional/none")]), () => listing.slice(1, 2))).toEqual([]);
+    });
   });
 
   it("marks an iteration's raw SDK archive as a non-qualification run", () => {
