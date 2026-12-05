@@ -26,15 +26,19 @@
   line-height: var(--line-height-dense);
 }
 
+/* As the board: the hairline ring above is an upcoming step (and a numbered item's rank); the current step is an
+   ink ring around an ink number; a done step is filled with ink, its check in paper. Fill against ring tells
+   them apart, with the current row's ground. */
 .marker[data-state="current"] {
-  background: var(--action-primary);
+  background: var(--surface);
   border-color: var(--action-primary);
-  color: var(--action-primary-foreground);
+  color: var(--action-primary);
 }
 
 .marker[data-state="done"] {
-  background: var(--success-subtle);
-  border-color: var(--success-border);
+  background: var(--action-primary);
+  border-color: var(--action-primary);
+  color: var(--action-primary-foreground);
 }
 
 .marker[data-state="blocked"] {
@@ -98,6 +102,11 @@
 
 .title {
   font-weight: var(--font-weight-medium);
+}
+
+/* A step still ahead reads quieter, as the board's last steps. */
+.step[data-state="upcoming"] .title {
+  color: var(--muted-foreground);
 }
 
 .description {
