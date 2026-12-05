@@ -1,8 +1,9 @@
-import { cleanup,fireEvent,render,screen,within } from "@testing-library/react";
+import { act,cleanup,fireEvent,render,screen,within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
 import { ClaimTakeoffPageStep } from "./TakeoffActivityCenterStep";
+import { SLOW_LOADING_DELAY_MS } from "@/hooks/useDelayedLoadingIndicator";
 import type { TakeoffLatestJobContext } from "./TakeoffActivityNextStep";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
@@ -424,19 +425,35 @@ describe("TakeoffActivityCenter", () => {
       ["the list of analyses", ["summary"]],
       ["the latest execution", ["current"]],
       ["the older executions", ["history"]],
-    ] as const)("beside the reading card, shows nothing of the step while %s is read, then the step in its place", (_, pending) => {
-      searchParams = new URLSearchParams(`lectureAnalyse=request%3A${older.id}`);
-      renderCenter({ requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true,
-        pending: [...pending] });
-      // Nothing that could be withdrawn: no card, no loading line, no facts.
-      expect(screen.queryByRole("region", { name: "Métré de l’affaire" })).toBeNull();
-      expect(screen.queryByText("Chargement des analyses…")).toBeNull();
-      expect(screen.queryByRole("complementary", { name: "Repères des métrés" })).toBeNull();
-      expect(screen.queryByTestId("takeoff-tracking-facts")).toBeNull();
-      cleanup();
-      renderCenter({ requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true });
-      leads();
-    });
+    ] as const)("beside the reading card, withholds only which control leads while %s is read, then the step in its place",
+      (_, pending) => {
+        vi.useFakeTimers();
+        try {
+          searchParams = new URLSearchParams(`lectureAnalyse=request%3A${older.id}`);
+          renderCenter({ requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true,
+            pending: [...pending] });
+          // Which control leads depends on the read: neither the step's card nor its announcement yet, and the reading's
+          // review does not lead meanwhile.
+          expect(screen.queryByRole("region", { name: "Métré de l’affaire" })).toBeNull();
+          expect(overviewProps.last?.reviewLeads).toBe(false);
+          expect(screen.getAllByRole("status").map((status) => status.textContent)).not.toContain("Premiers plans prêts à revoir");
+          // What is known shows at once: the facts and the way to the plans; where the step will stand, a quiet line.
+          const facts = screen.getByRole("complementary", { name: "Repères des métrés" });
+          expect(within(facts).getByRole("link", { name: "Gérer les plans" })).toBeVisible();
+          expect(screen.getByText("Chargement des analyses…")).toBeVisible();
+          // Taking long, it says so where it is seen, and the page's one live region announces it once.
+          act(() => { vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS); });
+          expect(screen.getByText("Le chargement prend plus de temps que prévu…", { selector: ":not([role=status])" })).toBeVisible();
+          expect(screen.getAllByRole("status").filter((status) => status.textContent === "Le chargement prend plus de temps que prévu…"))
+            .toHaveLength(1);
+        } finally {
+          vi.useRealTimers();
+        }
+        cleanup();
+        renderCenter({ requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true });
+        leads();
+        expect(screen.queryByText("Chargement des analyses…")).toBeNull();
+      });
 
     it("keeps its own loading line without a reading card, where nothing replaces it", () => {
       renderCenter({ analysisOverview: false, pending: ["summary"] });
