@@ -62,7 +62,7 @@ export async function readAssistantTakeoffDecision(
 
   // Expose the most recent report still feeding the line, and the proof of its contribution.
   const part = await supabase.from("takeoff_item_send_parts")
-    .select("receipt_id,job_id,answer_id,plan_logical_id,pages,kind,marks_revision")
+    .select("receipt_id,job_id,answer_id,plan_logical_id,pages,kind,decision_revision,entry_revision,marks_revision")
     .match(scope).eq("version_id", versionId).eq("target_id", target.data.id).eq("item_id", target.data.item_id)
     .eq("state", "live").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
   if (part.error) throw readError(part.error);
@@ -108,12 +108,20 @@ export async function readAssistantTakeoffDecision(
     content_hash: proof.plan.contentSha256, source_version: proof.plan.generation ?? "",
   }) : [];
   const replacement = revisionIssues.find(({ issue }) => issue === "replaced")?.other;
-  const reading = actual.lines[0]?.readings.find(({ planKey }) => planKey === contribution.plan_logical_id);
+  const currentLine = actual.lines[0];
+  const reading = currentLine?.readings.find(({ planKey }) => planKey === contribution.plan_logical_id);
   const copyCurrent = source.data?.[0]?.current_copy;
   const marksChanged = contribution.kind === "verified_count" && reading?.verifiedMarks !== undefined &&
     reading.verifiedMarks.revision !== contribution.marks_revision;
+  const decision = reading?.decision;
+  const acceptanceChanged = decision?.kind === "set_aside" || (contribution.kind !== "entered" &&
+    (decision?.kind !== "accepted" || decision.revision !== contribution.decision_revision));
+  // A verified count certifies its entry through the effective acceptance. Its part stores no entry revision.
+  const entryChanged = contribution.kind !== "verified_count" && (currentLine?.entry?.revision ?? null) !== contribution.entry_revision;
+  const reviewChanged = reading?.answer?.answerId === contribution.answer_id &&
+    (acceptanceChanged || entryChanged || Boolean(currentLine?.wholeEntry));
   const reviewRequired = revisionIssues.length > 0 || copyCurrent === false || Boolean(reading?.attempt) ||
-    Boolean(reading?.answer && reading.answer.answerId !== contribution.answer_id) || marksChanged;
+    Boolean(reading?.answer && reading.answer.answerId !== contribution.answer_id) || marksChanged || reviewChanged;
   const page = contribution.pages.find((value) =>
     proof?.reading?.answer?.scopePages.includes(value) && (proof.plan.pageCount === null || value <= proof.plan.pageCount));
   await assertEstimateVersionUnchanged({ supabase, version: version.data });

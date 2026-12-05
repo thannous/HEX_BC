@@ -1922,15 +1922,21 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     await expect(panel.getByTestId("assistant-thread-select")).not.toHaveValue("", work);
     const previous = await browser.evaluate(() => (document.querySelector('[data-testid="assistant-thread-select"]') as HTMLSelectElement).value);
 
+    const choosePlanRevision = (choice: "right" | "distinct") => {
+      const revisions = JSON.stringify([{ left: { document_id: plan.fileId, content_hash: plan.digest },
+        right: { document_id: nextPlan.fileId, content_hash: nextPlan.digest }, choice }]);
+      return querySql(`update public.takeoff_preparations
+        set draft = jsonb_set(draft, '{plan_revision_decisions}', '${revisions}'::jsonb), revision = revision + 1,
+            confirmed_snapshot = null, confirmed_at = null, confirmed_by = null
+        where project_id = '${seeded.projectId}';`);
+    };
+    const newThread = async () => {
+      await panel.getByTestId("assistant-new-thread").click(work);
+      await expect(message).toHaveCount(0);
+    };
     // Save the preparation's revision choice without sending a new reading to the estimate.
-    const choice = JSON.stringify([{ left: { document_id: plan.fileId, content_hash: plan.digest },
-      right: { document_id: nextPlan.fileId, content_hash: nextPlan.digest }, choice: "right" }]);
-    await querySql(`update public.takeoff_preparations
-      set draft = jsonb_set(draft, '{plan_revision_decisions}', '${choice}'::jsonb), revision = revision + 1,
-          confirmed_snapshot = null, confirmed_at = null, confirmed_by = null
-      where project_id = '${seeded.projectId}';`);
-    await panel.getByTestId("assistant-new-thread").click(work);
-    await expect(message).toHaveCount(0);
+    await choosePlanRevision("right");
+    await newThread();
     await ask("C", "à revoir");
     await expect(message).toContainText(`Le plan ${replacement} est retenu dans la préparation.`);
     await expect(panel.getByTestId("assistant-thread-select")).not.toHaveValue(previous);
@@ -1940,8 +1946,35 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     const proof = await browser.waitForDownload(() => citation.click(), work);
     const sha256 = createHash("sha256").update(await readFile(proof.absolutePath)).digest("hex");
     expect(sha256).toBe(plan.digest);
+
+    await choosePlanRevision("distinct");
+    const sent = await client.from("takeoff_item_send_parts").select("receipt_id,answer_id,decision_revision")
+      .eq("project_id", seeded.projectId).eq("version_id", version).eq("item_id", item).eq("job_id", plan.jobId)
+      .eq("state", "live").single();
+    if (sent.error || sent.data.decision_revision === null) throw new Error("The test needs a confirmed measured report.");
+    const part = sent.data;
+    // The test arranges a historical report whose original answer has since been set aside.
+    await querySql(`update public.takeoff_item_answer_decisions set kind = 'set_aside', reason = 'duplicate', revision = revision + 1
+      where project_id = '${seeded.projectId}' and answer_id = '${part.answer_id}';`);
+    await newThread();
+    await ask("ECARTE", "à revoir");
+    await expect(message).not.toContainText(replacement);
+
+    // Test the sent entry separately, with the original acceptance and a real amendment through the app API.
+    await querySql(`update public.takeoff_item_answer_decisions set kind = 'accepted', reason = null, revision = ${part.decision_revision}
+      where project_id = '${seeded.projectId}' and answer_id = '${part.answer_id}';`);
+    const update = await apiRequest(browser, "POST", `/api/takeoff/jobs/${plan.jobId}/item-send/revision`, {
+      action: "entry", version_id: version, receipt_id: part.receipt_id, answer_id: part.answer_id,
+      intent_id: randomUUID(), expected_revision: 0, entry: { quantity: 30, unit: "u", category: "site_survey" },
+    });
+    expect(update).toMatchObject({ status: 200, body: { ok: true, data: { action: "entry", replayed: false } } });
+    await newThread();
+    await ask("SAISIE", "à revoir");
+    await expect(message).not.toContainText(replacement);
+    expect((await readOwnedLines(seeded.projectId)).find(({ id }) => id === line)?.quantity).toBe(28);
     await recordEvidence({ runPrefix: name, projectName: name, ownedEstimates: [] },
-      "assistant-reprise-metre", { screenshot: shot, sha256, page: 6, dpgf: 24, measured: 28, retained: 28 });
+      "assistant-reprise-metre", { screenshot: shot, sha256, page: 6, dpgf: 24, measured: 28, retained: 28,
+        replacement: "à revoir", setAside: "à revoir", editedEntry: { quantity: 30, source: "à revoir" } });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;
