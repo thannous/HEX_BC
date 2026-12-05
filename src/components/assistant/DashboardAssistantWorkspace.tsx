@@ -353,15 +353,25 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
 
   // From 64rem a tool screen offers a place over its canvas, above its toolbar and between its panels: the dock floats
   // there and reserves nothing, so the plan never moves as it opens or folds. It stays where it is in the page (the
-  // screen's keys and its own state are untouched) and only takes the place's position and size, followed as the
-  // panels, the window or the shell's bars change it. A place the frame does not show (under 64rem) is none.
+  // screen's keys and its own state are untouched) and only takes the place's rectangle: read at once, again whenever
+  // the place or the window is resized, and on every frame while the chatbox is open, since a place can move without
+  // changing size (a panel folding, the shell stepping aside in « Plan seul »). A place the frame does not show (under
+  // 64rem) is none; one the page no longer holds is dropped.
   useLayoutEffect(() => {
     const place = workspacePlace;
     const anchor = location.current;
     if (!place || !anchor) return;
+    let laid = "";
     const lay = () => {
+      if (!place.isConnected) {
+        setWorkspacePlace((current) => (current === place ? null : current));
+        return;
+      }
       const box = place.getBoundingClientRect();
       const shown = box.width > 0 && box.height > 0;
+      const next = shown ? `${box.left} ${box.bottom} ${box.width} ${box.height}` : "";
+      if (next === laid) return;
+      laid = next;
       if (shown) {
         anchor.style.setProperty("--assistant-dock-left", `${box.left}px`);
         anchor.style.setProperty("--assistant-dock-bottom", `${box.bottom}px`);
@@ -370,14 +380,23 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       }
       setLaidOn(shown ? place : null);
     };
+    let frame = 0;
+    const follow = () => {
+      lay();
+      frame = requestAnimationFrame(follow);
+    };
+    if (open) follow();
+    else lay();
     const observer = new ResizeObserver(lay);
     observer.observe(place);
     window.addEventListener("resize", lay);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", lay);
+      setLaidOn(null);
     };
-  }, [workspacePlace]);
+  }, [workspacePlace, open]);
   const docked = canShow && workspacePlace !== null && laidOn === workspacePlace;
 
   // Elsewhere the dock is a bar at the bottom of the page, which keeps its height free under the content.

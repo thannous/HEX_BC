@@ -18,6 +18,7 @@ import { AnalysisProgressIndicator } from "@/components/dashboard/AnalysisProgre
 import { WorkspaceGlobalNavigation } from "@/components/dashboard/WorkspaceGlobalNavigation";
 import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup, spaceNavigation } from "@/components/shell/AppSidebar";
 import { AppTrail } from "@/components/shell/AppTrail";
+import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
 import { PageNavigationProvider, usePageNavigationHost } from "@/components/shell/page-navigation";
 import { PageStatusProvider, usePageStatusHost } from "@/components/shell/page-status";
 import { PageTrailProvider, usePageTrailHost, type PageTrailItem } from "@/components/shell/page-trail";
@@ -270,9 +271,13 @@ export function DashboardShell({
   const navigationTrailEndsOnPage = navigationTrail.at(-1)?.href === undefined;
   // The facts of the document on screen, for the status bar: handed over the same way, through a channel that never changes.
   const pageStatusHost = usePageStatusHost();
+  // A tool screen in « Plan seul » asks for the whole screen: the shell's parts step aside (data-page-alone).
+  const pageAloneHost = usePageAloneHost();
   const page = (
     <PageTrailProvider value={pageTrailHost.publish}>
-      <PageStatusProvider value={pageStatusHost.channel}>{children}</PageStatusProvider>
+      <PageStatusProvider value={pageStatusHost.channel}>
+        <PageAloneProvider value={pageAloneHost.channel}>{children}</PageAloneProvider>
+      </PageStatusProvider>
     </PageTrailProvider>
   );
   const canCreateAffaire = (tenantRole === "admin" || tenantRole === "engineer") && !PAGES_OFFERING_NEW_AFFAIRE.has(pathname);
@@ -347,6 +352,7 @@ export function DashboardShell({
         data-page-navigation={hasPageNavigation ? "" : undefined}
         data-tool-workspace={isToolWorkspace || undefined}
         data-production-workspace={isProductionWorkspace || undefined}
+        data-page-alone={pageAloneHost.alone || undefined}
         data-navigation-mode="workspace"
       >
         <a

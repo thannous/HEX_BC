@@ -672,3 +672,17 @@
 @media (width < 64rem) {
   .root:is([data-tool-workspace], :has([data-typography-workshop])) .statusBar { display: none; }
 }
+
+/* A page that asks for the whole screen (page-alone.tsx, a tool screen's « Plan seul »): the header, the rail, the
+   sidebar and the status bar leave the screen and the accessibility tree, each keeping its state, and the shell's
+   offsets fall to zero, so the tool screen and what is laid out from them (the assistant) take the whole window. */
+.root[data-app-shell][data-page-alone] :is(.header, .rail, .sidebar, .statusBar) { display: none; }
+.root[data-app-shell][data-page-alone] .tool { border: 0; border-radius: 0; }
+
+:global(:root):has(.root[data-app-shell][data-page-alone]) {
+  --shell-bar-height: 0px;
+  --shell-top-offset: 0px;
+  --shell-bottom-offset: 0px;
+  --shell-inline-start: 0px;
+  --shell-gutter: 0px;
+}

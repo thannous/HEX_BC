@@ -3,8 +3,10 @@
 import * as React from "react";
 
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
+import { usePageAlone } from "@/components/shell/page-alone";
 import { cn } from "@/lib/utils";
 
+import { usePlanOnlyKey, WorkspacePlanOnlyToggle } from "./WorkspacePlanOnly";
 import styles from "./workspace.module.css";
 
 /** Marks an element F6 and Shift+F6 cycle through: the canvas, each panel, the tabs and the toolbar. Custom slot
@@ -15,7 +17,9 @@ export const WORKSPACE_PANE_ATTRIBUTE = "data-workspace-pane";
 // workspace.module.css, so an open shell sidebar counts.
 const NARROW_WORKSPACE_REM = 64;
 
-const WorkspaceContext = React.createContext({ narrow: false });
+const WorkspaceContext = React.createContext({ narrow: false, planOnly: false });
+// True inside the `notice` slot: a neutral note there leaves with the interface in « Plan seul ».
+const WorkspaceNoticeContext = React.createContext(false);
 
 /** The resizable end column of a Workspace: its width in pixels, kept by the screen. */
 export type WorkspaceEndResize = {
@@ -35,6 +39,13 @@ const RESIZE_STEP = 40;
 /** Whether the surrounding Workspace is narrower than 64rem; false outside a Workspace and before it is measured. */
 export function useWorkspaceNarrow(): boolean {
   return React.useContext(WorkspaceContext).narrow;
+}
+
+/** Whether a part of the `notice` slot with this tone leaves the screen now: the neutral ones do in « Plan seul »; a
+ *  warning or a refusal always stays. */
+export function useWorkspaceNoticeHidden(tone: "neutral" | "warning" | "danger"): boolean {
+  const inNotice = React.useContext(WorkspaceNoticeContext);
+  return React.useContext(WorkspaceContext).planOnly && inNotice && tone === "neutral";
 }
 
 export type WorkspaceProps = {
@@ -61,6 +72,8 @@ export type WorkspaceProps = {
    *  width, with a separator along its start edge (pointer, arrows, Home and End). The column never grows so wide
    *  that the canvas between the columns keeps less than a third of the workspace. */
   endResize?: WorkspaceEndResize;
+  /** False when the canvas holds no plan to give the screen to (a sentence): no « Plan seul » then. */
+  planOnly?: boolean;
   className?: string;
 };
 
@@ -68,15 +81,26 @@ export type WorkspaceProps = {
  * A tool screen where the drawing fills the area and the tools float over it (docs/design/workspace.md).
  * F6 moves the focus to the next pane (canvas, tabs, top strip, start panels, end panels, toolbar) and Shift+F6
  * to the previous one, as desktop applications cycle their panes; each pane gets back the element it last focused.
+ *
+ * « Plan seul » (the toggle beside the toolbar, or M) gives the plan the whole screen: the panels, the tabs, the neutral
+ * notes and the shell around the page leave; the strip, the toolbar, the warnings and the assistant stay. Everything
+ * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, className,
+  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, planOnly: offersPlanOnly = true, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   usePaneCycling(rootRef);
   const layout = useLayoutWidths(rootRef);
   const narrow = layout.narrow;
-  const context = React.useMemo(() => ({ narrow }), [narrow]);
+  const [planOnlyChosen, setPlanOnly] = React.useState(false);
+  const planOnly = offersPlanOnly && planOnlyChosen;
+  const toggleRef = React.useRef<HTMLButtonElement>(null);
+  const togglePlanOnly = React.useCallback(() => setPlanOnly((current) => !current), []);
+  usePlanOnlyKey(rootRef, offersPlanOnly ? togglePlanOnly : null);
+  usePageAlone(planOnly);
+  useFocusLeavesHiddenParts(planOnly, toggleRef);
+  const context = React.useMemo(() => ({ narrow, planOnly }), [narrow, planOnly]);
   const resizable = endResize && end && !narrow ? endResize : null;
   const endMax = resizable ? widestEnd(layout, resizable.min) : null;
   const endWidth = resizable ? Math.max(resizable.min, Math.min(resizable.value, endMax ?? resizable.value)) : null;
@@ -87,6 +111,7 @@ export function Workspace({
         ref={rootRef}
         className={cn(styles.root, className)}
         data-workspace=""
+        data-plan-only={planOnly ? "" : undefined}
         style={endWidth === null ? undefined : ({ "--workspace-end-size": `${endWidth}px` } as React.CSSProperties)}
       >
         <div className={styles.canvas} role="region" aria-label={canvasLabel} tabIndex={-1} {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}>
@@ -94,32 +119,57 @@ export function Workspace({
         </div>
         <div className={styles.overlay} data-workspace-overlay="">
           {top || topEnd ? (
-            <div className={styles.topRow}>
-              {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top">{top}</div> : null}
+            <div className={styles.topRow} hidden={planOnly && !topEnd}>
+              {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top" hidden={planOnly}>{top}</div> : null}
               {topEnd ? (
                 <div className={cn(styles.slot, styles.topEnd)} data-workspace-slot="top-end">{topEnd}</div>
               ) : null}
             </div>
           ) : null}
-          {notice ? <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">{notice}</div> : null}
-          {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start">{start}</div> : null}
+          {notice ? (
+            <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">
+              <WorkspaceNoticeContext.Provider value>{notice}</WorkspaceNoticeContext.Provider>
+            </div>
+          ) : null}
+          {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly}>{start}</div> : null}
           {end ? (
-            <div className={cn(styles.slot, styles.end)} data-workspace-slot="end">
+            <div className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}>
               {resizable && endWidth !== null ? <EndSeparator resize={resizable} width={endWidth} max={endMax} /> : null}
               {end}
             </div>
           ) : null}
-          {bottom || assistant ? (
+          {bottom || assistant || offersPlanOnly ? (
             <div className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
+              {offersPlanOnly ? (
+                <div className={cn(styles.corner, styles.planOnlyRoom)} data-workspace-corner="">
+                  <WorkspacePlanOnlyToggle on={planOnly} onToggle={togglePlanOnly} buttonRef={toggleRef} />
+                </div>
+              ) : null}
               {bottom}
-              {assistant ? <div ref={assistant.entry} className={styles.assistantEntry} data-workspace-assistant-entry="" /> : null}
+              {assistant ? (
+                <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
+                  data-workspace-assistant-entry="" />
+              ) : null}
             </div>
           ) : null}
-          {assistant ? <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" /> : null}
+          {assistant ? (
+            <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" />
+          ) : null}
         </div>
       </div>
     </WorkspaceContext.Provider>
   );
+}
+
+/** When « Plan seul » hides the part that holds the focus, the focus goes to the toggle, which stays. */
+function useFocusLeavesHiddenParts(planOnly: boolean, toggleRef: React.RefObject<HTMLButtonElement | null>) {
+  React.useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (!planOnly || !(active instanceof HTMLElement) || active === document.body) return;
+    const hidden = active.closest("[hidden]") !== null
+      || (typeof active.checkVisibility === "function" && !active.checkVisibility());
+    if (hidden) toggleRef.current?.focus();
+  }, [planOnly, toggleRef]);
 }
 
 /**
@@ -130,9 +180,7 @@ export function Workspace({
  */
 function useAssistantPlaces() {
   const assistant = useDashboardAssistant();
-  const place = assistant?.setWorkspacePlace;
-  const entry = assistant?.setWorkspaceEntry;
-  return place && entry ? { place, entry } : null;
+  return assistant ? { place: assistant.setWorkspacePlace, entry: assistant.setWorkspaceEntry } : null;
 }
 
 type LayoutWidths = { narrow: boolean; width: number; start: number; inset: number };
