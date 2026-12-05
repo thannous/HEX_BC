@@ -27,7 +27,7 @@
      edge, and --register-table-edge lines the outer columns up with the card's inset. */
   .register-table {
     --register-table-edge: var(--space-6);
-    --register-table-row: 2.75rem;
+    --register-table-row: var(--register-row-synthese);
     --register-table-head: 2.25rem;
     inline-size: 100%;
     border-collapse: collapse;
