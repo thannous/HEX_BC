@@ -15,6 +15,7 @@ import {
   WorkspaceToolButton,
   WorkspaceToolGroup,
   WorkspacePanel,
+  type WorkspacePanelChange,
   type WorkspaceToolbarOption,
 } from "@/components/workspace";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
@@ -179,7 +180,8 @@ export function atelierPanelProps(name: AtelierPanelName, panels: AtelierPanels,
   return {
     collapsed: held ? held === "collapsed" : !panels.open[name],
     locked: held ? ATELIER_TRACE_LOCK : undefined,
-    onCollapsedChange: (collapsed: boolean) => { if (!held) panels.set(name, !collapsed); },
+    // The frame's own change goes through even while a trace holds the panel: its fold ends there.
+    onCollapsedChange: (collapsed: boolean, change?: WorkspacePanelChange) => { if (!held || change?.byFrame) panels.set(name, !collapsed, change); },
   };
 }
 

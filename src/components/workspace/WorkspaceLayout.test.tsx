@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   measureWorkspaceFreeArea,
+  useWorkspaceToolSheet,
   Workspace,
   WorkspaceNav,
   WorkspacePanel,
@@ -13,7 +14,6 @@ import {
   WorkspaceToolbar,
   WorkspaceToolbarText,
   WorkspaceToolLink,
-  useWorkspaceToolSheet,
 } from "@/components/workspace";
 
 afterEach(() => {
@@ -197,16 +197,16 @@ describe("Workspace sheets as the workspace turns", () => {
   }
 
   /** A screen that keeps its panels' state itself, as the targeted review does. */
-  function Screen({ choices }: Readonly<{ choices: Array<[string, boolean]> }>) {
+  function Screen({ choices }: Readonly<{ choices: Array<[string, boolean, boolean]> }>) {
     const [open, setOpen] = React.useState<Record<string, boolean>>({ Lignes: true, Décision: true });
     return (
       <Workspace canvasLabel="Plan" canvas={null}
         start={<WorkspacePanel title="Lignes" collapsed={!open.Lignes}
-          onCollapsedChange={(folded) => { choices.push(["Lignes", folded]); setOpen((current) => ({ ...current, Lignes: !folded })); }}>
+          onCollapsedChange={(folded, change) => { choices.push(["Lignes", folded, change?.byFrame ?? false]); setOpen((current) => ({ ...current, Lignes: !folded })); }}>
           <button type="button">Ligne 1</button>
         </WorkspacePanel>}
         end={<WorkspacePanel title="Décision" collapsed={!open.Décision}
-          onCollapsedChange={(folded) => { choices.push(["Décision", folded]); setOpen((current) => ({ ...current, Décision: !folded })); }}>
+          onCollapsedChange={(folded, change) => { choices.push(["Décision", folded, change?.byFrame ?? false]); setOpen((current) => ({ ...current, Décision: !folded })); }}>
           <button type="button">Retenir</button>
         </WorkspacePanel>} />
     );
@@ -216,7 +216,7 @@ describe("Workspace sheets as the workspace turns", () => {
 
   it("keeps open the sheet used last as it turns narrow, and opens again what it folded once it turns wide", () => {
     const turn = tablet({ current: 1180 });
-    const choices: Array<[string, boolean]> = [];
+    const choices: Array<[string, boolean, boolean]> = [];
     render(<Screen choices={choices} />);
     const toggle = (name: string) => screen.getByRole("button", { name });
     // The member works in « Lignes » last, though « Décision » comes after it in the frame.
@@ -225,8 +225,8 @@ describe("Workspace sheets as the workspace turns", () => {
     turn(820);
     expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "true");
     expect(toggle("Décision")).toHaveAttribute("aria-expanded", "false");
-    // The frame's fold is not the member's choice: the screen is not told.
-    expect(choices).toEqual([]);
+    // The screen is told, as the frame's fold, not the member's choice: its state stays the one truth.
+    expect(choices).toEqual([["Décision", true, true]]);
 
     turn(1180);
     expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "true");
@@ -236,7 +236,7 @@ describe("Workspace sheets as the workspace turns", () => {
   it("keeps the member's own fold when the workspace turns wide, and opening a sheet folds the other", async () => {
     const turn = tablet({ current: 820 });
     const user = userEvent.setup();
-    const choices: Array<[string, boolean]> = [];
+    const choices: Array<[string, boolean, boolean]> = [];
     render(<Screen choices={choices} />);
     const toggle = (name: string) => screen.getByRole("button", { name });
     await user.click(toggle("Lignes"));
@@ -244,7 +244,7 @@ describe("Workspace sheets as the workspace turns", () => {
     expect(toggle("Décision")).toHaveAttribute("aria-expanded", "false");
     // The member folds « Lignes » themself.
     await user.click(toggle("Lignes"));
-    expect(choices).toContainEqual(["Lignes", true]);
+    expect(choices).toContainEqual(["Lignes", true, false]);
 
     turn(1180);
     expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "false");
@@ -265,6 +265,114 @@ describe("Workspace sheets as the workspace turns", () => {
     expect(toggle("Réglages")).toHaveAttribute("aria-expanded", "false");
     expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
     expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  // The second review of the merged frame, 1: the screen « opened » a panel the frame had folded and nothing changed.
+  it("opens again a panel the frame folded when its screen opens it, the screen's state being the truth", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    function Review() {
+      // As the targeted review keeps its panels: the frame's folds apart from the member's choices.
+      const [open, setOpen] = React.useState({ lignes: false, decision: false });
+      const [frameFolds, setFrameFolds] = React.useState<string[]>([]);
+      const set = (panel: "lignes" | "decision", value: boolean, change?: { byFrame: boolean }) => {
+        if (change?.byFrame) { setFrameFolds((current) => value ? current.filter((name) => name !== panel) : [...current, panel]); return; }
+        setFrameFolds((current) => current.filter((name) => name !== panel));
+        setOpen((current) => ({ ...current, [panel]: value }));
+      };
+      const shown = (panel: "lignes" | "decision") => open[panel] && !frameFolds.includes(panel);
+      return <>
+        <Workspace canvasLabel="Plan" canvas={null}
+          start={<WorkspacePanel title="Lignes à revoir" collapsed={!shown("lignes")} onCollapsedChange={(c, change) => set("lignes", !c, change)}>
+            <button type="button" onClick={() => set("decision", true)}>Ligne A</button>
+            <button type="button" onClick={() => set("decision", true)}>Ligne B</button>
+          </WorkspacePanel>}
+          end={<WorkspacePanel title="Décision" collapsed={!shown("decision")} onCollapsedChange={(c, change) => set("decision", !c, change)}>
+            <input aria-label="Quantité retenue" />
+          </WorkspacePanel>} />
+      </>;
+    }
+    render(<Review />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    await user.click(toggle("Lignes à revoir"));
+    await user.click(screen.getByRole("button", { name: "Ligne A" }));
+    expect(toggle("Décision")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Lignes à revoir")).toHaveAttribute("aria-expanded", "false");
+    // Folded under the member's focus (the line pressed): the focus is on the panel's heading, not on the page.
+    expect(toggle("Lignes à revoir")).toHaveFocus();
+    await user.click(toggle("Lignes à revoir"));
+    expect(toggle("Décision")).toHaveAttribute("aria-expanded", "false");
+    await user.click(screen.getByRole("button", { name: "Ligne B" }));
+    expect(toggle("Décision")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("textbox", { name: "Quantité retenue" })).toBeVisible();
+  });
+
+  // 2: a trace holds its panel open while the frame had folded it.
+  it("opens a panel that becomes held open, whatever folded it, and applies the rule again once the hold ends", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    function Atelier({ tracing }: Readonly<{ tracing: boolean }>) {
+      const [open, setOpen] = React.useState({ reglages: false, poste: false });
+      const set = (panel: "reglages" | "poste", value: boolean) => setOpen((current) => ({ ...current, [panel]: value }));
+      return <Workspace canvasLabel="Plan" canvas={null}
+        start={<WorkspacePanel title="Réglages et preuves" collapsed={tracing ? false : !open.reglages}
+          locked={tracing ? "Indisponible pendant le suivi de conduite." : undefined}
+          onCollapsedChange={(c, change) => { if (!tracing || change?.byFrame) set("reglages", !c); }}>suivi</WorkspacePanel>}
+        end={<WorkspacePanel title="Poste" collapsed={!open.poste} onCollapsedChange={(c) => set("poste", !c)}>poste</WorkspacePanel>} />;
+    }
+    const { rerender } = render(<Atelier tracing={false} />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    await user.click(toggle("Réglages et preuves"));
+    await user.click(toggle("Poste"));
+    expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
+    rerender(<Atelier tracing />);
+    expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("suivi")).toBeVisible();
+    // 5: the hold ends; one sheet again, the one used last (the trace's).
+    rerender(<Atelier tracing={false} />);
+    expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  // 3 and 4: what the frame closed brings nothing back; what leaves the page brings back what it folded.
+  it("brings back what a sheet folded when it leaves the page, and nothing when the frame closed it", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    const opened: string[] = [];
+    function Tool({ open, close }: Readonly<{ open: boolean; close: () => void }>) {
+      useWorkspaceToolSheet(open, close);
+      return open ? <section aria-label="Comptage">marques</section> : null;
+    }
+    function Screen({ inspector }: Readonly<{ inspector: boolean }>) {
+      const [counting, setCounting] = React.useState(false);
+      const [postes, setPostes] = React.useState(false);
+      return <Workspace canvasLabel="Plan" canvas={null}
+        start={<>
+          <WorkspacePanel title="Postes" collapsed={!postes}
+            onCollapsedChange={(c) => { if (!c) opened.push("Postes"); setPostes(!c); }}>postes</WorkspacePanel>
+          <Tool open={counting} close={() => setCounting(false)} />
+          <button type="button" onClick={() => setCounting(true)}>Compter</button>
+        </>}
+        end={inspector ? <WorkspacePanel title="Élément sélectionné" collapsed={false}>inspecteur</WorkspacePanel> : null} />;
+    }
+    const { rerender } = render(<Screen inspector={false} />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    await user.click(toggle("Postes"));
+    rerender(<Screen inspector />);
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "false");
+    // The inspector leaves the page (Escape, the selection cleared): « Postes » is back.
+    rerender(<Screen inspector={false} />);
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
+
+    // The tool sheet opens (« Postes » folds), then a panel opens and the frame closes the tool sheet: « Postes » stays
+    // folded behind the panel the member opened, with no commit where it shows.
+    await user.click(screen.getByRole("button", { name: "Compter" }));
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "false");
+    opened.length = 0;
+    rerender(<Screen inspector />);
+    expect(screen.queryByRole("region", { name: "Comptage" })).not.toBeInTheDocument();
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "false");
+    expect(opened).toEqual([]);
   });
 
   it("never saves a fold of the frame as the member's choice in the browser", async () => {

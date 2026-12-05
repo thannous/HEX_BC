@@ -9,6 +9,10 @@ import { cn } from "@/lib/utils";
 import { nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
 import styles from "./workspace.module.css";
 
+/** Who changed a panel's open state: the frame (`byFrame`), to keep one sheet open under 64rem, or the member. */
+export type WorkspacePanelChange = { byFrame: boolean };
+const BY_FRAME: WorkspacePanelChange = { byFrame: true };
+
 export type WorkspacePanelProps = {
   /** The heading: it names the panel's region and its collapse button. */
   title: string;
@@ -20,7 +24,11 @@ export type WorkspacePanelProps = {
   defaultCollapsed?: boolean;
   /** Controls the collapse from the screen, e.g. to open the properties when something is selected. */
   collapsed?: boolean;
-  onCollapsedChange?: (collapsed: boolean) => void;
+  /** Every change of the panel's open state, the member's and the frame's: under 64rem the frame folds a sheet to keep
+   *  one open, and opens it again (`change.byFrame`). The screen's state stays the one truth, so a later « open » from
+   *  the screen is a real change. A screen that saves its choices skips the frame's changes; one that keeps them in
+   *  memory may keep them apart from the member's, so they never outlive the layout's defaults. */
+  onCollapsedChange?: (collapsed: boolean, change?: WorkspacePanelChange) => void;
   /** Keeps the panel as it is, open or collapsed, and says why, e.g. while a task on the plan needs it so: its
    *  heading button stays reachable, announced disabled and described by this reason, which shows whole under the
    *  heading, folded or open. */
@@ -114,17 +122,12 @@ export function WorkspacePanel({
   const [localChoice, setLocalChoice] = React.useState<boolean | null>(null);
   // A choice the browser would not save still holds in memory until the page reloads.
   const choice = persistKey ? localChoice ?? stored : localChoice;
-  // Folded by the frame to keep one sheet open under 64rem: not the member's choice, never told to the screen nor saved.
-  // It lasts while the workspace is narrow, until the member opens the panel, the screen opens it itself, or the sheet
-  // that took its place folds (useWorkspaceSheet).
+  // Without a screen controlling it, the frame's fold stays here, apart from the member's choice: never saved.
   const [frameFolded, setFrameFolded] = React.useState(false);
-  const [seenCollapsed, setSeenCollapsed] = React.useState(collapsed);
-  if (collapsed !== seenCollapsed) {
-    setSeenCollapsed(collapsed);
-    if (collapsed === false) setFrameFolded(false);
-  }
-  if (frameFolded && !narrow) setFrameFolded(false);
-  const isCollapsed = frameFolded || (collapsed ?? choice ?? (narrow || defaultCollapsed));
+  const controlled = collapsed !== undefined;
+  const isCollapsed = controlled ? collapsed : frameFolded || (choice ?? (narrow || defaultCollapsed));
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const toggleRef = React.useRef<HTMLButtonElement>(null);
   // When the member last opened or touched the panel, or the screen opened it: the sheet used last is the one kept.
   const used = React.useRef(0);
   const touch = () => { used.current = nextSheetUse(); };
@@ -135,7 +138,7 @@ export function WorkspacePanel({
 
   const onOpenChange = (open: boolean) => {
     const next = !open;
-    setFrameFolded(false);
+    if (!controlled) setFrameFolded(false);
     if (open) touch();
     if (collapsed === undefined) {
       if (persistKey) setLocalChoice(writeStored(persistKey, next) ? null : next);
@@ -147,9 +150,18 @@ export function WorkspacePanel({
     if (collapsed === false) used.current = nextSheetUse();
   }, [collapsed]);
   useWorkspaceSheet(!isCollapsed, {
-    fold: () => { if (!locked) setFrameFolded(true); },
-    unfold: () => setFrameFolded(false),
-    frameFolded: () => frameFolded,
+    fold: () => {
+      if (locked) return;
+      // Folded under the member's focus: the focus goes to the heading's button, still shown, never to the page.
+      const holdsFocus = panelRef.current?.contains(document.activeElement) ?? false;
+      if (controlled) onCollapsedChange?.(true, BY_FRAME);
+      else setFrameFolded(true);
+      if (holdsFocus) toggleRef.current?.focus({ preventScroll: true });
+    },
+    unfold: () => {
+      if (controlled) onCollapsedChange?.(false, BY_FRAME);
+      else setFrameFolded(false);
+    },
     usedAt: () => used.current,
     held: () => Boolean(locked),
   });
@@ -160,6 +172,7 @@ export function WorkspacePanel({
       onOpenChange={onOpenChange}
       disabled={Boolean(locked)}
       render={landmark === "complementary" ? <aside /> : <section />}
+      ref={panelRef}
       aria-labelledby={headingId}
       tabIndex={-1}
       onPointerDownCapture={touch}
@@ -169,7 +182,7 @@ export function WorkspacePanel({
     >
       <div className={styles.panelHeader}>
         <Heading id={headingId} className={styles.panelHeading}>
-          <CollapsibleTrigger className={styles.panelToggle} aria-describedby={describedBy}>
+          <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>
             <span className={styles.panelTitle}>{title}</span>
             <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />
           </CollapsibleTrigger>

@@ -253,6 +253,29 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await app.screenshot(`atelier-${width}-plan`);
     }
 
+    // Before any panel is pressed (a press is the member's choice, and holds at every width): the panels' first state
+    // follows the frame's widths, read from its stylesheet: the columns narrow from the first
+    // and become bottom sheets under it; from the second they stand at full width, with the networks and the post open.
+    await resizeFitted(1440, 960);
+    const compactColumns = { selector: "", declaration: ["inline-size", "var(--workspace-panel-width-start-compact)"] as [string, string] };
+    const columnsFrom = await readWidthThreshold(browser, compactColumns, "min");
+    const wideFrom = await readWidthThreshold(browser, compactColumns, "max") + 1;
+    const expected = [
+      { width: columnsFrom - 1, sheets: true, posts: false, networks: false, settings: false, poste: false },
+      { width: columnsFrom, sheets: false, posts: true, networks: false, settings: false, poste: false },
+      { width: wideFrom - 1, sheets: false, posts: true, networks: false, settings: false, poste: false },
+      { width: wideFrom, sheets: false, posts: true, networks: true, settings: false, poste: true },
+    ];
+    const boundaries = [];
+    for (const state of expected) {
+      await browser.evaluate(setWorkshopWidth, state.width);
+      await expect.poll(() => browser.evaluate(panelStates)).toEqual(state);
+      boundaries.push({ ...state, canvas: await browser.evaluate(planOnCanvas) });
+    }
+    await browser.evaluate(setWorkshopWidth, null);
+    await waitFitted();
+    await recordEvidence(army, "ATELIER01-panneaux-seuil", { columnsFrom, wideFrom, boundaries });
+
     const layouts = [];
     for (const [width, height] of dimensions) {
       await resizeFitted(width, height);
@@ -333,33 +356,14 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expectFocus("Réseau EF · " + pipe);
       if (canvas.columns) await expect.poll(planState).toEqual(picked);
       else {
+        // The inspector gone, the sheet it folded comes back: the sheets as they were, the plan where it was.
         await waitFitted();
-        expect((await planState()).selected).toBe(picked.selected);
+        await expect.poll(planState).toEqual({ ...shown, selected: picked.selected });
       }
       layouts.push({ shown, picked, canvas });
     }
 
-    // The panels' first state follows the frame's widths, read from its stylesheet: the columns narrow from the first
-    // and become bottom sheets under it; from the second they stand at full width, with the networks and the post open.
     await resizeFitted(1440, 960);
-    const compactColumns = { selector: "", declaration: ["inline-size", "var(--workspace-panel-width-start-compact)"] as [string, string] };
-    const columnsFrom = await readWidthThreshold(browser, compactColumns, "min");
-    const wideFrom = await readWidthThreshold(browser, compactColumns, "max") + 1;
-    const expected = [
-      { width: columnsFrom - 1, sheets: true, posts: false, networks: false, settings: false, poste: false },
-      { width: columnsFrom, sheets: false, posts: true, networks: false, settings: false, poste: false },
-      { width: wideFrom - 1, sheets: false, posts: true, networks: false, settings: false, poste: false },
-      { width: wideFrom, sheets: false, posts: true, networks: true, settings: false, poste: true },
-    ];
-    const boundaries = [];
-    for (const state of expected) {
-      await browser.evaluate(setWorkshopWidth, state.width);
-      await expect.poll(() => browser.evaluate(panelStates)).toEqual(state);
-      boundaries.push({ ...state, canvas: await browser.evaluate(planOnCanvas) });
-    }
-    await browser.evaluate(setWorkshopWidth, null);
-    await waitFitted();
-    await recordEvidence(army, "ATELIER01-panneaux-seuil", { columnsFrom, wideFrom, boundaries });
 
     // The sheet's page is said in the plan's toolbar, fixed: no page to choose in « Réglages et preuves ».
     const planToolbar = viewer.getByRole("toolbar", "Zoom du plan", { exact: true });
