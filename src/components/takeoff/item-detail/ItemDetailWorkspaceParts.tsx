@@ -1,0 +1,118 @@
+"use client";
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
+import { ArrowLeft, Maximize2, Minus, Plus } from "lucide-react";
+
+import { CountMarksToolbarTools } from "@/components/takeoff/count-marks/CountMarksTools";
+import { CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { ItemDetailPlanPages, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { WorkspaceStrip, WorkspaceTabs, WorkspaceToolbar, WorkspaceToolButton } from "@/components/workspace";
+import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
+import { ITEM_DETAIL_OUTCOME_LABELS } from "@/lib/takeoff/item-detail-labels";
+import { ITEM_UNIT_STATE_LABELS } from "@/lib/takeoff/item-table-labels";
+import { cn } from "@/lib/utils";
+
+import styles from "./item-detail.module.css";
+
+/** A plan of the item and how it opens: its current reading, or the dossier's copy when nothing read it yet. */
+type PlanTab = { value: string; label: string; jobId: string | null };
+
+/**
+ * The item's plans as the workspace's tabs, the plan shown selected: each plan a reading answered (its outcome), then
+ * the plans of the dossier still to measure. From an earlier reading none is selected, so its plan's tab opens its
+ * current reading. A review shows its one plan.
+ */
+export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review, plan, onPlan }: {
+  line: ItemDetailLine | null;
+  choice: ItemDetailPlanChoice;
+  planNames: Record<string, string>;
+  /** The name of the plan shown, as its resolution gives it. */
+  shownName: string | null;
+  /** A review of one analysis on one plan: that plan, its name. */
+  review?: { planKey: string; planName: string | null } | null;
+  plan: ItemDetailPlan;
+  onPlan: (planKey: string, jobId: string | null) => void;
+}) {
+  const earlier = choice.kind === "reading" && !choice.current;
+  // A plan opened by its dossier piece is that plan: its tab is selected, so choosing it does not open it again.
+  const shown = choice.kind === "reading" || choice.kind === "dossier" ? choice.planKey
+    : choice.kind === "source" ? choice.documentId : null;
+  const tabs: PlanTab[] = review ? [{ value: review.planKey, label: shownName ?? review.planName ?? "Plan de l’analyse", jobId: null }] : line ? [
+    ...line.readings.map((entry) => ({
+      value: entry.planKey, jobId: entry.answer?.jobId ?? null,
+      label: [entry.planName, entry.location, entry.sent ? "envoyé" : null,
+        entry.answer ? ITEM_DETAIL_OUTCOME_LABELS[entry.answer.outcome] : ITEM_UNIT_STATE_LABELS[entry.unit]].filter(Boolean).join(" · "),
+    })),
+    ...line.remeasurePlans.filter((key) => !line.readings.some((entry) => entry.planKey === key)).map((key) => ({
+      value: key, jobId: null, label: `${planNames[key] ?? (key === shown && shownName ? shownName : "Plan du dossier")} · À mesurer`,
+    })),
+  ] : [];
+  return (
+    <>
+      {tabs.length ? (
+        <WorkspaceTabs label="Plans du poste" tabs={tabs.map(({ value, label }) => ({ value, label, closable: false }))}
+          value={review ? review.planKey : earlier ? null : shown} onClose={() => undefined}
+          onValueChange={(value) => {
+            const tab = tabs.find((entry) => entry.value === value);
+            if (tab && !review) onPlan(tab.value, tab.jobId);
+          }} />
+      ) : null}
+      {plan.view && plan.onPage && (plan.pageChoices.length > 1 || (plan.pageCount ?? 1) > 1)
+        ? <ItemDetailPlanPages plan={plan} className={cn(styles.floating, styles.pages)} /> : null}
+    </>
+  );
+}
+
+/**
+ * The strip at the top end: the way back to the items, the item's place in the list, the review's reading and its
+ * send. The screen's heading is in it: the shell's header names the page from 64rem, so the heading is only read there.
+ */
+export function ItemDetailStrip({ title, onBack, position, reading, action }: {
+  title: string;
+  onBack: () => void;
+  position: { index: number; total: number } | null;
+  /** The reading under review (its plan's location, its date). */
+  reading?: string | null;
+  action?: ReactNode;
+}) {
+  return (
+    <WorkspaceStrip label={<>
+      <h1 className="lg:sr-only">{title}</h1>
+      {reading ? <><span aria-hidden="true" className="lg:hidden"> · </span><span title={reading}>{reading}</span></> : null}
+    </>}>
+      <Button size="sm" variant="ghost" className="order-first shrink-0" onClick={onBack}>
+        <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">Revenir aux postes</span>
+      </Button>
+      {position ? <span className="typo-data shrink-0 whitespace-nowrap px-2 text-muted-foreground">Poste {position.index + 1} sur {position.total}</span> : null}
+      {action ? <span className="shrink-0">{action}</span> : null}
+    </WorkspaceStrip>
+  );
+}
+
+/**
+ * The plan's toolbar: the zoom (« Ajuster » fits the page in what the panels leave free), then the marks' and the
+ * symbol search's commands, the surface deductions when the plan has one, and the page being drawn. The symbol
+ * search's own commands and messages sit on a card above it.
+ */
+export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailPlan; surfaceHref: string | null }) {
+  return (
+    <div className={styles.stack}>
+      <div className={cn(styles.floating, styles.symbolTools)}><CountSymbolSearchTools /></div>
+      <WorkspaceToolbar label="Outils du plan">
+        <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
+          <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
+          <ToolbarButton className={styles.zoomReset} onClick={plan.zoomReset}>100 %</ToolbarButton>
+          <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
+          <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
+        </ToolbarGroup>
+        <CountMarksToolbarTools />
+        {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
+        <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
+      </WorkspaceToolbar>
+    </div>
+  );
+}

@@ -342,7 +342,9 @@ describe("Déductions de surface sur le plan", () => {
     expect(await heldPrice()).toEqual(["100.000|500000"]);
     await screen.getByRole("button", `Plus d'actions pour ${label}`, { exact: true }).click();
     await screen.getByRole("menuitem", "Ouvrir le métré de cette ligne", { exact: true }).click();
-    await expect(screen.getByRole("region", "Plan du poste", { exact: true })).toContainText(planB);
+    // The plan shown is named by its drawing (its page in the region « Plan du poste ») and by its tab.
+    await expect(screen.getByRole("region", "Plan du poste", { exact: true }).getByRole("img", /^P-101-rev-B\.pdf, page \d+$/)).toBeVisible();
+    await expect(screen.getByRole("tablist", "Plans du poste", { exact: true })).toContainText(planB);
     await screen.getByRole("link", "Déductions de surface", { exact: true }).click();
     await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");

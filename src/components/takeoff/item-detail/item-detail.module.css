@@ -1,0 +1,188 @@
+/* The detail of an item laid out as a workspace: the floating pieces the frame does not draw itself take its look
+   (paper, hairline, medium shadow), so nothing laid over the plan looks pasted on. */
+
+.floating {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding: var(--space-1);
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+}
+
+/* The page turner beside the plan tabs: it stays whole while the tabs scroll. */
+.pages {
+  flex: none;
+}
+
+/* Pieces stacked in one slot (the notes, the symbol search's card above the toolbar): only the pieces take the
+   pointer, as a slot's own parts do. Doubled class: it outweighs the frame's rule giving a slot's child the pointer. */
+.stack.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--workspace-inset);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  pointer-events: none;
+}
+
+.stack > * {
+  max-inline-size: 100%;
+  pointer-events: auto;
+}
+
+.symbolTools {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-inline-size: 40rem;
+  padding: var(--space-1) var(--space-2);
+}
+
+.symbolTools:empty {
+  display: none;
+}
+
+/* « 100 % » is a word among icons: it keeps the tools' height and reads as data. */
+.zoomReset {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.25rem;
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.zoomReset:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.surfaceLink {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-block-size: 2.25rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  transition: background-color 120ms ease;
+}
+
+.surfaceLink:hover {
+  background: var(--muted);
+}
+
+.spinner {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.25rem;
+  color: var(--muted-foreground);
+}
+
+/* The notes over the plan: centred at the top of the free area (its edges set by the screen), only the notes take the
+   pointer. */
+.notes {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--workspace-inset);
+  padding-inline: var(--workspace-inset);
+  pointer-events: none;
+}
+
+.notes > * {
+  max-inline-size: min(100%, 40rem);
+  pointer-events: auto;
+}
+
+/* A state that replaces the item (not found, unknown, an error): a card in the middle of the plan's area. */
+.stateCard {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  pointer-events: none;
+}
+
+.stateCard > * {
+  max-inline-size: 28rem;
+  pointer-events: auto;
+  box-shadow: var(--shadow-md);
+}
+
+/* A panel whose content lays out its own scroll and foot (the evidence and its decisions, the list): the body gives
+   up its padding and scroll. Doubled class: it outweighs the frame's body rule, whichever sheet loads last. */
+.ownBody.ownBody {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* « Repères du poste » floats as a panel of the start column when the tool shows it. */
+.marksPanel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-md);
+}
+
+.marksPanel[hidden] {
+  display: none;
+}
+
+/* A list in a panel scrolls alone; its rows are the frame's 36 px rows. */
+.postes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.postes:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.posteRow {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.posteRow:hover:not([aria-selected="true"]) {
+  background: var(--muted);
+}
+
+/* The state sign keeps its column when a row has none. */
+.sign {
+  display: inline-flex;
+  inline-size: 0.875rem;
+}

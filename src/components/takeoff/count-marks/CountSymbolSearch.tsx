@@ -2,7 +2,7 @@
 
 import { ScanSearch } from "lucide-react";
 import {
-  createContext, useContext, useEffect, useId, useMemo, useRef, useState,
+  createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent, type PointerEvent, type ReactNode,
 } from "react";
 
@@ -84,6 +84,28 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
   const [error, setError] = useState<string | null>(null);
   const sent = useRef<AbortController | null>(null);
   const searchVersion = useRef(0);
+  // The search belongs to the item shown: what was searched, framed or chosen for another item is dropped when the item
+  // changes, as a remount would drop it. The detail keeps its workspace mounted from one item to the next (the list
+  // keeps the keyboard), so the scope resets itself instead of being keyed by the item.
+  const [scopeItemId, setScopeItemId] = useState(itemId);
+  if (scopeItemId !== itemId) {
+    setScopeItemId(itemId);
+    setLast(null);
+    setConfirmedOutside(null);
+    setDraft(null);
+    setOpenedExample(null);
+    setMode(null);
+    setBusy(false);
+    setError(null);
+  }
+  // A search still running for the item left is aborted, as at unmount: its answer never lands on the next item.
+  useLayoutEffect(() => {
+    searchVersion.current++;
+    return () => {
+      sent.current?.abort();
+      sent.current = null;
+    };
+  }, [itemId]);
   const path = `/api/affaires/${encodeURIComponent(projectId)}/takeoff/count-marks/symbol-search`;
   const hasReadings = readings.some(({ answer }) => answer !== null);
   const outside = marks?.status === "outside";
@@ -131,7 +153,6 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
     window.addEventListener("focus", refreshPage);
     return () => window.removeEventListener("focus", refreshPage);
   }, [hasReadings, outside, refreshPage]);
-  useEffect(() => () => sent.current?.abort(), []);
 
   function start(kind: AreaKind) {
     if (!source || busy) return;

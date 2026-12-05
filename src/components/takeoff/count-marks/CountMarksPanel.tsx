@@ -608,7 +608,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
   const numbers = useMemo(() => Object.fromEntries((marks?.shown ?? []).map((mark, index) => [mark.markId, index + 1])), [marks?.shown]);
   if (!marks || marks.status === "none") return null;
   if (marks.status === "sent-changed") {
-    return <p ref={stateLine} tabIndex={-1} role="status" className="border-t border-border px-4 py-2 text-sm">Repères corrigés après l’envoi.</p>;
+    return <p ref={stateLine} tabIndex={-1} role="status" className={cn("border-t border-border px-4 py-2 text-sm", className)}>Repères corrigés après l’envoi.</p>;
   }
   const dialogMark = marks.dialog ? marks.shown.find((mark) => mark.markId === marks.dialog!.markId) ?? null : null;
   const loaded = marks.loaded;
@@ -701,7 +701,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
           </div> : null}
           </div>
           <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} />
-          <p className="shrink-0 border-t border-border px-4 py-2 text-micro text-muted-foreground" data-testid="reperes-touches">
+          <p className="shrink-0 border-t border-border px-4 py-2 font-mono text-micro text-muted-foreground" data-testid="reperes-touches">
             {marks.canEdit ? (guiding ? "R retenir · Suppr retirer" : `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}`)
               : "↑ ↓ repère · Début Fin"}
             {marks.canEdit && guideQueue && tab === "list" ? " · Ctrl+Z / ⌘Z annuler la dernière décision" : null}
