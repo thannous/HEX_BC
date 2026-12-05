@@ -60,6 +60,11 @@ export type AggregateInput = {
   results: Record<string, string>;
   /** The tested commit (GITHUB_SHA). */
   revision?: string;
+  /**
+   * critical and takeoff: this aggregate's run and attempt (GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT). A shard proves journeys
+   * only from evidence its runner recorded in them; without them, nothing is proven.
+   */
+  run?: { id: number; attempt: number };
   sharing?: { runId: string; receipt?: unknown };
 };
 export type AggregateResult = {
@@ -118,6 +123,8 @@ type UnitRecord = {
    * its passes would prove journeys.
    */
   intact?: boolean;
+  /** The status its runner recorded, and the run, attempt and job that produced the evidence (absent before they were recorded). */
+  runner?: { status: unknown; runId: unknown; runAttempt: unknown; job: unknown };
 };
 
 const SETUP = "e2e/army/critical/auth.setup.e2e.ts";
@@ -127,6 +134,11 @@ export const AGGREGATE_JOBS: Record<AggregateSuite, { plan: string; units: strin
   takeoff: { plan: "army-select", units: "army-takeoff-shard" },
   full: { plan: "army-full-plan", units: "army-full-shard", development: "army-full-development" },
   "calc-v3": { plan: "army-calc-v3-plan", units: "army-calc-v3-group" },
+};
+/** The workflow jobs that run the shards proving critical and takeoff journeys (a pull request's critical shards apart). */
+export const SHARD_JOBS: Record<"critical" | "takeoff", readonly string[]> = {
+  critical: ["army-critical-shard", "army-critical-pr-shard"],
+  takeoff: ["army-takeoff-shard"],
 };
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
@@ -432,6 +444,7 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
     id: unit.id, artifact: unit.artifact, kind: unit.kind, status: "passed", manifestSha256: sha256(bytes), scope: String(manifest.scope),
     source: { revision: source.revision, diffSha256: source.diffSha256, inputsSha256: Array.isArray(source.inputs) && source.inputs.length ? sha256(JSON.stringify(source.inputs)) : "",
       ...(source.sharedInputs ? { sharedInputs: source.sharedInputs } : {}) },
+    runner: { status: manifest.status, runId: record(manifest.ci).runId, runAttempt: record(manifest.ci).runAttempt, job: record(manifest.ci).job },
   };
   if (unit.kind === "calc-v3") {
     const planned = unit.phases!;
@@ -644,10 +657,13 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
 }
 
 /**
- * critical and takeoff: the journey files the run proved and those it planned or ran. Nothing is proven when the
- * units tested different sources or another commit than the tested one; otherwise each verified shard proves the
- * planned files (its own run's files for a whole-suite shard) that passed in its first phase's report, provided
- * every phase of the shard kept its source and production build unchanged.
+ * critical and takeoff: the journey files the run proved and those it planned or ran. Nothing is proven when a
+ * shard job did not succeed in this attempt (the matrix result does not say which: a job can fail after its runner
+ * recorded a pass) or the units tested different sources or another commit than the tested one. Otherwise each
+ * verified shard whose runner passed and recorded this run, this attempt and a shard job proves the planned files
+ * (its own run's files for a whole-suite shard) that passed in its first phase's report, provided every phase of the
+ * shard kept its source and production build unchanged: an earlier attempt's artifact, left in place by a rerun
+ * that uploaded none, proves nothing.
  */
 function provenFiles(input: AggregateInput, plan: Plan | undefined, records: UnitRecord[]): { proven: string[]; ran: string[] } {
   if (input.suite !== "critical" && input.suite !== "takeoff") return { proven: [], ran: [] };
@@ -655,7 +671,12 @@ function provenFiles(input: AggregateInput, plan: Plan | undefined, records: Uni
   const ran = sorted([...(plan?.files ?? []), ...shards.flatMap((unit) => unit.reports?.flatMap((report) => report.files) ?? [])]).filter((file) => file !== SETUP);
   const sources = new Set(shards.filter((unit) => unit.source).map((unit) => JSON.stringify(unit.source)));
   if (sources.size !== 1 || !input.revision || shards.some((unit) => !unit.source || unit.source.revision !== input.revision)) return { proven: [], ran };
-  const proven = shards.filter((unit) => unit.verified && unit.intact).flatMap((unit) => {
+  const run = input.run;
+  const suite = input.suite;
+  if (!run || input.results[AGGREGATE_JOBS[suite].units] !== "success") return { proven: [], ran };
+  const current = (unit: UnitRecord) => unit.runner?.status === "passed" && unit.runner.runId === run.id &&
+    unit.runner.runAttempt === run.attempt && SHARD_JOBS[suite].includes(String(unit.runner.job));
+  const proven = shards.filter((unit) => unit.verified && unit.intact && current(unit)).flatMap((unit) => {
     const planned = unit.journeyFiles?.length ? unit.journeyFiles : undefined;
     // A file red in any phase of the unit (the development phase of an unsharded run) is not proven.
     const failing = new Set((unit.reports ?? []).flatMap((report) => report.files.filter((file) => !report.passed.includes(file))));
@@ -757,7 +778,8 @@ function main() {
     plan = undefined;
   }
   const input: AggregateInput = { suite: suite as AggregateSuite, plan, evidence: path.resolve(values.get("--evidence")!),
-    out: path.resolve(values.get("--out")!), results, revision: values.get("--revision") };
+    out: path.resolve(values.get("--out")!), results, revision: values.get("--revision"),
+    run: { id: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT) } };
   if (process.env.ARMY_SHARE_JOURNEYS === "true" && process.env.GITHUB_RUN_ID) {
     input.sharing = { runId: process.env.GITHUB_RUN_ID, receipt: JSON.parse(process.env.ARMY_SHARED_RECEIPT || "null") };
   }

@@ -341,6 +341,11 @@ describe("the carry-over ledger", () => {
     fs.writeFileSync(path.join(directory, SOURCES_FILE), JSON.stringify({ critical: RUN + 1, takeoff: RUN }));
     expect(selectFromRepository(root, request).carryOver?.dropped).toEqual([expect.stringContaining(`downloaded from run ${RUN + 1}`)]);
 
+    // Past the deadline the carry-over is abandoned whole, even what it verified before.
+    fs.writeFileSync(path.join(directory, SOURCES_FILE), JSON.stringify({ critical: RUN, takeoff: RUN }));
+    expect(selectFromRepository(root, { ...request, carryDeadline: Date.now() - 1 })).toMatchObject({ mode: "full", carried: [],
+      carryOver: { applied: false, reason: "carry-over failed: its deadline passed" } });
+
     const nothing = selectFromRepository(root, { ...request, carryDirectory: temporary() });
     expect(nothing).toMatchObject({ mode: "full", carried: [], carryOver: { applied: false, reason: expect.stringContaining("could not be listed") } });
     // Without a pull request head (the label army-full, a push), nothing is recorded for a ledger.
@@ -389,6 +394,8 @@ describe("the paths changed since a proof, on a checkout", () => {
     const mergeBases = { [pairKey(proven)]: c0, [pairKey(current)]: m2 };
     // The checkout is the tree GitHub tests for the current pair (pr2 already contains m2).
     expect(gitChangedSince(repository, current, mergeBases)(proven)).toEqual(["a.txt"]);
+    // Past the carry-over's deadline no git command runs, local ones included: nothing is verified.
+    expect(gitChangedSince(repository, current, mergeBases, Date.now() - 1)(proven)).toBeNull();
     // A rebuild that is not the recorded tree (GitHub merged otherwise): not verified, nothing carried.
     expect(gitChangedSince(repository, current, mergeBases)({ ...proven, tree: run("rev-parse", "HEAD^{tree}") })).toBeNull();
     // No merge base for a pair: nothing carried.
@@ -551,5 +558,10 @@ describe("the workflow around the ledger", () => {
     expect(workflow.match(/runs-on: \$\{\{ vars\.CI_LARGE_RUNNER \|\| 'ubuntu-24\.04' \}\}/gu)?.length).toBeGreaterThan(0);
     expect(workflow).not.toMatch(/runs-on: \$\{\{ vars\.(?!CI_LARGE_RUNNER \|\| 'ubuntu-24\.04' \}\})/u);
     expect(select).toContain('--runtime "$ARMY_RUNTIME"');
+  });
+
+  it("names the shard jobs whose evidence the aggregates accept as proof", async () => {
+    const { SHARD_JOBS } = await import("../../scripts/tester-army/aggregate-shards");
+    for (const job of Object.values(SHARD_JOBS).flat()) expect(workflow).toContain(`\n  ${job}:\n`);
   });
 });

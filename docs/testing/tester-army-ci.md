@@ -111,7 +111,8 @@ PR interne. Chaque push peut répéter les appels au modèle.
 ## Report des parcours prouvés
 
 Sur une PR, `army-critical` et `army-takeoff` publient un ledger des parcours
-passés du premier coup dans un shard intègre. Au push suivant, `army-select`
+passés du premier coup dans un shard intègre, quand chaque shard a réussi à
+cette tentative du run. Au push suivant, `army-select`
 ne relance pas un parcours prouvé que le diff entre l’arbre testé par sa preuve
 et l’arbre courant n’atteint pas. Le résumé de sélection le liste sous
 « Parcours reportés » avec son run de preuve.

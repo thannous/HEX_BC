@@ -1240,12 +1240,17 @@ const COMMIT = /^[0-9a-f]{40}$/u;
  * engine), and no diff of bases and heads can stand in for the tested trees: a rename on one side moves the other
  * side's change to another path. Unverified, the proof carries nothing (null).
  *
- * What the checkout lacks is fetched from origin, one commit deep, until `deadline` (epoch ms): the selection is
- * run twice (before and after the decision model), and one deadline bounds both. Past it, nothing more is fetched.
+ * What the checkout lacks is fetched from origin, one commit deep. Every git command, fetch or not, ends by
+ * `deadline` (epoch ms): the selection is run twice (before and after the decision model), and one deadline bounds
+ * both. A command it cuts short, or one it leaves no time for, verifies nothing.
  */
 export function gitChangedSince(root: string, current: { base: string; head: string }, mergeBases: Readonly<Record<string, string>>,
   deadline = Date.now() + 60_000): ChangedSince {
-  const local = (args: string[]) => git(root, args, 15_000);
+  // status null: not run, or stopped at its timeout.
+  const local = (args: string[], limit = 15_000) => {
+    const left = deadline - Date.now();
+    return left > 0 ? git(root, args, Math.min(limit, left)) : { status: null, stdout: Buffer.alloc(0) };
+  };
   const present = (revision: string) => local(["rev-parse", "--verify", "--quiet", `${revision}^{commit}`]).status === 0;
   const tree = (mergeBase: string, base: string, head: string) => {
     const result = local(["merge-tree", "--write-tree", "--no-messages", `--merge-base=${mergeBase}`, base, head]);
@@ -1268,8 +1273,7 @@ export function gitChangedSince(root: string, current: { base: string; head: str
     const commits = [entry.base, entry.head, current.base, current.head, provenMergeBase, currentMergeBase];
     if (!commits.every((commit) => COMMIT.test(commit))) return null;
     const missing = [...new Set(commits.filter((commit) => !present(commit)))];
-    const left = deadline - Date.now();
-    if (missing.length && left > 1_000) git(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", ...missing], Math.min(60_000, left));
+    if (missing.length) local(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", ...missing], 60_000);
     if (!commits.every(present)) return null;
     const tested = testedTree(currentMergeBase);
     if (tested === null || tree(provenMergeBase, entry.base, entry.head) !== entry.tree) return null;
@@ -1361,7 +1365,7 @@ export type SelectionRequest = {
   carryDirectory?: string;
   /** The runner the shards use (CI_LARGE_RUNNER or its default): a proof made on another runner is not carried. */
   runtime?: string | null;
-  /** Epoch ms after which no commit is fetched for the carry-over (gitChangedSince). */
+  /** Epoch ms by which every git command of the carry-over ends (gitChangedSince); past it, nothing is carried. */
   carryDeadline?: number;
   /** Tests: what changed since an entry, instead of git. */
   changedSince?: ChangedSince;
@@ -1410,6 +1414,8 @@ export function selectFromRepository(root: string, request: SelectionRequest): S
       try {
         selection = carryOver({ map, graph, selection, head: request.prHead, pullRequest, ...read, shards, runtime,
           changedSince: request.changedSince ?? gitChangedSince(root, { base: base ?? "", head: request.prHead }, mergeBases, request.carryDeadline) });
+        // Past the deadline the carry-over is abandoned whole, whatever it verified before.
+        if (request.carryDeadline !== undefined && Date.now() > request.carryDeadline) throw new Error("its deadline passed");
         selection = withTestedTree(selection);
       } catch (error) {
         // The selection by impact stands, and still records the head for the ledgers.

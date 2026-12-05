@@ -194,6 +194,10 @@ const manifest: Record<string, unknown> = {
   node: process.version,
   platform: process.platform,
   appOrigin: `http://localhost:${appPort}`,
+  // The run, attempt and job that produced this evidence: an aggregate proves no journey from another attempt's
+  // artifact, which a rerun that uploads none leaves in place under the same name.
+  ...(process.env.GITHUB_RUN_ID ? { ci: { runId: Number(process.env.GITHUB_RUN_ID), runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+    job: process.env.GITHUB_JOB ?? null } } : {}),
   scope: suite === "dev" ? "interactive-development" : suite === "dev-loop" ? DEV_LOOP_SESSION_SCOPE
     : grep || files.length ? `filtered-${suite}` : calcV3Phases ? calcV3Scope(calcV3Phases) : fullPhase ? `full-${fullPhase}` : suite,
   ...(suite === "dev-loop" ? { qualification: false, ttlMinutes } : {}),
