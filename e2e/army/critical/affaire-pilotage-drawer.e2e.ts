@@ -22,10 +22,10 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
   await page.goto(`/dashboard/affaires/${projectId}`);
   await waitForHydration(page.browser);
   const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
-  await navigation.getByRole("button", { name: "Points à traiter", exact: true }).click();
+  await navigation.getByRole("link", { name: "Points à traiter", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Points à traiter", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ouvrir le dossier", exact: true })).toBeVisible();
-  await navigation.getByRole("button", { name: "Remise", exact: true }).click();
+  await navigation.getByRole("link", { name: "Remise", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Préparer la remise", exact: true })).toBeVisible();
   const { client, userId } = await localClient();
   const project = await client.from("estimate_projects").select("tenant_id").eq("id", projectId).single();

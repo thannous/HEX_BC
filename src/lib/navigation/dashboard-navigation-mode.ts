@@ -20,10 +20,9 @@ const TOOL_WORKSPACE_ROUTE_PATTERNS = [
   /^\/dashboard\/affaires\/[^/]+\/takeoff\/[^/]+\/review\/targeted(?:\/|$)/,
 ];
 
-// Screens that carry their own section navigation (the affaire's, the estimate's): the shell's sidebar starts
-// closed there, so two lists of sections never stand side by side.
+// Screens that carry their own section navigation (the estimate's): the shell's sidebar starts closed there, so two
+// lists of sections never stand side by side. The affaire hands its sections to the sidebar (page-navigation.tsx).
 const OWN_NAVIGATION_ROUTE_PATTERNS = [
-  /^\/dashboard\/affaires\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i,
   /^\/dashboard\/estimates\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i,
 ];
 

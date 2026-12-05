@@ -1,25 +1,23 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
-import { ArrowRight, Calculator, Check, FileText, Folder, House, Info, Plus, Ruler, Send, ShoppingCart, TriangleAlert } from "lucide-react";
+import { Fragment, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { ArrowRight, Check, FileText, Info, Plus } from "lucide-react";
 
 import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
+import { pageNavigationLinkHandler, type PageNavigation } from "@/components/shell/page-navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
 import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { AffaireRegisterEntry, AffaireRegisterSummary } from "@/lib/affaires/register";
-import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
 export { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
 const WORKBENCH_CONTROL = "affaire-workbench-control h-auto min-h-11 min-w-11 gap-2 rounded-none border-x-0 border-t-0 border-b-2 px-2 text-base font-medium whitespace-nowrap";
-const PURCHASING_DESCRIPTION = "Demandes de matériel, coût des fournitures";
 
 function workbenchScrollOffset(rail: HTMLElement, control: HTMLElement | null) {
   if (!control) return 0;
@@ -35,33 +33,19 @@ function revealWorkbenchControl(rail: HTMLElement, control: HTMLElement | null) 
   if (offset) rail.scrollLeft += offset;
 }
 
-const sections = [
-  { id: "overview", label: "Vue d’ensemble", icon: House },
-  { id: "dossier", label: "Dossier", icon: Folder },
-  { id: "takeoff", label: "Métrés", icon: Ruler },
-  { id: "estimate", label: "Chiffrage", icon: Calculator },
-  { id: "register", label: "Points à traiter", icon: TriangleAlert },
-  { id: "submission", label: "Remise", icon: Send },
-] as const;
-
-export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff, purchasingHref, onNavigateToPurchasing, children }: {
-  active: AffaireWorkbenchSection;
-  onSelect: (section: AffaireWorkbenchSection) => void;
-  criticalCount: number;
-  showTakeoff?: boolean;
-  /**
-   * The affaire's purchasing page (TI-691: its material requests and its supply cost): a link, since it leaves the
-   * workbench. The owner could not find it behind « Chiffrage › Plus » (2026-11-14).
-   */
-  purchasingHref?: string;
-  onNavigateToPurchasing?: (event: { preventDefault: () => void }) => void;
+/**
+ * The affaire's sections inside the page, from the navigation the hub hands the shell (affaire-page-navigation.tsx):
+ * the same links, in the same order. Wherever the shell's sidebar shows them, this rail gives way
+ * (`data-repeated-by-sidebar`), so there is one « Navigation de l'affaire » at a time.
+ */
+export function AffaireWorkbench({ navigation, children }: {
+  navigation: PageNavigation;
   children: ReactNode;
 }) {
   const railRef = useRef<HTMLElement>(null);
+  const active = navigation.items.find((item) => item.current)?.id ?? null;
   const previousActive = useRef(active);
-  const registerDescriptionId = useId();
-  const purchasingDescriptionId = useId();
-  const hasCriticalCount = criticalCount > 0;
+  const baseId = useId();
 
   useEffect(() => {
     const rail = railRef.current;
@@ -85,7 +69,7 @@ export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff,
     });
     observer.observe(rail);
     return () => observer.disconnect();
-  }, [active, criticalCount, showTakeoff, purchasingHref]);
+  }, [active, navigation]);
 
   return (
     <div className="affaire-workbench-frame">
@@ -93,40 +77,44 @@ export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff,
         <nav
           ref={railRef}
           className="affaire-workbench-nav"
-          aria-label="Navigation de l'affaire"
+          aria-label={navigation.label}
+          data-repeated-by-sidebar
           onFocus={(event) => {
             revealWorkbenchControl(event.currentTarget, event.target.closest<HTMLElement>(".affaire-workbench-control"));
           }}
         >
-          {sections.filter(({ id }) => id !== "takeoff" || showTakeoff).map(({ id, label, icon: Icon }) => (
-            <Button
-              key={id}
-              type="button"
-              variant="ghost"
-              className={WORKBENCH_CONTROL}
-              aria-current={active === id ? "page" : undefined}
-              aria-describedby={id === "register" && hasCriticalCount ? registerDescriptionId : undefined}
-              onClick={() => onSelect(id)}
-            >
-              <Icon aria-hidden="true" className={cn("size-4", id === "register" && hasCriticalCount && "text-warning")} />
-              {label}
-              {id === "register" && hasCriticalCount ? <span className="affaire-workbench-count" aria-hidden="true">{criticalCount}</span> : null}
-            </Button>
-          ))}
-          {hasCriticalCount ? <span id={registerDescriptionId} hidden>{criticalCount} {criticalCount === 1 ? "point critique" : "points critiques"}</span> : null}
-          {purchasingHref ? (
-            <Tooltip>
-              <TooltipTrigger
-                aria-describedby={purchasingDescriptionId}
-                render={<NavigationLink href={purchasingHref} onNavigate={onNavigateToPurchasing} className={buttonVariants({ variant: "ghost", className: WORKBENCH_CONTROL })} />}
-              >
-                <ShoppingCart aria-hidden="true" />
-                Achats
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{PURCHASING_DESCRIPTION}</TooltipContent>
-              <span id={purchasingDescriptionId} hidden>{PURCHASING_DESCRIPTION}</span>
-            </Tooltip>
-          ) : null}
+          {navigation.items.map((item) => {
+            const countId = item.count ? `${baseId}-${item.id}-count` : undefined;
+            const descriptionId = item.description ? `${baseId}-${item.id}-description` : undefined;
+            const linkProps = {
+              href: item.href,
+              prefetch: false,
+              className: buttonVariants({ variant: "ghost", className: WORKBENCH_CONTROL }),
+              "aria-current": item.current ? "page" as const : undefined,
+              "aria-describedby": [countId, descriptionId].filter(Boolean).join(" ") || undefined,
+              "data-attention": item.count ? "" : undefined,
+              onNavigate: pageNavigationLinkHandler(item),
+            };
+            const content = (
+              <>
+                {item.icon}
+                {item.label}
+                {item.count ? <span className="affaire-workbench-count" aria-hidden="true">{item.count}</span> : null}
+              </>
+            );
+            return (
+              <Fragment key={item.id}>
+                {item.description ? (
+                  <Tooltip>
+                    <TooltipTrigger render={<NavigationLink {...linkProps} />}>{content}</TooltipTrigger>
+                    <TooltipContent side="bottom">{item.description}</TooltipContent>
+                  </Tooltip>
+                ) : <NavigationLink {...linkProps}>{content}</NavigationLink>}
+                {countId ? <span id={countId} hidden>{item.countLabel ?? item.count}</span> : null}
+                {descriptionId ? <span id={descriptionId} hidden>{item.description}</span> : null}
+              </Fragment>
+            );
+          })}
         </nav>
         <div className="affaire-workbench-content" id="affaire-workbench-content">{children}</div>
       </div>

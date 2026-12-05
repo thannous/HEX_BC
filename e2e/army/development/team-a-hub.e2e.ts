@@ -32,7 +32,7 @@ async function openTeamAStudyPanel(ui: NativeUi) {
 // The register is the « Points à traiter » section of the workbench.
 async function openTeamARegisterSection(ui: NativeUi) {
  await ui.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
-  .getByRole("button", { name: /^Points à traiter/ }).click();
+  .getByRole("link", { name: /^Points à traiter/ }).click();
  await expect(ui.getByRole("heading", { name: "Points à traiter" })).toBeVisible();
  return getTeamARegisterSection(ui);
 }
@@ -70,7 +70,7 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     await expect(studyPanel.getByText("Avancer sous réserves", { exact: true })).toBeVisible();
     // The contextual actions of the affaire are offered in « Chiffrage ».
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
-      .getByRole("button", { name: "Chiffrage", exact: true }).click();
+      .getByRole("link", { name: "Chiffrage", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Traiter 1 hypothèse ouverte" }),
     ).toBeVisible();

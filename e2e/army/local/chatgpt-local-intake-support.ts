@@ -44,7 +44,7 @@ export const chatGptActionManifest = (server: Pick<ChatGptLocalServer, "workspac
  */
 export async function saveDossierTakeoffFraming(ui: ReturnType<typeof hydratedUi>, manifest: string) {
   const nav = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
-  await nav.getByRole("button", "Métrés", { exact: true }).click(DEV_SERVER_WORK);
+  await nav.getByRole("link", "Métrés", { exact: true }).click(DEV_SERVER_WORK);
   const parameters = ui.screen.getByRole("link", "Paramètres du métré", { exact: true });
   await parameters.click(DEV_SERVER_WORK);
   const preparation = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
@@ -64,7 +64,7 @@ export async function saveDossierTakeoffFraming(ui: ReturnType<typeof hydratedUi
   const result = await callServerAction(ui.browser, await serverActionId("saveTakeoffPreparationAction", manifest),
     { projectId, draft, expectedRevision: saved.revision });
   expect(result).toMatchObject({ ok: true });
-  await nav.getByRole("button", "Dossier", { exact: true }).click();
+  await nav.getByRole("link", "Dossier", { exact: true }).click();
   return saved.revision + 1;
 }
 
@@ -107,7 +107,7 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     // Continue through the workbench so the open page receives the new dossier state itself.
     if (dossier === "empty") {
       await ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
-        .getByRole("button", "Dossier", { exact: true }).click(DEV_SERVER_WORK);
+        .getByRole("link", "Dossier", { exact: true }).click(DEV_SERVER_WORK);
     } else {
       const drawer = ui.screen.getByRole("dialog", "Documents du dossier", { exact: true });
       if (await drawer.isVisible()) await drawer.getByRole("button", "Fermer", { exact: true }).click(DEV_SERVER_WORK);

@@ -340,7 +340,7 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
     await waitForHydration(browser);
   };
   const openStudyTools = async () => {
-    await navigation.getByRole("button", /^Vue d’ensemble/).click();
+    await navigation.getByRole("link", /^Vue d’ensemble/).click();
     const stage = screen.getByRole("button", /Étude/);
     if (await stage.getAttribute("aria-expanded") !== "true") await stage.click();
     await expect(stage).toHaveAttribute("aria-expanded", "true");
@@ -352,7 +352,7 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
 
   // The user classifies the piece as a DPGF from the documents of the dossier.
   await openHub();
-  await navigation.getByRole("button", /^Vue d’ensemble/).click();
+  await navigation.getByRole("link", /^Vue d’ensemble/).click();
   await screen.getByRole("button", "Ouvrir les documents", { exact: true }).click();
   await screen.getByRole("button", `Détails de ${file.name}`, { exact: true }).click();
   const details = screen.getByRole("dialog", "Document et détails", { exact: true });

@@ -465,28 +465,29 @@ armyTest("A remembered affaire and bookmarks respect the active engineer's owner
     return !document.cookie.split("; ").some(cookie => cookie.startsWith(name + "="));
   }, rememberCookie);
 
+  // On the affaire's pages the shell lists the affaire's sections, its menu first under 64rem: the plans stand under
+  // Métrés, which leads to the affaire's own takeoff whether or not the affaire is remembered, and the space's
+  // « Métrés » gives way to it.
+  const affaireTakeoffPath = `${projectPath}?view=takeoff`;
   await ui.app.open(`${projectPath}/plans`);
   await ui.browser.setViewport({ width: 390, height: 844 });
   await ui.screen.getByRole("button", { name: "Ouvrir le menu principal", exact: true }).click();
   const metres = ui.screen.getByRole("navigation", { name: "Menu principal" }).getByRole("link", { name: "Métrés", exact: true });
-  await expect(metres).toHaveAttribute("aria-current", "page");
-  await expect(metres).toHaveAttribute("href", takeoffPath);
+  await expect(metres).toHaveCount(1);
+  await expect(metres).toHaveAttribute("href", affaireTakeoffPath);
   expect(await clearRememberedAffaire()).toBe(true);
   await metres.click();
-  await expect(ui.browser).toHaveURL(takeoffPath);
+  await expect(ui.browser).toHaveURL(affaireTakeoffPath);
 
   await ui.browser.setViewport({ width: 1440, height: 900 });
   await ui.app.open(`${projectPath}/plans`);
-  // The affaire has its own navigation, so the shell's sidebar of the space's pages starts closed there.
   await waitForHydration(ui.browser);
-  await ui.screen.getByRole("button", { name: "Afficher les pages", exact: true }).click();
-  const desktopMetres = ui.screen.getByRole("navigation", { name: "Pages Affaires", exact: true })
+  const desktopMetres = ui.screen.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
     .getByRole("link", { name: "Métrés", exact: true });
-  await expect(desktopMetres).toHaveAttribute("aria-current", "page");
-  await expect(desktopMetres).toHaveAttribute("href", takeoffPath);
+  await expect(desktopMetres).toHaveAttribute("href", affaireTakeoffPath);
   expect(await clearRememberedAffaire()).toBe(true);
   await desktopMetres.click();
-  await expect(ui.browser).toHaveURL(takeoffPath);
+  await expect(ui.browser).toHaveURL(affaireTakeoffPath);
 
   const palette = ui.screen.getByRole("dialog", { name: /Recherche rapide/i });
   const paletteMetres = palette.getByRole("group", { name: "Navigation", exact: true })

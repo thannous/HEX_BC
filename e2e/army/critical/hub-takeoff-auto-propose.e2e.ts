@@ -74,7 +74,7 @@ armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboar
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=overview#metre`);
   await waitForHydration(ui.browser);
   await expect(ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
-    .getByRole("button", "Métrés", { exact: true })).toHaveAttribute("aria-current", "page");
+    .getByRole("link", "Métrés", { exact: true })).toHaveAttribute("aria-current", "page");
   await expect(zone).toBeFocused();
   expect(await jobs.list()).toEqual([]);
   await recordEvidence(ui.army, "HUB07-zone-entries", { estimate, entries: ["menu", "plans-card", "anchor"], keyboard: true, jobs: 0 });

@@ -64,7 +64,7 @@ async function readHub(ui: Ui, projectId: string) {
     };
   });
   const pricingTab = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
-    .getByRole("button", "Chiffrage", { exact: true });
+    .getByRole("link", "Chiffrage", { exact: true });
   await pricingTab.click();
   await expect(pricingTab).toHaveAttribute("aria-current", "page");
   // « Chiffrage » reads its versions when it opens: the cards are decided once they are read.
