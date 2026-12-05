@@ -1,3 +1,8 @@
+import { randomUUID } from "node:crypto";
+
+import {
+  estimateBatchRefusalError, executeEstimateBatch, getEstimateBatchReceipt, type ExecuteEstimateBatchResult,
+} from "@/lib/estimates/batch";
 import {
   prepareEstimateSectionUpdate,
   prepareEstimateLineUpdate,
@@ -9,7 +14,7 @@ import {
   buildHierarchyIndex,
   isAncestorOrSelf,
 } from "@/lib/estimates/hierarchy";
-import { badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { ApiError, badRequest, conflict, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import {
   assertDraftLockOwnedByCurrentUser,
   assertDraftStatus,
@@ -114,6 +119,13 @@ export async function updateEstimateItem(
   if ((isConvertingLineToSection || isConvertingSectionToLine) && usesPerUnitLabor(resolveEstimateEngineVersion(version))) {
     throw conflict(ESTIMATE_V3_ITEM_CONVERSION_REASON, undefined, "ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE");
   }
+  // An engine 1 conversion, and any line edit of a tiered engine 1 draft (whose multiplier comes from the cost of the
+  // whole draft), go through the batch writer: the item, every line at the applied tier and the footer are written in
+  // one transaction, and a refused write leaves nothing behind. Other edits keep their direct write.
+  const { id: _itemId, ...batchPatch } = input;
+  void _itemId;
+  const batchWrite = () => writeThroughBatch({ supabase, tenantId, versionId, expectedUpdatedAt: version.updated_at,
+    id: currentItem.id, data: batchPatch });
 
   let hierarchyIndexForStructureChecks:
     | ReturnType<typeof buildHierarchyIndex>
@@ -154,9 +166,10 @@ export async function updateEstimateItem(
       });
     }
 
-    const payload = prepareEstimateSectionUpdate({
-      input, aidRegex, convertingLineToSection: isConvertingLineToSection,
-    });
+    const payload = prepareEstimateSectionUpdate({ input, aidRegex });
+    if (isConvertingLineToSection) {
+      return { ...await batchWrite(), converted_from_item_type: "line" as const };
+    }
 
     const { data, error } = await supabase
       .from("estimate_items")
@@ -177,9 +190,6 @@ export async function updateEstimateItem(
     return {
       item: data,
       version: await fetchEstimateVersionToken({ supabase, tenantId, versionId }),
-      ...(isConvertingLineToSection
-        ? { converted_from_item_type: "line" as const }
-        : {}),
     };
   }
 
@@ -250,6 +260,11 @@ export async function updateEstimateItem(
     ),
   ]);
 
+  if (isConvertingSectionToLine) {
+    return { ...await batchWrite(), converted_from_item_type: "section" as const };
+  }
+  if (version.margin_mode === "tiered" && !usesPerUnitLabor(resolveEstimateEngineVersion(version))) return batchWrite();
+
   const payload = calculateEstimateLineUpdate({
     preparedLine,
     marginMultiplier: version.margin_multiplier,
@@ -276,8 +291,54 @@ export async function updateEstimateItem(
   return {
     item: data,
     version: await fetchEstimateVersionToken({ supabase, tenantId, versionId }),
-    ...(isConvertingSectionToLine
-      ? { converted_from_item_type: "section" as const }
-      : {}),
+  };
+}
+
+type ItemRow = Awaited<ReturnType<typeof fetchItemRow>>;
+
+async function fetchItemRow(supabase: Awaited<ReturnType<typeof getAuthenticatedContext>>["supabase"],
+  tenantId: string, versionId: string, id: string) {
+  const { data, error } = await supabase.from("estimate_items").select("*")
+    .eq("tenant_id", tenantId).eq("id", id).eq("version_id", versionId).single();
+  if (error) throw mapSupabaseError(error, "Impossible de relire l'élément mis à jour.");
+  if (!data) throw internalError("Impossible de relire l'élément mis à jour.");
+  return data;
+}
+
+/**
+ * Write one item of an engine 1 draft through the batch writer: the item, the lines whose amounts change and the
+ * footer in one transaction. An outcome lost in transport is settled by the receipt of its operation key.
+ */
+async function writeThroughBatch({ supabase, tenantId, versionId, expectedUpdatedAt, id, data }: {
+  supabase: Awaited<ReturnType<typeof getAuthenticatedContext>>["supabase"];
+  tenantId: string;
+  versionId: string;
+  expectedUpdatedAt: string;
+  id: string;
+  data: Omit<UpdateEstimateItemInput, "id">;
+}) {
+  const operationKey = randomUUID();
+  let result: ExecuteEstimateBatchResult;
+  try {
+    result = await executeEstimateBatch(versionId, [{ op: "update", id, data }], {
+      concurrencyToken: expectedUpdatedAt, operationKey, currentContentRevision: true, throwPreparationErrors: true,
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== "BATCH_OUTCOME_UNKNOWN") throw error;
+    const receipt = await getEstimateBatchReceipt(versionId, operationKey).catch(() => null);
+    if (!receipt) throw error;
+    result = receipt;
+  }
+  // A refusal of the transaction wrote nothing: answer with its own status (400, 404, 409), not a server error.
+  if (!result.committed) throw estimateBatchRefusalError(result.results);
+  // The committed row, as the transaction wrote it; read again only if the response does not carry it.
+  const committed = (result.results[0]?.status === "ok"
+    ? (result.results[0].data as { item?: ItemRow } | null)?.item : undefined);
+  const item = committed?.id?.toLowerCase() === id.toLowerCase() ? committed : await fetchItemRow(supabase, tenantId, versionId, id);
+  const { content_revision: contentRevision } = result.current_version;
+  return {
+    item,
+    version: { id: result.current_version.id, updated_at: result.current_version.updated_at,
+      ...(contentRevision !== undefined ? { content_revision: contentRevision } : {}) },
   };
 }

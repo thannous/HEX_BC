@@ -4168,7 +4168,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "patch",
     path: "/api/estimates/{versionId}/items",
     summary: "Modifier un item",
-    description: "Met a jour une ligne ou section existante. Moteur 3 (2.8b) : la conversion ligne <-> section (item_type) est refusee, 409 ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE, rien n'est ecrit ; elle passe par POST /api/estimates/{versionId}/batch, qui supprime l'element puis le recree a la meme place dans un seul lot (lot 3.2).",
+    description: "Met a jour une ligne ou section existante. Moteur 1 : une conversion ligne <-> section, et toute modification de ligne d'un brouillon a marge par tranches, passent par l'ecrivain de lot : l'element, les lignes dont le montant change et les totaux sont ecrits dans une seule transaction, et un refus n'ecrit rien. Moteur 3 (2.8b) : la conversion ligne <-> section (item_type) est refusee, 409 ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE, rien n'est ecrit ; elle passe par POST /api/estimates/{versionId}/batch, qui supprime l'element puis le recree a la meme place dans un seul lot (lot 3.2).",
     tags: ["Estimate Items"],
     parameters: [versionIdPathParameter, ifMatchHeaderOptionalParameter],
     requestBody: updateEstimateItemBody,

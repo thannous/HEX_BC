@@ -22,6 +22,8 @@ function lineAmounts(line: StoredLineAmounts, costCents: number | undefined) {
 
 export function projectEstimateBatchPreview(input: {
   lineIds: ReadonlySet<string>;
+  /** Items that were sections before the batch: one converted into a line had no line amounts before it. */
+  formerSectionIds: ReadonlySet<string>;
   before: BatchPreviewSnapshot;
   itemUpdates: ReadonlyArray<StoredLineAmounts & { id: string }>;
   createdIds: ReadonlyArray<{ id: string; index: number }>;
@@ -39,8 +41,15 @@ export function projectEstimateBatchPreview(input: {
       lines.push({ create_index: createIndex, before: null, after: finalAmounts });
     } else {
       const before = input.before.lines.get(id);
-      if (!before) throw internalError("Projection de ligne initiale indisponible.");
-      lines.push({ item_id: id, before: lineAmounts(before, before.cost_ht_cents), after: finalAmounts });
+      if (before) {
+        lines.push({ item_id: id, before: lineAmounts(before, before.cost_ht_cents), after: finalAmounts });
+      } else if (input.formerSectionIds.has(id)) {
+        // A section that is a line after the batch had no amount before it; one that is no line at the end either
+        // (converted back, or deleted) is no line of the preview.
+        if (finalAmounts) lines.push({ item_id: id, before: { pu_ht_cents: null, line_total_ht_cents: null }, after: finalAmounts });
+      } else {
+        throw internalError("Projection de ligne initiale indisponible.");
+      }
     }
   }
   return { before_basis: input.before.basis, lines, total_ht_cents: { before: input.before.totalHt, after: input.totalHtAfter } };

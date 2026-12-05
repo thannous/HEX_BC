@@ -14963,7 +14963,7 @@
           "Estimate Items"
         ],
         "summary": "Modifier un item",
-        "description": "Met a jour une ligne ou section existante. Moteur 3 (2.8b) : la conversion ligne <-> section (item_type) est refusee, 409 ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE, rien n'est ecrit ; elle passe par POST /api/estimates/{versionId}/batch, qui supprime l'element puis le recree a la meme place dans un seul lot (lot 3.2).",
+        "description": "Met a jour une ligne ou section existante. Moteur 1 : une conversion ligne <-> section, et toute modification de ligne d'un brouillon a marge par tranches, passent par l'ecrivain de lot : l'element, les lignes dont le montant change et les totaux sont ecrits dans une seule transaction, et un refus n'ecrit rien. Moteur 3 (2.8b) : la conversion ligne <-> section (item_type) est refusee, 409 ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE, rien n'est ecrit ; elle passe par POST /api/estimates/{versionId}/batch, qui supprime l'element puis le recree a la meme place dans un seul lot (lot 3.2).",
         "parameters": [
           {
             "name": "versionId",
@@ -75991,6 +75991,13 @@
                           "type": "number",
                           "minimum": 0,
                           "maximum": 999999999.999
+                        },
+                        "item_type": {
+                          "type": "string",
+                          "enum": [
+                            "section",
+                            "line"
+                          ]
                         }
                       }
                     }
@@ -77228,6 +77235,13 @@
                                       "type": "number",
                                       "minimum": 0,
                                       "maximum": 999999999.999
+                                    },
+                                    "item_type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "section",
+                                        "line"
+                                      ]
                                     }
                                   },
                                   "additionalProperties": false
@@ -77657,7 +77671,7 @@
                             }
                           ]
                         },
-                        "description": "Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus."
+                        "description": "Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus. Un élément converti y figure : une section devenue ligne avec des montants avant nuls, une ligne devenue section avec un après nul."
                       },
                       "total_ht_cents": {
                         "type": "object",
@@ -78972,6 +78986,13 @@
                                       "type": "number",
                                       "minimum": 0,
                                       "maximum": 999999999.999
+                                    },
+                                    "item_type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "section",
+                                        "line"
+                                      ]
                                     }
                                   },
                                   "additionalProperties": false

@@ -46,6 +46,11 @@ export type ExecuteEstimateBatchOptions = {
    * after every save to learn it.
    */
   currentContentRevision?: boolean;
+  /**
+   * Single-item writers that delegate to the batch (PATCH /items on a v1 tiered draft): an operation the preparation
+   * refuses is thrown as its own error instead of being returned as a refused batch result.
+   */
+  throwPreparationErrors?: boolean;
 };
 
 export function resolveEstimateBatchMaxOperations(override?: number) {
@@ -81,6 +86,17 @@ const RPC_ERRORS: Record<string, [ApiError["status"], string]> = {
   // 2.8b : reçu au-delà de 2 Mio, refusé par son nom dans la transaction (rien n’est écrit), plus en 400 générique.
   ESTIMATE_BATCH_RECEIPT_TOO_LARGE: [413, "Le reçu de ce lot dépasserait 2 Mio. Rien n’a été écrit : découpez-le en lots plus petits."],
 };
+
+/**
+ * The error of a batch the transaction refused (committed: false), from its failed operation, for a caller that answers
+ * one request with it: the status of the refusal code, never a 500, because nothing was written.
+ */
+export function estimateBatchRefusalError(results: ReadonlyArray<{ status: string; code?: string; message?: string }>) {
+  const failure = results.find((result) => result.status === "error");
+  const known = failure?.code ? RPC_ERRORS[failure.code] : undefined;
+  if (!failure?.code || !known) return internalError("Impossible de mettre à jour l'élément.");
+  return new ApiError({ status: known[0], code: failure.code, message: failure.message ?? known[1] });
+}
 
 function rpcError(error: SupabaseErrorLike, mutation: boolean) {
   if (error.code === "M0A01") return estimateAnalysisOutOfScope();
@@ -230,6 +246,7 @@ export async function executeEstimateBatch(
       targetItems: options.targetItems, version, dryRun: options.dryRun });
   } catch (error) {
     if (!(error instanceof EstimateBatchPreparationError)) throw error;
+    if (options.throwPreparationErrors) throw error.failure;
     return { committed: false, version: initialVersion, results: [
       ...operations.slice(0, error.index).map((operation, index) => ({
         index, op: operation.op, status: "ok" as const, data: { rolled_back: true },

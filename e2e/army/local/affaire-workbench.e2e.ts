@@ -153,6 +153,33 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
   await browser.back();
   await expect(screen.getByRole("heading", "Préparer le dossier", { exact: true })).toBeVisible();
+  // An anchor opened on the same address is an entry the router never wrote. Coming back to it through the history
+  // from another page, past a section switched from it, shows the hub again with its brief, not the other page.
+  await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier$`));
+  await app.open(`/dashboard/affaires/${projectId}?view=dossier#brief`);
+  await expect(brief).toBeVisible();
+  await navigation.getByRole("link", "Chiffrage", { exact: true }).click();
+  await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
+  await purchasing.tap();
+  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
+  // The history restores the hub in the same document: a mark left on the page survives it, a reload would not.
+  const sameDocument = () => browser.evaluate(() => (window as unknown as { sameDocument?: boolean }).sameDocument === true);
+  await browser.evaluate(() => { (window as unknown as { sameDocument?: boolean }).sameDocument = true; return null; });
+  await browser.evaluate(() => { window.history.go(-2); return null; });
+  await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier#brief$`));
+  await expect(brief).toBeVisible();
+  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).not.toBeVisible();
+  expect(await sameDocument()).toBe(true);
+  // An anchor followed straight to another page, without a section switch in between, comes back to the hub too.
+  await app.open(`/dashboard/affaires/${projectId}?view=dossier#register`);
+  await expect(screen.getByRole("heading", "Points à traiter", { exact: true })).toBeVisible();
+  await purchasing.tap();
+  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
+  await browser.back();
+  await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier#register$`));
+  await expect(screen.getByRole("heading", "Points à traiter", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).not.toBeVisible();
+  expect(await sameDocument()).toBe(true);
 });
 
 test("affaire workbench moves the navigation beside the dossier when there is room", {

@@ -96,8 +96,7 @@ armyTest("SET-C01 tenant tiers persist at exact threshold and labor inputs prese
   const beforeSplit = await readEstimate(ui.browser, versionId);
   const splitFields = { h_mo_atelier: 2, k_mo_atelier: 1.5, labor_role_atelier_id: roles[0].id,
     h_mo_chantier: 3, k_mo_chantier: 2, labor_role_chantier_id: roles[1].id };
-  // Labor inputs go through the writer the editor uses (POST /batch), which prices every line and the footer. The
-  // direct PATCH /items route recalculates nothing (src/lib/estimates/v3-editor-writer.ts): no tier, no total.
+  // Labor inputs go through the writer the editor uses (POST /batch), which prices every line and the footer.
   const laborBatch = (ifMatch: string, data: Record<string, unknown>) => apiRequest<Envelope<{ committed: boolean }>>(ui.browser, "POST",
     `/api/estimates/${versionId}/batch`, { operation_key: crypto.randomUUID(), operations: [{ op: "update", id: first.id, data }] },
     { ...headers, "If-Match": ifMatch });
@@ -114,12 +113,44 @@ armyTest("SET-C01 tenant tiers persist at exact threshold and labor inputs prese
   const stale = await laborBatch(beforeSplit.version.updated_at, { h_mo_atelier: 99 });
   expect(stale.status).toBe(409);
   expect(stale.body.error?.code).toBe("VERSION_CONFLICT");
+  // Price suggestions and the API edit a line through PATCH /items, which prices a tiered draft like the batch: every
+  // line at the applied tier, and the footer. Lowering the second line puts the draft below the threshold (crossing it
+  // when the labor split counts); raising it then crosses the threshold up in either case.
+  const firstCost = half + laborCost;
+  const patchSecond = async (unitPrice: number, tierMultiplier: number) => {
+    const current = await readEstimate(ui.browser, versionId);
+    const written = await connectedApi<{ item: ArmyItem }>(ui, "PATCH",
+      `/api/estimates/${versionId}/items`, { id: second.id, unit_price_ht_cents: unitPrice }, { ...headers, "If-Match": current.version.updated_at });
+    const expected = { first: Math.round(firstCost * tierMultiplier), second: Math.round(unitPrice * tierMultiplier) };
+    expect(written.item.line_total_ht_cents).toBe(expected.second);
+    const after = await readEstimate(ui.browser, versionId);
+    expect(after.items.find(item => item.id === first.id)?.line_total_ht_cents).toBe(expected.first);
+    expect(after.items.find(item => item.id === second.id)?.line_total_ht_cents).toBe(expected.second);
+    expect(after.version).toMatchObject({ total_ht_cents: expected.first + expected.second, total_tax_cents: 0, total_ttc_cents: expected.first + expected.second });
+    return after;
+  };
+  const patchedBelow = await patchSecond(threshold - firstCost - 200, 1.3);
+  const patchedAt = await patchSecond(threshold - firstCost, 1.1);
   await connectedOpen(ui, versionId, true);
   await expect(ui.screen.getByTestId("estimate-line-row")).toHaveCount(2);
   const reloaded = await readEstimate(ui.browser, versionId);
-  expect(reloaded.items.find(item => item.id === first.id)).toMatchObject({ ...splitFields, line_total_ht_cents: expectedFirst });
-  expect(reloaded.version.total_ht_cents).toBe(expectedFirst + expectedSecond);
-  await recordEvidence(ui.army, "tiers-boundary-and-labor", { tiers, postCount: requests.length, threshold, expectedTotal, atBoundary: money(atBoundary), lower: money(lower), splitEnabled, laborCost, splitFields, expectedFirst, expectedSecond, reloaded: money(reloaded), staleStatus: stale.status, limitation: "Six labor values use the editor's batch writer over HTTP with the editor lease; no feature activation or split-column interaction." });
+  expect(reloaded.items.find(item => item.id === first.id)).toMatchObject({ ...splitFields, line_total_ht_cents: Math.round(firstCost * 1.1) });
+  expect(money(reloaded)).toEqual(money(patchedAt));
+  // Converting the second line into a section goes through the same transaction: its cost leaves the draft, the first
+  // line takes the tier of what remains, and the footer follows. The tenant's lower tiers belong to other journeys, so
+  // the step checks the stored invariant rather than a multiplier. This draft allows one section level, so the new
+  // section moves to the root in the same request.
+  const sessionHeaders = await connectedSession(ui, versionId);
+  const converted = await connectedApi<{ item: ArmyItem; converted_from_item_type?: string }>(ui, "PATCH", `/api/estimates/${versionId}/items`,
+    { id: second.id, item_type: "section", parent_id: null }, { ...sessionHeaders, "If-Match": reloaded.version.updated_at });
+  expect(converted).toMatchObject({ converted_from_item_type: "line",
+    item: { id: second.id, item_type: "section", parent_id: null, line_total_ht_cents: null } });
+  const afterConversion = await readEstimate(ui.browser, versionId);
+  const remaining = afterConversion.items.filter(item => item.item_type === "line");
+  expect(remaining.map(item => item.id)).toEqual([first.id]);
+  expect(remaining[0].line_total_ht_cents).toBe(afterConversion.version.total_ht_cents);
+  expect(afterConversion.version.total_ttc_cents).toBe(afterConversion.version.total_ht_cents);
+  await recordEvidence(ui.army, "tiers-boundary-and-labor", { tiers, postCount: requests.length, threshold, expectedTotal, atBoundary: money(atBoundary), lower: money(lower), splitEnabled, laborCost, splitFields, expectedFirst, expectedSecond, patchedBelow: money(patchedBelow), patchedAt: money(patchedAt), reloaded: money(reloaded), afterConversion: money(afterConversion), staleStatus: stale.status, limitation: "Six labor values use the editor's batch writer over HTTP with the editor lease; the two price edits and the line-to-section conversion use PATCH /items with the same lease; no feature activation or split-column interaction." });
 });
 
 armyTest("SET-C02 changing title preserves historical cascade discounts and exact financial values", options, async ({ app, screen, browser, army }) => {
