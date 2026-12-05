@@ -344,10 +344,12 @@ describe("TakeoffActivityCenter", () => {
       renderCenter({ requestActivity: closed, response: list([row()]), analysisOverview: true });
       const disclosure = folded();
       expect(disclosure).not.toBeNull();
-      expect(disclosure).not.toHaveAttribute("open");
-      expect(within(disclosure!).getByText("Voir l’analyse de cette demande")).toBeInTheDocument();
+      const open = within(disclosure!).getByRole("button", { name: "Analyse de cette demande 1" });
+      expect(open).toHaveAttribute("aria-expanded", "false");
       // The list is still there, one gesture away; the heading and the tabs stay.
-      expect(within(disclosure!).getByText(fixtureJob("a"))).toBeInTheDocument();
+      expect(within(disclosure!).getByText(fixtureJob("a"))).not.toBeVisible();
+      fireEvent.click(open);
+      expect(within(disclosure!).getByText(fixtureJob("a"))).toBeVisible();
       expect(within(tracking()).getByRole("tablist", { name: "Vues du suivi des analyses" })).toBeInTheDocument();
     });
 

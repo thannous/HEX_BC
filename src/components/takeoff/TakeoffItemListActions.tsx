@@ -54,10 +54,12 @@ export function useRefreshItemList(projectId: string) {
 
 /**
  * Accept the revision the sources propose, as shown: the server recomputes it and refuses one that changed. A
- * continuity is never preselected: each is a choice of the operator.
+ * continuity is never preselected: each is a choice of the operator. `ink` when recording it is the page's next step (the
+ * affaire has no list yet); a revision of a saved list is one of the list's actions, in outline.
  */
-export function TakeoffItemListProposalForm({ projectId, expectedRevision, digest, cause, continuities }: {
+export function TakeoffItemListProposalForm({ projectId, expectedRevision, digest, cause, continuities, ink = false }: {
   projectId: string; expectedRevision: number; digest: string; cause: "initial" | "proposal"; continuities: Continuity[];
+  ink?: boolean;
 }) {
   const refreshList = useRefreshItemList(projectId);
   const intent = useRef<string>(crypto.randomUUID());
@@ -108,27 +110,35 @@ export function TakeoffItemListProposalForm({ projectId, expectedRevision, diges
         </fieldset>
       )}
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
-      <Button type="button" onClick={submit} disabled={pending}>
+      <Button type="button" variant={ink ? "primary" : "outline"} onClick={submit} disabled={pending}>
         {cause === "initial" ? "Enregistrer la liste proposée" : "Accepter la révision proposée"}
       </Button>
     </div>
   );
 }
 
-/** Add an item by hand: a designation, its unit or « à préciser », its section; no quantity or price is asked. */
-export function TakeoffItemListAddForm({ projectId, expectedRevision, sections }: {
+/**
+ * Add an item by hand: a designation, its unit or « à préciser », its section; no quantity or price is asked. Its confirm
+ * is the form's own, in outline: the page's next step keeps the ink. Once an item is added the form stays open, emptied,
+ * for the next one.
+ */
+export function TakeoffItemListAddForm({ projectId, expectedRevision, sections, onCancel }: {
   projectId: string; expectedRevision: number; sections: Array<{ itemId: string; label: string }>;
+  /** Closes the form where it opened in place. */
+  onCancel?: () => void;
 }) {
   const refreshList = useRefreshItemList(projectId);
   const id = useId();
   const intent = useRef<string>(crypto.randomUUID());
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
   const submit = async (form: HTMLFormElement) => {
     const data = new FormData(form);
     const text = (name: string) => String(data.get(name) ?? "").trim();
     setPending(true);
     setError(null);
+    setAdded(null);
     try {
       const failure = await postItemListCommand(`/api/affaires/${projectId}/takeoff/item-list/items`, {
         expected_revision: expectedRevision, intent_key: intent.current, label: text("label"),
@@ -144,6 +154,8 @@ export function TakeoffItemListAddForm({ projectId, expectedRevision, sections }
       }
       intent.current = crypto.randomUUID();
       form.reset();
+      setAdded(`Poste ajouté : ${text("label")}.`);
+      form.querySelector<HTMLInputElement>("input[name=label]")?.focus();
       await refreshList();
     } finally {
       setPending(false);
@@ -187,8 +199,10 @@ export function TakeoffItemListAddForm({ projectId, expectedRevision, sections }
         <Input id={`${id}-diameter`} name="diameter" maxLength={120} />
       </div>
       {error && <Alert variant="danger" className="sm:col-span-2"><AlertDescription>{error}</AlertDescription></Alert>}
-      <div className="sm:col-span-2">
-        <Button type="submit" disabled={pending}>Ajouter le poste</Button>
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-border-subtle pt-4 sm:col-span-2">
+        <p role="status" className="m-0 min-w-0 flex-[1_1_12rem] text-sm text-muted-foreground">{added}</p>
+        {onCancel ? <Button type="button" variant="ghost" onClick={onCancel}>Annuler</Button> : null}
+        <Button type="submit" variant="outline" disabled={pending}>Ajouter le poste</Button>
       </div>
     </form>
   );

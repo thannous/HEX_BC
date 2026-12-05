@@ -42,7 +42,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     let table = await openList(ui, existing);
     await expect(screen.getByText("Gabarit Plomberie · version 1 livrée avec l’application", { exact: true })).toBeVisible();
     await screen.getByRole("button", "Enregistrer la liste proposée", { exact: true }).click();
-    await expect(screen.getByText("Liste enregistrée · révision 1 · 23 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("23 postes · révision 1", { exact: false })).toBeVisible();
     const lavabo = table.getByRole("row", /^Lavabo Plomberie/);
     const lavaboId = await lavabo.getAttribute("id");
 
@@ -89,7 +89,7 @@ describe("Gabarit de postes de l’entreprise", () => {
 
     // The existing affaire keeps revision 1 until its operator accepts the proposed one; the item keeps its identity.
     table = await openList(ui, existing);
-    await expect(screen.getByText("Liste enregistrée · révision 1 · 23 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("23 postes · révision 1", { exact: false })).toBeVisible();
     await expect(table.getByRole("rowheader", "Lavabo", { exact: true })).toBeVisible();
     const proposal = screen.getByRole("region", "Révision proposée", { exact: true });
     await expect(proposal).toContainText("Révision proposée : 0 ajouté, 0 retiré, 2 modifiés");
@@ -112,7 +112,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     expect(await rows(`select revision from public.takeoff_list_revisions where project_id = '${existing}' order by revision`))
       .toEqual([{ revision: 1 }, { revision: 2 }]);
     await proposal.getByRole("button", "Accepter la révision proposée", { exact: true }).click();
-    await expect(screen.getByText("Liste enregistrée · révision 2 · 23 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("23 postes · révision 2", { exact: false })).toBeVisible();
     const corrected = table.getByRole("row", /^Lavabo sur colonne Plomberie/);
     expect(await corrected.getAttribute("id")).toBe(lavaboId);
     expect(await rows(`select r.revision, r.cause, r.item_count from public.takeoff_list_revisions r
@@ -177,7 +177,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     expect((await replayed.json() as { data: unknown }).data)
       .toEqual({ ...(await accepted.json() as { data: object }).data, replayed: true });
     table = await openList(ui, existing);
-    await expect(screen.getByText("Liste enregistrée · révision 3 · 23 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("23 postes · révision 3", { exact: false })).toBeVisible();
     expect(await table.getByRole("row", /^Lavabo sur colonne Plomberie \/ Robinetterie/).getAttribute("id")).toBe(lavaboId);
 
     // A member who is not an administrator neither opens the form nor reads the draft through the API.
@@ -234,17 +234,17 @@ describe("Gabarit de postes de l’entreprise", () => {
     expect(await rows(`select revision from public.takeoff_list_revisions where project_id = '${projectId}' order by revision`))
       .toEqual([{ revision: 1 }, { revision: 2 }]);
     await form.getByRole("button", "Ajouter le poste", { exact: true }).click();
-    await expect(screen.getByText("Liste enregistrée · révision 2 · 24 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("24 postes · révision 2", { exact: false })).toBeVisible();
     // During an analysis: a job of the affaire's estimate is running (fixture rows, no worker, no model).
     const versionId = randomUUID();
     const jobId = randomUUID();
     await querySql(`insert into public.estimate_versions (id, project_id, version_number) values ('${versionId}', '${projectId}', 1);
       insert into public.takeoff_jobs (id, estimate_version_id, tenant_id, created_by, level, status, source_file_name)
       values ('${jobId}', '${versionId}', '${owner.tenantId}', '${owner.userId}', 'B', 'processing', 'plan-fictif-AJOUT.pdf');`);
-    await add("Clapet anti-retour", "Liste enregistrée · révision 3 · 25 postes");
+    await add("Clapet anti-retour", "25 postes · révision 3");
     // After it: the job completed.
     await querySql(`update public.takeoff_jobs set status = 'completed', completed_at = now() where id = '${jobId}';`);
-    await add("Purgeur automatique", "Liste enregistrée · révision 4 · 26 postes");
+    await add("Purgeur automatique", "26 postes · révision 4");
     // After a first send: the job's send receipt exists (written as a fixture, without the send's own checks).
     const digest = "0".repeat(64);
     await querySql(`set session_replication_role = replica;
@@ -252,7 +252,7 @@ describe("Gabarit de postes de l’entreprise", () => {
         payload_hash, preview_fingerprint, destination, target_version_id, write_plan, result)
       values ('${owner.tenantId}', '${projectId}', '${jobId}', '${randomUUID()}', 1, '${owner.userId}', '${digest}',
         '${digest}', '{}', '${versionId}', '{}', '{}');`);
-    await add("Disconnecteur", "Liste enregistrée · révision 5 · 27 postes");
+    await add("Disconnecteur", "27 postes · révision 5");
 
     expect(await rows(`select revision, cause, item_count from public.takeoff_list_revisions
       where project_id = '${projectId}' order by revision`)).toEqual([
@@ -445,7 +445,7 @@ describe("Gabarits personnels de postes", () => {
     const origin = screen.getByText(`Gabarit personnel appliqué · ${title} · version 1.`, exact);
     const applied = async () => {
       await expect(origin).toBeVisible();
-      await expect(screen.getByText("Liste enregistrée · révision 1 · 23 postes", { exact: false })).toBeVisible();
+      await expect(screen.getByText("23 postes · révision 1", { exact: false })).toBeVisible();
       await expect(table.getByRole("rowheader", designation, exact)).toBeVisible();
       await expect(table.getByRole("rowheader", companyDesignation, exact)).toHaveCount(0);
     };
@@ -645,7 +645,7 @@ describe("Gabarits personnels de postes", () => {
     await conflict.scrollIntoView();
     const tabletPreview = await app.screenshot("ti741-apercu-tablette-820");
     await preview.getByRole("button", "Confirmer l’application", exact).click();
-    await expect(screen.getByText("Liste enregistrée · révision 2 · 23 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("23 postes · révision 2", { exact: false })).toBeVisible();
     await expect(screen.getByText("Gabarit d’entreprise appliqué · Plomberie · version 2.", exact)).toBeVisible();
     const withCompany = await entries();
     expect(withCompany).toHaveLength(23);
@@ -664,7 +664,7 @@ describe("Gabarits personnels de postes", () => {
     await expect(line.getByText("m", exact)).toBeVisible();
     await expect(line.getByText("À ajouter", exact)).toBeVisible();
     await preview.getByRole("button", "Confirmer l’application", exact).click();
-    await expect(screen.getByText("Liste enregistrée · révision 3 · 24 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("24 postes · révision 3", { exact: false })).toBeVisible();
     await expect(table.getByRole("rowheader", added, exact)).toBeVisible();
 
     await openPersonalTemplates(ui);
@@ -712,7 +712,7 @@ describe("Gabarits personnels de postes", () => {
     await expect(table.getByRole("rowheader", designation, exact)).toBeVisible();
     await expect(screen.getByRole("button", "Appliquer un gabarit", exact)).toHaveCount(0);
     await screen.getByRole("button", "Enregistrer la liste proposée", exact).click();
-    await expect(screen.getByText("Liste enregistrée · révision 1 · 1 poste", { exact: false })).toBeVisible();
+    await expect(screen.getByText("1 poste · révision 1", { exact: false })).toBeVisible();
     const stored = await rows(`select e.label, e.expected_unit, e.reference_quantity, e.origin_kind
       from public.takeoff_list_revision_entries e join public.takeoff_list_revisions r on r.id = e.revision_id
       where r.project_id = '${projectId}'`);

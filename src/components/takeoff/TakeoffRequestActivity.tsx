@@ -1,10 +1,12 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { Fragment, useId, useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -25,6 +27,7 @@ import type {
 } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { describeTakeoffJobFailure } from "@/lib/takeoff/visible-status";
+import { cn } from "@/lib/utils";
 
 import { useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
 import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
@@ -105,6 +108,8 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   onSendItems: (target: SendTarget) => void;
   pending: Command | null;
 }) {
+  const rowsId = useId();
+  const [openDetails, setOpenDetails] = useState<ReadonlySet<string>>(new Set());
   const units = request.units;
   if (!units) return null;
   const jobs = new Map(request.jobs.map((job) => [job.jobId, job]));
@@ -141,8 +146,11 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                 ? "La lecture n’a retenu aucune ligne : la revue reste consultable, rien n’est à envoyer au devis." : null,
               failure, resume,
             ].filter((note): note is string => Boolean(note));
+            const detailId = `${rowsId}-${unit.key}`;
+            const detailOpen = openDetails.has(unit.key);
             return (
-              <tr key={unit.key} data-testid="takeoff-request-unit" data-state={unit.state}>
+              <Fragment key={unit.key}>
+              <tr data-testid="takeoff-request-unit" data-state={unit.state}>
                 <th scope="row" data-sticky="start" className="takeoff-request-unit-plan">
                   <OneLine className="font-medium text-foreground">
                     {grouped ? `Analyse groupée de ${request.groupedPlans.length} plan${request.groupedPlans.length > 1 ? "s" : ""}` : name}
@@ -153,7 +161,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                         <li key={plan.planFileId ?? `${index}:${plan.name}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                           <span className="flex min-w-0 flex-1 items-baseline gap-1">
                             <OneLine>{plan.name}</OneLine>
-                            <span className="shrink-0 text-xs text-muted-foreground"> · {describeTakeoffRequestPages(plan.pages)}</span>
+                            <span className="typo-data shrink-0 text-muted-foreground"> · {describeTakeoffRequestPages(plan.pages)}</span>
                           </span>
                           {plan.planFileId && job?.planSetId ? (
                             <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
@@ -166,17 +174,27 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                       ))}
                     </ul>
                   ) : null}
-                  {notes.length > 0 ? (
-                    <div className="mt-1 space-y-1 text-xs font-normal text-muted-foreground">
-                      {notes.map((note) => <p key={note}>{note}</p>)}
-                    </div>
-                  ) : null}
                 </th>
-                <td className="text-xs text-muted-foreground">{grouped ? "—" : describeTakeoffRequestPages(unit.pages)}</td>
+                <td className="typo-data text-muted-foreground">{grouped ? "—" : describeTakeoffRequestPages(unit.pages)}</td>
                 <td>
-                  <span className="inline-flex items-center gap-2">
+                  {/* Why the plan stopped or waits is the state's own sentence: its title, and a muted line the row
+                      opens under it, so that no row grows. */}
+                  <span className="inline-flex items-center gap-2" title={notes.length > 0 ? notes.join(" ") : undefined}>
                     {sign ? <StateSign kind={sign} /> : null}
                     {describeTakeoffRequestUnitState(unit, job)}
+                    {notes.length > 0 ? (
+                      <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
+                        aria-expanded={detailOpen} aria-controls={detailId} aria-label={`Détail de l’état de ${name}`}
+                        onClick={() => setOpenDetails((current) => {
+                          const next = new Set(current);
+                          if (next.has(unit.key)) next.delete(unit.key); else next.add(unit.key);
+                          return next;
+                        })}>
+                        Détail
+                        <ChevronDown aria-hidden="true"
+                          className={cn("motion-safe:transition-transform motion-safe:duration-120", detailOpen && "rotate-180")} />
+                      </Button>
+                    ) : null}
                   </span>
                 </td>
                 <td className="typo-data text-muted-foreground">
@@ -217,12 +235,14 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                     ) : null}
                     {job?.canResubmit ? (
                       <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending !== null}
+                        aria-label={`Soumettre à nouveau ${name}`}
                         onClick={() => onCommand({ jobId: unit.jobId, kind: "resubmit" })}>
                         {busy && pending?.kind === "resubmit" ? "Nouvelle soumission…" : "Soumettre à nouveau"}
                       </Button>
                     ) : null}
                     {job?.canCancel ? (
                       <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending !== null}
+                        aria-label={`Annuler l’analyse de ${name}`}
                         onClick={() => onCommand({ jobId: unit.jobId, kind: "cancel" })}>
                         {busy && pending?.kind === "cancel" ? "Annulation…" : "Annuler"}
                       </Button>
@@ -230,6 +250,14 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                   </div>
                 </td>
               </tr>
+              {notes.length > 0 ? (
+                <tr id={detailId} hidden={!detailOpen} data-testid="takeoff-request-unit-detail" className="takeoff-request-unit-detail">
+                  <td colSpan={5}>
+                    {notes.map((note) => <p key={note} className="m-0">{note}</p>)}
+                  </td>
+                </tr>
+              ) : null}
+              </Fragment>
             );
           })}
         </tbody>
@@ -274,18 +302,15 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
       ) : null}
       {request.plansOmitted.length > 0 ? (
         // Folded: a list of long file names would push the plans read below the fold.
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">
-            {request.plansOmitted.length} plan{request.plansOmitted.length > 1 ? "s" : ""} écarté{request.plansOmitted.length > 1 ? "s" : ""}
-          </summary>
-          <ul className="mt-2 space-y-1 text-xs text-muted-foreground" aria-label="Plans écartés de cette analyse">
+        <Disclosure label="Plans écartés" count={request.plansOmitted.length}>
+          <ul className="space-y-1 text-sm text-muted-foreground" aria-label="Plans écartés de cette analyse">
             {request.plansOmitted.map((plan) => (
               <li key={`${plan.name}:${plan.reason}`} className="flex min-w-0">
                 <OneLine>{`« ${plan.name} »`}</OneLine><span className="shrink-0 whitespace-pre">{` (${OMITTED[plan.reason]})`}</span>
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
       {changed ? (
         <div className="rounded-card border border-warning-border bg-warning-light p-4 text-sm text-foreground-secondary" data-testid="takeoff-request-dossier-changed">
@@ -486,23 +511,22 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
       {olders.length > 0 || hasNewer ? (
         <div className="journey-panel-body space-y-2 border-t border-border" data-testid="takeoff-request-history">
           <h3 className="text-sm font-semibold text-foreground">Analyses précédentes</h3>
-          <ul className="divide-y divide-border">
+          <ul className="divide-y divide-border-subtle">
             {olders.map((request) => (
-              <li key={request.id} className="py-2">
-                <details>
-                  <summary className="cursor-pointer text-sm">
+              <li key={request.id}>
+                <Disclosure label={(
+                  <>
                     <span className="font-medium text-foreground">{describeTakeoffRequestOrigin(request)} · {describeRequestState(request)}</span>
-                    <span className="ml-2 text-xs text-muted-foreground">{describeDates(request)}</span>
+                    <span className="typo-data ml-2 text-muted-foreground">{describeDates(request)}</span>
                     {describeTakeoffRequestActivityCoverage(request) ? (
                       <span className="block text-xs text-muted-foreground">{describeTakeoffRequestActivityCoverage(request)}</span>
                     ) : null}
-                  </summary>
-                  <div className="mt-4 space-y-4">
-                    <RequestNotes projectId={projectId} request={request} onChanged={onChanged} />
-                    <RequestUnits projectId={projectId} request={request} onLocate={setLocating}
-                      onCommand={(command) => void runCommand(command)} onSendItems={setSending} pending={pending} />
-                  </div>
-                </details>
+                  </>
+                )} contentClassName="space-y-4">
+                  <RequestNotes projectId={projectId} request={request} onChanged={onChanged} />
+                  <RequestUnits projectId={projectId} request={request} onLocate={setLocating}
+                    onCommand={(command) => void runCommand(command)} onSendItems={setSending} pending={pending} />
+                </Disclosure>
               </li>
             ))}
           </ul>

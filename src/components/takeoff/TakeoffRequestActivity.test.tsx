@@ -66,7 +66,7 @@ describe("TakeoffRequestActivity", () => {
     expect(within(b).getByText("En lecture")).toBeVisible();
     expect(within(c).getByText("En attente")).toBeVisible();
     // The operator may stop a plan not read yet.
-    expect(within(b).getByRole("button", { name: "Annuler" })).toBeEnabled();
+    expect(within(b).getByRole("button", { name: "Annuler l’analyse de Plan B — niveau 2.pdf" })).toBeEnabled();
   });
 
   // The page's check of the affaire's takeoff follows the analysis a member stops or queues again at once, even when
@@ -77,7 +77,7 @@ describe("TakeoffRequestActivity", () => {
     try {
       cancel.mockResolvedValue(undefined);
       renderActivity(fixtureActivityResponse(fixtureThreePlans()));
-      fireEvent.click(within(units()[1]).getByRole("button", { name: "Annuler" }));
+      fireEvent.click(within(units()[1]).getByRole("button", { name: "Annuler l’analyse de Plan B — niveau 2.pdf" }));
       await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));
       expect(cancel).toHaveBeenCalledWith(fixtureJob("b"));
       cleanup();
@@ -87,7 +87,7 @@ describe("TakeoffRequestActivity", () => {
         [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED", canResubmit: true,
           resume: { action: "retry_now", reason: "retry_available", availableAt: null } })],
       )));
-      fireEvent.click(screen.getByRole("button", { name: "Soumettre à nouveau" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Soumettre à nouveau / }));
       await waitFor(() => expect(wakes).toHaveBeenCalledTimes(2));
       expect(resubmit).toHaveBeenCalledWith(fixtureJob("a"));
       // A refused gesture moved nothing: no wake.
@@ -97,7 +97,7 @@ describe("TakeoffRequestActivity", () => {
         [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
         [fixtureActivityJob("a", { canResubmit: true, resume: { action: "retry_now", reason: "retry_available", availableAt: null } })],
       )));
-      fireEvent.click(screen.getByRole("button", { name: "Soumettre à nouveau" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Soumettre à nouveau / }));
       await waitFor(() => expect(resubmit).toHaveBeenCalledTimes(2));
       await act(async () => { await Promise.resolve(); });
       expect(wakes).toHaveBeenCalledTimes(2);
@@ -116,17 +116,35 @@ describe("TakeoffRequestActivity", () => {
     expect(within(units()[1]).getByRole("button", { name: "Bâtiment et niveau de Plan B — niveau 2.pdf" }))
       .toHaveTextContent(/^Bâtiment et niveau$/);
     // The request's state is one line under the title; the plans set aside wait behind their count.
-    const omitted = screen.getByText("2 plans écartés");
-    expect(omitted.closest("details")).not.toHaveAttribute("open");
+    const omitted = screen.getByRole("button", { name: "Plans écartés 2" });
+    expect(omitted).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("list", { name: "Plans écartés de cette analyse" })).toBeNull();
+    fireEvent.click(omitted);
     expect(screen.getByRole("list", { name: "Plans écartés de cette analyse" })).toHaveTextContent(
       "« Plan D — copie.pdf » (copie identique)« Plan E.pdf » (non lu dans cette demande)");
+  });
+
+  it("keeps each plan on one row: why it stopped is the state's title and a line the row opens", () => {
+    renderActivity(fixtureActivityResponse(fixtureRequest(
+      [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
+      [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED", resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } })],
+    )));
+    const [row] = units();
+    expect(row).not.toHaveTextContent("Le PDF est invalide ou protégé.");
+    expect(within(row).getByTitle(/^Le PDF est invalide ou protégé\./)).toBeVisible();
+    const detail = within(row).getByRole("button", { name: /^Détail de l’état de / });
+    expect(detail).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Le PDF est invalide ou protégé.")).not.toBeVisible();
+    fireEvent.click(detail);
+    expect(detail).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Le PDF est invalide ou protégé.")).toBeVisible();
   });
 
   it("gives a reader the states and the review, never an action", () => {
     renderActivity(fixtureActivityResponse(fixtureThreePlans({ reader: true })));
     expect(screen.getByRole("link", { name: "Revoir Plan A — niveau 1.pdf" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Soumettre à nouveau" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Annuler/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Soumettre à nouveau/ })).toBeNull();
   });
 
   it("shows one unknown generation when the activity reports a missing receipt", () => {
@@ -158,6 +176,7 @@ describe("TakeoffRequestActivity", () => {
     renderActivity(fixtureActivityResponse(fixtureRequest(
       [fixtureUnit("a", 1, { state: "succeeded", reviewable: true })], [fixtureActivityJob("a", { itemCount: 0 })])));
     expect(screen.getByText("Lu, aucune ligne retenue")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^Détail de l’état de / }));
     expect(screen.getByText(/rien n’est à envoyer au devis/)).toBeVisible();
     expect(screen.getByRole("link", { name: /Revoir/ })).toBeVisible();
   });
@@ -167,6 +186,7 @@ describe("TakeoffRequestActivity", () => {
       [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
       [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED", resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } })],
     )));
+    fireEvent.click(screen.getByRole("button", { name: /^Détail de l’état de / }));
     expect(screen.getByText("Le PDF est invalide ou protégé.")).toBeVisible();
     expect(screen.getByText(/Cette analyse est close\. Préparez une nouvelle analyse depuis l’affaire\./)).toBeVisible();
     expect(screen.queryByRole("link", { name: /Revoir/ })).toBeNull();

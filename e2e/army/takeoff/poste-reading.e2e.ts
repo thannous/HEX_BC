@@ -323,7 +323,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         const preview = await showTemplatePreview(ui.screen);
         await expect(preview).toContainText("3 postes à ajouter");
         await preview.getByRole("button", "Confirmer l’application", { exact: true }).click();
-        await expect(ui.screen.getByText("Liste enregistrée · révision 1 · 3 postes", { exact: false })).toBeVisible();
+        await expect(ui.screen.getByText("3 postes · révision 1", { exact: false })).toBeVisible();
         const ids = await itemIdsByLabel(first.projectId);
         await ui.app.open(`${takeoff}?poste=${ids[WC]}`);
         await waitForHydration(ui.browser);

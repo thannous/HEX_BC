@@ -207,8 +207,8 @@ commit;`);
   await expect(unitOf("b")).toContainText("En lecture");
   await expect(unitOf("c")).toContainText("En attente");
   // The member who launched the analysis may stop a plan not read yet (the counterexample of the director's view, step 6).
-  await expect(unitOf("b").getByRole("button", "Annuler", { exact: true })).toBeVisible();
-  await expect(unitOf("c").getByRole("button", "Annuler", { exact: true })).toBeVisible();
+  await expect(unitOf("b").getByRole("button", `Annuler l’analyse de ${NAMES.b}`, { exact: true })).toBeVisible();
+  await expect(unitOf("c").getByRole("button", `Annuler l’analyse de ${NAMES.c}`, { exact: true })).toBeVisible();
   const tracking = ui.screen.getByRole("table", "Analyses de plans", { exact: true });
   const latestA = tracking.getByTestId(`takeoff-tracking-job-${jobs.a}`);
   await expect(latestA).toContainText(`${NAMES.a} · pages 2, 7`);
@@ -349,7 +349,8 @@ commit;`);
   await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`, { exact: true }).first()).toBeVisible();
   await ui.browser.evaluate(() => { document.querySelector("[data-testid='takeoff-request-activity']")?.scrollIntoView({ block: "start" }); return true; });
   const screenshotReader = await ui.app.screenshot("takeoff-request-director");
-  for (const label of ["Annuler", "Soumettre à nouveau", "Prendre en charge avec mon forfait", "Reprendre avec mon forfait"]) {
+  // A plan's own gestures are named by their plan (« Annuler l’analyse de P-203_R+2.pdf »): matched by their start.
+  for (const label of [/^Annuler l’analyse de /, /^Soumettre à nouveau /, "Prendre en charge avec mon forfait", "Reprendre avec mon forfait"]) {
     await expect(ui.screen.getByTestId("takeoff-request-activity").getByRole("button", label, { exact: true })).toHaveCount(0);
   }
 
