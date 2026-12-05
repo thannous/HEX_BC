@@ -58,6 +58,13 @@ L'aperçu et les postes préparés laissent au membre le soin de vérifier les
 discriminants et les synonymes avant application ou enregistrement. Un deuxième
 appel ne doit pas lui retirer l'aperçu qu'il est en train de lire.
 
+## Reprendre un report de métré
+
+Depuis le devis, « Pourquoi cette quantité ? » relit le reçu de l’envoi du plan
+au devis. La preuve ouvre la page qui a servi au report. Quand la préparation
+retient un autre indice, le poste est à revoir et la preuve d’origine reste
+consultable tant que ce plan est disponible.
+
 ## Pièces du dossier
 
 Une citation vérifiée atteste que le modèle a pu lire la page. Pour juger la

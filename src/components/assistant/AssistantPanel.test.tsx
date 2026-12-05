@@ -16,7 +16,7 @@ vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
 }));
 
 import { loadAssistantAiOptions, loadAssistantThread } from "@/app/dashboard/_actions/assistant";
-import AssistantPanel from "@/components/assistant/AssistantPanel";
+import AssistantPanel, { AnswerText } from "@/components/assistant/AssistantPanel";
 import { AssistantInteractionContext } from "@/components/assistant/interaction-context";
 import { createTakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
 import { createTakeoffToolViewStore } from "@/components/takeoff/takeoff-tool-view";
@@ -29,6 +29,17 @@ const key = {
 } as const;
 const options = { defaultSource: "personal_api_key" as const, keyConnectionId: connectionId,
   sources: { personal_api_key: { ...key, models: key.models.map((model) => ({ ...model, reasoningEfforts: [...model.reasoningEfforts] })) } } };
+
+it("renders a plan link only on a verified reply that read a report", () => {
+  const job = "11111111-1111-4111-8111-111111111111";
+  const file = "22222222-2222-4222-8222-222222222222";
+  const label = "Plan B, p. 6";
+  const text = `[[plan:${job}/${file}/6|${label}]]`;
+  const view = render(<AnswerText text={text} streaming={false} projectId="affaire" verified />);
+  expect(screen.queryByRole("link", { name: label })).toBe(null);
+  view.rerender(<AnswerText text={text} streaming={false} projectId="affaire" verified planProof />);
+  expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", `/api/takeoff/jobs/${job}/vector-plans/${file}#page=6`);
+});
 
 function panel() {
   render(<SWRConfig value={{ provider: () => new Map() }}>

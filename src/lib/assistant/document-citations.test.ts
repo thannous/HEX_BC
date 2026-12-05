@@ -28,6 +28,16 @@ function linksOf(text: string) {
 }
 
 describe("document citations of an answer", () => {
+  it("uses only the page of an attested plan recorded during this answer", () => {
+    const read = new AssistantDocumentLedger();
+    const citation = read.recordPlanProof({ jobId: cctp, fileId: plan, page: 6, name: "Ventilation indice B.pdf" });
+    expect(read.resolveCitations(`[[plan:${cctp}/${plan}/6|Nom inventé]]`)).toBe(citation);
+    expect(read.resolveCitations(`[[plan:${cctp}/${plan}/7|Page inventée]]`)).toBe("Page inventée (source non vérifiée)");
+    expect(splitAssistantText(citation!, false)).toEqual([
+      { type: "plan", jobId: cctp, fileId: plan, page: 6, label: "Ventilation indice B.pdf, p. 6" },
+    ]);
+  });
+
   it("keeps a citation of a page this answer read, under the document's own name", () => {
     expect(ledger().resolveCitations(`Le CCTP impose du cuivre [[doc:${cctp}/12|art. 4.2]].`))
       .toBe(`Le CCTP impose du cuivre [[doc:${cctp}/12|CCTP plomberie.pdf, p. 12]].`);
