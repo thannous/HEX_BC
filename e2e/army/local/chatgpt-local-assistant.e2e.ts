@@ -2073,7 +2073,8 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await expect(notice).toContainText("La référence DPGF a changé", work);
     expect(await readOwnedEntries(projectId)).toEqual([]);
 
-    await expect(screen.getByText(/^Prévu à la DPGF : 30 u/)).toBeVisible(work);
+    // The post's evidence says its facts as terms and values: « Prévu à la DPGF » then « 30 u », side by side.
+    await expect(screen.getByTestId("poste-detail-evidence-panel")).toContainText(/Prévu à la DPGF\s*30 u/, work);
     await ask("ASSIST14-DPGF Propose la nouvelle quantité de la DPGF pour ce poste.");
     await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
     await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("30");
