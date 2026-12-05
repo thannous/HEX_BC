@@ -246,9 +246,11 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     onPointerLeave: () => { drag.current = null; },
   };
 
+  // Where a workspace fits and centres the plan, in the frame's coordinates: what its floating parts leave free.
+  const fitArea = insets !== undefined ? { x: free.left, y: free.top, width: freeWidth, height: freeHeight } : null;
   return {
     resolution, view, page, pageCount, pageChoices, pagesOfInterest, previous, next, onPage, rendering, message, unavailable,
-    canvas, detailCanvas, frame, title, offset, pageFrame, pointer,
+    canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea,
     zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25) })),
     zoomReset: () => change((value) => ({ ...value, zoom: 1 })),
     zoomIn: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25) })),
@@ -267,10 +269,14 @@ export function ItemDetailPlanFrame({ plan, layer, className, children }: {
   /** What sits on the frame, not on the page (a message). */
   children?: ReactNode;
 }) {
-  const { view, page, offset, pageFrame } = plan;
+  const { view, page, offset, pageFrame, fitArea } = plan;
   return (
     <div ref={plan.frame} data-testid="poste-detail-plan" className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden", className)}
       {...plan.pointer}>
+      {/* Where the plan is fitted and a mark is brought: the part of the frame the floating panels leave free, read as the
+          atelier's plan exposes its own. */}
+      {fitArea ? <span data-workshop-fit-area="" aria-hidden="true" className="pointer-events-none absolute"
+        style={{ left: fitArea.x, top: fitArea.y, width: fitArea.width, height: fitArea.height }} /> : null}
       <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
         <canvas ref={plan.canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-paper shadow-sm" />
         <canvas ref={plan.detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />

@@ -25,11 +25,23 @@ type Envelope<T> = { data: T; error?: { message?: string } };
 type Point = { x: number; y: number };
 
 const readingFrame = '[data-testid="poste-detail-plan"]';
+// The plan lies on the whole canvas, under the floating panels, and is fitted and centred where none of them covers it:
+// the area the screen exposes (`data-workshop-fit-area`). Fitted, the sheet fills that area on one side (zoom 1) and is
+// centred in it (x and y 0); a mark brought into view is brought to its centre.
 const viewOfPlan = (browser: Browser) => browser.evaluate((frame) => {
-  const viewport = document.querySelector(frame)!.getBoundingClientRect();
+  const area = document.querySelector(`${frame} [data-workshop-fit-area]`)!.getBoundingClientRect();
   const paper = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
-  return { zoom: paper.width / viewport.width, x: paper.left - viewport.left, y: paper.top - viewport.top };
+  return { zoom: Math.max(paper.width / area.width, paper.height / area.height),
+    x: paper.left + paper.width / 2 - (area.left + area.width / 2), y: paper.top + paper.height / 2 - (area.top + area.height / 2) };
 }, readingFrame);
+
+// The detail opens with « Repères du poste » folded, as a tool panel of its workspace: what is read in it after a page load
+// is shown first, by its toolbar's button, as a member would.
+type Toggle = { getAttribute(name: string): Promise<string | null>; click(): Promise<unknown> };
+const showMarks = async (screen: { getByRole(role: "button", name: string, options: { exact: true }): Toggle }) => {
+  const toggle = screen.getByRole("button", "Repères du poste", { exact: true });
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+};
 
 const distance = (mark: Point, point: Point) =>
   Math.hypot(mark.x * SYMBOL_SHEET.width - point.x, mark.y * SYMBOL_SHEET.height - point.y);
@@ -431,7 +443,8 @@ describe("Recherche de symboles par exemple", () => {
       await markRow(first.markId).click();
       await expect(markRow(first.markId)).toHaveAttribute("aria-selected", "true");
       const alignment = () => browser.evaluate(({ frame, id, point, size }) => {
-        const shell = document.querySelector(frame)!.getBoundingClientRect();
+        // A selected mark is brought to the middle of what the member sees: the area no floating panel covers.
+        const shell = document.querySelector(`${frame} [data-workshop-fit-area]`)!.getBoundingClientRect();
         const paper = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
         const pin = document.querySelector(`[data-testid="repere"][data-mark="${id}"]`)?.getBoundingClientRect();
         if (!pin) return { scale: paper.width, horizontal: 10000, vertical: 10000, planDistance: 10000 };
@@ -500,6 +513,7 @@ describe("Recherche de symboles par exemple", () => {
         const annexPages = ui.locator(`[data-plan="${additional.fileId}"]`);
         await app.open(`${detail.replace(/page=2$/, "page=7")}&postePlan=${plan.planKey}`);
         await waitForHydration(browser);
+        await showMarks(screen);
         const guided = screen.getByRole("region", "Revue guidée des symboles");
         await guided.getByRole("button", "Revoir les candidats", { exact: true }).click();
         await screen.getByRole("button", "Zoom avant", { exact: true }).click();
@@ -541,6 +555,7 @@ describe("Recherche de symboles par exemple", () => {
         await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 6");
         await app.open(`${detail}&postePlan=${plan.planKey}`);
         await waitForHydration(browser);
+        await showMarks(screen);
         await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
         await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${additional.planKey}(?:&|$)`));
         await expect(screen.getByRole("img", `${annex}, page 2`, { exact: true })).toBeVisible();
@@ -548,6 +563,7 @@ describe("Recherche de symboles par exemple", () => {
 
       await app.open(detail);
       await waitForHydration(browser);
+      await showMarks(screen);
       await expect(summary).toHaveText("4 u");
       await expect(report).toBeVisible();
       await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
@@ -568,6 +584,7 @@ describe("Recherche de symboles par exemple", () => {
         const showPreviousScope = async (lastTotal: number) => {
           await app.open(detail);
           await waitForHydration(browser);
+          await showMarks(screen);
           await expect(ui.locator('[data-testid="symbol-search-stale"]')).toBeVisible();
           await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveCount(0);
           await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText("Quantité de l’ancien périmètre");
@@ -734,7 +751,8 @@ describe("Recherche de symboles par exemple", () => {
     await row(lookalike.markId).getByRole("button", /Voir sur le plan/).click();
     await expect(row(lookalike.markId)).toHaveAttribute("aria-selected", "true");
     const alignment = (markId = lookalike.markId, oracle: Point = REVIEW_LOOKALIKE) => browser.evaluate(({ frame, id, point, size }) => {
-      const viewport = document.querySelector(frame)!.getBoundingClientRect();
+      // « Voir sur le plan » brings the mark to the middle of what the member sees: the area no floating panel covers.
+      const viewport = document.querySelector(`${frame} [data-workshop-fit-area]`)!.getBoundingClientRect();
       const sheet = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
       const outline = document.querySelector(`[data-testid="symbol-review-outline"][data-mark="${id}"]`)?.getBoundingClientRect();
       if (!outline) return { centre: Infinity, drawing: Infinity };
@@ -877,6 +895,7 @@ describe("Recherche de symboles par exemple", () => {
     expect(item).toMatchObject({ observed: { quantity: 13 }, retained: { quantity: 10, source: "verified_count" } });
     await app.open(detail);
     await waitForHydration(browser);
+    await showMarks(screen);
     await expect(total).toHaveText("10 u");
     await expect(countingExample).toBeChecked();
     await screen.getByRole("checkbox", /Afficher les repères retirés de la page/).click();
