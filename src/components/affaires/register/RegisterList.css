@@ -1,6 +1,5 @@
 /* The affaire's « Points à traiter » (AffaireRegisterCard): only what the kit leaves to this section. */
 .affaire-register { min-width: 0; color: var(--foreground); }
-.affaire-register > [data-slot="register-card"] + [data-slot="register-card"] { margin-top: var(--space-6); }
 
 /* The Métrés page's view switch, here as two toggle buttons that keep their address (aria-pressed, not tabs). */
 .register-views > button[aria-pressed="true"] { background: var(--brand-sand); color: var(--foreground); }
@@ -8,13 +7,21 @@
 /* A point's sentence is read first and takes what the other columns leave: 14/500, two lines at most while closed,
    whole once opened (the columns said elsewhere fold before it is cut: registers.css). */
 .affaire-register-table .affaire-register-point { inline-size: 100%; max-inline-size: 0; min-inline-size: 10rem; padding-block: var(--space-1); white-space: normal; font-weight: 500; }
+/* The whole row opens its point (RegisterEntryList); its text stays selectable. */
+.affaire-register-row { cursor: pointer; }
 .affaire-register-sentence { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .affaire-register-table > tbody:has([aria-expanded="true"]) .affaire-register-sentence { display: block; -webkit-line-clamp: unset; }
 
 /* An opened point is read, not scanned: it wraps and keeps the paper's ground under the pointer. */
 .register-table.affaire-register-table > tbody > tr.affaire-register-detail > td { block-size: auto; padding-block: var(--space-4) var(--space-6); white-space: normal; background: var(--surface); }
 
-/* An event says what happened on its first line and to which point on its second; the date and author keep its top. */
+/* The history folds at the end of the points' card: its row on the card's inset under a hairline, its table on the
+   card's edges like the points' table. */
+.affaire-register-history-fold { padding-inline: var(--space-6); border-top: 1px solid var(--border-subtle); }
+.affaire-register-history-content { margin-inline: calc(-1 * var(--space-6)); padding-block: 0; }
+
+/* An event says what happened, then to which point, whole; the date and author keep its top. */
 .affaire-register-history td { vertical-align: top; padding-block: var(--space-2); }
 .affaire-register-history .affaire-register-event { inline-size: 100%; max-inline-size: 0; min-inline-size: 12rem; white-space: normal; }
-.affaire-register-event-entry { display: block; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.affaire-register-event-entry { display: block; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.affaire-register-history .affaire-register-author { max-inline-size: 12rem; white-space: normal; overflow-wrap: anywhere; }

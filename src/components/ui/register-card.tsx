@@ -2,16 +2,20 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-export type RegisterCardProps = Omit<React.ComponentProps<"section">, "title"> & {
-  /**
-   * The card's title, Geist 18 / 600; it names the section. Without one, the card belongs to a section named above it
-   * (a `JourneySectionHeader`): its first line then holds only its controls (`actions`), from its start to its end.
-   */
-  title?: React.ReactNode
-  /** A muted fact at the end of the title line, in meta type: « 8 postes », « 3 ouverts ». */
-  fact?: React.ReactNode
-  /** Controls at the end of the title line (a search field, a quiet link), after the fact. */
-  actions?: React.ReactNode
+/** The title line: its title, then its fact and its controls. A card without a title has no title line. */
+type RegisterCardTitleLine =
+  | {
+    /** The card's title, Geist 18 / 600; it names the section. */
+    title: React.ReactNode
+    /** A muted fact at the end of the title line, in meta type: « 8 postes », « 3 ouverts ». */
+    fact?: React.ReactNode
+    /** Controls at the end of the title line (a search field, a quiet link), after the fact. */
+    actions?: React.ReactNode
+  }
+  /** Without a title, the card belongs to a section named above it (a `JourneySectionHeader`), which holds its facts and actions. */
+  | { title?: undefined; fact?: never; actions?: never }
+
+export type RegisterCardProps = Omit<React.ComponentProps<"section">, "title"> & RegisterCardTitleLine & {
   /** The card's foot, under a hairline: its quiet actions and counts. */
   footer?: React.ReactNode
   /**
@@ -51,15 +55,13 @@ export function RegisterCard({
       )}
       {...props}
     >
-      {title || fact || actions ? (
+      {title ? (
         <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", flush ? "px-6 pb-2" : "pb-4")}>
-          {title ? (
-            <Heading id={headingId} className="min-w-0 text-lg leading-snug font-semibold text-foreground">
-              {title}
-            </Heading>
-          ) : null}
+          <Heading id={headingId} className="min-w-0 text-lg leading-snug font-semibold text-foreground">
+            {title}
+          </Heading>
           {fact || actions ? (
-            <div className={cn("flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2", !title && "flex-1 justify-between")}>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
               {fact ? <span className="typo-meta">{fact}</span> : null}
               {actions}
             </div>

@@ -26,11 +26,10 @@ describe("JourneyPageHeader", () => {
 describe("JourneySectionHeader", () => {
   it("names a section of the page under its title, with its tag, its facts and its actions", () => {
     render(
-      <JourneySectionHeader title="Points à traiter" headingId="points" tag={<span>Consultation uniquement</span>}
+      <JourneySectionHeader title="Points à traiter" tag={<span>Consultation uniquement</span>}
         context={<p>3 points ouverts</p>} actions={<button type="button">Actions du registre</button>} />,
     );
-    const heading = screen.getByRole("heading", { level: 2, name: "Points à traiter" });
-    expect(heading).toHaveAttribute("id", "points");
+    expect(screen.getByRole("heading", { level: 2, name: "Points à traiter" })).toBeVisible();
     expect(screen.getByText("Consultation uniquement")).toBeVisible();
     expect(screen.getByText("3 points ouverts")).toBeVisible();
     expect(screen.getByRole("button", { name: "Actions du registre" })).toBeVisible();
