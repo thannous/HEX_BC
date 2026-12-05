@@ -59,7 +59,7 @@ vi.mock("./TakeoffApplicationHistoryTab", () => ({
 
 // The reading card has its own tests (TakeoffAnalysisOverview.test.tsx); here only its presence matters.
 const overviewProps = vi.hoisted(() => ({ last: null as null | { reviewLeads?: boolean } }));
-vi.mock("./TakeoffAnalysisOverview", () => ({ TakeoffAnalysisOverview: (props: { reviewLeads?: boolean }) => {
+vi.mock("./TakeoffAnalysisOverview", () => ({ FOCUS_TARGET: "", TakeoffAnalysisOverview: (props: { reviewLeads?: boolean }) => {
   overviewProps.last = props;
   return <p>Lecture affichée</p>;
 } }));
@@ -244,6 +244,9 @@ describe("TakeoffActivityCenter", () => {
     const button = screen.getByRole("button", { name: "Voir toutes les analyses" });
     button.focus();
     fireEvent.click(button);
+    // A render before the navigation lands (a read answering meanwhile) leaves the keyboard on the pressed button.
+    view.settle(input);
+    expect(button).toHaveFocus();
     searchParams = new URLSearchParams();
     view.settle(input);
     expect(screen.getByRole("heading", { name: "Suivi des analyses" })).toHaveFocus();

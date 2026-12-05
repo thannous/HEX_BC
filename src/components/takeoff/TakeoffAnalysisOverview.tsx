@@ -216,8 +216,9 @@ function ReviewProgress({ analysis, review }: { analysis: TakeoffReading; review
   );
 }
 
-function ReviewPoints({ projectId, analysis, query, review, pending, unavailable }: {
+function ReviewPoints({ projectId, analysis, query, review, pending, unavailable, busy }: {
   projectId: string; analysis: TakeoffReading; query: string; review: TakeoffAnalysisReview | null; pending: boolean; unavailable: boolean;
+  busy: boolean;
 }) {
   const params = new URLSearchParams(query);
   const pointToRestore = params.get(TAKEOFF_ANALYSIS_PARAM) === takeoffAnalysisSelectionKey(analysis)
@@ -245,13 +246,14 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
 
   return (
     <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading"
-      data-pending={pending ? "" : undefined}>
+      data-pending={pending ? "" : undefined} aria-busy={pending || busy || undefined}>
       <header className="takeoff-overview-card-heading">
         <h2 id="takeoff-review-points-heading">Postes à vérifier</h2>
         {review ? <Badge variant={review.pending > 0 ? "warning" : "neutral"}>
           {review.pending} point{review.pending === 1 ? "" : "s"} à traiter
         </Badge> : null}
       </header>
+      <div className="takeoff-card-body" inert={busy}>
       {review && review.points.length > 0 ? (
         <div className="table-scroll">
           <table className="register-table" data-register="synthese" aria-labelledby="takeoff-review-points-heading">
@@ -285,14 +287,15 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
       <div className="takeoff-overview-card-foot empty:hidden">
         <ReviewAction projectId={projectId} analysis={analysis} exceptions />
       </div>
+      </div>
     </section>
   );
 }
 
-/** The settings of one analysis, read once: the reading card and its points share the request. */
-function useAnalysisSettings(projectId: string, viewerKey: string, analysis: TakeoffReading) {
-  const { data, error, mutate } = useSWR(
-    ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const,
+/** The settings of one analysis, read once: the reading card and its points share the request. None without a reading. */
+function useAnalysisSettings(projectId: string, viewerKey: string, analysis: TakeoffReading | undefined) {
+  const { data, error, mutate } = useSWR(analysis
+    ? ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const : null,
     ([, , project, kind, id]) => callTakeoffApi(
       `/api/takeoff/activity-center/analysis-settings?${new URLSearchParams({ project_id: project, kind, id })}`,
       { method: "GET" }, takeoffAnalysisSettingsSchema, "Impossible de lire les réglages de cette analyse.", TAKEOFF_READ_REQUEST_TIMEOUT_MS,
@@ -302,10 +305,44 @@ function useAnalysisSettings(projectId: string, viewerKey: string, analysis: Tak
   return { settings: isTakeoffReadRefusal(error) ? undefined : data, error, mutate };
 }
 
-function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads }: {
-  projectId: string; viewerKey: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
+/** A heading the page gives the keyboard to after a change of view: it says where the focus is, however it got there. */
+export const FOCUS_TARGET = "rounded-control focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+
+/**
+ * The reading card: its frame and heading stay mounted from the first paint to every reading shown (the keyboard sent to
+ * the heading stays there when the reading answers); what it says of a reading is mounted per reading. Before any
+ * reading, it holds the room of one; while the page awaits the next view, it keeps the reading it shows, marked busy,
+ * its controls inert.
+ */
+function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, busy }: {
+  projectId: string; viewerKey: string; analysis: TakeoffReading | undefined; selection: string | undefined;
+  canManageTemplate: boolean; reviewLeads: boolean; busy: boolean;
 }) {
   const { settings, error, mutate } = useAnalysisSettings(projectId, viewerKey, analysis);
+  const pending = !analysis || (!settings && !error);
+  return (
+    <section className="takeoff-overview-card takeoff-reading-card" aria-labelledby="takeoff-selected-heading"
+      data-pending={pending ? "" : undefined} aria-busy={pending || busy || undefined}>
+      <header className="takeoff-overview-card-heading">
+        <h2 id="takeoff-selected-heading" tabIndex={-1} className={FOCUS_TARGET}>
+          {analysis ? `Lecture du ${readingDate.format(new Date(analysis.createdAt))}` : "Lecture"}
+        </h2>
+        {analysis ? <Badge variant={analysis.tone}>{analysis.status}</Badge> : null}
+      </header>
+      {analysis ? (
+        <div key={selection} className="takeoff-card-body" inert={busy}>
+          <SelectedReading projectId={projectId} analysis={analysis} canManageTemplate={canManageTemplate}
+            reviewLeads={reviewLeads && !busy} settings={settings} error={error} reread={() => void mutate()} />
+        </div>
+      ) : <p className="takeoff-overview-note">Chargement de la lecture…</p>}
+    </section>
+  );
+}
+
+function SelectedReading({ projectId, analysis, canManageTemplate, reviewLeads, settings, error, reread }: {
+  projectId: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
+  settings: TakeoffAnalysisSettings | undefined; error: unknown; reread: () => void;
+}) {
   const source = settings?.list?.source;
   const listSummary = source?.kind === "template" ? `${source.title} v${source.version}`
     : source?.kind === "dpgf" ? "DPGF du dossier" : null;
@@ -315,14 +352,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
   const engine = settings?.engines.join(" · ") || settings?.models.join(" · ");
 
   return (
-    <section className="takeoff-overview-card takeoff-reading-card" aria-labelledby="takeoff-selected-heading"
-      data-pending={!settings && !error ? "" : undefined}>
-      <header className="takeoff-overview-card-heading">
-        <h2 id="takeoff-selected-heading" tabIndex={-1} className="outline-none">
-          Lecture du {readingDate.format(new Date(analysis.createdAt))}
-        </h2>
-        <Badge variant={analysis.tone}>{analysis.status}</Badge>
-      </header>
+    <>
       <ReviewProgress analysis={analysis} review={settings?.review ?? null} />
       <DefinitionList className="takeoff-reading-facts" items={[
         // The two facts that gain a link once read hold that line's height before it: the card does not move.
@@ -354,20 +384,20 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
       {error ? (
         <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
           <p className="text-muted-foreground">Réglages momentanément indisponibles.</p>
-          <Button size="sm" variant="outline" onClick={() => void mutate()}>Relire les réglages</Button>
+          <Button size="sm" variant="outline" onClick={reread}>Relire les réglages</Button>
         </div>
       ) : !settings ? <p role="status" className="takeoff-overview-note">Chargement des réglages…</p> : null}
       <ReviewAction projectId={projectId} analysis={analysis} leads={reviewLeads} />
-    </section>
+    </>
   );
 }
 
-function SelectedPoints({ projectId, viewerKey, analysis, query }: {
-  projectId: string; viewerKey: string; analysis: TakeoffReading; query: string;
+function SelectedPoints({ projectId, viewerKey, analysis, query, busy }: {
+  projectId: string; viewerKey: string; analysis: TakeoffReading; query: string; busy: boolean;
 }) {
   const { settings, error } = useAnalysisSettings(projectId, viewerKey, analysis);
   return <ReviewPoints projectId={projectId} analysis={analysis} query={query} review={settings?.review ?? null}
-    pending={!settings && !error} unavailable={Boolean(error || settings?.reviewUnavailable)} />;
+    pending={!settings && !error} unavailable={Boolean(error || settings?.reviewUnavailable)} busy={busy} />;
 }
 
 function historyName(analysis: TakeoffReading) {
@@ -375,7 +405,7 @@ function historyName(analysis: TakeoffReading) {
 }
 
 export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs,
-  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, reviewLeads = true }: {
+  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, reviewLeads = true, busy = false }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
@@ -388,6 +418,11 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   emptyAction?: ReactNode;
   /** Whether « Ouvrir la revue » is the page's next step (its one ink button); the page says so, by default it is. */
   reviewLeads?: boolean;
+  /**
+   * What is shown is the previous view's answer while the page awaits the next one: kept in place, marked busy, its
+   * controls inert, never the step.
+   */
+  busy?: boolean;
 }) {
   const query = useSearchParams()?.toString() ?? "";
   const selectedKey = new URLSearchParams(query).get(TAKEOFF_ANALYSIS_PARAM);
@@ -405,21 +440,13 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   };
 
   return (
-    <div className="takeoff-analysis-overview">
+    <div className="takeoff-analysis-overview" aria-busy={busy || undefined}>
       {/* The reading is the work; the history only picks which reading, so it stays beside it, narrower. */}
       <div className="takeoff-overview-band">
-        {selected ? <SelectedReading key={selection} projectId={projectId} viewerKey={viewerKey} analysis={selected}
-          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} /> : loading ? (
-          // While the readings are read, the room of the card they will fill: what comes under it is not pushed down.
-          <section className="takeoff-overview-card takeoff-reading-card" aria-labelledby="takeoff-selected-heading" data-pending="">
-            <header className="takeoff-overview-card-heading">
-              <h2 id="takeoff-selected-heading" tabIndex={-1} className="outline-none">Lecture</h2>
-            </header>
-            <p className="takeoff-overview-note">Chargement de la lecture…</p>
-          </section>
-        ) : null}
+        {selected || loading ? <ReadingCard projectId={projectId} viewerKey={viewerKey} analysis={selected} selection={selection}
+          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} busy={busy} /> : null}
         <section className="takeoff-overview-card takeoff-overview-history" aria-labelledby="takeoff-overview-history"
-          data-pending={loading && analyses.length === 0 ? "" : undefined}>
+          data-pending={loading && analyses.length === 0 ? "" : undefined} aria-busy={(loading && analyses.length === 0) || busy || undefined}>
           <header className="takeoff-overview-card-heading"><h2 id="takeoff-overview-history">Historique</h2></header>
           {analyses.length > 0 ? (
             <>
@@ -458,8 +485,9 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
         </section>
       </div>
       {selected ? <SelectedPoints key={selection} projectId={projectId} viewerKey={viewerKey} analysis={selected}
-        query={proofQuery.toString()} /> : loading ? (
-        <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading" data-pending="">
+        query={proofQuery.toString()} busy={busy} /> : loading ? (
+        <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading" data-pending=""
+          aria-busy="true">
           <header className="takeoff-overview-card-heading"><h2 id="takeoff-review-points-heading">Postes à vérifier</h2></header>
           <p className="takeoff-overview-note">Chargement des postes…</p>
         </section>

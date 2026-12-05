@@ -108,3 +108,38 @@ describe("TakeoffAnalysisOverview", () => {
     expect(within(reading).getByRole("progressbar", { name: "Plans lus" })).toHaveAttribute("max", "3");
   });
 });
+
+describe("TakeoffAnalysisOverview, while it reads", () => {
+  it("says it is busy while the reading's settings are read, and holds its parts in their places", () => {
+    settings.value = undefined;
+    renderOverview();
+    const reading = screen.getByRole("region", { name: "Lecture du 21 novembre" });
+    expect(reading).toHaveAttribute("aria-busy", "true");
+    expect(within(reading).getByText("Chargement des réglages…")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Postes à vérifier" })).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("keeps the previous view's reading busy and inert, its review no longer leading", () => {
+    render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={latest} history={[older]}
+      standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} busy />);
+    const reading = screen.getByRole("region", { name: "Lecture du 21 novembre" });
+    expect(reading).toHaveAttribute("aria-busy", "true");
+    const review = within(reading).getByRole("link", { name: /^Ouvrir la revue/ });
+    expect(review.closest("[inert]")).not.toBeNull();
+    // Not the page's one ink button: the reading of a view the member left is not what to do now.
+    expect(review.className).not.toContain("bg-action-primary");
+    // Its heading stays reachable: the keyboard sent there after a change of view stays there.
+    expect(within(reading).getByRole("heading", { name: "Lecture du 21 novembre" }).closest("[inert]")).toBeNull();
+  });
+
+  it("holds the room of the reading before any reading is read, the same heading then naming it", () => {
+    const { rerender } = render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={null}
+      history={[]} standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading paginatedHistory={false} />);
+    const heading = screen.getByRole("heading", { name: "Lecture" });
+    expect(screen.getByRole("region", { name: "Lecture" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Aucune analyse enregistrée.")).toBeNull();
+    rerender(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={latest} history={[older]}
+      standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} />);
+    expect(screen.getByRole("heading", { name: "Lecture du 21 novembre" })).toBe(heading);
+  });
+});
