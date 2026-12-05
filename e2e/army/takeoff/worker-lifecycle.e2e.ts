@@ -99,7 +99,8 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
   await expect(ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true })).toContainText(fileName);
   const reviewPath = `/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`;
-  const resultsLink = ui.screen.getByRole("link", "Ouvrir la revue", { exact: true });
+  // The review is the next step: the reading card offers it and the next-step card is not repeated.
+  const resultsLink = ui.screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
   await expect(resultsLink).toBeVisible();
   await expect(resultsLink).toHaveAttribute("href", reviewPath);
   await resultsLink.click();

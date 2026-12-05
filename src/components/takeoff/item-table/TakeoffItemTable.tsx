@@ -12,7 +12,7 @@ import { FindMeasureDialog, type FindMeasureSelection } from "./FindMeasureDialo
 import { listMismatchesPlan } from "@/lib/takeoff/unlisted-finds";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { ITEM_COMPARISON_LABELS } from "@/lib/takeoff/item-comparison";
+import { ItemListOriginLine } from "./ItemListOriginLine";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
 import { useTakeoffPaymentSettings } from "../useTakeoffPaymentSettings";
 import { TAKEOFF_PAYMENT_SETTINGS_CHANGED, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
@@ -538,6 +538,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const hasFilter = Object.keys(address.filter).length > 0 || address.scope.kind === "plan";
   const showDpgf = itemTableShowsDpgf(pageLines, data?.listOrigin);
   const columns = itemTableColumns(canReview, showDpgf);
+  const listHref = `${pathname}?${new URLSearchParams({ ...Object.fromEntries(searchParams), postes: "liste" })}#postes-a-mesurer`;
 
   // An access removed: the table, its detail, its history and its dialogs are withdrawn, whatever was read before.
   const refused = [error, revisions.error].find(isTakeoffReadRefusal) ?? refusal;
@@ -581,14 +582,14 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
         ) : !data.list ? (
           <p className="text-sm">
             La liste des postes n’est pas encore enregistrée : acceptez-la dans « Postes à mesurer » pour suivre ici la mesure de
-            chaque poste.
+            chaque poste. <Link className="underline underline-offset-2" href={listHref}>Voir la liste des postes</Link>
           </p>
         ) : (
           <>
+            <ItemListOriginLine originLine={finds?.originLine} listOrigin={data.listOrigin} list={data.list} href={listHref}
+              hasReferences={pageLines.some(({ reference }) => reference)} />
             {findRead.error && <p role="alert" className="text-sm">Impossible de lire les ouvrages hors liste.{" "}
               <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void findRead.mutate()}>Réessayer</Button></p>}
-            {finds?.originLine && <p className="text-sm">{finds.originLine}{" "}
-              <Link className="underline" href={`${pathname}?${new URLSearchParams({ ...Object.fromEntries(searchParams), postes: "liste" })}#postes-a-mesurer`}>Voir la liste des postes</Link></p>}
             {finds?.notices.filter(n => listMismatchesPlan(n) && (address.scope.kind !== "plan" || address.scope.planKey === n.planKey)).map(n =>
               <p className="rounded-tag border p-2 text-sm" key={n.planKey}>{n.planName} · {n.missing} postes sur {n.total} non trouvés et {n.outside} ouvrages vus hors liste : cette liste ne correspond probablement pas à ce plan.{" "}
                 <a href="#ouvrages-hors-liste" className="underline">Voir les ouvrages hors liste</a></p>)}
@@ -653,10 +654,6 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               </p>
             ) : (
               <>
-              {data.listOrigin && data.listOrigin !== "dpgf" ? (
-                <p className="text-sm text-muted-foreground">{data.page.lines.some(({ reference }) => reference)
-                  ? ITEM_COMPARISON_LABELS.noDpgfListWithReferences : ITEM_COMPARISON_LABELS.noDpgfList}</p>
-              ) : null}
               <div className="takeoff-item-table-scroll table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
                 {/* The register's table: one line of 44px per item, figures in mono on the right, a missing value said in
                     words, orange only for what blocks; the label and the detail stay in view when the table scrolls. */}
@@ -708,6 +705,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
 
             {finds && <UnlistedFinds key={screenKey} view={finds} projectId={projectId}
               planKey={address.scope.kind === "plan" ? address.scope.planKey : null}
+              onePlanShown={address.scope.kind === "plan" || plans.length <= 1}
               refresh={async kind => {
                 if (kind === "add") router.refresh();
                 await Promise.all([findRead.mutate(), refresh()]);

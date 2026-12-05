@@ -55,6 +55,21 @@ describe("UnlistedFinds", () => {
     expect(screen.getByRole("button", { name: "Ajouter les 1 ouvrages à la liste" })).toBeInTheDocument();
   });
 
+  it("leaves out the plan's name when every find comes from the one plan the page shows, keeping its page", () => {
+    render(<UnlistedFinds view={view(2)} projectId="project" planKey={null} onePlanShown
+      refresh={async () => undefined} measure={() => undefined} />);
+    const [first] = items();
+    expect(first).not.toHaveTextContent("Plan fictif niveau 1.pdf");
+    expect(within(first).getByText("page 1")).toBeInTheDocument();
+    expect(within(first).getByRole("link", { name: "Voir le plan — page 1" })).toBeInTheDocument();
+    cleanup();
+    // Finds from two plans: each says which.
+    const other = { ...find(1), planKey: "00000000-0000-4000-8000-000000000004", planName: "Plan fictif niveau 2.pdf" };
+    render(<UnlistedFinds view={{ ...view(1), finds: [find(0), other] }} projectId="project" planKey={null} onePlanShown
+      refresh={async () => undefined} measure={() => undefined} />);
+    expect(items()[1]).toHaveTextContent("Plan fictif niveau 2.pdf · page 2");
+  });
+
   it("offers no fold for five finds or fewer, and keeps the plan, its page and what was seen reachable", () => {
     renderFinds(5);
     expect(items()).toHaveLength(5);

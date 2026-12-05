@@ -106,6 +106,22 @@ describe("TakeoffRequestActivity", () => {
     }
   });
 
+  it("lists the plans as a table whose gestures read short and are named by their plan, the plans left out folded", () => {
+    renderActivity(fixtureActivityResponse({ ...fixtureThreePlans(), plansOmitted: [
+      { name: "Plan D — copie.pdf", reason: "identical_copy" }, { name: "Plan E.pdf", reason: "not_selected" }] }));
+    const table = screen.getByRole("table", { name: "Plans de l’analyse" });
+    expect(within(table).getAllByTestId("takeoff-request-unit")).toHaveLength(3);
+    const review = within(units()[0]).getByRole("link", { name: "Revoir Plan A — niveau 1.pdf" });
+    expect(review).toHaveTextContent(/^Revoir$/);
+    expect(within(units()[1]).getByRole("button", { name: "Bâtiment et niveau de Plan B — niveau 2.pdf" }))
+      .toHaveTextContent(/^Bâtiment et niveau$/);
+    // The request's state is one line under the title; the plans set aside wait behind their count.
+    const omitted = screen.getByText("2 plans écartés");
+    expect(omitted.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByRole("list", { name: "Plans écartés de cette analyse" })).toHaveTextContent(
+      "« Plan D — copie.pdf » (copie identique)« Plan E.pdf » (non lu dans cette demande)");
+  });
+
   it("gives a reader the states and the review, never an action", () => {
     renderActivity(fixtureActivityResponse(fixtureThreePlans({ reader: true })));
     expect(screen.getByRole("link", { name: "Revoir Plan A — niveau 1.pdf" })).toBeVisible();

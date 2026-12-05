@@ -32,10 +32,10 @@ const older = fixtureRequest([fixtureUnit("d", 1, { state: "failed", reasonCode:
   [fixtureActivityJob("d")], { id: "30000000-0000-4000-8000-000000000002", createdAt: "2026-11-20T09:00:00.000Z",
     outcome: "failure", closedAt: "2026-11-20T09:10:00.000Z" });
 
-function renderOverview() {
+function renderOverview(reviewLeads?: boolean) {
   return render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={latest}
     history={[older]} standaloneJobs={[]} describeStatus={(request) => request.outcome === "failure" ? "Échec" : "En cours"}
-    canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} />);
+    canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} reviewLeads={reviewLeads} />);
 }
 
 beforeEach(() => {
@@ -72,6 +72,12 @@ describe("TakeoffAnalysisOverview", () => {
     const row = within(points).getByRole("row", { name: /Lavabo fictif/ });
     expect(within(row).getByRole("cell", { name: "3 u" })).toBeInTheDocument();
     expect(within(row).getByText("Quantité à confirmer")).toBeInTheDocument();
+  });
+
+  it("steps the review back to an outline button when the page's next step is another", () => {
+    renderOverview(false);
+    expect(screen.getByRole("link", { name: "Ouvrir la revue de cette lecture" }).className)
+      .toBe(buttonVariants({ variant: "outline", size: "md" }));
   });
 
   it("lists the history beside the reading, the shown reading pressed, and selects another in the address", () => {

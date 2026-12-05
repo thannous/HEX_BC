@@ -183,7 +183,7 @@ armyTest("TKPR02 B failed, an answer omitted, a reading cut short: B publishes n
         expect(stored).not.toContain("FICTIONAL_PLAN_MARKER");
         expect(dispatch.calls.map((call) => call.jobId)).toEqual([jobA.id, jobB.id]);
         await app.open(`/dashboard/affaires/${dossier.projectId}/takeoff?request=${jobB.launch_request_id}`);
-        const plan = screen.getByRole("list", "Plans de l’analyse", { exact: true }).getByRole("listitem")
+        const plan = screen.getByRole("table", "Plans de l’analyse", { exact: true }).getByRole("row")
           .filter({ hasText: "plan-b.pdf" });
         await expect(plan.getByText(message, { exact: true })).toBeVisible();
         await recordEvidence(army, `takeoff-poste-rejected-${failure}`, receipt);

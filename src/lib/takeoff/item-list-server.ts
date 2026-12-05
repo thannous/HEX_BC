@@ -416,17 +416,7 @@ export async function loadAffaireItemList(projectId: string, { includePersonalTe
   };
 }
 
-/**
- * One line for the takeoff page of an affaire that already has an estimate: the stored revision only, read under the
- * member's session; its sources and the proposal are read when the whole list is opened.
- */
-export async function loadAffaireItemListSummary(projectId: string) {
-  const { context, project } = await requireAffaireAccess(projectId, "read");
-  return readItemListOverview(context.supabase as unknown as Client, createServiceRoleClient(),
-    { tenantId: context.tenantId, projectId: project.id });
-}
-
-/** The table and compact panel only need the revision, section choices and source, without definitions or history. */
+/** The table of items and its finds only need the revision, section choices and source, without definitions or history. */
 export async function readItemListOverview(member: Client, service: Client, scope: PosteListScope) {
   const head = await member.from("takeoff_list_revisions").select("id,revision,item_count,sources")
     .eq("tenant_id",scope.tenantId).eq("project_id",scope.projectId).order("revision",{ascending: false}).limit(1).maybeSingle();

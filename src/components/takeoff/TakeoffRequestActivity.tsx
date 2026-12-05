@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
-import { Badge } from "@/components/ui/badge";
 import { OneLine } from "@/components/ui/one-line";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cancelTakeoffJob, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
@@ -32,6 +32,8 @@ import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 import { TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
+import "./takeoff-request-activity.css";
+
 const TakeoffItemSendDialog = dynamic(
   () => import("@/components/takeoff/item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
   { ssr: false },
@@ -40,8 +42,9 @@ const TakeoffItemSendDialog = dynamic(
 const clock = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
 const formatClock = (value: string) => clock.format(new Date(value));
 
-const STATE_TONE: Record<TakeoffRequestUnitView["state"], "neutral" | "info" | "success" | "danger" | "warning"> = {
-  queued: "neutral", running: "info", succeeded: "success", failed: "danger", canceled: "warning", not_started: "warning",
+/** A plan's state as the sign before its word: read, still to come back to, failed; waiting has none. */
+const UNIT_SIGNS: Record<TakeoffRequestUnitView["state"], StateSignKind | null> = {
+  queued: null, running: "proposed", succeeded: "validated", failed: "blocking", canceled: null, not_started: null,
 };
 
 /** The request's own state, for a request that has no unit to show (not admitted) or once it is closed. */
@@ -108,113 +111,130 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   const grouped = units.format === "grouped";
 
   return (
-    <ol className="divide-y divide-border" aria-label={grouped ? "Analyse groupée" : "Plans de l’analyse"}>
-      {units.units.map((unit) => {
-        const job: TakeoffRequestActivityJob | null = jobs.get(unit.jobId) ?? null;
-        const name = unit.name;
-        const failure = unit.state === "failed" || ((unit.state === "canceled" || unit.state === "not_started") && unit.reasonCode)
-          ? job?.failureMessage ?? describeTakeoffJobFailure(job?.errorCode ?? unit.reasonCode) : null;
-        const resume = job?.resume ? describeTakeoffResume(job.resume) : null;
-        const reviewable = unit.reviewable && job !== null;
-        const busy = pending?.jobId === unit.jobId;
-        return (
-          <li key={unit.key} className="space-y-2 py-4 first:pt-0 last:pb-0" data-testid="takeoff-request-unit" data-state={unit.state}>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                {/* A plan file name keeps one line; the whole name is in its title. */}
-                <OneLine as="p" className="font-medium text-foreground">
-                  {grouped ? `Analyse groupée de ${request.groupedPlans.length} plan${request.groupedPlans.length > 1 ? "s" : ""}` : name}
-                </OneLine>
-                {!grouped ? (
-                  <p className="text-xs text-muted-foreground">{describeTakeoffRequestPages(unit.pages)}</p>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={STATE_TONE[unit.state]} size="sm">{describeTakeoffRequestUnitState(unit, job)}</Badge>
-                {/* The analysis's own last transition (created, started, ended), never a renewal of its lease. */}
-                {job?.lastTransitionAt ? (
-                  <time dateTime={job.lastTransitionAt} className="text-xs text-muted-foreground">
-                    {formatTakeoffCompletionDate(job.lastTransitionAt)}
-                  </time>
-                ) : null}
-              </div>
-            </div>
-            {grouped && request.groupedPlans.length > 0 ? (
-              <ul className="space-y-1 text-sm" aria-label="Plans de l’analyse groupée">
-                {request.groupedPlans.map((plan, index) => (
-                  <li key={plan.planFileId ?? `${index}:${plan.name}`} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex min-w-0 flex-1 items-baseline gap-1">
-                      <OneLine>{plan.name}</OneLine>
-                      <span className="shrink-0 text-xs text-muted-foreground"> · {describeTakeoffRequestPages(plan.pages)}</span>
-                    </span>
-                    {plan.planFileId && job?.planSetId ? (
-                      <button type="button" className="journey-text-action min-h-11 sm:min-h-9"
-                        aria-label={`Bâtiment et niveau de ${plan.name}`}
-                        onClick={() => onLocate({ setId: job.planSetId!, fileId: plan.planFileId!, name: plan.name })}>
-                        Bâtiment et niveau
-                      </button>
+    <div className="takeoff-request-units table-scroll">
+      {/* The register's table: one line per plan, the plan's name cut to one line (whole in its title), the state as a
+          sign and its word, the date in mono and the row's gestures as quiet buttons. What a plan has more to say (why it
+          stopped, the plans of a grouped reading) wraps under its name. */}
+      <table className="register-table" data-register="synthese" aria-label={grouped ? "Analyse groupée" : "Plans de l’analyse"}>
+        <thead>
+          <tr>
+            <th scope="col" data-sticky="start">Plan</th>
+            <th scope="col">Pages</th>
+            <th scope="col">État</th>
+            <th scope="col">Date</th>
+            <th scope="col"><span className="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {units.units.map((unit) => {
+            const job: TakeoffRequestActivityJob | null = jobs.get(unit.jobId) ?? null;
+            const name = unit.name;
+            const failure = unit.state === "failed" || ((unit.state === "canceled" || unit.state === "not_started") && unit.reasonCode)
+              ? job?.failureMessage ?? describeTakeoffJobFailure(job?.errorCode ?? unit.reasonCode) : null;
+            const resume = job?.resume ? describeTakeoffResume(job.resume) : null;
+            const reviewable = unit.reviewable && job !== null;
+            const busy = pending?.jobId === unit.jobId;
+            const sign = UNIT_SIGNS[unit.state];
+            const notes = [
+              unit.state === "queued" && unit.retryAt ? `Nouvelle tentative à partir du ${formatTakeoffCompletionDate(unit.retryAt)}.` : null,
+              unit.state === "succeeded" && job && !job.applied && job.itemCount === 0
+                ? "La lecture n’a retenu aucune ligne : la revue reste consultable, rien n’est à envoyer au devis." : null,
+              failure, resume,
+            ].filter((note): note is string => Boolean(note));
+            return (
+              <tr key={unit.key} data-testid="takeoff-request-unit" data-state={unit.state}>
+                <th scope="row" data-sticky="start" className="takeoff-request-unit-plan">
+                  <OneLine className="font-medium text-foreground">
+                    {grouped ? `Analyse groupée de ${request.groupedPlans.length} plan${request.groupedPlans.length > 1 ? "s" : ""}` : name}
+                  </OneLine>
+                  {grouped && request.groupedPlans.length > 0 ? (
+                    <ul className="mt-1 space-y-1 text-sm" aria-label="Plans de l’analyse groupée">
+                      {request.groupedPlans.map((plan, index) => (
+                        <li key={plan.planFileId ?? `${index}:${plan.name}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                          <span className="flex min-w-0 flex-1 items-baseline gap-1">
+                            <OneLine>{plan.name}</OneLine>
+                            <span className="shrink-0 text-xs text-muted-foreground"> · {describeTakeoffRequestPages(plan.pages)}</span>
+                          </span>
+                          {plan.planFileId && job?.planSetId ? (
+                            <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
+                              aria-label={`Bâtiment et niveau de ${plan.name}`}
+                              onClick={() => onLocate({ setId: job.planSetId!, fileId: plan.planFileId!, name: plan.name })}>
+                              Bâtiment et niveau
+                            </Button>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {notes.length > 0 ? (
+                    <div className="mt-1 space-y-1 text-xs font-normal text-muted-foreground">
+                      {notes.map((note) => <p key={note}>{note}</p>)}
+                    </div>
+                  ) : null}
+                </th>
+                <td className="text-xs text-muted-foreground">{grouped ? "—" : describeTakeoffRequestPages(unit.pages)}</td>
+                <td>
+                  <span className="inline-flex items-center gap-2">
+                    {sign ? <StateSign kind={sign} /> : null}
+                    {describeTakeoffRequestUnitState(unit, job)}
+                  </span>
+                </td>
+                <td className="typo-data text-muted-foreground">
+                  {/* The analysis's own last transition (created, started, ended), never a renewal of its lease. */}
+                  {job?.lastTransitionAt ? (
+                    <time dateTime={job.lastTransitionAt}>{formatTakeoffCompletionDate(job.lastTransitionAt)}</time>
+                  ) : "—"}
+                </td>
+                <td>
+                  <div className="flex items-center justify-end gap-1">
+                    {reviewable ? (
+                      <Link href={takeoffReviewHref({ projectId, jobId: unit.jobId, versionId: job.estimateVersionId })}
+                        aria-label={grouped ? undefined : `Revoir ${name}`}
+                        className={buttonVariants({ variant: "ghost", size: "sm", className: "pointer-coarse:h-11" })}>
+                        {grouped ? "Ouvrir la revue" : "Revoir"}
+                      </Link>
                     ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {unit.state === "queued" && unit.retryAt ? (
-              <p className="text-xs text-muted-foreground">Nouvelle tentative à partir du {formatTakeoffCompletionDate(unit.retryAt)}.</p>
-            ) : null}
-            {unit.state === "succeeded" && job && !job.applied && job.itemCount === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                La lecture n’a retenu aucune ligne : la revue reste consultable, rien n’est à envoyer au devis.
-              </p>
-            ) : null}
-            {failure || resume ? (
-              <div className="space-y-1 text-xs text-muted-foreground">
-                {failure ? <p>{failure}</p> : null}
-                {resume ? <p>{resume}</p> : null}
-              </div>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              {reviewable ? (
-                <Link href={takeoffReviewHref({ projectId, jobId: unit.jobId, versionId: job.estimateVersionId })}
-                  className={buttonVariants({ variant: "outline", size: "sm", className: "max-w-full" })}>
-                  <OneLine className="max-w-[20rem]">{grouped ? "Ouvrir la revue" : `Revoir ${name}`}</OneLine>
-                </Link>
-              ) : null}
-              {!grouped && unit.planFileId && job?.planSetId ? (
-                <Button type="button" variant="ghost" size="sm" aria-label={`Bâtiment et niveau de ${name}`}
-                  onClick={() => onLocate({ setId: job.planSetId!, fileId: unit.planFileId!, name })}>
-                  Bâtiment et niveau
-                </Button>
-              ) : null}
-              {/* A plan read against the list of items is sent item by item, from its own screen; today's formats
-                  keep today's send, from their review. */}
-              {!grouped && job?.canSendItems ? (
-                <Button type="button" variant="outline" size="sm" aria-label={`Envoyer ce plan au devis : « ${name} »`}
-                  onClick={() => onSendItems({ jobId: unit.jobId, name })}>
-                  Envoyer ce plan au devis
-                </Button>
-              ) : null}
-              {!grouped && job?.canRedistributeItems ? <Button type="button" variant="outline" size="sm"
-                aria-label={`Redistribuer les apports de « ${name} »`}
-                onClick={() => onSendItems({ jobId: unit.jobId, name, redistribution: true })}>
-                Redistribuer les apports
-              </Button> : null}
-              {job?.canResubmit ? (
-                <Button type="button" variant="outline" size="sm" disabled={pending !== null}
-                  onClick={() => onCommand({ jobId: unit.jobId, kind: "resubmit" })}>
-                  {busy && pending?.kind === "resubmit" ? "Nouvelle soumission…" : "Soumettre à nouveau"}
-                </Button>
-              ) : null}
-              {job?.canCancel ? (
-                <Button type="button" variant="outline" size="sm" disabled={pending !== null}
-                  onClick={() => onCommand({ jobId: unit.jobId, kind: "cancel" })}>
-                  {busy && pending?.kind === "cancel" ? "Annulation…" : "Annuler"}
-                </Button>
-              ) : null}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+                    {!grouped && unit.planFileId && job?.planSetId ? (
+                      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" aria-label={`Bâtiment et niveau de ${name}`}
+                        onClick={() => onLocate({ setId: job.planSetId!, fileId: unit.planFileId!, name })}>
+                        Bâtiment et niveau
+                      </Button>
+                    ) : null}
+                    {/* A plan read against the list of items is sent item by item, from its own screen; today's formats
+                        keep today's send, from their review. */}
+                    {!grouped && job?.canSendItems ? (
+                      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11"
+                        aria-label={`Envoyer ce plan au devis : « ${name} »`} onClick={() => onSendItems({ jobId: unit.jobId, name })}>
+                        Envoyer au devis
+                      </Button>
+                    ) : null}
+                    {!grouped && job?.canRedistributeItems ? (
+                      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11"
+                        aria-label={`Redistribuer les apports de « ${name} »`}
+                        onClick={() => onSendItems({ jobId: unit.jobId, name, redistribution: true })}>
+                        Redistribuer
+                      </Button>
+                    ) : null}
+                    {job?.canResubmit ? (
+                      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending !== null}
+                        onClick={() => onCommand({ jobId: unit.jobId, kind: "resubmit" })}>
+                        {busy && pending?.kind === "resubmit" ? "Nouvelle soumission…" : "Soumettre à nouveau"}
+                      </Button>
+                    ) : null}
+                    {job?.canCancel ? (
+                      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending !== null}
+                        onClick={() => onCommand({ jobId: unit.jobId, kind: "cancel" })}>
+                        {busy && pending?.kind === "cancel" ? "Annulation…" : "Annuler"}
+                      </Button>
+                    ) : null}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -253,9 +273,19 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
         </p>
       ) : null}
       {request.plansOmitted.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Écartés de cette analyse : {request.plansOmitted.map((plan) => `« ${plan.name} » (${OMITTED[plan.reason]})`).join(", ")}.
-        </p>
+        // Folded: a list of long file names would push the plans read below the fold.
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">
+            {request.plansOmitted.length} plan{request.plansOmitted.length > 1 ? "s" : ""} écarté{request.plansOmitted.length > 1 ? "s" : ""}
+          </summary>
+          <ul className="mt-2 space-y-1 text-xs text-muted-foreground" aria-label="Plans écartés de cette analyse">
+            {request.plansOmitted.map((plan) => (
+              <li key={`${plan.name}:${plan.reason}`} className="flex min-w-0">
+                <OneLine>{`« ${plan.name} »`}</OneLine><span className="shrink-0 whitespace-pre">{` (${OMITTED[plan.reason]})`}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
       {changed ? (
         <div className="rounded-card border border-warning-border bg-warning-light p-4 text-sm text-foreground-secondary" data-testid="takeoff-request-dossier-changed">
@@ -295,7 +325,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   onShowLatest: () => void;
   /** After a member's action: every list of the page is read again. */
   onChanged: () => void;
-  overview?: Pick<ComponentProps<typeof TakeoffAnalysisOverview>, "canManageTemplate" | "standaloneJobs" | "emptyAction">;
+  overview?: Pick<ComponentProps<typeof TakeoffAnalysisOverview>, "canManageTemplate" | "standaloneJobs" | "emptyAction" | "reviewLeads">;
   overviewOnly?: boolean;
   afterOverview?: ReactNode;
 }) {
@@ -371,7 +401,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     <TakeoffAnalysisOverview key={linked?.target ?? "latest"} projectId={projectId} viewerKey={viewerKey} current={current}
       history={olders} describeStatus={describeRequestState} loading={live.isLoading || (!linked && history.isLoading)}
       pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs} paginatedHistory={hasNewer}
-      emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null} />
+      emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
+      reviewLeads={overview.reviewLeads} />
   ) : null;
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;
@@ -433,14 +464,14 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
       </header>
       {current ? (
         <div className="journey-panel-body space-y-4" data-testid="takeoff-request-current" data-request-state={current.state}>
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-foreground">
-              {describeTakeoffRequestOrigin(current)} · {describeRequestState(current)}
-            </p>
-            <p className="text-xs text-muted-foreground">{describeDates(current)}</p>
-            {/* Announced when it changes; an arrival never moves the focus or the selection. */}
-            <p className="text-sm text-foreground-secondary" role="status" data-testid="takeoff-request-coverage">{coverage ?? ""}</p>
-          </div>
+          {/* The request's state in one quiet line under the title: its plans say the rest. */}
+          <p className="text-sm text-muted-foreground">
+            {describeTakeoffRequestOrigin(current)} · {describeRequestState(current)} · {describeDates(current)}
+            {/* Announced when it changes; an arrival never moves the focus or the selection. For one plan it says that
+                plan's name and state, which its row in the table below already shows: it is then only announced. */}
+            <span className={current.units?.format !== "grouped" && current.units?.units.length === 1 ? "sr-only" : "block text-foreground-secondary"}
+              role="status" data-testid="takeoff-request-coverage">{coverage ?? ""}</span>
+          </p>
           <RequestNotes projectId={projectId} request={current} onChanged={onChanged} />
           {commandError ? <p className="text-sm text-danger" role="alert">{commandError}</p> : null}
           <RequestUnits projectId={projectId} request={current} onLocate={setLocating} onCommand={(command) => void runCommand(command)}

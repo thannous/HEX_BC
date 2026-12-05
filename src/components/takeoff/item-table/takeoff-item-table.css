@@ -4,6 +4,18 @@
 /* The panel's body is padded; the table reaches the card's edges and lines its columns up with them itself. */
 .takeoff-item-table-scroll { margin-inline: calc(var(--space-6) * -1); }
 
+/* The filters: one row whose selects share the width. Where six cannot hold on it (about 60rem of card), they fold
+   behind the « Filtres » button, which counts the active ones; at that width and above the button is not needed. */
+.takeoff-item-filters-frame { container-type: inline-size; }
+.takeoff-item-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); }
+.takeoff-item-filters > .takeoff-item-filter { flex: 1 1 0; min-inline-size: 7.5rem; }
+.takeoff-item-filters:not([data-open]) { display: none; }
+.takeoff-item-filters[data-open] { margin-block-start: var(--space-4); }
+@container (min-width: 60rem) {
+  .takeoff-item-filters-toggle { display: none; }
+  .takeoff-item-filters:not([data-open]), .takeoff-item-filters[data-open] { display: flex; margin-block-start: 0; }
+}
+
 /* The tick column keeps one width, so the sticky label column knows where to stop beside it. */
 .takeoff-item-table .takeoff-item-check { inline-size: 2.75rem; min-inline-size: 2.75rem; }
 .takeoff-item-table .takeoff-item-check + .takeoff-item-label { inset-inline-start: 2.75rem; }
