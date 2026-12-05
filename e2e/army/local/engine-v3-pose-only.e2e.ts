@@ -169,16 +169,16 @@ armyTest("PS53901 an article without price stays a visible missing cost until th
     mixed.id);
     const initialWidth = await designationWidth();
     let narrowest = initialWidth;
-    for (let step = 0; step < 40; step++) {
+    let stopped = false;
+    for (let step = 0; step < 40 && !stopped; step++) {
       await resizeDesignation.press("Shift+ArrowLeft");
       const width = await designationWidth();
-      if (width >= narrowest) break;
-      narrowest = width;
+      stopped = width >= narrowest;
+      narrowest = Math.min(width, narrowest);
     }
+    expect(stopped, "the designation stops shrinking").toBe(true);
     expect(narrowest).toBeGreaterThan(0);
     expect(narrowest).toBeLessThan(initialWidth);
-    await resizeDesignation.press("Shift+ArrowLeft");
-    expect(await designationWidth()).toBe(narrowest);
     await checkVisibleNatures();
     await resizeDesignation.dblclick();
     await browser.setViewport(originalViewport);

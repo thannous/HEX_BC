@@ -1,6 +1,8 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
+import { readWidthThreshold } from "../stylesheet-threshold-support";
+
 // The owned runner seeds a dossier with a real document and brief. Navigation
 // must expose the requested domain without exposing all the other domains or
 // starting a confirmation. Reloads, old links and narrow screens must agree.
@@ -192,18 +194,7 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
   // The navigation stands beside the dossier once the workbench frame reaches the width of its container query
   // (AffaireWorkbench.css); below, it is one scrollable row above the dossier. The threshold is read from that rule,
   // and the frame width from the page, so the journey follows the shell's rail, gutters and spacing tokens.
-  const threshold = await browser.evaluate(() => {
-    const rules = (list: CSSRuleList): CSSRule[] => [...list].flatMap((rule) =>
-      "cssRules" in rule && !(rule instanceof CSSContainerRule) ? rules((rule as CSSGroupingRule).cssRules) : [rule]);
-    const sheets = [...document.styleSheets].flatMap((sheet) => { try { return rules(sheet.cssRules); } catch { return []; } });
-    const rule = sheets.find((entry): entry is CSSContainerRule =>
-      entry instanceof CSSContainerRule && entry.containerName === "affaire-workbench");
-    // A minifier may write the query as a range: (min-width: 72rem) or (width >= 72rem).
-    const match = rule?.containerQuery.match(/(?:min-width:|width\s*>=)\s*([\d.]+)(rem|px)/);
-    if (!match) return null;
-    return Number(match[1]) * (match[2] === "rem" ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 1);
-  });
-  expect(threshold, "the workbench declares its side-by-side container query").toBeGreaterThan(0);
+  const threshold = await readWidthThreshold(browser, { containerName: "affaire-workbench" }, "min");
   const layout = () => browser.evaluate(() => {
     const navigation = [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')].filter((nav) => nav.checkVisibility());
     const rail = navigation[0];
@@ -247,9 +238,9 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
     expect(Math.round((await layout())?.frameWidth ?? 0)).toBe(Math.round(frameWidth));
   };
   for (const [frameWidth, columns] of [
-    [threshold! - 1, false],
-    [threshold!, true],
-    [threshold! + 1, true],
+    [threshold - 1, false],
+    [threshold, true],
+    [threshold + 1, true],
   ] as const) {
     await frameAt(frameWidth);
     await expect.poll(async () => (await layout())?.view).toEqual(expected(columns));

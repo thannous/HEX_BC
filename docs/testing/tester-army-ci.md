@@ -23,11 +23,10 @@ parcours tant que rien ne casse pour l’utilisateur.
   pour une vérification relative : pas de défilement horizontal
   (`scrollWidth <= clientWidth`), élément dans le viewport, non recouvert,
   ordre de deux éléments, volet plus étroit que son conteneur.
-- Pour un seuil de mise en page, lire sa source de vérité dans la page (règle
-  `@media` ou `@container` de la feuille de style, propriété personnalisée,
-  élément que le composant mesure lui-même) et placer le viewport juste de part
-  et d’autre (seuil − 1, seuil + 1). Exemples : `affaire-workbench.e2e.ts`,
-  `atelier-revue-affaire.e2e.ts` (ATELIER01).
+- Lire un seuil de mise en page dans la page et placer le viewport de part et
+  d’autre (seuil ± 1) : règle `@media` ou `@container` par `readWidthThreshold`
+  (`e2e/army/stylesheet-threshold-support.ts`), seuil mesuré sur l’élément
+  repéré par un attribut `data-*`, jeton par un élément sonde.
 - Les budgets de `e2e/army/performance` sont des contrats de temps : ils ne
   relèvent pas de cette règle.
 

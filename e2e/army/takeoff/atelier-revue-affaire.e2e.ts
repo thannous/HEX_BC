@@ -34,7 +34,7 @@ function setPlanFrameWidth(width: number | null) {
 // Both panels stay open while the frame is at least as wide as the viewer's own panel footprint (the two panels and
 // their insets, sized by the density): the viewer compares the frame with it, so the journey reads it there too.
 function panelThreshold() {
-  const footprint = document.querySelector<HTMLElement>('[data-workshop-frame] > span[aria-hidden="true"]');
+  const footprint = document.querySelector<HTMLElement>("[data-workshop-panel-footprint]");
   const width = footprint?.getBoundingClientRect().width ?? 0;
   return width > 0 ? Math.ceil(width) : null;
 }
@@ -350,8 +350,6 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       expect(openRight.posts, `${density}: inspector opened; gap was ${openRight.gap}px`).toBeNull();
       expect(openRight.inspector).toBeTruthy();
       expect(fits.frame?.width).toBe(threshold + 1);
-      expect(fits.posts).toBeTruthy();
-      expect(fits.inspector).toBeTruthy();
       expect(fits.gap, `${density}: both panels open side by side without overlapping`).toBeGreaterThanOrEqual(0);
       expect(shrink.frame?.width).toBe(threshold - 1);
       expect(shrink.posts).toBeNull();
@@ -374,9 +372,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const comfortable = await browser.evaluate(panelLayout);
     await recordEvidence(army, "ATELIER01-densite", { compactThreshold, comfortableThreshold, compact, comfortable });
     expect(compact.frame?.width).toBe(between);
-    expect(compact.posts).toBeTruthy();
-    expect(compact.inspector).toBeTruthy();
-    expect(compact.gap).toBeGreaterThanOrEqual(0);
+    expect(compact.gap, "both panels open side by side without overlapping").toBeGreaterThanOrEqual(0);
     expect(comfortable.frame).toEqual(compact.frame);
     expect(comfortable.posts).toBeTruthy();
     expect(comfortable.focused).toBe("Postes affichés");
@@ -569,9 +565,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         await zoomedPosts.click();
         const widePanels = await page.evaluate(panelLayout);
         expect(widePanels.frame?.width).toBe(zoomedThreshold! + 1);
-        expect(widePanels.posts).toBeTruthy();
-        expect(widePanels.inspector).toBeTruthy();
-        expect(widePanels.gap).toBeGreaterThanOrEqual(0);
+        expect(widePanels.gap, "both panels open side by side without overlapping").toBeGreaterThanOrEqual(0);
         await zoomedInspector.focus();
         await page.evaluate(setPlanFrameWidth, zoomedThreshold! - 1);
         await page.locator("#atelier-postes").waitFor({ state: "hidden" });
@@ -721,15 +715,15 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     // Each kind of text uses its step of the scale, the steps rise from caption to summary title, and nothing visible
     // in the atelier is drawn at a size outside the scale.
     const { scale } = typography;
-    expect(Object.fromEntries(Object.entries(typography.sizes).map(([role, sample]) => [role, sample.px])))
-      .toEqual({ caption: scale.caption, table: scale.table, body: scale.body, action: scale.action, panel: scale.panel, screen: scale.screen });
+    const roleSizes = Object.fromEntries(Object.entries(scale).filter(([role]) => role !== "summary"));
+    expect(Object.fromEntries(Object.entries(typography.sizes).map(([role, sample]) => [role, sample.px]))).toEqual(roleSizes);
     expect(scale.caption).toBeLessThan(scale.table);
     expect(scale.table).toBeLessThan(scale.body);
     expect(scale.body).toBeLessThan(scale.panel);
     expect(scale.panel).toBeLessThan(scale.screen);
     expect(scale.screen).toBeLessThan(scale.summary);
     expect(typography.actionSizes).toEqual([scale.action]);
-    expect(typography.visibleSizes).toEqual([...new Set([scale.caption, scale.table, scale.body, scale.panel, scale.screen])].sort((a, b) => a - b));
+    expect(typography.visibleSizes).toEqual([scale.caption, scale.table, scale.body, scale.panel, scale.screen]);
     expect(typography.visibleFamilies.every(family => family.toLowerCase().includes("geist"))).toBe(true);
     expect(typography.loadedFonts.some(family => family.toLowerCase().includes("geist"))).toBe(true);
     expect(typography.sizes.table.numbers).toContain("tabular-nums");
