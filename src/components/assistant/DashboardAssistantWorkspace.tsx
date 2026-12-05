@@ -46,6 +46,12 @@ const AssistantSessionPanel = dynamic(() => import("./AssistantSessionPanel"), {
 const AssistantCctpReview = dynamic(() => import("./AssistantCctpReview"), { ssr: false });
 const AssistantMaterialDraft = dynamic(() => import("./AssistantMaterialDraft"), { ssr: false });
 
+/** Whether a control can take the focus back: in the page, and neither hidden nor laid out of sight by a stylesheet. */
+function onScreen(control: HTMLElement | null): control is HTMLElement {
+  return control !== null && control.isConnected && control.closest("[hidden]") === null
+    && (typeof control.checkVisibility !== "function" || control.checkVisibility());
+}
+
 export default function DashboardAssistantWorkspace({ userId, tenantId, children }: {
   userId: string; tenantId: string; children: ReactNode;
 }) {
@@ -426,8 +432,9 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
 
   function collapse() {
     setOpen(false);
-    const back = opener.current?.isConnected ? opener.current : trigger.current;
-    requestAnimationFrame(() => back?.focus({ preventScroll: true }));
+    // The control that opened it, else the header's; whichever is not on screen (the header in « Plan seul », the
+    // tool screen's entry under 64rem) gives way to the other, so the focus never falls to the page.
+    requestAnimationFrame(() => [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true }));
   }
 
   /** Puts the cursor in the visible composer once its conversation has rendered. */

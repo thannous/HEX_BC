@@ -305,9 +305,11 @@ export function TakeoffPreparationPage({
 
   const heading = (index: number, text: string) =>
     <h3 id={headings[index]} tabIndex={-1} className="takeoff-prep-heading">{text}</h3>;
-  // Locked, every step still opens and reads; none of its fields changes what the launch confirms.
-  const body = (index: number, children: ReactNode) =>
-    <fieldset disabled={locked} className="takeoff-prep-step-body">{children}</fieldset>;
+  // Locked, every step still opens and reads: what only reads or chooses where to look (a plan's preview, the plan set,
+  // « Voir le tri proposé », the notices) stays usable, as before the steps; the fields that change what the launch
+  // confirms are each in a disabled fieldset (`edits`), or disable themselves (the sources table, the AI settings).
+  const body = (index: number, children: ReactNode) => <div className="takeoff-prep-step-body">{children}</div>;
+  const edits = (children: ReactNode) => <fieldset disabled={locked} className="min-w-0 space-y-4">{children}</fieldset>;
   const advanced = (index: number, children: ReactNode, focusId?: string) => <details open={advancedOpen[index]} className="takeoff-prep-advanced"
     onToggle={(event) => { const open = event.currentTarget.open; if (open !== advancedOpen[index]) openAdvanced(index, open); }}>
     <summary><span>Réglages avancés</span><ChevronDown aria-hidden="true" className="size-3.5" /></summary>
@@ -325,12 +327,12 @@ export function TakeoffPreparationPage({
         {documentControls}
         {plansNotices}
         {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
-        <PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />
+        {edits(<PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />)}
         {draft.sources.length > 0 ? <TakeoffPreparationSourcesTable projectId={projectId} draft={draft} onChange={onChange} availableSources={availableSources}
           retainedIds={retainedIds} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
           : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
         <p className="takeoff-prep-note">Un plan manque ? <Link href={`/dashboard/affaires/${projectId}/plans`} className="text-primary underline">Gérer les plans du dossier</Link></p>
-        <div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>
+        {edits(<div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>)}
       </>)}
       {foot(0)}
       {retained.length > 0 ? advanced(0, <div id={ids.pages} tabIndex={-1} className="space-y-4 outline-none">
@@ -485,10 +487,12 @@ export function TakeoffPreparationPage({
     return <>
       {body(2, <>
         {heading(2, "Points à préciser")}
-        {draft.unknowns.length > 0 ? <PreparationUnknownItems draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources}
-          orderedQuestionIds={orderedQuestionIds} effectiveSources={sources} />
-          : <p className="takeoff-prep-note">Aucun point à préciser : le dossier répond à tout ce que le métré demande.</p>}
-        <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
+        {edits(<>
+          {draft.unknowns.length > 0 ? <PreparationUnknownItems draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources}
+            orderedQuestionIds={orderedQuestionIds} effectiveSources={sources} />
+            : <p className="takeoff-prep-note">Aucun point à préciser : le dossier répond à tout ce que le métré demande.</p>}
+          <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
+        </>)}
       </>)}
       {foot(2)}
     </>;

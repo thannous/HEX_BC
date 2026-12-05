@@ -521,6 +521,8 @@ export function MappingRulesManager() {
   const openCreate = () => openEditor({ mode: "create", rule: null });
   const askBeforeDiscarding = () => {
     if (isEditorSubmitting) return;
+    // A second Escape while the question shows keeps the field the member was typing in, not the question's button.
+    if (askingDiscard) return;
     const active = document.activeElement;
     focusBeforeQuestion.current = active instanceof HTMLElement ? active : null;
     setAskingDiscard(true);

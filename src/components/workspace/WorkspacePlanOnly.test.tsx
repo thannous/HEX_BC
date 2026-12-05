@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Maximize } from "lucide-react";
 import * as React from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { AssistantDockContext } from "@/components/assistant/dock-context";
 import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
@@ -15,6 +15,9 @@ import {
   WorkspaceToolbar,
   WorkspaceToolButton,
 } from "@/components/workspace";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+
+import { applyWorkspaceRules } from "./workspace-css.test-utils";
 
 // A fictional affaire's plan, in a shell reduced to what steps aside: a header and a status bar.
 function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -28,9 +31,11 @@ function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
   );
 }
 
-function Screen({ warning = false, planOnly }: Readonly<{ warning?: boolean; planOnly?: boolean }>) {
+function Screen({ warning = false, planOnly, notice, panel, dialog = false }: Readonly<{
+  warning?: boolean; planOnly?: boolean; notice?: React.ReactNode; panel?: React.ReactNode; dialog?: boolean;
+}>) {
   const [document, setDocument] = React.useState("rdc");
-  return (
+  return (<>
     <Workspace
       canvasLabel="Plan"
       planOnly={planOnly}
@@ -42,9 +47,10 @@ function Screen({ warning = false, planOnly }: Readonly<{ warning?: boolean; pla
         <WorkspaceNote>Aucun emplacement repéré sur cette feuille.</WorkspaceNote>
         <WorkspaceStrip label="Faits de la feuille"><span>1/50</span></WorkspaceStrip>
         {warning ? <WorkspaceNote tone="warning">La lecture a changé depuis l’ouverture.</WorkspaceNote> : null}
+        {notice}
       </>}
       start={<>
-        <WorkspacePanel title="Postes"><input aria-label="Filtrer les postes" /></WorkspacePanel>
+        <WorkspacePanel title="Postes"><input aria-label="Filtrer les postes" />{panel}</WorkspacePanel>
         <WorkspacePanel title="Réseaux" defaultCollapsed><p>Eau froide</p></WorkspacePanel>
       </>}
       end={<WorkspacePanel title="Poste"><button type="button">Voir la preuve</button></WorkspacePanel>}
@@ -52,18 +58,28 @@ function Screen({ warning = false, planOnly }: Readonly<{ warning?: boolean; pla
         <WorkspaceToolButton label="Ajuster" icon={<Maximize aria-hidden="true" />} onClick={() => {}} />
       </WorkspaceToolbar>}
     />
-  );
+    <Dialog open={dialog}>
+      <DialogContent><DialogTitle>Confirmer l’envoi</DialogTitle></DialogContent>
+    </Dialog>
+  </>);
 }
 
 const toggle = () => screen.getByRole("button", { name: /^(Plan seul|Afficher l’interface)$/ });
 
-afterEach(() => window.localStorage.clear());
+// What leaves the notice slot is the frame's stylesheet's call: its rules are in the page.
+let removeRules = () => undefined as void;
+beforeEach(() => { removeRules = applyWorkspaceRules(["notice"]); });
+afterEach(() => {
+  removeRules();
+  window.localStorage.clear();
+});
 
 describe("Plan seul", () => {
   it("is offered beside the toolbar, off, with its key", () => {
     render(<Shell><Screen /></Shell>);
     expect(toggle()).toHaveAccessibleName("Plan seul");
-    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    // Its name says what a press does: no pressed state beside it.
+    expect(toggle()).not.toHaveAttribute("aria-pressed");
     expect(toggle()).toHaveAttribute("aria-keyshortcuts", "M");
     expect(toggle()).toHaveTextContent("M");
   });
@@ -74,7 +90,7 @@ describe("Plan seul", () => {
     await user.click(toggle());
 
     expect(toggle()).toHaveAccessibleName("Afficher l’interface");
-    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).not.toHaveAttribute("aria-pressed");
     for (const name of ["Postes", "Réseaux", "Poste"]) expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
     expect(screen.queryByRole("tablist", { name: "Documents ouverts" })).not.toBeInTheDocument();
     expect(screen.queryByText("Aucun emplacement repéré sur cette feuille.")).not.toBeVisible();
@@ -118,28 +134,86 @@ describe("Plan seul", () => {
     expect(screen.getByText("La lecture a changé depuis l’ouverture.")).toBeVisible();
   });
 
+  // The second review: the vectors lab's strip carried « Échelle non vérifiée » and « Géométrie coupée », and M took them
+  // away; a bare alert a screen puts there left too. Whatever warns in the notice slot stays, read from one fact.
+  it("keeps whatever warns in the notice slot: a toned note, a strip that warns, an alert, or what holds one", async () => {
+    const user = userEvent.setup();
+    render(<Shell><Screen notice={<>
+      <WorkspaceStrip label="Lecture vectorielle" warns><span>Échelle non vérifiée</span></WorkspaceStrip>
+      <WorkspaceStrip label="Calques lus"><span>3 / 3 éléments affichés</span></WorkspaceStrip>
+      <p role="alert">La lecture a échoué.</p>
+      <WorkspaceNote><span role="alert">La ligne n’a pas été enregistrée.</span></WorkspaceNote>
+      <div>
+        <WorkspaceNote tone="danger">Le plan a été remplacé.</WorkspaceNote>
+        <WorkspaceNote>Deux feuilles lues.</WorkspaceNote>
+      </div>
+      <p>Lecture du 3 décembre.</p>
+    </>} /></Shell>);
+    await user.click(toggle());
+
+    expect(screen.getByRole("group", { name: "Lecture vectorielle" })).toBeVisible();
+    expect(screen.getByText("La lecture a échoué.")).toBeVisible();
+    expect(screen.getByText("La ligne n’a pas été enregistrée.")).toBeVisible();
+    expect(screen.getByText("Le plan a été remplacé.")).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Calques lus" })).not.toBeInTheDocument();
+    expect(screen.getByText("Deux feuilles lues.")).not.toBeVisible();
+    expect(screen.getByText("Lecture du 3 décembre.")).not.toBeVisible();
+    expect(screen.getByText("Aucun emplacement repéré sur cette feuille.")).not.toBeVisible();
+
+    await user.click(toggle());
+    for (const text of ["3 / 3 éléments affichés", "Deux feuilles lues.", "Lecture du 3 décembre."]) {
+      expect(screen.getByText(text)).toBeVisible();
+    }
+  });
+
+  it("is a view key: from the top row too, never from a widget that takes letters nor while a modal holds the page", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Shell><Screen panel={<>
+      <ul role="listbox" aria-label="Réseaux lus" tabIndex={0}><li role="option" aria-selected="true">Eau froide</li></ul>
+      <button type="button" role="combobox" aria-expanded="false" aria-controls="niveaux" aria-label="Niveau">R+1</button>
+      <div role="dialog" aria-label="Choix en ligne"><button type="button">Choisir</button></div>
+    </>} /></Shell>);
+    screen.getByRole("tab", { name: "Plan RDC" }).focus();
+    await user.keyboard("m");
+    expect(toggle()).toHaveAccessibleName("Afficher l’interface");
+    await user.keyboard("m");
+    expect(toggle()).toHaveAccessibleName("Plan seul");
+
+    for (const control of [screen.getByRole("listbox", { name: "Réseaux lus" }), screen.getByRole("combobox", { name: "Niveau" }),
+      screen.getByRole("button", { name: "Choisir" })]) {
+      control.focus();
+      await user.keyboard("m");
+      expect(toggle()).toHaveAccessibleName("Plan seul");
+    }
+
+    rerender(<Shell><Screen dialog /></Shell>);
+    expect(screen.getByRole("dialog", { name: "Confirmer l’envoi" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "m" });
+    expect(toggle()).toHaveAccessibleName("Plan seul");
+  });
+
   it("toggles with M from the screen, but not while typing nor with a modifier", async () => {
     const user = userEvent.setup();
     render(<Shell><Screen /></Shell>);
     screen.getByRole("button", { name: "Zone du plan" }).focus();
     await user.keyboard("m");
-    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).toHaveAccessibleName("Afficher l’interface");
     await user.keyboard("M");
-    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(toggle()).toHaveAccessibleName("Plan seul");
 
     await user.type(screen.getByRole("textbox", { name: "Filtrer les postes" }), "m");
-    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(toggle()).toHaveAccessibleName("Plan seul");
     expect(screen.getByRole("textbox", { name: "Filtrer les postes" })).toHaveValue("m");
 
     // With a modifier, M is someone else's.
     screen.getByRole("button", { name: "Zone du plan" }).focus();
     await user.keyboard("{Control>}m{/Control}");
-    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(toggle()).toHaveAccessibleName("Plan seul");
 
     // From the page around the screen: the focus a navigation leaves on the main region.
     act(() => document.body.focus());
     fireEvent.keyDown(document.body, { key: "m" });
-    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).toHaveAccessibleName("Afficher l’interface");
   });
 
   it("toggles with M from the strip and from the assistant's entry, ordinary controls of the frame", async () => {
@@ -159,13 +233,13 @@ describe("Plan seul", () => {
 
     screen.getByRole("button", { name: "Envoyer au devis" }).focus();
     await user.keyboard("m");
-    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).toHaveAccessibleName("Afficher l’interface");
 
     const entry = screen.getByRole("button", { name: "Message à l’assistant" });
     expect(entry).toBeVisible();
     entry.focus();
     await user.keyboard("m");
-    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(toggle()).toHaveAccessibleName("Plan seul");
     expect(entry).toHaveFocus();
   });
 
@@ -191,7 +265,7 @@ describe("Plan seul", () => {
     expect(screen.queryByRole("banner", { name: "MergeOne" })).not.toBeInTheDocument();
 
     rerender(<Shell><Screen key="b" /></Shell>);
-    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(toggle()).toHaveAccessibleName("Plan seul");
     expect(screen.getByRole("banner", { name: "MergeOne" })).toBeInTheDocument();
 
     await user.click(toggle());

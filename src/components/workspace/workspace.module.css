@@ -66,14 +66,35 @@
   pointer-events: auto;
 }
 
+/* A child that only stacks rows (WorkspaceToolbarStack) leaves the pointer to the canvas between and beside them. */
+.slot > .stack {
+  pointer-events: none;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.stack > * {
+  max-inline-size: 100%;
+  pointer-events: auto;
+}
+
 /* « Plan seul » hides a slot, or the top row when it holds only the tabs: out of the screen and of the tree. */
 :is(.slot, .topRow)[hidden] {
   display: none;
 }
 
-/* What a screen puts in the notice slot outside the kit's note and strip (which hide themselves) leaves with the
-   interface in « Plan seul », unless it warns or refuses. */
-.root[data-plan-only] .notice > :not(.note, .strip):not(:has([data-tone="warning"], [data-tone="danger"])) {
+/* « Plan seul » keeps of the notice slot only what warns, read from one fact: a part marked data-workspace-warns (a
+   toned note, a strip given `warns`), an alert, or what holds one of them. Everything else leaves: what the slot holds
+   directly, and the kit's notes and strips a screen wraps. */
+.root[data-plan-only] .notice > :not([data-workspace-warns], [role="alert"], :has([data-workspace-warns], [role="alert"])),
+.root[data-plan-only] .notice :is(.note, .strip):not([data-workspace-warns], [role="alert"], :has([data-workspace-warns], [role="alert"])) {
   display: none;
 }
 
@@ -229,7 +250,7 @@
   color: var(--foreground);
 }
 
-.planOnlyToggle[aria-pressed="true"] {
+.planOnlyToggle[data-on] {
   border-color: var(--action-primary);
   background: var(--action-primary);
   color: var(--action-primary-foreground);
@@ -502,6 +523,18 @@
   flex: none;
   align-items: center;
   gap: var(--space-1);
+}
+
+/* Why a locked panel stays as it is: one muted line under the heading, whole, wrapping. */
+.panelLocked {
+  flex: none;
+  margin: 0;
+  /* Aligned with the title in its toggle. */
+  padding: 0 calc(var(--space-1) + var(--space-2)) var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
 }
 
 .panelCount {

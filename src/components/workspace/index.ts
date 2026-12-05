@@ -13,6 +13,7 @@ export {
   WorkspaceToolAction,
   WorkspaceToolbar,
   WorkspaceToolbarSeparator,
+  WorkspaceToolbarStack,
   WorkspaceToolbarText,
   WorkspaceToolButton,
   WorkspaceToolGroup,

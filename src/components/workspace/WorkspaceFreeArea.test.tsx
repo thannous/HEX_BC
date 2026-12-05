@@ -21,6 +21,11 @@ function layOut(boxes: Record<string, DOMRect>) {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const slot = this.getAttribute("data-workspace-slot");
     if (slot && boxes[slot]) return boxes[slot];
+    // The frame as wide as its canvas: under 64rem its side slots are bottom sheets.
+    if (this.hasAttribute("data-workspace")) return boxes.canvas;
+    // A panel or the tabs fill their slot.
+    const holder = this.parentElement?.getAttribute("data-workspace-slot");
+    if ((holder === "top" || holder === "start" || holder === "end") && boxes[holder]) return boxes[holder];
     // « Plan seul » and the assistant's entry, beside the toolbar's place.
     if (this.hasAttribute("data-workspace-corner")) return boxes.corner ?? box(0, 0, 0, 0);
     // The toolbar fills the bottom slot; its corners (« Plan seul ») are left out of the area anyway.
@@ -78,6 +83,37 @@ describe("workspaceFreeArea", () => {
     expect(area).toEqual({ x: 0, y: 48, width: 800, height: 652 });
   });
 
+  // The second review of the tool frame: a sheet at its cap (45 % of the canvas, above the toolbar) starts above the
+  // canvas's middle on a tablet held upright; read as a column, it sent the plan to the right half, under the other sheet.
+  it("takes the sheets of a narrow workspace as sheets, even when one at its cap starts above the middle", () => {
+    const tablet = {
+      canvas: box(0, 0, 820, 1080),
+      top: box(8, 8, 600, 40),
+      start: box(8, 474, 398, 486),
+      end: box(414, 474, 398, 486),
+      bottom: box(250, 1024, 320, 48),
+    };
+    layOut(tablet);
+    render(<Frame narrow />);
+    const probe = document.querySelector<HTMLElement>("[data-free-area-probe]")!;
+    expect(workspaceFreeArea(probe)).toEqual({ x: 0, y: 48, width: 820, height: 426 });
+    expect(measureWorkspaceFreeArea(probe)).toEqual({ top: 48, right: 0, bottom: 606, left: 0 });
+  });
+
+  it("stops above the stacked sheets of a phone, the free width kept whole", () => {
+    layOut({
+      canvas: box(0, 0, 375, 700),
+      top: box(8, 8, 359, 40),
+      start: box(8, 260, 359, 230),
+      end: box(8, 498, 359, 140),
+      bottom: box(40, 646, 295, 48),
+    });
+    render(<Frame narrow />);
+    const probe = document.querySelector<HTMLElement>("[data-free-area-probe]")!;
+    expect(workspaceFreeArea(probe)).toEqual({ x: 0, y: 48, width: 375, height: 212 });
+    expect(measureWorkspaceFreeArea(probe)).toEqual({ top: 48, right: 0, bottom: 440, left: 0 });
+  });
+
   it("costs the plan no band for the corners beside the toolbar when the screen has no toolbar", () => {
     layOut({ canvas: box(0, 0, 1440, 900), corner: box(560, 844, 140, 48) });
     render(<Workspace canvasLabel="Plan" canvas={<div data-free-area-probe="" />} />);
@@ -109,7 +145,7 @@ describe("workspaceFreeArea", () => {
       const slot = this.getAttribute("data-workspace-slot");
       const boxes: Record<string, DOMRect> = { top: box(8, 8, 359, 40), start: box(8, 600, 359, 136), bottom: box(16, 744, 300, 48) };
       if (slot && boxes[slot]) return boxes[slot];
-      if (this.hasAttribute("data-free-area-probe")) return box(0, 0, 375, 800);
+      if (this.hasAttribute("data-free-area-probe") || this.hasAttribute("data-workspace")) return box(0, 0, 375, 800);
       if (this.textContent === "Échelle non vérifiée sur cette page.") return box(8, 56, 359, 54);
       return box(0, 0, 0, 0);
     });

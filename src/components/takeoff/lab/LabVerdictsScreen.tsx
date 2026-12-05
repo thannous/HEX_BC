@@ -242,6 +242,8 @@ export function LabVerdictsScreen() {
     <div ref={root} className="h-full min-h-0">
       <Workspace
         canvasLabel="Zone jugée"
+        // No result to judge, the canvas is only a sentence: no « Plan seul » over it.
+        planOnly={current !== null}
         canvas={current ? (
           <LabPdfCanvas url={url} page={shownPage} view={pdfView} region={current.crop?.box ?? null} />
         ) : (

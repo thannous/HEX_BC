@@ -6,7 +6,6 @@ import { Check, Layers } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
-import { OneLine } from "@/components/ui/one-line";
 import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { callTakeoffApi, isTakeoffApiError, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
@@ -91,7 +90,8 @@ function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
       segments={[{ value: count, tone: "ink", label: "À ajouter" }, { value: kept, tone: "soft", label: "Conservés" }]}
       barLabel="Postes ajoutés et conservés"
       details={[
-        { term: "Gabarit", value: <OneLine>{preview.source.title}</OneLine>, mono: false },
+        // Whole, wrapping: before confirming, the member reads which template is applied.
+        { term: "Gabarit", value: <span className="break-words">{preview.source.title}</span>, mono: false },
         { term: "Origine", value: preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise", mono: false },
         { term: "Version", value: String(preview.source.version) },
       ]} />
@@ -271,7 +271,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
       <TaskDialogContent showCloseButton={!pending} titleRef={heading}
         title={preview ? "Aperçu de l’application" : "Appliquer un gabarit"}
         meta={preview
-          ? <OneLine>{`${preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · ${preview.source.title}`}</OneLine>
+          ? <span className="min-w-0 break-words">{`${preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · ${preview.source.title}`}</span>
           : <DialogDescription className="m-0">Choisissez les postes à reprendre dans cette affaire.</DialogDescription>}
         bodyLabel={preview ? "Postes du gabarit" : "Gabarits proposés"}
         footerNoteId={noteId}

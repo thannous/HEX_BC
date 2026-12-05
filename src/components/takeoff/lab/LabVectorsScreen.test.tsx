@@ -24,6 +24,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { applyWorkspaceRules } from "@/components/workspace/workspace-css.test-utils";
 import type { LabRun, LabRunSummary, LabState, LabVectorPage } from "@/lib/takeoff/lab/contracts";
 
 const { vectorsMock, runsMock, runMock, launchMock } = vi.hoisted(() => ({ vectorsMock: vi.fn(), runsMock: vi.fn(), runMock: vi.fn(), launchMock: vi.fn() }));
@@ -217,6 +218,32 @@ describe("LabVectorsScreen", () => {
     });
     expect(screen.getByRole("group", { name: "Lecture vectorielle" })).toBe(facts);
     expect(within(facts).getByText("Échelle 1/50 vérifiée par une cote")).toBeTruthy();
+  });
+
+  // The second review: « Plan seul » took the strip away with its warnings, an unverified scale and a cut geometry.
+  it("keeps the page's facts in « Plan seul » while they warn, and lets them leave once they do not", async () => {
+    const removeRules = applyWorkspaceRules(["notice"]);
+    try {
+      const warned = { ...PAGE_1, scale: { ...PAGE_1.scale, status: "unverified", reason: "no_scale" },
+        segments: { total: 30_000, shown: 20_000, cap: 20_000, capped: true } } as LabVectorPage;
+      vectorsMock.mockReset().mockResolvedValue(warned);
+      const { unmount } = render(<LabVectorsScreen />);
+      const facts = await screen.findByRole("group", { name: "Lecture vectorielle" });
+      await waitFor(() => expect(facts).toHaveTextContent("Géométrie coupée"));
+      fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+      expect(screen.getByRole("group", { name: "Lecture vectorielle" })).toBeVisible();
+      expect(within(facts).getByText(/Échelle .*non vérifiée/)).toBeVisible();
+      expect(within(facts).getByText(/Géométrie coupée/)).toBeVisible();
+      unmount();
+
+      vectorsMock.mockReset().mockResolvedValue(PAGE_1);
+      render(<LabVectorsScreen />);
+      await waitFor(() => expect(screen.getByRole("group", { name: "Lecture vectorielle" })).toHaveTextContent("vérifiée par une cote"));
+      fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+      expect(screen.queryByRole("group", { name: "Lecture vectorielle" })).not.toBeInTheDocument();
+    } finally {
+      removeRules();
+    }
   });
 
   it("shows the classement the member just asked for, even in a folded panel", async () => {

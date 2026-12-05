@@ -1,4 +1,5 @@
 import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -45,14 +46,20 @@ describe("the facts of the document on screen in the status bar", () => {
     expect(within(bar()).getByRole("note", { name: "Version de l'application 1.0.0" })).toBeInTheDocument();
   });
 
-  it("keeps the whole name of a long sheet as its title, its end in one piece", () => {
+  // The second review: the whole name of a cut sheet was readable only in a tooltip, out of reach of a pen.
+  it("shows the whole name of a long sheet on a press, never only in a tooltip, its end in one piece", async () => {
     const name = "PROJET-FICTIF_EXE_PLB_NIVEAU-R+1_ZONE-2_indice-C.pdf";
     render(<Shell><Status status={{ sheet: name, page: "p. 1/3" }} /></Shell>);
 
-    const sheet = within(bar()).getByTitle(name);
-    expect(sheet).toHaveTextContent(name);
+    const sheet = within(bar()).getByRole("button", { name });
+    expect(within(bar()).queryByTitle(name)).toBeNull();
     // Cut in its middle when the bar lacks room: the end, where the sheets of one set differ, is its own piece.
     expect(within(sheet).getByText(/^[^_]*_?indice-C\.pdf$/)).toBeInTheDocument();
+    expect(sentence()).toBe(`Document affiché : ${name}, p. 1/3`);
+
+    await userEvent.setup().click(sheet);
+    const whole = await screen.findByRole("dialog", { name: "Document affiché" });
+    expect(within(whole).getByText(name)).toBeVisible();
   });
 
   it("says an analysis in progress after the document, and alone when the page names no document", () => {

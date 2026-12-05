@@ -172,7 +172,9 @@ describe("Détail du poste", () => {
       const framed = await planRegion.boundingBox();
       await planOnly.click();
       const showInterface = screen.getByRole("button", "Afficher l’interface", { exact: true });
-      await expect(showInterface).toHaveAttribute("aria-pressed", "true");
+      // Its name says what a press does: no pressed state beside it.
+      await expect(showInterface).toBeVisible();
+      await expect(showInterface).not.toHaveAttribute("aria-pressed");
       await expect(evidence).toHaveCount(0);
       await expect(postesPanel).toHaveCount(0);
       await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toHaveCount(0);
@@ -181,7 +183,7 @@ describe("Détail du poste", () => {
       await expect.poll(async () => (await planRegion.boundingBox())!.height).toBeGreaterThan(framed!.height);
       shots.planOnly = await app.screenshot("poste-detail-plan-seul");
       await planRegion.press("m");
-      await expect(planOnly).toHaveAttribute("aria-pressed", "false");
+      await expect(planOnly).toBeVisible();
       await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toBeVisible();

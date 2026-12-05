@@ -176,6 +176,17 @@ describe("ValidationReviewPanel", () => {
     expect(within(failed).getByRole("status")).toHaveTextContent("Sauvegarde non confirmée.");
   });
 
+  // The second review: a refused save was cut to one line, its end (what to do) only in a tooltip.
+  it("says a refused save whole, with what to do, never only in a tooltip", () => {
+    const refusal = "Sauvegarde refusée : la ligne a été modifiée par un autre membre depuis l’ouverture. Rechargez la revue puis validez à nouveau.";
+    render(<ValidationReviewPanel items={[makeItem({ id: "failed", designation: "Tube cuivre 18", confidence: 0.42, evidence: null,
+      is_verified: false, _error: refusal })]} />);
+    const row = screen.getByRole("row", { name: "Tube cuivre 18" });
+    expect(within(row).getByRole("status")).toHaveTextContent(refusal);
+    expect(within(row).getByText(refusal)).toBeVisible();
+    expect(within(row).queryByTitle(refusal)).toBeNull();
+  });
+
   // The same review: « Revoir les écarts DPGF » had moved to the end of the aside, under both tables below 64rem.
   it("offers the DPGF gaps before the tables of lines", () => {
     render(

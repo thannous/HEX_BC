@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExternalLink } from "lucide-react";
 import * as React from "react";
@@ -135,6 +135,114 @@ describe("Workspace sheets under 64rem", () => {
     expect(toggle("Détail")).toHaveAttribute("aria-expanded", "true");
     expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "false");
     expect(toggle("Suivi")).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+// The second review of the tool frame: a fold the frame made to keep one sheet open was told to the screen as the
+// member's own choice, so the panel stayed folded once the tablet turned back to landscape.
+describe("Workspace sheets as the workspace turns", () => {
+  /** A tablet: the workspace as wide as `width.current`, and its resize observers told when it turns. */
+  function tablet(width: { current: number }) {
+    const observers: Array<() => void> = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { observers.push(callback); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, width.current, 800));
+    return (next: number) => {
+      width.current = next;
+      act(() => observers.forEach((notify) => notify()));
+    };
+  }
+
+  /** A screen that keeps its panels' state itself, as the targeted review does. */
+  function Screen({ choices }: Readonly<{ choices: Array<[string, boolean]> }>) {
+    const [open, setOpen] = React.useState<Record<string, boolean>>({ Lignes: true, Décision: true });
+    return (
+      <Workspace canvasLabel="Plan" canvas={null}
+        start={<WorkspacePanel title="Lignes" collapsed={!open.Lignes}
+          onCollapsedChange={(folded) => { choices.push(["Lignes", folded]); setOpen((current) => ({ ...current, Lignes: !folded })); }}>
+          <button type="button">Ligne 1</button>
+        </WorkspacePanel>}
+        end={<WorkspacePanel title="Décision" collapsed={!open.Décision}
+          onCollapsedChange={(folded) => { choices.push(["Décision", folded]); setOpen((current) => ({ ...current, Décision: !folded })); }}>
+          <button type="button">Retenir</button>
+        </WorkspacePanel>} />
+    );
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps open the sheet used last as it turns narrow, and opens again what it folded once it turns wide", () => {
+    const turn = tablet({ current: 1180 });
+    const choices: Array<[string, boolean]> = [];
+    render(<Screen choices={choices} />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    // The member works in « Lignes » last, though « Décision » comes after it in the frame.
+    fireEvent.focus(screen.getByRole("button", { name: "Ligne 1" }));
+
+    turn(820);
+    expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Décision")).toHaveAttribute("aria-expanded", "false");
+    // The frame's fold is not the member's choice: the screen is not told.
+    expect(choices).toEqual([]);
+
+    turn(1180);
+    expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Décision")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps the member's own fold when the workspace turns wide, and opening a sheet folds the other", async () => {
+    const turn = tablet({ current: 820 });
+    const user = userEvent.setup();
+    const choices: Array<[string, boolean]> = [];
+    render(<Screen choices={choices} />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    await user.click(toggle("Lignes"));
+    expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Décision")).toHaveAttribute("aria-expanded", "false");
+    // The member folds « Lignes » themself.
+    await user.click(toggle("Lignes"));
+    expect(choices).toContainEqual(["Lignes", true]);
+
+    turn(1180);
+    expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Décision")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("brings back the sheet it folded once the member folds the one opened over it, so the plan stays where it was", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    render(<Workspace canvasLabel="Plan" canvas={null}
+      start={<><WorkspacePanel title="Postes">postes</WorkspacePanel><WorkspacePanel title="Réglages">réglages</WorkspacePanel></>}
+      end={<WorkspacePanel title="Poste">poste</WorkspacePanel>} />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    await user.click(toggle("Postes"));
+    await user.click(toggle("Réglages"));
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle("Réglages"));
+    expect(toggle("Réglages")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("never saves a fold of the frame as the member's choice in the browser", async () => {
+    const turn = tablet({ current: 820 });
+    const user = userEvent.setup();
+    render(<Workspace canvasLabel="Plan" canvas={null}
+      start={<WorkspacePanel title="Calques" persistKey="essai.calques">calques</WorkspacePanel>}
+      end={<WorkspacePanel title="Résultats" persistKey="essai.resultats">résultats</WorkspacePanel>} />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    await user.click(toggle("Calques"));
+    await user.click(toggle("Résultats"));
+    expect(toggle("Calques")).toHaveAttribute("aria-expanded", "false");
+    expect(window.localStorage.getItem("workspace-panel-collapsed:essai.calques")).toBe("false");
+
+    turn(1180);
+    expect(toggle("Calques")).toHaveAttribute("aria-expanded", "true");
+    window.localStorage.clear();
   });
 });
 

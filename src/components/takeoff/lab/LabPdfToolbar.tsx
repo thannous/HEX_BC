@@ -4,7 +4,7 @@ import { useCallback, useId, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Maximize, Minus, Plus, ZoomIn } from "lucide-react";
 
 import {
-  WorkspaceToolbar, WorkspaceToolbarSeparator, WorkspaceToolbarText, WorkspaceToolButton, WorkspaceToolLink,
+  WorkspaceToolbar, WorkspaceToolbarSeparator, WorkspaceToolbarStack, WorkspaceToolbarText, WorkspaceToolButton, WorkspaceToolLink,
 } from "@/components/workspace";
 
 const ZOOMS = { min: 0.02, max: 8 };
@@ -81,7 +81,7 @@ export function LabPdfToolbar({ view, url, page, onPageChange, label = "Outils d
   ) : null;
   return (
     // Only the bars and the line take the pointer: the gaps between them leave it to the plan.
-    <div className="pointer-events-none flex max-w-full min-w-0 flex-col items-center gap-2 *:pointer-events-auto *:max-w-full">
+    <WorkspaceToolbarStack>
       {folded ? (
         <div id={rowId} hidden={!open}>
           <WorkspaceToolbar label="Outils du plan">{tools}</WorkspaceToolbar>
@@ -96,6 +96,6 @@ export function LabPdfToolbar({ view, url, page, onPageChange, label = "Outils d
             onClick={() => setOpen((value) => !value)} />
         ) : tools}
       </WorkspaceToolbar>
-    </div>
+    </WorkspaceToolbarStack>
   );
 }

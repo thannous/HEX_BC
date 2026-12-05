@@ -1,7 +1,9 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type * as React from "react";
 import { expect, it, vi } from "vitest";
 
+import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
 import { Workspace, WorkspaceToolbar } from "@/components/workspace";
 
 import DashboardAssistantWorkspace from "./DashboardAssistantWorkspace";
@@ -60,6 +62,29 @@ it("opens the assistant from the entry beside the toolbar, says it is open, and 
   expect(entry).toHaveAttribute("aria-expanded", "true");
   await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
   await waitFor(() => expect(screen.getByTestId("assistant-toggle")).toHaveFocus());
+});
+
+// The second review: folded in « Plan seul », the chatbox sent the focus to the header's toggle, which the shell had
+// taken off the screen, so it fell to the page.
+it("brings the focus back to the entry beside the toolbar when the header's toggle is off the screen", async () => {
+  // The shell, reduced to what steps aside in « Plan seul »: its header, which holds the assistant's toggle.
+  function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
+    const host = usePageAloneHost();
+    return <>
+      <header hidden={host.alone}><Header /></header>
+      <main><PageAloneProvider value={host.channel}>{children}</PageAloneProvider></main>
+    </>;
+  }
+  const user = userEvent.setup();
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Shell><ToolScreen /></Shell></DashboardAssistantWorkspace>);
+  const entry = await screen.findByRole("button", { name: "Message à l’assistant" });
+  await user.click(screen.getByRole("button", { name: "Plan seul" }));
+  expect(screen.getByTestId("assistant-toggle")).not.toBeVisible();
+
+  await user.keyboard("{Control>}j{/Control}");
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toHaveFocus());
+  await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
+  await waitFor(() => expect(entry).toHaveFocus());
 });
 
 it("floats over the place the frame shows, and becomes the page's bar again once the screen leaves", async () => {

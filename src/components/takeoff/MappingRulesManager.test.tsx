@@ -268,6 +268,23 @@ describe("MappingRulesManager", () => {
     expect(updateTakeoffMappingRule).not.toHaveBeenCalled();
   });
 
+  // The second review: Escape, Escape again, then « Continuer la saisie » left the focus on the page.
+  it("brings the focus back to the field typed in after a second Escape on the question", async () => {
+    const user = userEvent.setup();
+    renderManager();
+    await user.click(await screen.findByRole("button", { name: "Modifier Renommer PVC" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    const name = within(dialog).getByLabelText("Nom de la règle");
+    await user.type(name, " ter");
+    await user.keyboard("{Escape}");
+    const question = await within(dialog).findByRole("alert");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Modifier la règle de mapping" })).toBeInTheDocument();
+    await user.click(within(question).getByRole("button", { name: "Continuer la saisie" }));
+    expect(name).toHaveFocus();
+    expect(name).toHaveValue("Renommer PVC ter");
+  });
+
   it("repeats in the dialog that the works could not be loaded", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchEstimateAssemblies).mockRejectedValue(new Error("Ouvrages indisponibles."));

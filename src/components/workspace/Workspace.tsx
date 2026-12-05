@@ -17,12 +17,29 @@ export const WORKSPACE_PANE_ATTRIBUTE = "data-workspace-pane";
 // workspace.module.css, so an open shell sidebar counts.
 const NARROW_WORKSPACE_REM = 64;
 
-/** The panels open as bottom sheets, under 64rem: each registers how to fold it. */
-type WorkspaceSheets = Map<object, () => void>;
-const WorkspaceContext = React.createContext<{ narrow: boolean; planOnly: boolean; sheets: WorkspaceSheets | null }>(
-  { narrow: false, planOnly: false, sheets: null });
-// True inside the `notice` slot: a neutral note there leaves with the interface in « Plan seul ».
-const WorkspaceNoticeContext = React.createContext(false);
+/** The panels open as bottom sheets, under 64rem: each registers how the frame folds it and opens it again, whether the
+ *  frame folded it, when the member last used it and whether a screen holds it. */
+type WorkspaceSheet = {
+  fold: () => void; unfold: () => void; frameFolded: () => boolean; usedAt: () => number; held: () => boolean;
+};
+type WorkspaceSheets = Map<object, WorkspaceSheet>;
+
+// When a panel was last opened or touched, across every Workspace of the page: only the order counts.
+let sheetUses = 0;
+/** A new mark of use, later than every one before it. */
+export function nextSheetUse(): number {
+  sheetUses += 1;
+  return sheetUses;
+}
+const WorkspaceContext = React.createContext<{ narrow: boolean; sheets: WorkspaceSheets | null }>(
+  { narrow: false, sheets: null });
+
+/** Marks a part of the `notice` slot that warns: « Plan seul » keeps it, as it keeps an alert (workspace.module.css). */
+export const WORKSPACE_WARNS_ATTRIBUTE = "data-workspace-warns";
+
+/** On the Workspace's root while it is narrower than 64rem, from its first measured render: its side slots are then
+ *  bottom sheets, not columns. What measures the free canvas (and a journey) reads this, never where a box sits. */
+export const WORKSPACE_NARROW_ATTRIBUTE = "data-workspace-narrow";
 
 /** The resizable end column of a Workspace: its width in pixels, kept by the screen. */
 export type WorkspaceEndResize = {
@@ -46,28 +63,47 @@ export function useWorkspaceNarrow(): boolean {
   return React.useContext(WorkspaceContext).narrow;
 }
 
-/** Whether a part of the `notice` slot with this tone leaves the screen now: the neutral ones do in « Plan seul »; a
- *  warning or a refusal always stays. */
-export function useWorkspaceNoticeHidden(tone: "neutral" | "warning" | "danger"): boolean {
-  const inNotice = React.useContext(WorkspaceNoticeContext);
-  return React.useContext(WorkspaceContext).planOnly && inNotice && tone === "neutral";
-}
-
 /**
- * Under 64rem, one sheet at a time: a panel that opens folds the others (a panel a screen holds open, `locked`, stays),
- * so the plan keeps the screen and the sheet shown its height. Called by WorkspacePanel with its open state and how
- * to fold it.
+ * Under 64rem, one sheet at a time, so the plan keeps the screen and the sheet shown its height: the panel used last
+ * stays open and the others fold. A panel that opens is the one used last; when the workspace turns narrow with several
+ * open, the one the member opened or touched last stays (tree order only among panels never used). A panel a screen
+ * holds as it is (`locked`) neither folds nor is folded: its task needs it, and it shows beside the other sheet.
+ * A fold of the frame's is not the member's: the panel opens again once the workspace turns wide, and when the sheet
+ * that took its place is folded (by the member or the screen), the panel it folded last comes back, so opening a sheet
+ * and folding it leaves the plan as it was. Called by WorkspacePanel with its open state and its sheet.
  */
-export function useWorkspaceSheet(open: boolean, fold: () => void) {
+export function useWorkspaceSheet(open: boolean, sheet: WorkspaceSheet) {
   const { narrow, sheets } = React.useContext(WorkspaceContext);
-  const folder = React.useRef(fold);
-  React.useLayoutEffect(() => { folder.current = fold; });
+  const latest = React.useRef({ sheet, open, narrow });
+  React.useLayoutEffect(() => { latest.current = { sheet, open, narrow }; });
   React.useEffect(() => {
     if (!narrow || !open || !sheets) return;
-    const self = {};
-    for (const [, other] of sheets) other();
-    sheets.set(self, () => folder.current());
-    return () => { sheets.delete(self); };
+    const self: WorkspaceSheet = {
+      fold: () => latest.current.sheet.fold(), unfold: () => latest.current.sheet.unfold(),
+      frameFolded: () => latest.current.sheet.frameFolded(), usedAt: () => latest.current.sheet.usedAt(),
+      held: () => latest.current.sheet.held(),
+    };
+    // Held sheets stay whatever happens and decide nothing, shown beside the other: among the others, the one used last
+    // stays.
+    const others = [...sheets.values()].filter((other) => !other.held());
+    const displaced: WorkspaceSheet[] = [];
+    if (!self.held()) {
+      if (others.some((other) => other.usedAt() > self.usedAt())) self.fold();
+      else for (const other of others) {
+        other.fold();
+        displaced.push(other);
+      }
+    }
+    sheets.set(self, self);
+    return () => {
+      sheets.delete(self);
+      // Folded while the workspace stays narrow, by the member or the screen (not by the frame for another sheet): the
+      // sheet it folded last, still folded by the frame, comes back.
+      const now = latest.current;
+      if (now.open || !now.narrow || self.frameFolded()) return;
+      const back = displaced.filter((other) => other.frameFolded()).sort((a, b) => b.usedAt() - a.usedAt())[0];
+      back?.unfold();
+    };
   }, [narrow, open, sheets]);
 }
 
@@ -89,7 +125,8 @@ export type WorkspaceProps = {
   /** Top end, opposite the tabs: a WorkspaceStrip with the screen's name and its main action. */
   topEnd?: React.ReactNode;
   /** Top centre of the canvas, under the top row: a WorkspaceNote about the document (loading, unavailable). Several
-   *  notes stack. */
+   *  notes stack. In « Plan seul » only what warns stays: a toned note, a strip given `warns`, an alert, or what holds
+   *  one of them. */
   notice?: React.ReactNode;
   /** From 64rem, makes the end column as wide as the screen keeps it, for results that need more than the token's
    *  width, with a separator along its start edge (pointer, arrows, Home and End). The column never grows so wide
@@ -105,8 +142,8 @@ export type WorkspaceProps = {
  * F6 moves the focus to the next pane (canvas, tabs, top strip, start panels, end panels, toolbar) and Shift+F6
  * to the previous one, as desktop applications cycle their panes; each pane gets back the element it last focused.
  *
- * « Plan seul » (the toggle beside the toolbar, or M) gives the plan the whole screen: the panels, the tabs, the neutral
- * notes and the shell around the page leave; the strip, the toolbar, the warnings and the assistant stay. Everything
+ * « Plan seul » (the toggle beside the toolbar, or M) gives the plan the whole screen: the panels, the tabs, the notices
+ * that do not warn and the shell around the page leave; the strip, the toolbar, the warnings and the assistant stay. Everything
  * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
@@ -124,7 +161,7 @@ export function Workspace({
   usePageAlone(planOnly);
   useFocusLeavesHiddenParts(planOnly, toggleRef);
   const [sheets] = React.useState<WorkspaceSheets>(() => new Map());
-  const context = React.useMemo(() => ({ narrow, planOnly, sheets }), [narrow, planOnly, sheets]);
+  const context = React.useMemo(() => ({ narrow, sheets }), [narrow, sheets]);
   const resizable = endResize && end && !narrow ? endResize : null;
   const widest = resizable ? widestEnd(layout, resizable.min) : null;
   const endMax = resizable?.max === undefined ? widest : Math.max(resizable.min, Math.min(resizable.max, widest ?? resizable.max));
@@ -137,6 +174,7 @@ export function Workspace({
         className={cn(styles.root, className)}
         data-workspace=""
         data-plan-only={planOnly ? "" : undefined}
+        {...{ [WORKSPACE_NARROW_ATTRIBUTE]: narrow ? "" : undefined }}
         style={endWidth === null ? undefined : ({ "--workspace-end-size": `${endWidth}px` } as React.CSSProperties)}
       >
         <div className={styles.canvas} role="region" aria-label={canvasLabel} tabIndex={-1} {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}>
@@ -153,7 +191,7 @@ export function Workspace({
           ) : null}
           {notice ? (
             <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">
-              <WorkspaceNoticeContext.Provider value>{notice}</WorkspaceNoticeContext.Provider>
+              {notice}
             </div>
           ) : null}
           {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly}>{start}</div> : null}

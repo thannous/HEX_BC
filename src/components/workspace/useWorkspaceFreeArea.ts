@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { WORKSPACE_NARROW_ATTRIBUTE } from "./Workspace";
+
 /** How far the uncovered part of the canvas lies from each edge of the measured element, in pixels. */
 export type WorkspaceFreeInsets = { top: number; right: number; bottom: number; left: number };
 
@@ -41,10 +43,18 @@ export function measureWorkspaceFreeArea(element: HTMLElement): WorkspaceFreeIns
   const overlay = root.querySelector("[data-workspace-overlay]");
   const gap = overlay ? Number.parseFloat(getComputedStyle(overlay).paddingInlineStart) || 0 : 0;
   let free: Box = { left: bounds.left + gap, top: bounds.top + gap, right: bounds.right - gap, bottom: bounds.bottom - gap };
+  // Under 64rem the side slots are bottom sheets (the frame says so): each takes its height from the bottom, whatever its
+  // size. A sheet at its cap on a tablet held upright would otherwise keep more room cut as a column, and the plan would
+  // be fitted beside it, under the other sheet.
+  const narrow = root.hasAttribute(WORKSPACE_NARROW_ATTRIBUTE);
+  const isSheet = (part: Element) => narrow && part.parentElement?.matches("[data-workspace-slot=start], [data-workspace-slot=end]") === true;
   // The largest parts first: they decide the shape, the small ones only trim it.
-  const parts = floatingParts(root).map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0)
-    .sort((left, right) => area(right) - area(left));
-  for (const part of parts) free = cutAround(free, part, gap);
+  const parts = floatingParts(root).map((part) => ({ sheet: isSheet(part), box: part.getBoundingClientRect() }))
+    .filter(({ box }) => box.width > 0 && box.height > 0)
+    .sort((left, right) => area(right.box) - area(left.box));
+  for (const { sheet, box } of parts) {
+    free = sheet ? { ...free, bottom: Math.min(free.bottom, box.top - gap) } : cutAround(free, box, gap);
+  }
   return {
     top: Math.round(free.top - bounds.top),
     right: Math.round(bounds.right - free.right),
@@ -87,11 +97,15 @@ export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): 
     });
     const overlay = root.querySelector("[data-workspace-overlay]");
     if (overlay) mutation.observe(overlay, { childList: true, subtree: true });
+    // The frame may say its side slots turned into sheets (or back) after the boxes moved: measure again then.
+    const layout = new MutationObserver(measure);
+    layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE] });
     observeParts();
     measure();
     return () => {
       resize.disconnect();
       mutation.disconnect();
+      layout.disconnect();
     };
   }, [ref]);
   return free;

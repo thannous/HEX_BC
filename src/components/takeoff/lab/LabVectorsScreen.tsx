@@ -256,9 +256,11 @@ export function LabVectorsScreen() {
   const launchLine = blocked ?? `${pending} groupe${pending > 1 ? "s" : ""} sans classe par mots-clés · page ${page} · campagne ${campaign}.`;
 
   // The page's facts, one quiet strip at the top of the canvas, clear of the plan's centre. Named, as a pane of F6, and
-  // kept while another page is read: the plan's free area, which « Ajuster » fits, does not change with the page.
+  // kept while another page is read: the plan's free area, which « Ajuster » fits, does not change with the page. It
+  // warns while it shows an unverified scale or a cut geometry: « Plan seul » keeps it then.
   const facts = document ? (
-    <WorkspaceStrip label="Lecture vectorielle" className="flex-wrap text-xs">
+    <WorkspaceStrip label="Lecture vectorielle" className="flex-wrap text-xs"
+      warns={scale?.status === "unverified" || Boolean(reading?.segments.capped)}>
       {reading ? (
         <>
           {scale ? (
@@ -385,6 +387,8 @@ export function LabVectorsScreen() {
   return (
     <Workspace
       canvasLabel="Plan et groupes de tracés"
+      // No document chosen, the canvas is only a sentence: no « Plan seul » over it.
+      planOnly={url !== null}
       canvas={<LabPdfCanvas url={url} page={page} view={pdfView} overlay={overlay} />}
       top={<LabScreens />}
       topEnd={<LabStateStrip />}
