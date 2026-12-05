@@ -1,22 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useId, useMemo } from "react";
 
-import { updateDirectionAlertStatusAction } from "@/app/dashboard/_actions/direction";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/components/feedback/toast-provider";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
-import type { TakeoffRiskStatus } from "@/lib/takeoff/types";
 import { takeoffExceptionsLinkHref } from "@/lib/takeoff/review-link";
-import { cn } from "@/lib/utils";
+
+import { canDecideDirectionAlert, DirectionAlertNoteForm, useDirectionAlertDecision } from "./DirectionAlertDecision";
 
 type Props = {
   alerts: DirectionSyntheticAlert[];
-  compact?: boolean;
 };
 
 const LEVEL_VARIANT = {
@@ -50,107 +45,21 @@ export function directionAlertHref(alert: DirectionSyntheticAlert) {
   return `/dashboard/affaires/${alert.projectId}`;
 }
 
-export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
-  const [isPending, startTransition] = useTransition();
-  const [editorKey, setEditorKey] = useState<string | null>(null);
-  const [nextStatus, setNextStatus] = useState<Exclude<TakeoffRiskStatus, "to_process"> | null>(
-    null
-  );
-  const [note, setNote] = useState("");
-  const toast = useToast();
+/** The direction dashboard's portfolio alerts, four at most, each decided in place. */
+export function RiskAlertBanner({ alerts }: Readonly<Props>) {
+  const decision = useDirectionAlertDecision();
   const headingId = useId();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const activeTriggerKeyRef = useRef<string | null>(null);
-  const pendingFocusTriggerKeyRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!editorKey) {
-      return;
-    }
-
-    textareaRef.current?.focus();
-  }, [editorKey]);
-
-  const visibleAlerts = useMemo(
-    () => (compact ? alerts.slice(0, 2) : alerts.slice(0, 4)),
-    [alerts, compact]
-  );
+  const visibleAlerts = useMemo(() => alerts.slice(0, 4), [alerts]);
 
   if (visibleAlerts.length === 0) {
     return null;
   }
 
-  function closeEditor() {
-    pendingFocusTriggerKeyRef.current = activeTriggerKeyRef.current;
-    activeTriggerKeyRef.current = null;
-    setEditorKey(null);
-    setNextStatus(null);
-    setNote("");
-  }
-
-  function registerTriggerRef(triggerKey: string, node: HTMLButtonElement | null) {
-    triggerRefs.current[triggerKey] = node;
-
-    if (node && pendingFocusTriggerKeyRef.current === triggerKey) {
-      node.focus();
-      pendingFocusTriggerKeyRef.current = null;
-    }
-  }
-
-  function handleReset(alert: DirectionSyntheticAlert) {
-    if (!alert.jobId || alert.alertIds.length === 0) {
-      return;
-    }
-    const jobId = alert.jobId;
-
-    startTransition(async () => {
-      try {
-        await updateDirectionAlertStatusAction({
-          projectId: alert.projectId,
-          versionId: alert.versionId,
-          jobId,
-          alertIds: alert.alertIds,
-          status: "to_process",
-        });
-        toast.success({ title: `Alerte remise « À traiter » pour ${alert.projectName}.` });
-      } catch {
-        toast.error({ title: "Impossible de mettre à jour cette alerte." });
-      }
-    });
-  }
-
-  function handleConfirm(alert: DirectionSyntheticAlert) {
-    if (!alert.jobId || alert.alertIds.length === 0 || !nextStatus || note.trim().length === 0) {
-      return;
-    }
-    const jobId = alert.jobId;
-
-    startTransition(async () => {
-      try {
-        await updateDirectionAlertStatusAction({
-          projectId: alert.projectId,
-          versionId: alert.versionId,
-          jobId,
-          alertIds: alert.alertIds,
-          status: nextStatus,
-          reviewNote: note.trim(),
-        });
-        toast.success({ title: `Statut mis à jour pour ${alert.projectName}.` });
-        closeEditor();
-      } catch {
-        toast.error({ title: "Impossible de mettre à jour cette alerte." });
-      }
-    });
-  }
-
   return (
     <section
       aria-labelledby={headingId}
-      data-slot="card" className={cn(
-        "min-w-0 rounded-card border border-border bg-surface shadow-card",
-        compact ? "p-4" : "p-4 sm:p-6"
-      )}
+      data-slot="card"
+      className="min-w-0 rounded-card border border-border bg-surface p-4 shadow-card sm:p-6"
     >
       <div>
         <h2 id={headingId} className="text-base font-semibold text-foreground">
@@ -161,12 +70,13 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
         </p>
       </div>
 
-      <div className={cn("mt-4 grid gap-4", !compact && "lg:grid-cols-2")}>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         {visibleAlerts.map((alert) => {
-          const isEditing = editorKey === alert.alertKey;
+          const editingStatus = decision.editingStatus(alert);
           const href = directionAlertHref(alert);
           const assumedTriggerKey = `${alert.alertKey}:assumed`;
           const falsePositiveTriggerKey = `${alert.alertKey}:false_positive`;
+          const resetTriggerKey = `${alert.alertKey}:to_process`;
 
           return (
             <article
@@ -210,74 +120,40 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
                 </Link>
               </div>
 
-              {alert.jobId && alert.alertIds.length > 0 ? (
+              {canDecideDirectionAlert(alert) ? (
                 <div className="mt-4 border-t border-border pt-4">
-                  {isEditing && nextStatus ? (
-                    <div className="space-y-4">
-                      <Field className="gap-2">
-                        <FieldLabel
-                          htmlFor={`${alert.alertKey}-note`}
-                          className="text-xs font-semibold text-foreground-secondary"
-                        >
-                          Note de décision
-                        </FieldLabel>
-                        <Textarea
-                          id={`${alert.alertKey}-note`}
-                          ref={textareaRef}
-                          value={note}
-                          onChange={(event) => setNote(event.target.value)}
-                          rows={3}
-                          className="min-h-20 resize-none text-sm"
-                          placeholder="Expliquez pourquoi cette alerte est assumée ou fausse."
-                        />
-                      </Field>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          disabled={note.trim().length === 0}
-                          loading={isPending}
-                          onClick={() => handleConfirm(alert)}
-                        >
-                          {nextStatus === "assumed" ? "Confirmer l’hypothèse" : "Confirmer la fausse alerte"}
-                        </Button>
-                        <Button type="button" variant="outline" onClick={closeEditor}>
-                          Annuler
-                        </Button>
-                      </div>
-                    </div>
+                  {editingStatus ? (
+                    <DirectionAlertNoteForm
+                      alert={alert}
+                      decision={decision}
+                      confirmLabel={editingStatus === "assumed" ? "Confirmer l’hypothèse" : "Confirmer la fausse alerte"}
+                    />
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={isPending}
-                        onClick={() => handleReset(alert)}
+                        ref={decision.triggerRef(resetTriggerKey)}
+                        disabled={decision.isPending}
+                        onClick={() => decision.reset(alert, resetTriggerKey)}
                       >
                         Marquer à traiter
                       </Button>
                       <Button
                         type="button"
                         variant="outline"
-                        ref={(node) => registerTriggerRef(assumedTriggerKey, node)}
-                        disabled={isPending}
-                        onClick={() => {
-                          activeTriggerKeyRef.current = assumedTriggerKey;
-                          setEditorKey(alert.alertKey);
-                          setNextStatus("assumed");
-                        }}
+                        ref={decision.triggerRef(assumedTriggerKey)}
+                        disabled={decision.isPending}
+                        onClick={() => decision.open(alert, "assumed", assumedTriggerKey)}
                       >
                         Marquer comme assumée
                       </Button>
                       <Button
                         type="button"
                         variant="outline"
-                        ref={(node) => registerTriggerRef(falsePositiveTriggerKey, node)}
-                        disabled={isPending}
-                        onClick={() => {
-                          activeTriggerKeyRef.current = falsePositiveTriggerKey;
-                          setEditorKey(alert.alertKey);
-                          setNextStatus("false_positive");
-                        }}
+                        ref={decision.triggerRef(falsePositiveTriggerKey)}
+                        disabled={decision.isPending}
+                        onClick={() => decision.open(alert, "false_positive", falsePositiveTriggerKey)}
                       >
                         Marquer comme fausse alerte
                       </Button>

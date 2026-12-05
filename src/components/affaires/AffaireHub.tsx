@@ -57,11 +57,8 @@ import {
 } from "./affaire-workflow";
 import { AffaireCreatedOnboardingBanner } from "./AffaireCreatedOnboardingBanner";
 import { AffaireHubActionBar, AffaireHubFirstVersionActionBar } from "./AffaireHubActionBar";
-import {
-  DpgfSourceCard,
-  FinancialSummaryCard,
-  VersionTimelineCard,
-} from "./AffaireHubSections";
+import { DpgfSourceCard, FinancialSummaryCard, VersionTimelineCard } from "./AffaireHubSections";
+import { affaireEstimateSectionHasInk } from "./affaire-hub-ink";
 import { getAffaireDossierState } from "@/lib/affaires/intake";
 import { AFFAIRE_TAKEOFF_ZONE_ID, affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
@@ -1003,7 +1000,8 @@ export function AffaireHub({
     documents: intakeWorkspace.documents.filter((document) => !document.isBeingDeleted),
     briefStatus: intakeWorkspace.briefDraft?.status ?? null,
   }) : null;
-
+  // One ink per page: the Chiffrage section's own step (the métré zone's, or « Démarrer ») quiets the version bar.
+  const sectionInk = affaireEstimateSectionHasInk({ zone: takeoffEnabled && liveDossier && showTakeoffZone ? { projectId: summary.project.id, data: takeoffZone ?? null, dossier: takeoffDossierState, planFileCount: plansSummary?.planFileCount ?? 0, canOperate: !isReadOnlyReview } : null, versionsCount: summary.versionsCount, timelineShown: !isFreshStartState && (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") });
 
   const [intakeDpgfCandidates, setIntakeDpgfCandidates] = useState<IntakeDpgfCandidate[]>([]);
   const [importResult, setImportResult] =
@@ -1035,14 +1033,13 @@ export function AffaireHub({
     setShowImportFlow(true);
   };
 
-
   const journey = buildAffaireJourney({ intakeWorkspace: intakeWorkspace ?? null, dpgfSource, plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, currentVersion: summary.currentVersion ?? null, lineCount: summary.lineCount, structureMode: summary.structureMode, finishLineSummary, takeoffEnabled, plansError });
   const workbenchToolbar = (
               !showImportFlow ? (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     {summary.versionsCount === 0 ? (
-                      <AffaireHubFirstVersionActionBar projectId={summary.project.id} />
+                      <AffaireHubFirstVersionActionBar projectId={summary.project.id} quiet={sectionInk} />
                     ) : summary.versionsCount > 0 ? (
                       <AffaireHubActionBar
                         summary={summary}
@@ -1053,7 +1050,7 @@ export function AffaireHub({
                         pendingAction={pendingAction}
                         onDuplicate={() => runWithFeedback(handleDuplicate)}
                         onCreateVariant={() => runWithFeedback(handleCreateVariant)}
-                        onOpenTakeoffZone={revealTakeoffZone}
+                        onOpenTakeoffZone={revealTakeoffZone} quiet={sectionInk}
                       />
                     ) : null}
                     {commandBarSuggestions.length > 0 && (

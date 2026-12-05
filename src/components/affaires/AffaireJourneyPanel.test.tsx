@@ -11,6 +11,7 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
   ),
 }));
 vi.mock("@/app/dashboard/_actions/direction", () => ({ updateDirectionAlertStatusAction: vi.fn() }));
+vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("./AffaireFinishLineActions", () => ({ AffaireFinishLineActions: () => null }));
 vi.mock("./AffaireOrderDraftsPanel", () => ({ AffaireOrderDraftsPanel: () => null }));
 
