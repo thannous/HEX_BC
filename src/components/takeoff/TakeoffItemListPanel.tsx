@@ -7,6 +7,7 @@ import { ItemListToolButtons, ItemListTools, ItemListToolSections } from "@/comp
 import { ClaimTakeoffPageStep } from "@/components/takeoff/TakeoffActivityCenterStep";
 import { Disclosure } from "@/components/ui/disclosure";
 import { OneLine } from "@/components/ui/one-line";
+import { registerColumnTells } from "@/components/ui/register-columns";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { RevealOnHash } from "@/components/ui/reveal-on-hash";
 import { StateSign } from "@/components/ui/state-sign";
@@ -259,6 +260,15 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   const showSource = (!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
     && (!list.current?.templateApplication || list.sources.kind !== "template");
   const sourceLine = [list.originLine, ...(showSource ? sourceParts(list) : [])].filter(Boolean);
+  // The register's rule for columns, over the whole list (registerColumnTells): no column of dashes where no item carries
+  // a quantitative reference, and no « Origine » that would say on every row the template version the line above names.
+  const said = sourceLine.filter((part): part is string => typeof part === "string").join(" ");
+  const showReference = registerColumnTells(items.map(({ referenceQuantity }) => referenceQuantity));
+  const showOrigin = registerColumnTells(items.map((item) => originText(item, list, sourceFormat)), () => {
+    const version = items[0]?.origin.kind === "template" ? items[0].origin.version : null;
+    return version !== null && items.every(({ origin }) => origin.kind === "template" && origin.version === version)
+      && /gabarit/i.test(said) && said.includes(`version ${version}`);
+  });
   const history = list.history.length + list.continuities.length;
 
   return (
@@ -374,8 +384,8 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                   <th scope="col" data-sticky="start" className="takeoff-item-list-label">Poste</th>
                   <th scope="col" data-fold-below="48">Section</th>
                   <th scope="col" className="takeoff-item-list-unit">Unité</th>
-                  <th scope="col" data-figure>Référence quantitative</th>
-                  <th scope="col" data-fold-below="60">Origine</th>
+                  {showReference ? <th scope="col" data-figure>Référence quantitative</th> : null}
+                  {showOrigin ? <th scope="col" data-fold-below="60">Origine</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -386,10 +396,14 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                       {sectionPath(item) ? <OneLine className="takeoff-item-list-section">{sectionPath(item)}</OneLine> : "—"}
                     </td>
                     <td className={item.expectedUnit ? "typo-data" : "text-muted-foreground"}>{item.expectedUnit ?? "À préciser"}</td>
-                    <td data-figure>{item.referenceQuantity === null ? "—" : referenceFormat.format(item.referenceQuantity)}</td>
-                    <td data-fold-below="60">
-                      <OriginCell item={item} list={list} sourceFormat={sourceFormat} />
-                    </td>
+                    {showReference ? (
+                      <td data-figure>{item.referenceQuantity === null ? "—" : referenceFormat.format(item.referenceQuantity)}</td>
+                    ) : null}
+                    {showOrigin ? (
+                      <td data-fold-below="60">
+                        <OriginCell item={item} list={list} sourceFormat={sourceFormat} />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
