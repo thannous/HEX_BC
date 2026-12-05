@@ -703,8 +703,7 @@ describe("TakeoffItemTable", () => {
     expect(within(toolbar).getByTestId("poste-selection-count")).toHaveTextContent(/^0 poste sélectionné/);
     expect(within(toolbar).getByRole("button", { name: /^Sélectionner les \d+ résultats du filtre$/ })).toBeEnabled();
     const gestures = ["Accepter les mesurés sans anomalie (0)", "Écarter la sélection (0)", "Demander une nouvelle mesure (0)"];
-    for (const name of gestures) expect(within(toolbar).getByRole("button", { name })).toBeDisabled();
-    expect(within(toolbar).queryByRole("button", { name: "Vider la sélection" })).toBeNull();
+    for (const name of [...gestures, "Vider la sélection"]) expect(within(toolbar).getByRole("button", { name })).toBeDisabled();
     const before = order();
     // Baignoire was not found anywhere: ticked alone, nothing can be accepted, the gesture stays in place and disabled;
     // it can be set aside.
@@ -712,8 +711,8 @@ describe("TakeoffItemTable", () => {
     expect(await within(toolbar).findByRole("button", { name: "Écarter la sélection (1)" })).toBeEnabled();
     expect(within(toolbar).getByRole("button", { name: "Accepter les mesurés sans anomalie (0)" })).toBeDisabled();
     expect(within(toolbar).getByRole("button", { name: "Vider la sélection" })).toBeEnabled();
-    // Every control already there keeps its place; what the tick brings comes after them.
-    expect(order()).toEqual([...before, "Vider la sélection"]);
+    // The same controls in the same order: the tick changes their counts and states, never their places.
+    expect(order()).toEqual(before);
   });
 
   it("says a line's designation and its reasons whole in the line's detail", async () => {
