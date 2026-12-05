@@ -58,8 +58,8 @@
 
 /* The dossier: the pieces' card takes the room, the brief stands beside it from 300 px and wraps under it below. */
 .affaire-dossier { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
-.affaire-dossier > .journey-panel:first-child { flex: 999 1 520px; }
-.affaire-dossier > .journey-panel:last-child { flex: 1 1 300px; max-width: 360px; }
+.affaire-dossier > .journey-panel:first-child { flex: 999 1 480px; }
+.affaire-dossier > .journey-panel:last-child { flex: 1 1 360px; max-width: 360px; }
 .affaire-dossier-hint { margin: calc(-1 * var(--space-2)) var(--space-6) var(--space-4); font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
 .affaire-pieces-table { width: 100%; min-width: 34rem; }
 .affaire-pieces-table .affaire-piece-check { width: 44px; padding-inline-end: 0; }
@@ -90,6 +90,8 @@
 .affaire-dossier-empty { padding: 0 var(--space-6) var(--space-6); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
 .affaire-dossier-brief { display: flex; flex-direction: column; gap: var(--space-6); }
 .affaire-dossier-blockers { display: grid; gap: var(--space-2); }
+/* Numbered points read at the size of the rows beside them. */
+.affaire-points, .affaire-dossier-blockers { font-size: var(--font-size-sm); }
 .affaire-dossier-blockers h3 { font-size: var(--font-size-sm); font-weight: 600; }
 .affaire-dossier-brief-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .affaire-dossier-brief-actions > .affaire-review-brief { width: 100%; }
@@ -99,4 +101,21 @@
   .affaire-dossier-foot { padding: var(--space-4); }
   .affaire-dossier-empty { padding: 0 var(--space-4) var(--space-4); }
   .affaire-dossier > .journey-panel:last-child { max-width: none; }
+}
+
+/* The overview: the stages' card takes the room; the dossier's marks, the total and the points to handle stand
+   beside it from 300 px and wrap under it below, as the dossier's brief. */
+.affaire-pilotage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
+.affaire-pilotage-main { flex: 999 1 480px; }
+.affaire-pilotage-aside { display: flex; flex: 1 1 360px; flex-direction: column; gap: var(--space-6); min-width: 0; max-width: 360px; }
+.affaire-pilotage-facts { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.affaire-pilotage-facts > dl { align-self: stretch; margin-bottom: var(--space-2); }
+.affaire-stage { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.affaire-stage > h3 { font-size: var(--font-size-md); font-weight: 600; line-height: var(--line-height-snug); }
+.affaire-stage > p { max-width: 60ch; font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
+.affaire-stage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }
+.affaire-stage-tools { align-self: stretch; margin-top: var(--space-2); }
+.affaire-stage-tools > summary { padding: var(--space-2) 0; font-size: var(--font-size-xs); color: var(--muted-foreground); cursor: pointer; }
+@media (max-width: 767px) {
+  .affaire-pilotage-aside { max-width: none; }
 }

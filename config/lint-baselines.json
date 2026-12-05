@@ -48,7 +48,6 @@
     "src/components/affaires/AffaireEmptyDossierStep.tsx": 2,
     "src/components/affaires/AffaireFinishLineActions.tsx": 2,
     "src/components/affaires/AffaireFlowHierarchyPanel.tsx": 4,
-    "src/components/affaires/AffaireJourneyPanel.tsx": 2,
     "src/components/affaires/AffaireOrderDraftsPanel.tsx": 6,
     "src/components/affaires/AffairesDenseTable.tsx": 1,
     "src/components/affaires/AffaireTakeoffZone.tsx": 1,

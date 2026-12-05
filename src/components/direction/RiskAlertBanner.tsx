@@ -37,7 +37,8 @@ const STATUS_VARIANT = {
   false_positive: "neutral",
 } as const;
 
-function buildAlertHref(alert: DirectionSyntheticAlert) {
+/** Where an alert is reviewed: its latest takeoff job, else the affaire. */
+export function directionAlertHref(alert: DirectionSyntheticAlert) {
   const reviewJobId = alert.latestJobId ?? alert.jobId;
 
   if (reviewJobId) {
@@ -163,7 +164,7 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
       <div className={cn("mt-4 grid gap-4", !compact && "lg:grid-cols-2")}>
         {visibleAlerts.map((alert) => {
           const isEditing = editorKey === alert.alertKey;
-          const href = buildAlertHref(alert);
+          const href = directionAlertHref(alert);
           const assumedTriggerKey = `${alert.alertKey}:assumed`;
           const falsePositiveTriggerKey = `${alert.alertKey}:false_positive`;
 

@@ -14,7 +14,6 @@ import { EstimateApprovalActions } from "@/components/estimates/EstimateApproval
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
 import { EstimateApprovalSummaryCard } from "@/components/estimates/EstimateApprovalSummaryCard";
-import { RiskAlertBanner } from "@/components/direction/RiskAlertBanner";
 import {
   createEstimateVariant,
   duplicateEstimateVersion,
@@ -1294,7 +1293,7 @@ export function AffaireHub({
               manualEstimateHref={summary.currentVersion ? `/dashboard/estimates/${summary.currentVersion.id}/edit?entry=manual` : `/dashboard/estimates/new?projectId=${summary.project.id}`}
             />
           ) : journeyRequested ? (
-            <div className="mt-4">
+            <div>
               <AffairePilotagePanel
                 workspaceView={activeSection === "submission" ? "submission" : "overview"}
                 projectId={summary.project.id}
@@ -1315,6 +1314,9 @@ export function AffaireHub({
                     : null
                 }
                 lineCount={summary.lineCount}
+                totalHtCents={summary.currentVersion?.totalHtCents ?? null}
+                marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
+                directionAlerts={directionSignals?.alerts}
                 structureMode={summary.structureMode ?? null}
                 finishLineSummary={finishLineSummary ?? null}
                 takeoffEnabled={takeoffEnabled}
@@ -1352,11 +1354,6 @@ export function AffaireHub({
           ) : null}
 
           </div>
-          {directionSignals && directionSignals.alerts.length > 0 ? (
-            <div className="mt-4">
-              <RiskAlertBanner alerts={directionSignals.alerts} compact />
-            </div>
-          ) : null}
 
           <div className="space-y-6">
             <div className="contents">
