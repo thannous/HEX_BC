@@ -12,6 +12,19 @@ import type { TakeoffRiskStatus } from "@/lib/takeoff/types";
 
 export type DirectionAlertDecisionStatus = Exclude<TakeoffRiskStatus, "to_process">;
 
+const STATUS_ORDER = ["to_process", "assumed", "false_positive"] as const satisfies readonly TakeoffRiskStatus[];
+
+/** The moves an alert offers: every status but its own. A decision takes a note; « à traiter » is set back without one. */
+export function directionAlertMoves(alert: Pick<DirectionSyntheticAlert, "status">): TakeoffRiskStatus[] {
+  return STATUS_ORDER.filter((status) => status !== alert.status);
+}
+
+/** Each surface's words for the moves: quiet links on the affaire, outline buttons on the direction dashboard. */
+const MOVE_LABELS = {
+  quiet: { to_process: "Remettre à traiter", assumed: "Assumer", false_positive: "Fausse alerte" },
+  outline: { to_process: "Marquer à traiter", assumed: "Marquer comme assumée", false_positive: "Marquer comme fausse alerte" },
+} as const satisfies Record<string, Record<TakeoffRiskStatus, string>>;
+
 /** An alert is decided on its takeoff job: without a job or alert ids there is nothing to update. */
 export function canDecideDirectionAlert(alert: DirectionSyntheticAlert): alert is DirectionSyntheticAlert & { jobId: string } {
   return Boolean(alert.jobId) && alert.alertIds.length > 0;
@@ -50,10 +63,28 @@ export function useDirectionAlertDecision() {
     }
   }, [focusRequest, editing, isPending]);
 
+  // When the alert comes back with its new status, the control that had the focus may be gone (« Assumer » once it is
+  // assumed): the focus goes to the alert's first control still in the page, never to the page's start.
+  function focusAlertControl(alertKey: string) {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const [first] = [...triggers.current].filter(([key, node]) => key.startsWith(`${alertKey}:`) && node.isConnected)
+      .map(([, node]) => node)
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    first?.focus();
+  }
+
   function triggerRef(triggerKey: string) {
     return (node: HTMLButtonElement | null) => {
-      if (node) triggers.current.set(triggerKey, node);
-      else triggers.current.delete(triggerKey);
+      if (!node) return;
+      triggers.current.set(triggerKey, node);
+      return () => {
+        if (triggers.current.get(triggerKey) === node) triggers.current.delete(triggerKey);
+        if (document.activeElement !== node) return;
+        // Once React is done: a control only attached again is still in the page, one that left it is not.
+        queueMicrotask(() => {
+          if (!node.isConnected) focusAlertControl(triggerKey.slice(0, triggerKey.lastIndexOf(":")));
+        });
+      };
     };
   }
 
@@ -127,6 +158,33 @@ export function useDirectionAlertDecision() {
 }
 
 export type DirectionAlertDecision = ReturnType<typeof useDirectionAlertDecision>;
+
+/**
+ * An alert's moves, wherever it is decided: each decision opens its note form, « à traiter » is set back at once. The
+ * one list of moves the direction dashboard and the affaire share; only their words and weight differ.
+ */
+export function DirectionAlertDecisionActions({ alert, decision, tone }: Readonly<{
+  alert: DirectionSyntheticAlert;
+  decision: DirectionAlertDecision;
+  tone: keyof typeof MOVE_LABELS;
+}>) {
+  return directionAlertMoves(alert).map((status) => {
+    const key = `${alert.alertKey}:${status}`;
+    return (
+      <Button
+        key={status}
+        type="button"
+        variant={tone === "quiet" ? "link" : "outline"}
+        size={tone === "quiet" ? "sm" : undefined}
+        ref={decision.triggerRef(key)}
+        disabled={decision.isPending}
+        onClick={() => (status === "to_process" ? decision.reset(alert, key) : decision.open(alert, status, key))}
+      >
+        {MOVE_LABELS[tone][status]}
+      </Button>
+    );
+  });
+}
 
 /** The note form of a decision: a required note, then confirm and cancel. */
 export function DirectionAlertNoteForm({ alert, decision, confirmLabel, confirmVariant = "primary", className }: Readonly<{
