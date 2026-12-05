@@ -129,9 +129,10 @@ function PageRows({ data, pages, jobHref }: Readonly<{ data: TakeoffPageContribu
   );
 }
 
-function Frame({ className, children }: Readonly<{ className?: string; children: React.ReactNode }>) {
+function Frame({ className, posed, children }: Readonly<{ className?: string; posed?: boolean; children: React.ReactNode }>) {
   return (
-    <section aria-label={TITLE} className={cn("flex items-start gap-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-4 text-sm", className)}>
+    <section aria-label={TITLE} className={cn("flex items-start gap-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-4 text-sm",
+      posed && "rounded-card border-border bg-surface p-6", className)}>
       <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warning" />
       <div className="min-w-0 flex-1 space-y-2">
         <h2 className="font-semibold text-foreground">{TITLE}</h2>
@@ -145,9 +146,12 @@ function NotCompared({ count }: Readonly<{ count: number }>) {
   return count > 0 ? <p className="text-xs text-muted-foreground">{plural(count, "ligne")} de ce métré sans plan ni page : non comparée{count > 1 ? "s" : ""}.</p> : null;
 }
 
-/** Both reviews (targeted and complete): a banner at the head, one row per page, with a link to the earlier takeoff. */
-export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobHref, className }: Readonly<{
-  read: Read; items: readonly Item[]; applied: boolean; jobHref: (job: Job) => string; className?: string;
+/**
+ * Both reviews (targeted and complete): a banner at the head, one row per page, with a link to the earlier takeoff.
+ * `posed` lays it as a posée card among the register's cards: its sign keeps the warning, not its ground.
+ */
+export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobHref, className, posed }: Readonly<{
+  read: Read; items: readonly Item[]; applied: boolean; jobHref: (job: Job) => string; className?: string; posed?: boolean;
 }>) {
   const shown = useMemo(() => pagesToShow(read.data, items, applied), [applied, items, read.data]);
   // The pages the estimator decided to keep both, with the reason: no double count, a decision (PR 2).
@@ -160,7 +164,7 @@ export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobH
   if (!read.data || (shown.pages.length === 0 && shown.unidentified === 0)) return null;
   if (shown.pages.length === 0) return <div className={className}><NotCompared count={shown.unidentified} /></div>;
   return (
-    <Frame className={className}>
+    <Frame className={className} posed={posed}>
       <PageRows data={read.data} pages={shown.pages} jobHref={jobHref} />
       <p className="text-foreground-secondary">
         {/* TI-682: never a choice a page may not offer (the DPGF dead end, PR #259): the assistant says which, page by page. */}

@@ -13,10 +13,9 @@ import { TakeoffTableView } from "@/components/takeoff/TakeoffTableView";
 import TakeoffDiffView from "@/components/takeoff/TakeoffDiffView";
 import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Card } from "@/components/ui/card";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { StateSign } from "@/components/ui/state-sign";
 import type {
   TakeoffDpgfComparisonResponse,
   TakeoffDpgfComparisonView,
@@ -24,6 +23,9 @@ import type {
   TakeoffJobSummary,
   TakeoffTable,
 } from "@/lib/takeoff/types";
+
+import "./review/takeoff-review-register.css";
+import "./review/takeoff-review-expert.css";
 
 const TakeoffDpgfCompareView = dynamic(
   () => import("@/components/takeoff/TakeoffDpgfCompareView"),
@@ -78,7 +80,15 @@ export type TakeoffReviewExpertProps = {
   onOpenEvidencePanel: (itemId: string) => void;
 };
 
-function SummaryStatsBar({
+const VIEW_LABELS: Record<ViewTab, string> = {
+  tables: "Tables",
+  items: "Items",
+  compare: "Comparaison",
+  dpgf: "Comparaison DPGF",
+};
+
+/** The counts of the version on one quiet line beside the tabs, figures in data type: no coloured bar of counts. */
+function SummaryFacts({
   items,
   tablesCount,
   jobLevel,
@@ -91,65 +101,47 @@ function SummaryStatsBar({
 }) {
   const total = items.length;
   const included = items.filter((i) => !i.is_excluded).length;
-  const excluded = items.filter((i) => i.is_excluded).length;
   const verified = items.filter((i) => i.is_verified).length;
   // The same count as the table's « Avec anomalies » filter.
   const withAnomalies = items.filter((i) => detectAnomalies(i, anomalyContext).length > 0).length;
 
   const isLevelC = jobLevel === "C";
-  const evidenceCount = isLevelC
-    ? items.filter((i) => !!i.evidence).length
-    : 0;
   const evidencePct = isLevelC && total > 0
-    ? Math.round((evidenceCount / total) * 100)
+    ? Math.round((items.filter((i) => !!i.evidence).length / total) * 100)
     : 0;
   const lowConfidenceCount = isLevelC
     ? items.filter((i) => i.confidence !== null && i.confidence < 0.5).length
     : 0;
 
-  return (
-    <div className="flex flex-wrap gap-4 rounded-control border border-border bg-surface-subtle px-4 py-4 text-sm">
-      {tablesCount > 0 && (
-        <span>
-          <span className="font-medium text-foreground">{tablesCount}</span>{" "}
-          <span className="text-muted-foreground">Tables</span>
-        </span>
-      )}
-      <span>
-        <span className="font-medium text-foreground">{total}</span>{" "}
-        <span className="text-muted-foreground">Total</span>
-      </span>
-      <span>
-        <span className="font-medium text-success">{included}</span>{" "}
-        <span className="text-muted-foreground">Inclus</span>
-      </span>
-      <span>
-        <span className="font-medium text-muted-foreground">{excluded}</span>{" "}
-        <span className="text-muted-foreground">Exclus</span>
-      </span>
-      <span>
-        <span className="font-medium text-info">{verified}</span>{" "}
-        <span className="text-muted-foreground">Vérifiés</span>
-      </span>
-      <span>
-        <span className="font-medium text-warning">{withAnomalies}</span>{" "}
-        <span className="text-muted-foreground">Anomalies</span>
-      </span>
+  const facts: Array<{ label: string; value: string | number }> = [
+    ...(tablesCount > 0 ? [{ label: "Tables", value: tablesCount }] : []),
+    { label: "Total", value: total },
+    { label: "Inclus", value: included },
+    { label: "Exclus", value: total - included },
+    { label: "Vérifiés", value: verified },
+    { label: "Anomalies", value: withAnomalies },
+    ...(isLevelC ? [{ label: "Couverture preuve", value: `${evidencePct} %` }] : []),
+    ...(lowConfidenceCount > 0 ? [{ label: "Confiance faible", value: lowConfidenceCount }] : []),
+  ];
 
-      {isLevelC && (
-        <>
-          <span className="border-l border-border pl-4">
-            <span className="font-medium text-foreground">{evidencePct}%</span>{" "}
-            <span className="text-muted-foreground">Couverture preuve</span>
-          </span>
-          {lowConfidenceCount > 0 && (
-            <span>
-              <span className="font-medium text-danger">{lowConfidenceCount}</span>{" "}
-              <span className="text-muted-foreground">Confiance faible</span>
-            </span>
-          )}
-        </>
-      )}
+  return (
+    <ul className="review-facts-line" aria-label="Chiffres du métré">
+      {facts.map((fact) => (
+        <li key={fact.label}>
+          <span className="typo-data">{fact.value}</span>
+          {fact.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** An error said as a line with its sign, announced at once, without a coloured box. */
+function ErrorNote({ children }: { children: ReactNode }) {
+  return (
+    <div role="alert" className="review-note flex items-start gap-2 text-foreground">
+      <StateSign kind="blocking" className="mt-1" />
+      <div className="grid gap-1">{children}</div>
     </div>
   );
 }
@@ -190,7 +182,6 @@ export function TakeoffReviewExpert({
   const tablesCount = tables.length;
   const hasTables = tablesCount > 0;
   const hasCompareTab = compareCandidates.length > 0 || compareWithJobId !== null;
-  const hasDpgfTab = hasDestination;
   const selectedCompareCandidate =
     compareCandidates.find((job) => job.id === compareWithJobId) ?? null;
   // The apply guard's verdict, computed once for the « Anomalies » count and the table's « Avec anomalies » filter.
@@ -198,89 +189,41 @@ export function TakeoffReviewExpert({
     () => ({ blocked: reviewBlockReasons(items, confidenceThreshold, jobLevel), threshold: confidenceThreshold }),
     [items, confidenceThreshold, jobLevel]
   );
+  const views: ViewTab[] = [
+    ...(hasTables ? ["tables" as const] : []),
+    "items",
+    ...(hasCompareTab ? ["compare" as const] : []),
+    ...(hasDestination ? ["dpgf" as const] : []),
+  ];
 
   return (
-    <>
-      <SummaryStatsBar items={items} tablesCount={tablesCount} jobLevel={jobLevel} anomalyContext={anomalyContext} />
-
-      {(hasTables || hasCompareTab || hasDpgfTab) && (
-        <div
-          role="tablist"
-          aria-label="Vues de la revue"
-          className="relative flex gap-1 overflow-x-auto border-b border-border"
-        >
-          {hasTables ? (
+    <div className="review-register">
+      <div className="review-view-bar">
+        <div role="tablist" aria-label="Vues de la revue" className="review-view-tabs">
+          {views.map((view) => (
             <button
+              key={view}
               type="button"
               role="tab"
-              aria-selected={activeTab === "tables"}
-              className={`shrink-0 whitespace-nowrap px-4 py-2 text-sm font-medium transition-colors ${
-                activeTab === "tables"
-                  ? "border-b-2 border-info text-info"
-                  : "text-muted-foreground hover:text-foreground-secondary"
-              }`}
-              onClick={() => onSetActiveTab("tables")}
+              aria-selected={activeTab === view}
+              onClick={() => onSetActiveTab(view)}
             >
-              Tables
+              {view === "items" ? `Items (${items.length})` : VIEW_LABELS[view]}
             </button>
-          ) : null}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "items"}
-            className={`shrink-0 whitespace-nowrap px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === "items"
-                ? "border-b-2 border-info text-info"
-                : "text-muted-foreground hover:text-foreground-secondary"
-            }`}
-            onClick={() => onSetActiveTab("items")}
-          >
-            Items ({items.length})
-          </button>
-          {hasCompareTab ? (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "compare"}
-              className={`shrink-0 whitespace-nowrap px-4 py-2 text-sm font-medium transition-colors ${
-                activeTab === "compare"
-                  ? "border-b-2 border-info text-info"
-                  : "text-muted-foreground hover:text-foreground-secondary"
-              }`}
-              onClick={() => onSetActiveTab("compare")}
-            >
-              Comparaison
-            </button>
-          ) : null}
-          {hasDpgfTab ? (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "dpgf"}
-              className={`shrink-0 whitespace-nowrap px-4 py-2 text-sm font-medium transition-colors ${
-                activeTab === "dpgf"
-                  ? "border-b-2 border-info text-info"
-                  : "text-muted-foreground hover:text-foreground-secondary"
-              }`}
-              onClick={() => onSetActiveTab("dpgf")}
-            >
-              Comparaison DPGF
-            </button>
-          ) : null}
+          ))}
         </div>
-      )}
+        <SummaryFacts items={items} tablesCount={tablesCount} jobLevel={jobLevel} anomalyContext={anomalyContext} />
+      </div>
 
       {activeTab === "dpgf" ? (
         // TI-721: a comparison shown stays mounted while it is read again, with what is being typed in it.
         dpgfCompareData ? (
           <>
             {dpgfCompareError ? (
-              <Alert variant="danger">
-                <AlertDescription>
-                  <p>La comparaison n’a pas pu être actualisée : les lignes affichées datent d’avant l’actualisation.</p>
-                  <p>{dpgfCompareError}</p>
-                </AlertDescription>
-              </Alert>
+              <ErrorNote>
+                <p>La comparaison n’a pas pu être actualisée : les lignes affichées datent d’avant l’actualisation.</p>
+                <p className="text-muted-foreground">{dpgfCompareError}</p>
+              </ErrorNote>
             ) : null}
             <TakeoffDpgfCompareView
               data={dpgfCompareData}
@@ -291,14 +234,9 @@ export function TakeoffReviewExpert({
             />
           </>
         ) : dpgfCompareLoading ? (
-          <LoadingState
-            className="rounded-control border border-border bg-surface"
-            label="Chargement de la comparaison DPGF vs métré…"
-          />
+          <LoadingState className="review-card" label="Chargement de la comparaison DPGF vs métré…" />
         ) : dpgfCompareError ? (
-          <Alert variant="danger">
-            <AlertDescription>{dpgfCompareError}</AlertDescription>
-          </Alert>
+          <ErrorNote>{dpgfCompareError}</ErrorNote>
         ) : (
           <EmptyState
             variant="compact"
@@ -307,71 +245,58 @@ export function TakeoffReviewExpert({
           />
         )
       ) : activeTab === "compare" ? (
-        <div className="space-y-4">
-          <Card className="p-card">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <FieldLabel htmlFor="takeoff-compare-job-select">
-                  Extraction à comparer
-                </FieldLabel>
-                <NativeSelect
-                  id="takeoff-compare-job-select"
-                  size="sm"
-                  value={compareWithJobId ?? ""}
-                  onChange={(event) => {
-                    const nextValue = event.target.value.trim();
-                    onSetCompareWithJobId(nextValue.length > 0 ? nextValue : null);
-                  }}
-                >
-                  <option value="">Sélectionner une extraction</option>
-                  {selectedCompareCandidate === null && compareWithJobId ? (
-                    <option value={compareWithJobId}>
-                      Extraction {compareWithJobId}
-                    </option>
-                  ) : null}
-                  {compareCandidates.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.source_file_name ?? "Fichier inconnu"} ·{" "}
-                      {new Date(candidate.created_at).toLocaleString("fr-FR")} ·{" "}
-                      {candidate.status}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <FieldLabel htmlFor="takeoff-compare-threshold-select">
-                  Seuil de similarité
-                </FieldLabel>
-                <NativeSelect
-                  id="takeoff-compare-threshold-select"
-                  size="sm"
-                  value={String(compareThreshold)}
-                  onChange={(event) => {
-                    const nextValue = Number(event.target.value);
-                    if (!Number.isFinite(nextValue)) return;
-                    onSetCompareThreshold(nextValue);
-                  }}
-                >
-                  <option value="0.7">0.70</option>
-                  <option value="0.75">0.75</option>
-                  <option value="0.8">0.80</option>
-                  <option value="0.85">0.85</option>
-                  <option value="0.9">0.90</option>
-                </NativeSelect>
-              </div>
+        <>
+          <div className="review-filters">
+            <div className="flex min-w-0 flex-col gap-1">
+              <FieldLabel htmlFor="takeoff-compare-job-select">Extraction à comparer</FieldLabel>
+              <NativeSelect
+                id="takeoff-compare-job-select"
+                size="sm"
+                value={compareWithJobId ?? ""}
+                onChange={(event) => {
+                  const nextValue = event.target.value.trim();
+                  onSetCompareWithJobId(nextValue.length > 0 ? nextValue : null);
+                }}
+              >
+                <option value="">Sélectionner une extraction</option>
+                {selectedCompareCandidate === null && compareWithJobId ? (
+                  <option value={compareWithJobId}>Extraction {compareWithJobId}</option>
+                ) : null}
+                {compareCandidates.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.source_file_name ?? "Fichier inconnu"} ·{" "}
+                    {new Date(candidate.created_at).toLocaleString("fr-FR")} ·{" "}
+                    {candidate.status}
+                  </option>
+                ))}
+              </NativeSelect>
             </div>
-          </Card>
+
+            <div className="flex flex-col gap-1">
+              <FieldLabel htmlFor="takeoff-compare-threshold-select">Seuil de similarité</FieldLabel>
+              <NativeSelect
+                id="takeoff-compare-threshold-select"
+                size="sm"
+                value={String(compareThreshold)}
+                onChange={(event) => {
+                  const nextValue = Number(event.target.value);
+                  if (!Number.isFinite(nextValue)) return;
+                  onSetCompareThreshold(nextValue);
+                }}
+              >
+                <option value="0.7">0.70</option>
+                <option value="0.75">0.75</option>
+                <option value="0.8">0.80</option>
+                <option value="0.85">0.85</option>
+                <option value="0.9">0.90</option>
+              </NativeSelect>
+            </div>
+          </div>
 
           {compareLoading ? (
-            <LoadingState
-              className="rounded-control border border-border bg-surface"
-              label="Chargement de la comparaison…"
-            />
+            <LoadingState className="review-card" label="Chargement de la comparaison…" />
           ) : compareError ? (
-            <Alert variant="danger">
-              <AlertDescription>{compareError}</AlertDescription>
-            </Alert>
+            <ErrorNote>{compareError}</ErrorNote>
           ) : compareData ? (
             <TakeoffDiffView
               key={`${compareData.base_job_id}:${compareData.other_job_id}:${compareData.threshold}`}
@@ -388,7 +313,7 @@ export function TakeoffReviewExpert({
               description="Sélectionnez une autre extraction pour afficher les différences."
             />
           )}
-        </div>
+        </>
       ) : activeTab === "tables" && hasTables ? (
         <TakeoffTableView
           tables={tables}
@@ -410,6 +335,6 @@ export function TakeoffReviewExpert({
           anomalyContext={anomalyContext}
         />
       )}
-    </>
+    </div>
   );
 }

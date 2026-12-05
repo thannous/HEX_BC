@@ -10,6 +10,7 @@ import {
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 import { useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
+import "./review/takeoff-review-register.css";
 
 /**
  * Above the review of one plan: the other plans of the same launch request, which ones are still missing, and the way to
@@ -34,13 +35,14 @@ export function TakeoffRequestPlansNav({ projectId, jobId, viewerKey }: { projec
     takeoffReviewHref({ projectId, jobId: unit.jobId, versionId: jobs.get(unit.jobId)?.estimateVersionId ?? null });
 
   return (
-    <nav aria-label="Plans de cette analyse" className="journey-panel mb-4" data-testid="takeoff-request-plans-nav">
-      <div className="journey-panel-body space-y-2">
-        <p className="text-sm font-medium text-foreground">
+    // A quiet strip under the header, on hairlines: where this plan sits among the request's, not a card of its own.
+    <nav aria-label="Plans de cette analyse" className="review-plans-nav" data-testid="takeoff-request-plans-nav">
+      <div className="review-plans-nav-row">
+        <p className="font-semibold text-foreground">
           {here ? `Plan ${here.ordinal} sur ${units.coverage.expected} de cette analyse` : "Plans de cette analyse"}
           <span className="ml-2 font-normal text-muted-foreground" role="status">{describeTakeoffRequestActivityCoverage(request)}</span>
         </p>
-        <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <ol className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
           {units.units.map((unit) => {
             const isHere = unit.jobId === jobId;
             const canOpen = !isHere && readable.some((entry) => entry.jobId === unit.jobId);
@@ -57,19 +59,19 @@ export function TakeoffRequestPlansNav({ projectId, jobId, viewerKey }: { projec
             );
           })}
         </ol>
-        {missing.length > 0 ? (
-          <p className="text-xs text-muted-foreground" data-testid="takeoff-request-plans-missing">
-            {missing.length > 1 ? "Plans encore manquants" : "Plan encore manquant"} :{" "}
-            {missing.map((unit) => `${unit.name} (${describeTakeoffRequestUnitState(unit, jobs.get(unit.jobId) ?? null).toLowerCase()})`).join(", ")}.
-          </p>
-        ) : null}
         {previous || next ? (
-          <div className="flex flex-wrap justify-between gap-4 text-sm">
-            {previous ? <Link href={href(previous)} className="journey-text-action">Plan précédent : {previous.name}</Link> : <span />}
+          <div className="review-plans-nav-steps">
+            {previous ? <Link href={href(previous)} className="journey-text-action">Plan précédent : {previous.name}</Link> : null}
             {next ? <Link href={href(next)} className="journey-text-action">Plan suivant : {next.name}</Link> : null}
           </div>
         ) : null}
       </div>
+      {missing.length > 0 ? (
+        <p className="review-note" data-testid="takeoff-request-plans-missing">
+          {missing.length > 1 ? "Plans encore manquants" : "Plan encore manquant"} :{" "}
+          {missing.map((unit) => `${unit.name} (${describeTakeoffRequestUnitState(unit, jobs.get(unit.jobId) ?? null).toLowerCase()})`).join(", ")}.
+        </p>
+      ) : null}
     </nav>
   );
 }

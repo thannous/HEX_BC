@@ -1,0 +1,104 @@
+/* The expert views of the review (Production mode): the board's underline tabs, a quiet facts line, and what the
+   three review tables need beyond the register table. Shared layout lives in takeoff-review-register.css. */
+
+/* The tabs and the counts of the version share one line over a hairline: the counts sit at its end, or under the
+   tabs when the line is too narrow. */
+.review-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-6);
+  min-width: 0;
+  box-shadow: inset 0 -1px var(--border);
+}
+
+.review-view-bar > .review-facts-line { padding-block: var(--space-2); }
+
+/* Underline tabs of the Dossier board: 40 px, 24 px apart, the selected one in brand blue on an inset 2 px rule. */
+.review-view-tabs {
+  display: flex;
+  gap: var(--space-6);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.review-view-tabs > button {
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.review-view-tabs > button:hover { color: var(--foreground); }
+.review-view-tabs > button[aria-selected="true"] { color: var(--brand-blue); box-shadow: inset 0 -2px var(--brand-blue); }
+.review-view-tabs > button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--radius-tag); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .review-view-tabs > button { transition: color 120ms ease, box-shadow 120ms ease; }
+}
+
+/* The quiet segmented control (journey-view-switch) used as toggle buttons: the pressed one on Sable, as its
+   selected tab is. */
+.journey-view-switch > button[aria-pressed="true"] { background: var(--brand-sand); color: var(--foreground); }
+
+/* The counts of the version, one quiet line: figures in data type, their words muted. */
+.review-facts-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-xs);
+  color: var(--muted-foreground);
+}
+
+.review-facts-line > li { display: inline-flex; align-items: baseline; gap: var(--space-1); white-space: nowrap; }
+.review-facts-line .typo-data { color: var(--foreground); }
+
+/* Filters above a table: one line that wraps, its fields at their content width. */
+.review-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+/* Visually hidden headers (sr-only is absolutely positioned) must take the scroll box as containing block, or a
+   hidden header in a right-hand column widens the whole page past the viewport. */
+.review-table-scroll { position: relative; }
+
+/* A label column takes the room the figures leave and cuts its text on one line; the whole text stays in the
+   cell's editor and title. */
+.register-table td.review-cell-label { width: 100%; max-width: 0; }
+.register-table td.review-cell-label :is(.editable-cell__display, [data-slot="one-line"]) {
+  display: block;
+  min-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An editable cell keeps the row's 44 px: the input fills the cell without its own border until focused. */
+.register-table .review-cell-input {
+  width: 100%;
+  min-width: 4rem;
+  height: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  font: inherit;
+}
+
+.register-table .review-cell-input:hover { border-color: var(--border); }
+.register-table .review-cell-input:focus { border-color: var(--primary); background: var(--surface); outline: none; }

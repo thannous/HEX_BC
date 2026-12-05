@@ -4,7 +4,6 @@ import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useMemo, useTransition } from "react";
 
 import { EmptyState } from "@/components/layout/empty-state";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/feedback/toast-provider";
 import { ReviewItemCard } from "@/components/takeoff/ReviewItemCard";
@@ -12,6 +11,8 @@ import { ReviewProgressBar } from "@/components/takeoff/ReviewProgressBar";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import type { TakeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { FileTextIcon } from "lucide-react";
+
+import "./takeoff-review-register.css";
 
 type AssistedReviewPanelProps = {
   items: ReviewItem[];
@@ -131,52 +132,35 @@ export function AssistedReviewPanel({
   }
 
   return (
-    <div className="flex flex-col">
-      <ReviewProgressBar
-        acceptedCount={acceptedCount}
-        rejectedCount={rejectedCount}
-        markedForReviewCount={markedForReviewCount}
-        totalCount={items.length}
-      />
-
-      <div className="border-b border-border bg-surface-subtle px-4 py-2">
-        <p className="text-sm text-muted-foreground">
-          {readOnly ? "Consultez les éléments extraits des plans." : "Parcourez chaque item et décidez de le conserver ou de l'écarter."}
-          L&apos;IA a détecté {items.length} élément{items.length > 1 ? "s" : ""} dans les plans.
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {acceptedCount > 0 && (
-            <Badge variant="success" size="sm">{acceptedCount} conservé{acceptedCount > 1 ? "s" : ""}</Badge>
-          )}
-          {rejectedCount > 0 && (
-            <Badge variant="danger" size="sm">{rejectedCount} écarté{rejectedCount > 1 ? "s" : ""}</Badge>
-          )}
-          {markedForReviewCount > 0 && (
-            <Badge variant="warning" size="sm">{markedForReviewCount} à revoir</Badge>
-          )}
-          {pendingCount > 0 && (
-            <Badge variant="neutral" size="sm">{pendingCount} à examiner</Badge>
+    <div className="review-register">
+      {/* Progress, counts and the bulk decision in one posée card: one band above the first card of work. */}
+      <section className="review-card" aria-labelledby="assisted-review-heading">
+        <div className="review-card-heading">
+          <h2 id="assisted-review-heading">Revue guidée</h2>
+          <span className="review-card-fact typo-data">
+            {items.length} élément{items.length > 1 ? "s" : ""}
+          </span>
+        </div>
+        <ReviewProgressBar
+          acceptedCount={acceptedCount}
+          rejectedCount={rejectedCount}
+          markedForReviewCount={markedForReviewCount}
+          totalCount={items.length}
+        />
+        <div className="review-actions justify-between">
+          <p className="review-note">
+            {readOnly ? "Consultez les éléments extraits des plans." : "Parcourez chaque item et décidez de le conserver ou de l'écarter."}{" "}
+            L&apos;IA a détecté {items.length} élément{items.length > 1 ? "s" : ""} dans les plans.
+          </p>
+          {!readOnly && pendingCount > 0 && (
+            <Button variant="outline" size="lg" onClick={handleAcceptAll} loading={isPending}>
+              Tout accepter ({pendingCount} item{pendingCount > 1 ? "s" : ""})
+            </Button>
           )}
         </div>
-      </div>
+      </section>
 
-      {!readOnly && pendingCount > 0 && (
-        <div className="px-4 py-4">
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleAcceptAll}
-            loading={isPending}
-          >
-            Tout accepter ({pendingCount} item{pendingCount > 1 ? "s" : ""})
-          </Button>
-        </div>
-      )}
-
-      <div
-        className="grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3"
-        aria-live="polite"
-      >
+      <div className="review-item-grid" aria-live="polite">
         {items.map((item) => {
           const isReviewed = reviewedIds.has(item.id);
           const isMarkedForReview = markedForReviewIds.has(item.id);
@@ -198,15 +182,17 @@ export function AssistedReviewPanel({
         })}
       </div>
 
-      <div className="sticky bottom-(--shell-bottom-offset) z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-4">
-        <p className="text-sm text-muted-foreground">
+      {/* The send stays in reach while the cards scroll: the mode's one ink button. */}
+      <div className="review-card review-apply sticky bottom-(--shell-bottom-offset) z-10">
+        <p id="assisted-apply-readiness" className="text-sm text-muted-foreground">
           {(readiness.canOpen ? readiness.guidance : readiness.message) ?? `${acceptedCount} item${acceptedCount !== 1 ? "s" : ""} prêt${acceptedCount !== 1 ? "s" : ""} à appliquer`}
         </p>
         <Button
           variant="primary"
-          size="sm"
+          size="lg"
           onClick={onApplyClick}
           disabled={acceptedCount === 0 || !readiness.canOpen}
+          aria-describedby="assisted-apply-readiness"
         >
           Envoyer au tableau de chiffrage
         </Button>

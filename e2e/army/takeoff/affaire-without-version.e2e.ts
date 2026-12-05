@@ -136,9 +136,10 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(quantity.getByText("p. 1", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Validation : Exceptions et couverture", { exact: true }).click();
   await ui.screen.getByRole("button", "Tous les signaux", { exact: true }).click();
-  const proof = ui.screen.getByRole("article", "ARMY worker pipe", { exact: true });
+  // The validation review lists its lines as table rows named by their designation; the source reads « file · p. n ».
+  const proof = ui.screen.getByRole("row", "ARMY worker pipe", { exact: true });
   await expect(proof.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
-  await expect(proof.getByText(`${name} · page 1`, { exact: true })).toBeVisible();
+  await expect(proof.getByText(`${name} · p. 1`, { exact: true })).toBeVisible();
   const fullScreenshot = await ui.app.screenshot("takeoff-affaire-complete-review");
 
   const reading = completed.items.find(item => item.designation === "ARMY worker valve");
