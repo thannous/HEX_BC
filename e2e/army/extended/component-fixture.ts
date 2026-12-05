@@ -26,8 +26,9 @@ export async function mountComponentFixture(
     entryPoints: [path.resolve(`e2e/fixtures/${input.entry}.tsx`)],
     tsconfig: path.resolve("tsconfig.json"),
     bundle: true, write: false, format: "iife", platform: "browser", jsx: "automatic",
-    // esbuild needs an output name to emit CSS Modules beside the JS, even in memory.
-    ...(input.entry === "deslop-client-list" ? { outfile: "component-fixture.js" } : {}),
+    // esbuild needs an output name to emit the style sheets the components import (CSS Modules, and the plain sheets
+    // a component imports for its own register, as Next loads them) beside the JS, even in memory.
+    ...(input.entry.startsWith("deslop-") ? { outfile: "component-fixture.js" } : {}),
     define: { "process.env.NODE_ENV": '"development"',
       ...(input.entry.startsWith("deslop-") ? { "process.env": "{}" } : {}) },
     ...(input.entry === "ui-polish" ? {
