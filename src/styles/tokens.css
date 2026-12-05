@@ -42,15 +42,18 @@
   --surface: var(--brand-canvas);
   --surface-subtle: #f5f4ee;
 
-  /* Workbook assistant */
-  --workbook-composer-surface: #25372f;
-  --workbook-composer-control: #31483e;
-  --workbook-composer-border: #456457;
-  --workbook-composer-text: #f1f6ef;
-  --workbook-composer-muted: #bccbc3;
-  --workbook-composer-send: #efbd5d;
-  --workbook-composer-send-hover: #f8ce80;
-  --workbook-composer-send-text: #262112;
+  /* The assistant's chatbox and the workbook's composer: a floating panel of the atelier register, paper and ink. The
+     accent (its sparkle, its counts, its links and its send button) is the brand's blue: the screen under it keeps its
+     one ink action. Text pairs, WCAG AA: text 17.5:1 on the surface, 15.6:1 on a control, 16.4:1 on a card; muted
+     6.3:1, 5.6:1 and 5.9:1; accent 10.9:1 on the surface, its text 10.9:1 on it (13.8:1 on hover). */
+  --workbook-composer-surface: var(--surface);
+  --workbook-composer-control: var(--muted);
+  --workbook-composer-border: var(--border);
+  --workbook-composer-text: var(--foreground);
+  --workbook-composer-muted: var(--muted-foreground);
+  --workbook-composer-send: var(--brand-accent);
+  --workbook-composer-send-hover: var(--brand-blue-dark);
+  --workbook-composer-send-text: var(--on-dark);
   /* A figure the member changed, in an assistant card. */
   --workbook-composer-send-soft: color-mix(in oklab, var(--workbook-composer-send) 22%, transparent);
   /* Assistant cards: 55 % of the control colour in the surface. */
@@ -359,12 +362,6 @@
 
   :root:has([data-app-shell][data-sidebar="open"]) {
     --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));
-  }
-
-  /* The typography workshop hides the status bar and owns the whole height, down to the gutter: from 64rem no card
-     touches an edge of the screen. */
-  :root:has([data-app-shell] [data-typography-workshop]) {
-    --shell-bottom-offset: var(--shell-gutter);
   }
 }
 

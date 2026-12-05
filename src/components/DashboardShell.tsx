@@ -19,6 +19,7 @@ import { WorkspaceGlobalNavigation } from "@/components/dashboard/WorkspaceGloba
 import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup, spaceNavigation } from "@/components/shell/AppSidebar";
 import { AppTrail } from "@/components/shell/AppTrail";
 import { PageNavigationProvider, usePageNavigationHost } from "@/components/shell/page-navigation";
+import { PageStatusProvider, usePageStatusHost } from "@/components/shell/page-status";
 import { PageTrailProvider, usePageTrailHost, type PageTrailItem } from "@/components/shell/page-trail";
 import { useHeaderHiddenOnScroll } from "@/components/shell/useHeaderHiddenOnScroll";
 import { AddressNavigation, hasAddressNavigation } from "@/components/shell/page-navigation-from-address";
@@ -267,7 +268,13 @@ export function DashboardShell({
     return [...space, { label: activeItem.label, ...(onPage ? {} : { href: activeItem.href }) }];
   }, [activeGroup, activeItem, pathname]);
   const navigationTrailEndsOnPage = navigationTrail.at(-1)?.href === undefined;
-  const page = <PageTrailProvider value={pageTrailHost.publish}>{children}</PageTrailProvider>;
+  // The facts of the document on screen, for the status bar: handed over the same way, through a channel that never changes.
+  const pageStatusHost = usePageStatusHost();
+  const page = (
+    <PageTrailProvider value={pageTrailHost.publish}>
+      <PageStatusProvider value={pageStatusHost.channel}>{children}</PageStatusProvider>
+    </PageTrailProvider>
+  );
   const canCreateAffaire = (tenantRole === "admin" || tenantRole === "engineer") && !PAGES_OFFERING_NEW_AFFAIRE.has(pathname);
   const sidebarState = sidebarChoice ??
     (isToolWorkspace || isProductionWorkspace || isPlanViewerRoute(pathname) || hasOwnNavigationRoute(pathname) ? "closed" : "auto");
@@ -489,7 +496,8 @@ export function DashboardShell({
           </main>
         </div>
         {/* After the column, not in it: the column is a size container, and from 64rem the bar is held to the screen. */}
-        <AppStatusBar tenantName={tenantName} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts} />
+        <AppStatusBar tenantName={tenantName} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
+          status={pageStatusHost.status} />
 
         {shortcutsOpen ? (
           <KeyboardShortcutsModal

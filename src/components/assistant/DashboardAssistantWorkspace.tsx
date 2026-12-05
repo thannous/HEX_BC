@@ -3,13 +3,14 @@
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Minus, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { Button } from "@/components/ui/button";
 import { useIsApplePlatform } from "@/hooks/useIsApplePlatform";
+import { cn } from "@/lib/utils";
 import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { assistantModeLabel, isAssistantShortcut, modalDialogOpen, type AssistantConversationMode } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
@@ -23,6 +24,7 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
 import { useAssistantWorkflowWebMcpTools } from "./assistant-workflow-webmcp";
 import { AssistantContextTabs, type AssistantContextTab } from "./AssistantContextTabs";
+import { AssistantEntry } from "./AssistantEntry";
 import { AssistantInteractionContext } from "./interaction-context";
 import type { MaterialDraftMemory } from "./AssistantMaterialDraft";
 import { applyMaterialCorrection, draftView, initialKeptDraft, type KeptDraft } from "./material-draft-form";
@@ -33,6 +35,7 @@ import {
   AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
   type RegisteredItemTemplatePage, type RegisteredPricingRound, type RegisteredTakeoffReview, type WorkbookStatus,
 } from "./dock-context";
+import shellStyles from "../DashboardShell.module.css";
 
 type ConversationMode = AssistantConversationMode;
 
@@ -109,7 +112,14 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const [workbookStatus, setWorkbookStatus] = useState<WorkbookStatus | null>(null);
   const [workbookControls, setWorkbookControls] = useState<HTMLDivElement | null>(null);
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
+  // A tool screen's places: over its canvas for the dock, beside its toolbar for the entry (Workspace).
+  const [workspacePlace, setWorkspacePlace] = useState<HTMLElement | null>(null);
+  const [workspaceEntry, setWorkspaceEntry] = useState<HTMLElement | null>(null);
+  const [laidOn, setLaidOn] = useState<HTMLElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const entry = useRef<HTMLButtonElement>(null);
+  // Where the focus goes back when the chatbox folds: the control that opened it, the header's by default.
+  const opener = useRef<HTMLButtonElement | null>(null);
   const location = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const lastWorkbookUrl = useRef(WORKBOOK_PATH);
@@ -341,12 +351,43 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     if (onWorkbook) lastWorkbookUrl.current = window.location.pathname + window.location.search;
   }, [onWorkbook]);
 
+  // From 64rem a tool screen offers a place over its canvas, above its toolbar and between its panels: the dock floats
+  // there and reserves nothing, so the plan never moves as it opens or folds. It stays where it is in the page (the
+  // screen's keys and its own state are untouched) and only takes the place's position and size, followed as the
+  // panels, the window or the shell's bars change it. A place the frame does not show (under 64rem) is none.
+  useLayoutEffect(() => {
+    const place = workspacePlace;
+    const anchor = location.current;
+    if (!place || !anchor) return;
+    const lay = () => {
+      const box = place.getBoundingClientRect();
+      const shown = box.width > 0 && box.height > 0;
+      if (shown) {
+        anchor.style.setProperty("--assistant-dock-left", `${box.left}px`);
+        anchor.style.setProperty("--assistant-dock-bottom", `${box.bottom}px`);
+        anchor.style.setProperty("--assistant-dock-inline-size", `${box.width}px`);
+        anchor.style.setProperty("--assistant-dock-max-block-size", `${box.height}px`);
+      }
+      setLaidOn(shown ? place : null);
+    };
+    const observer = new ResizeObserver(lay);
+    observer.observe(place);
+    window.addEventListener("resize", lay);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", lay);
+    };
+  }, [workspacePlace]);
+  const docked = canShow && workspacePlace !== null && laidOn === workspacePlace;
+
+  // Elsewhere the dock is a bar at the bottom of the page, which keeps its height free under the content.
   useEffect(() => {
     const anchor = location.current;
     if (!canShow || !anchor) return;
     const main = document.getElementById("dashboard-main-content");
     if (!main) return;
-    const update = () => main.style.setProperty("--assistant-dock-reserve", Math.ceil(anchor.getBoundingClientRect().height) + "px");
+    const update = () => main.style.setProperty("--assistant-dock-reserve",
+      docked ? "0px" : Math.ceil(anchor.getBoundingClientRect().height) + "px");
     const resize = new ResizeObserver(update);
     resize.observe(anchor);
     update();
@@ -354,7 +395,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       resize.disconnect();
       main.style.removeProperty("--assistant-dock-reserve");
     };
-  }, [canShow]);
+  }, [canShow, docked]);
 
   function openPanel(next?: ConversationMode) {
     if (!visited || !settings?.options) settings?.refresh();
@@ -366,7 +407,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
 
   function collapse() {
     setOpen(false);
-    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+    const back = opener.current?.isConnected ? opener.current : trigger.current;
+    requestAnimationFrame(() => back?.focus({ preventScroll: true }));
   }
 
   /** Puts the cursor in the visible composer once its conversation has rendered. */
@@ -381,18 +423,30 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
 
   /** The button, Ctrl+J and the quick search all open the chatbox through this function. */
   function openAssistant() {
+    opener.current = null;
     openPanel();
     focusComposer();
   }
-  const opener = useRef(openAssistant);
+
+  /** The header's button and the tool screen's entry: the focus comes back to the one used, once the chatbox folds. */
+  function toggleFrom(control: HTMLButtonElement | null) {
+    if (open) {
+      opener.current = control;
+      collapse();
+    } else {
+      openAssistant();
+      opener.current = control;
+    }
+  }
+  const openLatest = useRef(openAssistant);
   const toggle = useRef(() => undefined as void);
   useEffect(() => {
-    opener.current = openAssistant;
+    openLatest.current = openAssistant;
     toggle.current = () => { if (open) collapse(); else openAssistant(); };
   });
   useEffect(() => {
     if (!canShow) return;
-    const unregister = registerAssistantOpener(() => opener.current());
+    const unregister = registerAssistantOpener(() => openLatest.current());
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isAssistantShortcut(event) || event.repeat || event.defaultPrevented || event.isComposing || modalDialogOpen()) return;
       event.preventDefault();
@@ -442,7 +496,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const openWorkbook = useCallback(() => openWorkbookPanel.current(), []);
   const dock = useMemo(() => ({
     register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, setHeaderTarget, setWorkbookStatus,
-    workbookControls, workbookActive, openWorkbook,
+    setWorkspacePlace, setWorkspaceEntry, workbookControls, workbookActive, openWorkbook,
   }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, workbookControls, workbookActive,
     openWorkbook]);
   const materialSlot = cardSlots[showProject ? "project" : "page"];
@@ -459,7 +513,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
         <Button
           ref={trigger}
           type="button"
-          size="sm"
+          variant="ghost"
+          size="icon"
           aria-expanded={open}
           aria-controls="mergeone-assistant"
           aria-label="Assistant MergeOne"
@@ -467,31 +522,40 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
           aria-describedby={workbookUpdate ? "mergeone-assistant-workbook-status" : undefined}
           title={workbookUpdate ? `Assistant MergeOne · ${workbookUpdate}` : "Assistant MergeOne"}
           data-testid="assistant-toggle"
-          onClick={() => {
-            if (open) collapse();
-            else openAssistant();
-          }}
-          className="relative size-9 rounded-full border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) focus-visible:ring-on-dark"
+          onClick={() => toggleFrom(trigger.current)}
+          className={shellStyles.action}
         >
-          {/* The shell's rail holds one icon per action: the name and the workbook status are read, not shown. */}
-          <Sparkles aria-hidden="true" className="size-4 text-(--workbook-composer-send)" />
+          {/* A quiet action of the header, as its neighbours: the name and the workbook status are read, not shown. */}
+          <Sparkles aria-hidden="true" className="text-(--workbook-composer-send)" />
           {workbookUpdate ? (
-            <>
-              <span aria-hidden="true" className="absolute end-0.5 top-0.5 size-2 rounded-full bg-(--workbook-composer-send)" />
+            <span className={shellStyles.unread}>
               <span id="mergeone-assistant-workbook-status" className="sr-only">
                 {workbookUpdate}
               </span>
-            </>
+            </span>
           ) : null}
         </Button>,
         headerTarget,
       ) : null}
-      <div ref={location} hidden={!canShow || !open} className="no-print pointer-events-none fixed end-0 start-(--shell-inline-start) bottom-(--shell-bottom-offset) z-40 px-2 pb-[max(var(--space-2),env(safe-area-inset-bottom))] sm:px-6">
+      {canShow && workspaceEntry ? createPortal(
+        <AssistantEntry open={open} shortcut={isMac ? "⌘ J" : "Ctrl J"} keyShortcuts={isMac ? "Meta+J" : "Control+J"} buttonRef={entry}
+          onToggle={() => toggleFrom(entry.current)} />,
+        workspaceEntry,
+      ) : null}
+      <div ref={location} hidden={!canShow || !open} data-docked={docked || undefined}
+        className={cn("no-print pointer-events-none fixed z-40", docked
+          // Over the tool screen's canvas: the place's width and position, growing up from its bottom edge.
+          ? "left-(--assistant-dock-left) top-(--assistant-dock-bottom) w-(--assistant-dock-inline-size) -translate-y-full"
+          : "end-0 start-(--shell-inline-start) bottom-(--shell-bottom-offset) px-2 pb-[max(var(--space-2),env(safe-area-inset-bottom))] sm:px-6")}>
         <div className="pointer-events-auto mx-auto w-full max-w-4xl">
+          {/* The atelier's floating panel: paper, hairline, radius 16 and the medium shadow. Over a tool screen it never
+              runs past its place: a short window scrolls it, its header held at the top. */}
           <section ref={panel} id="mergeone-assistant" aria-label="Assistant MergeOne" tabIndex={-1}
-            className="overflow-hidden rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-sm leading-reading text-(--workbook-composer-text) shadow-xl"
+            className={cn("rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-sm leading-reading text-(--workbook-composer-text) shadow-md",
+              docked ? "max-h-(--assistant-dock-max-block-size) overflow-y-auto overscroll-contain" : "overflow-hidden")}
             onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) collapse(); }}>
-            <header hidden={voiceActive} className="flex min-w-0 flex-wrap items-center gap-2 border-b border-(--workbook-composer-border) px-4 py-2 text-(--workbook-composer-text)">
+            <header hidden={voiceActive} className={cn("flex min-w-0 flex-wrap items-center gap-2 border-b border-(--workbook-composer-border) px-4 py-2 text-(--workbook-composer-text)",
+              docked && "sticky top-0 z-10 bg-(--workbook-composer-surface)")}>
               <p className="me-auto flex items-center gap-2 font-semibold">
                 <Sparkles aria-hidden="true" className="size-[15px] text-(--workbook-composer-send)" />
                 {/* On a phone the icon alone leaves the tabs and the fold button on one row. */}

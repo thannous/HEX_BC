@@ -218,6 +218,66 @@
   }
 }
 
+/* ---------- the assistant's places (only when the dashboard has an assistant) ----------
+   Its entry beside the toolbar: the toolbar stays centred while the room allows, the entry in the room on its end.
+   That room keeps the entry's least width, taken from the start's room first, so the toolbar keeps its whole width. */
+.bottom:has(> .assistantEntry) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(var(--workspace-entry-min-size), 1fr);
+  align-items: end;
+  column-gap: var(--workspace-inset);
+  --workspace-entry-min-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
+}
+
+.bottom:has(> .assistantEntry) > :not(.assistantEntry) {
+  grid-column: 2;
+  min-inline-size: 0;
+}
+
+/* The room, not the entry, spans the column: it lets the pointer through to the canvas. */
+.bottom > .assistantEntry {
+  display: flex;
+  grid-column: 3;
+  min-inline-size: 0;
+  pointer-events: none;
+}
+
+/* The chatbox's place over the canvas, from 64rem: under the notes, above the toolbar (or the sheets), between the
+   panels. It holds nothing and takes no pointer: the chatbox lays itself over it (DashboardAssistantWorkspace). */
+.assistantPlace {
+  display: none;
+  pointer-events: none;
+}
+
+@media (width >= 64rem) {
+  .assistantPlace {
+    display: block;
+    grid-area: assistant;
+    min-block-size: 0;
+  }
+
+  .overlay:has(> .assistantPlace) {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top top top"
+      "start notice end"
+      "start assistant end"
+      "start bottom end";
+  }
+
+  @container (width < 64rem) {
+    .overlay:has(> .assistantPlace) {
+      grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) auto;
+      grid-template-areas:
+        "top top"
+        "notice notice"
+        "assistant assistant"
+        "start end"
+        "bottom bottom";
+    }
+  }
+}
+
 /* A document that keeps its own frame, laid on the canvas's free area (WorkspaceFreeArea). */
 .freeArea {
   position: absolute;

@@ -1,0 +1,70 @@
+/* The assistant's entry beside a tool screen's toolbar (Main board, atelier): a quiet pill as tall as the toolbar,
+   paper and hairline like the parts floating over the plan, the sparkle in the accent and the shortcut as a mono hint.
+   Open, it is on Sable, as a pressed tool that is not the screen's ink one. */
+.entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  /* The toolbar's height: its tool, its padding and its hairline. */
+  block-size: auto;
+  min-block-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  min-inline-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  padding-inline: var(--space-4);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--muted-foreground);
+  font-family: var(--font-body-family);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.entry:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.entry[aria-expanded="true"] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.entry:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.entry[data-compact] {
+  padding-inline: 0;
+}
+
+.sparkle {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--workbook-composer-send);
+}
+
+.key {
+  padding-inline: var(--space-1);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-tag);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-regular);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .entry {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+}
