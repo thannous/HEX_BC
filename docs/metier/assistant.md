@@ -58,12 +58,31 @@ L'aperçu et les postes préparés laissent au membre le soin de vérifier les
 discriminants et les synonymes avant application ou enregistrement. Un deuxième
 appel ne doit pas lui retirer l'aperçu qu'il est en train de lire.
 
+## Passer des plans au chiffrage
+
+Sur la page Plans d’une affaire, « Quelle est la prochaine étape ? » propose
+d’ouvrir ses métrés. L’assistant indique où confirmer le périmètre, vérifier
+les mesures, retenir les quantités et envoyer un plan au devis. Dans le
+devis, il s’appuie sur la ligne sélectionnée et les outils de chiffrage
+existants. La lecture des plans reçoit le périmètre confirmé, avec ses
+repères et ses exclusions, après retrait des quantités et des prix
+documentaires.
+
+Sur la fiche d’un poste sans mesure ni saisie, « Propose la quantité de la
+DPGF » peut présenter la quantité de référence. La fiche affiche son origine.
+Sur un poste dont la saisie est ouverte, le chiffreur l’enregistre en
+choisissant sa portée et en cliquant sur « Enregistrer ». Une référence
+mise à jour pendant l’ouverture du dialogue doit être relue et confirmée.
+
 ## Reprendre un report de métré
 
-Depuis le devis, « Pourquoi cette quantité ? » relit le reçu de l’envoi du plan
-au devis. La preuve ouvre la page qui a servi au report. Quand la préparation
-retient un autre indice, le poste est à revoir et la preuve d’origine reste
-consultable tant que ce plan est disponible.
+Depuis le devis, « Pourquoi cette quantité ? » relit le reçu et la contribution
+qui alimente la ligne. Après copie, correction ou redistribution, l’assistant
+peut nommer l’opération et distinguer l’apport du métré de la quantité actuelle
+du devis. Le lien de preuve ouvre la page attestée. À la voix, l’assistant
+peut donner le nom du plan et le numéro de page. Quand la préparation retient
+un autre indice, le poste est à revoir et la preuve d’origine reste consultable
+tant que ce plan est disponible.
 
 ## Pièces du dossier
 

@@ -416,13 +416,14 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       {active?.gesture === "enter_quantity" && active.value ? (
         <EntryDialog key={active.intentKey} projectId={projectId} viewScope={scope} onRefused={withdrawOnRefusal}
           onClose={close} values={[{ line: active.line, ...active.value }]}
-          initialEntry={active.dpgf ? { category: "dpgf_cctp", note: active.dpgf.reference ? `Source DPGF · ${active.dpgf.reference}` : "Source DPGF" } : undefined}
+          dpgf={active.dpgf}
           onFinished={(result, batch, error) => {
             const uncertain = batch.rows.some(row => row.state === "État inconnu");
             setPending(null);
-            setNotice(error || uncertain ? { tone: "danger", text: itemReviewStaleLines(error)
-              ? "Le poste a changé. Vérifiez la saisie après relecture."
-              : "La saisie n’a pas été confirmée. Vérifiez le poste après relecture." } : resultNotice(result, "saisi"));
+            const message = isTakeoffApiError(error) && error.code === "TAKEOFF_DPGF_REFERENCE_CHANGED" ? error.message
+              : itemReviewStaleLines(error) ? "Le poste a changé. Vérifiez la saisie après relecture."
+              : "La saisie n’a pas été confirmée. Vérifiez le poste après relecture.";
+            setNotice(error || uncertain ? { tone: "danger", text: message } : resultNotice(result, "saisi"));
             refreshItem(active.line.itemId, uncertain);
           }} />
       ) : null}

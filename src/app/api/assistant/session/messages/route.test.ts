@@ -3,9 +3,10 @@ import { z } from "zod";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), access: vi.fn(), model: vi.fn(), session: vi.fn(), readLine: vi.fn(), readCctp: vi.fn(), prepareMaterial: vi.fn(),
-  takeoffRight: vi.fn(),
+  takeoffRight: vi.fn(), takeoffEnabled: vi.fn(),
 }));
 vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: mocks.takeoffRight, readAssistantTakeoffGaps: vi.fn() }));
+vi.mock("@/lib/takeoff/feature-flags", async (original) => ({ ...await original<object>(), isTakeoffEnabled: mocks.takeoffEnabled }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/conversation", async (original) => ({ ...await original<object>(), resolveAssistantAccess: mocks.access }));
 vi.mock("@/lib/assistant/model", async (original) => ({ ...await original<object>(), createAssistantModel: mocks.model }));
@@ -48,6 +49,7 @@ beforeEach(() => {
   vi.stubEnv("CI", "");
   vi.stubEnv("VERCEL", "");
   mocks.authenticate.mockResolvedValue(member);
+  mocks.takeoffEnabled.mockResolvedValue(true);
   mocks.access.mockResolvedValue({ source: "chatgpt_plan", preferences: { model: "fixture-model", reasoningEffort: null } });
   mocks.readCctp.mockResolvedValue(report);
   mocks.session.mockImplementation(async (context: { kind: string }) => context.kind === "materials"
@@ -97,6 +99,16 @@ it("keeps guide links for the open page and strips a destination the guide did n
   expect(instructions).toContain("appelle lire_page_assistant");
   expect(sent.at(-1)).toMatchObject({ type: "done", error: null,
     message: { content: "[[page:metre|Métrés de l’affaire]] Lien inventé (source non vérifiée)", status: "complete" } });
+});
+
+it("guides the member without a Métrés link when their tenant has no takeoff module", async () => {
+  mocks.takeoffEnabled.mockResolvedValue(false);
+  script = { call: ["lire_page_assistant", {}], answer: ({ description }) => String(description) };
+  const sent = await events(await ask({ content: "Comment démarrer ?", page: "project",
+    context: { kind: "project", projectId, screen: { screen: "affaire" } } }));
+  expect(sent.at(-1)).toMatchObject({ type: "done", error: null, message: {
+    content: "Vérifiez les pièces de l’affaire avant d’ouvrir un devis.", status: "complete",
+  } });
 });
 
 it("stages one material draft checked against the member's question, never against the model's words", async () => {

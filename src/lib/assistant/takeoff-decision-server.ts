@@ -24,8 +24,18 @@ const confirmedTarget = z.object({
 });
 const receiptResult = z.object({ lines: z.array(writtenLine) });
 const receiptPlan = z.object({ targets: z.array(confirmedTarget) });
-const revisionResult = z.object({ lines: z.array(z.object({ estimate_item_id: z.uuid(), quantity_after: z.number().nullable() })) });
+const revisionResult = z.object({ lines: z.array(z.object({
+  estimate_item_id: z.uuid(), item_id: z.uuid(), quantity_after: z.number().nullable(), unit_code: z.string().optional(),
+})) });
 const redistributionResult = z.object({ destinations: z.array(z.object({ target_id: z.uuid(), line_id: z.uuid(), quantity: z.number() })) });
+type ReportOperation = {
+  id: string;
+  date: string;
+  type: "report" | "copie" | "correction" | "redistribution";
+  quantity: number | null;
+  unit: string;
+};
+
 const NO_RECEIPT = { report: null, message: "Aucun report par poste vérifiable pour cette ligne." };
 
 const readError = (error: Parameters<typeof mapSupabaseError>[0]) =>
@@ -62,22 +72,23 @@ export async function readAssistantTakeoffDecision(
   if (!line.data) throw new AssistantToolError("Cette ligne est introuvable dans ce devis.");
   if (!target.data) return NO_RECEIPT;
 
-  // Expose the most recent report still feeding the line, and the proof of its contribution.
+  const { id: targetId, item_id: itemId, unit_code: targetUnit } = target.data;
+
+  // Read the line's latest operation separately from the contribution still feeding it.
   const part = await supabase.from("takeoff_item_send_parts")
     .select("receipt_id,job_id,answer_id,plan_logical_id,pages,kind,decision_revision,entry_revision,marks_revision,quantity,unit")
-    .match(scope).eq("version_id", versionId).eq("target_id", target.data.id).eq("item_id", target.data.item_id)
+    .match(scope).eq("version_id", versionId).eq("target_id", targetId).eq("item_id", itemId)
     .eq("state", "live").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
   if (part.error) throw readError(part.error);
   if (!part.data) return NO_RECEIPT;
   const contribution = part.data;
-  const itemId = target.data.item_id;
 
   const [receipt, redistribution, correction, actual, proof, selectRevision, otherParts] = await Promise.all([
     supabase.from("takeoff_item_send_receipts").select("id,write_plan,result,created_at,command_kind")
       .match(scope).eq("version_id", versionId).eq("id", contribution.receipt_id).maybeSingle(),
     supabase.from("takeoff_item_send_receipts").select("id,result,created_at")
       .match(scope).eq("version_id", versionId).eq("command_kind", "redistribute")
-      .contains("result", { destinations: [{ target_id: target.data.id, line_id: lineId }] })
+      .contains("result", { destinations: [{ target_id: targetId, line_id: lineId }] })
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("takeoff_item_send_receipts").select("id,result,created_at")
       .match(scope).eq("version_id", versionId).eq("command_kind", "revise")
@@ -92,27 +103,33 @@ export async function readAssistantTakeoffDecision(
     }),
     readPlanRevisionSelection(context, project.id),
     supabase.from("takeoff_item_send_parts").select("id")
-      .match(scope).eq("version_id", versionId).eq("target_id", target.data.id).eq("state", "live")
+      .match(scope).eq("version_id", versionId).eq("target_id", targetId).eq("state", "live")
       .neq("answer_id", contribution.answer_id).limit(1),
   ]);
   for (const result of [receipt, redistribution, correction, otherParts]) if (result.error) throw readError(result.error);
   if (!receipt.data) return NO_RECEIPT;
 
-  const moved = redistributionResult.safeParse(redistribution.data?.result).data?.destinations.find((destination) =>
-    destination.target_id === target.data!.id && destination.line_id === lineId);
-  const revised = revisionResult.safeParse(correction.data?.result).data?.lines.find((entry) => entry.estimate_item_id === lineId);
-  const operations = [{ id: receipt.data.id, date: receipt.data.created_at, type: receipt.data.command_kind === "copy" ? "copie"
-    : receipt.data.command_kind === "revise" ? "correction" : "report", quantity: null as number | null }];
-  if (moved && redistribution.data) operations.push({ id: redistribution.data.id, date: redistribution.data.created_at,
-    type: "redistribution", quantity: moved.quantity });
-  if (revised && correction.data) operations.push({ id: correction.data.id, date: correction.data.created_at,
-    type: "correction", quantity: revised.quantity_after });
-  const latest = operations.sort((left, right) => Date.parse(right.date) - Date.parse(left.date) || right.id.localeCompare(left.id))[0];
-  const written = latest.type === "report" ? receiptResult.safeParse(receipt.data.result).data?.lines.find((entry) =>
+  const written = receipt.data.command_kind === "send" ? receiptResult.safeParse(receipt.data.result).data?.lines.find((entry) =>
     entry.estimate_item_id === lineId && entry.item_id === itemId) : undefined;
   const reported = written ? receiptPlan.safeParse(receipt.data.write_plan).data?.targets.find((entry) =>
     entry.key === written.target_key && entry.item_id === itemId) : undefined;
-  const quantities = reported?.quantity;
+  const moved = redistributionResult.safeParse(redistribution.data?.result).data?.destinations.find((destination) =>
+    destination.target_id === targetId && destination.line_id === lineId);
+  const revised = revisionResult.safeParse(correction.data?.result).data?.lines.find((entry) =>
+    entry.estimate_item_id === lineId && entry.item_id === itemId);
+
+  const operations: ReportOperation[] = [];
+  if (reported) operations.push({ id: receipt.data.id, date: receipt.data.created_at, type: "report",
+    quantity: reported.quantity_after, unit: reported.unit_code });
+  if (receipt.data.command_kind === "copy") operations.push({ id: receipt.data.id, date: receipt.data.created_at,
+    type: "copie", quantity: null, unit: targetUnit });
+  if (moved && redistribution.data) operations.push({ id: redistribution.data.id, date: redistribution.data.created_at,
+    type: "redistribution", quantity: moved.quantity, unit: targetUnit });
+  if (revised && correction.data) operations.push({ id: correction.data.id, date: correction.data.created_at,
+    type: "correction", quantity: revised.quantity_after, unit: revised.unit_code ?? targetUnit });
+  const latest = operations.sort((left, right) => Date.parse(right.date) - Date.parse(left.date) || right.id.localeCompare(left.id))[0];
+  if (!latest) return NO_RECEIPT;
+  const quantities = latest.type === "report" ? reported?.quantity : undefined;
 
   const fileId = proof?.plan.planFileId ?? null;
   const source = fileId
@@ -143,9 +160,9 @@ export async function readAssistantTakeoffDecision(
     proof?.reading?.answer?.scopePages.includes(value) && (proof.plan.pageCount === null || value <= proof.plan.pageCount));
   await assertEstimateVersionUnchanged({ supabase, version: version.data });
 
-  const attestedPage = contribution.kind !== "entered" && fileId && page !== undefined && proof?.document.kind === "attested";
-  const citation = output !== "voice" && attestedPage && fileId && page !== undefined && proof
-    ? documents.recordPlanProof({ jobId: contribution.job_id, fileId, page, name: proof.plan.name })
+  const attestedPage = contribution.kind !== "entered" && proof?.document.kind === "attested" ? page ?? null : null;
+  const citation = output !== "voice" && attestedPage !== null && fileId && proof
+    ? documents.recordPlanProof({ jobId: contribution.job_id, fileId, page: attestedPage, name: proof.plan.name })
     : null;
   let cause = "Le report s’appuie sur la mesure confirmée.";
   if (contribution.kind === "entered") {
@@ -161,17 +178,17 @@ export async function readAssistantTakeoffDecision(
   }
   if (quantities?.kept_entry) cause = "Saisie du devis conservée lors du report.";
 
-  const sourceCurrent = attestedPage && copyCurrent === true && reading?.answer && otherParts.data?.length === 0;
+  const sourceCurrent = attestedPage !== null && copyCurrent === true && reading?.answer && otherParts.data?.length === 0;
   return {
     report: { date: latest.date, operation: latest.type,
-      unite: reported?.unit_code ?? target.data.unit_code, dpgf: quantities?.reference ?? null,
+      unite: latest.unit, dpgf: quantities?.reference ?? null,
       mesure: contribution.kind === "entered" ? null : quantities?.measured ?? null,
-      retenue: quantities?.retained ?? null, quantite_ecrite: latest.quantity ?? reported?.quantity_after ?? null,
+      retenue: quantities?.retained ?? null, quantite_ecrite: latest.quantity,
       motif: cause, apport: { quantite: contribution.quantity, unite: contribution.unit, nature: contribution.kind } },
     devis: { quantite_actuelle: line.data.quantity, unite: line.data.unit_code },
     source: {
       etat: reviewRequired ? "à revoir" : sourceCurrent ? "actuelle" : "à vérifier",
-      plan: proof?.plan.name.slice(0, 140) ?? null, page: attestedPage ? page : null, citation,
+      plan: proof?.plan.name.slice(0, 140) ?? null, page: attestedPage, citation,
       remplacement: replacement ? { plan: replacement.document_name.slice(0, 140), indice: replacement.revision } : null,
     },
   };

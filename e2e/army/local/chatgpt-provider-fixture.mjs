@@ -343,6 +343,11 @@ globalThis.fetch = async (input, init) => {
       if (outputs.length === 1) return call("lire_arbitrage_metre", { versionId: line.devis.id, lineId: line.id });
       assert(value.report && value.source?.citation, JSON.stringify(value));
       const { report, source } = value;
+      if (question.startsWith("ASSIST13-COPIE")) {
+        assert.equal(report.operation, "copie", JSON.stringify(value));
+        const text = `Copie du devis. Apport du plan ${report.apport.quantite} ${report.apport.unite}. Quantité actuelle ${value.devis.quantite_actuelle} ${value.devis.unite}. ${source.citation}`;
+        return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
+      }
       const change = source.remplacement ? ` Le plan ${source.remplacement.plan} est retenu dans la préparation.` : "";
       const text = `DPGF ${report.dpgf}. Mesuré ${report.mesure}. Retenu ${report.retenue}. ${report.motif} Source ${source.etat}.${change} ${source.citation}`;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);

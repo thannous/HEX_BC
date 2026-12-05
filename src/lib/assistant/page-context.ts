@@ -78,6 +78,18 @@ export function assistantPageDestinationLink(projectId: string, destination: Ass
 }
 
 const pageGuidance: Partial<Record<AssistantPage, { description: string; next?: AssistantPageDestination }>> = {
+  admin: { description: "Ouvrez le réglage de l’entreprise concerné et vérifiez sa portée avant de l’enregistrer." },
+  analytics: { description: "Choisissez la période et vérifiez les filtres avant de comparer les indicateurs." },
+  direction: { description: "Choisissez la période, puis ouvrez les affaires ou devis qui demandent un suivi." },
+  imports: { description: "Ouvrez l’import concerné pour en vérifier l’état, les lignes traitées et les erreurs." },
+  indices: { description: "Identifiez l’indice, sa période de publication et la valeur applicable avant de l’utiliser dans une révision." },
+  mappings: { description: "Vérifiez les correspondances entre les données importées et les références attendues." },
+  memberships: { description: "Retrouvez les membres de l’entreprise et vérifiez leur rôle." },
+  notifications: { description: "Ouvrez une notification pour retrouver l’affaire ou l’action associée." },
+  profile: { description: "Vérifiez vos préférences et la connexion de votre forfait ChatGPT sur ce poste." },
+  referentiel: { description: "Recherchez une référence, puis ouvrez son détail pour vérifier ses caractéristiques et les liens associés." },
+  sites: { description: "Ouvrez le chantier concerné pour retrouver ses informations et son suivi." },
+  tenants: { description: "Vérifiez l’entreprise active avant de revenir à une affaire, un devis ou un référentiel." },
   home: { description: "Retrouvez vos affaires récentes. Cliquez sur le nom d’une affaire pour l’ouvrir ou utilisez les accès rapides pour rejoindre un espace de travail." },
   affaires: { description: "Ouvrez l’affaire concernée pour retrouver ses pièces, ses métrés et ses devis." },
   project: { description: "Vérifiez les pièces et le périmètre de l’affaire, puis contrôlez les plans qui doivent servir au métré.", next: "plans" },
