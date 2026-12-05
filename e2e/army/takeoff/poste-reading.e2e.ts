@@ -327,8 +327,10 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         const ids = await itemIdsByLabel(first.projectId);
         await ui.app.open(`${takeoff}?poste=${ids[WC]}`);
         await waitForHydration(ui.browser);
-        await expect(ui.screen.getByRole("button", /plan-a.pdf.*À mesurer/)).toBeVisible();
-        await ui.screen.getByRole("button", /plan-b.pdf.*À mesurer/).click();
+        // The item's plans are the tabs of its workshop, each named with its state.
+        const plans = ui.screen.getByRole("tablist", "Plans du poste", { exact: true });
+        await expect(plans.getByRole("tab", /plan-a.pdf.*À mesurer/)).toBeVisible();
+        await plans.getByRole("tab", /plan-b.pdf.*À mesurer/).click();
         await ui.screen.getByRole("button", "Mesurer ce poste", { exact: true }).click();
         const summary = ui.screen.getByRole("dialog", "Mesurer ce poste", { exact: true });
         await expect(summary).toContainText("plan-b.pdf");

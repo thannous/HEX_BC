@@ -120,6 +120,8 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await f.button(withdraw).click();
   await expect(f.dialog).toContainText("5 u");
   await f.dialog.getByRole("button", "Retirer", { exact: true }).click();
+  // The item's panel keeps its history folded under « Historique »: the member opens it to read the withdrawal.
+  await ui.screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true }).getByText("Historique", { exact: true }).click();
   await expect(ui.screen.getByText(/Saisie de l’affaire retirée/).first()).toBeVisible();
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([]);
 });

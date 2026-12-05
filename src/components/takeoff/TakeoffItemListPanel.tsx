@@ -391,7 +391,17 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
               <tbody>
                 {items.slice(start, end).map((item) => (
                   <tr key={item.id} id={`poste-${item.id}`}>
-                    <th scope="row" data-sticky="start" className="takeoff-item-list-label font-medium">{item.label}</th>
+                    <th scope="row" data-sticky="start" className="takeoff-item-list-label font-medium"
+                      aria-labelledby={`poste-designation-${item.id}`}>
+                      <span id={`poste-designation-${item.id}`}>{item.label}</span>
+                      {/* Where the item comes from stays said when its column folds: under the designation, which
+                          alone names the row's header. */}
+                      {showOrigin ? (
+                        <div data-unfold-below="60" className="pb-1 text-xs font-normal">
+                          <OriginCell item={item} list={list} sourceFormat={sourceFormat} />
+                        </div>
+                      ) : null}
+                    </th>
                     <td data-fold-below="48" className="text-muted-foreground">
                       {sectionPath(item) ? <OneLine className="takeoff-item-list-section">{sectionPath(item)}</OneLine> : "—"}
                     </td>
