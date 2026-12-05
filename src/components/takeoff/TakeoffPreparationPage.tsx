@@ -510,7 +510,8 @@ export function TakeoffPreparationPage({
     plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
     `${describeMeasures(draft.objective)} · ${scopeSummary}`,
     draft.unknowns.length ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : "Aucun point à préciser",
-    launch.summary,
+    // Not the launch's own summary: the open step would say it twice.
+    draft.destination.kind === "estimate_review" ? "Résultats en revue du devis" : "Résultats en analyse sans devis",
   ];
   const content = [documentsStep, quantitiesStep, questionsStep, launchStep];
   const steps: Step[] = STEP_TITLES.map((title, index) => {
