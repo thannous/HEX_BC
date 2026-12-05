@@ -22,7 +22,13 @@ type TaskDialogContentProps = Omit<React.ComponentProps<typeof DialogContent>, "
   name?: string
   /** Names the scrolling body, a region reachable by keyboard so that it scrolls without a pointer. */
   bodyLabel: string
-  bodyProps?: Omit<React.ComponentProps<"div">, "role" | "aria-label" | "tabIndex" | "children"> & { [data: `data-${string}`]: string | undefined }
+  bodyProps?: Omit<React.ComponentProps<"div">, "ref" | "role" | "aria-label" | "tabIndex" | "children"> & { [data: `data-${string}`]: string | undefined }
+  /**
+   * For a dialog whose task is to type something (a comment, a reason): it opens with the caret in the body's first text
+   * field, so the member types at once, with a pen or a finger too. Without it the dialog opens on its body, which reads
+   * from the top: the start of a dialog that is read, then confirmed. An explicit `initialFocus` wins over it.
+   */
+  opensInField?: boolean
   /**
    * One muted line at the start of the footer: why the confirmation is disabled, or what is under way. Kept whatever
    * `footerAlert` says, and announced when it appears or changes (a re-read that blocks the confirmation).
@@ -47,6 +53,18 @@ type TaskDialogContentProps = Omit<React.ComponentProps<typeof DialogContent>, "
   children?: React.ReactNode
 }
 
+/** The input types a member types into; a checkbox, a radio or a file input is chosen, not typed in. */
+const TYPED_INPUT_TYPES = new Set(["text", "search", "email", "tel", "url", "number", "password"])
+
+/** The body's first enabled field that a member types into, if it has one. */
+function firstTypedField(body: HTMLElement | null) {
+  for (const field of body?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea, input") ?? []) {
+    if (field.disabled) continue
+    if (field instanceof HTMLTextAreaElement || TYPED_INPUT_TYPES.has(field.type)) return field
+  }
+  return null
+}
+
 /** Whether a TaskOutcome is the outcome of a task dialog, which it then describes. */
 const InTaskDialog = React.createContext(false)
 
@@ -56,9 +74,11 @@ const InTaskDialog = React.createContext(false)
  * At most 720 px wide and never taller than the viewport less 32 px; under 640 px of width, a full-height sheet. The
  * dialog is named by its title (or `name`) and described by its outcome (TaskOutcome) while one is shown.
  */
-export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, footerNote, footerReassurance, footerNoteId,
-  footerAlert, actions, titleRef, className, children, ...props }: Readonly<TaskDialogContentProps>) {
+export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, opensInField = false, footerNote,
+  footerReassurance, footerNoteId, footerAlert, actions, titleRef, initialFocus, className, children,
+  ...props }: Readonly<TaskDialogContentProps>) {
   const nameId = React.useId()
+  const bodyRef = React.useRef<HTMLDivElement>(null)
   const actionsRef = React.useRef<HTMLDivElement>(null)
   // Whether focus was on one of the footer's actions and has not gone anywhere else since: an action that focus leaves
   // because it was disabled or replaced (a confirmation that becomes the link to its receipt) did not send it elsewhere.
@@ -78,6 +98,9 @@ export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, foo
   return (
     <DialogContent
       {...props}
+      // The body is focusable and comes before every field, so UI SDK's default lands on it. Read as the dialog opens; a
+      // body without a typed field keeps that start (a target UI SDK cannot use would send focus to the dialog itself).
+      initialFocus={initialFocus ?? (opensInField ? () => firstTypedField(bodyRef.current) ?? bodyRef.current : undefined)}
       {...(name ? { "aria-labelledby": nameId } : {})}
       data-slot="task-dialog"
       className={cn(
@@ -96,6 +119,7 @@ export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, foo
       </div>
       <div
         {...bodyProps}
+        ref={bodyRef}
         role="region"
         aria-label={bodyLabel}
         tabIndex={0}

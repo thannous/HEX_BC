@@ -86,6 +86,31 @@ describe("TaskDialogContent", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("opens in the first field typed into when its task is to type, past the choices before it", async () => {
+    render(
+      <Dialog open onOpenChange={() => undefined}>
+        <TaskDialogContent title="Lever le point" bodyLabel="Décision" opensInField
+          actions={<Button>Confirmer</Button>}>
+          <label><input type="checkbox" /> Relancer le métré</label>
+          <label>Motif <textarea disabled /></label>
+          <label>Commentaire <textarea /></label>
+        </TaskDialogContent>
+      </Dialog>,
+    );
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Commentaire" })).toHaveFocus());
+  });
+
+  it("opens on its body when asked to start in a field it does not have", async () => {
+    render(
+      <Dialog open onOpenChange={() => undefined}>
+        <TaskDialogContent title="Envoyer au devis" bodyLabel="Aperçu" opensInField actions={<Button>Envoyer</Button>}>
+          <label><input type="checkbox" /> Garder les deux</label>
+        </TaskDialogContent>
+      </Dialog>,
+    );
+    await waitFor(() => expect(screen.getByRole("region", { name: "Aperçu" })).toHaveFocus());
+  });
+
   it("keeps the reason that holds the confirmation back beside a refusal; only the reassurance gives way to it", () => {
     const frame = (footer: { note?: React.ReactNode; alert?: React.ReactNode }) => (
       <Dialog open onOpenChange={() => undefined}>

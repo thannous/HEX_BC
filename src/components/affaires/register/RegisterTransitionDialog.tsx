@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { OneLine } from "@/components/ui/one-line";
 import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -38,8 +37,9 @@ type RegisterTransitionDialogProps = {
 const FIELD_LABEL = "flex min-w-0 flex-col gap-1 text-xs font-medium text-foreground-secondary";
 
 /**
- * The decision on a point, as a task: what the point becomes first, then the comment that traces it and, for a
- * revalidation, the steps it reopens. One ink button confirms; nothing is written before.
+ * The decision on a point, as a task: what the point becomes first, with the point itself whole, then the comment that
+ * traces it (where the dialog opens) and, for a revalidation, the steps it reopens. One ink button confirms; nothing is
+ * written before.
  */
 export function RegisterTransitionDialog({
   pendingTransition,
@@ -71,8 +71,9 @@ export function RegisterTransitionDialog({
       {pendingTransition && prompt ? (
         <TaskDialogContent
           title={prompt.title}
-          meta={<OneLine>{pendingTransition.entry.text}</OneLine>}
           bodyLabel="Décision sur le point"
+          // Deciding on a point means saying why: the caret waits in the comment, so « Lever » then typing just works.
+          opensInField
           showCloseButton={!isMutationPending}
           footerNoteId={noteId}
           footerNote={isConfirmDisabled
@@ -94,6 +95,8 @@ export function RegisterTransitionDialog({
             label={prompt.impactTitle}
             figure={{ label: "Statut après confirmation", value: prompt.outcome.label, note: prompt.outcome.note }}
             details={[
+              // The point decided on, whole: it describes the dialog with its outcome. A sentence reads from its start.
+              { term: "Point", value: <span className="block text-start [overflow-wrap:anywhere]">{pendingTransition.entry.text}</span>, mono: false },
               { term: "Statut actuel", value: AFFAIRE_REGISTER_STATUS_LABELS[pendingTransition.entry.status], mono: false },
               ...(pendingTransition.entry.scopeLabel.trim()
                 ? [{ term: AFFAIRE_REGISTER_SCOPE_LABELS[pendingTransition.entry.scopeType], value: pendingTransition.entry.scopeLabel, mono: false }]
