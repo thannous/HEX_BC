@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { Button } from "@/components/ui/button";
+import { useIsApplePlatform } from "@/hooks/useIsApplePlatform";
 import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { assistantModeLabel, isAssistantShortcut, modalDialogOpen, type AssistantConversationMode } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
@@ -34,8 +35,6 @@ import {
 } from "./dock-context";
 
 type ConversationMode = AssistantConversationMode;
-const noSubscription = () => () => undefined;
-const isMacPlatform = () => /mac|iphone|ipad|ipod/i.test(navigator.userAgent);
 
 const WORKBOOK_PATH = "/dashboard/products/import-workbook";
 const MATERIAL_PENDING_NOTICE = "Votre nouvelle demande n’a pas été ouverte : un enregistrement précédent attend. Retrouvez la demande ou abandonnez l’enregistrement d’abord.";
@@ -104,7 +103,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const itemTemplateEditor = useCallback(() => itemTemplatePage?.editor?.(), [itemTemplatePage]);
   const [pageVoice, setPageVoice] = useState(false);
   const [projectVoice, setProjectVoice] = useState(false);
-  const isMac = useSyncExternalStore(noSubscription, isMacPlatform, () => false);
+  const isMac = useIsApplePlatform();
   const [projectPanel, setProjectPanel] = useState<AssistantScope | null>(null);
   const [activeThreads, setActiveThreads] = useState<Record<string, string | null>>({});
   const [workbookStatus, setWorkbookStatus] = useState<WorkbookStatus | null>(null);

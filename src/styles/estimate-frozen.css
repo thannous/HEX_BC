@@ -85,7 +85,7 @@
 @media (min-width: 1024px) {
   .estimate-summary {
     position: sticky;
-    top: 0;
+    top: var(--shell-top-offset);
     align-self: start;
   }
 }
@@ -162,7 +162,7 @@
   border: 1px solid var(--slate-200);
   background: linear-gradient(180deg, var(--surface) 0%, var(--surface-subtle) 100%);
   position: sticky;
-  top: 0;
+  top: var(--shell-top-offset);
   z-index: 10;
 }
 
@@ -2791,7 +2791,6 @@
 
 @media (max-width: 767px) {
   .production-ribbon {
-    top: 64px;
     border-radius: 0;
     box-shadow: var(--shadow-md);
     backdrop-filter: none;

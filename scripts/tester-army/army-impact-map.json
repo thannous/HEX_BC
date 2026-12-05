@@ -339,7 +339,7 @@
     },
     {
       "id": "dashboard-ux-pages",
-      "note": "Pages auditées par UX01-UX29.",
+      "note": "Pages auditées par UX01-UX30.",
       "paths": [
         "src/app/dashboard/affaires/[projectId]/takeoff/page.tsx",
         "src/app/dashboard/page.tsx",

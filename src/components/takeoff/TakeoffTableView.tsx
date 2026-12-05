@@ -727,7 +727,7 @@ export function TakeoffTableView({
         groupedByPage.map(([page, pageCards]) => (
           <div key={page}>
             {allPages.length > 1 && (
-              <div className="sticky top-0 z-10 mb-4 flex items-center gap-4">
+              <div className="sticky top-(--shell-top-offset) z-10 mb-4 flex items-center gap-4">
                 <div className="h-px flex-1 bg-border" />
                 <span className="text-xs font-medium text-muted-foreground">
                   Page {page}

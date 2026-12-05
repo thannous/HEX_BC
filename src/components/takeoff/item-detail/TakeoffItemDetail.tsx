@@ -699,7 +699,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
 
   return (
     <div className={cn("flex min-h-[36rem] flex-col rounded-control border border-border bg-surface-subtle",
-      analysis && "lg:h-[max(36rem,calc(100dvh-14rem))]")} data-testid="poste-detail">
+      analysis && "lg:h-[max(36rem,calc(100dvh-14rem-var(--shell-bar-height)))]")} data-testid="poste-detail">
       <header className={cn("flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2",
         analysis && "gap-x-4 px-4 py-4")}>
         <Button size="xs" variant="outline" onClick={back}><ArrowLeft className="mr-1 size-4" />Revenir aux postes</Button>

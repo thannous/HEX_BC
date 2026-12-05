@@ -8,14 +8,14 @@ import { cn } from "@/lib/utils";
 
 import styles from "../DashboardShell.module.css";
 
-/** The rail: one icon per group, leading to the group's first page. The sidebar lists the group's pages. */
+/** The rail, from 64rem: one icon per group, leading to the group's first page. The sidebar lists the group's pages. */
 export function WorkspaceGlobalNavigation({ groups, pathname, activeKey }: {
   groups: NavGroup[];
   pathname: string;
   activeKey: string | null;
 }) {
   return (
-    <nav className={styles.navigation} aria-label="Navigation globale">
+    <nav className={cn("no-print", styles.navigation)} aria-label="Navigation globale">
       {groups.map((group) => {
         const [first] = group.items;
         if (!first) return null;

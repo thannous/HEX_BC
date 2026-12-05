@@ -17,9 +17,6 @@
   --action-primary-hover: var(--brand-ink-light);
   --action-primary-foreground: var(--brand-canvas);
 
-  --dashboard-header-background: #1e3a5f;
-  --dashboard-header-active: #37577b;
-  --dashboard-header-unread: #f0aa53;
   --dashboard-context-action: #edf3fa;
 
   --secondary: var(--brand-sand);
@@ -65,12 +62,16 @@
   --reserve-input-action: 6rem;
   --journey-number-size: 34px;
 
-  /* Application shell (src/components/shell): left rail, page sidebar, compact top bar, status bar.
+  /* Application shell (src/components/shell): header, left rail, page sidebar, status bar.
      The offsets say what the shell takes on each edge; fixed and sticky layers start from them. */
   --shell-rail-width: 4rem;
   --shell-sidebar-width: 16rem;
   --shell-aside-width: 20rem;
+  /* The header's height: under 64rem, where its controls are touch targets, then from 64rem. */
   --shell-topbar-height: 3.5rem;
+  --shell-header-height: 3rem;
+  /* The one of the two at this width, for a height that leaves the header its room. */
+  --shell-bar-height: 0px;
   --shell-statusbar-height: 2rem;
   /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
   --page-width-reading: 80rem;
@@ -296,17 +297,30 @@
 }
 
 /* The shell resolves its offsets on the root, so a layer portaled to <body> reads them too.
-   Under 64rem the rail becomes the top bar and the sidebar folds into the « Menu » popover.
-   From 64rem the rail stands on the left and the status bar stays at the bottom; the sidebar
-   opens from 80rem unless the screen is a workspace (data-sidebar="closed") or the member chose. */
+   The header is at the top at every width, and leaves while the page scrolls down. Under 64rem the rail and the sidebar fold into its
+   « Menu » popover. From 64rem the rail stands on the left and the status bar stays at the bottom; the
+   sidebar opens from 80rem unless the screen is a workspace (data-sidebar="closed") or the member chose. */
 @media (width < 64rem) {
   :root:has([data-app-shell]) {
-    --shell-top-offset: var(--shell-topbar-height);
+    --shell-bar-height: var(--shell-topbar-height);
   }
+}
+
+/* The top offset is what the header covers now, for what sticks or is fixed under it. What the browser scrolls
+   to (focus, anchors) always stops a header lower: scrolling up brings the header back over that place. */
+:root:has([data-app-shell]) {
+  --shell-top-offset: var(--shell-bar-height);
+  scroll-padding-block-start: var(--shell-bar-height);
+}
+
+/* Scrolling the page down hides the header (useHeaderHiddenOnScroll): what stuck under it takes its place. */
+:root:has([data-app-shell][data-header="hidden"]) {
+  --shell-top-offset: 0px;
 }
 
 @media (width >= 64rem) {
   :root:has([data-app-shell]) {
+    --shell-bar-height: var(--shell-header-height);
     --shell-inline-start: var(--shell-rail-width);
     --shell-bottom-offset: var(--shell-statusbar-height);
   }

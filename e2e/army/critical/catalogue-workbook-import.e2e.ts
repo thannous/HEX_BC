@@ -1241,7 +1241,8 @@ armyTest(
       supplier_sku: "NS-32", reference_needs_review: true, is_active: false,
     });
 
-    const productsBreadcrumb = importPage.getByRole("navigation", "Fil d'Ariane", { exact: true })
+    // The trail is the shell header's from 64rem and the page's own below: one is shown at any width.
+    const productsBreadcrumb = screen.getByRole("navigation", "Fil d'Ariane", { exact: true })
       .getByRole("link", "Produits", { exact: true });
     await expect(productsBreadcrumb).toHaveAttribute("href", "/dashboard/products?size=100");
     await productsBreadcrumb.tap();
@@ -1503,20 +1504,28 @@ armyTest(
      * The block pinned under the top bar and the composer at the bottom, and how many rows of the proposed articles
      * fit whole between them once the table is scrolled under the pinned block.
      */
-    const layout = () => browser.evaluate(() => {
+    const layout = () => browser.evaluate(async () => {
       let pinned = document.querySelector("[aria-label='Type d’import']")?.parentElement ?? null;
       while (pinned && getComputedStyle(pinned).position !== "sticky") pinned = pinned.parentElement;
       const composer = document.querySelector("form[aria-label='Assistant du classeur']");
       const rows = [...document.querySelectorAll("table[aria-label='Articles proposés en brouillon'] tbody tr")];
       // Where the pinned block ends once stuck under the top bar (before scrolling it still sits in the flow).
-      const top = pinned ? parseFloat(getComputedStyle(pinned).top) + pinned.getBoundingClientRect().height : 60;
+      const pinnedEnd = () => pinned ? parseFloat(getComputedStyle(pinned).top) + pinned.getBoundingClientRect().height : 60;
       // Whatever scrolls the page, the first row comes just under the pinned block, as the office scrolls to it.
       const before = rows[0]?.getBoundingClientRect().top ?? 0;
       if (rows[0] instanceof HTMLElement) {
-        rows[0].style.scrollMarginTop = `${Math.ceil(top)}px`;
+        rows[0].style.scrollMarginTop = `${Math.ceil(pinnedEnd())}px`;
         rows[0].scrollIntoView({ block: "start", behavior: "instant" });
-        const left = rows[0].getBoundingClientRect().top - top;
-        if (Math.abs(left) > 2) window.scrollBy({ top: left, behavior: "instant" });
+        // Scrolling down sends the shell's header away, and the pinned block takes its place: the row is brought
+        // under the block again once the shell is still, as many times as the shell moved.
+        const header = document.querySelector("header[aria-label='MergeOne']");
+        for (let pass = 0; pass < 3; pass += 1) {
+          await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+          await Promise.all((header?.getAnimations() ?? []).map((animation) => animation.finished.catch(() => undefined)));
+          const left = rows[0].getBoundingClientRect().top - pinnedEnd();
+          if (Math.abs(left) <= 2) break;
+          window.scrollBy({ top: left, behavior: "instant" });
+        }
       }
       const after = rows[0]?.getBoundingClientRect().top ?? 0;
       const main = document.getElementById("dashboard-main-content");
@@ -1616,7 +1625,7 @@ armyTest(
 
     // An in-app link asks first: the office stays, then leaves.
     await browser.setViewport({ width: 1280, height: 800 });
-    const products = page.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Produits", { exact: true });
+    const products = screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Produits", { exact: true });
     const leave = screen.getByRole("alertdialog", "Quitter l’import ?", { exact: true });
     await products.tap();
     await expect(leave.getByText("Les corrections, lignes écartées et familles choisies seront perdues. Exportez les corrections pour les garder.", { exact: true }))

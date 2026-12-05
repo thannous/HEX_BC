@@ -92,3 +92,48 @@ armyTest("UX29 mobile menu supports keyboard focus and leaves header actions ava
   await expect(screen.getByRole("dialog", "Suivi des analyses", { exact: true })).toBeVisible();
   await recordEvidence(army, "UX29-menu", { focusRestored: true, notificationsAccessible: true });
 });
+
+armyTest("UX30 the header leaves the screen while the page scrolls down and comes back when it scrolls up", options, async ({ app, browser, screen, army }) => {
+  const header = () => browser.evaluate(() => {
+    const box = document.querySelector("header[aria-label='MergeOne']")!.getBoundingClientRect();
+    return { onScreen: box.top >= 0 && box.bottom > 0, height: box.height, scrollable: document.documentElement.scrollHeight - window.innerHeight };
+  });
+  const seen: Record<string, { headerHeight: number; scrollable: number }> = {};
+  // Short screens: the administration's list is then longer than the screen at both widths.
+  for (const viewport of [{ name: "desktop", width: 1440, height: 480 }, { name: "mobile", width: 390, height: 600 }]) {
+    await browser.setViewport({ width: viewport.width, height: viewport.height });
+    await app.open("/dashboard/admin");
+    await expect(screen.getByRole("heading", "Administration", { level: 1, exact: true })).toBeVisible();
+    const start = await header();
+    expect(start.onScreen).toBe(true);
+    // Distances are counted in headers: the page has several of them to scroll.
+    expect(start.scrollable, JSON.stringify(start)).toBeGreaterThan(start.height * 5);
+    await browser.mouse.move(viewport.width / 2, viewport.height / 2);
+    await browser.mouse.wheel(0, start.height * 4);
+    await expect.poll(async () => (await header()).onScreen).toBe(false);
+    await browser.mouse.wheel(0, -start.height * 2);
+    await expect.poll(async () => (await header()).onScreen).toBe(true);
+    if (viewport.name === "desktop") {
+      // In use, it stays: its account menu is open while the page scrolls down under it.
+      const account = screen.getByRole("button", /^Compte de /);
+      const scrolled = () => browser.evaluate(() => window.scrollY);
+      await account.tap();
+      await expect(account).toHaveAttribute("aria-expanded", "true");
+      const before = await scrolled();
+      await browser.mouse.move(viewport.width / 2, viewport.height / 2);
+      await browser.mouse.wheel(0, start.height * 2);
+      await expect.poll(async () => (await scrolled()) - before).toBeGreaterThanOrEqual(start.height);
+      // The scroll decides for the header on the frame after it: the header is read once that frame has passed.
+      await browser.evaluate(() => new Promise<null>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+      expect((await header()).onScreen).toBe(true);
+      // Closed with the pointer, the menu leaves its button focused and nobody in the header: it gives way again.
+      await account.tap();
+      await expect(account).toHaveAttribute("aria-expanded", "false");
+      await browser.mouse.move(viewport.width / 2, viewport.height / 2);
+      await browser.mouse.wheel(0, start.height * 2);
+      await expect.poll(async () => (await header()).onScreen).toBe(false);
+    }
+    seen[viewport.name] = { headerHeight: start.height, scrollable: start.scrollable };
+  }
+  await recordEvidence(army, "UX30-header-scroll", { leavesGoingDown: true, returnsGoingUp: true, seen });
+});

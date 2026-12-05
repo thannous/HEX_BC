@@ -193,7 +193,11 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(ui.locator(map + " g[data-focus]")).toHaveCount(1);
     await expect.poll(() => browser.evaluate(() => document.activeElement?.id ?? null)).toBe("titre-revue-atelier");
     const keyboardSteps = await tabToGeometry();
-    expect(keyboardSteps.slice(0, 3)).toEqual(["Affaires", "Résidence des Tilleuls · Dossier témoin", "Revenir à la revue de l’affaire"]);
+    // At this width the shell's header names the parents; from the title, the keyboard reaches the way back first.
+    const trail = screen.getByRole("navigation", "Fil d'Ariane", { exact: true });
+    await expect(trail.getByRole("link", "Affaires", { exact: true })).toBeVisible();
+    await expect(trail.getByRole("link", "Résidence des Tilleuls · Dossier témoin", { exact: true })).toBeVisible();
+    expect(keyboardSteps[0]).toBe("Revenir à la revue de l’affaire");
     await expect(inspector).toBeHidden();
 
     await browser.evaluate(() => {

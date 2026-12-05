@@ -19,6 +19,7 @@ import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import { fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { attestedTakeoffPlanHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import shellStyles from "@/components/DashboardShell.module.css";
+import { usePageTrail } from "@/components/shell/page-trail";
 
 import styles from "./AtelierTypography.module.css";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
@@ -98,6 +99,11 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     return true;
   }, []);
   const hidden = rightsWithdrawn || isRightRefusal(error) || isRightRefusal(countError);
+  usePageTrail(hidden ? null : [
+    { label: "Affaires", href: "/dashboard/affaires" },
+    { label: name, href: `/dashboard/affaires/${projectId}` },
+    { label: workshop ? "Atelier de métré" : "Revue de l’affaire" },
+  ]);
   const resolution = useWorkshopProofPlan(projectId, viewerKey, !hidden && !fromAnalysis && workshop && selectedId && reading && selectedAnswer && (observation || countMode)
     ? { itemId: selectedId, jobId: selectedAnswer.jobId, answerId: selectedAnswer.answerId, answerRevision: selectedAnswer.revision, planKey: reading.planKey } : null);
   const workshopPlan = resolution.state === "ready" ? resolution.view.plan : null;
@@ -261,10 +267,11 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       <h1 id="titre-revue-atelier" ref={heading} tabIndex={-1} className="sr-only">Atelier de métré</h1>
       <header className={`${shellStyles.contextBar} ${styles.header}`}>
         <nav className={styles.breadcrumbs} aria-label="Fil d’Ariane de l’Atelier">
-          <Link href="/dashboard/affaires" className={styles.ancestor}>Affaires</Link>
-          <ChevronRight className={styles.ancestor} aria-hidden="true" />
-          <Link href={`/dashboard/affaires/${projectId}`} className={styles.ancestor} title={name}>{name}</Link>
-          <ChevronRight className={styles.ancestor} aria-hidden="true" />
+          {/* From 64rem the shell's header names the parents (usePageTrail above): here they give way. */}
+          <Link href="/dashboard/affaires" className={styles.ancestor} data-repeated-by-header="">Affaires</Link>
+          <ChevronRight className={styles.ancestor} aria-hidden="true" data-repeated-by-header="" />
+          <Link href={`/dashboard/affaires/${projectId}`} className={styles.ancestor} title={name} data-repeated-by-header="">{name}</Link>
+          <ChevronRight className={styles.ancestor} aria-hidden="true" data-repeated-by-header="" />
           {fromAnalysis ? (
             <Link href={atelierAnalysisReturnHref(projectId, params.toString())} scroll={false} className={buttonVariants({ variant: "ghost", size: "sm" })}
               aria-label="Revenir aux analyses">
@@ -378,7 +385,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
 
   return <main aria-labelledby="titre-revue-atelier" className="mx-auto w-full max-w-[96rem] space-y-6 px-4 py-4">
     {pilot}
-    <nav aria-label="Affaire" className="flex items-center gap-2 text-sm text-muted-foreground">
+    <nav aria-label="Affaire" className="flex items-center gap-2 text-sm text-muted-foreground" data-repeated-by-header="">
       <Link className="underline" href={`/dashboard/affaires/${projectId}`}>{name}</Link>
       <span aria-hidden="true">/</span><span>Revue de l’affaire</span>
     </nav>

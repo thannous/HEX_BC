@@ -169,7 +169,7 @@ export function SelectedRowReviewAside({
   onRiskAction,
 }: Readonly<SelectedRowReviewAsideProps>) {
   return (
-    <aside className="xl:sticky xl:top-6 xl:self-start">
+    <aside className="xl:sticky xl:top-[calc(var(--shell-top-offset)+var(--space-6))] xl:self-start">
       {!selectedRow ? (
         <div className="rounded-card border border-border bg-surface p-6 shadow-sm">
           <p className="text-sm text-muted-foreground">
