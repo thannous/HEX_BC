@@ -770,12 +770,19 @@ describe("TakeoffTargetedReview", () => {
     expect(screen.queryByRole("button", { name: /^Envoyer/ })).not.toBeInTheDocument();
     unsendable.unmount();
 
-    // A plan sent item by item says what holds it as main did: its own sentence, and what blocks the job's send.
+    // Round 3 of the lot's review: a plan sent item by item showed the table send's blocker (« Incluez au moins une
+    // ligne… ») as a warning beside its enabled « Envoyer ce plan au devis ». Its send is another gesture: no table blocker.
     requestActivity.current = activity(true);
-    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" canEdit={false} />);
+    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
+      items: { data: [], pagination: { total: 0, offset: 0, limit: 200 } },
+    } as never);
+    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
     await screen.findByRole("listbox", { name: "Lignes à trancher" });
     expect(screen.getByTestId("item-send-review-notice")).toBeInTheDocument();
-    expect(screen.getByText("Ce métré est accessible en lecture seule.", { selector: "[role='status'] span" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Envoyer ce plan au devis" })).toBeEnabled();
+    expect(screen.queryByText("Incluez au moins une ligne avant l’envoi.")).not.toBeInTheDocument();
+    expect(document.querySelector("[role='status'][data-tone='warning']:not(:empty)")).toBeNull();
   });
 
   // TI-682 lot D, PR 1: the page this takeoff re-reads is already in the estimate through an earlier takeoff. The
