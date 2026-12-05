@@ -500,7 +500,7 @@ export function TakeoffPreparationPage({
       {heading(3, "Vérifier et lancer")}
       <section aria-label="Lancement" className="takeoff-prep-launch">
         {pendingTriage && <p className="takeoff-prep-sign-line">
-          <StateSign kind="proposed" className="mt-0.5" />
+          <StateSign kind="proposed" />
           <span>Un tri des pages proposé attend votre réponse : sans elle, le métré lit toutes les pages retenues.{" "}
             <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0" onClick={() => goTo("triage")}>Voir le tri proposé</Button></span>
         </p>}
@@ -570,7 +570,7 @@ export function TakeoffPreparationPage({
     {headerSlot ? createPortal(saveStatus, headerSlot) : <div className="takeoff-prep-save-row">{saveStatus}</div>}
     <div className="takeoff-prep-card">
       <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
-        <StateSign kind="blocking" className="mt-0.5" /><span>{held}</span>
+        <StateSign kind="blocking" /><span>{held}</span>
       </p>}</div>
       <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(Number(next))} />
       <div className="takeoff-prep-assist">{assistance(goToPlace)}</div>

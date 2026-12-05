@@ -427,7 +427,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         destination: !analysisOnly && destinationSummary ? <p>Destination : {destinationSummary}</p> : null,
         payment: paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null,
         // A held launch's notice is said above the steps, from every step; the others stay beside the button.
-        notices: <>{pagesNotice}{selectionNotice && <p role="status" className="text-sm text-muted-foreground">{selectionNotice}</p>}{reservations}</>,
+        notices: <>{pagesNotice}{launchDisabled ? selectionNotice && <p role="status" className="text-sm text-muted-foreground">{selectionNotice}</p> : statusNotices}{reservations}</>,
         held: launchDisabled ? launchNotice : null,
         errors: errorNotice,
       }} />;

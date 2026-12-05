@@ -16,6 +16,8 @@
 /* One sentence with its sign: what holds the launch above the steps, a triage to answer beside the launch. */
 .takeoff-prep-sign-line { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); }
 .takeoff-prep-held { margin-bottom: var(--space-4); }
+/* The sign stands as tall as one line of text, its drawing centred on the sentence's first line. */
+.takeoff-prep-sign-line > [data-slot="state-sign"] { block-size: 1lh; }
 
 @media (min-width: 80rem) {
   .takeoff-prep { grid-template-columns: minmax(0, 1fr) 18rem; }

@@ -77,9 +77,9 @@ describe("the alerts where the overview lists them", () => {
       projectId: "projet-1", projectName: "Résidence fictive",
       intakeWorkspace: { documents: [], missingPieces: [], briefDraft: null } as never,
       dpgfSource: null, plansSummary: null, approvalSummary: null, registerSummary: null,
-      currentVersion: { id: "version-1", status: "draft", versionNumber: 1 }, lineCount: 0,
+      currentVersion: { id: "version-1", status: "draft" as const, versionNumber: 1 }, lineCount: 0,
       directionAlerts: [alert("a", { label: "Quantités hors tendance" })],
-    } as const;
+    };
     const submission = render(<AffairePilotagePanel {...props} workspaceView="submission" />);
     expect(within(screen.getByRole("list", { name: "Alertes de direction" })).getByText("Quantités hors tendance")).toBeVisible();
     submission.unmount();

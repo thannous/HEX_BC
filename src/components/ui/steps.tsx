@@ -71,8 +71,9 @@ function Marker({ id, number, state }: { id: string; number: number; state: Step
   return (
     <span id={id} className={styles.marker} data-state={state}>
       {/* The done check takes the circle's paper colour; the blocking sign keeps its red. */}
-      {sign ? <><StateSign kind={sign} className={state === "done" ? "text-current" : undefined} /><span className="sr-only">{number}</span></> : number}
-      <span className="sr-only">.</span>
+      {sign ? <StateSign kind={sign} className={state === "done" ? "text-current" : undefined} /> : <span aria-hidden="true">{number}</span>}
+      {/* The rank is read from this one box: the circle is a grid, whose children Chromium names apart (« 2 . »). */}
+      <span className="sr-only">{number}.</span>
     </span>
   )
 }
