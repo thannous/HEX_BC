@@ -239,7 +239,7 @@ export function RevisionPreview({
               {d.message}
             </p>
           ))}
-          {add.to_resolve.map((point) =>
+          {add.to_resolve.map((point, index) =>
             point.kind === "page_decision" ? (
               <div key={point.key}>
                 <p>
@@ -271,6 +271,7 @@ export function RevisionPreview({
             ) : (
               <ItemSendPoint
                 key={point.key}
+                number={index + 1}
                 point={point}
                 choice={null}
                 disabled={busy}

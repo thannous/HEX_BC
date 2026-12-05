@@ -61,7 +61,7 @@ const confirmResponse = { version_id: version, lines_written: 1, focus_item_id: 
 const stale = () => new TakeoffApiError("Aperçu périmé. Rien n’a été écrit.", 409, { guard: "item_send_preview_stale" }, "CONFLICT");
 const view = (onSent = vi.fn(), jobId = job) =>
   <TakeoffItemSendDialog open jobId={jobId} planName="Plan A" viewerKey="tenant:actor" onOpenChange={() => undefined} onSent={onSent} />;
-const sendButton = () => screen.getByRole("button", { name: /Envoyer « Plan A » dans/ }) as HTMLButtonElement;
+const sendButton = () => screen.getByRole("button", { name: /^Envoyer \d+ postes? dans V1$/ }) as HTMLButtonElement;
 const radio = (name: RegExp) => screen.getByRole("radio", { name }) as HTMLInputElement;
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -88,7 +88,9 @@ it("shows the new reconciliation after the writer refuses and requires its confi
   const onSent = vi.fn();
   render(view(onSent));
   const row = await screen.findByTestId(`item-send-line-${item}-${group.key}`);
-  expect(row).toHaveTextContent(/2\s*u.*5\s*u.*7\s*u/);
+  // The line's quantity before and after, then what makes it: what was already there and what this plan brings.
+  expect(row).toHaveTextContent(/2\s*u\s*→\s*7\s*u/);
+  expect(row).toHaveTextContent(/déjà au devis 2\s*u · apport 5\s*u/);
   fireEvent.click(sendButton());
   expect(await screen.findByTestId("item-send-notice")).toHaveTextContent(message);
   expect(onSent).not.toHaveBeenCalled();
@@ -223,7 +225,7 @@ it("posts once when two confirmation events arrive before a render", async () =>
   network.preview.mockResolvedValue(response({ destination: firstDraft }));
   network.confirm.mockReturnValue(new Promise(() => undefined));
   render(view());
-  const button = await screen.findByRole("button", { name: "Créer le devis et y envoyer « Plan A »" });
+  const button = await screen.findByRole("button", { name: /^Créer le devis et y envoyer \d+ postes?$/ });
   await waitFor(() => expect(button).toBeEnabled());
   await act(async () => {
     button.click();
@@ -283,7 +285,7 @@ it("reuses the lost confirmation's intention key after leaving and reopening the
   network.preview.mockResolvedValue(response({ destination: firstDraft }));
   network.confirm.mockRejectedValue(new TypeError("Failed to fetch"));
   const first = render(view());
-  const createButton = () => screen.getByRole("button", { name: "Créer le devis et y envoyer « Plan A »" });
+  const createButton = () => screen.getByRole("button", { name: /^Créer le devis et y envoyer \d+ postes?$/ });
   await waitFor(() => expect(createButton()).toBeEnabled());
   fireEvent.click(createButton());
   await screen.findByText("Failed to fetch");
@@ -504,7 +506,7 @@ it("reopens a plan sent while its answer was lost as sent, with the way to the l
   }));
   network.confirm.mockImplementationOnce(async () => { committed = true; throw new TypeError("Response lost"); });
   const first = render(view(vi.fn(), jobId));
-  const create = await screen.findByRole("button", { name: "Créer le devis et y envoyer « Plan A »" });
+  const create = await screen.findByRole("button", { name: /^Créer le devis et y envoyer \d+ postes?$/ });
   await waitFor(() => expect(create).toBeEnabled());
   fireEvent.click(create);
   await screen.findByText("Response lost");

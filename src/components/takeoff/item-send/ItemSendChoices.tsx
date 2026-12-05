@@ -3,11 +3,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { NumberedPoint } from "@/components/ui/numbered-point";
 import { Textarea } from "@/components/ui/textarea";
 import type { ItemSendPreviewResponse } from "@/lib/takeoff/item-send-contracts";
 import { ITEM_SEND_KEEP_BOTH_REASONS, type ItemSendChoice } from "@/lib/takeoff/item-send-plan";
 import { ITEM_SEND_KEEP_BOTH_NOTE_MIN, type ItemSendPendingPageDecision } from "@/lib/takeoff/item-send-screen";
+import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { TAKEOFF_PAGE_KEEP_BOTH_REASON_LABELS } from "@/lib/takeoff/page-replacement-contracts";
 
 import { formatItemSendQuantity } from "./ItemSendPreviewSections";
@@ -15,7 +18,8 @@ import { formatItemSendQuantity } from "./ItemSendPreviewSections";
 // Lot 4, PR 5c: the choices the preview of the send of one plan asks for, each explicit, each with its consequence, and
 // none preselected: a line among those shown, « conserver la saisie » or the plan's measure for a line typed by hand,
 // leaving an item out, and the decision of a page another analysis already brought into the estimate (« Remplacer »,
-// « Garder les deux » with its reason, or leaving its parts out). Each choice computes the preview again.
+// « Garder les deux » with its reason, or leaving its parts out). Each choice computes the preview again. Each is a
+// numbered point of the dialog's « Points à traiter », tagged « À trancher » until it is settled.
 
 type Point = ItemSendPreviewResponse["to_resolve"][number];
 type Option = Point["options"][number];
@@ -48,15 +52,20 @@ function optionText(option: Option, point: Point): { label: string; consequence:
   }
 }
 
+/** Its tag: « À trancher » until a choice settles it, then « Tranché », the choice still open to change. */
+export function DecisionTag({ settled }: { settled: boolean }) {
+  return settled ? <Badge variant="success">Tranché</Badge> : <Badge variant="warning">À trancher</Badge>;
+}
+
 /** One point to resolve: its reason, its facts, and the options it offers, none checked until the member chooses. */
-export function ItemSendPoint({ point, choice, disabled, onChoose }: {
-  point: Point; choice: ItemSendChoice | null; disabled: boolean; onChoose: (choice: ItemSendChoice) => void;
+export function ItemSendPoint({ number, point, choice, disabled, onChoose }: {
+  number: number; point: Point; choice: ItemSendChoice | null; disabled: boolean; onChoose: (choice: ItemSendChoice) => void;
 }) {
   const name = useId();
   return (
-    <fieldset className="space-y-2 rounded-control border border-border p-4" data-testid={`item-send-point-${point.kind}`}>
-      <legend className="px-1 text-sm font-medium text-foreground">{point.label ?? "Point à trancher"}</legend>
-      <p className="text-sm text-foreground-secondary">{point.message}</p>
+    <NumberedPoint as="fieldset" number={number} title={point.label ?? "Point à trancher"} tag={<DecisionTag settled={choice !== null} />}
+      data-testid={`item-send-point-${point.kind}`}>
+      <p className="m-0 text-foreground-secondary">{point.message}</p>
       {/* The line the question is about: the choice is bound to it, and asked again if another line stands there. */}
       {point.kind === "entered_quantity" && point.earlier_lines.length > 0 ? (
         <p className="text-xs text-muted-foreground">
@@ -86,7 +95,7 @@ export function ItemSendPoint({ point, choice, disabled, onChoose }: {
           );
         })}
       </div>
-    </fieldset>
+    </NumberedPoint>
   );
 }
 
@@ -98,8 +107,9 @@ type PageChoice = "replace" | "keep_both" | "leave_out" | null;
  */
 type KeepBoth = Extract<ItemSendPendingPageDecision, { decision: "keep_both" }>;
 
-export function ItemSendPageDecision({ point, decision, leftOut, invalid, labels, disabled, onDecide, onLeaveOut, onNoteTyping,
+export function ItemSendPageDecision({ number, point, decision, leftOut, invalid, labels, disabled, onDecide, onLeaveOut, onNoteTyping,
   onFlushNote }: {
+  number: number;
   point: Point;
   decision: ItemSendPendingPageDecision | null;
   leftOut: boolean;
@@ -159,9 +169,10 @@ export function ItemSendPageDecision({ point, decision, leftOut, invalid, labels
     </label>
   );
   return (
-    <fieldset className="space-y-2 rounded-control border border-border p-4" data-testid={`item-send-page-${point.page ?? "all"}`}>
-      <legend className="px-1 text-sm font-medium text-foreground">{pageName} : déjà au devis par une autre analyse</legend>
-      <p className="text-sm text-foreground-secondary">
+    <NumberedPoint as="fieldset" number={number} title={`${pageName} : déjà au devis par une autre analyse`}
+      tag={<DecisionTag settled={chosen !== null && (chosen !== "keep_both" || !!keepBoth?.reasonCode)} />}
+      data-testid={`item-send-page-${point.page ?? "all"}`}>
+      <p className="text-foreground-secondary">
         Une page n’entre qu’une fois au devis. Décidez de ce que ce plan y apporte.
       </p>
       {point.earlier_lines.length > 0 ? (
@@ -208,6 +219,37 @@ export function ItemSendPageDecision({ point, decision, leftOut, invalid, labels
         </div>
       ) : null}
       {invalid.map((message) => <Alert key={message} variant="danger">{message}</Alert>)}
-    </fieldset>
+    </NumberedPoint>
+  );
+}
+
+/**
+ * The reconciliation of a measure with its DPGF reference, to confirm in this estimate before the send: what each line
+ * holds against its reference, and the member's check, which the confirmation waits for.
+ */
+export function ItemSendMeasureReview({ number, data, checked, disabled, onCheckedChange }: {
+  number: number; data: ItemSendPreviewResponse; checked: boolean; disabled: boolean; onCheckedChange: (checked: boolean) => void;
+}) {
+  const reviews = data.measure_reviews ?? [];
+  return (
+    <NumberedPoint number={number} title="Rapprochement à confirmer dans ce devis" tag={<DecisionTag settled={checked} />}>
+      {reviews.map((review) => {
+        const line = data.lines.find((candidate) => candidate.key === review.target);
+        const show = (value: number | null) => (value === null ? "Aucune" : formatItemQuantity(value, review.unit));
+        return (
+          <div key={review.target}>
+            <strong className="font-medium">{line?.label}</strong>
+            {!review.matched ? <p>La ligne de destination diffère du rapprochement initial.</p> : null}
+            <p className="typo-data text-foreground-secondary">
+              Référence DPGF · {show(review.reference)} · Quantité cumulée · {show(review.measured)} · Écart · {show(review.gap)}
+            </p>
+          </div>
+        );
+      })}
+      <label className="flex items-center gap-2">
+        <input type="checkbox" disabled={disabled} checked={checked} onChange={(event) => onCheckedChange(event.target.checked)} />
+        J’ai vérifié le rapprochement et l’écart dans ce devis.
+      </label>
+    </NumberedPoint>
   );
 }
