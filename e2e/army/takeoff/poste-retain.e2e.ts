@@ -140,7 +140,10 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
   await expect(retain).toBeEnabled();
   await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
   await screen.getByRole("button","Envoyer ce plan au devis : « refus.pdf »", { exact: true }).click();
-  await expect(dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`)).toContainText(/accept/i);
+  // The postes that stay are grouped by reason: the reason is read on the group that names the poste.
+  await expect(dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`)).toBeVisible();
+  await expect(dialog.getByRole("list", "Postes non envoyés", { exact: true }).getByRole("listitem")
+    .filter({ has: dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`) })).toContainText(/accept/i);
   expect(await countOwnedReceipts(seeded.projectId)).toBe(0);
 });
 

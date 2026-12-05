@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -20,7 +19,7 @@ import {
 } from "@/components/takeoff/takeoff-apply-wizard/page-decisions";
 import { sendVersionOf, TAKEOFF_SEND_NAME } from "@/components/takeoff/send-dialog/send-destination";
 import { Alert } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
@@ -76,13 +75,15 @@ type Props = {
 };
 
 /**
- * « Envoyer au tableau de chiffrage » for a takeoff of an affaire (lot 2, M2): the destination (the first draft the
- * confirmation creates, a draft of the affaire, or a copy of an issued version), the section, the lines of the estimate
- * as the send leaves them (its dry run: rounded lengths, grouped lines, the lines a page decision changes or removes),
- * the measures sent, the reservations and the controls evaluated for that destination. Nothing is written before
- * « Confirmer »; the server sends what this preview showed or refuses, and the preview is read again. The pages already
- * in the estimate are decided first: the preview is computed again with those decisions, and confirmed with them. A
- * confirmation keeps its request id across a timeout: sent again, it returns the receipt instead of sending twice.
+ * « Envoyer au devis » for a takeoff of an affaire (lot 2, M2): the destination (the first draft the confirmation
+ * creates, a draft of the affaire, or a copy of an issued version), the section, the lines of the estimate as the send
+ * leaves them (its dry run: rounded lengths, grouped lines, the lines a page decision changes or removes), the measures
+ * sent, the reservations and the controls evaluated for that destination. Nothing is written before the confirmation,
+ * which names what leaves and where (« Créer le devis et y envoyer 3 lignes », « Envoyer 3 lignes dans V2 »); the server
+ * sends what this preview showed or refuses, and the preview is read again. The pages already in the estimate are
+ * decided first: the preview is computed again with those decisions, and confirmed with them. A confirmation keeps its
+ * request id across a timeout: sent again, it returns the receipt instead of sending twice. Once sent, the host closes
+ * the dialog, a toast says what arrived, and the estimate opens on the first line written.
  */
 export function TakeoffSendDialog(props: Props) {
   return <TakeoffSendScreen key={props.jobId} {...props} />;
@@ -98,7 +99,6 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [forcedDrafts, setForcedDrafts] = useState<ForcedDrafts>({});
   const [pageChoices, setPageChoices] = useState<RevisedConfirmationDraft>(NO_CONFIRMATION_CHOICES);
-  const [receipt, setReceipt] = useState<{ response: TakeoffSendResponse; landing: string } | null>(null);
   // One id per confirmation of one preview: a retry after a timeout replays it, a new preview gets a new one.
   const requestId = useRef<string | null>(null);
   const pending = useRef(false);
@@ -209,11 +209,8 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     const planName = data.plan_scope ? data.plan_scope.plan_name ?? "sans nom" : null;
     toast.success({ title: planName ? `Plan « ${planName} » envoyé au tableau de chiffrage` : TAKEOFF_APPLY_SENT_TITLE,
       description: takeoffApplySentDescription(response) });
-    const landing = landingHref(response);
-    // Shown where the confirmation stood for as long as the screen holding this dialog keeps it open.
-    setReceipt({ response, landing });
     onSent(response);
-    router.push(landing);
+    router.push(landingHref(response));
   };
 
   const handleOpenChange = (next: boolean) => {
@@ -234,19 +231,19 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
         : `Envoyer ${lines} dans ${version?.short ?? "le brouillon"}`;
   const guardMessage = data?.controls.blocked_items.some(needsEquippedSurfaceBeforeSend) ? FORCE_MESSAGES.equippedArea
     : "Des lignes sont bloquées par les contrôles : seul un administrateur peut forcer leur envoi.";
-  // The one line beside the confirmation: the first reason it is disabled, or the reassurance before it.
-  const note: ReactNode = receipt ? "Le devis s’ouvre sur la première ligne écrite."
-    : submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
-      // A lost answer may have written: its own message says so, the reassurance would contradict it.
-      : submitError ? null
-        : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
-          : loading ? "Calcul de l’aperçu de l’envoi…"
-            : data?.blocked ? <TaskReason kind={data.blocked.reason === "choose_destination" ? "proposed" : "blocking"}>{data.blocked.message}</TaskReason>
-              : !pagesReady || data?.outcome_pending === "page_decisions"
-                ? <TaskReason kind="proposed">Décidez des pages déjà au devis : les lignes du devis s’affichent ensuite, et l’envoi se confirme sur elles.</TaskReason>
-                : guardBlocking || data?.outcome_pending === "blocked" ? <TaskReason kind="blocking">{guardMessage}</TaskReason>
-                  : data && sentCount === 0 ? <TaskReason kind="blocking">Aucune ligne retenue à envoyer.</TaskReason>
-                    : "Rien n’est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité.";
+  // The one line beside the confirmation: the first reason it is disabled, kept beside a refusal (the frame lets only the
+  // reassurance give way to one).
+  const note: ReactNode = submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
+    : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
+      : loading ? "Calcul de l’aperçu de l’envoi…"
+        : data?.blocked ? <TaskReason kind={data.blocked.reason === "choose_destination" ? "proposed" : "blocking"}>{data.blocked.message}</TaskReason>
+          : !pagesReady || data?.outcome_pending === "page_decisions"
+            ? <TaskReason kind="proposed">Décidez des pages déjà au devis : les lignes du devis s’affichent ensuite, et l’envoi se confirme sur elles.</TaskReason>
+            // The server holds the outcome back for a member who cannot force: « seul un administrateur » is said to them.
+            : data?.outcome_pending === "blocked" || (guardBlocking && !isAdmin) ? <TaskReason kind="blocking">{guardMessage}</TaskReason>
+              : guardBlocking ? <TaskReason kind="blocking">Des lignes sont bloquées par les contrôles : forcez leur application ci-dessus, chacune avec son motif et sa justification.</TaskReason>
+                : data && sentCount === 0 ? <TaskReason kind="blocking">Aucune ligne retenue à envoyer.</TaskReason>
+                  : null;
   const noteId = `takeoff-send-note-${jobId}`;
   const decisions = !!proposal || (!!data && !data.blocked && (guardBlocking || (jobLevel === "C" && !!guardResult?.medium_items.length)));
   const shownPlan = data?.plan_scope ? data.plan_scope.plan_name ?? "sans nom" : null;
@@ -256,71 +253,50 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
       <TaskDialogContent showCloseButton={!submitting} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
         meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : data ? `Métré de l’affaire · ${plural(data.lines.length, "mesure retenue", "mesures retenues")}` : null}
         bodyLabel="Contenu de l’envoi" footerNote={note} footerNoteId={noteId}
+        // A lost answer may have written: its own message says so, and the reassurance gives way to it.
+        footerReassurance="Rien n’est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité."
         footerAlert={submitError ? (
           <p role="alert" className="m-0 flex items-start gap-2 text-sm text-danger">
             <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>
           </p>
         ) : null}
         actions={<>
-          {/* Once written, the estimate is opening: only the way to it is left. */}
-          {receipt ? null : (
-            <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
-          )}
-          {receipt ? <Link className={buttonVariants({ className: "h-10" })} href={receipt.landing}>Ouvrir le devis</Link> : (
-            <Button className="h-10" onClick={() => void confirm(false)} disabled={!canConfirm} aria-describedby={noteId}>{confirmLabel}</Button>
-          )}
+          <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
+          <Button className="h-10" onClick={() => void confirm(false)} disabled={!canConfirm} aria-describedby={noteId}>{confirmLabel}</Button>
         </>}>
-        {receipt ? <SendReceipt receipt={receipt.response} versionName={version?.name ?? null} /> : <>
-          {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l’aperçu de l’envoi…</p> : null}
-          {current?.error ? (
-            <Alert variant="danger">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="min-w-0">{current.error}</p>
-                <Button type="button" variant="outline" size="sm" onClick={() => readAgain()}>Réessayer</Button>
-              </div>
-            </Alert>
-          ) : null}
-          {data ? <SendOutcome data={data} headline={headline} disabled={submitting}
-            onDestinationChange={(destination) => { setForcedDrafts({}); setPageChoices(NO_CONFIRMATION_CHOICES); readAgain({ destination }); }}
-            onSectionChange={(section) => { readAgain({ destination: data.destination ?? undefined, section }); }} /> : null}
-          {/* The decisions come before the tables: the confirmation waits for them. */}
-          {decisions ? (
-            <TaskSection id={`takeoff-send-decisions-${jobId}`} title="Choix à faire avant l’envoi">
-              {proposal ? (
-                <TakeoffPageDecisionsPanel proposal={proposal} error={null} loading={false} draft={pageDraft} disabled={submitting}
-                  onDraftChange={(next) => setPageChoices((choices) => recordConfirmationChoices(choices, next, proposal))}
-                  onRetry={() => readAgain()} />
-              ) : null}
-              {data && !data.blocked ? (
-                <TakeoffApplyGuardSection guardBlocking={guardBlocking} guardResult={guardResult} isAdmin={isAdmin} canOverride={canOverride}
-                  forcedDrafts={forcedDrafts} onForcedDraftsChange={setForcedDrafts} onOverrideConfirm={() => void confirm(true)}
-                  onReturnToReview={() => handleOpenChange(false)} targetedReviewHref={targetedReviewHref} isLevelC={jobLevel === "C"}
-                  disabled={submitting} />
-              ) : null}
-            </TaskSection>
-          ) : null}
-          {data ? <SendLines data={data} /> : null}
-          {data ? <SendLeftOut data={data} /> : null}
-          {data?.plan_scope ? <PlanScope scope={data.plan_scope} /> : null}
-        </>}
+        {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l’aperçu de l’envoi…</p> : null}
+        {current?.error ? (
+          <Alert variant="danger">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <p className="min-w-0">{current.error}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => readAgain()}>Réessayer</Button>
+            </div>
+          </Alert>
+        ) : null}
+        {data ? <SendOutcome data={data} headline={headline} disabled={submitting}
+          onDestinationChange={(destination) => { setForcedDrafts({}); setPageChoices(NO_CONFIRMATION_CHOICES); readAgain({ destination }); }}
+          onSectionChange={(section) => { readAgain({ destination: data.destination ?? undefined, section }); }} /> : null}
+        {/* The decisions come before the tables: the confirmation waits for them. */}
+        {decisions ? (
+          <TaskSection id={`takeoff-send-decisions-${jobId}`} title="Choix à faire avant l’envoi">
+            {proposal ? (
+              <TakeoffPageDecisionsPanel proposal={proposal} error={null} loading={false} draft={pageDraft} disabled={submitting}
+                onDraftChange={(next) => setPageChoices((choices) => recordConfirmationChoices(choices, next, proposal))}
+                onRetry={() => readAgain()} />
+            ) : null}
+            {data && !data.blocked ? (
+              <TakeoffApplyGuardSection guardBlocking={guardBlocking} guardResult={guardResult} isAdmin={isAdmin} canOverride={canOverride}
+                forcedDrafts={forcedDrafts} onForcedDraftsChange={setForcedDrafts} onOverrideConfirm={() => void confirm(true)}
+                onReturnToReview={() => handleOpenChange(false)} targetedReviewHref={targetedReviewHref} isLevelC={jobLevel === "C"}
+                disabled={submitting} />
+            ) : null}
+          </TaskSection>
+        ) : null}
+        {data ? <SendLines data={data} /> : null}
+        {data ? <SendLeftOut data={data} /> : null}
+        {data?.plan_scope ? <PlanScope scope={data.plan_scope} /> : null}
       </TaskDialogContent>
     </Dialog>
-  );
-}
-
-/** The send written, said where its preview stood: what the estimate received, before it opens. */
-function SendReceipt({ receipt, versionName }: { receipt: TakeoffSendResponse; versionName: string | null }) {
-  const written = receipt.created_count + receipt.updated_count;
-  return (
-    <TaskOutcome label="Résultat de l’envoi"
-      figure={{ label: "Écrit dans le devis", value: String(written), unit: written > 1 ? "lignes écrites" : "ligne écrite",
-        note: [receipt.created_count > 0 ? plural(receipt.created_count, "créée", "créées") : null,
-          receipt.updated_count > 0 ? plural(receipt.updated_count, "mise à jour", "mises à jour") : null,
-          receipt.removed_count > 0 ? plural(receipt.removed_count, "retirée", "retirées") : null].filter(Boolean).join(" · ") || undefined }}
-      details={[
-        { term: "Devis", value: receipt.version_created ? "Premier brouillon, créé" : versionName ?? "Brouillon", mono: false },
-        { term: "Statut", value: "Brouillon", mono: false },
-      ]} />
   );
 }
 

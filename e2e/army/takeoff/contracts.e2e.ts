@@ -174,7 +174,8 @@ armyTest("TKF06 final wizard confirmation applies through the owning page sessio
   const lines = dialog.getByRole("list", "Lignes envoyées", { exact: true });
   await expect(lines).toContainText(measures[1].designation);
   await expect(lines).not.toContainText(measures[2].designation);
-  await expect(dialog.getByRole("region", "Aperçu d’impact", { exact: true })).toContainText("Rien n’est écrit dans le devis avant votre confirmation.");
+  // The reassurance stands beside the confirmation, until a refusal takes its place.
+  await expect(dialog.getByText("Rien n’est écrit dans le devis avant votre confirmation.", { exact: true })).toBeVisible();
   const finalApply = browser.waitForResponse(`**/api/takeoff/jobs/${seed.jobId}/apply`);
   await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
   const response = await finalApply;

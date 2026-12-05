@@ -148,4 +148,19 @@ describe("NumberedItems", () => {
     expect(within(opened).getByRole("textbox", { name: "Note" })).toBeVisible();
     expect(within(closed).queryByRole("textbox")).not.toBeInTheDocument();
   });
+
+  it("makes a choice to make one group: its title and sentence read with its choices", () => {
+    render(
+      <NumberedItems
+        label="Choix à faire avant l’envoi"
+        items={[{ id: "page-2", title: "Page 2 : déjà au devis", sentence: "Une page n’entre qu’une fois au devis.",
+          bodyProps: { role: "group", "aria-label": "Page 2 : déjà au devis", "data-testid": "page-2" },
+          action: <label><input type="radio" name="page-2" />Remplacer</label> }]}
+      />,
+    );
+    const group = screen.getByRole("group", { name: "Page 2 : déjà au devis" });
+    expect(group).toHaveTextContent(/^Page 2 : déjà au devis\s*Une page n’entre qu’une fois au devis\.\s*Remplacer$/);
+    expect(within(group).getByRole("radio", { name: "Remplacer" })).toBeInTheDocument();
+    expect(screen.getByTestId("page-2")).toBe(group);
+  });
 });

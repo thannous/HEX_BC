@@ -10,7 +10,7 @@ export const TAKEOFF_SEND_NAME = "Envoyer le métré au devis";
 
 const DRAFT_SUFFIX = " · brouillon";
 
-export type SendVersion = {
+type SendVersion = {
   /** The version as the estimate names it, title included: « V2 B — Lot plomberie ». */
   name: string;
   /** Its number and variant only: « V2 B ». */

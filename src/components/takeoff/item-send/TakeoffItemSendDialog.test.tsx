@@ -574,3 +574,92 @@ it("keeps one intention key for the same choices made in another order", async (
   await chooseInOrder(["Douche", "Lavabo"]);
   expect(network.confirm.mock.calls[1][1].request_id).toBe(network.confirm.mock.calls[0][1].request_id);
 });
+
+// Review of the redrawn send dialogs (2026-12-05): what the frame lost, written before each fix.
+
+it("keeps saying why nothing can be confirmed beside a refusal, once the preview read again holds it back", async () => {
+  network.preview.mockImplementation(async (_job: string, request: ItemSendPreviewRequest) => request.breakdown === "by_level"
+    ? response({ breakdown: "by_level", lines: [], confirmable: false, plan_digest: null,
+      blocked: { reason: "no_line", message: "Aucun poste à envoyer.", href: null },
+      not_sent: [{ item_id: item, label: "Lavabo", reason: "left_out", message: "Laissé de côté." }] })
+    : response());
+  network.confirm.mockRejectedValue(new TypeError("Réponse perdue : vérifiez le devis avant de renvoyer."));
+  render(view());
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  fireEvent.click(sendButton());
+  expect(await screen.findByTestId("item-send-error")).toHaveTextContent("Réponse perdue");
+  // The refusal stands where the confirmation was pressed; the reassurance it may contradict gives way to it.
+  expect(screen.queryByText("Rien n’est écrit dans un devis avant votre confirmation.")).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: "Par niveau" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Aucun poste à envoyer."));
+  expect(screen.getByTestId("item-send-error")).toHaveTextContent("Réponse perdue");
+  expect(sendButton()).toBeDisabled();
+  expect(sendButton()).toHaveAccessibleDescription(/Réponse perdue.*Aucun poste à envoyer\./);
+});
+
+it("offers the way forward of a blocked send as its one action, and takes focus there from the confirmation it replaces", async () => {
+  const landing = `/dashboard/estimates/${version}/edit?focusItemId=${lineA}`;
+  let sentElsewhere = false;
+  network.preview.mockImplementation(async () => !sentElsewhere ? response() : response({
+    blocked: { reason: "already_sent", message: "Les postes de ce plan ont déjà été envoyés au devis.", href: landing },
+    lines: [], confirmable: false, plan_digest: null,
+  }));
+  network.confirm.mockImplementation(async () => {
+    sentElsewhere = true;
+    throw new TakeoffApiError("Ce plan a déjà été envoyé. Rien n’a été écrit.", 409, { guard: "item_send_already_sent" }, "CONFLICT");
+  });
+  render(view());
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  act(() => sendButton().focus());
+  fireEvent.click(sendButton());
+  const link = await screen.findByRole("link", { name: "Ouvrir le devis sur la ligne écrite" });
+  expect(link).toHaveAttribute("href", landing);
+  expect(screen.queryByRole("button", { name: /^Envoyer \d+ postes? dans V1$/ })).toBeNull();
+  expect(link).toHaveFocus();
+  expect(screen.getAllByRole("status").some((status) => status.textContent?.includes("Les postes de ce plan ont déjà été envoyés au devis."))).toBe(true);
+});
+
+it("names every poste that stays under its reason, folding the names only beyond eight", async () => {
+  const staying = (count: number, prefix: string, reason: Preview["not_sent"][number]["reason"], message: string) =>
+    Array.from({ length: count }, (_, index) => ({ item_id: `00000000-0000-4000-8000-${prefix}${String(index).padStart(10, "0")}`,
+      label: `Poste ${prefix}-${index + 1}`, reason, message }));
+  const notAccepted = staying(3, "10", "not_accepted", "Mesure à accepter dans le tableau des postes.");
+  const notFound = staying(9, "20", "not_found", "Non trouvé sur ce plan.");
+  network.preview.mockResolvedValue(response({ not_sent: [...notAccepted, ...notFound] }));
+  render(view());
+  const groups = await screen.findByRole("list", { name: "Postes non envoyés" });
+  // Three names are read under their reason, each found by its test id, the reason on the group that holds it.
+  for (const entry of notAccepted) expect(screen.getByTestId(`item-send-not-sent-${entry.item_id}`)).toBeVisible();
+  const holding = screen.getByTestId(`item-send-not-sent-${notAccepted[0].item_id}`).parentElement!.closest("li");
+  expect(holding?.parentElement).toBe(groups);
+  expect(holding).toHaveTextContent(/3 postes · Mesure à accepter/);
+  // Nine fold under « Voir la liste ».
+  expect(screen.getByTestId(`item-send-not-sent-${notFound[0].item_id}`)).not.toBeVisible();
+  expect(screen.getByText("Voir la liste")).toBeVisible();
+});
+
+it("tags a page « Tranché » only once its decision is complete, as the confirmation reads it", async () => {
+  network.preview.mockImplementation(async (_job: string, request: ItemSendPreviewRequest) =>
+    request.page_decisions?.length ? response({ lines: [{ ...line(), quantity_before: 3 }] })
+      : response({ lines: [], confirmable: false, plan_digest: null, to_resolve: [heldPage] }));
+  render(view());
+  const pageName = "Page 2 : déjà au devis par une autre analyse";
+  const page = () => screen.getByRole("group", { name: pageName });
+  await screen.findByRole("group", { name: pageName });
+  // The page’s title and its sentence are read with its choices, as one point.
+  expect(page()).toHaveTextContent("Une page n’entre qu’une fois au devis.");
+  fireEvent.click(within(page()).getByRole("radio", { name: /^Garder les deux/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Périmètre complémentaire" }));
+  const note = () => screen.getByRole("textbox", { name: "Ce que ce plan ajoute (obligatoire)" });
+  fireEvent.change(note(), { target: { value: "Court" } });
+  // The note reaches the decision once typing pauses (500 ms): too short, the page still waits. Nothing on screen marks
+  // the flush of a note that changes nothing, so the pause itself is waited.
+  // eslint-disable-next-line mergeone/no-fixed-delay -- the debounce is the subject: a too-short note, flushed, settles nothing
+  await act(async () => { await new Promise((done) => setTimeout(done, 600)); });
+  expect(within(page()).getByText("À trancher")).toBeVisible();
+  expect(within(page()).queryByText("Tranché")).toBeNull();
+  expect(sendButton()).toBeDisabled();
+  fireEvent.change(note(), { target: { value: "Sanitaires du local fictif" } });
+  await waitFor(() => expect(within(page()).getByText("Tranché")).toBeVisible(), { timeout: 2500 });
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+});

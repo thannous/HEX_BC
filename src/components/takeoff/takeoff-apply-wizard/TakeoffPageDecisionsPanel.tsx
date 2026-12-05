@@ -121,8 +121,10 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
       tag: advice.length > 0 ? <Badge variant="danger">Bloquant</Badge>
         : settled ? <Badge variant="success">Tranché</Badge> : <Badge variant="warning">À trancher</Badge>,
       sentence: `Déjà au devis par ${earlierLabel(page.earlier_job_ids, jobs)}, ${plural(page.lines.length, "ligne")}.`,
+      // The whole item is the page's group: its title and what holds it are read, and found, with its decision.
+      bodyProps: { role: "group", "aria-label": `Page ${label}` },
       action: (
-            <fieldset aria-label={`Page ${label}`} className="m-0 flex w-full min-w-0 flex-col gap-2 border-0 p-0 pt-1">
+            <div className="m-0 flex w-full min-w-0 flex-col gap-2 border-0 p-0 pt-1">
               <div role="radiogroup" aria-label={`Mesure de ${label}`} className="flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="radio" name={`takeoff-page-${page.key}`} value="replace" checked={choice.decision === "replace"} disabled={disabled}
@@ -170,7 +172,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
                   ) : null}
                 </div>
               ))}
-            </fieldset>
+            </div>
       ),
     };
   });

@@ -244,9 +244,12 @@ const NOT_SENT_SIGNS: Record<Preview["not_sent"][number]["reason"], StateSignKin
   no_answer: "manual", left_out: "manual", entry_suspended: "blocking", superseded: "blocking",
 };
 
+/** A group of postes that stay lists their names; beyond this many, they fold under « Voir la liste ». */
+const NOT_SENT_NAMES_SHOWN = 8;
+
 /**
- * The postes that do not leave, grouped by their reason: a reason said once with its count, its postes listed under it
- * on demand; a poste alone with its reason is said in one row.
+ * The postes that do not leave, grouped by their reason: a reason said once with its count, its postes' names listed
+ * under it (folded only beyond NOT_SENT_NAMES_SHOWN); a poste alone with its reason is said in one row.
  */
 function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
   const groups = new Map<string, Preview["not_sent"]>();
@@ -259,6 +262,17 @@ function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
       {[...groups.values()].map((group) => {
         const [first] = group;
         const sign = <StateSign kind={NOT_SENT_SIGNS[first.reason]} className="mt-1" />;
+        const reason = (
+          <span className="min-w-0 flex-1"><span className="font-medium">{plural(group.length, "poste", "postes")}</span>
+            <span className="text-muted-foreground"> · {first.message}</span></span>
+        );
+        const names = (
+          <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 ps-6">
+            {group.map((entry) => (
+              <li key={entry.item_id} data-testid={`item-send-not-sent-${entry.item_id}`}>{entry.label}</li>
+            ))}
+          </ul>
+        );
         return (
           <li key={`${first.reason}-${first.message}`} className="border-t border-border-subtle py-2 first:border-t-0 first:pt-0">
             {group.length === 1 ? (
@@ -267,20 +281,19 @@ function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
                 <span className="min-w-0"><span className="font-medium">{first.label}</span>
                   <span className="text-muted-foreground"> · {first.message}</span></span>
               </div>
+            ) : group.length <= NOT_SENT_NAMES_SHOWN ? (
+              <>
+                <div className="flex items-start gap-2">{sign}{reason}</div>
+                {names}
+              </>
             ) : (
               <details className="group">
                 <summary className="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
-                  {sign}
-                  <span className="min-w-0 flex-1"><span className="font-medium">{plural(group.length, "poste", "postes")}</span>
-                    <span className="text-muted-foreground"> · {first.message}</span></span>
+                  {sign}{reason}
                   <span className="shrink-0 text-xs text-muted-foreground underline-offset-2 group-open:hidden hover:underline">Voir la liste</span>
                   <span className="hidden shrink-0 text-xs text-muted-foreground underline-offset-2 group-open:inline hover:underline">Masquer</span>
                 </summary>
-                <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 ps-6">
-                  {group.map((entry) => (
-                    <li key={entry.item_id} data-testid={`item-send-not-sent-${entry.item_id}`}>{entry.label}</li>
-                  ))}
-                </ul>
+                {names}
               </details>
             )}
           </li>

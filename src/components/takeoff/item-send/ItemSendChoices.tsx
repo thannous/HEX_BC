@@ -9,7 +9,7 @@ import type { NumberedItem } from "@/components/ui/numbered-items";
 import { Textarea } from "@/components/ui/textarea";
 import type { ItemSendPreviewResponse } from "@/lib/takeoff/item-send-contracts";
 import { ITEM_SEND_KEEP_BOTH_REASONS, type ItemSendChoice } from "@/lib/takeoff/item-send-plan";
-import { ITEM_SEND_KEEP_BOTH_NOTE_MIN, type ItemSendPendingPageDecision } from "@/lib/takeoff/item-send-screen";
+import { ITEM_SEND_KEEP_BOTH_NOTE_MIN, itemSendPageDecisionComplete, type ItemSendPendingPageDecision } from "@/lib/takeoff/item-send-screen";
 import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { TAKEOFF_PAGE_KEEP_BOTH_REASON_LABELS } from "@/lib/takeoff/page-replacement-contracts";
 
@@ -53,27 +53,31 @@ function optionText(option: Option, point: Point): { label: string; consequence:
 }
 
 /** Its tag: « À trancher » until a choice settles it, then « Tranché », the choice still open to change. */
-export function DecisionTag({ settled }: { settled: boolean }) {
+function DecisionTag({ settled }: { settled: boolean }) {
   return settled ? <Badge variant="success">Tranché</Badge> : <Badge variant="warning">À trancher</Badge>;
 }
 
-/** The choices of a numbered point: a group named by the point's title, set under its sentence across the item's width. */
+/** The choices of a numbered point, set under its sentence across the item's width. */
 const choicesClass = "m-0 flex w-full min-w-0 flex-col gap-2 border-0 p-0 pt-1 text-sm";
 
 type PointProps = { point: Point; choice: ItemSendChoice | null; disabled: boolean; onChoose: (choice: ItemSendChoice) => void };
 
-/** One point to resolve as an item of the dialog's numbered points: its reason, its facts and its options. */
+/**
+ * One point to resolve as an item of the dialog's numbered points: its reason, its facts and its options. The whole item
+ * is the point's group, named by its title: its sentence is read, and found, with its choices.
+ */
 export function itemSendPointItem(props: PointProps): NumberedItem {
   const title = props.point.label ?? "Point à trancher";
   return { id: props.point.key, title, tag: <DecisionTag settled={props.choice !== null} />, sentence: props.point.message,
-    action: <ItemSendPointChoices {...props} title={title} /> };
+    bodyProps: { role: "group", "aria-label": title, "data-testid": `item-send-point-${props.point.kind}` },
+    action: <ItemSendPointChoices {...props} /> };
 }
 
 /** The facts of a point to resolve and the options it offers, none checked until the member chooses. */
-function ItemSendPointChoices({ point, choice, disabled, onChoose, title }: PointProps & { title: string }) {
+function ItemSendPointChoices({ point, choice, disabled, onChoose }: PointProps) {
   const name = useId();
   return (
-    <fieldset aria-label={title} className={choicesClass} data-testid={`item-send-point-${point.kind}`}>
+    <div className={choicesClass}>
       {/* The line the question is about: the choice is bound to it, and asked again if another line stands there. */}
       {point.kind === "entered_quantity" && point.earlier_lines.length > 0 ? (
         <p className="text-xs text-muted-foreground">
@@ -103,7 +107,7 @@ function ItemSendPointChoices({ point, choice, disabled, onChoose, title }: Poin
           );
         })}
       </div>
-    </fieldset>
+    </div>
   );
 }
 
@@ -135,12 +139,17 @@ type PageDecisionProps = {
 
 const pageTitle = (page: number | null) => `${page === null ? "Toutes les pages" : `Page ${page}`} : déjà au devis par une autre analyse`;
 
-/** A page already in the estimate as an item of the dialog's numbered points: settled once its decision is complete. */
+/**
+ * A page already in the estimate as an item of the dialog's numbered points: settled once its parts are left out, or
+ * once its decision is complete as the request reads it (itemSendPageDecisionComplete), the rule the confirmation waits on.
+ */
 export function itemSendPageItem(props: PageDecisionProps): NumberedItem {
-  const chosen = props.leftOut ? "leave_out" : props.decision?.decision ?? null;
-  const settled = chosen !== null && (props.decision?.decision !== "keep_both" || !!props.decision.reasonCode);
-  return { id: props.point.key, title: pageTitle(props.point.page), tag: <DecisionTag settled={settled} />,
+  const settled = props.leftOut || (props.decision !== null && itemSendPageDecisionComplete(props.decision));
+  const title = pageTitle(props.point.page);
+  return { id: props.point.key, title, tag: <DecisionTag settled={settled} />,
     sentence: "Une page n’entre qu’une fois au devis. Décidez de ce que ce plan y apporte.",
+    // The whole item is the page's group: its title and sentence are read, and found, with its decision.
+    bodyProps: { role: "group", "aria-label": title, "data-testid": `item-send-page-${props.point.page ?? "all"}` },
     action: <ItemSendPageDecision {...props} /> };
 }
 
@@ -188,7 +197,7 @@ function ItemSendPageDecision({ point, decision, leftOut, invalid, labels, disab
     </label>
   );
   return (
-    <fieldset aria-label={pageTitle(point.page)} className={choicesClass} data-testid={`item-send-page-${point.page ?? "all"}`}>
+    <div className={choicesClass}>
       {point.earlier_lines.length > 0 ? (
         <p className="text-xs text-muted-foreground">
           Lignes du devis qui la tiennent : {point.earlier_lines.map((line) =>
@@ -233,7 +242,7 @@ function ItemSendPageDecision({ point, decision, leftOut, invalid, labels, disab
         </div>
       ) : null}
       {invalid.map((message) => <Alert key={message} variant="danger">{message}</Alert>)}
-    </fieldset>
+    </div>
   );
 }
 
