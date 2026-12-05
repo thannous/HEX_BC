@@ -360,7 +360,10 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     const coverage = screen.getByTestId("takeoff-request-coverage");
     await expect(coverage).toContainText(untickSecond ? "N01.pdf · En lecture" : "0 plan lu sur 2", DEV_SERVER_WORK);
     if (untickSecond) {
-      await expect(screen.getByTestId("takeoff-request-current")).toContainText("« N02.pdf » (non lu dans cette demande)");
+      // The plan left out is read on screen, with why, without unfolding anything.
+      const omitted = screen.getByRole("list", "Plans écartés de cette analyse", { exact: true });
+      await expect(omitted).toBeVisible();
+      await expect(omitted).toContainText("« N02.pdf » (non lu dans cette demande)");
     }
     await setDecisionsControl({});
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], { timeout: 180_000 }).toMatchObject({

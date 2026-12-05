@@ -14,6 +14,11 @@ type DisclosureProps = Omit<React.ComponentProps<"div">, "children" | "title"> &
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  /**
+   * False while there is nothing to fold away: the content shows in place, without the row or its hairline, and stays
+   * mounted (its focus, its state) when the row is offered again. True by default.
+   */
+  folds?: boolean
   /** The trigger's test id, for journeys that open the row. */
   triggerTestId?: string
   contentClassName?: string
@@ -27,10 +32,10 @@ type DisclosureProps = Omit<React.ComponentProps<"div">, "children" | "title"> &
  * where the browser lacks it, the content is plainly hidden. The trigger says its state (`aria-expanded`) and what it
  * opens (`aria-controls`). Controlled, `onOpenChange(true)` follows such a match and the owner opens the row.
  */
-export function Disclosure({ label, count, open: openProp, defaultOpen = false, onOpenChange, triggerTestId,
+export function Disclosure({ label, count, open: openProp, defaultOpen = false, onOpenChange, folds = true, triggerTestId,
   contentClassName, className, children, ...props }: Readonly<DisclosureProps>) {
   const [ownOpen, setOwnOpen] = React.useState(defaultOpen)
-  const open = openProp ?? ownOpen
+  const open = !folds || (openProp ?? ownOpen)
   const contentId = React.useId()
   const content = React.useRef<HTMLDivElement>(null)
   const change = (next: boolean) => {
@@ -53,7 +58,7 @@ export function Disclosure({ label, count, open: openProp, defaultOpen = false, 
   }, [])
   return (
     <div data-slot="disclosure" data-open={open ? "" : undefined} className={cn("min-w-0", className)} {...props}>
-      <button
+      {folds ? <button
         type="button"
         aria-expanded={open}
         aria-controls={contentId}
@@ -70,10 +75,11 @@ export function Disclosure({ label, count, open: openProp, defaultOpen = false, 
         <span className="min-w-0">{label}</span>
         {/* The space separates the label from its count in the button's name; the flex row ignores it. */}
         {count !== undefined && count !== null ? <>{" "}<span className="typo-meta shrink-0">{count}</span></> : null}
-      </button>
+      </button> : null}
       {/* The hairline and the room are the inner box's: a findable folded box keeps its own border and padding. */}
       <div ref={content} id={contentId} hidden={!open} className="min-w-0">
-        <div data-slot="disclosure-content" className={cn("min-w-0 border-t border-border-subtle pt-4 pb-2", contentClassName)}>
+        <div data-slot="disclosure-content"
+          className={folds ? cn("min-w-0 border-t border-border-subtle pt-4 pb-2", contentClassName) : "min-w-0"}>
           {children}
         </div>
       </div>

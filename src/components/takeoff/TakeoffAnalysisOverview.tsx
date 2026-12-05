@@ -22,31 +22,15 @@ import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/c
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
-import { describeTakeoffRequestActivityCoverage } from "@/lib/takeoff/request-activity";
-import type { TakeoffHistoryJob, TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
+import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
-import type { TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
+import { shownTakeoffReading, takeoffReadings, type StandaloneJob, type TakeoffReading } from "./TakeoffAnalysisOverviewReadings";
 import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
 import "./takeoff-analysis-overview.css";
 
-type StandaloneJob = TakeoffHistoryJob & Partial<Pick<TakeoffActivityCenterResponse["jobs"][number], "plans" | "operatorStateLabel">>;
-type Analysis = {
-  id: string;
-  kind: "request" | "job";
-  createdAt: string;
-  settingsRevision: string;
-  status: string;
-  tone: "neutral" | "info" | "success" | "warning" | "danger";
-  order: string | null;
-  sourceName?: string | null;
-  readsList: boolean;
-  plans: NonNullable<StandaloneJob["plans"]>;
-  coverage: string | null;
-  progress: { read: number; total: number } | null;
-  reviews: { id: string; versionId: string | null; label: string }[];
-};
+type Analysis = TakeoffReading;
 
 const historyDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 const readingDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" });
@@ -57,43 +41,6 @@ const BASIS_LABELS = {
   documented: "Comptage ou quantités documentaires",
   documentary_evidence: "Cotes et preuves du dossier",
 } as const;
-
-function fromRequest(request: TakeoffRequestActivity, describeStatus: (request: TakeoffRequestActivity) => string): Analysis {
-  const reviewing = new Map(request.jobs.map((job) => [job.jobId, job]));
-  const units = request.units?.units ?? [];
-  const plans = request.units?.format === "grouped" ? request.groupedPlans
-    : units.map(({ name, pages }) => ({ name, pages }));
-  const tone = request.state === "admitted" ? "info"
-    : request.outcome === "success" ? "success"
-    : request.outcome === "failure" ? "danger"
-    : request.outcome === "partial" ? "warning" : "neutral";
-
-  return {
-    id: request.id, kind: "request", createdAt: request.createdAt, status: describeStatus(request), tone, plans,
-    settingsRevision: [request.admittedAt, request.closedAt, ...request.jobs.map((job) => job.lastTransitionAt)].join("|"),
-    readsList: request.order === "item_list",
-    order: request.units ? (request.order === "item_list" ? "Lecture sur la liste des postes" : "Lecture libre") : null,
-    coverage: describeTakeoffRequestActivityCoverage(request),
-    progress: request.units?.format === "per_plan" && request.units.coverage.expected > 0
-      ? { read: request.units.coverage.succeeded, total: request.units.coverage.expected } : null,
-    reviews: units.flatMap((unit) => {
-      const job = reviewing.get(unit.jobId);
-      return unit.reviewable && job ? [{ id: job.jobId, versionId: job.estimateVersionId, label: unit.name }] : [];
-    }),
-  };
-}
-
-function fromJob(job: StandaloneJob): Analysis {
-  const done = job.technicalStatusRaw === "completed" || job.technicalStatusRaw === "applied";
-  const failed = job.technicalStatusRaw === "failed";
-  return {
-    id: job.jobId, kind: "job", createdAt: job.createdAt, status: job.operatorStateLabel ?? job.statusLabel,
-    tone: done ? "success" : failed ? "danger" : "neutral",
-    settingsRevision: [job.technicalStatusRaw, job.model].join("|"),
-    sourceName: job.sourceFileName, order: null, readsList: false, plans: job.plans ?? [], coverage: null, progress: null,
-    reviews: done ? [{ id: job.jobId, versionId: job.estimateVersionId, label: "Analyse" }] : [],
-  };
-}
 
 function Setting({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -442,10 +389,8 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
 }) {
   const query = useSearchParams()?.toString() ?? "";
   const selectedKey = new URLSearchParams(query).get(TAKEOFF_ANALYSIS_PARAM);
-  const analyses = [...(current ? [current] : []), ...history.filter((entry) => entry.id !== current?.id)]
-    .map((entry) => fromRequest(entry, describeStatus)).concat(standaloneJobs.map(fromJob))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const selected = analyses.find((analysis) => takeoffAnalysisSelectionKey(analysis) === selectedKey) ?? analyses[0];
+  const analyses = takeoffReadings({ current, history, standaloneJobs, describeStatus });
+  const selected = shownTakeoffReading(analyses, selectedKey);
   const selection = selected ? takeoffAnalysisSelectionKey(selected) : undefined;
   const proofQuery = new URLSearchParams(query);
   // A return from a paginated history can reopen the exact analysis through its existing linked view.
@@ -471,12 +416,17 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
                 {analyses.map((analysis) => {
                   const sign = TONE_SIGNS[analysis.tone];
                   const name = historyName(analysis);
+                  const plans = analysis.plans.length;
                   return (
                     <li key={takeoffAnalysisSelectionKey(analysis)}>
                       <Button variant="ghost" aria-pressed={analysis === selected} className="takeoff-history-entry"
                         onClick={() => select(analysis)}>
                         <time className="font-mono" dateTime={analysis.createdAt}>{historyDate.format(new Date(analysis.createdAt))}</time>
-                        {name ? <OneLine className="takeoff-history-name">{name}</OneLine> : <span className="takeoff-history-name" />}
+                        {/* The names may be cut; how many plans the reading read never is. */}
+                        <span className="takeoff-history-name flex">
+                          {name ? <OneLine>{name}</OneLine> : null}
+                          {plans > 0 ? <span className="shrink-0 whitespace-pre text-muted-foreground">{` · ${plans} plan${plans > 1 ? "s" : ""}`}</span> : null}
+                        </span>
                         <span className="takeoff-history-state">
                           {sign ? <StateSign kind={sign} /> : null}{analysis.status}
                         </span>

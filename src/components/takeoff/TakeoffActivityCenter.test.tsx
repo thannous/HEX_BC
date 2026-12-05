@@ -2,8 +2,9 @@ import { cleanup,fireEvent,render,screen,within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
-import { buttonVariants } from "@/components/ui/button";
 import { ClaimTakeoffPageStep } from "./TakeoffActivityCenterStep";
+import type { TakeoffLatestJobContext } from "./TakeoffActivityNextStep";
+import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
 import { FIXTURE_REQUEST, fixtureActivityJob, fixtureActivityResponse, fixtureJob, fixtureRequest, fixtureThreePlans, fixtureUnit } from "@/lib/takeoff/request-activity.test-fixtures";
@@ -88,6 +89,8 @@ const EMPTY_RESPONSE: TakeoffActivityCenterResponse = {
 };
 
 const FAILED_JOB_ID = "a1000000-0000-4000-8000-000000000006";
+/** The launch requests' read when the affaire has none. */
+const NO_REQUEST = fixtureActivityResponse(null);
 
 function renderCenter(input?: {
   response?: TakeoffActivityCenterResponse;
@@ -101,13 +104,21 @@ function renderCenter(input?: {
   analysisOverview?: boolean;
   /** The list of items the server streams into the page. */
   itemList?: ReactNode;
+  /** The page of older executions, when it differs from the latest's read. */
+  historyActivity?: TakeoffRequestActivityResponse;
+  latestJobContext?: TakeoffLatestJobContext;
+  /** The reads still on their way: no answer, no error yet. */
+  pending?: ("summary" | "current" | "history")[];
 }) {
+  const waiting = (read: "summary" | "current" | "history") => input?.pending?.includes(read) ?? false;
   useSWRMock.mockImplementation((key: unknown[] | null) => key?.[0] === "takeoff-request-activity" ? {
     // The launch requests of the affaire: none here (TakeoffRequestActivity.test.tsx covers them).
-    data: input?.requestActivity, error: undefined, isLoading: false, mutate: vi.fn(),
+    data: key[3] === "history" ? waiting("history") ? undefined : input?.historyActivity ?? input?.requestActivity ?? NO_REQUEST
+      : waiting("current") ? undefined : input?.requestActivity ?? NO_REQUEST,
+    error: undefined, isLoading: false, mutate: vi.fn(),
   } : ({
     // The summary is the unfiltered first page; the list is the request of the current view.
-    data: key && JSON.stringify(key) !== JSON.stringify(SUMMARY_KEY) && input?.listResponse
+    data: waiting("summary") ? undefined : key && JSON.stringify(key) !== JSON.stringify(SUMMARY_KEY) && input?.listResponse
       ? input.listResponse
       : input?.response ?? EMPTY_RESPONSE,
     error: undefined,
@@ -162,6 +173,7 @@ function renderCenter(input?: {
       }
       analysisOverview={input?.analysisOverview ? { canManageTemplate: false } : undefined}
       itemList={input?.itemList}
+      latestJobContext={input?.latestJobContext}
     />
   );
 }
@@ -286,39 +298,83 @@ describe("TakeoffActivityCenter", () => {
     expect(screen.queryByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeNull();
   });
 
-  // One place says what to do now, with the page's one ink button. Three states: the reading's review is the next step
-  // (no next-step card, « Ouvrir la revue » leads); a reading is shown but the step is another (the card leads, the
-  // review steps back to outline); no reading yet (the card leads).
+  // One place says what to do now. The next-step card gives way only to a control on screen that goes where its action
+  // goes: the reading card's « Ouvrir la revue », the same review of the same analysis. In every other state it leads.
+  // Which of the two is the page's one ink button is said by colour and fill only: the browser look checks it, these
+  // tests check where each leads and which the page offers.
   describe("the next step", () => {
     // A is ready in the latest request: the step is its review, the review the reading card opens.
     const requestActivity = fixtureActivityResponse(fixtureThreePlans());
     const withJobs = { ...EMPTY_RESPONSE, pagination: { limit: 20, offset: 0, total: 1 }, jobs: [{ jobId: fixtureJob("a"),
       launchRequestId: FIXTURE_REQUEST, createdAt: "2026-11-21T09:00:05.000Z" }] } as unknown as TakeoffActivityCenterResponse;
-    const stepAction = () => screen.getAllByRole("link").find((link) => link.className.includes("max-w-full"));
+    const reviewA = takeoffReviewHref({ projectId: "project-1", jobId: fixtureJob("a"), versionId: null });
+    const step = () => screen.queryByRole("heading", { name: "Premiers plans prêts à revoir" });
+    // The plans' table offers each plan's review too: the step's own link is the one in its card.
+    const stepLink = () => within(screen.getByRole("region", { name: "Métré de l’affaire" }))
+      .getByRole("link", { name: "Revoir Plan A — niveau 1.pdf" });
+    const leads = () => {
+      expect(step()).toBeVisible();
+      expect(stepLink()).toHaveAttribute("href", reviewA);
+      expect(screen.getByRole("complementary", { name: "Repères des métrés" })).toBeInTheDocument();
+      expect(screen.queryByTestId("takeoff-tracking-facts")).toBeNull();
+      expect(overviewProps.last?.reviewLeads).toBe(false);
+    };
 
     it("says the reading's review once, by the reading card, when it is the next step", () => {
       renderCenter({ requestActivity, response: withJobs, analysisOverview: true });
       expect(screen.getByText("Lecture affichée")).toBeInTheDocument();
       expect(overviewProps.last?.reviewLeads).toBe(true);
       expect(screen.queryByRole("region", { name: "Métré de l’affaire" })).toBeNull();
-      expect(screen.queryByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeNull();
+      expect(step()).toBeNull();
       // The step is still announced, and the facts and the way to the plans join the analyses' card.
       expect(screen.getAllByRole("status").some((status) => status.textContent === "Premiers plans prêts à revoir")).toBe(true);
       const tracking = screen.getByRole("region", { name: "Suivi des analyses" });
       expect(within(tracking).getByTestId("takeoff-tracking-facts")).toHaveTextContent(
         "Analyses en cours : 0 · Analyses exploitables : 0 · Jeux de plans : 0");
       expect(within(tracking).getByRole("link", { name: "Gérer les plans" })).toBeInTheDocument();
-      expect(stepAction()).toBeUndefined();
     });
 
-    it("leads with the next-step card when the reading shown is not the one the step is about", () => {
-      searchParams = new URLSearchParams("lectureAnalyse=request%3A30000000-0000-4000-8000-000000000009");
-      renderCenter({ requestActivity, response: withJobs, analysisOverview: true });
-      expect(overviewProps.last?.reviewLeads).toBe(false);
-      expect(screen.getByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeVisible();
-      expect(stepAction()?.className).toBe(buttonVariants({ variant: "primary", className: "max-w-full" }));
-      expect(screen.getByRole("complementary", { name: "Repères des métrés" })).toBeInTheDocument();
-      expect(screen.queryByTestId("takeoff-tracking-facts")).toBeNull();
+    // An older request of the history's page in view (« Plus anciennes »), its plan D ready to review.
+    const older = fixtureRequest([fixtureUnit("d", 1, { state: "succeeded", reviewable: true })], [fixtureActivityJob("d", { itemCount: 2 })],
+      { id: "30000000-0000-4000-8000-000000000009", createdAt: "2026-11-20T09:00:00.000Z", state: "closed", outcome: "success",
+        closedAt: "2026-11-20T09:05:00.000Z" });
+    // And on that page, an analysis launched without a request, read before it.
+    const olderStandalone = { jobId: fixtureJob("f"), createdAt: "2026-11-19T09:00:00.000Z", estimateVersionId: null,
+      technicalStatusRaw: "completed", statusLabel: "Terminée" };
+    const historyWithOlder = fixtureActivityResponse(fixtureThreePlans(), { view: "history", history: [older],
+      standaloneHistory: { jobs: [olderStandalone], offset: 0, next: null } });
+
+    it.each([
+      ["an older request", `request:${older.id}`],
+      ["an older analysis launched without a request", `job:${olderStandalone.jobId}`],
+    ])("leads with the next-step card when the reading card shows %s of the history's page", (_, reading) => {
+      searchParams = new URLSearchParams({ lectureAnalyse: reading });
+      renderCenter({ requestActivity, historyActivity: historyWithOlder, response: withJobs, analysisOverview: true });
+      leads();
+    });
+
+    it("leads with the next-step card when the reading card opens several reviews from a list", () => {
+      // A and B ready: the card's « Ouvrir la revue » opens a list of their two reviews, not the step's review of A.
+      const twoReady = fixtureActivityResponse(fixtureThreePlans({ bDone: true }));
+      renderCenter({ requestActivity: twoReady, response: withJobs, analysisOverview: true });
+      leads();
+    });
+
+    it("gives way to the reading card's review when the address names a reading no page holds", () => {
+      // An address naming a reading no page holds: the card shows the newest, the step's own review.
+      searchParams = new URLSearchParams("lectureAnalyse=request%3A30000000-0000-4000-8000-000000000008");
+      renderCenter({ requestActivity, historyActivity: historyWithOlder, response: withJobs, analysisOverview: true });
+      expect(step()).toBeNull();
+      expect(overviewProps.last?.reviewLeads).toBe(true);
+    });
+
+    it("leads with the next-step card when an analysis launched without a request is newer than the request", () => {
+      // The history's page holds a standalone analysis read after the request: the card shows it, newest first.
+      const historyWithStandalone = fixtureActivityResponse(fixtureThreePlans(), { view: "history", standaloneHistory: {
+        jobs: [{ jobId: fixtureJob("e"), createdAt: "2026-11-21T10:00:00.000Z", estimateVersionId: null, technicalStatusRaw: "completed",
+          statusLabel: "Terminée" }], offset: 0, next: null } });
+      renderCenter({ requestActivity, historyActivity: historyWithStandalone, response: withJobs, analysisOverview: true });
+      leads();
     });
 
     // A job launched outside a request (no launchRequestId), read and never applied: its review is the step.
@@ -326,31 +382,65 @@ describe("TakeoffActivityCenter", () => {
       launchRequestId: null, createdAt: "2026-11-21T09:00:05.000Z", statusRaw: "completed", technicalStatusRaw: "completed",
       neverApplied: true, itemCount: 3, planSetLabel: "Plans fictifs", estimateVersionId: null }] } as unknown as TakeoffActivityCenterResponse;
 
+    it("leads with the next-step card when the step opens the review on the version the analysis was carried over to", () => {
+      renderCenter({ response: standalone, analysisOverview: true,
+        latestJobContext: { jobId: fixtureJob("a"), reviewVersionId: "version-1", failureReasonLabel: null } });
+      // The card's review opens the analysis on its own version, the step on the current one: two addresses.
+      expect(screen.getByRole("heading", { name: "Vérifier le métré proposé" })).toBeVisible();
+      expect(screen.getByRole("link", { name: "Ouvrir la revue" })).toHaveAttribute("href",
+        takeoffReviewHref({ projectId: "project-1", jobId: fixtureJob("a"), versionId: "version-1" }));
+      expect(overviewProps.last?.reviewLeads).toBe(false);
+    });
+
     it("gives the ink to the list of items while none is saved: the reading's review steps back", () => {
       renderCenter({ response: standalone, analysisOverview: true });
       expect(overviewProps.last?.reviewLeads).toBe(true);
+      expect(screen.queryByRole("heading", { name: "Vérifier le métré proposé" })).toBeNull();
       cleanup();
       // The list holds the step (no list saved yet): what it blocks comes after it.
       renderCenter({ response: standalone, analysisOverview: true, itemList: <ClaimTakeoffPageStep /> });
       expect(overviewProps.last?.reviewLeads).toBe(false);
-      expect(stepAction()).toBeUndefined();
+      expect(screen.queryByRole("link", { name: "Ouvrir la revue" })).toBeNull();
     });
 
-    it("steps the next-step card's action back to outline when the list holds the step", () => {
+    it("keeps the next-step card and its action when the list holds the step", () => {
       renderCenter({ requestActivity, analysisOverview: false, itemList: <ClaimTakeoffPageStep /> });
-      expect(screen.getByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeVisible();
-      expect(stepAction()?.className).toBe(buttonVariants({ variant: "outline", className: "max-w-full" }));
+      expect(step()).toBeVisible();
+      expect(stepLink()).toHaveAttribute("href", reviewA);
     });
 
     it("leads with the next-step card before any reading", () => {
       renderCenter({ requestActivity, analysisOverview: false });
-      expect(screen.getByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeVisible();
-      expect(stepAction()?.className).toBe(buttonVariants({ variant: "primary", className: "max-w-full" }));
+      expect(step()).toBeVisible();
+      expect(stepLink()).toHaveAttribute("href", reviewA);
       cleanup();
       // The overview's empty history is shown; nothing in it is the page's primary action.
       renderCenter({ analysisOverview: true });
       expect(overviewProps.last?.reviewLeads).toBe(false);
       expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBeInTheDocument();
+    });
+
+    it.each([
+      ["the list of analyses", ["summary"]],
+      ["the latest execution", ["current"]],
+      ["the older executions", ["history"]],
+    ] as const)("beside the reading card, shows nothing of the step while %s is read, then the step in its place", (_, pending) => {
+      searchParams = new URLSearchParams(`lectureAnalyse=request%3A${older.id}`);
+      renderCenter({ requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true,
+        pending: [...pending] });
+      // Nothing that could be withdrawn: no card, no loading line, no facts.
+      expect(screen.queryByRole("region", { name: "Métré de l’affaire" })).toBeNull();
+      expect(screen.queryByText("Chargement des analyses…")).toBeNull();
+      expect(screen.queryByRole("complementary", { name: "Repères des métrés" })).toBeNull();
+      expect(screen.queryByTestId("takeoff-tracking-facts")).toBeNull();
+      cleanup();
+      renderCenter({ requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true });
+      leads();
+    });
+
+    it("keeps its own loading line without a reading card, where nothing replaces it", () => {
+      renderCenter({ analysisOverview: false, pending: ["summary"] });
+      expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toHaveTextContent("Chargement des analyses…");
     });
   });
 

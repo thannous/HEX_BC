@@ -25,6 +25,23 @@ describe("Disclosure", () => {
     expect(screen.getByText("Plan B.pdf")).not.toBeVisible();
   });
 
+  it("shows its content in place while there is nothing to fold, and keeps it mounted when the row comes", () => {
+    const Field = () => <input aria-label="Plan fictif" />;
+    const view = (folds: boolean) => <Disclosure label="Plans écartés" count={1} folds={folds}><Field /></Disclosure>;
+    const { rerender } = render(view(false));
+    expect(screen.queryByRole("button", { name: "Plans écartés 1" })).toBeNull();
+    const field = screen.getByRole("textbox", { name: "Plan fictif" });
+    expect(field).toBeVisible();
+    // The row is offered: the same field, folded away; then nothing to fold again, the same field in place.
+    rerender(view(true));
+    expect(screen.getByRole("button", { name: "Plans écartés 1" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("textbox", { name: "Plan fictif", hidden: true })).toBe(field);
+    expect(field).not.toBeVisible();
+    rerender(view(false));
+    expect(screen.getByRole("textbox", { name: "Plan fictif" })).toBe(field);
+    expect(field).toBeVisible();
+  });
+
   it("follows the state it is given when controlled", () => {
     const change = vi.fn();
     render(<Disclosure label="Historique de la liste" open onOpenChange={change}><p>Révision 1</p></Disclosure>);

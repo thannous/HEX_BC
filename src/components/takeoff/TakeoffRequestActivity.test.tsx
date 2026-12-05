@@ -106,7 +106,7 @@ describe("TakeoffRequestActivity", () => {
     }
   });
 
-  it("lists the plans as a table whose gestures read short and are named by their plan, the plans left out folded", () => {
+  it("lists the plans as a table whose gestures read short and are named by their plan, the plans left out with why", () => {
     renderActivity(fixtureActivityResponse({ ...fixtureThreePlans(), plansOmitted: [
       { name: "Plan D — copie.pdf", reason: "identical_copy" }, { name: "Plan E.pdf", reason: "not_selected" }] }));
     const table = screen.getByRole("table", { name: "Plans de l’analyse" });
@@ -115,13 +115,30 @@ describe("TakeoffRequestActivity", () => {
     expect(review).toHaveTextContent(/^Revoir$/);
     expect(within(units()[1]).getByRole("button", { name: "Bâtiment et niveau de Plan B — niveau 2.pdf" }))
       .toHaveTextContent(/^Bâtiment et niveau$/);
-    // The request's state is one line under the title; the plans set aside wait behind their count.
-    const omitted = screen.getByRole("button", { name: "Plans écartés 2" });
-    expect(omitted).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("list", { name: "Plans écartés de cette analyse" })).toBeNull();
-    fireEvent.click(omitted);
-    expect(screen.getByRole("list", { name: "Plans écartés de cette analyse" })).toHaveTextContent(
-      "« Plan D — copie.pdf » (copie identique)« Plan E.pdf » (non lu dans cette demande)");
+    // Each row is headed by its plan's name alone, read whole.
+    expect(within(units()[0]).getByRole("rowheader")).toHaveTextContent(/^Plan A — niveau 1\.pdf$/);
+    expect(units()[0].querySelector("[title]")).toBeNull();
+    // The plans left out are read on screen, each with why, with nothing to press.
+    expect(screen.getByText("Plans écartés de cette analyse")).toBeVisible();
+    const omitted = screen.getByRole("list", { name: "Plans écartés de cette analyse" });
+    expect(omitted).toBeVisible();
+    expect(within(omitted).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "« Plan D — copie.pdf » (copie identique)", "« Plan E.pdf » (non lu dans cette demande)"]);
+    expect(screen.queryByRole("button", { name: /^Autres plans écartés/ })).toBeNull();
+  });
+
+  it("lists the first eight plans left out and folds the others behind their count", () => {
+    const left = Array.from({ length: 11 }, (_, index) => ({ name: `Plan fictif ${index + 1}.pdf`, reason: "alternate" as const }));
+    renderActivity(fixtureActivityResponse({ ...fixtureThreePlans(), plansOmitted: left }));
+    expect(screen.getByText("Plans écartés de cette analyse")).toHaveTextContent("Plans écartés de cette analyse 11");
+    expect(within(screen.getByRole("list", { name: "Plans écartés de cette analyse" })).getAllByRole("listitem")).toHaveLength(8);
+    const more = screen.getByRole("button", { name: "Autres plans écartés 3" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("« Plan fictif 11.pdf »", { exact: false })).not.toBeVisible();
+    fireEvent.click(more);
+    const others = screen.getByRole("list", { name: "Autres plans écartés de cette analyse" });
+    expect(others).toBeVisible();
+    expect(others).toHaveTextContent("« Plan fictif 11.pdf » (autre indice retenu)");
   });
 
   it("says in a failed plan's row why it failed, beside its blocking sign, and folds only what more there is", () => {
@@ -226,6 +243,8 @@ describe("TakeoffRequestActivity", () => {
     }));
     expect(units()).toHaveLength(1);
     expect(screen.getByTestId("takeoff-request-coverage")).toHaveTextContent("Analyse groupée de 3 plans · lue");
+    // The row is headed by the analysis alone; its plans are listed on a line under it, each with its pages.
+    expect(within(units()[0]).getByRole("rowheader")).toHaveTextContent(/^Analyse groupée de 3 plans$/);
     expect(within(screen.getByRole("list", { name: "Plans de l’analyse groupée" })).getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByText("· pages 2, 7")).toBeVisible();
     expect(screen.getByRole("link", { name: "Ouvrir la revue" })).toBeVisible();
