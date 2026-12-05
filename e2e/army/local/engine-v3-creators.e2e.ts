@@ -8,7 +8,7 @@ import {
   apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyEstimate, type ArmyItem,
 } from "../critical/fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
-import { fillTakeoffPreparation, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, LAUNCH_TAKEOFF, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "./calculation-gate-support";
 import {
@@ -405,7 +405,7 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [plan.file_name] });
       const target = await dialog.getByLabel("Version cible", { exact: true }).inputValue();
       const reasonShown = (await dialog.getByText(TAKEOFF_V3_REASON, { exact: true }).count()) > 0;
-      const launchEnabled = await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).isEnabled();
+      const launchEnabled = await dialog.getByRole("button", LAUNCH_TAKEOFF).isEnabled();
       await captureScreen(ui, army, "v3c08-takeoff-dialog");
       await saveTakeoffPreparation({ ...ui, army });
       await dialog.getByRole("button", "Retour aux métrés", { exact: true }).click();
@@ -426,7 +426,7 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       // member takes it out of the sources. It is never dropped without being shown.
       const escapedCsvName = csvName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       await expect(dialog.getByText(new RegExp(`^Le fichier téléversé « ${escapedCsvName} » est indisponible dans le dossier[.]`))).toBeVisible();
-      await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeDisabled();
+      await expect(dialog.getByRole("button", LAUNCH_TAKEOFF)).toBeDisabled();
       await dialog.getByRole("button", /Mes documents$/).click();
       await expect(dialog.getByText("Fichier téléversé indisponible dans le dossier.", { exact: true })).toBeVisible();
       await dialog.getByLabel(`Utiliser ${csvName}`, { exact: true }).uncheck();
@@ -465,8 +465,8 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       const reopenedTarget = await reopenedDialog.getByLabel("Version cible", { exact: true }).inputValue();
       await expect(reopenedDialog.getByText("Analyse détaillée avec votre forfait ChatGPT", { exact: true })).toBeVisible();
       expect(await preparationProcessing()).toEqual(savedProcessing);
-      await expect(reopenedDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeEnabled();
-      await reopenedDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+      await expect(reopenedDialog.getByRole("button", LAUNCH_TAKEOFF)).toBeEnabled();
+      await reopenedDialog.getByRole("button", LAUNCH_TAKEOFF).click();
       const refusal = reopenedDialog.getByRole("alert");
       await expect(refusal).toBeVisible();
       await expect(refusal).toContainText("Le forfait ChatGPT est disponible dans MergeOne local sur le Mac connecté.");

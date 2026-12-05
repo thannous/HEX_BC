@@ -3,7 +3,7 @@ import { expect } from "e2e";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 import { createPlanSet, duplicateHubVersion, markOwnedPlansAsIntake, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openTakeoffPreparation, takeoffZone } from "./preparation-support";
+import { openAdvancedSettings, openTakeoffPreparation, takeoffZone } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-auto-propose"], timeout: 180_000 };
@@ -88,9 +88,10 @@ armyTest("HUB09 intake-synced plans retain provenance and analysis choices in th
   const dialog = await openTakeoffPreparation(ui);
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
   await expect(dialog.getByText("Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut.", { exact: true })).toBeVisible();
-  // Before the automatic start is activated, the options still launch on a version.
+  // Before the automatic start is activated, the options still launch on a version, chosen among the advanced settings.
+  await openAdvancedSettings(dialog);
   await expect(dialog.getByRole("combobox", "Version cible", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Analyse détaillée avec votre forfait ChatGPT", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Avec votre forfait ChatGPT", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
   await recordEvidence(ui.army, "HUB09-intake-provenance", { estimate, planSetId: set.id, hubProvenance: true, dialogProvenance: true, level: "C" });
 });
@@ -102,6 +103,7 @@ armyTest("HUB10 before the automatic start, the zone's options still copy an old
   await ui.browser.reload();
   await waitForHydration(ui.browser);
   const dialog = await openTakeoffPreparation(ui);
+  await openAdvancedSettings(dialog);
   const selector = dialog.getByRole("combobox", "Version cible", { exact: true });
   await expect(selector).toBeVisible();
   const labels = await ui.browser.locator("#launch-metre-target-version option").allTextContents();
@@ -110,7 +112,10 @@ armyTest("HUB10 before the automatic start, the zone's options still copy an old
   await selector.selectOption({ value: estimate.versionId });
   await expect(selector).toHaveValue(estimate.versionId);
   await expect(dialog.getByText("Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeDisabled();
+  // The launch names the version it writes to, even with the advanced settings closed.
+  await expect(dialog.getByRole("region", "Lancement", { exact: true })
+    .getByText("Destination : Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
   await recordEvidence(ui.army, "HUB10-version-target", { source: estimate, current, labels, selectedSourceVersionId: estimate.versionId,
     boundary: "Once the automatic start is on, the options launch a request without a version: AUTO06 (local) checks that no draft exists before the send." });
 });

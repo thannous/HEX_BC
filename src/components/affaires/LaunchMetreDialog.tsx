@@ -138,7 +138,7 @@ function buildVersionOptions(input: {
       versionNumber: input.currentVersion.versionNumber,
       mode: "existing_draft",
       label: `Utiliser ${versionBusinessLabel(input.currentVersion.versionNumber)} (brouillon courant)`,
-      helper: "Le métré sera rattaché directement à ce brouillon.",
+      helper: `Le métré sera rattaché directement au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`,
     });
     seen.add(input.currentVersion.id);
   }
@@ -172,7 +172,7 @@ function buildVersionOptions(input: {
           : `Créer un brouillon depuis ${versionBusinessLabel(input.currentVersion.versionNumber)}`,
       helper:
         input.currentVersion.status === "draft"
-          ? "Le métré sera rattaché directement à ce brouillon."
+          ? `Le métré sera rattaché directement au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`
           : `Un nouveau brouillon sera créé depuis ${versionBusinessLabel(input.currentVersion.versionNumber)} avant lancement.`,
     });
   }
@@ -624,6 +624,7 @@ function LaunchMetreDialogContent({
                   planSetId={selectedPlanSet.id}
                   estimateVersionId={versionMode ? selectedVersionOption?.id ?? null : null}
                   analysisOnly={!versionMode}
+                  destinationSummary={versionMode ? selectedVersionOption?.helper ?? null : null}
                   disabled={pageNavigating || isSubmitting}
                   launchDisabled={!hasTargetVersion || launchMode.kind === "save_only"}
                   launchNotice={launchMode.kind === "save_only" ? launchMode.reason : null}
@@ -658,7 +659,7 @@ function LaunchMetreDialogContent({
                     <p className="text-xs text-muted-foreground">{isIntakeSyncedPlanSet(selectedPlanSet.source) ? "Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut." : "Toutes les pages du jeu sont retenues par défaut."}</p>
                     {planSetsLoadError && <Alert variant="warning"><AlertDescription>La liste complète des jeux n’a pas pu être actualisée. <button type="button" className="underline" onClick={() => void reloadPlanSets()}>Réessayer</button></AlertDescription></Alert>}
                   </div>}
-                  destinationControls={!versionMode ? <p className="text-sm text-muted-foreground">Sans devis à ce stade : l’analyse se relit dans sa revue, et la version de devis qui reçoit ses quantités se choisit à leur envoi au tableau de chiffrage.</p> : <div className="space-y-2">
+                  destinationControls={!versionMode ? !asPage && <p className="text-sm text-muted-foreground">Sans devis à ce stade : l’analyse se relit dans sa revue, et la version de devis qui reçoit ses quantités se choisit à leur envoi au tableau de chiffrage.</p> : <div className="space-y-2">
                     <label className="block text-sm font-medium" htmlFor="launch-metre-target-version">Version cible</label>
                     <NativeSelect id="launch-metre-target-version" value={selectedVersionOption?.id ?? ""} onChange={(event) => {
                       const next = event.target.value;

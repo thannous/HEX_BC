@@ -1,0 +1,429 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { TakeoffPreparationPanel } from "@/components/takeoff/TakeoffPreparationPanel";
+import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
+import type { RelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
+import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
+
+// The page mode of the preparation (« Préparer le métré » on the affaire): one column, the launch button as the
+// confirmation. The wizard of the dialog keeps its own tests (TakeoffPreparationPanel.test.tsx).
+
+const readBriefNotice = vi.hoisted(() => vi.fn());
+const readPayment = vi.hoisted(() => vi.fn());
+vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ readTakeoffPaymentOptionsAction: readPayment }));
+vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ readAffaireBriefChoices: readBriefNotice }));
+
+const actions = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), confirm: vi.fn(), assist: vi.fn(), profiles: vi.fn(), saveProfile: vi.fn(), preview: vi.fn(), triageAvailability: vi.fn(), chatGpt: vi.fn(), triage: vi.fn() }));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({
+  loadTakeoffPreparationPanelAction: async (projectId: string) => {
+    const [preparation, profiles, pageTriage, chatGpt] = await Promise.all([actions.load(projectId), actions.profiles(), actions.triageAvailability(projectId), actions.chatGpt()]);
+    return { preparation, profiles, pageTriage, chatGpt };
+  },
+  loadTakeoffExecutionPreviewAction: actions.chatGpt,
+  saveTakeoffPreparationAction: actions.save,
+  confirmTakeoffPreparationAction: actions.confirm,
+  assistTakeoffPreparationAction: actions.assist,
+  saveTakeoffPreparationProfileAction: actions.saveProfile,
+  getTakeoffPreparationSourcePreviewAction: actions.preview,
+  proposeTakeoffPageTriageAction: actions.triage,
+}));
+vi.mock("@/lib/takeoff/page-contributions-client", () => ({
+  fetchTakeoffJobPageContributions: vi.fn(),
+  fetchLaunchPageContributions: vi.fn().mockResolvedValue({ version_id: null, pages: [], jobs: [], unidentified_item_ids: [], other_takeoff_line_count: 0 }),
+}));
+
+const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
+const VERSION_ID = "22222222-2222-4222-8222-222222222222";
+const PLAN_SET_ID = "33333333-3333-4333-8333-333333333333";
+const SOURCE = takeoffPreparationSourceSchema.parse({ document_id: "plan-1", document_name: "Plan plomberie R+1.pdf", kind: "plan", revision: "A", source_version: "version-a", pages: [1], active: true, confirmed: false, plan_set_id: PLAN_SET_ID, page_count: 1 });
+const SECOND_PLAN = { ...SOURCE, document_id: "plan-2", document_name: "Plan plomberie R+2.pdf", source_version: "version-b" };
+
+function success<T>(data: T) { return { ok: true as const, data }; }
+
+let stored: TakeoffPreparation;
+let storedRevision: number | null;
+let storedConfirmedAt: string | null;
+let needsSave: boolean;
+let availableSources: TakeoffPreparation["sources"];
+function state() {
+  return { draft: structuredClone(stored), revision: storedRevision, availableSources, changedSourceIds: [], needsSave, confirmedAt: storedConfirmedAt, confirmedBy: storedConfirmedAt ? "user" : null, sourceFingerprint: "files-a", readiness: evaluateTakeoffPreparation(stored) };
+}
+
+/** What the server checks before sealing a page launch (preparation-server.ts, requireExplicitConfirmations). */
+function serverAccepts(draft: TakeoffPreparation) {
+  return evaluateTakeoffPreparation(resolveDeducedPlanVersions(draft, { combineIdenticalPlans: false }), { requireExplicitConfirmations: true });
+}
+
+beforeEach(() => {
+  readPayment.mockReset().mockResolvedValue(NO_PAYMENT_OPTIONS);
+  readBriefNotice.mockReset();
+  for (const mock of Object.values(actions)) mock.mockReset();
+  // The default case of the affaire: the preparation deduced from the dossier, never saved, nothing ticked.
+  stored = buildDeducedTakeoffPreparation({ sources: [SOURCE], planSetId: PLAN_SET_ID });
+  storedRevision = 5;
+  storedConfirmedAt = null;
+  needsSave = true;
+  availableSources = [SOURCE];
+  actions.chatGpt.mockResolvedValue(null);
+  actions.load.mockImplementation(async () => success(state()));
+  actions.save.mockImplementation(async ({ draft, expectedRevision }) => {
+    if (expectedRevision !== storedRevision) throw new Error("La préparation a changé.");
+    stored = structuredClone(draft);
+    storedRevision = (storedRevision ?? 0) + 1;
+    storedConfirmedAt = null;
+    needsSave = false;
+    return success(state());
+  });
+  actions.confirm.mockImplementation(async ({ expectedRevision, planFileIds }) => {
+    if (expectedRevision !== storedRevision) throw new Error("La préparation a changé.");
+    const readiness = serverAccepts(planFileIds ? { ...stored, sources: stored.sources.map((source) =>
+      source.kind === "plan" && !planFileIds.includes(source.document_id) ? { ...source, active: false } : source) } : stored);
+    if (!readiness.can_launch) return { ok: false, error: { status: 409, code: "TAKEOFF_PREPARATION_CONFLICT", message: readiness.blockers[0].message, retryable: false } };
+    storedRevision = (storedRevision ?? 0) + 1;
+    storedConfirmedAt = "2026-12-04T12:00:00Z";
+    return success({ ...state(), retainedPlanFileIds: planFileIds ?? stored.sources.filter((source) => source.active && source.kind === "plan").map((source) => source.document_id) });
+  });
+  actions.profiles.mockResolvedValue(success([]));
+  actions.triageAvailability.mockResolvedValue(success({ status: "disabled", message: "Le tri des pages n’est pas activé.", model: "gpt-6-luna", max_pages: 60 }));
+});
+afterEach(cleanup);
+
+const props = { projectId: PROJECT_ID, planSetId: PLAN_SET_ID, estimateVersionId: null, asPage: true, analysisOnly: true };
+const advanced = () => screen.getByText("Réglages avancés").closest("details")!;
+const missing = () => screen.getByRole("list", { name: "Pour lancer le métré" });
+
+describe("TakeoffPreparationPanel as a page", () => {
+  it("launches the dossier's default preparation in one click, without any checkbox, and sends it fully confirmed", async () => {
+    const onLaunch = vi.fn();
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={onLaunch} />);
+
+    expect(await screen.findByRole("heading", { name: "Plans à lire" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Quantités à relever" })).toBeVisible();
+    expect(screen.getByRole("radiogroup", { name: "Quantités à relever" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /Tout mesurer/ })).toBeChecked();
+    expect(screen.getByText(/Périmètre : tous les ouvrages des plans retenus/)).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /Je confirme/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enregistrer maintenant" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Préparation (enregistrée|à enregistrer)/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(advanced()).not.toHaveAttribute("open");
+    expect(screen.getByText("1 plan · Tout mesurer")).toBeVisible();
+    expect(screen.getByText(/restent à vérifier dans la revue/)).toBeVisible();
+    // Nothing is confirmed yet: the button stands for the confirmations.
+    expect(evaluateTakeoffPreparation(stored, { requireExplicitConfirmations: true }).can_launch).toBe(false);
+
+    const launch = screen.getByRole("button", { name: "Lancer le métré" });
+    expect(launch).toBeEnabled();
+    await user.click(launch);
+
+    await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(7, 1));
+    expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 6, requireExplicitConfirmations: true });
+    const saved = actions.save.mock.lastCall![0].draft as TakeoffPreparation;
+    expect(saved).toMatchObject({ objective: "measure_all", objective_confirmed: true, scope: { confirmed: true },
+      conventions: { confirmed: true, unit_mode: "per_item", unit: null }, destination: { kind: "analysis_only", estimate_version_id: null, confirmed: true },
+      processing: { level: "C", provider: "chatgpt" }, sources: [{ document_id: SOURCE.document_id, confirmed: true }] });
+    expect(serverAccepts(saved).can_launch).toBe(true);
+  });
+
+  it("confirms the same preparation as the five former checkboxes did, and hands the brief its exact plans", async () => {
+    stored = { ...createEmptyTakeoffPreparation(), processing: { level: "C", provider: "chatgpt" }, objective: "count",
+      scope: { ...createEmptyTakeoffPreparation().scope, lots: ["Plomberie"] },
+      conventions: { unit: "u", measurement_basis: "documented", calibration: null, purchase: null, confirmed: false },
+      sources: [SOURCE, { ...SECOND_PLAN }] };
+    availableSources = stored.sources;
+    needsSave = false;
+    const initial = structuredClone(stored);
+    const first = { id: SOURCE.document_id, version: "b".repeat(64), name: SOURCE.document_name, state: "not_analysed" as const };
+    const previous = { id: SECOND_PLAN.document_id, version: "c".repeat(64), name: SECOND_PLAN.document_name, state: "analysed" as const };
+    const onLaunch = vi.fn();
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} briefConfirmation={{ plans: [first, previous], notice: null, onReload: vi.fn(), onLaunch }} />);
+
+    expect(await screen.findByLabelText(`Utiliser ${previous.name}`)).toBeDisabled();
+    expect(screen.getByText(/Déjà analysé/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Lancer le métré" }));
+
+    await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(6, "count", [{ id: first.id, version: first.version }], null, undefined));
+    // As if the member had ticked « documents », « objectif », « périmètre », « conventions » and « destination ».
+    expect(stored).toEqual({ ...initial, objective_confirmed: true, scope: { ...initial.scope, confirmed: true },
+      conventions: { ...initial.conventions, confirmed: true }, destination: { ...initial.destination, confirmed: true },
+      sources: [{ ...initial.sources[0], confirmed: true }, initial.sources[1]] });
+    expect(actions.confirm).not.toHaveBeenCalled();
+  });
+
+  it("keeps the advanced settings closed by default and leads to a blocker they hold", async () => {
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(advanced()).not.toHaveAttribute("open");
+    expect(screen.getByRole("checkbox", { name: "Préparer les quantités d’achat", hidden: true })).not.toBeVisible();
+
+    await user.click(screen.getByText("Réglages avancés"));
+    await user.click(screen.getByRole("checkbox", { name: "Préparer les quantités d’achat" }));
+    const purchase = screen.getByRole("group", { name: /Conventions d.achat/ });
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+    await user.click(screen.getByText("Réglages avancés"));
+    expect(advanced()).not.toHaveAttribute("open");
+    // The launch bar names what is missing and leads to it, opening the settings that hold it.
+    await user.click(within(missing()).getByRole("button", { name: /Les achats nécessitent/ }));
+    expect(advanced()).toHaveAttribute("open");
+    await waitFor(() => expect(purchase).toHaveFocus());
+  });
+
+  it("opens the advanced settings by themselves on a blocker they hold", async () => {
+    stored.objective = ["count", "prepare_purchase"];
+    stored.conventions = { unit: null, unit_mode: "per_item", uncertainty_policy: "report_missing", measurement_basis: "documented", calibration: null, purchase: null, confirmed: false };
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(advanced()).toHaveAttribute("open");
+    expect(screen.getByRole("group", { name: /Conventions d.achat/ })).toBeVisible();
+  });
+
+  it("opens the advanced settings at once when a saved preparation holds a downstream usage", async () => {
+    stored.objective = ["count", "compare_dpgf"];
+    stored.conventions = { unit: null, unit_mode: "per_item", uncertainty_policy: "report_missing", measurement_basis: "documented", calibration: null, purchase: null, confirmed: false };
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(advanced()).toHaveAttribute("open");
+    expect(screen.getByRole("checkbox", { name: "Comparer les quantités à la DPGF" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Choisir les mesures/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Compter les équipements" })).toBeChecked();
+  });
+
+  it("shows the plan scale next to a chosen length and blocks while the chosen calibration is incomplete", async () => {
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    // « Tout mesurer » offers the scale without a basis to choose; counts alone need none.
+    const offered = screen.getByRole("group", { name: "Échelle du plan" });
+    expect(within(offered).getByText(/^Facultatif/)).toBeVisible();
+    expect(within(offered).queryByRole("combobox", { name: "Base de mesure" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: /Choisir les mesures/ }));
+    expect(screen.queryByRole("group", { name: "Échelle du plan" })).not.toBeInTheDocument();
+    expect(within(missing()).getByRole("button", { name: "Choisissez le résultat attendu du métré." })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Mesurer les longueurs" }));
+    const scale = screen.getByRole("group", { name: "Échelle du plan" });
+    expect(within(scale).getByRole("button", { name: "Vérifier l’échelle sur le plan" })).toBeVisible();
+    // Read from the dossier's dimensions, a length the plan does not establish is reported: nothing blocks yet.
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+
+    await user.selectOptions(within(scale).getByRole("combobox", { name: "Base de mesure" }), "calibrated");
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+    const item = within(missing()).getByRole("button", { name: /Renseignez une référence et une distance de calibration/ });
+    await user.click(item);
+    expect(scale).toHaveFocus();
+    await user.click(within(scale).getByText("Saisir une référence déjà mesurée"));
+    await user.selectOptions(within(scale).getByRole("combobox", { name: "Plan de calibration" }), SOURCE.document_id);
+    await user.type(within(scale).getByRole("spinbutton", { name: "Page de calibration" }), "1");
+    await user.type(within(scale).getByRole("spinbutton", { name: "Longueur de référence" }), "2");
+    await user.selectOptions(within(scale).getByRole("combobox", { name: "Unité de la référence" }), "m");
+    await user.selectOptions(within(scale).getByRole("combobox", { name: "Unité de portée sur le plan" }), "pdf_points");
+    await user.type(within(scale).getByRole("spinbutton", { name: /Portée mesurée sur le plan/ }), "144");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled());
+    expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument();
+  });
+
+  it("names only the real blockers, each leading to its control, and never a confirmation", async () => {
+    stored = buildDeducedTakeoffPreparation({ sources: [{ ...SOURCE, plan_identity: { number: null, building: null, level: null, discipline: null, revision: "B" } }], planSetId: PLAN_SET_ID });
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    const list = missing();
+    expect(list.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(list).toHaveTextContent("Le cartouche de « Plan plomberie R+1.pdf » indique l’indice B, la préparation retient l’indice A. Choisissez l’indice à garder.");
+    expect(list).not.toHaveTextContent(/Confirmez|Mes documents|Vérifier et lancer/);
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+
+    await user.click(within(list).getByRole("button"));
+    expect(screen.getByRole("heading", { name: "Plans à lire" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Garder l’indice A" }));
+    expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+  });
+
+  it("keeps identical copies visible and asks to keep one, with the pages of each in the advanced settings", async () => {
+    const content_hash = "f".repeat(64);
+    stored.sources = [{ ...SOURCE, page_count: 2, content_hash }, { ...SECOND_PLAN, page_count: 2, pages: [2], content_hash }];
+    availableSources = stored.sources;
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    expect(await screen.findByText(/ont le même contenu/)).toBeVisible();
+    expect(advanced()).toHaveAttribute("open");
+    expect(screen.getByLabelText(`Pages de ${SOURCE.document_name}`)).toHaveValue("1");
+    expect(screen.getByLabelText(`Pages de ${SECOND_PLAN.document_name}`)).toHaveValue("2");
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+    await user.click(screen.getByLabelText(`Utiliser ${SECOND_PLAN.document_name}`));
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+    expect(screen.getByLabelText(`Pages de ${SOURCE.document_name}`)).toHaveValue("1");
+  });
+
+  it("sends a preparation made for an estimate back to the analysis alone before launching it", async () => {
+    stored.destination = { kind: "estimate_review", estimate_version_id: VERSION_ID, reviewer: null, confirmed: true };
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Analyser sans devis" })).toBeVisible();
+    expect(advanced()).toHaveAttribute("open");
+    expect(missing()).toHaveTextContent("Cette préparation visait une version de devis : choisissez « Analyser sans devis ».");
+    await user.click(screen.getByRole("button", { name: "Analyser sans devis" }));
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+  });
+
+  it("shows a failed save in the launch bar only", async () => {
+    actions.save.mockRejectedValueOnce(new Error("Save failed"));
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    fireEvent.click(screen.getByText("Restreindre"));
+    fireEvent.change(screen.getByLabelText("Exclusions"), { target: { value: "RDC" } });
+    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    expect(alert).toHaveTextContent(/L.enregistrement a échoué/);
+    expect(screen.getByRole("region", { name: "Lancement" })).toContainElement(alert);
+    expect(screen.getByRole("button", { name: "Reprendre la dernière préparation" })).toBeVisible();
+  });
+
+  it("names the exclusions in the collapsed scope", async () => {
+    stored.scope = { ...stored.scope, exclusions: ["RDC"] };
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(screen.getByText("Périmètre : tous les ouvrages des plans retenus, sauf RDC")).toBeVisible();
+  });
+
+  it("keeps the revision choices still while a launch saves and seals the preparation", async () => {
+    const revisions = ["A", "B"].map((index) => ({ ...SOURCE, document_id: `plan-${index}`, document_name: `Plan rev ${index}.pdf`,
+      revision: index, source_version: `version-${index}`, content_hash: index.toLowerCase().repeat(64) }));
+    availableSources = revisions;
+    stored = buildDeducedTakeoffPreparation({ sources: revisions, planSetId: PLAN_SET_ID });
+    actions.confirm.mockImplementation(() => new Promise(() => undefined));
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Retenir Plan rev B.pdf" }));
+    const launch = screen.getByRole("button", { name: "Lancer le métré" });
+    await waitFor(() => expect(launch).toBeEnabled());
+    await user.click(launch);
+    await waitFor(() => expect(actions.confirm).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Retenir Plan rev A.pdf" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Ce sont deux plans distincts" })).toBeDisabled();
+  });
+
+  it("opens the scope filters only when one is already set", async () => {
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(screen.getByText("Restreindre").closest("details")).not.toHaveAttribute("open");
+    cleanup();
+    stored.scope = { ...stored.scope, levels: ["R+1"] };
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(screen.getByText("Restreindre").closest("details")).toHaveAttribute("open");
+    expect(screen.getByText(/Périmètre : R\+1/)).toBeVisible();
+  });
+
+  it("launches nothing from options shown while another analysis waits, and says why", async () => {
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled launchNotice="Une analyse est en cours : les options sont enregistrées pour elle." />);
+    expect(await screen.findByText("Une analyse est en cours : les options sont enregistrées pour elle.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+  });
+
+  it("shows the notice for the selected API settings and hands the approval to the brief", async () => {
+    stored = { ...stored, destination: { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: false } };
+    const plan = { name: SOURCE.document_name, id: SOURCE.document_id, version: "b".repeat(64), state: "not_analysed" as const };
+    const notice = { digest: "a".repeat(64), message: "Vérifiez votre forfait ChatGPT." };
+    const keyNotice = { digest: "d".repeat(64), message: "Le métré utilisera votre clé personnelle OpenAI." };
+    readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
+    readBriefNotice.mockResolvedValue({ plans: [plan], notice: keyNotice });
+    const onLaunch = vi.fn();
+    render(<TakeoffPreparationPanel {...props} briefConfirmation={{ plans: [plan], notice, onReload: vi.fn(), onLaunch }} />);
+    expect(await screen.findByText(keyNotice.message)).toBeVisible();
+    const { paymentChoice } = readBriefNotice.mock.lastCall?.[0] ?? {};
+    expect(paymentChoice).toMatchObject({ source: "personal_api_key", expectedConnectionId: FIXTURE_KEY_CONNECTION });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Lancer le métré" }));
+    await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(storedRevision, "measure_all", [{ id: plan.id, version: plan.version }], keyNotice.digest, paymentChoice));
+  });
+
+  it("shows the target version among the advanced settings of a launch on a version, and names it beside the launch", async () => {
+    stored.destination = { kind: "estimate_review", estimate_version_id: VERSION_ID, reviewer: null, confirmed: false };
+    render(<TakeoffPreparationPanel {...props} analysisOnly={false} estimateVersionId={VERSION_ID} onLaunch={vi.fn()}
+      destinationSummary="Un nouveau brouillon sera créé depuis V1 avant lancement."
+      destinationControls={<label>Version cible<select defaultValue={VERSION_ID}><option value={VERSION_ID}>V2</option></select></label>} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(screen.getByRole("combobox", { name: "Version cible", hidden: true })).not.toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("Destination : Un nouveau brouillon sera créé depuis V1 avant lancement.")).toBeVisible();
+    fireEvent.click(screen.getByText("Réglages avancés"));
+    expect(screen.getByRole("combobox", { name: "Version cible" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Destination des résultats" })).toHaveValue("estimate_review");
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+  });
+});
+
+describe("TakeoffPreparationPanel as a page, paying with the member's API key", () => {
+  it("shows the key's ceiling above the launch without opening the advanced settings", async () => {
+    readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    const launchBar = within(await screen.findByRole("region", { name: "Lancement" }));
+    expect(await launchBar.findByText(/Plafond pour cette demande avec votre clé API OpenAI/)).toBeVisible();
+    expect(advanced()).not.toHaveAttribute("open");
+    expect(launchBar.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+  });
+});
+
+describe("TakeoffPreparationPanel as a page, for a relaunch", () => {
+  const relaunchPlans: RelaunchPlanChoice = {
+    planSetId: PLAN_SET_ID, checkedPlanSetId: PLAN_SET_ID, eligiblePlanSetIds: [PLAN_SET_ID],
+    currentIds: [SOURCE.document_id, SECOND_PLAN.document_id], defaultIds: [SOURCE.document_id, SECOND_PLAN.document_id],
+    states: { [SOURCE.document_id]: "failed", [SECOND_PLAN.document_id]: "not_analysed" },
+    readThrough: {}, stops: {}, unavailable: {}, withoutCopy: [],
+  };
+
+  it("chooses the plans to relaunch from their reading state, refreshes them before relaunching, then relaunches the choice", async () => {
+    stored = buildDeducedTakeoffPreparation({ sources: [SOURCE, SECOND_PLAN], planSetId: PLAN_SET_ID });
+    availableSources = [SOURCE, SECOND_PLAN];
+    const refresh = vi.fn().mockResolvedValueOnce({ ...relaunchPlans, states: { ...relaunchPlans.states, [SOURCE.document_id]: "analysed" } })
+      .mockResolvedValue({ ...relaunchPlans, states: { ...relaunchPlans.states, [SOURCE.document_id]: "analysed" } });
+    const onLaunch = vi.fn();
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={relaunchPlans} onRefreshRelaunchPlans={refresh} onLaunch={onLaunch} />);
+
+    expect(await screen.findByRole("heading", { name: "Plans à relancer" })).toBeVisible();
+    const second = screen.getByRole("checkbox", { name: /Plan plomberie R\+2\.pdf.*Non lu/ });
+    expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+1\.pdf.*Échec|Plan plomberie R\+1\.pdf.*échou/i })).toBeChecked();
+    expect(second).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Relancer 2 plans avec mon forfait" }));
+    expect(await screen.findByText(/La sélection a été actualisée/)).toBeVisible();
+    expect(actions.confirm).not.toHaveBeenCalled();
+    expect(onLaunch).not.toHaveBeenCalled();
+    expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+1\.pdf/ })).not.toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" }));
+    await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(expect.any(Number), 1, [SECOND_PLAN.document_id]));
+    expect(actions.confirm).toHaveBeenCalledWith(expect.objectContaining({ planFileIds: [SECOND_PLAN.document_id], requireExplicitConfirmations: true }));
+  });
+
+  it("chooses, in one click, a plan the preparation had left aside", async () => {
+    stored = buildDeducedTakeoffPreparation({ sources: [SOURCE, SECOND_PLAN], planSetId: PLAN_SET_ID });
+    stored.sources = stored.sources.map((source) => source.document_id === SECOND_PLAN.document_id ? { ...source, active: false } : source);
+    availableSources = [SOURCE, SECOND_PLAN];
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={{ ...relaunchPlans, defaultIds: [SOURCE.document_id] }}
+      onRefreshRelaunchPlans={vi.fn().mockResolvedValue(relaunchPlans)} onLaunch={vi.fn()} />);
+    const second = await screen.findByRole("checkbox", { name: `Utiliser ${SECOND_PLAN.document_name}` });
+    expect(second).not.toBeChecked();
+    await user.click(second);
+    expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+2\.pdf/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Relancer 2 plans avec mon forfait" })).toBeEnabled();
+  });
+
+  it("asks for at least one plan when every plan is unticked", async () => {
+    stored = buildDeducedTakeoffPreparation({ sources: [SOURCE], planSetId: PLAN_SET_ID });
+    const single = { ...relaunchPlans, currentIds: [SOURCE.document_id], defaultIds: [SOURCE.document_id] };
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={single} onRefreshRelaunchPlans={vi.fn()} onLaunch={vi.fn()} />);
+    await user.click(await screen.findByRole("checkbox", { name: /Plan plomberie R\+1\.pdf/ }));
+    expect(missing()).toHaveTextContent("Cochez au moins un plan à relancer.");
+    expect(screen.getByRole("button", { name: "Relancer 0 plan avec mon forfait" })).toBeDisabled();
+  });
+});

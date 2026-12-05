@@ -4,6 +4,7 @@ import { isSameDocument } from "@/lib/takeoff/page-contributions";
 
 import {
   applyTakeoffPreparationProfile,
+  confirmTakeoffPreparationForLaunch,
   createEmptyTakeoffPreparation,
   createTakeoffPreparationProfile,
   createTakeoffPreparationSnapshot,
@@ -50,6 +51,24 @@ function blockerCodes(preparation: TakeoffPreparation) {
 }
 
 describe("takeoff preparation business admission", () => {
+  it("confirms the launched sources and every section for a launch, and leaves an already confirmed preparation untouched", () => {
+    const preparation = countingPreparation();
+    const other = { ...preparation.sources[0], document_id: "plan-b", document_name: "Plan fictif B.pdf", confirmed: false };
+    preparation.sources = [{ ...preparation.sources[0], confirmed: false }, other];
+    preparation.objective_confirmed = false;
+    preparation.scope.confirmed = false;
+    preparation.conventions.confirmed = false;
+    preparation.destination.confirmed = false;
+    expect(evaluateTakeoffPreparation(preparation, { requireExplicitConfirmations: true }).can_launch).toBe(false);
+
+    const confirmed = confirmTakeoffPreparationForLaunch(preparation, ["plan-a"]);
+    expect(confirmed).toMatchObject({ objective_confirmed: true, scope: { confirmed: true }, conventions: { confirmed: true },
+      destination: { confirmed: true }, sources: [{ document_id: "plan-a", confirmed: true }, { document_id: "plan-b", confirmed: false }] });
+    expect(evaluateTakeoffPreparation({ ...confirmed, sources: [confirmed.sources[0]] }, { requireExplicitConfirmations: true }).can_launch).toBe(true);
+    expect(preparation.objective_confirmed).toBe(false);
+    expect(confirmTakeoffPreparationForLaunch(confirmed, ["plan-a"])).toBe(confirmed);
+  });
+
   it("takes a plan without an index and leaves documentary assumptions unaccepted", () => {
     const plan = { ...countingPreparation().sources[0], revision: null, pages: [], confirmed: false, active: false };
     const preparation = buildDeducedTakeoffPreparation({ sources: [plan], planSetId: "set-a", lots: ["Plomberie"] });

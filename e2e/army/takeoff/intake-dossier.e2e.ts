@@ -124,7 +124,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const confirm = screen.getByRole("button", /^Confirmer le brief(?: affaire)?$/).first();
   if (await confirm.isVisible()) await confirm.click();
   else await screen.getByRole("link", "Confirmer le brief", { exact: true }).first().click();
-  await screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("button", "Confirmer le brief seul", { exact: true }).click();
+  await screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("button", "Confirmer le brief sans lancer", { exact: true }).click();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();
   await browser.reload();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();

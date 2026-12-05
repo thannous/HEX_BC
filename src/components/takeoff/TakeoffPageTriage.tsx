@@ -32,7 +32,7 @@ function isTriageable(source: TakeoffPreparationSource) {
  * selection afterwards is a correction. `availability` is read by the panel when
  * it opens (TI-720), null when it could not be checked.
  */
-export function TakeoffPageTriage({ projectId, draft, availability, onChange, save, adopt, disabled, onBusyChange }: {
+export function TakeoffPageTriage({ projectId, draft, availability, onChange, save, adopt, disabled, onBusyChange, compact = false }: {
   projectId: string;
   draft: TakeoffPreparation;
   availability: TakeoffPageTriageAvailability | null;
@@ -41,6 +41,8 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
   adopt: (state: Proposal["state"]) => void;
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
+  /** One line when the triage cannot be proposed and none is shown (the page's advanced settings). */
+  compact?: boolean;
 }) {
   const [progress, setProgress] = useState<{ index: number; total: number; name: string } | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
@@ -49,7 +51,7 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
   const targets = draft.sources.filter(isTriageable);
   const blocked = !availability ? "La disponibilité du tri des pages n’a pas pu être vérifiée. La sélection manuelle reste disponible."
     : availability.status !== "available" ? `${availability.message}${availability.status === "disabled" ? "" : " La sélection manuelle des pages reste disponible."}`
-      : draft.processing.level !== "C" ? "Le tri des pages s’applique au niveau Détaillé. Choisissez-le dans les options avancées de l’étape « Vérifier et lancer », ou sélectionnez les pages manuellement."
+      : draft.processing.level !== "C" ? "Le tri des pages s’applique à l’analyse détaillée. Sélectionnez les pages manuellement."
         : targets.length === 0 ? "Activez au moins un plan du dossier pour proposer un tri de ses pages." : null;
   const busy = progress !== null;
   const triaged = draft.sources.filter((source) => source.page_triage);
@@ -79,6 +81,10 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
       setProgress(null);
       onBusyChange(false);
     }
+  }
+
+  if (compact && blocked && triaged.length === 0 && !error && messages.length === 0) {
+    return <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">Tri des pages</span> · {blocked}</p>;
   }
 
   const update = (documentId: string, change: (source: TakeoffPreparationSource) => TakeoffPreparationSource) =>

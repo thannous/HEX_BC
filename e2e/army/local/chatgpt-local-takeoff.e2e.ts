@@ -8,7 +8,7 @@ import { expect } from "e2e";
 
 import { apiRequest, createEstimateViaWizard, readEstimate, recordEvidence, restrictCriticalBrowser, type ArmyState } from "../critical/fixtures";
 import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
-import { confirmTakeoffSections, fillTakeoffPreparation, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadPlansUnderNames, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
@@ -84,12 +84,11 @@ test("LOCAL01 no ChatGPT connection never launches or offers Gemini", {
   await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
   await expect(browser.locator('select option[value="gemini"]')).toHaveCount(0);
-  await dialog.getByRole("button", /(?:Ce que je veux mesurer|Mesures et périmètre)$/).click();
+  // The assistance sits among the advanced settings, which the filling left open.
   await dialog.getByText("Assistance au cadrage", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Aucune assistance rédactionnelle n.est configurée/).first()).toBeVisible();
-  await dialog.getByRole("button", /(?:Vérifier et lancer|Revue et lancement)$/).click();
-  await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+  await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
   await expect(dialog.getByText(/Connectez votre forfait ChatGPT/).first()).toBeVisible();
   expect(await jobs.list()).toEqual([]);
   const forged = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromPlanSetAction", actionManifest()),
@@ -116,6 +115,10 @@ if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts 
     const file = await uploadSamplePlan(ui, army, planSet);
     await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
+    // The page saves the preparation once the member changes it: a lot gives the journey a stored row to age.
+    const page = screen.getByRole("region", "Préparer le métré", { exact: true });
+    await openScopeFilters(page);
+    await page.getByLabel("Lots", { exact: true }).fill("Plomberie");
     await saveTakeoffPreparation({ ...ui, army });
     const { client } = await localClient();
     const row = await client.from("takeoff_preparations").select("draft,revision").eq("project_id", estimate.projectId).single();
@@ -127,14 +130,14 @@ if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts 
     const update = await worker.from("takeoff_preparations").update({ draft, revision: row.data!.revision + 1 }).eq("project_id", estimate.projectId).select("project_id").single();
     expect(update.error).toBeNull();
     await browser.reload();
+    // The reload keeps the page open: it rereads the aged row.
     const dialog = await openTakeoffPreparation({ ...ui, army });
     await expect(dialog.getByText(/Préparation précédente adaptée/)).toBeVisible();
-    await expect(dialog.getByRole("button", "Tout mesurer", { exact: true })).toBeVisible();
-    await expect(dialog.getByText(/Unité par ouvrage/)).toBeVisible();
+    await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
+    await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toBeVisible();
     await expect(dialog.getByLabel("Fournisseur IA", { exact: true })).toHaveCount(0);
-    await confirmTakeoffSections(dialog);
     const transportStart = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).length;
-    await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+    await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     const jobs = ownedTakeoffJobs(browser, estimate);
     await expect.poll(async () => (await jobs.list()).length, { timeout: 45_000 }).toBe(1);
     const [job] = await jobs.list();
@@ -276,12 +279,10 @@ for (const [testId, failure] of [["LOCAL04", "disconnected"], ["LOCAL06", "expir
     await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
-    await dialog.getByRole("button", /(?:Ce que je veux mesurer|Mesures et périmètre)$/).click();
     await dialog.getByText("Assistance au cadrage", { exact: true }).click();
     await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
     await expect(dialog.getByText(/Reconnectez.*ChatGPT/i).first()).toBeVisible();
-    await dialog.getByRole("button", /(?:Vérifier et lancer|Revue et lancement)$/).click();
-    await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+    await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     await expect(dialog.getByText(/Reconnectez.*ChatGPT/i).first()).toBeVisible();
     expect(await ownedTakeoffJobs(browser, estimate).list()).toEqual([]);
     const transport = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
@@ -636,7 +637,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
   await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const preparationInput: Parameters<typeof fillTakeoffPreparation>[1] = { sources: [path.basename(probe.pdfPath)],
     objective: "count", unit: "u", levels: "R+1", zones: "Zone 1", inclusions: probe.inclusions, exclusions: probe.exclusions };
-  const dialog = await fillTakeoffPreparation({ ...ui, army }, { ...preparationInput, confirm: false });
+  const dialog = await fillTakeoffPreparation({ ...ui, army }, preparationInput);
   await saveTakeoffPreparation({ ...ui, army });
   const { client } = await localClient();
   const readPreparation = async () => {
@@ -645,7 +646,6 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
     return row.data!;
   };
   const beforeAssistance = await readPreparation();
-  await dialog.getByRole("button", /(?:Ce que je veux mesurer|Mesures et périmètre)$/).click();
   await dialog.getByText("Assistance au cadrage", { exact: true }).click();
   const instruction = `${probe.inclusions} ${probe.exclusions}`;
   await dialog.getByLabel("Décrire le périmètre ou corriger le cadrage", { exact: true }).fill(instruction);
@@ -668,14 +668,11 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
   expect(assistance).toMatchObject({ provider: "chatgpt-live", model: selectedProbe.model, reasoningEffort: selectedProbe.reasoningEffort });
   expect(assistance.usage.total_tokens).toBeGreaterThan(0);
   const assistanceScreenshot = await app.screenshot("private-business-preparation-proposals");
-  await dialog.getByRole("button", /(?:Vérifier et lancer|Revue et lancement)$/).click();
-  await expect(dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true })).toBeDisabled();
   await recordEvidence(army, "chatgpt-private-assistance", { ids, planSetId: planSet.id, planFileId: planFile.id,
     assistance, evidenceBoundary: "Sanitized upstream response plus successful rendered UI; full server-action provenance is covered separately, not reconstructed here.",
     beforeAssistance, afterAssistance, acceptedProposalIds: [], screenshot: assistanceScreenshot });
-  // Observe the suggestions without accepting them; manually confirm the independently fixed scope.
-  await fillTakeoffPreparation({ ...ui, army }, preparationInput);
-  await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+  // Observe the suggestions without accepting them; the launch confirms the independently fixed scope.
+  await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
   await expect(dialog.getByRole("link", /Centre d'activit/i)).toBeVisible();
   const jobs = await client.from("takeoff_jobs").select("id").eq("estimate_version_id", ids.versionId).eq("plan_set_id", planSet.id);
   expect(jobs.error).toBeNull();

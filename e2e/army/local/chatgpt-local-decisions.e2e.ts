@@ -15,7 +15,7 @@ import {
   restrictCriticalBrowser,
 } from "../critical/fixtures";
 import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
-import { confirmTakeoffSections, fillTakeoffPreparation, openTakeoffOptions, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import {
@@ -148,29 +148,27 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     const files = await readPlanFiles(browser, set.id);
     const jobs = ownedTakeoffJobs(browser, estimate);
     await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
-    const dialog = await openTakeoffPreparation({ ...ui, army });
-    const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
-    const revisionChoice = dialog.getByText("Quelle version retenir ?", { exact: true });
-    if (!(await revisionChoice.isVisible())) {
-      await confirmTakeoffSections(dialog);
-      await launch.click();
-    }
-    await expect(revisionChoice).toBeVisible(DEV_SERVER_WORK);
+    await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
+    const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+    const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
+    // The launch finds two indices of one plan: it asks which one to keep, in the plans, and launches nothing.
+    await launch.click();
+    await expect(dialog.getByText("Quelle version retenir ?", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    // Until a version is kept, nothing can be launched.
     await expect(launch).toBeDisabled();
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);
     const screenshot = await app.screenshot("localrev01-plan-choice");
     await dialog.getByRole("button", `Retenir ${b}`, { exact: true }).click();
-    await confirmTakeoffSections(dialog);
-    await dialog.getByRole("button", /Revue et lancement$/).click();
+    await openAdvancedSettings(dialog);
     await expect(dialog.getByText(/army-plan-model · Effort moyen[.]/)).toBeVisible();
     await setEffort("high");
-    await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+    await launch.click();
     await expect(dialog.getByText(/Le compte, le modèle ou l’effort ChatGPT a changé[.]/)).toBeVisible();
     await expect(dialog.getByText(/army-plan-model · Effort élevé[.]/)).toBeVisible();
     expect(await jobs.list()).toEqual([]);
     expect((await readTransport()).slice(start)).toEqual([]);
-    await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+    await launch.click();
     await expect(dialog.getByText(/— 1 fichier de plan[.]/)).toBeVisible();
     await expect.poll(async () => (await jobs.list()).find((job) => job.level === "C")?.status, { timeout: 150_000 }).toBe("completed");
     const [job] = await jobs.list();
@@ -220,6 +218,9 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
   await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+  // The page saves the preparation once the member changes it: a lot gives the journey a stored row to compare.
+  await openScopeFilters(dialog);
+  await dialog.getByLabel("Lots", { exact: true }).fill("Plomberie");
   await saveTakeoffPreparation({ ...ui, army });
   const { client } = await localClient();
   const read = async () => {
@@ -228,8 +229,7 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
     return result.data!;
   };
   const before = await read();
-  const scopeStep = dialog.getByRole("button", /Mesures et périmètre$/);
-  await scopeStep.click();
+  await openAdvancedSettings(dialog);
   await dialog.getByText("Assistance au cadrage", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Decisions : Classement proposé à confirmer/)).toBeVisible();
@@ -237,9 +237,9 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   await expect(classifications).toBeVisible();
   await expect(classifications.getByText(file.file_name, { exact: true })).toBeVisible();
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", /Conventions et échelle$/).click();
-  await expect(dialog.getByRole("heading", "Conventions et échelle", { exact: true })).toBeFocused();
-  await scopeStep.click();
+  await dialog.getByText("Réglages avancés", { exact: true }).click();
+  await expect(classifications).toBeHidden();
+  await openAdvancedSettings(dialog);
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   expect(await read()).toEqual(before);
   expect(before.confirmed_snapshot).toBeNull();
@@ -323,7 +323,6 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
   await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [name] });
-  await dialog.getByRole("button", /Documents$/).click();
   await saveTakeoffPreparation({ ...ui, army });
   const { client } = await localClient();
   const read = async () => {
@@ -364,8 +363,9 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   const callsBeforeReload = (await triageCalls()).length;
   await browser.reload();
   await waitForHydration(browser);
-  const reopened = await openTakeoffOptions({ ...ui, army });
-  await reopened.getByRole("button", /Documents$/).click();
+  // The address keeps the page open across the reload; the accepted triage sits among the advanced settings.
+  const reopened = await openTakeoffPreparation({ ...ui, army });
+  await openAdvancedSettings(reopened);
   const reloadedTable = reopened.getByRole("region", "Tri des pages", { exact: true }).getByRole("table", `Tri proposé pour ${name}`, { exact: true });
   await expect(reloadedTable.getByRole("row", /^Page 1\b.*Corrigée/)).toBeVisible();
   await expect(reopened.getByLabel(`Retenir la page 1 de ${name}`, { exact: true })).toBeChecked();

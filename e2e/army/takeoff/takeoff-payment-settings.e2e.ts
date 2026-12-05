@@ -8,7 +8,7 @@ import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
-import { confirmTakeoffSections, takeoffZone } from "../critical/preparation-support";
+import { openAdvancedSettings, takeoffZone } from "../critical/preparation-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
 import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
 import { type WorkerOwner } from "./worker-support";
@@ -80,6 +80,14 @@ type PaymentSurface = ReturnType<Parameters<typeof hydratedUi>[0]["screen"]["get
 
 async function showOverride(surface: PaymentSurface, scope = "cette demande") {
   const source = surface.getByRole("combobox", "Source IA", { exact: true });
+  // On the page, the AI settings sit among its closed advanced settings: opened until they show, while the page settles.
+  if (await surface.getByText("Réglages avancés", { exact: true }).count() > 0) {
+    await expect.poll(async () => {
+      if (await source.isVisible()) return true;
+      if (!(await surface.getByRole("heading", "Réglages IA", { exact: true }).isVisible())) await openAdvancedSettings(surface);
+      return source.isVisible();
+    }, DEV_SERVER_WORK).toBe(true);
+  }
   const model = surface.getByRole("combobox", "Modèle", { exact: true });
   const effort = surface.getByRole("combobox", "Effort de raisonnement", { exact: true });
   await expect(source).toHaveValue("personal_api_key", DEV_SERVER_WORK);
@@ -122,9 +130,8 @@ describe("Paid takeoff request settings", () => {
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
     await showOverride(dialog);
-    await confirmTakeoffSections(dialog);
     expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
+    const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
     await launch.scrollIntoView();
     const screenshot = await app.screenshot("paidmetre01-lancement-375");
     const before = (await providerReads()).length;
@@ -150,12 +157,11 @@ describe("Paid takeoff request settings", () => {
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
       const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await dialog.getByRole("checkbox", /Plan plomberie fictif/).check();
-      await confirmTakeoffSections(dialog);
       await showOverride(dialog);
       await expect(dialog.getByText(/Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de 25/)).toBeVisible();
       const screenshot = await app.screenshot("paidmetre02-brief");
 
-      await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+      await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
 
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.mandate_kind, request.outcome]),
         { timeout: 120_000 }).toEqual([["closed", owner.userId, "confirmation", "success"]]);
@@ -211,8 +217,7 @@ describe("Paid takeoff request settings", () => {
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
-      await confirmTakeoffSections(brief);
-      await brief.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+      await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
       await writeDecisionsControl(local.decisionsControl, {});
@@ -221,6 +226,7 @@ describe("Paid takeoff request settings", () => {
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
       const row = ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
+      // A plan row of the takeoff page opens the dialog.
       const dialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
       await expect(dialog.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
       await showOverride(dialog);
@@ -265,8 +271,7 @@ describe("Paid takeoff request settings", () => {
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
-      await confirmTakeoffSections(brief);
-      await brief.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+      await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
       await writeDecisionsControl(local.decisionsControl, {});
@@ -350,8 +355,7 @@ describe("Paid takeoff request settings", () => {
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
-      await confirmTakeoffSections(brief);
-      await brief.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
+      await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       const requests = async () => (await readOwnedLaunchRequests(ids.projectId))
         .map((request) => [request.state, request.reason_code, request.payer_id, request.outcome]);
       await expect.poll(requests, DEV_SERVER_WORK).toEqual([["blocked", "CHATGPT_NOT_CONNECTED", owner.userId, null]]);

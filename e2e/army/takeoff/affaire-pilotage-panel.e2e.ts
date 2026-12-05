@@ -901,7 +901,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(firstTakeoff).toBeVisible();
     await firstTakeoff.click();
     const preparation = page.getByRole("region", { name: "Préparer le métré", exact: true });
-    await expect(preparation.getByRole("heading", { name: "Documents", exact: true })).toBeVisible();
+    await expect(preparation.getByRole("heading", { name: "Plans à lire", exact: true })).toBeVisible();
     const copy = await page.request.post(`/api/estimates/${versionId}/duplicate`, { failOnStatusCode: false });
     expect(copy.status()).toBe(201);
     const bookmark = `/dashboard/estimates/${versionId}/takeoff/new?plan_set_id=${planSetId}`;
