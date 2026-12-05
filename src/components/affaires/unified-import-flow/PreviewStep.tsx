@@ -38,7 +38,7 @@ const LazyDataPreview = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-lg border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
+      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
         Chargement de l&apos;aperçu…
       </div>
     ),
@@ -262,7 +262,7 @@ export function PreviewStep({
     <div className="space-y-4">
       {templateExactMatch && (
         <div
-          className="rounded-xl border border-success/20 bg-success-subtle px-4 py-3 text-sm text-success"
+          className="rounded-card border border-success/20 bg-success-subtle px-4 py-4 text-sm text-success"
           role="status"
           aria-label={`Mapping applique depuis le template ${templateExactMatch.name}`}
         >
@@ -279,13 +279,13 @@ export function PreviewStep({
 
       {wasAutoAdvanced && (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-info/20 bg-info/5 px-4 py-3 text-sm text-foreground-secondary"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-info/20 bg-info/5 px-4 py-4 text-sm text-foreground-secondary"
           role="status"
           aria-label="Mapping automatique applique"
         >
           <div>
             <p className="font-medium">Mapping automatique applique</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               Les colonnes ont été associées automatiquement avec une confiance élevée.
             </p>
           </div>

@@ -90,7 +90,7 @@ function ManageRow({
   onTogglePinned: (actionId: string, isPinned: boolean) => void;
 }) {
   return (
-    <li className="rounded-md px-2 py-2 hover:bg-surface-subtle">
+    <li className="rounded-control px-2 py-2 hover:bg-surface-subtle">
       <div className="flex items-center gap-2 text-sm text-foreground-secondary">
         <span className="shrink-0 text-muted-foreground">{INTENT_ICONS[suggestion.intent]}</span>
         <span className="min-w-0 flex-1 truncate">{suggestion.label}</span>

@@ -554,8 +554,8 @@ export function MappingRulesManager() {
       ) : null}
 
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
-          <div className="flex w-full max-w-md flex-col gap-1.5">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border px-card py-section-y">
+          <div className="flex w-full max-w-md flex-col gap-2">
             <FieldLabel htmlFor="mapping-rules-search">Rechercher</FieldLabel>
             <Input
               id="mapping-rules-search"
@@ -604,7 +604,7 @@ export function MappingRulesManager() {
               <tbody>
                 {filteredRules.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-muted-foreground">
+                    <td colSpan={7} className="py-12 text-center text-muted-foreground">
                       Aucune règle de mapping.
                     </td>
                   </tr>

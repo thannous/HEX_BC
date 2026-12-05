@@ -72,19 +72,19 @@ function TrendChart({ trend }: { trend: AnalyticsTrendPoint[] }) {
       id="analytics-trend-title"
       actions={
         <div aria-hidden="true" className="flex items-center gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block size-3 rounded-sm bg-brand-blue" />
+          <span className="flex items-center gap-2">
+            <span className="inline-block size-3 rounded-tag bg-brand-blue" />
             Créés
           </span>
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block size-3 rounded-sm bg-success" />
+          <span className="flex items-center gap-2">
+            <span className="inline-block size-3 rounded-tag bg-success" />
             Acceptés
           </span>
         </div>
       }
     >
       <div
-        className="flex h-40 items-end gap-1.5 sm:gap-3"
+        className="flex h-40 items-end gap-2 sm:gap-4"
         role="img"
         aria-label={`Graphique de tendance sur 6 mois. ${accessibleSummary}`}
       >
@@ -95,14 +95,14 @@ function TrendChart({ trend }: { trend: AnalyticsTrendPoint[] }) {
           >
             <div className="flex h-32 w-full items-end gap-1">
               <div
-                className="flex-1 rounded-t bg-brand-blue transition-all duration-300 motion-reduce:transition-none"
+                className="flex-1 rounded-t-tag bg-brand-blue transition-all duration-300 motion-reduce:transition-none"
                 style={{
                   height: `${(point.createdCount / maxCount) * 100}%`,
                   minHeight: point.createdCount > 0 ? 4 : 0,
                 }}
               />
               <div
-                className="flex-1 rounded-t bg-success transition-all duration-300 motion-reduce:transition-none"
+                className="flex-1 rounded-t-tag bg-success transition-all duration-300 motion-reduce:transition-none"
                 style={{
                   height: `${(point.acceptedCount / maxCount) * 100}%`,
                   minHeight: point.acceptedCount > 0 ? 4 : 0,
@@ -153,12 +153,12 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                 href={targetHref}
                 className="block p-4 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
-                <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start justify-between gap-4">
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-foreground">
                       {item.projectName}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
                       {item.projectClient ??
                         item.projectReference ??
                         "Client non renseigné"}
@@ -175,7 +175,7 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                     </Badge>
                   ) : null}
                 </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold tabular-nums text-foreground-secondary">
                     {item.currentTotalHtCents != null
                       ? formatEUR(item.currentTotalHtCents)
@@ -201,19 +201,19 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
         <table className="sheet-table w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-surface-subtle">
-              <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
                 Affaire
               </th>
-              <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
                 Client
               </th>
-              <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
                 Statut
               </th>
-              <th scope="col" className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
                 Total HT
               </th>
-              <th scope="col" className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">
+              <th scope="col" className="px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
                 Mise à jour
               </th>
             </tr>
@@ -227,18 +227,18 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                   key={item.projectId}
                   className="border-b border-border-subtle transition-colors last:border-b-0 hover:bg-surface-subtle"
                 >
-                  <td className="max-w-[200px] truncate px-4 py-3 font-medium text-foreground">
+                  <td className="max-w-[200px] truncate px-cell-x py-cell-y font-medium text-foreground">
                     <Link
                       href={targetHref}
-                      className="rounded-sm text-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="rounded-tag text-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
                       {item.projectName}
                     </Link>
                   </td>
-                  <td className="max-w-[160px] truncate px-4 py-3 text-foreground-secondary">
+                  <td className="max-w-[160px] truncate px-cell-x py-cell-y text-foreground-secondary">
                     {item.projectClient ?? "—"}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-cell-x py-cell-y">
                     {item.currentStatus ? (
                       <Badge
                         variant={
@@ -253,12 +253,12 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-foreground-secondary">
+                  <td className="whitespace-nowrap px-cell-x py-cell-y text-right font-medium tabular-nums text-foreground-secondary">
                     {item.currentTotalHtCents != null
                       ? formatEUR(item.currentTotalHtCents)
                       : "—"}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right text-muted-foreground">
+                  <td className="whitespace-nowrap px-cell-x py-cell-y text-right text-muted-foreground">
                     {formatDate(item.currentUpdatedAt)}
                   </td>
                 </tr>

@@ -18,7 +18,7 @@ export function IntakePlanRevision({ projectId, notice, impacts, className }: {
           <summary className="cursor-pointer font-medium">
             {impacts.length === 1 ? "1 poste à revérifier" : `${impacts.length} postes à revérifier`}
           </summary>
-          <ul className="mt-1 space-y-0.5 pl-4">
+          <ul className="mt-1 space-y-1 pl-4">
             {impacts.map(({ itemId, label, jobId, answerId, documentId, revision, page }) => (
               <li key={itemId}>
                 <Link

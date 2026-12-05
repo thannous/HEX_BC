@@ -101,7 +101,7 @@ function EstimateConditionsBlock({
   showTitle = true,
 }: Readonly<{ text: string; showTitle?: boolean }>) {
   return (
-    <section className="note-container print-avoid-break-inside mb-6 rounded-r-xl p-5 print:mb-4 print:p-3">
+    <section className="note-container print-avoid-break-inside mb-6 rounded-r-card p-5 print:mb-4 print:p-3">
       {showTitle ? (
         <h3 className="text-xs font-bold uppercase tracking-wide text-brand-blue">
           {ESTIMATE_SERVICE_LIMITS_TITLE}
@@ -175,7 +175,7 @@ function EstimateTermsPage({
       />
       {terms.isDraft ? (
         <p
-          className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-[11px] font-semibold leading-4 text-amber-900 print:mb-3 print:px-3 print:py-2 print:text-[9px] print:leading-[1.35]"
+          className="mb-5 rounded-control border border-amber-300 bg-amber-50 px-4 py-3 text-[11px] font-semibold leading-4 text-amber-900 print:mb-3 print:px-3 print:py-2 print:text-[9px] print:leading-[1.35]"
           role="note"
         >
           {ESTIMATE_DRAFT_TERMS_NOTICE}
@@ -356,7 +356,7 @@ export function EstimateDocument({
                 <p className="mb-1 text-sm font-semibold">{formattedEstimateReference}</p>
               ) : null}
               <p className="mb-2 text-xs">Le {formatDate(dateDevis)}</p>
-              <p className="inline-block rounded-lg border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
+              <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
                 Version :{" "}
                 <span className="font-bold text-brand-orange">
                   V{versionNumber}
@@ -402,7 +402,7 @@ export function EstimateDocument({
         </dl>
 
         <div className="mb-8 grid gap-4 sm:grid-cols-2 sm:gap-8 print:mb-4 print:gap-7">
-          <section className="purchase-order-party-card rounded-xl border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
+          <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               Client
             </h3>
@@ -416,7 +416,7 @@ export function EstimateDocument({
             ) : null}
           </section>
 
-          <section className="purchase-order-party-card rounded-xl border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
+          <section className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-4 sm:p-6 print:p-5">
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               Chantier
             </h3>
@@ -427,7 +427,7 @@ export function EstimateDocument({
 
 
         <div
-          className="relative mb-6 overflow-x-auto rounded-xl border border-border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:mb-4 print:overflow-visible"
+          className="relative mb-6 overflow-x-auto rounded-card border border-border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:mb-4 print:overflow-visible"
           role="region"
           aria-label="Lignes du devis"
           tabIndex={0}
@@ -483,7 +483,7 @@ export function EstimateDocument({
           <EstimateDocumentTotalsV3 footer={footerFromStoredV3Document(v3Prepared.v3.totals)} currency={resolvedCurrency} />
         ) : (
         <div className="mb-8 flex justify-end print:mb-4">
-          <div className="w-full max-w-[320px] overflow-hidden rounded-xl border border-border">
+          <div className="w-full max-w-[320px] overflow-hidden rounded-card border border-border">
             <div className="flex items-center justify-between bg-brand-blue px-5 py-3 print-color-adjust">
               <span className="text-xs font-bold uppercase tracking-wide text-white/80">
                 Total HT

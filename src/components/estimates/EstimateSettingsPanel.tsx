@@ -83,7 +83,7 @@ const NUMBER_INPUT_CLASS = cn(controlSurface, controlSizes.md, "w-full");
 const FIELD_CLASS = "flex min-w-0 flex-col gap-2";
 const READ_ONLY_INPUT_CLASS = "border-transparent bg-surface-subtle text-foreground-secondary shadow-none";
 const GROUP_TITLE_CLASS = "text-sm font-medium text-foreground";
-const SECTION_CLASS = "mt-8 space-y-5 border-t border-border pt-8";
+const SECTION_CLASS = "mt-8 space-y-6 border-t border-border pt-8";
 const SECTION_TITLE_CLASS = SETTINGS_SECTION_TITLE_CLASS;
 const CHIP_FOCUS_CLASS =
   "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50";
@@ -383,7 +383,7 @@ export function EstimateSettingsPanel({
     <>
       <button
         type="button"
-        className="rounded-sm text-xs font-medium text-info underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="rounded-tag text-xs font-medium text-info underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         aria-expanded={!glossaryDismissed}
         aria-controls="estimate-glossary"
         onClick={() => {
@@ -395,7 +395,7 @@ export function EstimateSettingsPanel({
         Glossaire
       </button>
       {!glossaryDismissed && (
-        <p id="estimate-glossary" className="basis-full rounded-md bg-surface-subtle px-3 py-2 text-xs text-muted-foreground">
+        <p id="estimate-glossary" className="basis-full rounded-control bg-surface-subtle px-4 py-2 text-xs text-muted-foreground">
           <strong>FO</strong> fourniture · <strong>MO</strong> main-d&apos;œuvre · <strong>K</strong> coefficient
           multiplicateur · <strong>HT</strong> hors taxes · <strong>TTC</strong> toutes taxes comprises
         </p>
@@ -404,7 +404,7 @@ export function EstimateSettingsPanel({
   );
 
   return (
-    <Card className="p-5 sm:p-8">
+    <Card className="p-card">
       {error && (
         <Alert variant="danger" className="mb-6">
           {error}
@@ -425,7 +425,7 @@ export function EstimateSettingsPanel({
       ) : (
       <div className="estimate-settings-grid flex flex-col-reverse gap-6 lg:grid lg:grid-cols-3 lg:gap-8">
         <div className={SETTINGS_FIELDS_COLUMN_CLASS}>
-          <section aria-labelledby="estimate-pricing-section-title" className="space-y-5">
+          <section aria-labelledby="estimate-pricing-section-title" className="space-y-6">
           <div className={SETTINGS_SECTION_HEADER_CLASS}>
             <h3 id="estimate-pricing-section-title" className={SECTION_TITLE_CLASS}>Prix et taxes</h3>
             {glossary}
@@ -434,7 +434,7 @@ export function EstimateSettingsPanel({
             <p id={settingsAnchor("margin", false)!} className={GROUP_TITLE_CLASS}>
               Mode de marge
             </p>
-            <div className="estimate-chip-row mt-3 flex flex-wrap gap-2">
+            <div className="estimate-chip-row mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
                 className={chipClassName(marginMode === "fixed")}
@@ -463,7 +463,7 @@ export function EstimateSettingsPanel({
                 <p>Multiplicateur appliqué au coût. Ex. : 1.20 = marge de 20 %.</p>
                 <p>Ex. : coût 1 000 € × 1.20 = vente 1 200 € (200 € de marge)</p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-4">
                 <NumberInput
                   id={legacyPricingInputs.margin}
                   className={cn(NUMBER_INPUT_CLASS, "flex-1")}
@@ -478,7 +478,7 @@ export function EstimateSettingsPanel({
                     onChange({ margin_multiplier })
                   }
                 />
-                <span className="shrink-0 rounded-control border border-border bg-surface-subtle px-3 py-2 text-sm font-medium text-foreground-secondary">
+                <span className="shrink-0 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm font-medium text-foreground-secondary">
                   {settings.margin_multiplier > 0
                     ? `${((settings.margin_multiplier - 1) * 100).toFixed(0)}%`
                     : "0%"}
@@ -516,7 +516,7 @@ export function EstimateSettingsPanel({
                 isFrozen={isFrozen}
                 storedMarginMultiplier={isFrozen ? storedMarginMultiplier : undefined}
               />
-              <p className="mb-3 text-xs text-muted-foreground">
+              <p className="mb-4 text-xs text-muted-foreground">
                 {isFrozen
                   ? "Barème actuel, présenté à titre d'information : il ne recalcule pas ce devis figé."
                   : settings.margin_tiers?.length
@@ -586,7 +586,7 @@ export function EstimateSettingsPanel({
                 )}
               </div>
             ) : (
-              <div className="rounded-lg border border-border bg-surface-subtle p-3">
+              <div className="rounded-control border border-border bg-surface-subtle p-4">
                 <p className="mb-2 text-sm font-semibold text-foreground">Remises historiques conservées</p>
                 <p className="text-sm text-muted-foreground">
                   Ce devis conserve ses remises successives et son coefficient
@@ -605,7 +605,7 @@ export function EstimateSettingsPanel({
 
           <div className={FIELD_CLASS}>
             <FieldLabel htmlFor="estimate-tax">TVA unique</FieldLabel>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-4">
               <label className="estimate-toggle">
                 <input
                   type="checkbox"

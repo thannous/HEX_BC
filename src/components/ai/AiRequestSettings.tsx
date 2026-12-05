@@ -34,7 +34,7 @@ type Props = Readonly<{
 /** The options come from the server. Changes only apply to the current screen's requests. */
 export function AiRequestSettings({
   id, sources, defaultSource, value = defaultAiRequestSettings(defaultSource, sources), onChange, sourcePicker, fields = "all",
-  modelLabel = "Modèle", fieldsClassName = "flex flex-wrap items-end gap-3", locked = false,
+  modelLabel = "Modèle", fieldsClassName = "flex flex-wrap items-end gap-4", locked = false,
   effortFallback = "model_default", keepUnofferedEffort = false, keyCeiling, messageId,
 }: Props) {
   const generatedId = useId();
@@ -56,10 +56,10 @@ export function AiRequestSettings({
     ? preferences.reasoningEffort : effortFallback === "automatic" ? null : selectedModel?.defaultReasoningEffort ?? null;
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className={fieldsClassName}>
         {fields !== "model" && sourcePicker ? (
-          <div className="min-w-0 space-y-1.5">
+          <div className="min-w-0 space-y-2">
             <FieldLabel htmlFor={selectId} className="inline-flex items-center gap-1">{sourcePicker.label}</FieldLabel>
             <NativeSelect id={selectId} value={source ?? ""} disabled={locked}
               aria-describedby={message ? infoId : undefined}
@@ -81,7 +81,7 @@ export function AiRequestSettings({
         ) : null}
         {fields !== "source" && models && preferences ? (
           <>
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 space-y-2">
               <FieldLabel htmlFor={`${selectId}-model`}>{modelLabel}</FieldLabel>
               <NativeSelect id={`${selectId}-model`} value={selectedModel?.id ?? ""} disabled={locked}
                 onChange={(event) => {

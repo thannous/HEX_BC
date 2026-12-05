@@ -89,7 +89,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
         {revision > 0 ? `Brouillon enregistré (révision ${revision}).` : "Aucun brouillon enregistré."}
       </p>
       <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
-      <section aria-label="Aperçu de la publication" className="space-y-2 rounded-md border p-3 text-sm">
+      <section aria-label="Aperçu de la publication" className="space-y-2 rounded-control border p-4 text-sm">
         <p className="font-medium">
           Par rapport à la version {published.version} : {diff.added.length} ajouté{diff.added.length > 1 ? "s" : ""},{" "}
           {diff.removed.length} retiré{diff.removed.length > 1 ? "s" : ""}, {diff.changed.length} modifié
@@ -107,7 +107,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
         <Alert variant="warning"><AlertDescription>{validation.error.issues[0]?.message}</AlertDescription></Alert>
       )}
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-4">
         <Button type="button" onClick={save} disabled={pending || !dirty || !validation.success}>Enregistrer le brouillon</Button>
         <Button type="button" variant="secondary" onClick={publish} disabled={pending || dirty || revision === 0}>
           Publier la version {published.version + 1}

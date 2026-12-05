@@ -73,14 +73,14 @@ export function CountMarksHistory({ markNumbers }: { markNumbers: Record<string,
   }, [load, version]);
 
   if (!marks || !answerId) return null;
-  if (failed) return <p className="px-3 py-2 text-xs text-danger">L’historique des repères n’a pas pu être lu.</p>;
-  if (!read) return <p className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement de l’historique…</p>;
-  if (!read.events.length) return <p className="px-3 py-2 text-xs text-muted-foreground">Aucun événement sur les repères de ce poste.</p>;
+  if (failed) return <p className="px-4 py-2 text-xs text-danger">L’historique des repères n’a pas pu être lu.</p>;
+  if (!read) return <p className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement de l’historique…</p>;
+  if (!read.events.length) return <p className="px-4 py-2 text-xs text-muted-foreground">Aucun événement sur les repères de ce poste.</p>;
   return (
     <div className="flex flex-col">
       <ol aria-label="Historique des repères" className="divide-y divide-border-subtle" data-testid="reperes-historique">
         {read.events.map((event) => (
-          <li key={event.eventId} className="px-3 py-1.5 text-xs">
+          <li key={event.eventId} className="px-4 py-2 text-xs">
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-medium text-foreground">{countMarkEventLabel(event)}</span>
               <span className="text-muted-foreground">

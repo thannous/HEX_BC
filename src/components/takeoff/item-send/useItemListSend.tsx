@@ -31,7 +31,7 @@ export function useItemListSend(input: { projectId: string; jobId: string; viewe
   const element = itemList && unit ? (
     <>
       <Alert variant="info" className="mb-4" data-testid="item-send-review-notice">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="min-w-0">
             {job?.applied ? "Ce plan a été lu contre la liste des postes ; ses postes retenus sont envoyés au devis."
               : "Ce plan a été lu contre la liste des postes : il s’envoie au devis poste par poste, depuis cet écran ou le tableau des postes."}

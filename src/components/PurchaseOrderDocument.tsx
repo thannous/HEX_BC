@@ -258,7 +258,7 @@ export function PurchaseOrderDocument({
             <h2 className="mb-2 whitespace-nowrap text-[30px] font-black uppercase tracking-tight text-foreground print:mb-1 print:text-[25px]">
               Bon de Commande
             </h2>
-            <p className="inline-block rounded-lg border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
+            <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
               REF :{" "}
               <span className="font-bold text-brand-orange">
                 {reference ?? "AUTO-GÉNÉRÉE"}
@@ -272,7 +272,7 @@ export function PurchaseOrderDocument({
       </div>
 
       <div className="mb-8 grid grid-cols-2 gap-8 print:mb-4 print:gap-7">
-        <div className="purchase-order-party-card flex flex-col justify-between rounded-xl border border-border bg-surface-subtle p-6 print:p-5">
+        <div className="purchase-order-party-card flex flex-col justify-between rounded-card border border-border bg-surface-subtle p-6 print:p-5">
           <div>
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               Fournisseur
@@ -340,7 +340,7 @@ export function PurchaseOrderDocument({
           </div>
         </div>
 
-        <div className="purchase-order-party-card rounded-xl border border-border bg-surface-subtle p-6 print:p-5">
+        <div className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-6 print:p-5">
           <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
             informations livraison
           </h3>
@@ -380,7 +380,7 @@ export function PurchaseOrderDocument({
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
-                      className="h-4 w-4 rounded border-slate-300 text-brand-orange focus:ring-brand-orange"
+                      className="h-4 w-4 rounded-tag border-slate-300 text-brand-orange focus:ring-brand-orange"
                       checked={expectedDeliveryDate === "TBD"}
                       onChange={(e) => {
                         if (e.target.checked) {
@@ -396,7 +396,7 @@ export function PurchaseOrderDocument({
                     <input
                       type="date"
                       aria-label="Date de livraison"
-                      className="doc-input w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-semibold text-brand-blue"
+                      className="doc-input w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-base font-semibold text-brand-blue"
                       value={expectedDeliveryDate ?? ""}
                       onChange={(e) => onExpectedDeliveryDateChange?.(e.target.value)}
                     />
@@ -475,7 +475,7 @@ export function PurchaseOrderDocument({
         </div>
       </div>
 
-      <div className="mb-6 rounded-xl border border-border bg-surface p-5 print:mb-4 print:p-3">
+      <div className="mb-6 rounded-card border border-border bg-surface p-5 print:mb-4 print:p-3">
           <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-brand-blue print:mb-1">
             Instructions complémentaires
           </h3>
@@ -498,7 +498,7 @@ export function PurchaseOrderDocument({
           )}
       </div>
 
-      <div className="mb-6 overflow-x-auto rounded-xl border border-border shadow-sm print:mb-4">
+      <div className="mb-6 overflow-x-auto rounded-card border border-border shadow-sm print:mb-4">
         <table className="w-full">
           <thead>
             <tr className="table-head bg-brand-blue text-left text-xs font-bold uppercase tracking-wide text-white print-color-adjust">
@@ -554,7 +554,7 @@ export function PurchaseOrderDocument({
                       {item.origin ? (
                         <Link
                           href={item.origin.href}
-                          className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                          className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           {item.origin.label}
                         </Link>
@@ -695,7 +695,7 @@ export function PurchaseOrderDocument({
 
       <div className="mb-8 flex justify-end print:mb-4">
         <div className="w-full max-w-[320px] space-y-2">
-          <div className="rounded-xl border border-border overflow-hidden">
+          <div className="rounded-card border border-border overflow-hidden">
             {/* Total HT - Highlighted for B2B */}
             <div className="flex justify-between items-center px-5 py-3 bg-brand-blue print-color-adjust">
               <span className="text-xs font-bold uppercase tracking-wide text-white/80">
@@ -725,7 +725,7 @@ export function PurchaseOrderDocument({
         </div>
       </div>
 
-      <div className="note-container mb-12 rounded-r-xl p-5 print-color-adjust print:mb-4 print:p-3">
+      <div className="note-container mb-12 rounded-r-card p-5 print-color-adjust print:mb-4 print:p-3">
         <div className="flex items-center gap-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange/15 text-brand-orange">
             <svg

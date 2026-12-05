@@ -101,7 +101,7 @@ export default function EstimatePriceGapsDialog({ items, versionId, currency, v3
         {!entries.length && <p>Aucun écart de prix entre les postes comparables.</p>}
         {entries.map(({ group, snapshot }) => {
           const review = reviews?.get(snapshot);
-          return <section key={snapshot} className="space-y-3 rounded-lg border border-border p-3">
+          return <section key={snapshot} className="space-y-4 rounded-control border border-border p-4">
             <h3 className="font-semibold">{group.title}</h3>
             <p className="text-sm text-muted-foreground">{ESTIMATE_LINE_NATURE_LABELS[group.nature]}</p>
             <ul className="space-y-2">{group.occurrences.map((line) => <li key={line.id} className="flex flex-wrap items-baseline justify-between gap-x-4">

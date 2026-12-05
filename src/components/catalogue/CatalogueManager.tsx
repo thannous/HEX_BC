@@ -373,10 +373,10 @@ export function CatalogueManager() {
       {/* M-17: Tabs separate the catalogue CRUD from the liaison */}
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as CatalogueTab)}>
         <TabsList className="h-auto w-full">
-          <TabsTrigger value="catalogue" className="min-h-9 px-3">
+          <TabsTrigger value="catalogue" className="min-h-9 px-4">
             Catalogue articles
           </TabsTrigger>
-          <TabsTrigger value="liaison" className="min-h-9 px-3">
+          <TabsTrigger value="liaison" className="min-h-9 px-4">
             Liaison lignes importées
           </TabsTrigger>
         </TabsList>
@@ -637,7 +637,7 @@ export function CatalogueManager() {
             {showAdvancedOptions ? (
               <div
                 id="catalogue-link-advanced"
-                className="mt-4 grid gap-4 rounded-lg border border-border bg-surface-subtle p-4 lg:grid-cols-2"
+                className="mt-4 grid gap-4 rounded-control border border-border bg-surface-subtle p-4 lg:grid-cols-2"
               >
                 <div className="flex min-w-0 flex-col gap-2">
                   {/* M-21: Renamed "Limite scan" */}
@@ -692,7 +692,7 @@ export function CatalogueManager() {
               </label>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center gap-4">
               <Button
                 variant="accent"
                 size="lg"
@@ -724,22 +724,22 @@ export function CatalogueManager() {
                   </AlertDescription>
                 </Alert>
 
-                <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-lg border border-border bg-surface-subtle px-4 py-3 text-center">
+                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-control border border-border bg-surface-subtle px-4 py-4 text-center">
                     <dt className="text-micro uppercase tracking-wide text-muted-foreground">Analysées</dt>
                     <dd className="mt-1 text-lg font-bold text-foreground">{linkSummary.scanned_rows}</dd>
                   </div>
-                  <div className="rounded-lg border border-success-border bg-success-subtle px-4 py-3 text-center">
+                  <div className="rounded-control border border-success-border bg-success-subtle px-4 py-4 text-center">
                     <dt className="text-micro uppercase tracking-wide text-success">Liées</dt>
                     <dd className="mt-1 text-lg font-bold text-success">{linkSummary.linked_count}</dd>
                   </div>
-                  <div className="rounded-lg border border-info-border bg-info-subtle px-4 py-3 text-center">
+                  <div className="rounded-control border border-info-border bg-info-subtle px-4 py-4 text-center">
                     <dt className="text-micro uppercase tracking-wide text-info">Créées au catalogue</dt>
                     <dd className="mt-1 text-lg font-bold text-info">{linkSummary.created_catalogue_count}</dd>
                   </div>
                   <div
                     className={cn(
-                      "rounded-lg border px-4 py-3 text-center",
+                      "rounded-control border px-4 py-4 text-center",
                       linkSummary.unmatched_count > 0
                         ? "border-danger-border bg-danger-subtle"
                         : "border-border bg-surface-subtle"
@@ -766,7 +766,7 @@ export function CatalogueManager() {
 
                 {/* M-19: Next step link */}
                 {!linkSummary.dry_run && linkSummary.linked_count > 0 ? (
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-4">
                     <Link
                       href="/dashboard/imports"
                       className={buttonVariants({ variant: "primary", size: "lg" })}

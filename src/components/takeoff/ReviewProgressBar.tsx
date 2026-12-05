@@ -35,7 +35,7 @@ export function ReviewProgressBar({
   const allReviewed = reviewedCount === totalCount && totalCount > 0;
 
   return (
-    <div className="sticky top-0 z-10 border-b border-border bg-surface px-4 py-3">
+    <div className="sticky top-0 z-10 border-b border-border bg-surface px-4 py-4">
       <p className="mb-2 text-sm font-medium text-foreground-secondary">
         Progression : {reviewedCount}/{totalCount} items revus
       </p>
@@ -69,7 +69,7 @@ export function ReviewProgressBar({
       </div>
 
       <div className="mt-2 flex flex-wrap gap-4 text-xs">
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           <CheckIcon className="h-3.5 w-3.5 text-success" aria-hidden="true" />
           <span className="font-medium text-foreground-secondary">
             {acceptedCount}
@@ -78,7 +78,7 @@ export function ReviewProgressBar({
         </span>
 
         {markedForReviewCount > 0 && (
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-2">
             <span aria-hidden="true" className="inline-block size-2.5 rounded-full bg-warning" />
             <span className="font-medium text-foreground-secondary">
               {markedForReviewCount}
@@ -87,7 +87,7 @@ export function ReviewProgressBar({
           </span>
         )}
 
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           <XIcon className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
           <span className="font-medium text-foreground-secondary">
             {rejectedCount}
@@ -95,7 +95,7 @@ export function ReviewProgressBar({
           <span className="text-muted-foreground">rejetés</span>
         </span>
 
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           <span aria-hidden="true" className="inline-block size-2.5 rounded-full bg-border-strong" />
           <span className="font-medium text-foreground-secondary">
             {pendingCount}

@@ -78,8 +78,8 @@ export function RiskPortfolioDashboard({ cards }: Readonly<Props>) {
   }
 
   return (
-    <section aria-labelledby="direction-portfolio-title" className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
+    <section aria-labelledby="direction-portfolio-title" className="space-y-4">
+      <div className="flex items-center justify-between gap-4">
         <div>
           <h2 id="direction-portfolio-title" className="text-base font-semibold text-foreground">
             Portefeuille : marge, risque et complétude
@@ -98,9 +98,9 @@ export function RiskPortfolioDashboard({ cards }: Readonly<Props>) {
             <Link
               key={card.projectId}
               href={`/dashboard/affaires/${card.projectId}`}
-              className="block min-w-0 rounded-lg border border-border bg-surface p-4 shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5"
+              className="block min-w-0 rounded-card border border-border bg-surface p-card shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="min-w-0 break-words text-base font-semibold text-foreground">
@@ -126,14 +126,14 @@ export function RiskPortfolioDashboard({ cards }: Readonly<Props>) {
                 </div>
               </div>
 
-              <dl className="mt-4 grid grid-cols-2 gap-3 2xl:grid-cols-4">
+              <dl className="mt-4 grid grid-cols-2 gap-4 2xl:grid-cols-4">
                 {[
                   { label: "Montant HT", value: formatEUR(card.amountHtCents) },
                   { label: "Marge", value: formatPercent(card.marginBp) },
                   { label: "Couverture DPGF", value: formatCoverage(card.coveragePercent) },
                   { label: "Hypothèses", value: card.openHypothesesCount },
                 ].map((metric) => (
-                  <div key={metric.label} className="min-w-0 rounded-control bg-surface-subtle px-3 py-3">
+                  <div key={metric.label} className="min-w-0 rounded-control bg-surface-subtle px-4 py-4">
                     <dt className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
                       {metric.label}
                     </dt>
@@ -157,7 +157,7 @@ export function RiskPortfolioDashboard({ cards }: Readonly<Props>) {
               </div>
 
               {card.alerts.length > 0 ? (
-                <div className="mt-4 rounded-control border border-border bg-surface-subtle p-3">
+                <div className="mt-4 rounded-control border border-border bg-surface-subtle p-4">
                   <p className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
                     Alerte de synthèse
                   </p>

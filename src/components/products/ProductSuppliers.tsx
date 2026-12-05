@@ -70,8 +70,8 @@ function SupplierFields({
   onSubmit: () => void;
 }>) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <FieldLabel htmlFor={`${idPrefix}-sku`}>{skuLabel}</FieldLabel>
         <Input
           id={`${idPrefix}-sku`}
@@ -82,7 +82,7 @@ function SupplierFields({
           onKeyDown={onEnter(onSubmit)}
         />
       </div>
-      <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-2">
         <FieldLabel htmlFor={`${idPrefix}-url`}>{urlLabel}</FieldLabel>
         {/* Text, not type="url": an invalid address here must not hold back the article form's own save. */}
         <Input
@@ -270,16 +270,16 @@ export function ProductSuppliers({
         <p className="mt-2 text-sm text-muted-foreground">Aucun fournisseur pour cet article.</p>
       ) : null}
       {current?.status === "ready" && visible.length > 0 ? (
-        <ul aria-label="Fournisseurs de l’article" className="mt-2 divide-y divide-border rounded-lg border border-border">
+        <ul aria-label="Fournisseurs de l’article" className="mt-2 divide-y divide-border rounded-control border border-border">
           {visible.map((item) => {
             const url = safeProductUrl(item.product_url);
             const isEditing = editing === item.supplier_id;
             const editPrefix = `${ids}-edit-${item.supplier_id}`;
             return (
-              <li key={item.supplier_id} className="space-y-2 px-3 py-2">
+              <li key={item.supplier_id} className="space-y-2 px-4 py-2">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-foreground">
+                  <div className="min-w-0 space-y-1">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
                       <span className="min-w-0 break-words">{item.supplier_name}</span>
                       {item.reference_needs_review ? <Badge variant="warning" size="sm">à vérifier</Badge> : null}
                       {item.has_price ? (
@@ -301,7 +301,7 @@ export function ProductSuppliers({
                         href={url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
                         Fiche chez {item.supplier_name}
@@ -346,7 +346,7 @@ export function ProductSuppliers({
                   )}
                 </div>
                 {isEditing ? (
-                  <div className="space-y-2 rounded-lg border border-border bg-surface-subtle p-3">
+                  <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4">
                     <SupplierFields
                       idPrefix={editPrefix}
                       skuLabel={`Référence chez ${item.supplier_name}`}
@@ -383,16 +383,16 @@ export function ProductSuppliers({
         </ul>
       ) : null}
       {current?.status === "ready" && active.length > 0 ? (
-        <p id={withdrawHintId} className="mt-1.5 text-xs text-muted-foreground">
+        <p id={withdrawHintId} className="mt-2 text-xs text-muted-foreground">
           Les prix de ce fournisseur restent enregistrés mais ne sont plus proposés tant qu’il est retiré de l’article.
         </p>
       ) : null}
 
       {current?.status === "ready" ? (
-        <div className="mt-3 space-y-3">
+        <div className="mt-4 space-y-4">
           {adding ? (
-            <div className="space-y-3 rounded-lg border border-border bg-surface-subtle p-3">
-              <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="space-y-4 rounded-control border border-border bg-surface-subtle p-4">
+              <div className="flex min-w-0 flex-col gap-2">
                 <FieldLabel htmlFor={`${ids}-add-supplier`}>Fournisseur à ajouter</FieldLabel>
                 <NativeSelect
                   id={`${ids}-add-supplier`}
@@ -463,7 +463,7 @@ export function ProductSuppliers({
             </Button>
           )}
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor={preferredId}>Fournisseur privilégié pour cet article</FieldLabel>
             <NativeSelect
               id={preferredId}

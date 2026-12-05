@@ -73,19 +73,19 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-surface-subtle px-4 py-12 sm:px-6 sm:py-16">
-      <p className="mb-6 flex items-center gap-3 text-2xl text-foreground">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-surface-subtle px-4 py-12 sm:px-6 sm:py-12">
+      <p className="mb-6 flex items-center gap-4 text-2xl text-foreground">
         <TimaxMark />
         <TimaxWordmark />
       </p>
 
-      <div className="w-full max-w-md rounded-lg border border-border bg-surface p-6 shadow-card sm:p-8">
+      <div data-slot="card" className="w-full max-w-md rounded-card border border-border bg-surface p-card shadow-card">
         <h1 className="typo-h1 text-foreground">Créer un compte</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Utilisez votre email professionnel pour créer votre accès.
         </p>
 
-        <form className="mt-8 space-y-5" method="post" onSubmit={onSubmit}>
+        <form className="mt-8 space-y-6" method="post" onSubmit={onSubmit}>
           <Field>
             <FieldLabel htmlFor="signup-email">Email</FieldLabel>
             <Input

@@ -27,7 +27,7 @@ export function progressText(input: { total: number; good: number; bad: number; 
 }
 
 function Kbd({ children }: { children: React.ReactNode }) {
-  return <kbd className="ml-1 rounded border border-current/30 px-1 font-mono text-[10px] opacity-80">{children}</kbd>;
+  return <kbd className="ml-1 rounded-tag border border-current/30 px-1 font-mono text-micro opacity-80">{children}</kbd>;
 }
 
 export function LabVerdictsScreen() {
@@ -190,33 +190,33 @@ export function LabVerdictsScreen() {
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 space-y-2 border-b border-border bg-surface px-4 py-2">
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Évaluation · campagne</p>
+            <p className="text-micro font-semibold uppercase tracking-wide text-muted-foreground">Évaluation · campagne</p>
             <h2 className="text-base font-semibold text-foreground">Un résultat. Votre verdict.</h2>
           </div>
-          <div className="w-56 space-y-0.5 text-xs">
+          <div className="w-56 space-y-1 text-xs">
             <label htmlFor={`${fieldId}-campaign`} className="block text-muted-foreground">Campagne</label>
             <NativeSelect id={`${fieldId}-campaign`} size="sm" value={campaign} onChange={(event) => { setCampaign(event.target.value); setSkipped(new Set()); setCurrentId(null); }}>
               {state.campaigns.length === 0 ? <option value="">Aucune campagne</option> : null}
               {state.campaigns.map((name) => <option key={name} value={name}>{name}</option>)}
             </NativeSelect>
           </div>
-          <div className="w-48 space-y-0.5 text-xs">
+          <div className="w-48 space-y-1 text-xs">
             <label htmlFor={`${fieldId}-task`} className="block text-muted-foreground">Tâche</label>
             <NativeSelect id={`${fieldId}-task`} size="sm" value={taskFilter} onChange={(event) => { setTaskFilter(event.target.value); setCurrentId(null); }}>
               <option value="">Toutes les tâches</option>
               {tasks.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </NativeSelect>
           </div>
-          <div className="w-56 space-y-0.5 text-xs">
+          <div className="w-56 space-y-1 text-xs">
             <label htmlFor={`${fieldId}-config`} className="block text-muted-foreground">Configuration</label>
             <NativeSelect id={`${fieldId}-config`} size="sm" value={configFilter} onChange={(event) => { setConfigFilter(event.target.value); setCurrentId(null); }}>
               <option value="">Toutes les configurations</option>
               {configs.map((label) => <option key={label} value={label}>{label}</option>)}
             </NativeSelect>
           </div>
-          <div className="w-40 space-y-0.5 text-xs">
+          <div className="w-40 space-y-1 text-xs">
             <label htmlFor={`${fieldId}-state`} className="block text-muted-foreground">État</label>
             <NativeSelect id={`${fieldId}-state`} size="sm" value={stateFilter} onChange={(event) => { setStateFilter(event.target.value as StateFilter); setCurrentId(null); }}>
               <option value="todo">À évaluer</option>
@@ -227,7 +227,7 @@ export function LabVerdictsScreen() {
           </div>
           <Button size="sm" variant="outline" leftIcon={<RefreshCw />} className="ml-auto" onClick={() => { void refresh(); void load(campaign); }}>Actualiser</Button>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <p role="status" className="text-xs font-medium tabular-nums text-foreground">{progressText(counts)}</p>
           <div className="h-1.5 w-48 overflow-hidden rounded-full bg-muted" aria-hidden="true">
             <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${judgedRatio * 100}%` }} />
@@ -237,7 +237,7 @@ export function LabVerdictsScreen() {
       {error ? <Alert variant="danger" className="shrink-0 rounded-none border-x-0 border-t-0 px-4 py-2 text-xs">{error}</Alert> : null}
       {current ? (
         <article aria-label="Élément à juger" className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
-          <header className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2 text-xs">
+          <header className="flex shrink-0 items-center gap-4 border-b border-border px-4 py-2 text-xs">
             <div className="min-w-0">
               <p className="font-semibold uppercase tracking-wide text-muted-foreground">{current.task.label}</p>
               <p className="truncate font-mono text-sm text-foreground">{current.document.id} · {current.label}</p>
@@ -249,26 +249,26 @@ export function LabVerdictsScreen() {
           </header>
           <div className="grid min-h-0 flex-1 grid-cols-2">
             <div className="flex min-h-0 flex-col border-r border-border">
-              <p className="shrink-0 border-b border-border-subtle px-3 py-1.5 text-xs text-muted-foreground">
+              <p className="shrink-0 border-b border-border-subtle px-4 py-2 text-xs text-muted-foreground">
                 Source : {current.crop?.box ? "zone recadrée" : `page ${shownPage}`}
                 {current.source_page ? ` · source_page ${current.source_page}` : ""}
               </p>
               <LabPdfCanvas className="min-h-0 flex-1" label="Zone jugée" url={labApi.documentUrl(current.document.id, current.document.sha256)}
                 page={shownPage} region={current.crop?.box ?? null} />
               {current.answer ? (
-                <div className="max-h-[45%] shrink-0 overflow-auto border-t border-border-subtle p-3"><AnswerBars answer={current.answer} /></div>
+                <div className="max-h-[45%] shrink-0 overflow-auto border-t border-border-subtle p-4"><AnswerBars answer={current.answer} /></div>
               ) : null}
               {current.evidence ? (
-                <p className="shrink-0 border-t border-border-subtle px-3 py-1.5 text-xs"><span className="text-muted-foreground">Preuve : </span>« {current.evidence} »</p>
+                <p className="shrink-0 border-t border-border-subtle px-4 py-2 text-xs"><span className="text-muted-foreground">Preuve : </span>« {current.evidence} »</p>
               ) : null}
             </div>
             <div className="flex min-h-0 flex-col">
               {current.schema_error || current.config_message ? (
-                <Alert variant={current.schema_error ? "danger" : "warning"} className="m-3 w-auto shrink-0 px-3 py-2 text-xs">{current.config_message ?? current.detail}</Alert>
+                <Alert variant={current.schema_error ? "danger" : "warning"} className="m-4 w-auto shrink-0 px-4 py-2 text-xs">{current.config_message ?? current.detail}</Alert>
               ) : null}
-              <p className="shrink-0 px-3 pt-2 text-xs font-semibold text-muted-foreground">Réponse du modèle</p>
-              <p className="shrink-0 px-3 text-sm text-foreground">{current.label}{current.detail && !current.schema_error ? ` · ${current.detail}` : ""}</p>
-              <pre className="m-3 min-h-0 flex-1 overflow-auto rounded-md border border-border bg-surface-subtle p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words">
+              <p className="shrink-0 px-4 pt-2 text-xs font-semibold text-muted-foreground">Réponse du modèle</p>
+              <p className="shrink-0 px-4 text-sm text-foreground">{current.label}{current.detail && !current.schema_error ? ` · ${current.detail}` : ""}</p>
+              <pre className="m-4 min-h-0 flex-1 overflow-auto rounded-control border border-border bg-surface-subtle p-2 font-mono text-micro leading-relaxed whitespace-pre-wrap break-words">
                 {typeof current.json === "string" ? current.json : JSON.stringify(current.json, null, 2)}
               </pre>
             </div>

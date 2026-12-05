@@ -101,7 +101,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   }
 
   const findings = finds.length > 0 || pending.length > 0 || isLoading || error || status ? (
-    <section aria-labelledby={titleId} className="shrink-0 space-y-3 border-b border-border bg-surface-subtle p-3">
+    <section aria-labelledby={titleId} className="shrink-0 space-y-4 border-b border-border bg-surface-subtle p-4">
       <h2 id={titleId} className="text-sm font-semibold">Ouvrages repérés{finds.length > 0 ? ` (${finds.length})` : ""}</h2>
       {isLoading ? <p role="status" className="text-sm text-muted-foreground">Chargement des ouvrages repérés…</p> : null}
       {error ? <Alert variant="danger">
@@ -109,7 +109,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       </Alert> : null}
       {finds.length > 0 ? <ul className="grid gap-2">
         {finds.map((find) => (
-          <li key={find.index} className="space-y-2 rounded-md border border-border bg-surface p-3">
+          <li key={find.index} className="space-y-2 rounded-control border border-border bg-surface p-4">
             <p className="text-sm font-semibold">{find.designation}</p>
             <FindSource find={find} />
             {data?.canWrite ? (
@@ -124,7 +124,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         ))}
       </ul> : null}
       {!denied ? pending.map((entry) => (
-        <div key={entry.intent} className="space-y-2 rounded-md border border-border bg-surface p-3">
+        <div key={entry.intent} className="space-y-2 rounded-control border border-border bg-surface p-4">
           <p className="text-sm">{entry.find.designation} · Poste ajouté</p>
           <FindSource find={entry.find} />
           <Button type="button" size="sm" variant="outline" disabled={saving || preparing}

@@ -30,7 +30,7 @@ export function TakeoffApplyDestination({
   reconcilesDpgf: boolean;
 }) {
   return (
-    <section aria-labelledby="takeoff-apply-destination-title" className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
+    <section aria-labelledby="takeoff-apply-destination-title" className="space-y-4 rounded-card border border-border bg-surface-subtle p-4">
       <div>
         <h3 id="takeoff-apply-destination-title" className="text-sm font-semibold text-foreground">
           Destination
@@ -77,7 +77,7 @@ export function TakeoffApplyDestination({
       )}
       {sectionsError && (
         <Alert variant="danger">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="min-w-0">{sectionsError}</p>
             <Button type="button" variant="outline" size="sm" onClick={onRetrySections} disabled={isSubmitting}>
               Réessayer

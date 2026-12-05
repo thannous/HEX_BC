@@ -79,12 +79,12 @@ function FileStagePanel({
   children?: ReactNode;
 }) {
   return (
-    <div className={cn("animate-fade-in rounded-lg border-2 p-4 sm:p-5", STAGE_TONES[tone].panel)}>
-      <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
+    <div className={cn("animate-fade-in rounded-control border-2 p-4 sm:p-6", STAGE_TONES[tone].panel)}>
+      <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap sm:gap-4">
         <div
           aria-hidden="true"
           className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-lg [&_svg]:size-5",
+            "flex size-10 shrink-0 items-center justify-center rounded-control [&_svg]:size-5",
             STAGE_TONES[tone].icon
           )}
         >
@@ -92,7 +92,7 @@ function FileStagePanel({
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-foreground">{title}</p>
-          <div className="mt-0.5 text-xs">{status}</div>
+          <div className="mt-1 text-xs">{status}</div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
       </div>
@@ -148,13 +148,13 @@ export function ImportWizardFileStageSection({
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 className={cn(
-                  "relative rounded-lg border-2 border-dashed p-6 text-center transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15 sm:p-8",
+                  "relative rounded-control border-2 border-dashed p-6 text-center transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15 sm:p-8",
                   isDragOver
                     ? "border-primary bg-primary/5"
                     : "border-border-strong bg-surface-subtle hover:border-primary/40"
                 )}
               >
-                <div className="flex flex-col items-center gap-3">
+                <div className="flex flex-col items-center gap-4">
                   <div
                     aria-hidden="true"
                     className="flex size-12 items-center justify-center rounded-full bg-surface text-subtle-foreground ring-1 ring-border"
@@ -323,11 +323,11 @@ export function ImportWizardFileStageSection({
               }
             >
               {detectedHeaders.length > 0 ? (
-                <div className="mt-3 border-t border-success-border pt-3">
+                <div className="mt-4 border-t border-success-border pt-4">
                   <p className="mb-2 text-xs font-medium text-foreground-secondary">
                     Colonnes détectées :
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {detectedHeaders.slice(0, 12).map((header) => (
                       <Badge key={header} variant="outline" size="sm" className="max-w-full">
                         <span className="truncate">{header}</span>
@@ -363,13 +363,13 @@ export function ImportWizardFileStageSection({
                 </Button>
               }
             >
-              <div className="mt-3 border-t border-warning-border pt-3">
+              <div className="mt-4 border-t border-warning-border pt-4">
                 <p id="header-row-hint" className="mb-2 text-xs text-foreground-secondary">
                   Indiquez le numéro de la ligne du tableau qui contient les noms de colonnes, compté depuis la
                   première ligne lue (la première ligne remplie de la feuille), ou laissez vide pour laisser le
                   serveur détecter.
                 </p>
-                <div className="flex flex-wrap items-end gap-3">
+                <div className="flex flex-wrap items-end gap-4">
                   <div className="w-32">
                     <label
                       htmlFor="header-row-input"
@@ -413,7 +413,7 @@ export function ImportWizardFileStageSection({
           {modeMessage ?? ""}
         </div>
 
-        <div className="mt-4 space-y-3 empty:hidden">
+        <div className="mt-4 space-y-4 empty:hidden">
           {modeMessage ? (
             <Alert variant={lastMode === "worker" ? "success" : "info"} role="presentation">
               {modeMessage}

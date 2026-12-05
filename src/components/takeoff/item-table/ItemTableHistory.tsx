@@ -113,7 +113,7 @@ export function ItemTableHistory({ projectId, itemId, plans, version, onRefused,
       {events.length === 0 ? (
         <p className="text-sm text-muted-foreground">Aucune décision n’a encore été prise sur ce poste.</p>
       ) : (
-        <ul className="space-y-0.5 text-sm">
+        <ul className="space-y-1 text-sm">
           {events.map((event) => (
             <li key={event.id}>
               {itemHistoryLabel(event)}

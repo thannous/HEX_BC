@@ -199,7 +199,7 @@ export function EstimateTypeCombobox({
           id={listId}
           role="listbox"
           aria-label={label}
-          className="fixed z-[100] overflow-y-auto rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
+          className="fixed z-(--z-popover) overflow-y-auto rounded-control border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
           style={position}
           onMouseDown={(event) => {
             event.preventDefault();
@@ -215,7 +215,7 @@ export function EstimateTypeCombobox({
               aria-selected={option.id === (value ?? "")}
               aria-disabled={option.disabled || undefined}
               data-active={active?.id === option.id}
-              className={`cursor-pointer rounded px-3 py-2 ${option.disabled ? "opacity-50" : "hover:bg-muted"} ${active?.id === option.id ? "bg-muted" : ""}`}
+              className={`cursor-pointer rounded-tag px-4 py-2 ${option.disabled ? "opacity-50" : "hover:bg-muted"} ${active?.id === option.id ? "bg-muted" : ""}`}
               onClick={(event) => {
                 event.stopPropagation();
                 commit(option);

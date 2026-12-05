@@ -39,7 +39,7 @@ type RegisterTransitionDialogProps = {
   onChangeRevalidationTriggerFileName: (value: string) => void;
 };
 
-const FIELD_LABEL_CLASS = "flex flex-col gap-1.5 text-xs font-medium text-foreground-secondary";
+const FIELD_LABEL_CLASS = "flex flex-col gap-2 text-xs font-medium text-foreground-secondary";
 
 export function RegisterTransitionDialog({
   pendingTransition,
@@ -74,7 +74,7 @@ export function RegisterTransitionDialog({
           </DialogHeader>
 
           <DialogBody>
-            <div className="rounded-lg border border-border bg-surface-subtle px-4 py-3">
+            <div className="rounded-control border border-border bg-surface-subtle px-4 py-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Entrée concernée
               </p>
@@ -85,16 +85,16 @@ export function RegisterTransitionDialog({
                 {pendingTransition.entry.scopeLabel} ·{" "}
                 {AFFAIRE_REGISTER_STATUS_LABELS[pendingTransition.entry.status]}
               </p>
-              <Badge variant="outline" className="mt-3">
+              <Badge variant="outline" className="mt-4">
                 {prompt.changeLabel}
               </Badge>
             </div>
 
-            <div className="rounded-lg border border-info-border bg-info-subtle px-4 py-3">
+            <div className="rounded-control border border-info-border bg-info-subtle px-4 py-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-primary">
                 {prompt.impactTitle}
               </p>
-              <div className="mt-2 space-y-1.5 text-sm text-foreground-secondary">
+              <div className="mt-2 space-y-2 text-sm text-foreground-secondary">
                 {prompt.impactItems.map((item) => (
                   <p key={item}>{item}</p>
                 ))}
@@ -112,7 +112,7 @@ export function RegisterTransitionDialog({
             </label>
 
             {pendingTransition.kind === "request_revalidation" ? (
-              <div className="grid gap-4 rounded-lg border border-danger-border bg-danger-subtle px-4 py-4">
+              <div className="grid gap-4 rounded-control border border-danger-border bg-danger-subtle px-4 py-4">
                 <label className={FIELD_LABEL_CLASS}>
                   Cause de revalidation
                   <NativeSelect
@@ -155,7 +155,7 @@ export function RegisterTransitionDialog({
                     ([value, label]) => (
                       <label
                         key={value}
-                        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground-secondary sm:min-h-0"
+                        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm text-foreground-secondary sm:min-h-0"
                       >
                         <input
                           type="checkbox"

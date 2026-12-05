@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils"
 
 /**
  * House buttons on UI SDK. Sizes map the legacy classes: `.btn-sm` → md (36px),
- * `.btn` → lg (density input height, 40px), `.btn-lg` → xl. `secondary` is the navy
- * outline of the legacy React Button; `outline` is the neutral `.btn-secondary`.
+ * `.btn` → lg (density input height, 40px), `.btn-lg` → xl. `primary` is the ink action of the
+ * brand system and `accent` its blue one; `secondary` is the blue outline of the legacy React
+ * Button; `outline` is the neutral `.btn-secondary`.
  */
 const buttonCva = cva(
   "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-control border border-transparent font-semibold whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -16,8 +17,8 @@ const buttonCva = cva(
     variants: {
       variant: {
         primary:
-          "bg-primary text-primary-foreground shadow-primary-glow hover:bg-brand-blue-light",
-        secondary: "border-primary/25 bg-transparent text-primary hover:bg-primary/5",
+          "bg-action-primary text-action-primary-foreground shadow-primary-glow hover:bg-action-primary-hover",
+        secondary: "border-primary/30 bg-transparent text-primary hover:bg-primary/5",
         outline:
           "border-border bg-surface text-foreground-secondary hover:border-border-strong hover:bg-surface-subtle hover:text-foreground aria-expanded:bg-surface-subtle",
         ghost:
@@ -27,14 +28,14 @@ const buttonCva = cva(
         "danger-solid": "bg-danger text-danger-foreground hover:bg-danger/90",
         success: "bg-success-subtle text-success hover:bg-success-light",
         accent:
-          "bg-brand-orange text-white shadow-[0_4px_14px_-2px_rgb(180_83_9/0.35)] hover:bg-brand-orange-dark",
+          "bg-brand-accent text-brand-canvas shadow-primary-glow hover:bg-brand-accent-dark",
         link: "h-auto! border-0 px-0! text-primary underline-offset-4 hover:underline",
       },
       size: {
         xs: "h-7 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5",
-        sm: "h-8 gap-1.5 px-3 text-sm [&_svg:not([class*='size-'])]:size-3.5",
-        md: "h-9 px-3.5 text-sm",
-        lg: "h-(--density-input-h) px-5 text-base",
+        sm: "h-8 gap-2 px-4 text-sm [&_svg:not([class*='size-'])]:size-3.5",
+        md: "h-9 px-4 text-sm",
+        lg: "h-(--density-input-h) px-6 text-base",
         xl: "h-12 px-6 text-md",
         "icon-xs": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "size-8",

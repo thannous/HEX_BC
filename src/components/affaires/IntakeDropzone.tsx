@@ -276,11 +276,11 @@ export function IntakeDropzone({
       )}
 
       {state.phase === "done" && state.results.length > 0 && (
-        <div className="mt-3 space-y-1.5">
+        <div className="mt-4 space-y-2">
           {state.results.map((file) => (
             <div
               key={file.documentId}
-              className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+              className="flex items-center gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm"
             >
               <span className="min-w-0 flex-1 truncate text-foreground-secondary">
                 {file.fileName}
@@ -305,7 +305,7 @@ export function IntakeDropzone({
       )}
 
       {state.phase === "error" && (
-        <div className="mt-2 rounded-lg border border-danger/20 bg-error-light px-3 py-2 text-sm text-danger" role="alert">
+        <div className="mt-2 rounded-control border border-danger/20 bg-error-light px-4 py-2 text-sm text-danger" role="alert">
           {state.message}
           <button
             type="button"

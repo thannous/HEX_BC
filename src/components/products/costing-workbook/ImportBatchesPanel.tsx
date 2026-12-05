@@ -169,7 +169,7 @@ export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
   if (!page?.items.length && !loadError) return null;
 
   return (
-    <section aria-labelledby="costing-workbook-batches-title" className="space-y-3 rounded-lg border border-border bg-surface p-4 sm:p-5">
+    <section aria-labelledby="costing-workbook-batches-title" className="space-y-4 rounded-control border border-border bg-surface p-4 sm:p-6">
       <h2 id="costing-workbook-batches-title" className="typo-h3">Imports récents</h2>
       {loadError ? (
         <Alert variant="danger">
@@ -191,8 +191,8 @@ export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
           const kept = articles ? plural(batch.total, "article gardé", "articles gardés")
             : plural(batch.total, "référence gardée", "références gardées");
           return (
-            <li key={batch.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
-              <div className="min-w-0 space-y-0.5">
+            <li key={batch.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
+              <div className="min-w-0 space-y-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   <span>{articles ? "Articles en brouillon" : "Références fournisseur"}</span>
                   <span className="font-normal text-muted-foreground">{MOMENT.format(new Date(batch.created_at))}</span>

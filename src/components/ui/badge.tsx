@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 /** House pills (the legacy `.status-badge` look): rounded, semibold, optional status dot. */
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-full border font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3",
+  "inline-flex w-fit shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full border font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3",
   {
     variants: {
       variant: {
@@ -18,13 +18,13 @@ const badgeVariants = cva(
         warning: "border-transparent bg-warning-light text-warning",
         danger: "border-transparent bg-danger-light text-danger",
         brand: "border-transparent bg-primary/10 text-primary",
-        accent: "border-transparent bg-brand-orange/10 text-brand-orange-dark",
+        accent: "border-transparent bg-brand-accent/10 text-brand-accent-dark",
         outline: "border-border bg-surface text-foreground-secondary",
         solid: "border-transparent bg-primary text-primary-foreground",
       },
       size: {
         sm: "h-5 px-2 text-micro",
-        md: "h-6 px-2.5 text-xs",
+        md: "h-6 px-2 text-xs",
       },
     },
     defaultVariants: {
@@ -41,7 +41,7 @@ const DOT_TONE: Record<NonNullable<VariantProps<typeof badgeVariants>["variant"]
   warning: "bg-warning",
   danger: "bg-danger",
   brand: "bg-primary",
-  accent: "bg-brand-orange",
+  accent: "bg-brand-accent",
   outline: "bg-subtle-foreground",
   solid: "bg-primary-foreground",
 }

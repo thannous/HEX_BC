@@ -31,7 +31,7 @@ const GeneratedOuvrageSubdetailEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="mt-4 rounded-lg border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
+      <div className="mt-4 rounded-control border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
         Chargement du sous-détail…
       </div>
     ),
@@ -71,9 +71,9 @@ const SOURCE_TYPE_LABELS: Record<string, string> = {
 
 /** Native checkbox kept for keyboard, `toBeChecked` and Playwright `check()`. */
 const NATIVE_CHECKBOX_CLASS =
-  "mt-0.5 size-4 shrink-0 cursor-pointer rounded-sm accent-primary disabled:cursor-not-allowed disabled:opacity-50";
+  "mt-1 size-4 shrink-0 cursor-pointer rounded-tag accent-primary disabled:cursor-not-allowed disabled:opacity-50";
 
-const GUIDANCE_CLASS = "mt-2 rounded-lg border px-3 py-2.5 text-xs";
+const GUIDANCE_CLASS = "mt-2 rounded-control border px-4 py-2 text-xs";
 
 type NextStep = "parent" | "subdetail" | "select" | "ready";
 
@@ -121,7 +121,7 @@ function ReadinessStepper({
           )}
           <span
             className={cn(
-              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 whitespace-nowrap transition-colors",
+              "inline-flex items-center gap-1 rounded-full px-2 py-1 whitespace-nowrap transition-colors",
               step.done
                 ? "bg-success-subtle text-success"
                 : i === activeIndex
@@ -183,7 +183,7 @@ export function GeneratedOuvrageCandidateCard({
     return (
       <div
         className={cn(
-          "rounded-lg border p-4",
+          "rounded-control border p-4",
           isInserted ? "border-success-border bg-success-subtle" : "border-border bg-surface-subtle"
         )}
         data-testid={`candidate-card-${candidate.candidateId}`}
@@ -228,7 +228,7 @@ export function GeneratedOuvrageCandidateCard({
   return (
     <div
       className={cn(
-        "rounded-lg border p-4 transition-colors",
+        "rounded-control border p-4 transition-colors",
         candidate.selected
           ? "border-primary/40 bg-primary/5"
           : nextStep === "ready"
@@ -237,7 +237,7 @@ export function GeneratedOuvrageCandidateCard({
       )}
       data-testid={`candidate-card-${candidate.candidateId}`}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-4">
         <input
           type="checkbox"
           className={NATIVE_CHECKBOX_CLASS}
@@ -272,7 +272,7 @@ export function GeneratedOuvrageCandidateCard({
               <p className="font-medium text-warning">
                 Cet ouvrage n&apos;est pas prêt à être inséré.
               </p>
-              <p className="mt-0.5 text-foreground-secondary">
+              <p className="mt-1 text-foreground-secondary">
                 Il manque : {missingFieldsLabel}.
               </p>
               <p className="mt-1 text-foreground-secondary">
@@ -341,7 +341,7 @@ export function GeneratedOuvrageCandidateCard({
             </div>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             {nextStep === "parent" && (
               <Button
                 type="button"
@@ -435,12 +435,12 @@ export function GeneratedOuvrageCandidateCard({
           {subdetailOpen && parentReadiness.isReady ? (
             <div aria-live="polite">
               {subdetailState?.status === "loading" ? (
-                <div className="mt-4 rounded-lg border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
+                <div className="mt-4 rounded-control border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
                   Génération du sous-détail composé en cours…
                 </div>
               ) : null}
               {subdetailState?.status === "error" ? (
-                <Alert variant="danger" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <Alert variant="danger" className="mt-4 flex flex-wrap items-center justify-between gap-4">
                   <span>{subdetailState.errorMessage}</span>
                   <Button type="button" variant="outline" size="md"
                     onClick={() => onOpenSubdetail(candidate.candidateId)}>
@@ -529,14 +529,14 @@ function EditMode({
 
   return (
     <div
-      className="rounded-lg border border-primary/40 bg-primary/5 p-4"
+      className="rounded-control border border-primary/40 bg-primary/5 p-4"
       data-testid={`candidate-card-${candidate.candidateId}`}
     >
-      <div className="space-y-3">
+      <div className="space-y-4">
         <p className="text-xs font-medium text-foreground-secondary">
           Complétez la ligne pour débloquer la sélection et l&apos;insertion.
         </p>
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <FieldLabel htmlFor={`${fieldId}-designation`} className="text-xs">
             Désignation
             <RequiredMark missing={designationMissing} />
@@ -552,8 +552,8 @@ function EditMode({
             data-testid="edit-designation"
           />
         </div>
-        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
-          <div className="space-y-1.5">
+        <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
+          <div className="space-y-2">
             <FieldLabel htmlFor={`${fieldId}-unit`} className="text-xs">
               Unité
               <RequiredMark missing={unitMissing} />
@@ -570,7 +570,7 @@ function EditMode({
               data-testid="edit-unit"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <FieldLabel htmlFor={`${fieldId}-quantity`} className="text-xs">
               Quantité
               <RequiredMark missing={quantityMissing} />
@@ -589,7 +589,7 @@ function EditMode({
             />
           </div>
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <FieldLabel htmlFor={`${fieldId}-lot`} className="text-xs">
             Lot
           </FieldLabel>
@@ -610,11 +610,11 @@ function EditMode({
         </div>
 
         {parentReadiness.isReady ? (
-          <p className="rounded-lg border border-success-border bg-success-subtle px-3 py-2 text-xs text-success">
+          <p className="rounded-control border border-success-border bg-success-subtle px-4 py-2 text-xs text-success">
             Ligne complète. Validez pour passer à l&apos;étape suivante.
           </p>
         ) : (
-          <p className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning">
+          <p className="rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-xs text-warning">
             Renseignez les champs marqués * pour compléter la ligne.
           </p>
         )}
@@ -666,13 +666,13 @@ function SourceList({
   sources: UiGeneratedOuvrageCandidate["sources"];
 }) {
   return (
-    <ul className="mt-2 space-y-1.5">
+    <ul className="mt-2 space-y-2">
       {sources.map((src) => (
         <li
           key={src.sourceFragmentId}
-          className="rounded-md border border-border-subtle bg-surface p-2 text-xs"
+          className="rounded-control border border-border-subtle bg-surface p-2 text-xs"
         >
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="info" size="sm">
               {SOURCE_TYPE_LABELS[src.type] ?? src.type}
             </Badge>
@@ -682,7 +682,7 @@ function SourceList({
             <p className="mt-1 line-clamp-2 text-muted-foreground">{src.excerpt}</p>
           )}
           {src.sourceFileName && (
-            <p className="mt-0.5 text-muted-foreground">
+            <p className="mt-1 text-muted-foreground">
               Fichier : {src.sourceFileName}
               {src.sourcePageFrom != null &&
                 ` (p. ${src.sourcePageFrom}${src.sourcePageTo != null && src.sourcePageTo !== src.sourcePageFrom ? `-${src.sourcePageTo}` : ""})`}

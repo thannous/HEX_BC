@@ -64,7 +64,7 @@ export function TakeoffLabShell({ initialState, children }: Readonly<{ initialSt
                 const active = pathname === view.href;
                 return (
                   <Link key={view.href} href={view.href} prefetch={false} aria-current={active ? "page" : undefined}
-                    className={cn("flex items-center border-b-2 px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+                    className={cn("flex items-center border-b-2 px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       active ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
                     {view.label}
                   </Link>
@@ -98,7 +98,7 @@ export function TakeoffLabShell({ initialState, children }: Readonly<{ initialSt
             </div>
           </header>
           {state.message || refreshError ? (
-            <p role="status" className="shrink-0 border-b border-warning-border bg-warning-subtle px-4 py-1.5 text-xs text-warning">
+            <p role="status" className="shrink-0 border-b border-warning-border bg-warning-subtle px-4 py-2 text-xs text-warning">
               {refreshError ?? state.message}
             </p>
           ) : null}

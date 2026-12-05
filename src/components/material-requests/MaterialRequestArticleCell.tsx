@@ -80,11 +80,11 @@ export function LearnAliasChoice({
 }>) {
   const hintId = useId();
   return (
-    <div className={cn("space-y-0.5", size === "xs" ? "text-xs" : "text-sm", concise && "flex items-center gap-1.5 space-y-0")}>
-      <label className="flex items-start gap-1.5 text-foreground-secondary">
+    <div className={cn("space-y-1", size === "xs" ? "text-xs" : "text-sm", concise && "flex items-center gap-2 space-y-0")}>
+      <label className="flex items-start gap-2 text-foreground-secondary">
         <input
           type="checkbox"
-          className={cn("shrink-0 accent-primary", size === "xs" ? "mt-px size-3.5" : "mt-0.5 size-4")}
+          className={cn("shrink-0 accent-primary", size === "xs" ? "mt-px size-3.5" : "mt-1 size-4")}
           checked={checked}
           aria-label={ariaLabel ?? (concise ? `Mémoriser « ${words} » comme nom usuel` : undefined)}
           aria-describedby={hintId}
@@ -98,7 +98,7 @@ export function LearnAliasChoice({
       {concise ? (
         <Tooltip>
           <TooltipTrigger type="button" aria-label="Effet de la mémorisation"
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-tag text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
             <Info className="size-3.5" aria-hidden="true" />
           </TooltipTrigger>
           <TooltipContent>« {words} » · {hint}</TooltipContent>
@@ -125,7 +125,7 @@ export function IncompleteArticle({
   if (missing.length === 0) return null;
   const sheetHref = `/dashboard/products?product_id=${encodeURIComponent(article.id)}`;
   const linkClass =
-    "font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring";
+    "font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring";
   if (!canEditCatalogue) {
     return (
       <p className="text-xs text-muted-foreground">
@@ -134,7 +134,7 @@ export function IncompleteArticle({
     );
   }
   return (
-    <div className="space-y-0.5 text-xs text-muted-foreground">
+    <div className="space-y-1 text-xs text-muted-foreground">
       <p>{`Fiche de l’article sans ${missing.join(" ni ")} : complétez-la une fois, les prochaines lignes la reprendront.`}</p>
       <Link href={sheetHref} className={linkClass}>
         Compléter la fiche de l’article
@@ -177,8 +177,8 @@ export function ArticleIdentity({
             <p className="min-w-0 break-words text-sm font-medium leading-snug text-foreground">{article.designation}</p>
           </div>
           {details || explanation ? (
-            <div className={cn(inlineInSheet && "sheet:mt-0.5 sheet:flex sheet:flex-wrap sheet:items-baseline sheet:gap-x-3")}>
-              {details ? <p className={cn("mt-0.5 break-words text-xs text-muted-foreground", inlineInSheet && "sheet:mt-0")}>{details}</p> : null}
+            <div className={cn(inlineInSheet && "sheet:mt-1 sheet:flex sheet:flex-wrap sheet:items-baseline sheet:gap-x-4")}>
+              {details ? <p className={cn("mt-1 break-words text-xs text-muted-foreground", inlineInSheet && "sheet:mt-0")}>{details}</p> : null}
               {explanation}
             </div>
           ) : null}
@@ -213,14 +213,14 @@ export function CandidateReasons({
   return (
     <>
       {candidate.reasons.length > 0 ? (
-        <ul className={cn("mt-1 space-y-0.5 text-xs text-muted-foreground", inlineInSheet && "sheet:mt-0 sheet:flex sheet:flex-wrap sheet:gap-x-3 sheet:space-y-0")}>
+        <ul className={cn("mt-1 space-y-1 text-xs text-muted-foreground", inlineInSheet && "sheet:mt-0 sheet:flex sheet:flex-wrap sheet:gap-x-4 sheet:space-y-0")}>
           {candidate.reasons.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
         </ul>
       ) : null}
       {candidate.warnings.length > 0 ? (
-        <ul id={warningsId} className={cn("mt-1 space-y-0.5 text-xs font-medium text-warning", inlineInSheet && "sheet:basis-full")}>
+        <ul id={warningsId} className={cn("mt-1 space-y-1 text-xs font-medium text-warning", inlineInSheet && "sheet:basis-full")}>
           {candidate.warnings.map((warning) => (
             <li key={warning} className="flex items-start gap-1">
               <TriangleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
@@ -319,7 +319,7 @@ export function MaterialRequestArticleCell({
   if (line.product_id) {
     const how = line.product_match ? MATCH_LABELS[line.product_match] : undefined;
     return (
-      <div className={cn("space-y-1.5", oneLine)}>
+      <div className={cn("space-y-2", oneLine)}>
         {dense && article ? (
           // Folded, the article is its name: what unlinks it is read once the line is unfolded.
           <div className="min-w-0 flex-1">
@@ -384,7 +384,7 @@ export function MaterialRequestArticleCell({
   const wide = compactProposal && Boolean(first);
   const waiting = cn("text-xs text-muted-foreground", dense && "min-w-0 flex-1 truncate");
   return (
-    <div className={cn("space-y-1.5", oneLine, wide && "sheet:grid sheet:grid-cols-[minmax(0,1fr)_auto] sheet:gap-x-3 sheet:gap-y-1 sheet:space-y-0")}>
+    <div className={cn("space-y-2", oneLine, wide && "sheet:grid sheet:grid-cols-[minmax(0,1fr)_auto] sheet:gap-x-4 sheet:gap-y-1 sheet:space-y-0")}>
       {proposals.status === "loading" ? <p className={waiting}>Recherche d’articles…</p> : null}
       {proposals.status === "stale" ? <p className={waiting}>Mise à jour des propositions…</p> : null}
       {proposals.status === "error" ? (
@@ -402,7 +402,7 @@ export function MaterialRequestArticleCell({
         // A proposal is not an alert: its box stays neutral, and only what there is to check takes the warning colour.
         <div
           className={cn(
-            "rounded-md border border-dashed border-border-strong bg-surface-subtle px-2 py-1.5",
+            "rounded-control border border-dashed border-border-strong bg-surface-subtle px-2 py-2",
             dense && "min-w-0 flex-1 border-0 bg-transparent p-0",
             wide && "sheet:col-start-1 sheet:row-span-2 sheet:row-start-1 sheet:rounded-none sheet:border-0 sheet:bg-transparent sheet:p-0",
           )}

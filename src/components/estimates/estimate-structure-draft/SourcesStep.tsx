@@ -15,8 +15,8 @@ type SourcesStepProps = {
 
 function SummaryTile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-subtle p-4">
-      <dt className="text-xs tracking-[0.18em] text-muted-foreground uppercase">{label}</dt>
+    <div className="rounded-control border border-border bg-surface-subtle p-4">
+      <dt className="text-xs tracking-widest text-muted-foreground uppercase">{label}</dt>
       <dd className="mt-2 text-2xl font-semibold text-foreground tabular-nums">{value}</dd>
     </div>
   );
@@ -45,7 +45,7 @@ export function SourcesStep({
           {draft.generationKind === "fallback" && draft.nodes.length > 0 ? (
             <Alert variant="info">Aperçu de secours construit à partir des sources, sans résultat de l’IA.</Alert>
           ) : null}
-          <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <SummaryTile label="Lots proposés" value={draft.summary.rootCount} />
             <SummaryTile label="Nouveaux" value={draft.summary.newCount} />
             <SummaryTile label="Fusions" value={draft.summary.mergeCount} />
@@ -58,7 +58,7 @@ export function SourcesStep({
 
           <section
             aria-labelledby="estimate-structure-draft-sources-title"
-            className="rounded-lg border border-border p-5"
+            className="rounded-control border border-border p-6"
           >
             <div>
               <h3
@@ -90,11 +90,11 @@ export function SourcesStep({
                 </AlertDescription>
               </Alert>
             ) : null}
-            <ul className="mt-4 grid gap-3 md:grid-cols-2">
+            <ul className="mt-4 grid gap-4 md:grid-cols-2">
               {draft.sources.map((source) => (
                 <li
                   key={source.kind}
-                  className="rounded-lg border border-border bg-surface p-4"
+                  className="rounded-control border border-border bg-surface p-4"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-foreground">

@@ -66,7 +66,7 @@ function getFileTypeIcon(fileName: string) {
   if (ext === "pdf") return { label: "PDF", color: "text-danger" };
   if (["xlsx", "xls", "csv"].includes(ext)) return { label: "XLS", color: "text-success" };
   if (["doc", "docx"].includes(ext)) return { label: "DOC", color: "text-info" };
-  if (["png", "jpg", "jpeg", "gif", "svg", "webp"].includes(ext)) return { label: "IMG", color: "text-purple-600" };
+  if (["png", "jpg", "jpeg", "gif", "svg", "webp"].includes(ext)) return { label: "IMG", color: "text-violet" };
   if (["eml", "msg"].includes(ext)) return { label: "MSG", color: "text-muted-foreground" };
   return { label: "FILE", color: "text-muted-foreground" };
 }
@@ -207,7 +207,7 @@ export function IntakeDocumentCard({
   if (compact && !isEditing) {
     return (
       <div
-        className={`flex items-center gap-3 rounded-lg border bg-surface px-3 py-2 transition-colors ${
+        className={`flex items-center gap-4 rounded-control border bg-surface px-4 py-2 transition-colors ${
           isEmphasized
             ? "border-primary/40 ring-2 ring-primary/15"
             : "border-border"
@@ -234,9 +234,9 @@ export function IntakeDocumentCard({
 
   return (
     <div
-      className={`rounded-xl border px-4 py-3 transition-colors ${
+      className={`rounded-card border px-4 py-4 transition-colors ${
         isEmphasized
-          ? "border-primary/40 bg-primary/6 ring-2 ring-primary/15"
+          ? "border-primary/40 bg-primary/5 ring-2 ring-primary/15"
           : isAmbiguous && !isProcessing
           ? "border-warning/40 bg-warning-subtle"
           : "border-border bg-surface"
@@ -245,16 +245,16 @@ export function IntakeDocumentCard({
       data-needs-review={isAmbiguous && !isProcessing ? "true" : undefined}
       data-highlighted={isEmphasized ? "true" : undefined}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 flex items-start gap-2.5">
-          <span className={`mt-0.5 text-micro font-bold uppercase leading-none ${fileType.color}`}>{fileType.label}</span>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 flex items-start gap-2">
+          <span className={`mt-1 text-micro font-bold uppercase leading-none ${fileType.color}`}>{fileType.label}</span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-foreground" title={doc.fileName}>
               {doc.fileName}
             </p>
             {revisionNotice}
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               {waiting ? <Badge variant="neutral">{AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL}</Badge> : isProcessing ? (
                 <Badge variant="neutral">
                   <CircleIcon className="mr-1 h-3 w-3 animate-spin" aria-hidden="true" />
@@ -282,13 +282,13 @@ export function IntakeDocumentCard({
         </div>
 
         {canManage && canClassify && !isProcessing && !isEditing && (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
             {isPriorityEligible && documentPriority !== "primary" ? (
               <button
                 type="button"
                 onClick={handleSetPrimary}
                 disabled={isPending}
-                className="rounded-lg px-2 py-1 text-xs font-medium text-success transition-colors hover:bg-success-subtle disabled:opacity-60"
+                className="rounded-control px-2 py-1 text-xs font-medium text-success transition-colors hover:bg-success-subtle disabled:opacity-60"
               >
                 Définir comme principal
               </button>
@@ -296,7 +296,7 @@ export function IntakeDocumentCard({
             <button
               type="button"
               onClick={() => { setSelectedCategory(doc.detectedCategory); setIsEditing(true); }}
-              className="rounded-lg px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
+              className="rounded-control px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
             >
               Reclasser
             </button>
@@ -305,7 +305,7 @@ export function IntakeDocumentCard({
       </div>
 
       {canManage && canClassify && isEditing && (
-        <div className="mt-3 flex items-center gap-2 rounded-lg border border-border bg-surface-subtle p-2">
+        <div className="mt-4 flex items-center gap-2 rounded-control border border-border bg-surface-subtle p-2">
           <label htmlFor={`reclassify-${doc.documentId}`} className="sr-only">
             Nouvelle catégorie
           </label>
@@ -347,7 +347,7 @@ export function IntakeDocumentCard({
       )}
 
       {proposal && !isProcessing && (
-        <section className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3" aria-label="Proposition de catégorie IA">
+        <section className="mt-4 rounded-control border border-primary/20 bg-primary/5 p-4" aria-label="Proposition de catégorie IA">
           <p className="text-sm font-semibold">Proposition IA : {CATEGORY_LABELS[proposal.category]}</p>
           {proposal.nature && <p className="mt-1 text-sm">{proposal.nature}</p>}
           <p className="mt-1 text-xs text-muted-foreground">
@@ -367,7 +367,7 @@ export function IntakeDocumentCard({
       )}
 
       {hasMetadata && !isProcessing && (
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 pl-6">
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6">
           <MetadataLine label="Nature" value={meta.documentNature ?? null} />
           <MetadataLine label="Projet" value={meta.projectName} />
           <MetadataLine label="Client" value={meta.clientName} />
@@ -388,26 +388,26 @@ export function IntakeDocumentCard({
       )}
 
       {doc.issues.length > 0 && !isProcessing && (
-        <ul className="mt-2 space-y-0.5 pl-6">
+        <ul className="mt-2 space-y-1 pl-6">
           {doc.issues.map((issue, i) => (
-            <li key={i} className="flex items-start gap-1.5 text-xs text-muted-foreground">
-              <CircleAlertIcon className="mt-0.5 h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
+            <li key={i} className="flex items-start gap-2 text-xs text-muted-foreground">
+              <CircleAlertIcon className="mt-1 h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
               {issue}
             </li>
           ))}
         </ul>
       )}
-      {doc.driveSource && <details className="mt-4 rounded-lg border border-border bg-surface-subtle p-3 text-xs">
+      {doc.driveSource && <details className="mt-4 rounded-control border border-border bg-surface-subtle p-4 text-xs">
         <summary className="flex cursor-pointer items-center gap-2 font-medium text-primary"><HardDriveIcon size={14} aria-hidden="true" />Fichier dans Google Drive</summary>
-        <dl className="mt-3 grid grid-cols-[100px_minmax(0,1fr)] gap-x-3 gap-y-2 text-muted-foreground">
+        <dl className="mt-4 grid grid-cols-[100px_minmax(0,1fr)] gap-x-4 gap-y-2 text-muted-foreground">
           <dt>Fichier</dt><dd className="break-all"><a href={doc.driveSource.sourceUrl} target="_blank" rel="noreferrer" className="text-primary underline">{doc.driveSource.sourceName}</a></dd>
           {doc.driveSource.folderId && <><dt>Dossier</dt><dd className="break-all"><a href={`https://drive.google.com/drive/folders/${doc.driveSource.folderId}`} target="_blank" rel="noreferrer" className="text-primary underline">{doc.driveSource.folderName ?? doc.driveSource.folderId}</a></dd></>}
           {doc.driveSource.revision && <><dt>Révision lue</dt><dd>{doc.driveSource.revision}</dd></>}<dt>Lié le</dt><dd>{new Date(doc.driveSource.linkedAt).toLocaleString("fr-FR")}</dd>
-        </dl><p className="mt-3 text-muted-foreground">Le fichier reste dans Google Drive. MergeOne conserve son lien et peut garder une copie pour le métré ou l’import DPGF. Une modification dans Drive n’est pas réanalysée automatiquement.</p>
+        </dl><p className="mt-4 text-muted-foreground">Le fichier reste dans Google Drive. MergeOne conserve son lien et peut garder une copie pour le métré ou l’import DPGF. Une modification dans Drive n’est pas réanalysée automatiquement.</p>
         {doc.detectedCategory === "plans" && <p className="mt-2 text-muted-foreground">Pour le métré, un plan PDF lié garde une copie de travail, retirée avec le lien.</p>}
         {!doc.driveSource.connectionAvailable && <p className="mt-2 text-warning">Le compte Google qui a lié ce fichier a été retiré : sélectionnez de nouveau ce fichier dans Google Drive pour le rattacher à votre compte.</p>}
       </details>}
-      {canManage && <button type="button" className="mt-3 inline-flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-danger hover:bg-danger/5" disabled={isPending || isProcessing} onClick={() => setConfirmDelete(true)}><Trash2Icon size={14} aria-hidden="true" />{doc.driveSource ? "Retirer le lien" : "Supprimer la copie"}</button>}
+      {canManage && <button type="button" className="mt-4 inline-flex items-center gap-2 rounded-control px-2 py-1 text-xs text-danger hover:bg-danger/5" disabled={isPending || isProcessing} onClick={() => setConfirmDelete(true)}><Trash2Icon size={14} aria-hidden="true" />{doc.driveSource ? "Retirer le lien" : "Supprimer la copie"}</button>}
       <AlertDialog open={confirmDelete} onOpenChange={(open) => { if (!isPending) setConfirmDelete(open); }}>
         <AlertDialogContent><AlertDialogTitle>{doc.driveSource ? "Retirer ce lien Google Drive de l’affaire ?" : "Supprimer cette copie de l’affaire ?"}</AlertDialogTitle><AlertDialogDescription>{doc.driveSource
             ? <>Le lien vers « {doc.fileName} » sera retiré du dossier de l’affaire{doc.detectedCategory === "plans" ? ", avec la copie de travail du plan pour le métré" : ""}. Le fichier reste dans Google Drive. Les lignes de chiffrage et les références historiques existantes restent conservées.</>

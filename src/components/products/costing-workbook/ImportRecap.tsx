@@ -140,7 +140,7 @@ export function ImportRecapDialog({ recap, open, disabled, onOpenChange, onConfi
             <AlertDialogTitle>{recap.title}</AlertDialogTitle>
           </AlertDialogHeader>
           {recap.lines.length > 0 ? (
-            <ul aria-label="Avant l’import" className="list-disc space-y-1 pl-5 text-sm">
+            <ul aria-label="Avant l’import" className="list-disc space-y-1 pl-6 text-sm">
               {recap.lines.map((line) => <li key={line}>{line}</li>)}
             </ul>
           ) : null}

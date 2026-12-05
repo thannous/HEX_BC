@@ -247,7 +247,7 @@ function StatusReasonEntry({
     }
   };
   return (
-    <li className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-status-reason-line">
+    <li className="rounded-control bg-surface px-2 py-2" data-testid="estimate-send-gating-status-reason-line">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-xs font-medium text-foreground">{line.title}</span>
         <Badge variant="outline" size="sm">{line.statusLabel}</Badge>
@@ -348,7 +348,7 @@ function renderReserveEntries(
     return (
       <ul className="mt-2 space-y-2">
         {orderedLines.map((line) => (
-          <li key={line.id} className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-unreadable-choice-line">
+          <li key={line.id} className="rounded-control bg-surface px-2 py-2" data-testid="estimate-send-gating-unreadable-choice-line">
             <span className="block text-xs font-medium text-foreground">{line.title}</span>
           </li>
         ))}
@@ -372,7 +372,7 @@ function renderReserveEntries(
           {orderedLines.map(({ id, title }) => {
             const description = byId.get(id)?.description;
             return (
-              <li key={id} className="rounded-lg bg-surface px-2.5 py-2" data-testid={missing
+              <li key={id} className="rounded-control bg-surface px-2 py-2" data-testid={missing
                 ? "estimate-send-gating-provisional-line" : "estimate-send-gating-hypothesis-line"}>
                 <span className="block text-xs font-medium text-foreground">{title}</span>
                 {missing && description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
@@ -405,7 +405,7 @@ function renderReserveEntries(
         {orderedLines.map(({ id, title }) => {
           const description = byId.get(id)?.description;
           return (
-            <li key={id} className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-reserve-line">
+            <li key={id} className="rounded-control bg-surface px-2 py-2" data-testid="estimate-send-gating-reserve-line">
               <span className="block text-xs font-medium text-foreground">{title}</span>
               {description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
             </li>
@@ -457,7 +457,7 @@ function renderFlags(
           return (
             <li
               key={`${flag.key}-${flag.severity}-${index}`}
-              className="rounded-lg border border-border bg-surface-subtle px-3 py-2"
+              className="rounded-control border border-border bg-surface-subtle px-4 py-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -490,7 +490,7 @@ function renderFlags(
                 />
               ) : null}
               {registerAction ? (
-                <div className="mt-2 rounded-lg bg-surface px-2.5 py-2">
+                <div className="mt-2 rounded-control bg-surface px-2 py-2">
                   <p className="text-xs font-medium text-primary">
                     {registerAction}
                   </p>
@@ -588,7 +588,7 @@ export function EstimateSendGatingDialog({
 
         {phaseLabel ? (
           <Alert variant="info" hideIcon>
-            <span className="flex items-center gap-3">
+            <span className="flex items-center gap-4">
               <Loader2Icon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
               <span>{phaseLabel}</span>
             </span>

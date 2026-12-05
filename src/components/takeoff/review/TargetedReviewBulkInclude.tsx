@@ -36,7 +36,7 @@ export function TargetedReviewBulkInclude({ displayed, estimated, disabled, fall
   return (
     <>
       {displayed.length || estimated.length ? (
-        <div className="shrink-0 space-y-1 border-b border-border px-3 py-2">
+        <div className="shrink-0 space-y-1 border-b border-border px-4 py-2">
           {displayed.length ? (
             <Button size="xs" variant="outline" disabled={disabled}
               onClick={(event) => { opener.current = event.currentTarget; setPlan({ selection: "displayed", items: displayed }); }}>

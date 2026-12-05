@@ -83,7 +83,7 @@ export function GeneratedOuvrageSourceForm({
         });
       }}
     >
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <FieldLabel htmlFor="gen-source-kind">Type de source</FieldLabel>
         <NativeSelect
           id="gen-source-kind"
@@ -100,7 +100,7 @@ export function GeneratedOuvrageSourceForm({
         </NativeSelect>
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <FieldLabel htmlFor="gen-source-text">Texte source</FieldLabel>
         <Textarea
           id="gen-source-text"
@@ -112,7 +112,7 @@ export function GeneratedOuvrageSourceForm({
         />
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <FieldLabel htmlFor="gen-preferred-lot">Lot cible (optionnel)</FieldLabel>
         <NativeSelect
           id="gen-preferred-lot"

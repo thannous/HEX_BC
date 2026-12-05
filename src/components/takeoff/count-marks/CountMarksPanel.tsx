@@ -93,7 +93,7 @@ function CountSummary({ marks, sent, symbolReview, confirmationHref }: { marks: 
   const preview = marks.draft?.entries.length ? draftCountPreview(summary, marks.draft,
     new Map(marks.shown.flatMap((mark) => (mark.mark ? [[mark.markId, mark.mark.state] as const] : [])))) : null;
   return (
-    <div className="flex flex-col gap-1 border-b border-border px-3 py-2 text-xs" data-testid="reperes-decompte">
+    <div className="flex flex-col gap-1 border-b border-border px-4 py-2 text-xs" data-testid="reperes-decompte">
       <dl className={cn("grid gap-2", symbolReview ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
         <div>
           <dt className="text-muted-foreground">{symbolReview && preview ? "À décider" : "Proposés"}</dt>
@@ -172,7 +172,7 @@ function RemoveDialog({ mark, number, onClose, onConfirm }: { mark: CountMarkSho
             le repère reste dans l’historique et peut être rétabli.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3" onKeyDown={(event) => {
+        <div className="flex flex-col gap-4" onKeyDown={(event) => {
           if (event.key !== "Enter" || event.shiftKey || (event.target as HTMLElement).closest("button")) return;
           event.preventDefault();
           confirm();
@@ -403,7 +403,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
         <table ref={grid} role="grid" tabIndex={0} aria-label="Repères du poste sur la page" aria-rowcount={listed.length + 1}
           aria-activedescendant={marks.activeId && activeIndex >= 0 ? `repere-${marks.activeId}` : undefined}
           aria-keyshortcuts="ArrowUp ArrowDown Home End R Delete T D A N P" data-testid="reperes-liste"
-          className="data-table w-full whitespace-nowrap text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&_td]:px-2 [&_th]:px-2"
+          className="data-table w-full whitespace-nowrap text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_td]:px-cell-x [&_th]:px-cell-x"
           onKeyDown={onKeyDown}>
           <thead>
             <tr role="row">
@@ -431,7 +431,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
                   className={cn("cursor-pointer", mark.markId === marks.activeId && "bg-primary/10")}
                   onClick={() => { marks.select(mark.markId); grid.current?.focus({ preventScroll: true }); }}>
                   <td role="gridcell" className="font-mono tabular-nums">{numbers[mark.markId]}</td>
-                  {hasSymbols ? <td role="gridcell" className="py-0.5">
+                  {hasSymbols ? <td role="gridcell" className="py-cell-y">
                     {proposal ? (
                       <div className="flex items-center gap-1">
                         <CountSymbolCandidate markId={mark.markId} proposal={proposal} name={name} />
@@ -470,7 +470,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
         </table>
       </div>
       {pages > 1 ? (
-        <nav aria-label="Pages de la liste des repères" className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
+        <nav aria-label="Pages de la liste des repères" className="flex items-center gap-2 px-4 py-1 text-xs text-muted-foreground">
           <Button size="xs" variant="ghost" disabled={listPage === 0} onClick={() => { marks.select(null); setChosenPage(listPage - 1); }}>Précédents</Button>
           <span>Repères {listPage * LIST_PAGE + 1} à {Math.min(listed.length, (listPage + 1) * LIST_PAGE)} sur {listed.length}</span>
           <Button size="xs" variant="ghost" disabled={listPage >= pages - 1} onClick={() => { marks.select(null); setChosenPage(listPage + 1); }}>Suivants</Button>
@@ -482,14 +482,14 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
 
 function RemovedList({ marks }: { marks: CountMarksContextValue }) {
   const removed = marks.removed;
-  if (!removed) return <p className="px-3 py-1 text-xs text-muted-foreground"><Spinner aria-label="Chargement" className="mr-1 inline size-3" />Lecture des repères retirés…</p>;
-  if (!removed.marks.length) return <p className="px-3 py-1 text-xs text-muted-foreground">Aucun repère retiré sur cette page.</p>;
+  if (!removed) return <p className="px-4 py-1 text-xs text-muted-foreground"><Spinner aria-label="Chargement" className="mr-1 inline size-3" />Lecture des repères retirés…</p>;
+  if (!removed.marks.length) return <p className="px-4 py-1 text-xs text-muted-foreground">Aucun repère retiré sur cette page.</p>;
   const restoring = new Set((marks.draft?.entries ?? []).filter((entry) => entry.gesture.op === "restore").map((entry) => entry.markId));
   return (
     <ul aria-label="Repères retirés" className="divide-y divide-border-subtle text-xs" data-testid="reperes-retires">
       {removed.marks.map((mark) => {
         const proposal = symbolSearchProposal(mark);
-        return <li key={mark.markId} className="flex items-center justify-between gap-2 px-3 py-1">
+        return <li key={mark.markId} className="flex items-center justify-between gap-2 px-4 py-1">
           {proposal ? <CountSymbolCandidate markId={mark.markId} proposal={proposal} name={`repère retiré, ${countMarkPlace(mark)}`} /> : null}
           <span className="flex-1">
             {countMarkPlace(mark)} · {reasonLabel(mark.reasonCode) ?? "Retiré"}{mark.reasonText ? ` — ${mark.reasonText}` : ""}
@@ -502,7 +502,7 @@ function RemovedList({ marks }: { marks: CountMarksContextValue }) {
       })}
       {/* The next lot follows the cursor, never a count: a lot is read once, and the last removed mark stays reachable. */}
       {removed.nextAfter || removed.total > removed.marks.length ? (
-        <li className="flex items-center gap-2 px-3 py-1 text-muted-foreground">
+        <li className="flex items-center gap-2 px-4 py-1 text-muted-foreground">
           {removed.total > removed.marks.length ? (removed.total - removed.marks.length > 1
             ? `${removed.total - removed.marks.length} autres repères retirés.` : "1 autre repère retiré.") : null}
           {removed.nextAfter ? <Button size="xs" variant="ghost" onClick={marks.loadMoreRemoved}>Afficher la suite</Button> : null}
@@ -535,7 +535,7 @@ function DraftBar({ marks, numbers, bar, onSave, compact }: { marks: CountMarksC
     </ul>
   );
   return (
-    <div ref={bar} className="flex flex-col gap-1 border-t border-border bg-surface px-3 py-2 text-xs" data-testid="reperes-session">
+    <div ref={bar} className="flex flex-col gap-1 border-t border-border bg-surface px-4 py-2 text-xs" data-testid="reperes-session">
       {compact ? (
         <details>
           <summary className="min-h-6 cursor-pointer py-1 font-medium text-foreground">{pending}</summary>
@@ -608,7 +608,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
   const numbers = useMemo(() => Object.fromEntries((marks?.shown ?? []).map((mark, index) => [mark.markId, index + 1])), [marks?.shown]);
   if (!marks || marks.status === "none") return null;
   if (marks.status === "sent-changed") {
-    return <p ref={stateLine} tabIndex={-1} role="status" className="border-t border-border px-3 py-2 text-sm">Repères corrigés après l’envoi.</p>;
+    return <p ref={stateLine} tabIndex={-1} role="status" className="border-t border-border px-4 py-2 text-sm">Repères corrigés après l’envoi.</p>;
   }
   const dialogMark = marks.dialog ? marks.shown.find((mark) => mark.markId === marks.dialog!.markId) ?? null : null;
   const loaded = marks.loaded;
@@ -622,19 +622,19 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
       <CountSymbolReview enabled={tab === "list" && marks.panelOpen} />
       {marks.status === "refused" ? (
-        <p ref={refusal} tabIndex={-1} className="px-3 py-2 text-sm text-danger" data-testid="reperes-refus">
+        <p ref={refusal} tabIndex={-1} className="px-4 py-2 text-sm text-danger" data-testid="reperes-refus">
           Les repères de ce poste ne vous sont pas accessibles.
         </p>
       ) : marks.status === "outside" ? (
         <div className="overflow-y-auto">
-        <p ref={stateLine} tabIndex={-1} className="px-3 py-2 text-xs text-muted-foreground">
+        <p ref={stateLine} tabIndex={-1} className="px-4 py-2 text-xs text-muted-foreground">
           La page {marks.page} n’a pas été lue pour ce poste : elle n’a pas de repères.
           {marks.answer?.scopePages.length ? ` Pages lues : ${marks.answer.scopePages.join(", ")}.` : ""}
         </p>
         <CountSymbolSearchSummary />
         </div>
       ) : marks.status === "error" ? (
-        <div className="px-3 py-2"><Alert variant="danger">
+        <div className="px-4 py-2"><Alert variant="danger">
           <span className="flex flex-wrap items-center gap-2">Les repères de ce poste n’ont pas pu être lus.
             {/* A read already under way (the window regained) holds the button: never two reads at once. */}
             <Button ref={retry} size="xs" variant="outline" loading={marks.reloading} focusableWhenDisabled
@@ -642,15 +642,15 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
           </span>
         </Alert></div>
       ) : marks.status === "changing" ? (
-        <p className="flex items-center gap-2 px-3 py-2 text-xs text-foreground" data-testid="reperes-changent">
+        <p className="flex items-center gap-2 px-4 py-2 text-xs text-foreground" data-testid="reperes-changent">
           {TAKEOFF_COUNT_MARKS_READ_CHANGING_MESSAGE}
           <Button ref={readAgain} size="xs" variant="outline" onClick={marks.retry}>Relire</Button>
         </p>
       ) : marks.status === "loading" || !loaded ? (
-        <p className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des repères…</p>
+        <p className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des repères…</p>
       ) : (
         <>
-          <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+          <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
             <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">Repères du poste</h2>
             <span className="text-xs text-muted-foreground" data-testid="reperes-charges">
               Page {marks.page} : {loaded.marks.length} chargé{loaded.marks.length > 1 ? "s" : ""} sur {loaded.view.total} au total
@@ -662,30 +662,33 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
               <Button size="xs" variant={tab === "history" ? "outline" : "ghost"} role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>Historique</Button>
             </div>
           </header>
+          {/* Between the header and the session bar everything scrolls together: the summary and the notices can never
+              take the whole height and leave the list of marks none (it sat under the session bar at 800 px high). */}
+          <div className="min-h-24 flex-1 overflow-y-auto" data-testid="reperes-defilement">
           <CountSymbolLegendReview key={`${loaded.answerId}:${marks.page}`} returnFocus={heading} />
           <CountSummary marks={marks} sent={sent} symbolReview={symbolReview} confirmationHref={confirmationHref} />
-          {loaded.view.coverage && <p className="px-3 py-1.5 text-xs">{describeMarkCoverage(loaded.view.coverage)}</p>}
+          {loaded.view.coverage && <p className="px-4 py-2 text-xs">{describeMarkCoverage(loaded.view.coverage)}</p>}
           {!marks.canEdit && loaded.view.edit.reason ? (
-            <p className="border-b border-border bg-surface-subtle px-3 py-1.5 text-xs text-foreground-secondary" data-testid="reperes-lecture-seule">
+            <p className="border-b border-border bg-surface-subtle px-4 py-2 text-xs text-foreground-secondary" data-testid="reperes-lecture-seule">
               {TAKEOFF_COUNT_MARKS_READ_ONLY_LABELS[loaded.view.edit.reason]}
             </p>
           ) : null}
-          {marks.pointingBlocked ? <p className="border-b border-border bg-warning-light px-3 py-1.5 text-xs">{marks.pointingBlocked}</p> : null}
+          {marks.pointingBlocked ? <p className="border-b border-border bg-warning-light px-4 py-2 text-xs">{marks.pointingBlocked}</p> : null}
           {marks.notice ? (
-            <p className="flex items-start justify-between gap-2 border-b border-border bg-surface-subtle px-3 py-1.5 text-xs text-foreground" data-testid="reperes-avis">
+            <p className="flex items-start justify-between gap-2 border-b border-border bg-surface-subtle px-4 py-2 text-xs text-foreground" data-testid="reperes-avis">
               <span>{marks.notice}</span>
               <Button size="xs" variant="ghost" onClick={marks.dismissNotice}>Fermer</Button>
             </p>
           ) : null}
-          {!guiding ? <div className="min-h-0 flex-1 overflow-y-auto">
+          {!guiding ? <div>
             {tab === "list" ? (
               <>
                 <CountSymbolSearchSummary />
-                {selectedSymbol ? <div className="border-b border-border px-3 py-1.5">
+                {selectedSymbol ? <div className="border-b border-border px-4 py-2">
                   <CountSymbolEvidence proposal={selectedSymbol} />
                 </div> : null}
                 <MarksList marks={marks} numbers={numbers} />
-                <label className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
+                <label className="flex items-center gap-2 px-4 py-1 text-xs text-muted-foreground">
                   <input type="checkbox" checked={withRemoved} onChange={(event) => {
                     setWithRemoved(event.target.checked);
                     marks.showRemoved(event.target.checked);
@@ -696,8 +699,9 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
               </>
             ) : <CountMarksHistory markNumbers={numbers} />}
           </div> : null}
+          </div>
           <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} />
-          <p className="shrink-0 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="reperes-touches">
+          <p className="shrink-0 border-t border-border px-4 py-2 text-micro text-muted-foreground" data-testid="reperes-touches">
             {marks.canEdit ? (guiding ? "R retenir · Suppr retirer" : `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}`)
               : "↑ ↓ repère · Début Fin"}
             {marks.canEdit && guideQueue && tab === "list" ? " · Ctrl+Z / ⌘Z annuler la dernière décision" : null}

@@ -408,7 +408,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
               <Alert variant="warning" data-testid="item-send-notice">
                 <p>{notice.text}</p>
                 {notice.changes.length > 0 ? (
-                  <ul aria-label="Ce qui a changé" className="mt-1 list-disc space-y-0.5 pl-5">
+                  <ul aria-label="Ce qui a changé" className="mt-1 list-disc space-y-1 pl-6">
                     {notice.changes.map((change) => <li key={change}>{change}</li>)}
                   </ul>
                 ) : null}
@@ -417,7 +417,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
             {loading ? <Alert variant="info">Calcul de l’aperçu de l’envoi…</Alert> : null}
             {current?.disagree ? (
               <Alert variant="warning" data-testid="item-send-read-disagree">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <p className="min-w-0">
                     Le devis a changé pendant la lecture de l’aperçu : ce que montrent ses pages et ce que ferait l’envoi ne concordent pas.
                     Rien ne peut être confirmé avant une nouvelle lecture.
@@ -429,7 +429,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
             ) : null}
             {current?.error ? (
               <Alert variant="danger">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <p className="min-w-0">{current.error}</p>
                   <Button type="button" variant="outline" size="sm" onClick={() => update((currentAsk) => currentAsk, true)}>Réessayer</Button>
                 </div>
@@ -481,7 +481,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
               </>
             ) : null}
           </div>
-          {data?.measure_reviews?.length ? <div className="mt-3 space-y-2 text-sm">
+          {data?.measure_reviews?.length ? <div className="mt-4 space-y-2 text-sm">
             <h3 className="font-semibold">Rapprochement à confirmer dans ce devis</h3>
             {data.measure_reviews.map(review => {
               const line = data.lines.find(line => line.key === review.target);
@@ -494,7 +494,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
             <label className="flex items-center gap-2"><input type="checkbox" disabled={submitting} checked={checkedMeasureDigest === data.plan_digest}
               onChange={event => setCheckedMeasureDigest(event.target.checked ? data.plan_digest : null)} />J’ai vérifié le rapprochement et l’écart dans ce devis.</label>
           </div> : null}
-          {submitError ? <Alert variant="danger" className="mt-3" data-testid="item-send-error">{submitError}</Alert> : null}
+          {submitError ? <Alert variant="danger" className="mt-4" data-testid="item-send-error">{submitError}</Alert> : null}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>

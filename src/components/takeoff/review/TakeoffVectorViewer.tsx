@@ -744,8 +744,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         closePanel(workshop.leftPanel);
       }
     }} className={workshop ? styles.viewer : fill
-      ? "grid h-full min-h-0 grid-cols-[16rem_1fr] gap-3 bg-surface p-3 max-xl:h-96 max-sm:grid-cols-1 max-sm:grid-rows-[8rem_minmax(0,1fr)]"
-      : "grid gap-3 rounded-lg border border-border bg-surface p-3 lg:grid-cols-[18rem_1fr]"}>
+      ? "grid h-full min-h-0 grid-cols-[16rem_1fr] gap-4 bg-surface p-4 max-xl:h-96 max-sm:grid-cols-1 max-sm:grid-rows-[8rem_minmax(0,1fr)]"
+      : "grid gap-4 rounded-control border border-border bg-surface p-4 lg:grid-cols-[18rem_1fr]"}>
       {workshop && <div className={styles.rail} role="group" aria-label="Outils de l’atelier">
         <Button ref={postsControl} size="icon" variant="ghost" title="Postes affichés" aria-label="Postes affichés"
           aria-controls="atelier-postes" aria-expanded={postsOpen} disabled={trace.active} onClick={() => togglePanel("posts")}><List aria-hidden /></Button>
@@ -769,7 +769,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       </aside>}
       {sourcePdf ?? (readingStatus ? <div className={styles.readingStatus}>{readingStatus}</div> : reading && <>
       <div id={contextual ? "atelier-outils" : undefined} data-workshop-tools={contextual || undefined} data-tracing={contextual && trace.active || undefined}
-        hidden={contextual && !toolsOpen} className={workshop ? styles.tools : fill ? "flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto" : "flex min-w-0 flex-col gap-3"}>
+        hidden={contextual && !toolsOpen} className={workshop ? styles.tools : fill ? "flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto" : "flex min-w-0 flex-col gap-4"}>
         {workshop && <div className={styles.panelHeader}>
           <h2>Réglages et preuves</h2>
           <Button size="icon" variant="ghost" aria-label="Replier les réglages et preuves" disabled={trace.active}
@@ -865,10 +865,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
               <input type="checkbox" checked={!hidden.has(entry.name)} aria-label={`Afficher ${entry.name}`}
                 disabled={trace.active}
                 onChange={(event) => toggle(entry.name, (event.nativeEvent as MouseEvent).altKey === true)} />
-              <span aria-hidden className="inline-block size-3 rounded-sm" style={{ background: entry.color }} />
+              <span aria-hidden className="inline-block size-3 rounded-tag" style={{ background: entry.color }} />
               <span className="font-medium">{entry.name}</span>
               <span className="ml-auto tabular-nums text-muted-foreground">{entry.length.toFixed(2)} m</span>
-              {sources.get(entry.name) ? <span className="basis-full pl-5 text-xs text-muted-foreground">{sources.get(entry.name)}</span> : null}
+              {sources.get(entry.name) ? <span className="basis-full pl-6 text-xs text-muted-foreground">{sources.get(entry.name)}</span> : null}
             </label>
           ))}
         </div>
@@ -877,7 +877,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             <label className="flex items-center gap-2 text-sm" title="Alt-clic : n’afficher que les surfaces">
               <input type="checkbox" checked={!hidden.has(SURFACES)} disabled={trace.active} aria-label="Afficher les surfaces"
                 onChange={(event) => toggle(SURFACES, (event.nativeEvent as MouseEvent).altKey === true)} />
-              <span aria-hidden className="inline-block size-3 rounded-sm border-2" style={{ borderColor: SURFACE_COLOR }} />
+              <span aria-hidden className="inline-block size-3 rounded-tag border-2" style={{ borderColor: SURFACE_COLOR }} />
               <span className="font-medium">{SURFACES} ({surfaces.length})</span>
               <span className="ml-auto tabular-nums text-muted-foreground">
                 {surfaces.reduce((total, item) => total + (item.geometry.area_m2 ?? 0), 0).toFixed(2)} m²
@@ -923,7 +923,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         </div>
         <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
           aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
-          className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
+          className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
           onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onPointerLeave={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
           onClick={(event) => {

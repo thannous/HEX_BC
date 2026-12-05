@@ -51,13 +51,13 @@
 .filters :global(.sort-button) {
   min-inline-size: 0;
   border-color: var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 
 .filters :global(.table-filter-bar__search) {
   gap: var(--space-2);
-  padding-inline: var(--space-3);
+  padding-inline: var(--space-4);
 }
 
 .filters :global(.table-filter-bar__search-icon) {
@@ -98,7 +98,7 @@
   min-block-size: var(--space-8);
   max-inline-size: 100%;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4);
   font-size: var(--type-action);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-compact);
@@ -168,7 +168,7 @@
 
 @media (width < 40rem) {
   .page :global(.journey-page-heading) {
-    gap: var(--space-3);
+    gap: var(--space-4);
     margin-block-end: var(--space-4);
   }
 }
@@ -227,7 +227,7 @@
   }
 
   .filters :global(.table-filter-bar__search-input) {
-    padding-inline-end: 2.75rem;
+    padding-inline-end: var(--space-12);
   }
 
   .filters :global(.table-filter-bar__search-clear) {

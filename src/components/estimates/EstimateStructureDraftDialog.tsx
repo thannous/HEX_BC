@@ -244,7 +244,7 @@ function EstimateStructureDraftWizard({
           isSubmitting={isSubmitting || isLoadingDraft}
         />
 
-        <DialogBody className="relative min-h-0 flex-1 gap-0 overflow-y-auto px-6 py-5">
+        <DialogBody className="relative min-h-0 flex-1 gap-0 overflow-y-auto px-6 py-6">
           {(step === 2 || step === 3) && draft ? (
             <StickySummaryBar counts={stickySummaryCounts} />
           ) : null}
@@ -299,7 +299,7 @@ function EstimateStructureDraftWizard({
           ) : null}
         </DialogBody>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-4">
           {step === 4 ? (
             <div />
           ) : (

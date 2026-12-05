@@ -62,7 +62,7 @@ function ForcedLine({ line, draft, onChange }: Readonly<{
   const result = forcedEntryOf(line, draft);
   const complete = "entry" in result;
   return (
-    <li className="space-y-2 border-t border-border py-3 first:border-t-0">
+    <li className="space-y-2 border-t border-border py-4 first:border-t-0">
       <div className="flex items-center gap-2">
         <input id={`${id}-selected`} type="checkbox" checked={draft.selected}
           onChange={(event) => onChange({ ...draft, selected: event.target.checked })} />
@@ -151,7 +151,7 @@ export function GuardPanel({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-warning bg-warning-light p-4">
+      <div className="rounded-card border border-warning bg-warning-light p-4">
         <p className="flex items-center gap-2 text-sm font-semibold text-warning">
           <span aria-hidden="true">&#9888;</span> Lignes à trancher
         </p>
@@ -165,7 +165,7 @@ export function GuardPanel({
         {onReturnToReview ? (
           <button
             type="button"
-            className={cn(buttonVariants({ variant: "outline" }), "mt-3")}
+            className={cn(buttonVariants({ variant: "outline" }), "mt-4")}
             onClick={onReturnToReview}
             disabled={disabled}
           >
@@ -174,19 +174,19 @@ export function GuardPanel({
         ) : null}
         {targetedReviewHref ? (
           <ReviewLink href={targetedReviewHref} disabled={disabled}
-            className={cn(buttonVariants({ variant: "outline" }), "ml-2 mt-3 inline-flex")}>
+            className={cn(buttonVariants({ variant: "outline" }), "ml-2 mt-4 inline-flex")}>
             Trancher dans la revue ciblée
           </ReviewLink>
         ) : null}
       </div>
 
-      <div className="max-h-[200px] overflow-auto rounded-xl border border-border">
+      <div className="max-h-[200px] overflow-auto rounded-card border border-border">
         <table className="sheet-table min-w-full text-sm">
           <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2">Désignation</th>
-              <th className="px-3 py-2">Blocage</th>
-              <th className="px-3 py-2 text-center">Confiance</th>
+              <th className="px-cell-x py-cell-y">Désignation</th>
+              <th className="px-cell-x py-cell-y">Blocage</th>
+              <th className="px-cell-x py-cell-y text-center">Confiance</th>
             </tr>
           </thead>
           <tbody>
@@ -195,16 +195,16 @@ export function GuardPanel({
                 key={blocked.item_id}
                 className="border-t border-border"
               >
-                <td className="px-3 py-2 text-foreground">
+                <td className="px-cell-x py-cell-y text-foreground">
                   {blocked.designation}
                 </td>
-                <td className="px-3 py-2 text-xs text-muted-foreground">
+                <td className="px-cell-x py-cell-y text-xs text-muted-foreground">
                   {blocked.reasons
                     .map((reason) => APPLY_GUARD_REASON_LABELS[reason])
                     .join(" · ")}
                   {/* TI-664 L5c: each failed rule with its reason (the Z1/Z2 length and the other zone's line). */}
                   {blocked.rule_failures?.length ? (
-                    <ul className="mt-1 space-y-0.5">
+                    <ul className="mt-1 space-y-1">
                       {blocked.rule_failures.map((failure) => (
                         <li key={failure.rule}>
                           <span className="font-medium text-foreground-secondary">{TAKEOFF_RULE_LABELS[failure.rule]}</span>
@@ -215,7 +215,7 @@ export function GuardPanel({
                   ) : null}
                 </td>
                 <td
-                  className={`px-3 py-2 text-center font-semibold ${confidenceColor(blocked.confidence)}`}
+                  className={`px-cell-x py-cell-y text-center font-semibold ${confidenceColor(blocked.confidence)}`}
                 >
                   {formatConfidencePercent(blocked.confidence)}
                 </td>
@@ -226,7 +226,7 @@ export function GuardPanel({
       </div>
 
       {guardResult.medium_items.length > 0 && (
-        <div className="rounded-xl border border-info bg-info-light p-3">
+        <div className="rounded-card border border-info bg-info-light p-4">
           <p className="text-xs font-semibold text-info">
             Contrôle recommandé (non bloquant)
           </p>
@@ -253,7 +253,7 @@ export function GuardPanel({
       )}
 
       {isAdmin && !blocked.some(needsEquippedSurfaceBeforeSend) && (
-        <div className="rounded-xl border border-danger bg-error-light p-4">
+        <div className="rounded-card border border-danger bg-error-light p-4">
           <p className="text-xs font-semibold text-danger">
             Forcer l&apos;application
           </p>
@@ -264,7 +264,7 @@ export function GuardPanel({
             n&apos;apparaît jamais dans le devis client.
           </p>
 
-          <fieldset className="mt-3 space-y-2 rounded-lg border border-border bg-surface p-3">
+          <fieldset className="mt-4 space-y-2 rounded-control border border-border bg-surface p-4">
             <legend className="px-1 text-xs font-medium text-foreground-secondary">
               Sélection ({selected.length}/{blocked.length})
             </legend>
@@ -291,7 +291,7 @@ export function GuardPanel({
             </button>
           </fieldset>
 
-          <ul className="mt-3 max-h-[320px] overflow-auto rounded-lg border border-border bg-surface px-3">
+          <ul className="mt-4 max-h-[320px] overflow-auto rounded-control border border-border bg-surface px-4">
             {blocked.map((line) => (
               <ForcedLine key={line.item_id} line={line} draft={forcedDraftOf(forcedDrafts, line.item_id)}
                 onChange={(next) => setDraft(line.item_id, next)} />
@@ -300,7 +300,7 @@ export function GuardPanel({
 
           <button
             type="button"
-            className={cn(buttonVariants({ variant: "danger-solid" }), "mt-3")}
+            className={cn(buttonVariants({ variant: "danger-solid" }), "mt-4")}
             onClick={onOverrideConfirm}
             disabled={!canOverride || !complete}
           >

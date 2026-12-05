@@ -231,22 +231,22 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   const meter = voiceMeter(view.startedAt ? now - view.startedAt : 0, aiSettings?.source === "personal_api_key");
   const subtitle = voiceSubtitle(view.transcript);
   const bar = active ? (
-    <div className="flex min-w-0 items-center gap-2.5 px-3 py-2 text-[13px] leading-[1.45] text-(--workbook-composer-text)">
+    <div className="flex min-w-0 items-center gap-2 px-4 py-2 text-sm leading-reading text-(--workbook-composer-text)">
       <span aria-hidden="true"
-        className="grid size-[34px] shrink-0 place-items-center rounded-full bg-(--workbook-composer-send) text-(--workbook-composer-send-text) shadow-[0_0_0_4px_color-mix(in_oklab,var(--workbook-composer-send)_30%,transparent)]">
-        <span className="flex h-4 items-center gap-0.5">
+        className="grid size-[34px] shrink-0 place-items-center rounded-full bg-(--workbook-composer-send) text-(--workbook-composer-send-text) ring-4 ring-(--workbook-composer-send)/30">
+        <span className="flex h-4 items-center gap-1">
           {WAVE.map((height, index) => (
             <i key={index} style={{ height, animationDelay: `${index * 120}ms` }}
-              className={cn("w-[3px] rounded-[2px] bg-(--workbook-composer-send-text)",
+              className={cn("w-[3px] rounded-tag bg-(--workbook-composer-send-text)",
                 view.status === "speaking" && "animate-[assistant-voice-wave_900ms_ease-in-out_infinite] motion-reduce:animate-none")} />
           ))}
         </span>
       </span>
       <div className="min-w-0 flex-1">
-        <p role="status" className="text-[11.5px] font-[550] text-(--workbook-composer-muted)">{voiceStatusLabel(view)}</p>
+        <p role="status" className="text-xs font-medium text-(--workbook-composer-muted)">{voiceStatusLabel(view)}</p>
         {subtitle ? <p aria-hidden="true" className="truncate">« {subtitle} »</p> : null}
       </div>
-      <p className="whitespace-nowrap text-end text-[11.5px] tabular-nums text-(--workbook-composer-muted)">
+      <p className="whitespace-nowrap text-end text-xs tabular-nums text-(--workbook-composer-muted)">
         <span className="block">{meter.elapsed}</span>
         {meter.cost ? <span className="block">{meter.cost}</span> : null}
       </p>
@@ -257,9 +257,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
     </div>
   ) : null;
   const notice = !enabled ? null : view.status === "error"
-    ? <p role="alert" className="px-2 text-[13px] text-(--workbook-composer-text)">{view.message ?? LABELS.error}</p>
+    ? <p role="alert" className="px-2 text-sm text-(--workbook-composer-text)">{view.message ?? LABELS.error}</p>
     : view.status === "ended"
-      ? <p role="status" className="px-2 text-[11.5px] text-(--workbook-composer-muted)">{view.message ?? LABELS.ended}</p>
+      ? <p role="status" className="px-2 text-xs text-(--workbook-composer-muted)">{view.message ?? LABELS.ended}</p>
       : null;
   const media = (
     <>

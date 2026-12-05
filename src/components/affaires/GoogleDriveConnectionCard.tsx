@@ -164,7 +164,7 @@ export function GoogleDriveConnectionCard() {
       </p>
       {error && <Alert variant="danger">{error}</Alert>}
       {state?.enabled && (
-        <p className="mb-4 text-sm leading-6 text-muted-foreground">
+        <p className="mb-4 text-sm leading-normal text-muted-foreground">
           {pickerRead
             ? "Google autorise la gestion des fichiers que vous ouvrez avec MergeOne. Dans ce mode, MergeOne les consulte et les lie à vos affaires."
             : "La lecture autorisée par Google porte sur tout le Drive accessible au compte."}{" "}
@@ -200,7 +200,7 @@ export function GoogleDriveConnectionCard() {
             )
           ) : (
             <div className="space-y-4">
-              <div className="rounded-xl border border-border p-4">
+              <div className="rounded-card border border-border p-4">
                 <p className="break-all font-medium">{account.email}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {account.status === "reconnect_required"
@@ -231,7 +231,7 @@ export function GoogleDriveConnectionCard() {
                   choisissez « Revenir à la lecture seule ».
                 </p>
               )}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-4">
                 {state.enabled && (
                   <a
                     className={buttonVariants({ variant: "outline" })}
@@ -294,7 +294,7 @@ export function GoogleDriveConnectionCard() {
                 </p>
               )}
               {writingEnabled && state.enabled && (
-                <div className="space-y-3 rounded-xl border border-border p-4">
+                <div className="space-y-4 rounded-card border border-border p-4">
                   <p className="text-sm text-muted-foreground">
                     Google autorise la gestion des fichiers choisis. MergeOne
                     propose ici des opérations explicites de commentaire et de
@@ -313,7 +313,7 @@ export function GoogleDriveConnectionCard() {
                       <label className="block text-sm">
                         Commentaire
                         <textarea
-                          className="mt-1 w-full rounded border border-border bg-background p-2"
+                          className="mt-1 w-full rounded-tag border border-border bg-background p-2"
                           value={content}
                           maxLength={4000}
                           onChange={(event) => setContent(event.target.value)}
@@ -329,7 +329,7 @@ export function GoogleDriveConnectionCard() {
                       <label className="block text-sm">
                         Nouveau nom
                         <input
-                          className="mt-1 w-full rounded border border-border bg-background p-2"
+                          className="mt-1 w-full rounded-tag border border-border bg-background p-2"
                           value={newName}
                           maxLength={255}
                           onChange={(event) => setNewName(event.target.value)}
@@ -362,7 +362,7 @@ export function GoogleDriveConnectionCard() {
           )}
           <Button
             variant="ghost"
-            className="mt-3"
+            className="mt-4"
             disabled={busy}
             onClick={() =>
               void run(async () => {

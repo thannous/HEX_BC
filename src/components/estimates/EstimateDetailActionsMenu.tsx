@@ -42,7 +42,7 @@ export function EstimateDetailActionsMenu({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-64 gap-1 p-1.5"
+        className="w-64 gap-1 p-2"
         aria-label="Autres actions sur la version"
       >
         {/* A PDF prepared here lifts « PDF absent »: the page is read again, its send blockers with it (TI-691). */}

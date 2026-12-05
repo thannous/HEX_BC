@@ -59,7 +59,7 @@ export function ProductCatalogueMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80! max-w-[calc(100vw-2rem)] p-2" sideOffset={8}>
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2 py-1.5 text-micro uppercase tracking-wide">
+          <DropdownMenuLabel className="px-2 py-2 text-micro uppercase tracking-wide">
             État du catalogue
           </DropdownMenuLabel>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 px-2 pb-2 text-xs text-muted-foreground">
@@ -86,7 +86,7 @@ export function ProductCatalogueMenu({
 
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center gap-2 px-2 py-1.5">
+          <DropdownMenuLabel className="flex items-center gap-2 px-2 py-2">
             <InfoIcon aria-hidden="true" className="size-4" />
             Règle de prix actuelle
           </DropdownMenuLabel>
@@ -99,7 +99,7 @@ export function ProductCatalogueMenu({
 
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2 py-1.5 text-micro uppercase tracking-wide">
+          <DropdownMenuLabel className="px-2 py-2 text-micro uppercase tracking-wide">
             Imports
           </DropdownMenuLabel>
           <DropdownMenuItem className="min-h-10 px-2" onSelect={onTemplateImport}>

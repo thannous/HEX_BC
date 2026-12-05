@@ -128,7 +128,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
     else marks.openDialog("remove", id);
   }
   return (
-    <section className="shrink-0 space-y-1 border-b border-border bg-surface px-3 py-1.5" aria-label="Revue guidée des symboles" data-count-symbol-review onKeyDown={onCandidateKey}>
+    <section className="shrink-0 space-y-1 border-b border-border bg-surface px-4 py-2" aria-label="Revue guidée des symboles" data-count-symbol-review onKeyDown={onCandidateKey}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Button ref={launch} size="xs" variant="outline" disabled={!queue && (!currentSearch || search.checkingScope || search.busy)}
           onClick={queue ? () => review.setQueue(null) : start}>{queue ? "Quitter la revue guidée" : "Revoir les candidats"}</Button>
@@ -187,7 +187,7 @@ export function CountSymbolLegendReview({ returnFocus }: { returnFocus: RefObjec
   if (!marks || !source || !editable || (!affected.length && !selection && !(areas.length && marks.loaded?.nextAfter))) return null;
   const describe = (count: number) => count === 1 ? "1 repère dans une zone de légende" : `${count} repères dans les zones de légende`;
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-warning-light px-3 py-1.5 text-xs">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-warning-light px-4 py-2 text-xs">
       <p role="status">{affected.length ? describe(affected.length) : "Zone de légende tracée"}</p>
       {marks.loaded?.nextAfter ? (
         <Button size="xs" variant="outline" disabled={marks.reloading} onClick={marks.loadMore}>Charger les repères restants de la feuille</Button>

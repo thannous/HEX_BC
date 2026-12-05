@@ -70,8 +70,8 @@ export function EstimateApprovalDecisionComposerSection({
   const commentId = `${fieldId}-comment`;
 
   return (
-    <section className="@container rounded-lg border border-border bg-surface-subtle p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="@container rounded-control border border-border bg-surface-subtle p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">
             Commentaires de validation
@@ -88,7 +88,7 @@ export function EstimateApprovalDecisionComposerSection({
         ) : null}
       </div>
 
-      <div className="mt-4 grid gap-3 @md:grid-cols-[160px_minmax(0,1fr)]">
+      <div className="mt-4 grid gap-4 @md:grid-cols-[160px_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor={scopeTypeId}>Portée</FieldLabel>
           <NativeSelect
@@ -108,7 +108,7 @@ export function EstimateApprovalDecisionComposerSection({
         </div>
 
         {draftScopeType === "project" ? (
-          <p className="self-end rounded-lg border border-dashed border-border bg-surface px-3 py-2 text-sm text-foreground-secondary">
+          <p className="self-end rounded-control border border-dashed border-border bg-surface px-4 py-2 text-sm text-foreground-secondary">
             Commentaire global sur {projectLabel}.
           </p>
         ) : (
@@ -134,7 +134,7 @@ export function EstimateApprovalDecisionComposerSection({
         )}
       </div>
 
-      <div className="mt-3 flex min-w-0 flex-col gap-2">
+      <div className="mt-4 flex min-w-0 flex-col gap-2">
         <FieldLabel htmlFor={commentId}>Commentaire</FieldLabel>
         <Textarea
           id={commentId}
@@ -146,12 +146,12 @@ export function EstimateApprovalDecisionComposerSection({
       </div>
 
       {formError ? (
-        <Alert variant="danger" className="mt-3">
+        <Alert variant="danger" className="mt-4">
           {formError}
         </Alert>
       ) : null}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -177,7 +177,7 @@ export function EstimateApprovalDecisionComposerSection({
           {draftComments.map((comment) => (
             <li
               key={comment.id}
-              className="rounded-lg border border-border bg-surface px-3 py-3"
+              className="rounded-control border border-border bg-surface px-4 py-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">

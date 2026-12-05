@@ -18,7 +18,7 @@ function NativeSelect({ className, wrapperClassName, size = "md", ...props }: Na
     <div data-slot="native-select-wrapper" className={cn("relative w-full min-w-0", wrapperClassName)}>
       <select
         data-slot="native-select"
-        className={cn(controlSurface, controlSizes[size], "w-full cursor-pointer appearance-none pr-9", className)}
+        className={cn(controlSurface, controlSizes[size], "w-full cursor-pointer appearance-none pr-8", className)}
         {...props}
       />
       <ChevronDown

@@ -47,7 +47,7 @@ export function MaterialRequestWorkbookColumns({
   const headerKnown = preview.header_row !== null;
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor={`${id}-sheet`} className="mb-1 block text-sm font-medium">Onglet</label>
           <NativeSelect id={`${id}-sheet`} value={sheet} disabled={disabled} onChange={(event) => onSheetChange(event.currentTarget.value)}>
@@ -82,14 +82,14 @@ export function MaterialRequestWorkbookColumns({
               : "Cet onglet ne contient rien dans ses 50 premières lignes. Choisissez un autre onglet."}
           </AlertDescription></Alert>
           {preview.first_rows.length > 0 && (
-            <div className="max-h-[40dvh] overflow-auto rounded-md border border-border" tabIndex={0} role="region" aria-label="Premières lignes de l’onglet">
+            <div className="max-h-[40dvh] overflow-auto rounded-control border border-border" tabIndex={0} role="region" aria-label="Premières lignes de l’onglet">
               <table className="w-full min-w-max border-collapse text-sm">
                 <tbody>
                   {preview.first_rows.map((row) => (
                     <tr key={row.row_number} className="border-t border-border align-top first:border-t-0">
-                      <th scope="row" className="px-3 py-1.5 text-right font-normal tabular-nums text-muted-foreground">{row.row_number}</th>
+                      <th scope="row" className="px-cell-x py-cell-y text-right font-normal tabular-nums text-muted-foreground">{row.row_number}</th>
                       {row.cells.slice(0, 12).map((cell) => (
-                        <td key={cell.column} className="max-w-48 break-words px-3 py-1.5">
+                        <td key={cell.column} className="max-w-48 break-words px-cell-x py-cell-y">
                           <span className="text-muted-foreground">{cell.column} </span>{cell.text}
                         </td>
                       ))}
@@ -103,14 +103,14 @@ export function MaterialRequestWorkbookColumns({
       )}
 
       {headerKnown && (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <div className="overflow-x-auto rounded-control border border-border">
           <table className="w-full border-collapse text-sm">
             <caption className="sr-only">Colonne du classeur pour chaque information</caption>
             <thead className="bg-surface-subtle text-left">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">Information</th>
-                <th scope="col" className="px-3 py-2 font-medium">Colonne du classeur</th>
-                <th scope="col" className="px-3 py-2 font-medium">Exemple</th>
+                <th scope="col" className="px-cell-x py-cell-y font-medium">Information</th>
+                <th scope="col" className="px-cell-x py-cell-y font-medium">Colonne du classeur</th>
+                <th scope="col" className="px-cell-x py-cell-y font-medium">Exemple</th>
               </tr>
             </thead>
             <tbody>
@@ -119,11 +119,11 @@ export function MaterialRequestWorkbookColumns({
                 const example = byLetter.get(letter)?.examples[0];
                 return (
                   <tr key={role} className="border-t border-border align-middle">
-                    <th scope="row" className="whitespace-nowrap px-3 py-2 font-normal">
+                    <th scope="row" className="whitespace-nowrap px-cell-x py-cell-y font-normal">
                       <label htmlFor={`${id}-${role}`}>{WORKBOOK_ROLE_LABELS[role]}</label>
                       {role === "designation" && <span className="text-muted-foreground"> (obligatoire)</span>}
                     </th>
-                    <td className="min-w-48 px-3 py-2">
+                    <td className="min-w-48 px-cell-x py-cell-y">
                       <NativeSelect
                         id={`${id}-${role}`}
                         size="sm"
@@ -140,7 +140,7 @@ export function MaterialRequestWorkbookColumns({
                         ))}
                       </NativeSelect>
                       {role === "dimension" && (
-                        <label className="mt-1.5 flex items-center gap-2 text-xs">
+                        <label className="mt-2 flex items-center gap-2 text-xs">
                           <input
                             type="checkbox"
                             className="size-4 accent-primary"
@@ -152,7 +152,7 @@ export function MaterialRequestWorkbookColumns({
                         </label>
                       )}
                     </td>
-                    <td className="max-w-60 break-words px-3 py-2 text-muted-foreground">{example}</td>
+                    <td className="max-w-60 break-words px-cell-x py-cell-y text-muted-foreground">{example}</td>
                   </tr>
                 );
               })}

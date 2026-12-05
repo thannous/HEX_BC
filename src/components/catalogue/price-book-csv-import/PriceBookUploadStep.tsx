@@ -82,7 +82,7 @@ export function PriceBookUploadStep({
     <>
       <ol
         aria-label="Étapes de l’import"
-        className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-4 py-3"
+        className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface px-4 py-4"
       >
         {GUIDE_STEPS.map((step, index) => {
           const stepNumber = index + 1;
@@ -94,7 +94,7 @@ export function PriceBookUploadStep({
               key={step}
               aria-current={isActive ? "step" : undefined}
               className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium",
+                "inline-flex items-center gap-2 rounded-full border px-4 py-1 text-xs font-medium",
                 isDone
                   ? "border-success-border bg-success-subtle text-success"
                   : isActive
@@ -110,9 +110,9 @@ export function PriceBookUploadStep({
         })}
       </ol>
 
-      <div className="rounded-lg border border-border bg-surface-subtle p-4">
+      <div className="rounded-control border border-border bg-surface-subtle p-4">
         <h3 className="text-sm font-semibold text-foreground">Étape 1 — Charger le CSV</h3>
-        <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_auto_auto] lg:items-end">
+        <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_auto_auto] lg:items-end">
           <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="price-book-csv-input">Fichier CSV</FieldLabel>
             <input
@@ -120,7 +120,7 @@ export function PriceBookUploadStep({
               id="price-book-csv-input"
               className={cn(
                 controlSurface,
-                "w-full px-3 py-2.5 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground"
+                "w-full px-4 py-2 text-sm file:mr-4 file:rounded-control file:border-0 file:bg-muted file:px-4 file:py-2 file:text-sm file:font-medium file:text-foreground"
               )}
               type="file"
               accept={ACCEPTED_FILE_TYPES}
@@ -158,7 +158,7 @@ export function PriceBookUploadStep({
         ) : null}
 
         {lookupsStatus === "error" ? (
-          <Alert variant="danger" className="mt-3">
+          <Alert variant="danger" className="mt-4">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-danger">
               <span>
                 Impossible de charger les fournisseurs et produits existants. L’analyse attend leur
@@ -173,7 +173,7 @@ export function PriceBookUploadStep({
           </Alert>
         ) : null}
 
-        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           {selectedFile ? <p className="min-w-0 break-all">{selectedFile.name}</p> : null}
           {sourceImportId ? (
             <Badge variant="success" size="sm">
@@ -193,8 +193,8 @@ export function PriceBookUploadStep({
       </div>
 
       {showProgress ? (
-        <div className="rounded-lg border border-border bg-surface p-4" role="status">
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <div className="rounded-control border border-border bg-surface p-4" role="status">
+          <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
             <span className="font-medium text-foreground">
               {isParsing ? "Analyse du fichier en cours…" : "Validation des lignes en cours…"}
             </span>
@@ -203,7 +203,7 @@ export function PriceBookUploadStep({
             </span>
           </div>
 
-          <div className="mt-3 h-2 w-full rounded-full bg-muted">
+          <div className="mt-4 h-2 w-full rounded-full bg-muted">
             <div
               className={cn(
                 "h-2 rounded-full bg-primary",
@@ -216,7 +216,7 @@ export function PriceBookUploadStep({
       ) : null}
 
       {hasRows ? (
-        <div className="rounded-lg border border-border bg-surface-subtle p-4">
+        <div className="rounded-control border border-border bg-surface-subtle p-4">
           <h3 className="text-sm font-semibold text-foreground">Étape 2 — Associer les colonnes</h3>
           <p className="mt-1 text-xs text-muted-foreground">
             {formatNumber(rowsCount)} ligne(s) détectée(s), {autoMappedCount} colonne(s) associée(s)

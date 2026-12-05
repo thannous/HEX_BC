@@ -57,7 +57,7 @@ function CandidateItem({
   const warningsId = useId();
   const [busy, setBusy] = useState(false);
   return (
-    <li className="rounded-lg border border-border px-3 py-2">
+    <li className="rounded-control border border-border px-4 py-2">
       <ArticleIdentity article={candidate.article} />
       <CandidateReasons candidate={candidate} warningsId={warningsId} />
       <Button
@@ -215,24 +215,24 @@ function ArticleCreationForm({
       <p className="text-xs text-muted-foreground">
         L’article arrive en brouillon dans le catalogue, marqué « Nouveau » jusqu’à sa validation. * obligatoire.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor={id("type")}>Type *</FieldLabel>
           <Input id={id("type")} size="sm" autoComplete="off" maxLength={200} required value={fields.product_type} onChange={set("product_type")} />
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor={id("material")}>Matière *</FieldLabel>
           <Input id={id("material")} size="sm" autoComplete="off" maxLength={120} required value={fields.material} onChange={set("material")} />
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor={id("dimensions")}>Dimension</FieldLabel>
           <Input id={id("dimensions")} size="sm" autoComplete="off" maxLength={120} value={fields.dimensions} onChange={set("dimensions")} />
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor={id("unit")}>Unité *</FieldLabel>
           <Input id={id("unit")} size="sm" autoComplete="off" maxLength={20} required value={fields.unit} onChange={set("unit")} />
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
+        <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
           <FieldLabel htmlFor={id("supply")}>Famille *</FieldLabel>
           <div className="flex gap-2">
             <NativeSelect
@@ -270,7 +270,7 @@ function ArticleCreationForm({
           </div>
           {offerCreation ? <NewSupplyTypePanel creation={supplyTypeCreation} idPrefix={id("supply")} size="sm" /> : null}
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
+        <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
           <FieldLabel htmlFor={id("designation")}>Désignation</FieldLabel>
           <Input
             id={id("designation")}
@@ -285,7 +285,7 @@ function ArticleCreationForm({
             Laissée vide, elle est composée du type, de la matière et de la dimension.
           </p>
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
+        <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
           <FieldLabel htmlFor={id("reference")}>Référence</FieldLabel>
           <Input id={id("reference")} size="sm" autoComplete="off" maxLength={255} value={fields.reference} onChange={set("reference")} />
         </div>
@@ -429,7 +429,7 @@ export function MaterialRequestArticleSheet({
                 {line.original_text ? ` · Texte du technicien : « ${line.original_text} »` : ""}
               </SheetDescription>
             </SheetHeader>
-            <div className="space-y-5 px-4 pb-6">
+            <div className="space-y-6 px-4 pb-6">
               {hold ? (
                 <Alert variant="warning">
                   <AlertDescription>{hold}</AlertDescription>
@@ -452,7 +452,7 @@ export function MaterialRequestArticleSheet({
                 />
               ) : (
                 <>
-                  <form role="search" className="space-y-1.5" onSubmit={(event) => void runSearch(event)}>
+                  <form role="search" className="space-y-2" onSubmit={(event) => void runSearch(event)}>
                     <FieldLabel htmlFor={`${ids}-q`}>Chercher dans le catalogue</FieldLabel>
                     <div className="flex gap-2">
                       <Input

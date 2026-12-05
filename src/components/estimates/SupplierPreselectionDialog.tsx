@@ -90,13 +90,13 @@ export function SupplierPreselectionDialog({
         {error ? <Alert variant="danger">{error}</Alert> : null}
 
         {summaryTiles.length > 0 ? (
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {summaryTiles.map((tile) => (
               <div
                 key={tile.label}
-                className="rounded-lg border border-border bg-surface-subtle p-3"
+                className="rounded-control border border-border bg-surface-subtle p-4"
               >
-                <dt className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <dt className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
                   {tile.label}
                 </dt>
                 <dd className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
@@ -119,7 +119,7 @@ export function SupplierPreselectionDialog({
 
         {!isLoading && proposals.length > 0 ? (
           <section aria-labelledby="supplier-preselection-proposals-title">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h3
                   id="supplier-preselection-proposals-title"
@@ -144,7 +144,7 @@ export function SupplierPreselectionDialog({
               </label>
             </div>
             <div
-              className="table-scroll max-h-[280px] rounded-lg border border-border"
+              className="table-scroll max-h-[280px] rounded-control border border-border"
               role="region"
               aria-labelledby="supplier-preselection-proposals-title"
               tabIndex={0}
@@ -231,11 +231,11 @@ export function SupplierPreselectionDialog({
             >
               Exceptions à arbitrer
             </h3>
-            <ul className="mt-3 grid gap-3">
+            <ul className="mt-4 grid gap-4">
               {exceptions.map((exception) => (
                 <li
                   key={exception.item_id}
-                  className="rounded-lg border border-border bg-surface p-4"
+                  className="rounded-control border border-border bg-surface p-4"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium text-foreground">
@@ -245,7 +245,7 @@ export function SupplierPreselectionDialog({
                       {formatExceptionReason(exception.reason)}
                     </Badge>
                   </div>
-                  <div className="mt-2 grid gap-3 text-xs text-foreground-secondary md:grid-cols-2">
+                  <div className="mt-2 grid gap-4 text-xs text-foreground-secondary md:grid-cols-2">
                     <div>
                       <p className="font-semibold text-foreground">
                         Sélection actuelle

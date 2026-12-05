@@ -15,7 +15,7 @@ export function CoverageFact({ fact }: { fact: CoverageTargetFact }) {
 
 export function CoverageDecisionEvidence({ decision }: { decision: NonNullable<CoverageRequirement["lastDecision"]> }) {
   const facts = decision.facts;
-  return <div className="space-y-3 text-sm">
+  return <div className="space-y-4 text-sm">
     <p>Motif : {decision.reason}</p>
     {decision.otherLot ? <p>Lot destinataire : {decision.otherLot}</p> : null}
     {decision.uncertainty ? <p>Incertitude : {decision.uncertainty}</p> : null}
@@ -24,7 +24,7 @@ export function CoverageDecisionEvidence({ decision }: { decision: NonNullable<C
     {facts.dimensions.map((dimension) => dimension.extentNote ? <p key={dimension.id}>Étendue de {dimension.label} : {dimension.extentNote}</p> : null)}
     <p>Complétude déclarée : {facts.completeness === "complete" ? "Prestation entièrement traitée" : "Partielle"}{facts.completenessReason ? ` — ${facts.completenessReason}` : ""}</p>
     <p>Référence examinée : révision {decision.referenceRevision} · empreinte {decision.sha256.slice(0, 12)}…</p>
-    {facts.citations.map((citation) => <blockquote key={citation.id} className="border-l-2 border-border pl-3">Page {citation.page}{citation.folio ? ` · folio ${citation.folio}` : ""} : {citation.excerpt}</blockquote>)}
-    {facts.targets.map((target) => <div key={target.linkId} className="space-y-1 rounded-lg bg-muted/40 p-3">{target.fact ? <CoverageFact fact={target.fact} /> : <p>{target.reason ?? "Ancienne cible indisponible."}</p>}<p>Justification : {facts.links.find((link) => link.id === target.linkId)?.justification ?? "Non disponible dans cet événement"}</p></div>)}
+    {facts.citations.map((citation) => <blockquote key={citation.id} className="border-l-2 border-border pl-4">Page {citation.page}{citation.folio ? ` · folio ${citation.folio}` : ""} : {citation.excerpt}</blockquote>)}
+    {facts.targets.map((target) => <div key={target.linkId} className="space-y-1 rounded-control bg-muted/40 p-4">{target.fact ? <CoverageFact fact={target.fact} /> : <p>{target.reason ?? "Ancienne cible indisponible."}</p>}<p>Justification : {facts.links.find((link) => link.id === target.linkId)?.justification ?? "Non disponible dans cet événement"}</p></div>)}
   </div>;
 }

@@ -120,8 +120,8 @@ function SummaryCard({
   accent: string;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-surface/90 p-4 shadow-sm">
-      <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
+    <div className="rounded-card border border-border bg-surface/90 p-4 shadow-sm">
+      <p className="text-xs uppercase tracking-widest text-muted-foreground">{label}</p>
       <p className={`mt-2 text-2xl font-semibold ${accent}`}>{value}</p>
     </div>
   );
@@ -427,16 +427,16 @@ export default function TakeoffDpgfCompareView({
 
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-[28px] border border-border bg-[linear-gradient(140deg,rgba(248,250,252,0.95),rgba(239,246,255,0.9))] p-5 shadow-sm">
+      <section className="overflow-hidden rounded-card border border-border bg-linear-140 from-surface-subtle to-info-subtle p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
-            <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">
               Revue preuves / prix / risque
             </p>
             <h2 className="mt-2 text-2xl font-semibold text-foreground">
               Comparaison DPGF explicable
             </h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            <p className="mt-2 text-sm leading-normal text-muted-foreground">
               Les suggestions restent visibles mais ne sont jamais appliquées sans validation
               humaine explicite.
             </p>
@@ -470,7 +470,7 @@ export default function TakeoffDpgfCompareView({
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
           <SummaryCard label="Fiables" value={data.summary.reliable_matches} accent="text-success" />
           <SummaryCard label="À confirmer" value={data.summary.to_confirm} accent="text-warning" />
           <SummaryCard
@@ -505,10 +505,10 @@ export default function TakeoffDpgfCompareView({
         onRiskAction={setRiskActionTarget}
       />
 
-      <section className="rounded-[28px] border border-border bg-surface p-4 shadow-sm">
-        <div className="grid gap-3 lg:grid-cols-[minmax(220px,260px)_minmax(220px,260px)_1fr_auto]">
+      <section className="rounded-card border border-border bg-surface p-4 shadow-sm">
+        <div className="grid gap-4 lg:grid-cols-[minmax(220px,260px)_minmax(220px,260px)_1fr_auto]">
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="dpgf-status-filter">
+            <FieldLabel className="mb-2" htmlFor="dpgf-status-filter">
               Statut
             </FieldLabel>
             <NativeSelect
@@ -531,7 +531,7 @@ export default function TakeoffDpgfCompareView({
           </div>
 
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="dpgf-sort-key">
+            <FieldLabel className="mb-2" htmlFor="dpgf-sort-key">
               Tri
             </FieldLabel>
             <NativeSelect
@@ -554,7 +554,7 @@ export default function TakeoffDpgfCompareView({
           </div>
 
           <div>
-            <FieldLabel className="mb-1.5" htmlFor="dpgf-search-query">
+            <FieldLabel className="mb-2" htmlFor="dpgf-search-query">
               Recherche
             </FieldLabel>
             <Input
@@ -588,7 +588,7 @@ export default function TakeoffDpgfCompareView({
           </div>
         </div>
 
-        <p className="mt-3 text-xs text-muted-foreground" aria-live="polite">
+        <p className="mt-4 text-xs text-muted-foreground" aria-live="polite">
           {filteredRows.length} ligne(s) visibles sur {data.pagination.total} pour la vue{" "}
           {VIEW_LABELS[currentView]}
           {isToolbarPending ? " · filtrage…" : ""}
@@ -604,7 +604,7 @@ export default function TakeoffDpgfCompareView({
                   setStatusFilter(statusFilter === "significant_gap" ? "all" : "significant_gap");
                 });
               }}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-full px-2 py-1 text-xs font-medium transition ${
                 statusFilter === "significant_gap"
                   ? "bg-danger-light text-danger"
                   : "bg-muted text-muted-foreground hover:bg-border"
@@ -620,7 +620,7 @@ export default function TakeoffDpgfCompareView({
                   setStatusFilter(statusFilter === "to_confirm" ? "all" : "to_confirm");
                 });
               }}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-full px-2 py-1 text-xs font-medium transition ${
                 statusFilter === "to_confirm"
                   ? "bg-warning-light text-warning"
                   : "bg-muted text-muted-foreground hover:bg-border"
@@ -636,7 +636,7 @@ export default function TakeoffDpgfCompareView({
                   setStatusFilter(statusFilter === "unlinked" ? "all" : "unlinked");
                 });
               }}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-full px-2 py-1 text-xs font-medium transition ${
                 statusFilter === "unlinked"
                   ? "bg-border text-foreground"
                   : "bg-muted text-muted-foreground hover:bg-border"

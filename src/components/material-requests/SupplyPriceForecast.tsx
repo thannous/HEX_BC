@@ -19,7 +19,7 @@ export function SupplyPriceForecast({
   const [limit, setLimit] = useState(PAGE_SIZE);
   const rows = forecast?.rows ?? [];
   return (
-    <div className="space-y-3 border-t border-border pt-3">
+    <div className="space-y-4 border-t border-border pt-4">
       <Button
         variant="outline"
         size="sm"
@@ -47,7 +47,7 @@ export function SupplyPriceForecast({
               Aucun surcoût prévisible sur les quantités restant à acheter.
             </p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
                 Le reste à acheter déduit les quantités figurant déjà sur un bon
                 en cours, confirmé ou reçu. Le surcoût compare le prix d’achat

@@ -55,10 +55,10 @@ export function OverrideCard({
   return (
     <div
       data-testid={`estimate-structure-draft-node-${node.id}`}
-      className="rounded-lg border border-border bg-surface p-4"
+      className="rounded-control border border-border bg-surface p-4"
     >
       <div
-        className="flex flex-wrap items-center gap-3"
+        className="flex flex-wrap items-center gap-4"
         style={{ paddingLeft: `${(node.hierarchyLevel - 1) * 18}px` }}
       >
         <div className="min-w-0 flex-1">
@@ -84,8 +84,8 @@ export function OverrideCard({
         </NativeSelect>
       </div>
 
-      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <div className="space-y-1.5">
+      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="space-y-2">
           <FieldLabel htmlFor={`${fieldId}-rename`}>Renommer avant application</FieldLabel>
           <Input
             id={`${fieldId}-rename`}
@@ -101,7 +101,7 @@ export function OverrideCard({
           />
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <FieldLabel htmlFor={`${fieldId}-merge-target`}>Cible de fusion</FieldLabel>
           <NativeSelect
             id={`${fieldId}-merge-target`}
@@ -131,8 +131,8 @@ export function OverrideCard({
           ) : null}
         </div>
 
-        <div className="rounded-lg border border-border bg-surface-subtle p-3">
-          <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+        <div className="rounded-control border border-border bg-surface-subtle p-4">
+          <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             Preuve
           </p>
           <p className="mt-2 text-sm text-foreground-secondary">

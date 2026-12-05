@@ -28,7 +28,7 @@ const linkClass =
 export function PortalContactBlock({ issuer }: Readonly<{ issuer?: PortalIssuerContact | null }>) {
   if (hasContactDetails(issuer)) {
     return (
-      <address className="mt-6 w-full max-w-sm rounded-lg border border-border bg-surface px-5 py-4 text-left text-sm not-italic text-foreground-secondary shadow-card">
+      <address data-slot="card" className="mt-6 w-full max-w-sm rounded-card border border-border bg-surface px-card py-4 text-left text-sm not-italic text-foreground-secondary shadow-card">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Votre interlocuteur
         </p>
@@ -36,7 +36,7 @@ export function PortalContactBlock({ issuer }: Readonly<{ issuer?: PortalIssuerC
           <p className="mt-2 font-semibold text-foreground">{issuer.fullName}</p>
         ) : null}
         {issuer.jobTitle ? <p>{issuer.jobTitle}</p> : null}
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-4 space-y-2">
           {issuer.phone ? (
             <li>
               <a className={linkClass} href={`tel:${issuer.phone.replaceAll(" ", "")}`}>
@@ -59,7 +59,7 @@ export function PortalContactBlock({ issuer }: Readonly<{ issuer?: PortalIssuerC
   }
 
   return (
-    <address className="mt-6 w-full max-w-sm rounded-lg border border-border bg-surface px-5 py-4 text-sm not-italic text-foreground-secondary shadow-card">
+    <address data-slot="card" className="mt-6 w-full max-w-sm rounded-card border border-border bg-surface px-card py-4 text-sm not-italic text-foreground-secondary shadow-card">
       <p className="font-semibold text-foreground">{COMPANY_INFO.name}</p>
       <p className="mt-1">
         {COMPANY_INFO.address.street}, {COMPANY_INFO.address.postalCode}{" "}

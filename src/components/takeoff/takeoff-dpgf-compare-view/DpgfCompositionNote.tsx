@@ -26,11 +26,11 @@ export function DpgfCompositionNote({ row }: Readonly<{ row: TakeoffDpgfComparis
   const takeoffs = new Set(composition.earlier.filter((entry) => !entry.read_again).map((entry) => entry.job_id)).size
     + (row.takeoff_quantity === null ? 0 : 1);
   return (
-    <div role="group" aria-label={`Composition de ${row.line_label}`} className="space-y-1 rounded-2xl border border-border-subtle bg-surface p-3 text-sm">
+    <div role="group" aria-label={`Composition de ${row.line_label}`} className="space-y-1 rounded-card border border-border-subtle bg-surface p-4 text-sm">
       <p className="font-semibold text-foreground">
         {takeoffs > 1 ? `Alimentée par ${takeoffs} métrés` : "Déjà alimentée par un autre métré"} : total {quantityFormat.format(composition.total_quantity)} {unit}
       </p>
-      <ul className="list-disc space-y-0.5 pl-5 text-xs text-foreground-secondary">
+      <ul className="list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
         {composition.earlier.map((entry) => (
           <li key={`${entry.job_id}:${entry.read_again}`}>
             {entry.read_again

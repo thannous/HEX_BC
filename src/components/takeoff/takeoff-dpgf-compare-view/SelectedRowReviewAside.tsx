@@ -51,7 +51,7 @@ function ProofList({
 }) {
   if (proofs.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-border bg-surface-subtle p-4">
+      <div className="rounded-card border border-dashed border-border bg-surface-subtle p-4">
         <p className="text-sm font-medium text-foreground">{label}</p>
         <p className="mt-2 text-sm text-muted-foreground">Aucun élément.</p>
       </div>
@@ -59,12 +59,12 @@ function ProofList({
   }
 
   return (
-    <section className="space-y-3">
-      <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
+    <section className="space-y-4">
+      <p className="text-xs uppercase tracking-widest text-muted-foreground">{label}</p>
       {proofs.map((proof) => (
         <article
           key={proof.proof_id}
-          className={`rounded-2xl border border-border border-l-4 ${PROOF_TYPE_BORDER[proof.type]} bg-surface p-4 shadow-sm`}
+          className={`rounded-card border border-border border-l-4 ${PROOF_TYPE_BORDER[proof.type]} bg-surface p-4 shadow-sm`}
         >
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-foreground">{proof.label}</p>
@@ -90,11 +90,11 @@ function ProofList({
           </p>
           {proof.note ? (
             proof.type === "comment" ? (
-              <blockquote className="mt-2 border-l-2 border-success-border pl-3 text-sm italic leading-6 text-foreground-secondary">
+              <blockquote className="mt-2 border-l-2 border-success-border pl-4 text-sm italic leading-normal text-foreground-secondary">
                 {proof.note}
               </blockquote>
             ) : (
-              <p className="mt-2 text-sm leading-6 text-foreground-secondary">{proof.note}</p>
+              <p className="mt-2 text-sm leading-normal text-foreground-secondary">{proof.note}</p>
             )
           ) : null}
         </article>
@@ -171,16 +171,16 @@ export function SelectedRowReviewAside({
   return (
     <aside className="xl:sticky xl:top-6 xl:self-start">
       {!selectedRow ? (
-        <div className="rounded-[28px] border border-border bg-surface p-6 shadow-sm">
+        <div className="rounded-card border border-border bg-surface p-6 shadow-sm">
           <p className="text-sm text-muted-foreground">
             Sélectionnez une ligne pour afficher les preuves, hypothèses et décisions.
           </p>
         </div>
       ) : (
-        <div className="space-y-5 rounded-[28px] border border-border bg-surface p-5 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-6 rounded-card border border-border bg-surface p-6 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">
                 Revue détaillée
               </p>
               <h3 className="mt-2 text-xl font-semibold text-foreground">
@@ -201,7 +201,7 @@ export function SelectedRowReviewAside({
             <div
               role="status"
               aria-label="Ligne absente de la comparaison actualisée"
-              className="rounded-2xl border border-warning-border bg-warning-subtle p-4 text-sm"
+              className="rounded-card border border-warning-border bg-warning-subtle p-4 text-sm"
             >
               <p className="font-semibold text-foreground">Ligne absente de la comparaison actualisée</p>
               <p className="mt-1 text-foreground-secondary">
@@ -211,8 +211,8 @@ export function SelectedRowReviewAside({
             </div>
           ) : null}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-border bg-surface-subtle p-4 sm:col-span-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-card border border-border bg-surface-subtle p-4 sm:col-span-2">
               <p className="text-sm font-semibold">Quantité proposée pour chiffrer</p>
               <p className="mt-1 text-lg font-semibold">
                 {dpgfRowRetainedQuantity(selectedRow)?.toLocaleString("fr-FR", { maximumFractionDigits: 4 }) ?? "À confirmer"} {selectedRow.quantity_unit}
@@ -224,8 +224,8 @@ export function SelectedRowReviewAside({
               </p>
               {selectedRow.composition ? <div className="mt-2"><DpgfCompositionNote row={selectedRow} /></div> : null}
             </div>
-            <div className="rounded-2xl border border-border bg-surface-subtle p-4">
-              <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+            <div className="rounded-card border border-border bg-surface-subtle p-4">
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">
                 Matching
               </p>
               <p className="mt-2 text-lg font-semibold text-foreground">
@@ -235,8 +235,8 @@ export function SelectedRowReviewAside({
                 Mode: {selectedRow.matched_by ?? "aucun"}
               </p>
             </div>
-            <div className="rounded-2xl border border-border bg-surface-subtle p-4">
-              <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+            <div className="rounded-card border border-border bg-surface-subtle p-4">
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">
                 Choix proposé
               </p>
               <p className="mt-2 text-sm font-semibold text-foreground">
@@ -250,10 +250,10 @@ export function SelectedRowReviewAside({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface-subtle p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="rounded-card border border-border bg-surface-subtle p-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
                   Radar ligne
                 </p>
                 <p className="mt-2 text-sm font-semibold text-foreground">
@@ -274,18 +274,18 @@ export function SelectedRowReviewAside({
               ) : null}
             </div>
 
-            <div className="mt-4 space-y-3">
+            <div className="mt-4 space-y-4">
               {selectedLineRiskItems.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-border bg-surface p-4 text-sm text-muted-foreground">
+                <div className="rounded-card border border-dashed border-border bg-surface p-4 text-sm text-muted-foreground">
                   Aucun signal de risque persistant sur cette ligne.
                 </div>
               ) : (
                 selectedLineRiskItems.map((item) => (
                   <article
                     key={item.alert_id}
-                    className="rounded-2xl border border-border bg-surface p-4"
+                    className="rounded-card border border-border bg-surface p-4"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge variant={RISK_SEVERITY_VARIANT[item.severity]} size="sm">
@@ -305,9 +305,9 @@ export function SelectedRowReviewAside({
                     </div>
 
                     {item.reason_labels.length > 0 ? (
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-4 flex flex-wrap gap-2">
                         {item.reason_labels.map((reason) => (
-                          <Badge key={reason} variant="neutral" size="sm" className="h-auto max-w-full whitespace-normal py-0.5 text-left">
+                          <Badge key={reason} variant="neutral" size="sm" className="h-auto max-w-full whitespace-normal py-1 text-left">
                             {reason}
                           </Badge>
                         ))}
@@ -315,7 +315,7 @@ export function SelectedRowReviewAside({
                     ) : null}
 
                     {item.provenance.length > 0 ? (
-                      <div className="mt-3 space-y-2">
+                      <div className="mt-4 space-y-2">
                         {item.provenance.map((entry) => (
                           <div
                             key={[
@@ -325,7 +325,7 @@ export function SelectedRowReviewAside({
                               entry.source,
                               entry.note ?? "",
                             ].join("-")}
-                            className="rounded-xl border border-border bg-surface-subtle px-3 py-2"
+                            className="rounded-card border border-border bg-surface-subtle px-4 py-2"
                           >
                             <div className="flex flex-wrap items-center gap-2">
                               <Badge variant="neutral" size="sm">
@@ -342,7 +342,7 @@ export function SelectedRowReviewAside({
                                 : ""}
                             </p>
                             {entry.note ? (
-                              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                              <p className="mt-1 text-xs leading-reading text-muted-foreground">
                                 {entry.note}
                               </p>
                             ) : null}
@@ -352,12 +352,12 @@ export function SelectedRowReviewAside({
                     ) : null}
 
                     {item.review_note ? (
-                      <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                      <p className="mt-4 text-xs leading-reading text-muted-foreground">
                         Note humaine : {item.review_note}
                       </p>
                     ) : null}
 
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-4 flex flex-wrap gap-2">
                       <Button
                         type="button"
                         size="sm"
@@ -395,10 +395,10 @@ export function SelectedRowReviewAside({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface-subtle p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="rounded-card border border-border bg-surface-subtle p-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
                   Décision humaine appliquée
                 </p>
                 <p className="mt-2 text-sm font-semibold text-foreground">
@@ -418,14 +418,14 @@ export function SelectedRowReviewAside({
               ) : null}
             </div>
             {selectedRow.applied_decision?.reason ? (
-              <p className="mt-3 text-sm leading-6 text-foreground-secondary">
+              <p className="mt-4 text-sm leading-normal text-foreground-secondary">
                 {selectedRow.applied_decision.reason}
               </p>
             ) : null}
           </div>
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface-subtle px-4 py-3">
+            <div className="flex items-center justify-between gap-4 rounded-card border border-border bg-surface-subtle px-4 py-4">
               <div>
                 <p className="text-sm font-semibold text-foreground">
                   Traçabilité persistée
@@ -460,10 +460,10 @@ export function SelectedRowReviewAside({
             <ProofList label={PROOF_KIND_LABELS.inference} proofs={proofGroups.inference} />
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="rounded-card border border-border bg-surface p-4 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
                   Arbitrage humain
                 </p>
                 <p className="mt-2 text-sm text-muted-foreground">
@@ -479,7 +479,7 @@ export function SelectedRowReviewAside({
               <div
                 role="status"
                 aria-label="Ligne actualisée pendant votre saisie"
-                className="mt-4 rounded-xl border border-warning-border bg-warning-subtle px-3 py-3 text-sm"
+                className="mt-4 rounded-card border border-warning-border bg-warning-subtle px-4 py-4 text-sm"
               >
                 <p className="font-semibold text-foreground">Ligne actualisée pendant votre saisie</p>
                 <p className="mt-1 text-foreground-secondary">{draftNotice.description}</p>
@@ -508,20 +508,20 @@ export function SelectedRowReviewAside({
             </div>
 
             {draftDecision ? (
-              <p className="mt-2 rounded-xl bg-surface-subtle px-3 py-2 text-xs text-muted-foreground">
+              <p className="mt-2 rounded-card bg-surface-subtle px-4 py-2 text-xs text-muted-foreground">
                 {getDecisionImpactText(draftDecision, selectedRow)}
               </p>
             ) : null}
 
             <div className="mt-4">
-              <FieldLabel className="mb-1.5" htmlFor="dpgf-review-reason">
+              <FieldLabel className="mb-2" htmlFor="dpgf-review-reason">
                 Justification humaine
               </FieldLabel>
               <Textarea
                 id="dpgf-review-reason"
                 name="dpgf_review_reason"
                 autoComplete="off"
-                className="min-h-[120px] py-3"
+                className="min-h-[120px] py-4"
                 value={decisionReason}
                 placeholder="Distinguer les faits observés, les hypothèses retenues et les corrections manuelles à faire…"
                 onChange={(event) => onDecisionReasonChange(event.target.value)}
@@ -529,7 +529,7 @@ export function SelectedRowReviewAside({
               />
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
               <p className="text-xs text-muted-foreground">
                 Provenance visible, confiance explicite, aucune application silencieuse.
               </p>

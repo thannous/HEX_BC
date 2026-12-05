@@ -109,10 +109,10 @@ function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <kbd
       className={cn(
-        "inline-flex h-6 min-w-6 items-center justify-center rounded-md",
+        "inline-flex h-6 min-w-6 items-center justify-center rounded-control",
         "border border-border bg-muted",
-        "px-1.5 font-mono text-micro font-medium text-foreground-secondary",
-        "shadow-[0_1px_0_1px_var(--border)]"
+        "px-2 font-mono text-micro font-medium text-foreground-secondary",
+        "shadow-xs"
       )}
     >
       {children}
@@ -138,14 +138,14 @@ export function KeyboardShortcutsModal({
   return (
     <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
       <DialogContent size="lg" className="gap-0 overflow-hidden p-0 sm:max-w-xl sm:p-0">
-        <DialogHeader className="flex-row items-center gap-2.5 border-b border-border px-5 py-4 pr-14">
+        <DialogHeader className="flex-row items-center gap-2 border-b border-border px-6 py-4 pr-(--reserve-dialog-close)">
           <span
             aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+            className="flex size-8 shrink-0 items-center justify-center rounded-control bg-primary/10 text-primary"
           >
             <KeyboardIcon className="size-4" />
           </span>
-          <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-col gap-1">
             <DialogTitle className="text-base font-semibold">Raccourcis clavier</DialogTitle>
             <DialogDescription className="text-xs">
               Retrouvez les commandes clavier de MergeOne.
@@ -153,7 +153,7 @@ export function KeyboardShortcutsModal({
           </div>
         </DialogHeader>
 
-        <div className="max-h-[60vh] space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
+        <div className="max-h-[60vh] space-y-6 overflow-y-auto overscroll-contain px-6 py-4">
           {groups.map((group) => {
             const isHighlighted = group.id === activeContext;
             const headingId = `keyboard-shortcuts-${group.id}`;
@@ -163,19 +163,19 @@ export function KeyboardShortcutsModal({
                 key={group.id}
                 aria-labelledby={headingId}
                 className={cn(
-                  "rounded-xl border p-4 transition-colors",
+                  "rounded-card border p-4 transition-colors",
                   isHighlighted
-                    ? "border-brand-orange/30 bg-brand-orange/[0.04]"
+                    ? "border-brand-accent/30 bg-brand-accent/5"
                     : "border-border bg-transparent"
                 )}
               >
-                <div className="mb-3 flex items-center gap-2">
+                <div className="mb-4 flex items-center gap-2">
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "flex size-6 items-center justify-center rounded-md",
+                      "flex size-6 items-center justify-center rounded-control",
                       isHighlighted
-                        ? "bg-brand-orange/10 text-brand-orange-dark"
+                        ? "bg-brand-accent/10 text-brand-accent-dark"
                         : "bg-muted text-muted-foreground"
                     )}
                   >
@@ -185,7 +185,7 @@ export function KeyboardShortcutsModal({
                     id={headingId}
                     className={cn(
                       "text-xs font-semibold uppercase tracking-wider",
-                      isHighlighted ? "text-brand-orange-dark" : "text-muted-foreground"
+                      isHighlighted ? "text-brand-accent-dark" : "text-muted-foreground"
                     )}
                   >
                     {group.title}
@@ -197,11 +197,11 @@ export function KeyboardShortcutsModal({
                   ) : null}
                 </div>
 
-                <dl className="space-y-1.5">
+                <dl className="space-y-2">
                   {group.shortcuts.map((shortcut) => (
                     <div
                       key={shortcut.label}
-                      className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/50"
+                      className="flex items-center justify-between gap-4 rounded-control px-2 py-2 transition-colors hover:bg-muted/50"
                     >
                       <dt className="text-sm text-foreground">{shortcut.label}</dt>
                       <dd className="flex shrink-0 items-center gap-1">
@@ -224,7 +224,7 @@ export function KeyboardShortcutsModal({
           })}
         </div>
 
-        <DialogFooter className="mt-0 flex-row items-center justify-between gap-3 border-t border-border px-5 py-3 sm:justify-between">
+        <DialogFooter className="mt-0 flex-row items-center justify-between gap-4 border-t border-border px-6 py-4 sm:justify-between">
           <p className="text-micro text-muted-foreground">
             Appuyez sur <Kbd>?</Kbd> pour ouvrir ce panneau
           </p>

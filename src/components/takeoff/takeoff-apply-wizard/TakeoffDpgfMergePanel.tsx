@@ -25,9 +25,9 @@ export function TakeoffDpgfMergePanel({ resolution, dpgfReviewHref, onOpenDpgfRe
   if (!resolution || resolution.merges.length === 0) return null;
   const linkable = resolution.merges.some((advice) => advice.elsewhere.includes("link_in_dpgf_review"));
   return (
-    <section aria-label={DPGF_MERGE_TITLE} className="space-y-2 rounded-lg border border-warning-border bg-warning-subtle px-4 py-3">
-      <div className="flex items-start gap-3">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+    <section aria-label={DPGF_MERGE_TITLE} className="space-y-2 rounded-control border border-warning-border bg-warning-subtle px-4 py-4">
+      <div className="flex items-start gap-4">
+        <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warning" />
         <div className="min-w-0 space-y-2 text-sm">
           <h2 className="font-semibold text-foreground">{DPGF_MERGE_TITLE}</h2>
           {/* Two lines of one designation and quantity sent onto two DPGF lines of one title read the same: keyed by place. */}

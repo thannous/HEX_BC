@@ -80,7 +80,7 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
       detail.kind === "detail" ? readSentCountProofKey(projectId, detail.address) : null,
     ]).catch(notFoundOrRethrow);
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <Breadcrumbs items={[
           { label: "Affaires", href: "/dashboard/affaires" },
           { label: project.name, href: `/dashboard/affaires/${projectId}` },

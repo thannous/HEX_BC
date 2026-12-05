@@ -43,7 +43,7 @@ export function IntakeMissingPieces({ pieces, onAddFile }: IntakeMissingPiecesPr
 
   return (
     <div
-      className={`rounded-xl border px-4 py-3 ${
+      className={`rounded-card border px-4 py-4 ${
         hasCritical
           ? "border-danger/20 bg-error-light"
           : "border-warning/20 bg-warning/5"
@@ -58,11 +58,11 @@ export function IntakeMissingPieces({ pieces, onAddFile }: IntakeMissingPiecesPr
         </h3>
       </div>
 
-      <ul className="space-y-1.5">
+      <ul className="space-y-2">
         {sorted.map((piece, i) => (
           <li key={piece.code}>
             {i === criticalBoundary && (
-              <div className="mb-1.5 border-t border-border" />
+              <div className="mb-2 border-t border-border" />
             )}
             <div className="flex items-center gap-2">
               <Badge

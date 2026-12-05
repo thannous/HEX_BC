@@ -32,7 +32,7 @@ export function scoreText(score: LabScore | null) {
 /** One bar per option, the chosen one first and marked « Choix ». */
 export function AnswerBars({ answer }: { answer: LabAnswer }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <p className="text-xs font-semibold text-foreground">{answer.label}</p>
       {answer.status !== "answered" ? (
         <p className="text-xs text-danger">Réponse {answer.status === "refused" ? "refusée" : answer.status === "missing" ? "manquante" : "invalide"}</p>
@@ -45,7 +45,7 @@ export function AnswerBars({ answer }: { answer: LabAnswer }) {
               <li key={option.value}>
                 <Tooltip>
                   <TooltipTrigger render={<div tabIndex={0} />}
-                    className="grid grid-cols-[minmax(0,7rem)_1fr_3.5rem] items-center gap-2 rounded text-xs focus-visible:outline-2 focus-visible:outline-ring">
+                    className="grid grid-cols-[minmax(0,7rem)_1fr_3.5rem] items-center gap-2 rounded-tag text-xs focus-visible:outline-2 focus-visible:outline-ring">
                     <span className={cn("truncate", chosen ? "font-semibold text-foreground" : "text-muted-foreground")}>{option.label}</span>
                     <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                       <span className={cn("block h-full rounded-full", chosen ? "bg-primary" : "bg-border-strong")} style={{ width: `${option.probability * 100}%` }} />
@@ -72,7 +72,7 @@ function BillingLines({ billing, apiProvider }: { billing: LabBilling; apiProvid
   const table = date ? `barème OpenAI du ${date[3]}/${date[2]}/${date[1]}` : billing.price_table;
   const usage = billing.usage;
   return (
-    <div role="group" aria-label="Dépense de la clé API" className="rounded-md border border-border-subtle bg-surface-subtle p-2 text-xs">
+    <div role="group" aria-label="Dépense de la clé API" className="rounded-control border border-border-subtle bg-surface-subtle p-2 text-xs">
       <dl className="space-y-1">
         <div className="flex flex-wrap justify-between gap-2">
           <dt className="text-muted-foreground">Coût estimé</dt>
@@ -124,12 +124,12 @@ export function LabResultColumn({ config }: { config: LabConfigResult }) {
   const score = scoreText(config.score);
   return (
     <section aria-label={`Configuration ${config.id} · ${label}`} className="flex w-[300px] min-w-[260px] flex-1 flex-col border-r border-border bg-surface last:border-r-0">
-      <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+      <header className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
         <Badge size="sm" variant="outline" className="font-mono">{config.id}</Badge>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={label}>{label}</span>
         <ConfigStatusBadge status={config.status} />
       </header>
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto px-3 py-2">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 py-2">
         <dl className="grid grid-cols-3 gap-2 text-xs">
           <div>
             <dt className="text-muted-foreground">Jetons</dt>
@@ -159,7 +159,7 @@ export function LabResultColumn({ config }: { config: LabConfigResult }) {
           <span className="font-mono tabular-nums text-foreground">{score ?? "sans vérité (ou recadrage)"}</span>
         </p>
         {config.message ? (
-          <Alert variant={config.status === "partial" || config.status === "not_run" ? "warning" : "danger"} className="px-3 py-2 text-xs">
+          <Alert variant={config.status === "partial" || config.status === "not_run" ? "warning" : "danger"} className="px-4 py-2 text-xs">
             <div>
               <p>{config.message}</p>
               {config.schema_error && config.schema_error.issues.length > 1 ? (
@@ -170,7 +170,7 @@ export function LabResultColumn({ config }: { config: LabConfigResult }) {
         ) : null}
         {config.answers?.map((answer) => <AnswerBars key={answer.name} answer={answer} />)}
         {config.elements.length > 0 && !config.answers ? (
-          <ol aria-label={`Éléments ${config.id}`} className="divide-y divide-border-subtle rounded-md border border-border text-xs">
+          <ol aria-label={`Éléments ${config.id}`} className="divide-y divide-border-subtle rounded-control border border-border text-xs">
             {config.elements.map((element) => (
               <li key={element.id} className="flex items-baseline gap-2 px-2 py-1">
                 <span className="min-w-0 flex-1 truncate" title={element.label}>{element.label}</span>
@@ -181,7 +181,7 @@ export function LabResultColumn({ config }: { config: LabConfigResult }) {
         ) : null}
         <div>
           <h3 className="mb-1 text-xs font-semibold text-muted-foreground">JSON brut</h3>
-          <pre className="max-h-96 overflow-auto rounded-md border border-border bg-surface-subtle p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words text-foreground">
+          <pre className="max-h-96 overflow-auto rounded-control border border-border bg-surface-subtle p-2 font-mono text-micro leading-relaxed whitespace-pre-wrap break-words text-foreground">
             {prettyRaw(config.raw)}
           </pre>
         </div>

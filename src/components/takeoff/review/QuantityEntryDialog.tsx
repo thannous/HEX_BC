@@ -55,7 +55,7 @@ export function QuantityEntryDialog({ quantity, unit, busy, equippedSurface = fa
           </DialogDescription>
         </DialogHeader>
         {/* Enter saves from the list or the note (a select never submits by itself), never from a button. */}
-        <div className="flex flex-col gap-3" onKeyDown={(event) => {
+        <div className="flex flex-col gap-4" onKeyDown={(event) => {
           if (event.key !== "Enter" || (event.target as HTMLElement).closest("button")) return;
           event.preventDefault();
           confirm();

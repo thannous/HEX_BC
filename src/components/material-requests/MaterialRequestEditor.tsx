@@ -152,10 +152,10 @@ function ReadyEditor({
     id: requestStepPanelId(ids, key),
     keepMounted: true,
     // What a step holds (a price being typed, a creation under way) stays while another step is shown.
-    className: "min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
+    className: "min-w-0 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
   });
   const headerActions = (
-    <div className="flex w-full min-w-0 items-start justify-between gap-3 md:max-w-[min(49vw,45rem)] md:items-center md:gap-6">
+    <div className="flex w-full min-w-0 items-start justify-between gap-4 md:max-w-[min(49vw,45rem)] md:items-center md:gap-6">
       <MaterialRequestSummary editor={editor} technicianName={technician?.name ?? null} />
       <MaterialRequestOptions
         canWrite={canWrite}
@@ -183,9 +183,9 @@ function ReadyEditor({
       onValueChange={(value) => openStep(value as RequestStepKey)}
       className="material-request-editor space-y-0"
     >
-      {pageHeader ? requestHeader(pageHeader, headerActions) : <div className="mb-3">{headerActions}</div>}
+      {pageHeader ? requestHeader(pageHeader, headerActions) : <div className="mb-4">{headerActions}</div>}
       {data.request.note ? (
-        <dl className="mb-2 flex min-w-0 items-baseline gap-3">
+        <dl className="mb-2 flex min-w-0 items-baseline gap-4">
           <dt className="text-xs text-muted-foreground">Note</dt>
           <dd className="min-w-0 break-words text-sm font-medium text-foreground">{data.request.note}</dd>
         </dl>
@@ -315,7 +315,7 @@ export function MaterialRequestEditor({
           <AlertTitle>La demande n’a pas pu être affichée.</AlertTitle>
           <AlertDescription>
             <p>{state.message}</p>
-            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={state.retry}>
+            <Button type="button" variant="outline" size="sm" className="mt-4" onClick={state.retry}>
               Réessayer
             </Button>
           </AlertDescription>

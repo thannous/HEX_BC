@@ -11,11 +11,11 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <PublicPage>
-      <article className="mx-auto max-w-3xl space-y-10">
+      <article className="mx-auto max-w-3xl space-y-12">
         <header>
-          <p className="mb-3 text-sm text-muted-foreground">MergeOne · TIMAX · Mise à jour le 20 novembre 2026</p>
+          <p className="mb-4 text-sm text-muted-foreground">MergeOne · TIMAX · Mise à jour le 20 novembre 2026</p>
           <h1 className="text-4xl font-bold tracking-tight">Politique de confidentialité</h1>
-          <p className="mt-5 text-lg leading-8 text-muted-foreground">Cette politique explique comment MergeOne utilise vos données pour préparer vos affaires, importer vos documents et produire vos chiffrages.</p>
+          <p className="mt-6 text-lg leading-relaxed text-muted-foreground">Cette politique explique comment MergeOne utilise vos données pour préparer vos affaires, importer vos documents et produire vos chiffrages.</p>
         </header>
         <PolicySection title="Qui traite vos données ?">
           <p>MergeOne est une application de TIMAX. TIMAX assure la gestion du service et des données de compte. Pour toute question ou demande relative à vos données, contactez <a className="text-primary underline" href="mailto:thannous@gmail.com">thannous@gmail.com</a>.</p>
@@ -45,7 +45,7 @@ export default function PrivacyPage() {
         </PolicySection>
         <PolicySection title="Finalités et destinataires">
           <p>Les données servent à gérer l’accès au service, organiser les affaires, importer et analyser les documents choisis, calculer et produire les devis, permettre le travail d’équipe et sécuriser le service. Les traitements nécessaires au service reposent sur sa fourniture et sur les instructions de votre entreprise ; les connexions facultatives reposent sur les autorisations que vous accordez et pouvez retirer.</p>
-          <p>Les données sont accessibles aux personnes autorisées dans votre entreprise et aux prestataires techniques nécessaires : Vercel pour l’hébergement applicatif, Supabase pour l’authentification, la base de données et le stockage, Google pour Drive/Picker et, lorsqu’ils sont utilisés, les fournisseurs d’IA décrits ci-dessus. Fontshare peut recevoir les données techniques de connexion nécessaires au chargement des polices de l’interface. Les destinataires auxquels vous envoyez un devis ou partagez un accès reçoivent les éléments que vous choisissez de leur communiquer.</p>
+          <p>Les données sont accessibles aux personnes autorisées dans votre entreprise et aux prestataires techniques nécessaires : Vercel pour l’hébergement applicatif, Supabase pour l’authentification, la base de données et le stockage, Google pour Drive/Picker et, lorsqu’ils sont utilisés, les fournisseurs d’IA décrits ci-dessus. Les destinataires auxquels vous envoyez un devis ou partagez un accès reçoivent les éléments que vous choisissez de leur communiquer.</p>
           <p>Les prestataires peuvent traiter des données hors de votre pays. Les lieux de traitement et les garanties applicables dépendent du service utilisé ; vous pouvez demander ces informations à TIMAX. Aucun engagement d’hébergement exclusivement français ou européen n’est pris ici.</p>
         </PolicySection>
         <PolicySection title="Utilisation limitée des données Google">

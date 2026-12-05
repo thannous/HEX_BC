@@ -24,7 +24,7 @@ export function ItemUncertainReadings({ line, projectId, planKey, query, canRevi
       itemId: line.itemId, planKey: reading.planKey, jobId: answer.jobId, page: next.page, from: query });
     const description = next.candidate ?? (planKey ? null : next.obstacle);
     return (
-      <div className="space-y-0.5">
+      <div className="space-y-1">
         {description && <p className="break-words">{description}</p>}
         <Link className="font-medium underline underline-offset-2" prefetch={false} href={href}>{next.label}</Link>
       </div>
@@ -32,7 +32,7 @@ export function ItemUncertainReadings({ line, projectId, planKey, query, canRevi
   };
 
   return (
-    <div className="mt-0.5 max-w-[18rem] min-w-28 whitespace-normal text-xs text-muted-foreground">
+    <div className="mt-1 max-w-[18rem] min-w-28 whitespace-normal text-xs text-muted-foreground">
       {planKey ? summary(plans[0]) : (
         <details>
           <summary className="cursor-pointer underline-offset-2 hover:underline">

@@ -124,9 +124,9 @@ export function EstimateChangelogView({
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
+      <Card className="p-card">
         <section aria-labelledby="estimate-changelog-title">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 id="estimate-changelog-title" className={reading.panelTitle}>
                 Journal des modifications
@@ -150,37 +150,37 @@ export function EstimateChangelogView({
           </div>
 
           <dl className={reading.changeStats}>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Ajouts</dt>
               <dd className="text-lg font-semibold tabular-nums text-success">
                 {changelog.summary.addedCount}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Suppressions</dt>
               <dd className="text-lg font-semibold tabular-nums text-danger">
                 {changelog.summary.removedCount}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Modifications</dt>
               <dd className="text-lg font-semibold tabular-nums text-warning">
                 {changelog.summary.modifiedCount}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Écart HT total</dt>
               <dd className={cn("text-lg font-semibold tabular-nums", deltaToneClass(changelog.summary.deltaHtCents))}>
                 {formatDelta(changelog.summary.deltaHtCents, currency)}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Écart TTC total</dt>
               <dd className={cn("text-lg font-semibold tabular-nums", deltaToneClass(changelog.summary.deltaTtcCents))}>
                 {formatDelta(changelog.summary.deltaTtcCents, currency)}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+            <div className="rounded-control border border-border bg-surface px-4 py-2">
               <dt className="text-xs text-muted-foreground">Changements</dt>
               <dd className="text-lg font-semibold tabular-nums text-foreground">
                 {changelog.summary.totalChangeCount}
@@ -191,7 +191,7 @@ export function EstimateChangelogView({
       </Card>
 
       {summary.totalChangeCount === 0 ? (
-        <Card className="p-4 text-sm text-foreground-secondary">
+        <Card className="p-card text-sm text-foreground-secondary">
           Aucune ligne modifiée. L&apos;écart de total provient des paramètres
           globaux du devis (remise, coefficient global ou arrondi).
         </Card>
@@ -200,11 +200,11 @@ export function EstimateChangelogView({
       {changelog.sections.map((section, sectionIndex) => (
         <details
           key={section.key}
-          className="group min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card"
+          className="group min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
           open={sectionIndex === 0}
         >
-          <summary className="cursor-pointer list-none border-b border-border-subtle px-4 py-3 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <summary className="cursor-pointer list-none border-b border-border-subtle px-4 py-4 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex min-w-0 items-center gap-2">
                 <ChevronDownIcon
                   aria-hidden="true"
@@ -217,7 +217,7 @@ export function EstimateChangelogView({
                   <p className="break-words text-sm font-semibold text-foreground">{section.label}</p>
                 </div>
               </div>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-right text-xs">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-right text-xs">
                 <div>
                   <dt className="text-muted-foreground">Écart HT</dt>
                   <dd className={cn("font-semibold", reading.money, deltaToneClass(section.deltaHtCents))}>
@@ -238,7 +238,7 @@ export function EstimateChangelogView({
             {section.changes.map((change) => (
               <article
                 key={change.key}
-                className="rounded-lg border border-border bg-surface p-3"
+                className="rounded-control border border-border bg-surface p-4"
               >
                 <header className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 space-y-1">
@@ -255,7 +255,7 @@ export function EstimateChangelogView({
                     </h3>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-4 text-xs">
                     <span className={cn("font-semibold tabular-nums", deltaToneClass(change.deltaHtCents))}>
                       HT <span className={reading.money}>{formatDelta(change.deltaHtCents, currency)}</span>
                     </span>
@@ -291,7 +291,7 @@ export function EstimateChangelogView({
                     </table>
                   </div>
                 ) : (
-                  <p className="mt-3 text-xs text-muted-foreground">
+                  <p className="mt-4 text-xs text-muted-foreground">
                     Aucun détail de champ disponible.
                   </p>
                 )}

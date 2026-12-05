@@ -282,7 +282,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
             <Alert variant="info">Aucun autre devis de cette organisation ne peut servir de référence.</Alert>
           ) : null}
           {sources.length > 0 ? (
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-wrap items-end gap-4">
               <div className="grid min-w-72 flex-1 gap-2">
                 <FieldLabel htmlFor="price-reuse-reference">Devis de référence</FieldLabel>
                 <NativeSelect id="price-reuse-reference" value={referenceVersionId} disabled={isBusy}
@@ -300,7 +300,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
 
           {preview ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <p data-testid="price-reuse-summary" className="text-sm font-medium text-foreground">
                   Identiques : {preview.summary.identical} · À vérifier : {preview.summary.to_review} · Sans correspondance :{" "}
                   {preview.summary.new}
@@ -314,12 +314,12 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
               </div>
 
               {preview.summary.to_review > 0 ? (
-                <section aria-labelledby="price-reuse-ai-title" className="rounded-lg border border-border bg-surface-subtle p-3">
+                <section aria-labelledby="price-reuse-ai-title" className="rounded-control border border-border bg-surface-subtle p-4">
                   <h3 id="price-reuse-ai-title" className="text-sm font-medium text-foreground">Départager les lignes à vérifier</h3>
                   <p className="mt-1 text-xs text-foreground-secondary">
                     L’IA ne reçoit que ces lignes et leurs articles candidats ; sa réponse reste une proposition à retenir.
                   </p>
-                  <div className="mt-2 flex flex-wrap items-start gap-3">
+                  <div className="mt-2 flex flex-wrap items-start gap-4">
                     <AssistantAiFeatureSettings sources={aiSources} defaultSource={preview.default_billing_source}
                       value={aiSettings} sourcePicker={{ label: "Source d’IA" }} locked={isBusy}
                       onChange={(settings) => {
@@ -358,8 +358,8 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                   const candidate = line.candidates.find((entry) => entry.reference_line_id === row.referenceId);
                   return (
                     <li key={line.line_id} data-testid="price-reuse-row" data-line-id={line.line_id} data-status={line.status}
-                      className="rounded-lg border border-border p-3">
-                      <div className="flex items-start gap-3">
+                      className="rounded-control border border-border p-4">
+                      <div className="flex items-start gap-4">
                         {line.candidates.length > 0 ? (
                           <input type="checkbox" className="mt-1 size-4 accent-primary" checked={row.checked}
                             disabled={!row.referenceId || isBusy} aria-label={`Reprendre le prix pour « ${line.title} »`}

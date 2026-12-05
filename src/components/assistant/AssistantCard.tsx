@@ -23,14 +23,14 @@ export function AssistantCard({ title, details, meta, label, children, footer, t
 }) {
   return (
     <article aria-label={label}
-      className="rounded-[12px] border border-(--workbook-composer-border) bg-(--workbook-composer-card) text-[13px] leading-[1.45] text-(--workbook-composer-text)">
-      <header className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5 border-b border-(--workbook-composer-border) px-3 py-2">
-        <h3 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="min-w-0 break-words font-[650] outline-none">{title}</h3>
+      className="rounded-control border border-(--workbook-composer-border) bg-(--workbook-composer-card) text-sm leading-reading text-(--workbook-composer-text)">
+      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-2 border-b border-(--workbook-composer-border) px-4 py-2">
+        <h3 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="min-w-0 break-words font-semibold outline-none">{title}</h3>
         {details ? <span className="tabular-nums">{details}</span> : null}
-        {meta ? <small className="ms-auto text-[11.5px] text-(--workbook-composer-muted)">{meta}</small> : null}
+        {meta ? <small className="ms-auto text-xs text-(--workbook-composer-muted)">{meta}</small> : null}
       </header>
-      <div className="px-3 py-2">{children}</div>
-      {footer ? <div className="flex flex-wrap gap-1.5 px-3 pb-2.5 pt-2">{footer}</div> : null}
+      <div className="px-4 py-2">{children}</div>
+      {footer ? <div className="flex flex-wrap gap-2 px-4 pb-2 pt-2">{footer}</div> : null}
     </article>
   );
 }
@@ -45,14 +45,14 @@ export function AssistantCardRows({ rows }: { rows: readonly AssistantCardRowPro
         {rows.map(({ label, detail, value, total }, index) => {
           // The first total row opens the total block with its rule.
           const opens = total && !rows[index - 1]?.total;
-          const cell = cn("py-[3px]", total && "font-[650]", opens && "border-t border-(--workbook-composer-border) pt-1.5");
+          const cell = cn("py-1", total && "font-semibold", opens && "border-t border-(--workbook-composer-border) pt-2");
           return (
             <tr key={label}>
-              <th scope="row" className={cn(cell, "text-start font-normal", total && "font-[650]")}>
+              <th scope="row" className={cn(cell, "text-start font-normal", total && "font-semibold")}>
                 {label}
-                {detail ? <span className="block text-[11.5px] font-normal text-(--workbook-composer-muted) min-[520px]:hidden">{detail}</span> : null}
+                {detail ? <span className="block text-xs font-normal text-(--workbook-composer-muted) min-[520px]:hidden">{detail}</span> : null}
               </th>
-              <td className={cn(cell, "hidden pe-3 text-end text-(--workbook-composer-muted) [overflow-wrap:anywhere] min-[520px]:table-cell")}>{detail}</td>
+              <td className={cn(cell, "hidden pe-cell-x text-end text-(--workbook-composer-muted) [overflow-wrap:anywhere] min-[520px]:table-cell")}>{detail}</td>
               <td className={cn(cell, "whitespace-nowrap text-end")}>{value}</td>
             </tr>
           );
@@ -62,11 +62,11 @@ export function AssistantCardRows({ rows }: { rows: readonly AssistantCardRowPro
   );
 }
 
-const pill = "h-auto rounded-full border px-[11px] py-[5px] text-[12.5px] leading-[1.45] font-normal";
+const pill = "h-auto rounded-full border px-2 py-1 text-sm leading-reading font-normal";
 
 function pillClass(primary: boolean, push: boolean) {
   return cn(pill, primary
-    ? "border-(--workbook-composer-send) bg-(--workbook-composer-send) font-[650] text-(--workbook-composer-send-text) hover:bg-(--workbook-composer-send-hover) hover:text-(--workbook-composer-send-text)"
+    ? "border-(--workbook-composer-send) bg-(--workbook-composer-send) font-semibold text-(--workbook-composer-send-text) hover:bg-(--workbook-composer-send-hover) hover:text-(--workbook-composer-send-text)"
     : "border-(--workbook-composer-border) bg-transparent text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)",
   push && "min-[520px]:ms-auto");
 }

@@ -96,7 +96,7 @@ const DISPLAY_PANEL_ID = "estimate-editor-display-panel";
 const CONTROLS_PANEL_ID = "estimate-editor-controls-panel";
 /** Menus opened from the right-hand end of the toolbar (the search field takes the free width): aligned to their button's right edge. */
 const RIGHT_PANEL_CLASS =
-  "absolute right-0 top-full z-40 mt-2 max-h-[min(620px,calc(100vh-120px))] w-[min(380px,calc(100vw-32px))] overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-dropdown";
+  "absolute right-0 top-full z-40 mt-2 max-h-[min(620px,calc(100vh-120px))] w-[min(380px,calc(100vw-32px))] overflow-y-auto rounded-card border border-border bg-surface p-4 shadow-dropdown";
 const SECTION_STACK_CLASS =
   "[&>section+section]:mt-4 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-4";
 
@@ -104,7 +104,7 @@ const SECTION_STACK_CLASS =
 const PANEL_ITEM_CLASS =
   "min-h-11 w-full justify-start whitespace-normal py-2 text-left text-foreground-secondary";
 const PANEL_SECTION_TITLE_CLASS =
-  "text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground";
+  "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
 
 function parseEstimateQualityFilter(value: string): EstimateQualityFilter {
   if (value === "all_lines" || value === "with_anomalies" || value === "to_price") {
@@ -245,7 +245,7 @@ export function EstimateEditorCommandBar({
       data-testid="estimate-editor-command-palette-button"
     >
       Commandes
-      <kbd className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 text-micro font-semibold text-muted-foreground">
+      <kbd className="rounded-tag border border-border bg-surface-subtle px-2 py-1 text-micro font-semibold text-muted-foreground">
         Ctrl K
       </kbd>
     </Button>
@@ -322,7 +322,7 @@ export function EstimateEditorCommandBar({
               id={INSERT_PANEL_ID}
               role="group"
               aria-label="Insérer dans le chiffrage"
-              className="absolute left-0 top-full z-40 mt-2 flex w-[min(320px,calc(100vw-32px))] flex-col gap-1 rounded-xl border border-border bg-surface p-2 shadow-dropdown"
+              className="absolute left-0 top-full z-40 mt-2 flex w-[min(320px,calc(100vw-32px))] flex-col gap-1 rounded-card border border-border bg-surface p-2 shadow-dropdown"
             >
               {!isSimplifiedMode && onToggleQuickTemplatePicker ? (
                 <PanelAction
@@ -357,11 +357,11 @@ export function EstimateEditorCommandBar({
               ) : null}
               {onOpenEstimateStructureDraftDialog ||
               onOpenGeneratedOuvrageDialog ? (
-                <div className="mt-1 border-t border-border px-2 pb-1 pt-3">
-                  <p className="text-micro font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <div className="mt-1 border-t border-border px-2 pb-1 pt-4">
+                  <p className="text-micro font-semibold uppercase tracking-widest text-muted-foreground">
                     Assistants optionnels
                   </p>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  <p className="mt-1 text-xs leading-reading text-muted-foreground">
                     Proposent un contenu que vous gardez libre de valider.
                   </p>
                 </div>
@@ -394,7 +394,7 @@ export function EstimateEditorCommandBar({
         </div>
 
         <div
-          className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-surface-subtle p-1"
+          className="flex shrink-0 items-center gap-1 rounded-control border border-border bg-surface-subtle p-1"
           role="group"
           aria-label="Historique des modifications"
         >
@@ -402,7 +402,7 @@ export function EstimateEditorCommandBar({
             type="button"
             variant="ghost"
             size="md"
-            className="min-h-9 px-2.5"
+            className="min-h-9 px-2"
             onClick={() => void onUndo()}
             disabled={meta.isReadOnly || isUndoRedoBusy || !canUndo}
             aria-label="Annuler la dernière action"
@@ -416,7 +416,7 @@ export function EstimateEditorCommandBar({
             type="button"
             variant="ghost"
             size="md"
-            className="min-h-9 px-2.5"
+            className="min-h-9 px-2"
             onClick={() => void onRedo()}
             disabled={meta.isReadOnly || isUndoRedoBusy || !canRedo}
             aria-label="Rétablir la dernière action"
@@ -470,7 +470,7 @@ export function EstimateEditorCommandBar({
                   onSelect={() => { controlsClose(); onOpenPriceGaps(); }} />}
                 {onToggleFinalizationPanel ? (
                   <section aria-labelledby="estimate-display-finalization-title">
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start justify-between gap-4">
                       <div>
                         <h3
                           id="estimate-display-finalization-title"
@@ -540,7 +540,7 @@ export function EstimateEditorCommandBar({
                     <div className="flex items-center justify-between gap-2">
                       <h3
                         id="estimate-display-quality-title"
-                        className="text-xs font-semibold uppercase tracking-[0.14em] text-warning"
+                        className="text-xs font-semibold uppercase tracking-widest text-warning"
                       >
                         Qualité
                       </h3>
@@ -645,7 +645,7 @@ export function EstimateEditorCommandBar({
                         />
                       </div>
                     </div>
-                    <div className="mt-3 flex flex-col gap-2">
+                    <div className="mt-4 flex flex-col gap-2">
                       {bulkSuggestionEligibleCount > 0 ? (
                         <Button
                           type="button"
@@ -822,7 +822,7 @@ export function EstimateEditorCommandBar({
                   ))}
                 </div>
                 {columnPreset === "custom" ? (
-                  <div className="mt-2 space-y-1 rounded-lg border border-border p-2">
+                  <div className="mt-2 space-y-1 rounded-control border border-border p-2">
                     {allAdvancedColumns.map((column) => (
                       <label
                         key={column}
@@ -851,7 +851,7 @@ export function EstimateEditorCommandBar({
                     type="button"
                     variant="outline"
                     size="md"
-                    className="mt-3 h-auto min-h-9 w-full whitespace-normal py-2"
+                    className="mt-4 h-auto min-h-9 w-full whitespace-normal py-2"
                     onClick={onResetColumns}
                   >
                     Réinitialiser les colonnes et leurs largeurs

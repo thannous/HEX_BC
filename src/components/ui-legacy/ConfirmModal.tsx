@@ -58,7 +58,7 @@ export function ConfirmModal({
           {errorMessage ? (
             <div
               role="alert"
-              className="rounded-lg border border-danger/20 bg-error-light px-3 py-2 text-sm text-danger"
+              className="rounded-control border border-danger/20 bg-error-light px-4 py-2 text-sm text-danger"
             >
               {errorMessage}
             </div>

@@ -30,8 +30,8 @@ function SummaryCard({
   accent: string;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-      <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
+    <div className="rounded-card border border-border bg-surface p-4 shadow-sm">
+      <p className="text-xs uppercase tracking-widest text-muted-foreground">{label}</p>
       <p className={`mt-2 text-2xl font-semibold ${accent}`}>{value}</p>
     </div>
   );
@@ -56,10 +56,10 @@ export function RiskRadarSummary({
 }: Readonly<RiskRadarSummaryProps>) {
   return (
     <section className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(340px,0.9fr)]">
-      <div className="min-w-0 rounded-[28px] border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 rounded-card border border-border bg-surface p-4 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">
               Radar affaire
             </p>
             <h3 className="mt-2 text-xl font-semibold text-foreground">
@@ -74,22 +74,22 @@ export function RiskRadarSummary({
         </div>
 
         {riskRadarLoading ? (
-          <p className="mt-3 text-sm text-muted-foreground">Chargement du radar de risque…</p>
+          <p className="mt-4 text-sm text-muted-foreground">Chargement du radar de risque…</p>
         ) : riskRadarError ? (
-          <p className="mt-3 text-sm text-danger">
+          <p className="mt-4 text-sm text-danger">
             {isTakeoffApiError(riskRadarError)
               ? riskRadarError.message
               : "Impossible de charger le radar de risque."}
           </p>
         ) : riskRadar ? (
           <>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+            <p className="mt-4 text-sm leading-normal text-muted-foreground">
               Causes dominantes :{" "}
               {riskRadar.summary.top_causes.length > 0
                 ? riskRadar.summary.top_causes.join(" · ")
                 : "Aucun signal ouvert."}
             </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <SummaryCard
                 label="Projet"
                 value={riskRadar.summary.project_score}
@@ -132,10 +132,10 @@ export function RiskRadarSummary({
         ) : null}
       </div>
 
-      <div className="min-w-0 rounded-[28px] border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 rounded-card border border-border bg-surface p-4 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">
               À traiter
             </p>
             <h3 className="mt-2 text-xl font-semibold text-foreground">
@@ -145,18 +145,18 @@ export function RiskRadarSummary({
           <Badge variant="warning">{openRiskItems.length} ouverts</Badge>
         </div>
 
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
           {openRiskItems.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
+            <div className="rounded-card border border-dashed border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
               Aucun signal ouvert à traiter.
             </div>
           ) : (
             openRiskItems.slice(0, 6).map((item) => (
               <article
                 key={item.alert_id}
-                className="rounded-2xl border border-border bg-surface-subtle p-4"
+                className="rounded-card border border-border bg-surface-subtle p-4"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={RISK_SEVERITY_VARIANT[item.severity]} size="sm">
@@ -187,7 +187,7 @@ export function RiskRadarSummary({
                     </Button>
                   ) : null}
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap gap-2">
                   <Button
                     type="button"
                     size="sm"

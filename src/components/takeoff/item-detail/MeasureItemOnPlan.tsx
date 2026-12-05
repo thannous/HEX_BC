@@ -204,7 +204,7 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
   // A key's request is bounded by its dollar ceiling alone (the one the server planned it with): no token budget is announced.
   const viaKey = preview?.payment?.source === "personal_api_key";
   const keyCeilingCents = viaKey ? preview?.payment?.maxCostCents ?? payment.data?.maxCostCents : undefined;
-  return <section className="shrink-0 space-y-1 border-t border-border px-3 py-2 text-xs">
+  return <section className="shrink-0 space-y-1 border-t border-border px-4 py-2 text-xs">
     <Button size="xs" variant="outline" onClick={() => void show(false)}>
       {readings?.latest?.comparisonOnly ? "Mesurer tout le plan" : "Mesurer ce poste"}
     </Button>

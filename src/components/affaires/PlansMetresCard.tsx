@@ -154,8 +154,8 @@ export function PlansMetresCard({
 
   if (errorMessage) {
     return (
-      <section className="rounded-lg border border-border bg-surface shadow-card p-5">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">
+      <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
+        <h2 className="mb-4 text-sm font-semibold text-foreground">
           Plans, preuves & exceptions
         </h2>
         <Alert variant="warning">
@@ -167,11 +167,11 @@ export function PlansMetresCard({
 
   if (!plans || plans.planSetCount === 0) {
     return (
-      <section className="rounded-lg border border-border bg-surface shadow-card p-5">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">
+      <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
+        <h2 className="mb-4 text-sm font-semibold text-foreground">
           Plans, preuves & exceptions
         </h2>
-        <div className="animate-fade-in flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface-subtle/70 px-6 py-10 text-center">
+        <div className="animate-fade-in flex flex-col items-center justify-center rounded-card border border-dashed border-border bg-surface-subtle/70 px-6 py-12 text-center">
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-surface text-subtle-foreground shadow-sm ring-1 ring-border">
             <PanelsTopLeftIcon strokeWidth="1.5" aria-hidden="true" size={26} />
           </div>
@@ -181,7 +181,7 @@ export function PlansMetresCard({
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
             Les plans PDF permettent d&apos;extraire automatiquement les métrés, de les comparer au DPGF et de détecter les écarts.
           </p>
-          <div className="mt-5 flex items-center gap-3">
+          <div className="mt-6 flex items-center gap-4">
             <Link
               href={`/dashboard/affaires/${projectId}/plans`}
               className={buttonVariants({ variant: "primary", size: "md" })}
@@ -234,12 +234,12 @@ export function PlansMetresCard({
   }
 
   return (
-    <section className="rounded-lg border border-border bg-surface shadow-card p-5">
+    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
       <div className="mb-4 flex items-start justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">
           Plans, preuves & exceptions
         </h2>
-        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+        <span className="rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
           {plans.planSetCount} jeu{plans.planSetCount !== 1 ? "x" : ""}
         </span>
       </div>
@@ -249,7 +249,7 @@ export function PlansMetresCard({
         &middot; {formatFileSize(plans.totalSizeBytes)}
       </p>
 
-      <div className="mt-3 rounded-lg border border-border bg-surface-subtle/70 px-3 py-2.5">
+      <div className="mt-4 rounded-control border border-border bg-surface-subtle/70 px-4 py-2">
         <div className="flex flex-wrap items-center gap-2">
           {planSetContext.badge ? (
             <Badge variant="info">
@@ -266,7 +266,7 @@ export function PlansMetresCard({
       </div>
 
       {latestJob && badgeVariant && (
-        <div className="mt-3 rounded-lg border border-border px-3 py-2.5">
+        <div className="mt-4 rounded-control border border-border px-4 py-2">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={badgeVariant}>
               {latestJob.label}
@@ -281,18 +281,18 @@ export function PlansMetresCard({
       )}
 
       {continuitySnapshot && (
-        <div className="mt-3 rounded-lg border border-border bg-surface-subtle/70 px-3 py-3">
+        <div className="mt-4 rounded-control border border-border bg-surface-subtle/70 px-4 py-4">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-medium text-foreground">
               {continuitySnapshot.title}
             </p>
           </div>
 
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          <p className="mt-1 text-xs leading-reading text-muted-foreground">
             {continuitySnapshot.description}
           </p>
 
-          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+          <div className="mt-4 flex flex-wrap gap-2 text-xs">
             <Badge variant="success">
               {continuitySnapshot.acquiredCount} acquis
             </Badge>
@@ -304,14 +304,14 @@ export function PlansMetresCard({
             </Badge>
           </div>
 
-          <ol className="mt-3 space-y-2">
+          <ol className="mt-4 space-y-2">
             {continuitySnapshot.history.map((entry) => (
               <li
                 key={entry.jobId}
-                className="rounded-lg border border-border bg-surface px-3 py-2"
+                className="rounded-control border border-border bg-surface px-4 py-2"
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-xs font-semibold uppercase tracking-[0.14em] text-subtle-foreground">
+                  <span className="text-xs font-semibold uppercase tracking-widest text-subtle-foreground">
                     {entry.versionLabel}
                   </span>
                   <span className="text-sm text-foreground-secondary">
@@ -328,7 +328,7 @@ export function PlansMetresCard({
           </ol>
 
           {continuityActionLabel ? (
-            <div className="mt-3">
+            <div className="mt-4">
               <Link
                 href={`/dashboard/affaires/${projectId}/takeoff`}
                 className={cn(buttonVariants({ variant: "outline", size: "md" }))}

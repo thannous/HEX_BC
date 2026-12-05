@@ -71,7 +71,7 @@ export function ToastRenderer({ connect }: RendererProps) {
     {(notification) => {
       const { icon: Icon, color } = variants[notification.type as ToastVariant] ?? variants.info;
       return <Toast data-toast-id={notification.id}>
-        <Icon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", color)} />
+        <Icon aria-hidden="true" className={cn("mt-1 size-4 shrink-0", color)} />
         <div className="min-w-0 flex-1 space-y-1">
           <ToastTitle className="font-semibold" />
           {notification.description ? <ToastDescription /> : null}

@@ -301,13 +301,13 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
 
   const composer = (
     <form aria-label="Assistant du classeur"
-          className="pointer-events-auto mx-auto max-w-5xl rounded-[1.5rem] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) p-2 text-(--workbook-composer-text) shadow-xl focus-within:border-(--workbook-composer-muted) sm:rounded-[1.75rem] sm:p-3"
+          className="pointer-events-auto mx-auto max-w-5xl rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) p-2 text-(--workbook-composer-text) shadow-xl focus-within:border-(--workbook-composer-muted) sm:rounded-card sm:p-4"
           onSubmit={(event) => { event.preventDefault(); submit(); }}>
           <FieldLabel htmlFor={`${id}-criterion`} className="sr-only">Quelles lignes souhaitez-vous écarter de l’import ?</FieldLabel>
           <Textarea ref={criterionInput} id={`${id}-criterion`} aria-describedby={`${id}-criterion-help`}
             value={criterion} maxLength={COSTING_WORKBOOK_ROW_CRITERION_MAX_LENGTH}
             placeholder="Décrivez les lignes à écarter de l’import…"
-            className="min-h-16 max-h-40 resize-none border-0 bg-transparent px-3 py-2 leading-relaxed text-(--workbook-composer-text) placeholder:text-(--workbook-composer-muted) focus-visible:ring-0 disabled:bg-transparent sm:min-h-20 sm:px-4"
+            className="min-h-16 max-h-40 resize-none border-0 bg-transparent px-4 py-2 leading-relaxed text-(--workbook-composer-text) placeholder:text-(--workbook-composer-muted) focus-visible:ring-0 disabled:bg-transparent sm:min-h-20 sm:px-4"
             disabled={loading}
             onChange={(event) => changeCriterion(event.target.value)}
             onKeyDown={(event) => {
@@ -316,10 +316,10 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                 event.currentTarget.form?.requestSubmit();
               }
             }} />
-          {interrupted && !loading ? <p role="status" className="px-3 pb-2 text-sm text-(--workbook-composer-text) sm:px-4">{INTERRUPTED}</p> : null}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 pb-1 sm:px-2">
+          {interrupted && !loading ? <p role="status" className="px-4 pb-2 text-sm text-(--workbook-composer-text) sm:px-4">{INTERRUPTED}</p> : null}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 pb-1 sm:px-2">
             {batches.length > 1 ? (
-              <label className="flex max-w-full items-center gap-1.5 text-xs font-medium">
+              <label className="flex max-w-full items-center gap-2 text-xs font-medium">
                 Analyse :
                 <NativeSelect ref={scopeSelect} size="sm"
                   wrapperClassName="w-auto max-w-full [&>svg]:text-(--workbook-composer-muted)"
@@ -350,7 +350,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                 } : undefined} keyCeiling={AI_REQUEST_CEILINGS_NANO_USD.shortQuestion} />
               ) : <Popover>
                 <PopoverTrigger render={<Button type="button" aria-label="Réglages IA" variant="ghost" size="sm"
-                  className="h-auto max-w-full rounded-full px-2.5 py-1.5 text-left text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) aria-expanded:bg-(--workbook-composer-control) aria-expanded:text-(--workbook-composer-text)"
+                  className="h-auto max-w-full rounded-full px-2 py-2 text-left text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) aria-expanded:bg-(--workbook-composer-control) aria-expanded:text-(--workbook-composer-text)"
                   leftIcon={<Settings2Icon aria-hidden="true" />} rightIcon={<ChevronDownIcon aria-hidden="true" />} />}>
                   <span className="min-w-0">
                     <span className="block truncate">{activeModel ?? sourceLabel ?? "Réglages IA"}</span>
@@ -361,7 +361,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                     ) : null}
                   </span>
                 </PopoverTrigger>
-                <PopoverContent align="start" side="top" sideOffset={8} className="w-[min(28rem,calc(100vw-1.5rem))] border border-border p-3">
+                <PopoverContent align="start" side="top" sideOffset={8} className="w-[min(28rem,calc(100vw-1.5rem))] border border-border p-4">
                   <PopoverTitle>Réglages IA du classeur</PopoverTitle>
                   <AssistantProviderSelect />
                   {sourceOptions && apiKey ? (
@@ -427,7 +427,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
     </AlertDialog>
     <Dialog open={visible && open} onOpenChange={setOpen}>
       {dock ? (dock.workbookControls ? createPortal(composer, dock.workbookControls) : null) : (
-        <div className="pointer-events-none sticky bottom-0 z-20 mt-4 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div className="pointer-events-none sticky bottom-0 z-20 mt-4 px-2 pb-[max(var(--space-4),env(safe-area-inset-bottom))] sm:px-6">
           {composer}
         </div>
       )}
@@ -456,10 +456,10 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                     </Button>
                     <ReviewPager page={currentPage} total={proposed.length} onSelect={setPage} />
                   </div>
-                  <ul aria-label="Lignes proposées à écarter" className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
+                  <ul aria-label="Lignes proposées à écarter" className="max-h-64 space-y-1 overflow-y-auto rounded-control border border-border p-2">
                     {proposed.slice(start, start + DECISIONS_PER_PAGE).map(({ row, description }) => (
                       <li key={row}>
-                        <label className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-surface-subtle">
+                        <label className="flex cursor-pointer items-start gap-2 rounded-control px-2 py-2 hover:bg-surface-subtle">
                           <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary"
                             checked={selected.has(row)} onChange={(event) => {
                               const checked = event.target.checked;

@@ -216,7 +216,7 @@ function MoreActionsDropdown({
 
   const close = () => setIsOpen(false);
   const menuItemClass =
-    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-foreground-secondary transition-colors hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50";
+    "flex w-full items-center gap-4 rounded-control px-4 py-2 text-left text-sm font-medium text-foreground-secondary transition-colors hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50";
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
 
   const handlePanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -280,13 +280,13 @@ function MoreActionsDropdown({
           id={panelId}
           role="menu"
           aria-label="Plus d'actions du chiffrage"
-          className="estimate-toolbar-actions-panel absolute right-0 top-full z-50 mt-2 max-h-[min(640px,calc(100vh-100px))] w-64 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-dropdown"
+          className="estimate-toolbar-actions-panel absolute right-0 top-full z-50 mt-2 max-h-[min(640px,calc(100vh-100px))] w-64 overflow-y-auto rounded-card border border-border bg-surface p-2 shadow-dropdown"
           data-testid="estimate-page-toolbar-more-actions-menu"
           onKeyDown={handlePanelKeyDown}
         >
           {showAutoSaveControls ? (
             <div role="none">
-              <p className="px-3 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="px-4 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Synchronisation
               </p>
               <button
@@ -319,7 +319,7 @@ function MoreActionsDropdown({
                   />
                 </span>
               </button>
-              <p className="px-3 pb-1 text-xs leading-5 text-muted-foreground">
+              <p className="px-4 pb-1 text-xs leading-reading text-muted-foreground">
                 {isAutoSaveEnabled
                   ? "Les lignes sont automatiques ; le paramétrage reste manuel."
                   : "Les modifications restent en attente jusqu’à une sauvegarde manuelle."}
@@ -342,7 +342,7 @@ function MoreActionsDropdown({
                 </kbd>
               </button>
               <p
-                className="px-3 pb-2 text-xs text-muted-foreground"
+                className="px-4 pb-2 text-xs text-muted-foreground"
                 data-testid="estimate-page-toolbar-last-saved-at"
               >
                 {formattedLastSavedAt
@@ -618,7 +618,7 @@ export function EstimateEditorToolbar({
               title={autoSaveStatusDescription}
             >
               {autoSaveStatus === "saving" ? (
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-2">
                   <span
                     className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
                     aria-hidden="true"
@@ -626,7 +626,7 @@ export function EstimateEditorToolbar({
                   {autoSaveStatusLabel}
                 </span>
               ) : autoSaveStatus === "saved" || autoSaveStatus === "idle" ? (
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-2">
                   <CheckIcon aria-hidden="true" size={14} />
                   {autoSaveStatusLabel}
                 </span>

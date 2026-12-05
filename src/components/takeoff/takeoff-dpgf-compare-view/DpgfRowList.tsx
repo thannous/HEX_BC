@@ -31,8 +31,8 @@ export function DpgfRowList({
 }: Readonly<DpgfRowListProps>) {
   if (filteredRows.length === 0) {
     return (
-      <section className="space-y-3">
-        <div className="rounded-[28px] border border-dashed border-border bg-surface p-10 text-center text-sm text-muted-foreground">
+      <section className="space-y-4">
+        <div className="rounded-card border border-dashed border-border bg-surface p-12 text-center text-sm text-muted-foreground">
           Aucun résultat pour ce filtre.
         </div>
       </section>
@@ -40,7 +40,7 @@ export function DpgfRowList({
   }
 
   return (
-    <section className="min-w-0 space-y-3" aria-label="Lignes DPGF">
+    <section className="min-w-0 space-y-4" aria-label="Lignes DPGF">
       {filteredRows.map((row) => {
         const isSelected = row.line_id === selectedRowId;
         const quantityLabel = measuredQuantityLabel(row);
@@ -49,16 +49,16 @@ export function DpgfRowList({
           <button
             key={row.line_id}
             type="button"
-            className={`w-full min-w-0 rounded-[28px] border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:hover:translate-y-0 sm:p-5 ${
+            className={`w-full min-w-0 rounded-card border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:hover:translate-y-0 sm:p-6 ${
               isSelected ? "border-info-border bg-info-subtle" : STATUS_PANEL_CSS[row.review_status]
             }`}
             style={{ contentVisibility: "auto" }}
             onClick={() => onSelectRow(row.line_id)}
           >
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+                  <p className="text-xs uppercase tracking-widest text-muted-foreground">
                     Position {row.dpgf.position}
                   </p>
                   <Badge variant={STATUS_BADGE_VARIANT[row.review_status]} size="sm">
@@ -83,8 +83,8 @@ export function DpgfRowList({
                 ) : null}
               </div>
 
-              <div className="rounded-2xl border border-border-subtle bg-surface px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+              <div className="rounded-card border border-border-subtle bg-surface px-4 py-4">
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
                   Confiance
                 </p>
                 <p className="mt-1 text-lg font-semibold text-foreground">
@@ -96,26 +96,26 @@ export function DpgfRowList({
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-              <div className="rounded-2xl border border-border-subtle bg-surface p-3">
+            <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+              <div className="rounded-card border border-border-subtle bg-surface p-4">
                 <p className="text-xs text-muted-foreground">DPGF</p>
                 <p className="mt-1 text-sm font-semibold text-foreground">
                   {row.dpgf_quantity === null ? "Non renseignée" : `${formatNumber(row.dpgf_quantity)} ${row.dpgf.unit ?? ""}`.trim()}
                 </p>
               </div>
-              <div className="rounded-2xl border border-border-subtle bg-surface p-3">
+              <div className="rounded-card border border-border-subtle bg-surface p-4">
                 <p className="text-xs text-muted-foreground">Métré</p>
                 <p className="mt-1 text-sm font-semibold text-foreground">
                   {quantityLabel}
                 </p>
               </div>
-              <div className="rounded-2xl border border-border-subtle bg-surface p-3">
+              <div className="rounded-card border border-border-subtle bg-surface p-4">
                 <p className="text-xs text-muted-foreground">Écart</p>
                 <p className="mt-1 text-sm font-semibold text-foreground">
                   {formatNumber(row.delta_absolute)} · {formatPercent(row.delta_percent)}
                 </p>
               </div>
-              <div className="rounded-2xl border border-border-subtle bg-surface p-3">
+              <div className="rounded-card border border-border-subtle bg-surface p-4">
                 <p className="text-xs text-muted-foreground">Preuves</p>
                 <p className="mt-1 text-sm font-semibold text-foreground">
                   {row.proofs.length}

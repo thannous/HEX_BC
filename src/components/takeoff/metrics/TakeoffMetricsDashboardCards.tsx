@@ -31,7 +31,7 @@ export function MetricCard({
   variant?: MetricCardVariant;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+    <div className="rounded-card border border-border bg-surface p-4 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </p>
@@ -43,7 +43,7 @@ export function MetricCard({
 
 export function ReliabilityCards({ data }: { data: TakeoffMetricsReliability }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-3">
       <MetricCard
         label="Timeouts"
         value={String(data.timedOutCount)}
@@ -128,8 +128,8 @@ export function PilotDecisionCard({
         : "text-danger";
 
   return (
-    <div className={`min-w-0 rounded-xl border p-4 ${variantClass}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className={`min-w-0 rounded-card border p-4 ${variantClass}`}>
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Décision go/no-go
@@ -142,9 +142,9 @@ export function PilotDecisionCard({
         {data.criteria.map((criterion) => (
           <li
             key={criterion.key}
-            className="rounded-lg border border-border-subtle bg-surface p-3"
+            className="rounded-control border border-border-subtle bg-surface p-4"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="font-medium text-foreground">
                   {criterion.label}
@@ -153,7 +153,7 @@ export function PilotDecisionCard({
               </div>
               <PilotCriterionStatusBadge status={criterion.status} />
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+            <dl className="mt-4 grid grid-cols-2 gap-4 text-xs">
               <div>
                 <dt className="font-semibold uppercase tracking-wide text-muted-foreground">
                   Cible
@@ -183,26 +183,26 @@ export function PilotDecisionCard({
         <table className="sheet-table w-full min-w-[560px] text-sm">
           <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2">Critère</th>
-              <th className="px-3 py-2">Cible</th>
-              <th className="px-3 py-2">Observé</th>
-              <th className="px-3 py-2">Statut</th>
+              <th className="px-cell-x py-cell-y">Critère</th>
+              <th className="px-cell-x py-cell-y">Cible</th>
+              <th className="px-cell-x py-cell-y">Observé</th>
+              <th className="px-cell-x py-cell-y">Statut</th>
             </tr>
           </thead>
           <tbody>
             {data.criteria.map((criterion) => (
               <tr key={criterion.key} className="border-t border-border-subtle">
-                <td className="px-3 py-2 font-medium text-foreground">
+                <td className="px-cell-x py-cell-y font-medium text-foreground">
                   {criterion.label}
                   <PilotCriterionNote note={criterion.note} />
                 </td>
-                <td className="px-3 py-2 text-muted-foreground">
+                <td className="px-cell-x py-cell-y text-muted-foreground">
                   {criterion.targetLabel}
                 </td>
-                <td className="px-3 py-2 text-muted-foreground">
+                <td className="px-cell-x py-cell-y text-muted-foreground">
                   {criterion.actualLabel}
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-cell-x py-cell-y">
                   <PilotCriterionStatusBadge status={criterion.status} />
                 </td>
               </tr>

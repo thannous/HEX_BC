@@ -632,7 +632,7 @@ function TakeoffActivityCenterView({
               aria-label="Filtres des analyses"
               hidden={!filtersExpanded}
             >
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <label
                   htmlFor="filter-version"
                   className="text-xs font-semibold text-muted-foreground"
@@ -656,7 +656,7 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <label
                   htmlFor="filter-lot"
                   className="text-xs font-semibold text-muted-foreground"
@@ -679,7 +679,7 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <label
                   htmlFor="filter-planSet"
                   className="text-xs font-semibold text-muted-foreground"
@@ -703,7 +703,7 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <label
                   htmlFor="filter-status"
                   className="text-xs font-semibold text-muted-foreground"
@@ -726,7 +726,7 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <label
                   htmlFor="filter-level"
                   className="text-xs font-semibold text-muted-foreground"
@@ -749,7 +749,7 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-2">
                 <label
                   htmlFor="filter-period"
                   className="text-xs font-semibold text-muted-foreground"
@@ -802,7 +802,7 @@ function TakeoffActivityCenterView({
                   ) : listData.analysisCompletions.length > 0 ? (
                     <AnalysisCompletionList label="Analyse sélectionnée" completions={listData.analysisCompletions} />
                   ) : (
-                    <p className="px-4 py-5 text-sm text-muted-foreground sm:px-6">
+                    <p className="px-4 py-6 text-sm text-muted-foreground sm:px-6">
                       Cette analyse n’est pas visible avec votre profil, ou elle n’existe plus.
                     </p>
                   )
@@ -813,7 +813,7 @@ function TakeoffActivityCenterView({
                         ? listError.message
                         : "Impossible de charger cette analyse."}
                     </p>
-                    <Button variant="outline" size="sm" className="mt-3" onClick={() => void mutateList()}>
+                    <Button variant="outline" size="sm" className="mt-4" onClick={() => void mutateList()}>
                       Réessayer
                     </Button>
                   </div>
@@ -837,7 +837,7 @@ function TakeoffActivityCenterView({
                 {hasAnalyses || hasActiveJobFilters || sharedCompletions.length === 0 ? (
               listData ? (
                 listData.jobs.length === 0 && hasActiveJobFilters ? (
-                  <p className="px-4 py-5 text-sm text-muted-foreground sm:px-6">
+                  <p className="px-4 py-6 text-sm text-muted-foreground sm:px-6">
                     Aucune analyse ne correspond à ces filtres.
                   </p>
                 ) : (
@@ -862,7 +862,7 @@ function TakeoffActivityCenterView({
                       ? listError.message
                       : "Impossible de charger la liste des analyses."}
                   </p>
-                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void mutateList()}>
+                  <Button variant="outline" size="sm" className="mt-4" onClick={() => void mutateList()}>
                     Réessayer
                   </Button>
                 </div>

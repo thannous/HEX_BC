@@ -6,7 +6,7 @@ type StatTone = "default" | "brand" | "success" | "warning" | "danger" | "info";
 
 const VALUE_TONE: Record<StatTone, string> = {
   default: "text-foreground",
-  brand: "text-brand-orange-dark",
+  brand: "text-brand-accent-dark",
   success: "text-success",
   warning: "text-warning",
   danger: "text-danger",
@@ -31,8 +31,8 @@ type StatCardProps = {
 export function StatCard({ label, value, hint, tone = "default", icon, href, className }: StatCardProps) {
   return (
     <div
-      className={cn(
-        "relative min-w-0 rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5",
+      data-slot="card" className={cn(
+        "relative min-w-0 rounded-card border border-border bg-surface p-card shadow-card",
         href && "transition-shadow hover:shadow-card-hover has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring",
         className
       )}
@@ -67,7 +67,7 @@ export function StatGrid({
   className?: string;
 }) {
   return (
-    <dl aria-label={label} className={cn("grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4", className)}>
+    <dl aria-label={label} className={cn("grid grid-cols-2 gap-4 sm:gap-4 lg:grid-cols-4", className)}>
       {children}
     </dl>
   );

@@ -144,7 +144,7 @@ export function AssistedReviewPanel({
           {readOnly ? "Consultez les éléments extraits des plans." : "Parcourez chaque item et décidez de le conserver ou de l'écarter."}
           L&apos;IA a détecté {items.length} élément{items.length > 1 ? "s" : ""} dans les plans.
         </p>
-        <div className="mt-1.5 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           {acceptedCount > 0 && (
             <Badge variant="success" size="sm">{acceptedCount} conservé{acceptedCount > 1 ? "s" : ""}</Badge>
           )}
@@ -161,7 +161,7 @@ export function AssistedReviewPanel({
       </div>
 
       {!readOnly && pendingCount > 0 && (
-        <div className="px-4 py-3">
+        <div className="px-4 py-4">
           <Button
             variant="primary"
             size="sm"
@@ -174,7 +174,7 @@ export function AssistedReviewPanel({
       )}
 
       <div
-        className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-2 lg:grid-cols-3"
+        className="grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3"
         aria-live="polite"
       >
         {items.map((item) => {
@@ -198,7 +198,7 @@ export function AssistedReviewPanel({
         })}
       </div>
 
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-3">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-4">
         <p className="text-sm text-muted-foreground">
           {(readiness.canOpen ? readiness.guidance : readiness.message) ?? `${acceptedCount} item${acceptedCount !== 1 ? "s" : ""} prêt${acceptedCount !== 1 ? "s" : ""} à appliquer`}
         </p>

@@ -34,7 +34,7 @@ type WorkbenchProps = Omit<LineRowProps, "unfolded" | "onUnfoldedChange"> & {
 };
 
 /** A cell of the lines sheet that holds a value rather than a field. */
-const CELL = cn("sheet:flex sheet:min-h-9 sheet:min-w-0 sheet:items-center sheet:self-stretch sheet:py-0.5", CELL_PAD);
+const CELL = cn("sheet:flex sheet:min-h-9 sheet:min-w-0 sheet:items-center sheet:self-stretch sheet:py-1", CELL_PAD);
 const AT = LINE_COLUMNS;
 
 /**
@@ -72,8 +72,8 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
   return (
     // Below the sheet's width: a card of two rows, what the line asks beside its state, then its article and supplier.
     <li aria-label={`Ligne ${line.position}`} data-inspected={inspected || undefined} className={cn(
-      "relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg border border-border px-3 py-2.5 text-sm sm:px-4",
-      "sheet:items-start sheet:gap-0 sheet:rounded-none sheet:border-0 sheet:border-b sheet:p-0 sheet:last:rounded-b-lg sheet:last:border-b-0",
+      "relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-control border border-border px-4 py-2 text-sm sm:px-4",
+      "sheet:items-start sheet:gap-0 sheet:rounded-none sheet:border-0 sheet:border-b sheet:p-0 sheet:last:rounded-b-control sheet:last:border-b-0",
       LINE_GRID,
       inspected ? cn(SELECTED_ROW, "sheet:border-border-strong") : "bg-surface sheet:hover:bg-surface-subtle/60",
     )}>
@@ -84,7 +84,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
         controls={opened ? detailsId : undefined}
         onToggle={onInspect}
       />
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 sheet:contents">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 sheet:contents">
         <label htmlFor={toggleId}
           className={cn("block max-w-full cursor-pointer break-words text-left font-semibold text-foreground hover:text-primary sheet:font-normal", CELL, CELL_LINE, AT.type.at)}>
           <span className="sheet:truncate">{line.product_type || article?.designation || "Article à préciser"}</span>
@@ -94,7 +94,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
           <span className={cn("sheet:justify-end", CELL, CELL_LINE, AT.quantity.at)}>{line.quantity === null ? "—" : formatQuantity(line.quantity)}</span>{" "}
           <span className={cn(CELL, CELL_LINE, AT.unit.at)}>{line.unit}</span>
         </p>
-        <div className="flex min-w-0 flex-wrap gap-x-3 break-words sheet:contents">
+        <div className="flex min-w-0 flex-wrap gap-x-4 break-words sheet:contents">
           {noSize ? (
             <p className={cn("italic text-muted-foreground sheet:[grid-column:6/8] sheet:row-start-1", CELL, CELL_LINE)}>Non renseignées</p>
           ) : (
@@ -110,7 +110,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
         </div>
       </div>
       <div className={cn(
-        "flex items-center justify-end gap-1 sheet:px-1.5", AT.state.at, CELL, CELL_LINE,
+        "flex items-center justify-end gap-1 sheet:px-2", AT.state.at, CELL, CELL_LINE,
         validated && "grid grid-cols-[1.75rem_1.75rem] sheet:grid",
       )}>
         <Badge variant={validated ? "success" : "neutral"} title={validated ? "Validée" : "Brouillon"}
@@ -135,7 +135,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
         ) : null}
       </div>
       {/* What the line is bought as, and from whom: under what it asks in a card, in their columns in the sheet. */}
-      <div className="col-span-full flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-muted-foreground sheet:contents sheet:text-foreground">
+      <div className="col-span-full flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-muted-foreground sheet:contents sheet:text-foreground">
         <div className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 sheet:flex-nowrap", AT.article.at, CELL, CELL_LINE, sameName && "max-sheet:hidden")}>
           {article?.designation ? (
             <p className="min-w-0 sheet:truncate">{article.designation}</p>
@@ -161,7 +161,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
       ) : null}
       {error ? <p role="alert" className={cn("col-span-full text-sm text-danger sheet:[grid-column:3/-1] sheet:row-start-3 sheet:pb-2", CELL_PAD)}>{error}</p> : null}
       {opened ? (
-        <div id={detailsId} hidden={!inspected} className={cn("col-span-full mt-1.5 min-w-0 border-t border-border pt-3 sheet:mt-0 sheet:row-start-4", LINE_BAND)}>
+        <div id={detailsId} hidden={!inspected} className={cn("col-span-full mt-2 min-w-0 border-t border-border pt-4 sheet:mt-0 sheet:row-start-4", LINE_BAND)}>
           <MaterialRequestLineInspector {...props} />
         </div>
       ) : null}
@@ -193,15 +193,15 @@ function MaterialRequestLineInspector(props: WorkbenchProps) {
       <dl className="space-y-2 text-sm">
         {values.map(([name, value]) => <div key={name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">{name}</dt><dd className="min-w-0 break-words font-medium text-foreground">{value}</dd></div>)}
       </dl>
-      <AlertSummary position={line.position} alerts={props.alerts} className="mt-3 space-y-1.5 text-sm md:col-start-1" />
-      <div className="mt-3 space-y-4 md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0">
+      <AlertSummary position={line.position} alerts={props.alerts} className="mt-4 space-y-2 text-sm md:col-start-1" />
+      <div className="mt-4 space-y-4 md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0">
         <MaterialRequestSupplierCell layout="inspector" line={line} editable={canWrite} supplierOptions={props.supplierOptions} ownSupplier={ownSupplier}
           requestSupplierLabel={inheritedSupplier ? fromRequest(inheritedSupplier) : null} proposal={props.supplierProposal} reference={props.supplierReference}
           supplyTypeName={article?.supply_type_name ?? null} article={article} proposalRead={props.supplierProposalRead}
           onChooseTypeSupplier={props.onChooseTypeSupplier} onSave={props.onSave} onRetain={props.onRetainSupplier} onCreateSupplier={props.onCreateSupplier} />
         <dl className="text-sm"><div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">Imputation</dt><dd className="font-medium">{MATERIAL_REQUEST_IMPUTATION_LABELS[line.imputation]}{line.overhead_category ? ` · ${line.overhead_category}` : ""}</dd></div></dl>
-        {article && canWrite && (!article.material?.trim() || !article.dimensions?.trim()) ? <div className="rounded-lg bg-primary/5 p-4"><IncompleteArticle article={article} canEditCatalogue={props.canEditCatalogue} /></div> : null}
-        {canWrite ? <details><summary role="button" className="cursor-pointer rounded-lg border border-border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">Actions sur la ligne</summary><div className="mt-3 space-y-3">
+        {article && canWrite && (!article.material?.trim() || !article.dimensions?.trim()) ? <div className="rounded-control bg-primary/5 p-4"><IncompleteArticle article={article} canEditCatalogue={props.canEditCatalogue} /></div> : null}
+        {canWrite ? <details><summary role="button" className="cursor-pointer rounded-control border border-border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">Actions sur la ligne</summary><div className="mt-4 space-y-4">
         <MaterialRequestArticleCell compact line={line} article={article} canWrite={canWrite} canEditCatalogue={props.canEditCatalogue}
           proposals={props.proposals} change={props.change} notice={props.articleNotice} conflict={props.articleConflict}
           onLink={props.onLinkArticle} onUnlink={props.onUnlinkArticle} onOpenPanel={props.onOpenArticles} onRetryProposals={props.onRetryProposals} />

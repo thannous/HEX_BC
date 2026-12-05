@@ -25,7 +25,7 @@ export function captureLabels(zoned: boolean, anchored: boolean) {
 function Comparison({ cote, name, children }: { cote: StoredCote; name: string; children?: ReactNode }) {
   const delta = cote.delta_m ?? (cote.measured_m - cote.value_m);
   return (
-    <li className="space-y-1 rounded-md border border-border p-2 text-xs">
+    <li className="space-y-1 rounded-control border border-border p-2 text-xs">
       <p className="font-medium">{name}</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 tabular-nums">
         <dt>Attendue</dt><dd>{metres.format(cote.value_m)} m</dd>

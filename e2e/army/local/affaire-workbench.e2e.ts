@@ -199,7 +199,8 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
     [1199, 1151, false],
     [1200, 208, true],
     [1201, 208, true],
-    [390, 366, false],
+    // A phone keeps the 16 px page gutter on each side.
+    [390, 358, false],
   ] as const) {
     await browser.setViewport({ width, height: width === 390 ? 844 : 900 });
     await expect.poll(dimensions).toEqual({ columns, railWidth, oneRow: !columns, linkVisible: true, targets44: true });
