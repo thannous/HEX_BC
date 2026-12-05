@@ -454,13 +454,19 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     }
   };
 
-  // Where the keys act after a decision or a cancelled entry: the list when it can take the focus, else (folded away:
-  // under 64rem one sheet shows at a time) the screen's root, which the frame's rule for bare keys accepts. Never the
-  // field or the button it came from: a field refuses bare keys. The selected line is kept in view by revealLine: the
+  // Where the keys act after a decision or a cancelled entry: the list when it can take the focus; folded away (under
+  // 64rem one sheet shows at a time), the open « Décision », a named pane of the frame that shows the line the keys act
+  // on; else the plan's canvas. Each is a pane of the frame (F6 goes on from it) where bare keys decide; never the field
+  // or the button the focus came from: a field refuses bare keys. The selected line is kept in view by revealLine: the
   // focus itself never scrolls the list.
   const workTarget = useCallback(() => {
     const list = listRef.current;
-    return list && canTakeFocus(list) ? list : rootRef.current;
+    if (list && canTakeFocus(list)) return list;
+    const frame = rootRef.current?.querySelector<HTMLElement>("[data-workspace]");
+    const decision = [...frame?.querySelectorAll<HTMLElement>("[data-workspace-slot] > aside, [data-workspace-slot] > section") ?? []]
+      .find((panel) => panel.querySelector("h2")?.textContent?.trim() === TARGETED_DECISION_TITLE);
+    if (decision && canTakeFocus(decision) && decision.querySelector("h2 [aria-expanded=true]")) return decision;
+    return frame?.querySelector<HTMLElement>(":scope > [role=region][tabindex='-1']") ?? rootRef.current;
   }, []);
   const focusList = useCallback(() => workTarget()?.focus({ preventScroll: true }), [workTarget]);
   const requestFocusList = () => setTimeout(focusList, 0);
@@ -550,9 +556,14 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setPinnedId(itemId);
   }
 
+  // The line the keys now act on, said once: the list says it itself while it holds the focus (its active option);
+  // from anywhere else (« Décision » under 64rem), this polite status in the panel does.
+  const [lineAnnouncement, setLineAnnouncement] = useState("");
   const move = (delta: number) => {
     if (visible.length === 0) return;
     const index = selectedIndex < 0 ? 0 : Math.min(visible.length - 1, Math.max(0, selectedIndex + delta));
+    setLineAnnouncement(document.activeElement === listRef.current ? ""
+      : `Ligne ${index + 1} sur ${visible.length} : ${visible[index].item.designation}`);
     chooseReviewLine(visible[index].item.id);
     setDraft(null);
   };
@@ -564,7 +575,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     const target = event.target as HTMLElement;
     const key = event.key;
     const entry = current && draft?.itemId === current.item.id && entryFocus.current !== null
-      && (target === listRef.current || target === rootRef.current || target === document.body) ? draft : null;
+      && (target === listRef.current || target === rootRef.current || target === document.body || target === workTarget()) ? draft : null;
     if (entry) {
       // An entry started from the list whose field has not taken the focus yet: the keys typed meanwhile are its own.
       if (key === "Enter") {
@@ -804,7 +815,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       )} />
   );
 
-  const decision = (
+  const decision = <>
+    <p role="status" className="sr-only">{lineAnnouncement}</p>
     <TargetedReviewDecision line={current} loaded={loaded} fromMeasure={!!answerId && !!contribution} level={level} guidance={guidance}
       acceptance={acceptance} detailScaleWarnings={current ? scaleWarnings.get(current.item.id) : undefined}
       busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={current ? lineErrors[current.item.id] ?? null : null} jobId={jobId}
@@ -831,7 +843,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       onSelectPartner={(itemId) => { focusPlanItem(itemId); focusList(); }}
       partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
       partnerHref={targetedHref} />
-  );
+  </>;
 
   const linesCount = job && !pricingPending ? visible.length : null;
   const ownFrame = (canvas: string | null, withLines: boolean) => (
