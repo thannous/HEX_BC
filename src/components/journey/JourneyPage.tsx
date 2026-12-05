@@ -46,6 +46,42 @@ export function JourneyPageHeader({
   );
 }
 
+/**
+ * The heading of one of the page's sections, under its Lora title: an h2 in Geist that never outsizes that title, a tag
+ * beside it, one muted line of context or facts under it, the section's actions at its end. On a column narrower than
+ * 40rem the actions go under the title.
+ */
+export function JourneySectionHeader({
+  title,
+  tag,
+  context,
+  actions,
+  headingId,
+}: Readonly<{
+  title: ReactNode;
+  /** A `Badge` beside the title, outside the h2 so the heading keeps its exact name. */
+  tag?: ReactNode;
+  /** One line: a sentence, or the section's facts (« 8 points ouverts »). A block, so it may hold its own paragraph. */
+  context?: ReactNode;
+  actions?: ReactNode;
+  headingId?: string;
+}>) {
+  return (
+    <header className="journey-section-heading">
+      <div className="journey-section-heading-row">
+        <div className="min-w-0">
+          <div className="journey-title-row">
+            <h2 id={headingId} className="journey-section-title">{title}</h2>
+            {tag}
+          </div>
+          {context ? <div className="journey-section-context">{context}</div> : null}
+        </div>
+        {actions ? <div className="journey-section-actions">{actions}</div> : null}
+      </div>
+    </header>
+  );
+}
+
 /** A bordered panel whose heading names its content, with its few actions on the right. */
 export function JourneyPanel({
   title,

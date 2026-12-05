@@ -53,10 +53,10 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await expect(register).toBeVisible();
   await expect(register.getByTestId("register-open-count")).toHaveText("5 points ouverts");
   await expect(register.getByText("1 point bloque la remise", { exact: true })).toBeVisible();
-  await expect(register.getByRole("article")).toHaveCount(5);
+  await expect(register.getByTestId("register-entry")).toHaveCount(5);
   const desktopShot = await ui.app.screenshot("register-compact-805");
   const critical = register.getByRole("button", "Traiter DPGF manquant", { exact: true });
-  const criticalCard = register.getByRole("article").filter({ hasText: texts[0] });
+  const criticalCard = register.getByTestId("register-entry").filter({ hasText: texts[0] });
   await expect(critical).toHaveAttribute("aria-expanded", "false");
   await expect(criticalCard.getByText("Décision à prendre", { exact: true })).not.toBeVisible();
   await critical.click();
@@ -65,17 +65,17 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await critical.click();
 
   await register.getByRole("button", "Bloquants 1", { exact: true }).click();
-  await expect(register.getByRole("article")).toHaveCount(1);
+  await expect(register.getByTestId("register-entry")).toHaveCount(1);
   await expect(ui.browser).toHaveURL(/registerBlocking=1/);
   await ui.browser.reload();
   await expect(register.getByRole("button", "Bloquants 1", { exact: true })).toHaveAttribute("aria-pressed", "true");
   await register.getByRole("button", "Tous", { exact: true }).click();
-  await expect(register.getByRole("article")).toHaveCount(5);
+  await expect(register.getByTestId("register-entry")).toHaveCount(5);
   await register.getByRole("button", "Filtres du registre", { exact: true }).click();
   await register.getByRole("combobox", "Filtrer par type", { exact: true }).selectOption({ value: "assumption" });
-  await expect(register.getByRole("article")).toHaveCount(2);
+  await expect(register.getByTestId("register-entry")).toHaveCount(2);
   await register.getByRole("button", "Réinitialiser", { exact: true }).click();
-  await expect(register.getByRole("article")).toHaveCount(5);
+  await expect(register.getByTestId("register-entry")).toHaveCount(5);
   await register.getByRole("button", "Filtres du registre", { exact: true }).click();
 
   await register.getByRole("button", "Actions du registre", { exact: true }).press("Enter");
@@ -99,11 +99,11 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await expect(critical).toBeVisible();
   await register.getByRole("button", "Tous", { exact: true }).click();
   await expect(ui.browser).toHaveURL(/view=register/);
-  await expect(register.getByRole("article")).toHaveCount(5);
+  await expect(register.getByTestId("register-entry")).toHaveCount(5);
   await ui.browser.reload();
   await expect(register).toBeVisible();
 
-  const assumption = register.getByRole("article").filter({ hasText: texts[3] });
+  const assumption = register.getByTestId("register-entry").filter({ hasText: texts[3] });
   await assumption.getByRole("button", "Traiter " + texts[3], { exact: true }).click();
   await assumption.getByRole("button", "Marquer comme traité Le point est considéré comme levé ou accepté.", { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", "Marquer ce point comme traité", { exact: true });
@@ -162,16 +162,16 @@ armyTest("REG02 blocking register includes old client decisions and revalidation
   await expect(register.getByRole("button", "Charger les points suivants", { exact: true })).toBeEnabled();
   await expect(register.getByRole("button", "Traiter Retour client critique ancien", { exact: true })).toHaveCount(0);
   await register.getByRole("button", "Bloquants 4", { exact: true }).click();
-  await expect(register.getByRole("article")).toHaveCount(4);
+  await expect(register.getByTestId("register-entry")).toHaveCount(4);
   await expect(register.getByRole("button", "Traiter DPGF manquant", { exact: true })).toBeVisible();
   await expect(register.getByRole("button", "Traiter Retour client critique ancien", { exact: true })).toBeVisible();
-  const waitingDocument = register.getByRole("article").filter({ hasText: "Pièce non critique attendue du client" });
+  const waitingDocument = register.getByTestId("register-entry").filter({ hasText: "Pièce non critique attendue du client" });
   await expect(waitingDocument).toBeVisible();
   await expect(waitingDocument).toHaveAttribute("data-blocking", "true");
   await expect(register.getByRole("button", "Traiter Revalidation ancienne non critique", { exact: true })).toBeVisible();
   await expect(register.getByRole("button", "Traiter Critique déjà traité", { exact: true })).toHaveCount(0);
   await ui.browser.reload();
-  await expect(register.getByRole("article")).toHaveCount(4);
+  await expect(register.getByTestId("register-entry")).toHaveCount(4);
   await expect(register.getByText("4 points bloquent la remise", { exact: true })).toBeVisible();
   await recordEvidence(ui.army, "register-blocking-pages", { projectId: f.projectId, oldBlockers: extra.slice(12, 15).map((entry) => entry.id), expectedBlockers: 4, excludesResolvedCritical: true });
 });

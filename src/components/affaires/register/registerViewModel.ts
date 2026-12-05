@@ -13,6 +13,8 @@ import {
   type AffaireRegisterEntryStatus,
   type AffaireRegisterSummary,
 } from "@/lib/affaires/register";
+import type { StateSignKind } from "@/components/ui/state-sign";
+
 import type { PendingTransition } from "./registerTypes";
 
 const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
@@ -28,20 +30,31 @@ export function getRegisterBlockingCount(summary: AffaireRegisterSummary) {
     (summary.revalidationRequiredCount ?? 0);
 }
 
-export function getRegisterEntryImpact(entry: AffaireRegisterEntry) {
-  if (entry.status === "validated" || entry.status === "rejected") {
-    return { label: entry.status === "validated" ? "Traité" : "Écarté", blocking: false, rank: 4 };
-  }
+/**
+ * What a point does to the affaire, and its sign: a point that holds the remise back blocks (triangle); an assumption
+ * waits for a confirmation (circle); a missing piece is followed, and a point set aside is left (dash); a handled point
+ * is done (check).
+ */
+export function getRegisterEntryImpact(entry: AffaireRegisterEntry): {
+  label: string;
+  blocking: boolean;
+  rank: number;
+  sign: StateSignKind;
+} {
+  if (entry.status === "validated") return { label: "Traité", blocking: false, rank: 4, sign: "validated" };
+  if (entry.status === "rejected") return { label: "Écarté", blocking: false, rank: 4, sign: "manual" };
   if (isAffaireRegisterEntryRevalidationRequired(entry)) {
-    return { label: "À revalider", blocking: true, rank: 0 };
+    return { label: "À revalider", blocking: true, rank: 0, sign: "blocking" };
   }
   if (deriveAffaireRegisterBusinessImpact(entry).includes("blocks_submission")) {
-    return { label: "Bloquant", blocking: true, rank: 1 };
+    return { label: "Bloquant", blocking: true, rank: 1, sign: "blocking" };
   }
   if (entry.status === "clarify_with_client") {
-    return { label: "Retour client", blocking: true, rank: 2 };
+    return { label: "Retour client", blocking: true, rank: 2, sign: "blocking" };
   }
-  return { label: entry.kind === "assumption" ? "À confirmer" : "À suivre", blocking: false, rank: 3 };
+  return entry.kind === "assumption"
+    ? { label: "À confirmer", blocking: false, rank: 3, sign: "proposed" }
+    : { label: "À suivre", blocking: false, rank: 3, sign: "manual" };
 }
 
 export type RegisterEntryWorkflowAction = {
@@ -203,7 +216,19 @@ export function buildDerivedSummary(
   };
 }
 
-export function resolveTransitionPrompt(transition: PendingTransition) {
+export type RegisterTransitionPrompt = {
+  title: string;
+  description: string;
+  actionLabel: string;
+  commentLabel: string;
+  commentPlaceholder: string;
+  impactTitle: string;
+  impactItems: string[];
+  /** The point's status once confirmed, and what qualifies it. */
+  outcome: { label: string; note?: string };
+};
+
+export function resolveTransitionPrompt(transition: PendingTransition): RegisterTransitionPrompt {
   if (transition.kind === "continue_with_hypothesis") {
     return {
       title: "Continuer avec hypothèse",
@@ -219,7 +244,7 @@ export function resolveTransitionPrompt(transition: PendingTransition) {
         "Une hypothèse de continuation est créée ou mise à jour pour tracer la décision.",
         "Aucun hard-block n'est ajouté tant que l'affaire reste en étude.",
       ],
-      changeLabel: "Ouverte · continuation sous hypothèse",
+      outcome: { label: AFFAIRE_REGISTER_STATUS_LABELS.open, note: "Continuation sous hypothèse" },
     };
   }
 
@@ -238,7 +263,7 @@ export function resolveTransitionPrompt(transition: PendingTransition) {
         "La remise repasse sous blocage tant que les étapes impactees ne sont pas revues.",
         "Le dossier n'est pas reset globalement: seules les étapes cochees sont à rejouer.",
       ],
-      changeLabel: `${AFFAIRE_REGISTER_STATUS_LABELS[transition.entry.status]} → Ouverte · revalidation requise`,
+      outcome: { label: AFFAIRE_REGISTER_STATUS_LABELS.open, note: "Revalidation requise" },
     };
   }
 
@@ -257,10 +282,7 @@ export function resolveTransitionPrompt(transition: PendingTransition) {
           "Le point quitte les éléments ouverts du registre.",
           "La décision reste visible dans l'historique récent.",
         ],
-        changeLabel: formatEntryStatusChange(
-          transition.entry.status,
-          transition.nextStatus,
-        ),
+        outcome: { label: AFFAIRE_REGISTER_STATUS_LABELS[transition.nextStatus] },
       };
     case "rejected":
       return {
@@ -276,10 +298,7 @@ export function resolveTransitionPrompt(transition: PendingTransition) {
           "Le point sort du traitement actif.",
           "La trace d'écart reste consultable dans l'historique.",
         ],
-        changeLabel: formatEntryStatusChange(
-          transition.entry.status,
-          transition.nextStatus,
-        ),
+        outcome: { label: AFFAIRE_REGISTER_STATUS_LABELS[transition.nextStatus] },
       };
     case "clarify_with_client":
       return {
@@ -295,10 +314,7 @@ export function resolveTransitionPrompt(transition: PendingTransition) {
           "Le point remontera dans les clarifications client du registre.",
           "Il restera visible avant remise tant que la réponse manque.",
         ],
-        changeLabel: formatEntryStatusChange(
-          transition.entry.status,
-          transition.nextStatus,
-        ),
+        outcome: { label: AFFAIRE_REGISTER_STATUS_LABELS[transition.nextStatus] },
       };
     case "open":
       return {
@@ -314,10 +330,7 @@ export function resolveTransitionPrompt(transition: PendingTransition) {
           "Le point revient dans les éléments à traiter.",
           "La réouverture reste historisée dans le registre.",
         ],
-        changeLabel: formatEntryStatusChange(
-          transition.entry.status,
-          transition.nextStatus,
-        ),
+        outcome: { label: AFFAIRE_REGISTER_STATUS_LABELS[transition.nextStatus] },
       };
   }
 }
@@ -569,13 +582,6 @@ export function resolveTransitionFeedback(transition: PendingTransition) {
   }
 
   return resolveStatusChangeFeedback(transition.nextStatus);
-}
-
-export function formatEntryStatusChange(
-  previousStatus: AffaireRegisterEntryStatus,
-  nextStatus: AffaireRegisterEntryStatus,
-) {
-  return `${AFFAIRE_REGISTER_STATUS_LABELS[previousStatus]} → ${AFFAIRE_REGISTER_STATUS_LABELS[nextStatus]}`;
 }
 
 function getEntryContextTarget(entry: AffaireRegisterEntry) {

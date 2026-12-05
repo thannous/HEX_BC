@@ -1,7 +1,7 @@
 import { SlidersHorizontal } from "lucide-react";
 import { Suspense } from "react";
 
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { JourneyPageHeader, JourneySectionHeader } from "@/components/journey/JourneyPage";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import TakeoffActivityCenter from "@/components/takeoff/TakeoffActivityCenter";
 import { TakeoffEarlierAnalysesPanel } from "@/components/takeoff/TakeoffEarlierAnalysis";
@@ -130,15 +130,8 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       header={
         <>
           {embedded ? (
-            <header className="journey-page-heading items-end! gap-4!">
-              <div>
-                <h2 className="text-[clamp(1.75rem,3vw,2.1rem)] leading-tight font-bold tracking-tight text-foreground">
-                  {details ? "Détails du métré" : "Métrés"}
-                </h2>
-                {details ? null : <p className="journey-page-context">{description}</p>}
-              </div>
-              {actions}
-            </header>
+            <JourneySectionHeader title={details ? "Détails du métré" : "Métrés"}
+              context={details ? null : description} actions={actions} />
           ) : (
             <JourneyPageHeader
               breadcrumbs={[

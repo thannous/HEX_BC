@@ -5,6 +5,7 @@ import { Download, Ellipsis } from "lucide-react";
 
 import { fetchAffaireRegisterReviewExportAction } from "@/app/dashboard/affaires/_actions/register";
 import { useToast } from "@/components/feedback/toast-provider";
+import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 function downloadBlob(content: string, filename: string, type: string) {
@@ -80,7 +81,7 @@ export function RegisterExportActions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="register-icon-button"
+        className={buttonVariants({ variant: "ghost", size: "icon-lg" })}
         aria-label={isExporting ? "Export de la revue en cours" : "Actions du registre"}
         disabled={isExporting}
       >
