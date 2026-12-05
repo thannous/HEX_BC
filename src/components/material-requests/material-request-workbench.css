@@ -7,12 +7,12 @@
   .material-request-page .typo-h1 { font-size: var(--font-size-xl); }
 }
 
-/* Match the selected light mockups without changing the application shell. */
+/* Match the selected light mockups behind the content column, never under the shell. */
 :root:not(.dark) .material-request-page { isolation: isolate; }
 :root:not(.dark) .material-request-page::before {
   content: "";
   position: fixed;
-  inset: 60px 0 0;
+  inset: var(--shell-top-offset) 0 0 var(--shell-inline-start);
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(145deg, color-mix(in oklab, var(--primary) 5%, var(--background)) 0%, var(--background) 75%);

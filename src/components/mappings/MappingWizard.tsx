@@ -630,7 +630,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
       />
 
       {/* Action bar, kept in view at the bottom of the content column */}
-      <div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-surface/90 px-4 py-4 shadow-sm backdrop-blur-sm sm:-mx-6 sm:px-6">
+      <div className="sticky bottom-(--shell-bottom-offset) z-20 -mx-4 border-t border-border bg-surface/90 px-4 py-4 shadow-sm backdrop-blur-sm sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
             href="/dashboard/imports"

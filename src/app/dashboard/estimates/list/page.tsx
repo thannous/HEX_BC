@@ -700,12 +700,7 @@ export default function EstimatesPage() {
                           </td>
                         ) : null}
                         <td>
-                          <Link
-                            href={`/dashboard/estimates/${estimate.versionId}`}
-                            className={styles.version}
-                          >
-                            V{estimate.versionNumber}
-                          </Link>
+                          <span className={styles.version}>V{estimate.versionNumber}</span>
                         </td>
                         <td>
                           <div className={styles.status}>
@@ -737,12 +732,6 @@ export default function EstimatesPage() {
                         </td>
                         <td>
                           <div className={styles.rowActions}>
-                            <Link
-                              href={`/dashboard/estimates/${estimate.versionId}`}
-                              className={buttonVariants({ variant: "outline", size: "md" })}
-                            >
-                              Voir
-                            </Link>
                             <Link
                               href={`/dashboard/estimates/${estimate.versionId}/edit`}
                               className={buttonVariants({ variant: "outline", size: "md" })}
@@ -871,12 +860,6 @@ export default function EstimatesPage() {
                           className={buttonVariants({ variant: "primary", size: "md" })}
                         >
                           Éditer
-                        </Link>
-                        <Link
-                          href={`/dashboard/estimates/${estimate.versionId}`}
-                          className={buttonVariants({ variant: "outline", size: "md" })}
-                        >
-                          Voir
                         </Link>
                       </div>
                     </div>
