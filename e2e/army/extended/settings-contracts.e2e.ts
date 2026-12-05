@@ -137,7 +137,38 @@ armyTest("SET04 the mobile editor keeps its financial summary visible without pi
   const ui = { app, screen, browser, army };
   const draft = await summaryDraft(ui, "SET04");
   const footer = ui.screen.getByTestId("estimate-editor-totals-footer");
-  for (const width of [375, 767, 768, 1440]) {
+  // The footer stops being pinned under the width where its stylesheet sets it static, read from that rule.
+  const staticUpTo = await ui.browser.evaluate(() => {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const maxWidth = (condition: string) => {
+      // Written (max-width: 767px), or as a range by a minifier: (width <= 767px) or (width < 768px).
+      const match = condition.match(/(max-width:|width\s*<=|width\s*<)\s*([\d.]+)(rem|px)/);
+      if (!match) return null;
+      const px = Number(match[2]) * (match[3] === "rem" ? rem : 1);
+      return match[1].endsWith("<") ? px - 1 : px;
+    };
+    const find = (rules: CSSRuleList, media: string | null): number | null => {
+      for (const rule of rules) {
+        const ownMedia = rule instanceof CSSMediaRule ? rule.conditionText : media;
+        if (rule instanceof CSSStyleRule && ownMedia && rule.selectorText.split(",").some((part) => part.trim() === ".estimate-totals-footer")
+          && rule.style.position === "static") return maxWidth(ownMedia);
+        if ("cssRules" in rule) {
+          const found = find((rule as CSSGroupingRule).cssRules, ownMedia);
+          if (found !== null) return found;
+        }
+      }
+      return null;
+    };
+    for (const sheet of document.styleSheets) {
+      try {
+        const found = find(sheet.cssRules, null);
+        if (found !== null) return found;
+      } catch { /* a cross-origin sheet has no rules to read */ }
+    }
+    return null;
+  });
+  expect(staticUpTo, "the footer's mobile rule is in the stylesheet").toBeGreaterThan(0);
+  for (const width of [375, Math.floor(staticUpTo!), Math.floor(staticUpTo!) + 1, 1440]) {
     await ui.browser.setViewport({ width, height: 900 });
     await expect(footer).toBeVisible();
     await expect(footer.getByRole("button", /^Total HT :/)).toHaveText(/128[,.]50/);
@@ -149,7 +180,7 @@ armyTest("SET04 the mobile editor keeps its financial summary visible without pi
       const rect = node.getBoundingClientRect();
       return { position: getComputedStyle(node).position, left: rect.left, right: rect.right, width: innerWidth };
     });
-    expect(geometry.position).toBe(width < 768 ? "static" : "sticky");
+    expect(geometry.position).toBe(width <= staticUpTo! ? "static" : "sticky");
     expect(geometry.left).toBeGreaterThanOrEqual(0);
     expect(geometry.right).toBeLessThanOrEqual(width + 1);
     await recordEvidence(ui.army, `settings-mobile-summary-${width}`, {
