@@ -40,8 +40,8 @@ export function activeItemFilterCount(address: Pick<ItemTableAddress, "scope" | 
 /**
  * The filters of the table of items: one row of labelled selects sharing the width, then « Réinitialiser » once one is
  * set. Where they cannot hold on one row they fold behind a « Filtres » button that counts the active ones, so a filter
- * never works unseen. The gap to the DPGF is always offered: whether a list has DPGF quantities is not known from a
- * page, and filtering on it brings the DPGF's columns (itemTableShowsDpgf).
+ * never works unseen. The gap to the DPGF is always offered, and filtering on it brings the DPGF's columns
+ * (itemTableShowsDpgf).
  */
 export function ItemTableFilters({ data, address, hasFilter, navigate }: {
   data: Pick<ItemTableResponse, "facets">;

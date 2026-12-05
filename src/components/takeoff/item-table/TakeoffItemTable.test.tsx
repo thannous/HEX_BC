@@ -625,40 +625,54 @@ describe("TakeoffItemTable", () => {
     expect(blockedBy("Vanne DN32")).not.toHaveTextContent("illisible");
   });
 
-  // The columns follow the list, never the page: a page turned, filtered or scoped keeps them, whatever its lines hold.
-  it("shows the DPGF's columns by the list's origin or the gap filter, and always offers the gap filter", async () => {
+  // The columns follow what the whole list holds, never where it comes from nor the page in view.
+  it("shows the DPGF's columns when one line of the list carries a DPGF quantity, under the gap filter, or for a DPGF's list", async () => {
     const headings = async () => within(await screen.findByRole("table", { name: "Postes du métré" })).getAllByRole("columnheader")
       .map((header) => header.textContent?.trim());
+    const dpgfColumns = ["Prévu à la DPGF", "Écart"];
     const gapFilter = () => screen.getByRole("combobox", { name: "Quantité à retenir : écart DPGF" });
-    // A gabarit's list, one of its lines carrying a DPGF quantity on this page: the page does not decide.
-    const withReference = [...ITEMS, fixturePoste(7, "Évacuation EU", { expectedUnit: "ml", referenceQuantity: 30, dpgfReference: "3.2.1" })];
-    client.fetchItemTable.mockResolvedValue(table({ listOrigin: "template", items: withReference }));
-    const view = renderTable();
-    await screen.findByRole("row", { name: /Évacuation EU/ });
-    const headers = await headings();
-    expect(headers).toEqual(expect.arrayContaining(["Poste", "Mesuré sur plan", "Motifs", "Détail"]));
-    expect(headers).not.toContain("Prévu à la DPGF");
-    expect(headers).not.toContain("Écart");
+    const shown = async (list: Partial<ItemTableResponse>) => {
+      client.fetchItemTable.mockResolvedValue({ ...table(), ...list });
+      const view = renderTable();
+      await screen.findByRole("row", { name: /Lavabo/ });
+      const headers = await headings();
+      return { headers, view };
+    };
+
+    // A gabarit's list whose DPGF quantity sits on a line of another page: the whole list decides, the page in view does not.
+    const fromGabarit = await shown({ listOrigin: "template", hasDpgfReference: true });
+    expect(fromGabarit.headers).toEqual(expect.arrayContaining(dpgfColumns));
+    expect(client.fetchItemTable.mock.calls.at(-1)?.[3]).toMatchObject({ includeDpgfReference: true });
     // The unit is said beside the quantities or the family, never in a column of its own.
-    expect(headers).not.toContain("Unité");
-    expect(gapFilter()).toHaveValue("");
-    view.unmount();
+    expect(fromGabarit.headers).not.toContain("Unité");
+    fromGabarit.view.unmount();
+
+    // No DPGF quantity anywhere in a gabarit's, a dossier's or another list: no column of dashes, the gap filter offered.
+    for (const listOrigin of ["template", "dossier", "other"] as const) {
+      const none = await shown({ listOrigin, hasDpgfReference: false });
+      expect(none.headers).toEqual(expect.arrayContaining(["Poste", "Mesuré sur plan", "Motifs", "Détail"]));
+      for (const column of dpgfColumns) expect(none.headers).not.toContain(column);
+      expect(gapFilter()).toHaveValue("");
+      none.view.unmount();
+    }
 
     // The same list filtered on the gap to the DPGF: its columns come with the filter.
     searchParams = new URLSearchParams("posteGap=review");
-    renderTable();
-    await screen.findByRole("row", { name: /Évacuation EU/ });
-    expect(await headings()).toEqual(expect.arrayContaining(["Prévu à la DPGF", "Écart"]));
+    const filtered = await shown({ listOrigin: "template", hasDpgfReference: false });
+    expect(filtered.headers).toEqual(expect.arrayContaining(dpgfColumns));
     expect(gapFilter()).toHaveValue("review");
-    cleanup();
+    filtered.view.unmount();
 
-    // A DPGF's list on a page where no line carries a DPGF quantity keeps its columns.
+    // A DPGF's own list that carries no quantity: each line says what the DPGF holds for it.
     searchParams = new URLSearchParams();
-    client.fetchItemTable.mockResolvedValue(table({ listOrigin: "dpgf" }));
-    renderTable();
-    await screen.findByRole("row", { name: /Lavabo/ });
-    expect(await headings()).toEqual(expect.arrayContaining(["Prévu à la DPGF", "Écart"]));
-    expect(gapFilter()).toBeInTheDocument();
+    const dpgf = await shown({ listOrigin: "dpgf", hasDpgfReference: false });
+    expect(dpgf.headers).toEqual(expect.arrayContaining(dpgfColumns));
+    expect(cellUnder("Lavabo", "Prévu à la DPGF")).not.toBeEmptyDOMElement();
+    dpgf.view.unmount();
+
+    // A read that does not say (a server from before the fact) keeps them.
+    const unknown = await shown({ listOrigin: "template", hasDpgfReference: undefined });
+    expect(unknown.headers).toEqual(expect.arrayContaining(dpgfColumns));
   });
 
   it("folds its filters behind one button that counts the active ones, the folded group opening on demand", async () => {
@@ -904,10 +918,21 @@ describe("TakeoffItemTable", () => {
       fixturePoste(13, "Siphon de sol", { origin: "manual" }),
       fixturePoste(14, "Siphon de cour", { origin: "dpgf", referenceQuantity: 2 }),
     ], readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null)), fixtureReading(14, RDC, fixtureAnswer("measured", 2))] }));
-    renderTable();
+    const view = renderTable();
     await screen.findByRole("row", { name: /Siphon de cour/ });
     expect(await screen.findByTestId("poste-origine"))
       .toHaveTextContent("Cette liste ne vient pas d’une DPGF : seuls les postes qui portent une quantité prévue sont comparés.");
+    view.unmount();
+    // The list decides, not the page: on a page of lines without one, the sentence and the comparison stay.
+    client.fetchItemTable.mockResolvedValue({ ...fixtureItemTable({ listOrigin: "template", items: [
+      fixturePoste(13, "Siphon de sol", { origin: "manual" })], readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null))] }),
+    hasDpgfReference: true });
+    renderTable();
+    await screen.findByRole("row", { name: /Siphon de sol/ });
+    expect(await screen.findByTestId("poste-origine"))
+      .toHaveTextContent("Cette liste ne vient pas d’une DPGF : seuls les postes qui portent une quantité prévue sont comparés.");
+    expect(within(screen.getByRole("table", { name: "Postes du métré" })).getByRole("columnheader", { name: /^Prévu à la DPGF/ }))
+      .toBeInTheDocument();
   });
 
   // TI-749: an observation's confidence reads as a level, never as a share. Ways it fails: « confiance 90 % ».

@@ -7475,7 +7475,7 @@
           {
             "name": "includeDpgfReference",
             "in": "query",
-            "description": "Inclure la présence d’une référence DPGF dans l’affaire lorsque WebMCP est activé.",
+            "description": "Joindre hasDpgfReference à la réponse : au moins un poste de la liste porte une quantité DPGF.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemsIncludeDpgfReferenceParameter"

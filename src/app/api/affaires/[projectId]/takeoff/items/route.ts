@@ -1,6 +1,5 @@
 import { ok, toErrorResponse } from "@/lib/http/api-response";
 import { uuidRouteParamsOr404 } from "@/lib/http/request";
-import { atelierPilotMode } from "@/lib/takeoff/atelier-sdk-pilot";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { readAffaireItemTable } from "@/lib/takeoff/item-table-server";
 
@@ -9,8 +8,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
   try {
     const { projectId } = await uuidRouteParamsOr404(params, "Affaire introuvable.", "projectId");
     const query = new URL(request.url).searchParams;
-    const includeDpgfReference = query.get("includeDpgfReference") === "1"
-      && (process.env.MERGEONE_WEBMCP === "1" || atelierPilotMode() === "sdk");
+    // Whether the list holds a DPGF quantity anywhere: the table's DPGF columns follow it, and the page's tools read it.
+    const includeDpgfReference = query.get("includeDpgfReference") === "1";
     const includeProofPlanNames = query.get("proofPlanNames") === "1";
     const includeListOrigin = query.get("listOrigin") === "1";
     const includeGapUnit = query.get("gapUnit") === "1";
