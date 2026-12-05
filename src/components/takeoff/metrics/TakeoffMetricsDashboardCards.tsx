@@ -43,7 +43,7 @@ export function ReliabilityFigures({ data }: { data: TakeoffMetricsReliability }
   );
 }
 
-export function PilotStatusBadge({
+function PilotStatusBadge({
   killSwitchEnabled,
 }: {
   killSwitchEnabled: boolean;
@@ -91,14 +91,8 @@ export function PilotDecisionCard({
   data: TakeoffPilotGoNoGo;
 }) {
   return (
-    <RegisterCard
-      title={
-        <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
-          Décision go/no-go
-          <Badge variant={DECISION_VARIANT[data.status]}>{data.label}</Badge>
-        </span>
-      }
-    >
+    // The decision beside the title, not inside it: the heading names the card, the badge says where it stands.
+    <RegisterCard title="Décision go/no-go" actions={<Badge variant={DECISION_VARIANT[data.status]}>{data.label}</Badge>}>
       <p className="text-sm text-muted-foreground">{data.summary}</p>
       <div className="-mx-6 -mb-4 mt-4">
         <RegisterTableScroll label="Critères go/no-go">

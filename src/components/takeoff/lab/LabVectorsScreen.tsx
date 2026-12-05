@@ -75,6 +75,8 @@ export function LabVectorsScreen() {
   const [campaignEdited, setCampaignEdited] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
   const [run, setRun] = useState<LabRun | null>(null);
+  // The classement's fold, once the member or a result decided it: a classement just finished or shown opens it.
+  const [resultsFolded, setResultsFolded] = useState<boolean | undefined>(undefined);
   // The last reading answered, with the (document, page, run) it answers.
   const [answered, setAnswered] = useState<{ key: string; reading: LabVectorPage | null; error: string | null } | null>(null);
   const readingKey = JSON.stringify([documentId, page, runId]);
@@ -150,6 +152,7 @@ export function LabVectorsScreen() {
       setHidden(new Set());
       setRun(shown);
       setRunId(shown.id);
+      setResultsFolded(false);
     } catch (error) {
       setLaunchError(errorMessage(error));
     }
@@ -223,6 +226,7 @@ export function LabVectorsScreen() {
       if (result.document.id === selection.current.documentId && (result.crop?.page ?? 1) === selection.current.page) {
         setRun(result);
         setRunId(result.id);
+        setResultsFolded(false);
       } else {
         setLaunchNotice(`Ce classement porte sur une autre sélection (${result.document.id}, page ${result.crop?.page ?? 1}) : retrouvez-le dans l’historique de ce document.`);
       }
@@ -251,24 +255,31 @@ export function LabVectorsScreen() {
   usePageStatus(document ? { sheet: document.label, scale: trustedScale, page: pagePosition(page, document.pages) } : null);
   const launchLine = blocked ?? `${pending} groupe${pending > 1 ? "s" : ""} sans classe par mots-clés · page ${page} · campagne ${campaign}.`;
 
-  // The page's facts, one quiet strip at the top of the canvas, clear of the plan's centre.
-  const facts = reading ? (
-    <WorkspaceStrip className="flex-wrap text-xs">
-      {scale ? (
-        <Badge variant={scale.status === "unverified" ? "warning" : "neutral"}>
-          <StateSign kind={scale.status === "unverified" ? "proposed" : "validated"} />
-          Échelle {scale.denominator ? `1/${formatDenominator(scale.denominator)} ` : ""}{SCALE_LABELS[scale.status]}
-        </Badge>
-      ) : null}
-      {reading.detection != null ? <span className="typo-data px-2">Détection {Math.round(reading.detection * 100)} %</span> : null}
-      <span aria-live="polite" className="typo-data px-2 text-muted-foreground">{shownGroups.length} / {groups.length} éléments affichés</span>
-      {reading.segments.capped ? (
-        <span className="px-2 text-warning">Géométrie coupée : {formatInteger(reading.segments.shown)} / {formatInteger(reading.segments.total)} segments</span>
-      ) : null}
-      <ul aria-label="Longueurs mesurées" className="m-0 flex list-none flex-wrap items-center gap-x-4 p-0 px-2">
-        {networks.map(([network, metres]) => <li key={network} className="typo-data text-foreground">{network} {lengthText(metres)}</li>)}
-        {networks.length === 0 ? <li className="text-muted-foreground">Aucun réseau mesuré</li> : null}
-      </ul>
+  // The page's facts, one quiet strip at the top of the canvas, clear of the plan's centre. Named, as a pane of F6, and
+  // kept while another page is read: the plan's free area, which « Ajuster » fits, does not change with the page.
+  const facts = document ? (
+    <WorkspaceStrip label="Lecture vectorielle" className="flex-wrap text-xs">
+      {reading ? (
+        <>
+          {scale ? (
+            <Badge variant={scale.status === "unverified" ? "warning" : "neutral"}>
+              <StateSign kind={scale.status === "unverified" ? "proposed" : "validated"} />
+              Échelle {scale.denominator ? `1/${formatDenominator(scale.denominator)} ` : ""}{SCALE_LABELS[scale.status]}
+            </Badge>
+          ) : null}
+          {reading.detection != null ? <span className="typo-data px-2">Détection {Math.round(reading.detection * 100)} %</span> : null}
+          <span aria-live="polite" className="typo-data px-2 text-muted-foreground">{shownGroups.length} / {groups.length} éléments affichés</span>
+          {reading.segments.capped ? (
+            <span className="px-2 text-warning">Géométrie coupée : {formatInteger(reading.segments.shown)} / {formatInteger(reading.segments.total)} segments</span>
+          ) : null}
+          <ul aria-label="Longueurs mesurées" className="m-0 flex list-none flex-wrap items-center gap-x-4 p-0 px-2">
+            {networks.map(([network, metres]) => <li key={network} className="typo-data text-foreground">{network} {lengthText(metres)}</li>)}
+            {networks.length === 0 ? <li className="text-muted-foreground">Aucun réseau mesuré</li> : null}
+          </ul>
+        </>
+      ) : (
+        <span className="typo-data px-2 text-muted-foreground">{readingError ? "indisponible" : "en cours…"}</span>
+      )}
     </WorkspaceStrip>
   ) : null;
 
@@ -283,7 +294,8 @@ export function LabVectorsScreen() {
           <Button className="w-full" leftIcon={<Sparkles />} loading={launching} disabled={Boolean(blocked)} onClick={() => void launch()}>
             Classer avec Decisions
           </Button>
-          <OneLine as="p" className="text-xs text-muted-foreground">{launchLine}</OneLine>
+          {/* Whole at every width: a reason that blocks the classement is read, never guessed from an ellipsis. */}
+          <p className="m-0 text-xs break-words text-muted-foreground">{launchLine}</p>
         </div>
       )}
     >
@@ -307,7 +319,7 @@ export function LabVectorsScreen() {
           {campaignInvalid ? <p id={`${fieldId}-campaign-error`} className="m-0 text-xs text-danger">{LAB_CAMPAIGN_ERROR}</p> : null}
         </LabField>
       </LabStep>
-      <LabStep index={2} title="Calques et couleurs" fact={reading ? `${shownGroups.length} / ${groups.length}` : undefined}>
+      <LabStep index={2} title="Groupes affichés" fact={reading ? `${shownGroups.length} / ${groups.length}` : undefined}>
         <div role="toolbar" aria-label="Sélection des groupes" className="-mx-2 flex flex-wrap gap-1">
           <Button size="xs" variant="ghost" leftIcon={<EyeOff />} disabled={!reading} onClick={() => setHidden(new Set(groups.map((group) => group.id)))}>Tout masquer</Button>
           <Button size="xs" variant="ghost" leftIcon={<Eye />} disabled={!reading} onClick={() => setHidden(new Set())}>Tout afficher</Button>
@@ -373,7 +385,7 @@ export function LabVectorsScreen() {
   return (
     <Workspace
       canvasLabel="Plan et groupes de tracés"
-      canvas={<LabPdfCanvas label="Plan et groupes de tracés" url={url} page={page} view={pdfView} overlay={overlay} />}
+      canvas={<LabPdfCanvas url={url} page={page} view={pdfView} overlay={overlay} />}
       top={<LabScreens />}
       topEnd={<LabStateStrip />}
       notice={(
@@ -386,10 +398,11 @@ export function LabVectorsScreen() {
           {run?.stop ? <WorkspaceNote tone="warning">{run.stop.message}</WorkspaceNote> : null}
         </>
       )}
-      start={<aside aria-label="Calques et couleurs" className="flex min-h-0 flex-col">{layers}</aside>}
+      start={layers}
       end={(
         <>
-          <WorkspacePanel title="Classement Decisions" bodyClassName={workspaceContent.flush}>
+          <WorkspacePanel title="Classement Decisions" bodyClassName={workspaceContent.flush} collapsed={resultsFolded}
+            onCollapsedChange={setResultsFolded}>
             {run ? (
               <OneLine as="p" className="typo-data m-0 border-b border-border-subtle px-4 py-2 text-muted-foreground">
                 {`${new Date(run.created_at).toLocaleString("fr-FR")} · ${promptVersionLabel(run.prompt.version)}`}

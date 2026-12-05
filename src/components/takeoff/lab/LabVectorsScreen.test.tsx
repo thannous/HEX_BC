@@ -26,11 +26,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LabRun, LabRunSummary, LabState, LabVectorPage } from "@/lib/takeoff/lab/contracts";
 
-const { vectorsMock, runsMock, runMock } = vi.hoisted(() => ({ vectorsMock: vi.fn(), runsMock: vi.fn(), runMock: vi.fn() }));
+const { vectorsMock, runsMock, runMock, launchMock } = vi.hoisted(() => ({ vectorsMock: vi.fn(), runsMock: vi.fn(), runMock: vi.fn(), launchMock: vi.fn() }));
 
 vi.mock("@/components/takeoff/lab/lab-api", async (importActual) => {
   const actual = await importActual<typeof import("@/components/takeoff/lab/lab-api")>();
-  return { ...actual, labApi: { ...actual.labApi, vectors: vectorsMock, runs: runsMock, run: runMock } };
+  return { ...actual, labApi: { ...actual.labApi, vectors: vectorsMock, runs: runsMock, run: runMock, launch: launchMock } };
 });
 vi.mock("@/components/takeoff/lab/LabPdfCanvas", () => ({ LabPdfCanvas: () => null }));
 
@@ -121,6 +121,7 @@ beforeEach(() => {
       : Promise.resolve(reading(documentId, page, runId ?? null))));
   runsMock.mockReset().mockResolvedValue([SUMMARY_A]);
   runMock.mockReset();
+  launchMock.mockReset();
 });
 
 afterEach(() => {
@@ -198,6 +199,39 @@ describe("LabVectorsScreen", () => {
     await waitFor(() => expect(screen.getByRole("region", { name: "Classement Decisions" }).textContent).toContain("takeoff-vector-groups-v1"));
     expect(screen.getByRole("button", { name: "Afficher" }).closest("tr")).toHaveAttribute("aria-current", "true");
     expect(screen.queryByText("Cet essai porte sur une autre page ou un autre document.")).toBeNull();
+  });
+
+  // Redesign review: one landmark per thing, named once; the page's facts a named pane that stays while a page is read.
+  it("names the layers once and keeps the page's facts as one named strip while a page is read", async () => {
+    const held = deferred<LabVectorPage>();
+    vectorsMock.mockReset().mockReturnValueOnce(held.promise);
+    render(<LabVectorsScreen />);
+    expect(screen.getAllByRole("region", { name: "Calques et couleurs" })).toHaveLength(1);
+    expect(screen.queryAllByRole("complementary")).toHaveLength(0);
+    const facts = screen.getByRole("group", { name: "Lecture vectorielle" });
+    expect(facts).toHaveTextContent("en cours…");
+
+    await act(async () => {
+      held.resolve(PAGE_1);
+      await held.promise;
+    });
+    expect(screen.getByRole("group", { name: "Lecture vectorielle" })).toBe(facts);
+    expect(within(facts).getByText("Échelle 1/50 vérifiée par une cote")).toBeTruthy();
+  });
+
+  it("shows the classement the member just asked for, even in a folded panel", async () => {
+    vectorsMock.mockResolvedValue(PAGE_1);
+    launchMock.mockResolvedValue(RUN_A);
+    render(<LabVectorsScreen />);
+    const classify = screen.getByRole("button", { name: "Classer avec Decisions" });
+    await waitFor(() => expect(classify).toBeEnabled());
+    const results = screen.getByRole("button", { name: "Classement Decisions" });
+    fireEvent.click(results);
+    expect(results).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(classify);
+    await waitFor(() => expect(launchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(results).toHaveAttribute("aria-expanded", "true"));
   });
 
   it("shows and acts on a page's reading only once the asked document, page and run answered", async () => {

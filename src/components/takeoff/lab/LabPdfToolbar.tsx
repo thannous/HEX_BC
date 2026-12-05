@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, Maximize, Minus, Plus } from "lucide-react";
+import { useCallback, useId, useState } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, Maximize, Minus, Plus, ZoomIn } from "lucide-react";
 
 import {
   WorkspaceToolbar, WorkspaceToolbarSeparator, WorkspaceToolbarText, WorkspaceToolButton, WorkspaceToolLink,
@@ -36,22 +36,31 @@ export function useLabPdfView(): LabPdfView {
 
 /**
  * The plan's toolbar, along the bottom of the workspace: the screen's own tools first (`children`), then the page
- * position, « Ouvrir le PDF », and the zoom (− / 100 % / + / Ajuster).
+ * position, « Ouvrir le PDF », and the zoom (− / 100 % / + / Ajuster). One toolbar whatever it holds, so the tool
+ * that has the focus keeps it when the plan comes or goes, or the width crosses a breakpoint.
  */
-export function LabPdfToolbar({ view, url, page, onPageChange, label = "Outils du plan", children }: Readonly<{
+export function LabPdfToolbar({ view, url, page, onPageChange, label = "Outils du plan", plan = true, fold = false, status, children }: Readonly<{
   /** Names the toolbar; a screen whose own tools lead it names it after them. */
   label?: string;
   view: LabPdfView;
   url: string | null;
   page: number;
   onPageChange?: (page: number) => void;
+  /** Whether a plan is shown: without one the bar holds the screen's own tools only. */
+  plan?: boolean;
+  /** Where the screen's own tools leave no room (a narrow workspace): the plan's tools fold behind « Outils du plan »,
+   *  which opens them in a row of their own above the bar. They never vanish. */
+  fold?: boolean;
+  /** One line right above the bar, kept mounted: what the screen's tools just did, or how their keys work. */
+  status?: React.ReactNode;
   children?: React.ReactNode;
 }>) {
+  const [open, setOpen] = useState(false);
+  const rowId = useId();
   const ready = view.pages > 0;
-  return (
-    <WorkspaceToolbar label={label}>
-      {children}
-      {children ? <WorkspaceToolbarSeparator /> : null}
+  const folded = plan && fold;
+  const tools = plan ? (
+    <>
       {onPageChange && view.pages > 1 ? (
         <>
           <WorkspaceToolButton label="Page précédente" icon={<ChevronLeft aria-hidden="true" />} disabled={page <= 1}
@@ -68,6 +77,25 @@ export function LabPdfToolbar({ view, url, page, onPageChange, label = "Outils d
         icon={<span className="typo-data min-w-10 text-center">{Math.round((view.zoom ?? view.fit) * 100)} %</span>} />
       <WorkspaceToolButton label="Zoom avant" icon={<Plus aria-hidden="true" />} disabled={!ready} onClick={() => view.zoomBy(1.25)} />
       <WorkspaceToolButton label="Ajuster" icon={<Maximize aria-hidden="true" />} disabled={!ready} onClick={() => view.setZoom(null)} />
-    </WorkspaceToolbar>
+    </>
+  ) : null;
+  return (
+    // Only the bars and the line take the pointer: the gaps between them leave it to the plan.
+    <div className="pointer-events-none flex max-w-full min-w-0 flex-col items-center gap-2 *:pointer-events-auto *:max-w-full">
+      {folded ? (
+        <div id={rowId} hidden={!open}>
+          <WorkspaceToolbar label="Outils du plan">{tools}</WorkspaceToolbar>
+        </div>
+      ) : null}
+      {status}
+      <WorkspaceToolbar label={label}>
+        {children}
+        {children && plan ? <WorkspaceToolbarSeparator /> : null}
+        {folded ? (
+          <WorkspaceToolButton label="Outils du plan" icon={<ZoomIn aria-hidden="true" />} expanded={open} controls={rowId}
+            onClick={() => setOpen((value) => !value)} />
+        ) : tools}
+      </WorkspaceToolbar>
+    </div>
   );
 }

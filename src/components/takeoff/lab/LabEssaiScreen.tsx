@@ -65,6 +65,8 @@ export function LabEssaiScreen() {
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [run, setRun] = useState<LabRun | null>(null);
+  // The results' fold, once the member or a result decided it: a run just launched or shown opens them.
+  const [resultsFolded, setResultsFolded] = useState<boolean | undefined>(undefined);
   const [history, setHistory] = useState<LabRunSummary[]>([]);
   const [resultsWidth, setResultsWidth] = useState(620);
   const pdfView = useLabPdfView();
@@ -202,6 +204,7 @@ export function LabEssaiScreen() {
       };
       const result = await labApi.launch(body);
       setRun(result);
+      setResultsFolded(false);
       await Promise.all([refresh(), loadHistory()]);
     } catch (error) {
       setLaunchError(errorMessage(error));
@@ -213,6 +216,7 @@ export function LabEssaiScreen() {
   async function showRun(id: string) {
     try {
       setRun(await labApi.run(id));
+      setResultsFolded(false);
     } catch (error) {
       setLaunchError(errorMessage(error));
     }
@@ -238,7 +242,8 @@ export function LabEssaiScreen() {
           <Button className="w-full" leftIcon={<Play />} loading={launching} disabled={Boolean(blocked)} onClick={() => void launch()}>
             {launchLabel}
           </Button>
-          <OneLine as="p" className="text-xs text-muted-foreground">{launchLine}</OneLine>
+          {/* Whole at every width: a reason that blocks the launch is read, never guessed from an ellipsis. */}
+          <p className="m-0 text-xs break-words text-muted-foreground">{launchLine}</p>
         </div>
       )}
     >
@@ -409,7 +414,7 @@ export function LabEssaiScreen() {
     <Workspace
       canvasLabel="Plan de l’essai"
       canvas={(
-        <LabPdfCanvas label="Plan de l’essai" url={url} page={page} view={pdfView}
+        <LabPdfCanvas url={url} page={page} view={pdfView}
           onDocument={(value) => { pdf.current = value; setPlanLoaded(value !== null); }}
           box={box} cropMode={cropMode} onBoxChange={(next) => { setBox(next); setCropMode(false); }} />
       )}
@@ -421,12 +426,14 @@ export function LabEssaiScreen() {
           {run?.stop ? <WorkspaceNote tone="warning">{run.stop.message}</WorkspaceNote> : null}
         </>
       )}
-      start={<aside aria-label="Configuration de l’essai" className="flex min-h-0 flex-col">{configuration}</aside>}
+      start={configuration}
       end={(
         <>
           <WorkspacePanel
             title="Résultats bruts"
             bodyClassName={workspaceContent.flush}
+            collapsed={resultsFolded}
+            onCollapsedChange={setResultsFolded}
             actions={run?.status === "stopped" ? <Badge variant="warning"><StateSign kind="proposed" />Arrêté</Badge> : null}
           >
             {run ? (

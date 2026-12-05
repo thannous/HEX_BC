@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
@@ -132,6 +132,13 @@ export type MappingRuleEditorProps = {
   isSubmitting?: boolean;
   onCancel?: () => void;
   onSubmit: (payload: MappingRuleEditorSubmitPayload) => Promise<void> | void;
+  /** Called on every change the member makes, so that the dialog holding the editor knows a rule is being typed. */
+  onEdit?: () => void;
+  /**
+   * What the dialog has to say beside the actions: a refused save, or the question asked before a typed rule is
+   * thrown away. At the start of the actions row, where the eye is after pressing the confirmation.
+   */
+  footerStatus?: ReactNode;
 };
 
 function parsePriorityOrNull(value: string): number | null {
@@ -399,6 +406,8 @@ export function MappingRuleEditor({
   isSubmitting = false,
   onCancel,
   onSubmit,
+  onEdit,
+  footerStatus,
 }: MappingRuleEditorProps) {
   const [state, setState] = useState<MappingRuleEditorFormState>(() =>
     toInitialFormState(mode, initialRule, defaultPriority)
@@ -463,6 +472,7 @@ export function MappingRuleEditor({
       ...previous,
       [key]: value,
     }));
+    onEdit?.();
   }
 
   function clearError<K extends keyof MappingRuleEditorErrors>(key: K) {
@@ -751,7 +761,8 @@ export function MappingRuleEditor({
         </span>
       </label>
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-border-subtle pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-4">
+        {footerStatus ? <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-2">{footerStatus}</div> : null}
         {onCancel ? (
           <Button
             variant="outline"

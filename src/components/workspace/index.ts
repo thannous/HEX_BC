@@ -1,6 +1,7 @@
 export {
   useWorkspaceNarrow, Workspace, WORKSPACE_PANE_ATTRIBUTE, type WorkspaceEndResize, type WorkspaceProps,
 } from "./Workspace";
+export { bareKeyMayDecide } from "./bareKey";
 export { workspaceContent } from "./WorkspaceContent";
 export { sameWorkspaceArea, WorkspaceFreeArea, workspaceFreeArea, type WorkspaceArea } from "./WorkspaceFreeArea";
 export { WorkspaceNav, type WorkspaceNavItem } from "./WorkspaceNav";

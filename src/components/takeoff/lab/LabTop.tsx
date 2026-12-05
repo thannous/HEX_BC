@@ -3,7 +3,6 @@
 import { usePathname } from "next/navigation";
 
 import { Badge } from "@/components/ui/badge";
-import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WorkspaceNav, WorkspaceNote, WorkspaceStrip } from "@/components/workspace";
@@ -59,8 +58,8 @@ export function LabStateStrip() {
 }
 
 /**
- * The lab's warning (« Dataset non configuré… », a failed refresh), for the Workspace's `notice` slot: one line,
- * the whole text in its title (the launch button's reason gives it in full).
+ * The lab's warning (« Dataset non configuré… », a failed refresh), for the Workspace's `notice` slot: whole at every
+ * width, wrapping rather than cut, since it says why nothing can be launched.
  */
 export function LabShellNote() {
   const { state, refreshError } = useTakeoffLab();
@@ -68,7 +67,8 @@ export function LabShellNote() {
   if (!message) return null;
   return (
     <WorkspaceNote tone="warning">
-      <OneLine>{message}</OneLine>
+      <StateSign kind="proposed" />
+      <span className="min-w-0 break-words">{message}</span>
     </WorkspaceNote>
   );
 }

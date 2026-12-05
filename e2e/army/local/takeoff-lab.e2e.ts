@@ -248,6 +248,8 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
   const progress = (text: string) => expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText(text);
   await progress("0 / 4 évalués · 0 bon · 0 pas bon · 4 à parcourir");
   await noPageScroll(browser);
+  // The keys decide from the work, never from the screens' navigation the link just clicked may still hold.
+  await screen.getByRole("heading", "Un résultat. Votre verdict.").click();
   await browser.keyboard.press("g");
   await progress("1 / 4 évalués · 1 bon · 0 pas bon · 3 à parcourir");
   await browser.keyboard.press("g");

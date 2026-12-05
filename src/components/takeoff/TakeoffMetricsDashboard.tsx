@@ -22,6 +22,7 @@ import {
 import {
   LevelSelector,
   PeriodSelector,
+  periodName,
 } from "@/components/takeoff/metrics/TakeoffMetricsDashboardControls";
 import {
   CorrectionByLevelTable,
@@ -69,8 +70,6 @@ async function fetcher<T>(url: string): Promise<T> {
 
 const PAGE_DESCRIPTION =
   "Observabilité des extractions, des coûts, des corrections humaines et du pilote client.";
-
-const PERIOD_NAMES: Record<TakeoffMetricsPeriod, string> = { "7d": "7 jours", "30d": "30 jours", "90d": "90 jours" };
 
 /** Reading content: the page keeps the board's measure, its cards two by two from 80rem where they are short. */
 function MetricsPage({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
@@ -140,7 +139,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
         <PilotCard pilot={data.pilot} />
       </Pair>
 
-      <RegisterCard title="Chiffres de la période" fact={PERIOD_NAMES[period]}>
+      <RegisterCard title="Chiffres de la période" fact={periodName(period)}>
         <KeyFigureGrid>
           <KeyFigure
             size="atelier"

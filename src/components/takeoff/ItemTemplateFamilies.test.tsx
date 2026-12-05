@@ -59,4 +59,39 @@ describe("ItemTemplateFamilies", () => {
     expect(screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Préparé par l’assistant · à vérifier")).toBeVisible();
   });
+
+  it("keeps the mark of a prepared line when its details are folded", () => {
+    render(<Editor prepared={new Set(["cu-22"])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22" }));
+    const line = screen.getByRole("row", { name: "Poste cu-22" });
+    expect(within(line).getByText("Préparé par l’assistant · à vérifier")).toBeVisible();
+  });
+
+  it("keeps a card in its place and its typed new line while lines are added elsewhere", () => {
+    const three = {
+      title: "Plomberie d’essai",
+      families: [
+        { id: "reseaux", title: "Réseaux", lines: [] },
+        { id: "appareils", title: "Appareils", lines: [] },
+        { id: "accessoires", title: "Accessoires", lines: [] },
+      ],
+    } as unknown as ItemTemplateDefinition;
+    function ThreeFamilies() {
+      const [current, setCurrent] = useState(three);
+      return <ItemTemplateFamilies definition={current} setDefinition={setCurrent} usedLineIds={[]} />;
+    }
+    render(<ThreeFamilies />);
+    const appareils = screen.getByRole("region", { name: "Appareils" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Nouveau poste de Appareils" }), { target: { value: "Lavabo" } });
+
+    for (const label of ["Clapet", "Vanne", "Purgeur"]) {
+      fireEvent.change(screen.getByRole("textbox", { name: "Nouveau poste de Accessoires" }), { target: { value: label } });
+      fireEvent.click(screen.getByRole("button", { name: "Ajouter à Accessoires" }));
+    }
+
+    expect(within(screen.getByRole("region", { name: "Accessoires" })).getByText("3 postes")).toBeVisible();
+    // The same card, not a new one: what was typed in it is still there.
+    expect(screen.getByRole("region", { name: "Appareils" })).toBe(appareils);
+    expect(screen.getByRole("textbox", { name: "Nouveau poste de Appareils" })).toHaveValue("Lavabo");
+  });
 });

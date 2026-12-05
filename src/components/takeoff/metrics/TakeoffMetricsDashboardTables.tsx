@@ -47,7 +47,7 @@ export function ErrorsTable({ errors }: { errors: TakeoffMetricsErrorEntry[] }) 
   }
 
   return (
-    <RegisterTableScroll label="Top codes erreur">
+    <RegisterTableScroll label="Tableau des codes erreur">
       <table className="register-table" data-register="synthese">
         <thead>
           <tr>
@@ -76,7 +76,7 @@ export function RecentJobsTable({ jobs }: { jobs: TakeoffMetricsRecentJob[] }) {
   }
 
   return (
-    <RegisterTableScroll label="Extractions récentes">
+    <RegisterTableScroll label="Tableau des extractions récentes">
       <table className="register-table min-w-[40rem]" data-register="synthese">
         <thead>
           <tr>
@@ -115,7 +115,7 @@ export function CostByLevelTable({ data }: { data: TakeoffMetricsCostByLevel[] }
   }
 
   return (
-    <RegisterTableScroll label="Coût par niveau">
+    <RegisterTableScroll label="Tableau des coûts par niveau">
       <table className="register-table" data-register="synthese">
         <thead>
           <tr>
@@ -154,7 +154,7 @@ export function CorrectionEventsTable({
   }
 
   return (
-    <RegisterTableScroll label="Corrections enregistrées">
+    <RegisterTableScroll label="Tableau des corrections enregistrées">
       <table className="register-table" data-register="synthese">
         <thead>
           <tr>
@@ -185,7 +185,7 @@ export function CorrectionByLevelTable({
   }
 
   return (
-    <RegisterTableScroll label="Lecture métier par niveau">
+    <RegisterTableScroll label="Tableau de la lecture métier par niveau">
       <table className="register-table" data-register="synthese">
         <thead>
           <tr>
@@ -220,7 +220,7 @@ export function RuleForcingTable({ data }: { data: TakeoffRuleForcingMetrics }) 
     <div>
       <p className="max-w-4xl px-6 pb-4 text-sm text-muted-foreground">{TAKEOFF_RULE_FORCING_GUIDE}</p>
       {data.forcedLines === 0 ? <RegisterCardNote>Aucune ligne forcée sur la période.</RegisterCardNote> : null}
-      <RegisterTableScroll label="Forçages par règle">
+      <RegisterTableScroll label="Tableau des forçages par règle">
         <table className="register-table min-w-[40rem]" data-register="synthese">
           <thead>
             <tr>
@@ -267,7 +267,7 @@ export function PilotWeeklyTable({
   }
 
   return (
-    <RegisterTableScroll label="Suivi hebdo pilote">
+    <RegisterTableScroll label="Tableau du suivi hebdo pilote">
       <table className="register-table min-w-[40rem]" data-register="synthese">
         <thead>
           <tr>

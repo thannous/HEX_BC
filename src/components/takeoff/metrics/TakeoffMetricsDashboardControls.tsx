@@ -10,6 +10,11 @@ const PERIOD_LABELS: Record<TakeoffMetricsPeriod, { short: string; long: string 
   "90d": { short: "90j", long: "90 jours" },
 };
 
+/** A period's whole name, « 30 jours »: what the period buttons are named by and what the figures' card says. */
+export function periodName(period: TakeoffMetricsPeriod) {
+  return PERIOD_LABELS[period].long;
+}
+
 const LEVEL_FILTER_OPTIONS: Array<{ value: "all" | TakeoffLevel; label: string }> = [
   { value: "all", label: "Tous niveaux" },
   { value: "A", label: "Niveau A" },
