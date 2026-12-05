@@ -1,18 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 import useSWR from "swr";
 
 import { LoadingState } from "@/components/layout/loading-state";
-import { PageHeader } from "@/components/layout/page-header";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Card } from "@/components/ui/card";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
+import { RegisterCard, RegisterCardNote } from "@/components/ui/register-card";
+import { RegisterPageHeader } from "@/components/ui/register-page-header";
 
 import {
-  MetricCard,
+  PilotCard,
   PilotDecisionCard,
-  PilotStatusBadge,
-  ReliabilityCards,
+  ReliabilityFigures,
 } from "@/components/takeoff/metrics/TakeoffMetricsDashboardCards";
 import {
   JobTrendChart,
@@ -66,28 +67,28 @@ async function fetcher<T>(url: string): Promise<T> {
   return json.data as T;
 }
 
-const PAGE_TITLE = "Suivi des métrés";
 const PAGE_DESCRIPTION =
   "Observabilité des extractions, des coûts, des corrections humaines et du pilote client.";
 
-function MetricsLoadingState() {
+const PERIOD_NAMES: Record<TakeoffMetricsPeriod, string> = { "7d": "7 jours", "30d": "30 jours", "90d": "90 jours" };
+
+/** Reading content: the page keeps the board's measure, its cards two by two from 80rem where they are short. */
+function MetricsPage({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader eyebrow="Administration" title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
-      <LoadingState label="Chargement des métriques…" className="py-12" />
+    <div className="mx-auto min-w-0 max-w-[70rem] space-y-6">
+      <RegisterPageHeader
+        meta="Administration · Métré"
+        title="Suivi des métrés"
+        description={PAGE_DESCRIPTION}
+        actions={actions}
+      />
+      {children}
     </div>
   );
 }
 
-function MetricsErrorState({ message }: { message: string }) {
-  return (
-    <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader eyebrow="Administration" title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
-      <Alert variant="danger">
-        <AlertDescription>{message}</AlertDescription>
-      </Alert>
-    </div>
-  );
+function Pair({ children, columns = "min-[80rem]:grid-cols-2" }: { children: ReactNode; columns?: string }) {
+  return <div className={`grid items-start gap-6 ${columns}`}>{children}</div>;
 }
 
 export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
@@ -102,288 +103,190 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
   );
 
   if (isLoading) {
-    return <MetricsLoadingState />;
+    return (
+      <MetricsPage>
+        <RegisterCard title="Chiffres de la période">
+          <LoadingState label="Chargement des métriques…" className="py-12" />
+        </RegisterCard>
+      </MetricsPage>
+    );
   }
 
   if (error || !data) {
-    return <MetricsErrorState message={error?.message ?? "Impossible de charger les métriques."} />;
+    return (
+      <MetricsPage>
+        <RegisterCard flush title="Chiffres de la période">
+          <RegisterCardNote role="alert">{error?.message ?? "Impossible de charger les métriques."}</RegisterCardNote>
+        </RegisterCard>
+      </MetricsPage>
+    );
   }
 
+  const terminalJobs = data.kpis.completedJobs + data.kpis.failedJobs + data.kpis.canceledJobs;
+  const calibration = data.calibration;
+
   return (
-    <div className="mx-auto min-w-0 max-w-6xl space-y-6">
-      <PageHeader
-        className="mb-0 sm:mb-0"
-        eyebrow="Administration"
-        title={PAGE_TITLE}
-        description={PAGE_DESCRIPTION}
-        actions={
-          <>
-            <PeriodSelector value={period} onChange={setPeriod} />
-            <LevelSelector value={level} onChange={setLevel} />
-            <p className="w-full text-xs text-muted-foreground md:w-auto">
-              {formatGeneratedAt(data.generatedAt)}
-            </p>
-          </>
-        }
-      />
-
-      <section className="grid gap-6 xl:grid-cols-[0.95fr_1.3fr] animate-slide-in stagger-2">
-        <Card className="p-card">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground-secondary">
-                Pilote client
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                État du pilote et définition partagée des signaux de décision.
-              </p>
-            </div>
-            <PilotStatusBadge killSwitchEnabled={data.pilot.killSwitchEnabled} />
-          </div>
-
-          <dl className="mt-4 space-y-4 text-sm">
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Interrupteur de sécurité
-              </dt>
-              <dd className="mt-1 font-mono text-foreground-secondary">
-                {data.pilot.killSwitchFlagKey}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Proxy de satisfaction
-              </dt>
-              <dd className="mt-1 text-foreground-secondary">
-                {data.pilot.satisfactionLabel}
-              </dd>
-              <dd className="mt-1 text-xs text-muted-foreground">
-                {data.pilot.satisfactionDefinition}
-              </dd>
-            </div>
-          </dl>
-        </Card>
-
+    <MetricsPage
+      actions={
+        <>
+          <PeriodSelector value={period} onChange={setPeriod} />
+          <LevelSelector value={level} onChange={setLevel} />
+          <p className="typo-data text-muted-foreground">{formatGeneratedAt(data.generatedAt)}</p>
+        </>
+      }
+    >
+      <Pair columns="min-[80rem]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <PilotDecisionCard data={data.pilot.goNoGo} />
-      </section>
+        <PilotCard pilot={data.pilot} />
+      </Pair>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6 animate-slide-in stagger-2">
-        <MetricCard
-          label="Total extractions"
-          value={String(data.kpis.totalJobs)}
-          hint={`${data.kpis.completedJobs} complètes, ${data.kpis.failedJobs} échouées`}
-        />
-        <MetricCard
-          label="Taux de succès"
-          value={`${formatPercent(data.kpis.successRate)} %`}
-          hint={`${data.kpis.completedJobs} / ${data.kpis.completedJobs + data.kpis.failedJobs + data.kpis.canceledJobs} terminaux`}
-          variant={
-            data.kpis.successRate >= 90
-              ? "success"
-              : data.kpis.successRate >= 70
-                ? "warning"
-                : "danger"
-          }
-        />
-        <MetricCard
-          label="Durée moyenne"
-          value={formatDurationMs(data.kpis.avgDurationMs)}
-          hint="Extractions complètes uniquement"
-        />
-        <MetricCard
-          label="Coût total"
-          value={formatCostCents(data.kpis.totalCostCents)}
-          hint={`Moy. ${formatCostCents(data.kpis.avgCostCentsPerJob)} / extraction`}
-        />
-        <MetricCard
-          label="Score automatique moyen"
-          value={formatConfidence(data.kpis.avgConfidence)}
-          hint="Signal automatique, pas une preuve de justesse"
-        />
-        <MetricCard
-          label="Lignes / extraction"
-          value={formatDecimal(data.kpis.avgItemsPerJob)}
-          hint="Moyenne sur la période"
-        />
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6 animate-slide-in stagger-2">
-        <MetricCard
-          label="Dossiers corrigés"
-          value={formatNumber(data.corrections.kpis.correctedJobs)}
-          hint={`${formatPercent(data.corrections.kpis.correctionRate)} % des dossiers exploitables`}
-          variant={data.corrections.kpis.correctedJobs > 0 ? "warning" : "default"}
-        />
-        <MetricCard
-          label="Validation rapide"
-          value={formatNumber(data.corrections.kpis.quicklyValidatedJobs)}
-          hint={`${formatPercent(data.corrections.kpis.quickValidationRate)} % validés après revue`}
-          variant={data.corrections.kpis.quicklyValidatedJobs > 0 ? "success" : "default"}
-        />
-        <MetricCard
-          label="Sans retouche"
-          value={formatNumber(data.corrections.kpis.untouchedSuccessfulJobs)}
-          hint="Dossiers terminés/appliqués sans action explicite"
-        />
-        <MetricCard
-          label="Événements de correction"
-          value={formatNumber(data.corrections.kpis.totalEvents)}
-          hint="Historique consolidé des corrections humaines"
-        />
-        <MetricCard
-          label="Lignes à score élevé corrigées"
-          value={
-            data.calibration.appliedHighScoreItems > 0
-              ? `${formatPercent(data.calibration.appliedHighScoreMaterialCorrectionRate)} %`
-              : "-"
-          }
-          // TI-681: the sample size n first, then how to read the rate (an indicator, never a reliability bound).
-          hint={`${
-            data.calibration.status === "no_data"
-              ? `n = 0 : aucune ligne appliquée avec score ≥ ${formatConfidence(TAKEOFF_HIGH_SCORE_THRESHOLD)}`
-              : data.calibration.status === "insufficient"
-                ? `n = ${formatNumber(data.calibration.appliedHighScoreItems)} : ${data.calibration.appliedHighScoreMateriallyCorrectedItems}/${data.calibration.appliedHighScoreItems} corrigées · seulement ${data.calibration.appliedHighScoreItems}/${data.calibration.minimumSampleSize} lignes appliquées`
-                : `n = ${formatNumber(data.calibration.appliedHighScoreItems)} : ${data.calibration.appliedHighScoreMateriallyCorrectedItems}/${data.calibration.appliedHighScoreItems} lignes appliquées avec score ≥ ${formatConfidence(TAKEOFF_HIGH_SCORE_THRESHOLD)} corrigées`
-          }.${data.calibration.status === "no_data" ? "" : ` ${TAKEOFF_HIGH_SCORE_RATE_NOTE}`}`}
-          variant={
-            data.calibration.status !== "sufficient"
+      <RegisterCard title="Chiffres de la période" fact={PERIOD_NAMES[period]}>
+        <KeyFigureGrid>
+          <KeyFigure
+            size="atelier"
+            label="Total extractions"
+            value={String(data.kpis.totalJobs)}
+            note={`${data.kpis.completedJobs} complètes, ${data.kpis.failedJobs} échouées`}
+          />
+          <KeyFigure
+            size="atelier"
+            label="Taux de succès"
+            value={`${formatPercent(data.kpis.successRate)} %`}
+            note={`${data.kpis.completedJobs} / ${terminalJobs} terminaux`}
+            // A rate against its thresholds: its colour tells whether the extractions hold.
+            tone={data.kpis.successRate >= 90 ? "success" : data.kpis.successRate >= 70 ? "warning" : "danger"}
+          />
+          <KeyFigure
+            size="atelier"
+            label="Durée moyenne"
+            value={formatDurationMs(data.kpis.avgDurationMs)}
+            note="Extractions complètes uniquement"
+          />
+          <KeyFigure
+            size="atelier"
+            label="Coût total"
+            value={formatCostCents(data.kpis.totalCostCents)}
+            note={`Moy. ${formatCostCents(data.kpis.avgCostCentsPerJob)} / extraction`}
+          />
+          <KeyFigure
+            size="atelier"
+            label="Score automatique moyen"
+            value={formatConfidence(data.kpis.avgConfidence)}
+            note="Signal automatique, pas une preuve de justesse"
+          />
+          <KeyFigure
+            size="atelier"
+            label="Lignes / extraction"
+            value={formatDecimal(data.kpis.avgItemsPerJob)}
+            note="Moyenne sur la période"
+          />
+          <KeyFigure
+            size="atelier"
+            label="Dossiers corrigés"
+            value={formatNumber(data.corrections.kpis.correctedJobs)}
+            note={`${formatPercent(data.corrections.kpis.correctionRate)} % des dossiers exploitables`}
+          />
+          <KeyFigure
+            size="atelier"
+            label="Validation rapide"
+            value={formatNumber(data.corrections.kpis.quicklyValidatedJobs)}
+            note={`${formatPercent(data.corrections.kpis.quickValidationRate)} % validés après revue`}
+          />
+          <KeyFigure
+            size="atelier"
+            label="Sans retouche"
+            value={formatNumber(data.corrections.kpis.untouchedSuccessfulJobs)}
+            note="Dossiers terminés/appliqués sans action explicite"
+          />
+          <KeyFigure
+            size="atelier"
+            label="Événements de correction"
+            value={formatNumber(data.corrections.kpis.totalEvents)}
+            note="Historique consolidé des corrections humaines"
+          />
+          <KeyFigure
+            size="atelier"
+            label="Lignes à score élevé corrigées"
+            value={calibration.appliedHighScoreItems > 0
+              ? `${formatPercent(calibration.appliedHighScoreMaterialCorrectionRate)} %`
+              : "-"}
+            // TI-681: the sample size n first, then how to read the rate (an indicator, never a reliability bound).
+            note={`${
+              calibration.status === "no_data"
+                ? `n = 0 : aucune ligne appliquée avec score ≥ ${formatConfidence(TAKEOFF_HIGH_SCORE_THRESHOLD)}`
+                : calibration.status === "insufficient"
+                  ? `n = ${formatNumber(calibration.appliedHighScoreItems)} : ${calibration.appliedHighScoreMateriallyCorrectedItems}/${calibration.appliedHighScoreItems} corrigées · seulement ${calibration.appliedHighScoreItems}/${calibration.minimumSampleSize} lignes appliquées`
+                  : `n = ${formatNumber(calibration.appliedHighScoreItems)} : ${calibration.appliedHighScoreMateriallyCorrectedItems}/${calibration.appliedHighScoreItems} lignes appliquées avec score ≥ ${formatConfidence(TAKEOFF_HIGH_SCORE_THRESHOLD)} corrigées`
+            }.${calibration.status === "no_data" ? "" : ` ${TAKEOFF_HIGH_SCORE_RATE_NOTE}`}`}
+            // The rate against its target: a sample too small is a state to complete, not a pass.
+            tone={calibration.status !== "sufficient"
               ? "warning"
-              : data.calibration.appliedHighScoreMaterialCorrectionRate === 0
+              : calibration.appliedHighScoreMaterialCorrectionRate === 0
                 ? "success"
-                : data.calibration.appliedHighScoreMaterialCorrectionRate <=
-                    TAKEOFF_HIGH_SCORE_MAX_MATERIAL_CORRECTION_RATE
+                : calibration.appliedHighScoreMaterialCorrectionRate <= TAKEOFF_HIGH_SCORE_MAX_MATERIAL_CORRECTION_RATE
                   ? "warning"
-                  : "danger"
-          }
-        />
-        <MetricCard
-          label="Preuves niveau C"
-          value={
-            data.calibration.levelCIncludedItems > 0
-              ? `${formatPercent(data.calibration.levelCLocalizedProofCoverage)} %`
-              : "-"
-          }
-          hint={
-            data.calibration.levelCIncludedItems > 0
-              ? `${data.calibration.levelCLocalizedProofItems}/${data.calibration.levelCIncludedItems} lignes avec preuve et page`
-              : "Aucune ligne niveau C exploitable"
-          }
-          variant={
-            data.calibration.levelCIncludedItems === 0
+                  : "danger"}
+          />
+          <KeyFigure
+            size="atelier"
+            label="Preuves niveau C"
+            value={calibration.levelCIncludedItems > 0 ? `${formatPercent(calibration.levelCLocalizedProofCoverage)} %` : "-"}
+            note={calibration.levelCIncludedItems > 0
+              ? `${calibration.levelCLocalizedProofItems}/${calibration.levelCIncludedItems} lignes avec preuve et page`
+              : "Aucune ligne niveau C exploitable"}
+            tone={calibration.levelCIncludedItems === 0
               ? "default"
-              : data.calibration.levelCLocalizedProofCoverage === 100
-                ? "success"
-                : "danger"
-          }
-        />
-      </section>
+              : calibration.levelCLocalizedProofCoverage === 100 ? "success" : "danger"}
+          />
+        </KeyFigureGrid>
+      </RegisterCard>
 
-      <section className="grid gap-6 xl:grid-cols-[1fr_1.25fr] animate-slide-in stagger-3">
-        <Card className="overflow-hidden">
-          <div className="border-b border-border px-4 py-4">
-            <h2 className="text-sm font-semibold text-foreground-secondary">
-              Corrections enregistrées
-            </h2>
-          </div>
+      {/* Two short lists side by side; the wide tables below take the whole measure. */}
+      <Pair>
+        <RegisterCard flush title="Corrections enregistrées">
           <CorrectionEventsTable events={data.corrections.eventCounts} />
-        </Card>
+        </RegisterCard>
+        <RegisterCard flush title="Top codes erreur">
+          <ErrorsTable errors={data.topErrors} />
+        </RegisterCard>
+      </Pair>
 
-        <Card className="overflow-hidden">
-          <div className="border-b border-border px-4 py-4">
-            <h2 className="text-sm font-semibold text-foreground-secondary">
-              Lecture métier par niveau
-            </h2>
-          </div>
-          <CorrectionByLevelTable rows={data.corrections.byLevel} />
-        </Card>
-      </section>
+      <RegisterCard flush title="Lecture métier par niveau">
+        <CorrectionByLevelTable rows={data.corrections.byLevel} />
+      </RegisterCard>
 
-      <Card className="overflow-hidden animate-slide-in stagger-3">
-        <div className="border-b border-border px-4 py-4">
-          <h2 className="text-sm font-semibold text-foreground-secondary">
-            Forçages par règle
-          </h2>
-        </div>
+      <RegisterCard flush title="Forçages par règle">
         <RuleForcingTable data={data.ruleForcing} />
-      </Card>
+      </RegisterCard>
 
-      <Card className="overflow-hidden animate-slide-in stagger-3">
-        <div className="border-b border-border px-4 py-4">
-          <h2 className="text-sm font-semibold text-foreground-secondary">
-            Suivi hebdo pilote
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Volume, coût moyen, temps moyen, taux de correction et satisfaction par semaine.
-          </p>
-        </div>
-        <div
-          className="relative overflow-x-auto"
-          role="region"
-          aria-label="Suivi hebdo pilote"
-          tabIndex={0}
-        >
-          <PilotWeeklyTable rows={data.pilot.weeklySnapshots} />
-        </div>
-      </Card>
+      <RegisterCard flush title="Suivi hebdo pilote" fact="Par semaine">
+        <p className="px-6 pb-2 text-sm text-muted-foreground">
+          Volume, coût moyen, temps moyen, taux de correction et satisfaction par semaine.
+        </p>
+        <PilotWeeklyTable rows={data.pilot.weeklySnapshots} />
+      </RegisterCard>
 
-      <section className="grid gap-6 xl:grid-cols-[1.6fr_1fr] animate-slide-in stagger-3">
-        <Card className="p-card">
-          <div className="mb-4 flex items-center gap-4 text-xs font-semibold text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="size-2 rounded-full bg-primary" />
-              Créés
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="size-2 rounded-full bg-danger" />
-              Échoués
-            </span>
-          </div>
+      <Pair>
+        <RegisterCard title="Tendance des extractions">
           <JobTrendChart trend={data.trend} />
-        </Card>
-
-        <Card className="overflow-hidden">
-          <div className="border-b border-border px-4 py-4">
-            <h2 className="text-sm font-semibold text-foreground-secondary">
-              Coût par niveau
-            </h2>
-          </div>
+        </RegisterCard>
+        <RegisterCard flush title="Coût par niveau">
           <CostByLevelTable data={data.costByLevel} />
-        </Card>
-      </section>
+        </RegisterCard>
+      </Pair>
 
-      <section className="grid gap-6 xl:grid-cols-2 animate-fade-in stagger-3">
-        <Card className="p-card">
-          <h2 className="mb-4 text-sm font-semibold text-foreground-secondary">
-            Répartition des tokens
-          </h2>
+      <Pair>
+        <RegisterCard title="Répartition des tokens">
           <TokenBreakdownBar data={data.tokenBreakdown} />
-        </Card>
+        </RegisterCard>
+        <RegisterCard title="Fiabilité technique">
+          <ReliabilityFigures data={data.reliability} />
+        </RegisterCard>
+      </Pair>
 
-        <Card className="p-card">
-          <h2 className="mb-4 text-sm font-semibold text-foreground-secondary">
-            Fiabilité technique
-          </h2>
-          <ReliabilityCards data={data.reliability} />
-        </Card>
-      </section>
-
-      <Card className="overflow-hidden animate-fade-in stagger-4">
-        <div className="border-b border-border px-4 py-4">
-          <h2 className="text-sm font-semibold text-foreground-secondary">
-            Top codes erreur
-          </h2>
-        </div>
-        <ErrorsTable errors={data.topErrors} />
-      </Card>
-
-      <Card className="overflow-hidden animate-fade-in stagger-4">
-        <div className="border-b border-border px-4 py-4">
-          <h2 className="text-sm font-semibold text-foreground-secondary">
-            Extractions récentes
-          </h2>
-        </div>
+      <RegisterCard flush title="Extractions récentes">
         <RecentJobsTable jobs={data.recentJobs} />
-      </Card>
-    </div>
+      </RegisterCard>
+    </MetricsPage>
   );
 }

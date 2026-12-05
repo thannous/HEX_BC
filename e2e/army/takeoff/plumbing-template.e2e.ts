@@ -52,7 +52,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     await expect(screen.getByText("Version publiée : 1 (livrée avec l’application).", { exact: false })).toBeVisible();
     // A draft saved then discarded leaves nothing: the editor starts again from the published version, and the next
     // draft is saved without a reload, never refused as a stale one.
-    const lavaboDetails = screen.getByRole("group", "Poste lavabo", { exact: true }).getByText(/^Discriminants et synonymes/);
+    const lavaboDetails = screen.getByRole("button", "Discriminants et synonymes du poste lavabo", { exact: true });
     const synonyms = screen.getByRole("textbox", "Synonymes du poste lavabo", { exact: true });
     await lavaboDetails.click();
     await expect(synonyms).toHaveValue("Vasque, Lave-mains");
@@ -356,11 +356,12 @@ describe("Gabarits personnels de postes", () => {
     const created = "Robinetterie de précision";
     await screen.getByRole("link", "Créer un gabarit", exact).click();
     await expect(screen.getByRole("heading", "Nouveau gabarit personnel", exact)).toBeVisible();
-    const line = screen.getByRole("group", /^Poste /);
-    await expect(line).toHaveCount(0);
+    // One designation field per template line: it counts the lines of the table.
+    const designation = screen.getByRole("textbox", /^Désignation du poste /);
+    await expect(designation).toHaveCount(0);
     await screen.getByRole("textbox", "Nouveau poste de Postes", exact).fill("Brise-jet");
     await screen.getByRole("button", "Ajouter à Postes", exact).click();
-    const unit = line.getByRole("textbox", /^Unité du poste /);
+    const unit = screen.getByRole("textbox", /^Unité du poste /);
     await unit.fill("u");
     await savePersonalTemplate(ui, created);
 
@@ -375,7 +376,7 @@ describe("Gabarits personnels de postes", () => {
     await expect(personalTemplateLink(ui, created)).toBeVisible();
     const desktop = await app.screenshot("ti741-gabarits-gestion-1440");
     await personalTemplateLink(ui, copied).click();
-    await expect(screen.getByRole("group", /^Poste /)).toHaveCount(23);
+    await expect(designation).toHaveCount(23);
     await expect(screen.getByRole("textbox", "Désignation du poste lavabo", exact)).toHaveValue("Lavabo");
     await screen.getByRole("link", "Retour aux gabarits", exact).click();
 
@@ -386,7 +387,6 @@ describe("Gabarits personnels de postes", () => {
     expect(await browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const phone = await app.screenshot("ti741-gabarits-gestion-390");
     await personalTemplateLink(ui, created).click();
-    const designation = line.getByRole("textbox", /^Désignation du poste /);
     await expect(designation).toHaveValue("Brise-jet");
     await expect(unit).toHaveValue("u");
     await designation.fill("Brise-jet orientable");
