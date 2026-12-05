@@ -52,11 +52,13 @@ export const SECTION_ONLY_FORBIDDEN_FIELDS: (keyof UpdateEstimateItemInput)[] = 
   "selected_supplier_price_id",
 ];
 
-/** Build the structural patch; conversion deliberately preserves provenance. */
-export function prepareEstimateSectionUpdate({ input, aidRegex, convertingLineToSection }: {
+/**
+ * Build the structural patch of a section. A line converted into a section goes through the batch writer
+ * (commit_estimate_batch), which clears its line fields and prices the draft in the same transaction.
+ */
+export function prepareEstimateSectionUpdate({ input, aidRegex }: {
   input: UpdateEstimateItemInput;
   aidRegex: RegExp;
-  convertingLineToSection: boolean;
 }): EstimateItemUpdate {
   const containsLineFields = SECTION_ONLY_FORBIDDEN_FIELDS.some((fieldName) => {
     return fieldName in input;
@@ -87,39 +89,6 @@ export function prepareEstimateSectionUpdate({ input, aidRegex, convertingLineTo
       aidRegex,
     });
     payload.aid = nextAid;
-  }
-
-  if (convertingLineToSection) {
-    Object.assign(
-      payload,
-      {
-        item_type: "section",
-        line_nature: null,
-        description: null,
-        quantity: null,
-        unit_price_ht_cents: null,
-        tax_rate_bp: null,
-        k_fo: null,
-        h_mo: null,
-        h_mo_majoration: null,
-        k_mo: null,
-        h_mo_atelier: null,
-        k_mo_atelier: null,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: null,
-        labor_role_chantier_id: null,
-        pu_ht_cents: null,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: null,
-        product_id: null,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: null,
-        line_tax_cents: null,
-        line_total_ttc_cents: null,
-      } as unknown as EstimateItemUpdate
-    );
   }
 
   return payload;

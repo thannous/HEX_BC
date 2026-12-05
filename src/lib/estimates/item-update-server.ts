@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { executeEstimateBatch, getEstimateBatchReceipt, type ExecuteEstimateBatchResult } from "@/lib/estimates/batch";
+import {
+  estimateBatchRefusalError, executeEstimateBatch, getEstimateBatchReceipt, type ExecuteEstimateBatchResult,
+} from "@/lib/estimates/batch";
 import {
   prepareEstimateSectionUpdate,
   prepareEstimateLineUpdate,
@@ -117,10 +119,13 @@ export async function updateEstimateItem(
   if ((isConvertingLineToSection || isConvertingSectionToLine) && usesPerUnitLabor(resolveEstimateEngineVersion(version))) {
     throw conflict(ESTIMATE_V3_ITEM_CONVERSION_REASON, undefined, "ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE");
   }
-  // A tiered v1 draft takes its multiplier from the cost of the whole draft: an edit can move every other line to
-  // another tier. Its line edits go through the batch writer, which prices every line at the applied tier and writes
-  // the footer in the same transaction, as the editor, the creation of a line and the generated assemblies do.
-  const tieredLegacyDraft = version.margin_mode === "tiered" && !usesPerUnitLabor(resolveEstimateEngineVersion(version));
+  // An engine 1 conversion, and any line edit of a tiered engine 1 draft (whose multiplier comes from the cost of the
+  // whole draft), go through the batch writer: the item, every line at the applied tier and the footer are written in
+  // one transaction, and a refused write leaves nothing behind. Other edits keep their direct write.
+  const { id: _itemId, ...batchPatch } = input;
+  void _itemId;
+  const batchWrite = () => writeThroughBatch({ supabase, tenantId, versionId, expectedUpdatedAt: version.updated_at,
+    id: currentItem.id, data: batchPatch });
 
   let hierarchyIndexForStructureChecks:
     | ReturnType<typeof buildHierarchyIndex>
@@ -161,9 +166,10 @@ export async function updateEstimateItem(
       });
     }
 
-    const payload = prepareEstimateSectionUpdate({
-      input, aidRegex, convertingLineToSection: isConvertingLineToSection,
-    });
+    const payload = prepareEstimateSectionUpdate({ input, aidRegex });
+    if (isConvertingLineToSection) {
+      return { ...await batchWrite(), converted_from_item_type: "line" as const };
+    }
 
     const { data, error } = await supabase
       .from("estimate_items")
@@ -181,18 +187,9 @@ export async function updateEstimateItem(
       throw badRequest("Impossible de mettre à jour la section.");
     }
 
-    const versionToken = await fetchEstimateVersionToken({ supabase, tenantId, versionId });
-    if (isConvertingLineToSection && tieredLegacyDraft) {
-      // The converted line no longer counts: the batch re-prices the remaining lines and the footer.
-      return { ...await writeTieredLegacyDraft({ supabase, tenantId, versionId, expectedUpdatedAt: versionToken.updated_at,
-        id: data.id, data: { position: data.position } }), converted_from_item_type: "line" as const };
-    }
     return {
       item: data,
-      version: versionToken,
-      ...(isConvertingLineToSection
-        ? { converted_from_item_type: "line" as const }
-        : {}),
+      version: await fetchEstimateVersionToken({ supabase, tenantId, versionId }),
     };
   }
 
@@ -263,13 +260,10 @@ export async function updateEstimateItem(
     ),
   ]);
 
-  if (tieredLegacyDraft && !isConvertingSectionToLine) {
-    const { id, item_type: _itemType, ...patch } = input;
-    void _itemType;
-    // A patch that only restates the line type still re-prices the draft, as the direct route re-prices its line.
-    return writeTieredLegacyDraft({ supabase, tenantId, versionId, expectedUpdatedAt: version.updated_at, id,
-      data: Object.keys(patch).length > 0 ? patch : { position: currentItem.position } });
+  if (isConvertingSectionToLine) {
+    return { ...await batchWrite(), converted_from_item_type: "section" as const };
   }
+  if (version.margin_mode === "tiered" && !usesPerUnitLabor(resolveEstimateEngineVersion(version))) return batchWrite();
 
   const payload = calculateEstimateLineUpdate({
     preparedLine,
@@ -294,18 +288,9 @@ export async function updateEstimateItem(
     throw badRequest("Impossible de mettre à jour la ligne.");
   }
 
-  const versionToken = await fetchEstimateVersionToken({ supabase, tenantId, versionId });
-  if (tieredLegacyDraft) {
-    // The new line counts in the cost of the draft: the batch prices it and every other line at the applied tier.
-    return { ...await writeTieredLegacyDraft({ supabase, tenantId, versionId, expectedUpdatedAt: versionToken.updated_at,
-      id: data.id, data: { position: data.position } }), converted_from_item_type: "section" as const };
-  }
   return {
     item: data,
-    version: versionToken,
-    ...(isConvertingSectionToLine
-      ? { converted_from_item_type: "section" as const }
-      : {}),
+    version: await fetchEstimateVersionToken({ supabase, tenantId, versionId }),
   };
 }
 
@@ -321,16 +306,16 @@ async function fetchItemRow(supabase: Awaited<ReturnType<typeof getAuthenticated
 }
 
 /**
- * Write one item of a tiered v1 draft through the batch writer: every line at the applied tier and the footer in one
- * transaction. An outcome lost in transport is settled by the receipt of its operation key before answering.
+ * Write one item of an engine 1 draft through the batch writer: the item, the lines whose amounts change and the
+ * footer in one transaction. An outcome lost in transport is settled by the receipt of its operation key.
  */
-async function writeTieredLegacyDraft({ supabase, tenantId, versionId, expectedUpdatedAt, id, data }: {
+async function writeThroughBatch({ supabase, tenantId, versionId, expectedUpdatedAt, id, data }: {
   supabase: Awaited<ReturnType<typeof getAuthenticatedContext>>["supabase"];
   tenantId: string;
   versionId: string;
   expectedUpdatedAt: string;
   id: string;
-  data: Omit<UpdateEstimateItemInput, "id" | "item_type">;
+  data: Omit<UpdateEstimateItemInput, "id">;
 }) {
   const operationKey = randomUUID();
   let result: ExecuteEstimateBatchResult;
@@ -344,7 +329,8 @@ async function writeTieredLegacyDraft({ supabase, tenantId, versionId, expectedU
     if (!receipt) throw error;
     result = receipt;
   }
-  if (!result.committed) throw internalError("Impossible de mettre à jour l'élément.");
+  // A refusal of the transaction wrote nothing: answer with its own status (400, 404, 409), not a server error.
+  if (!result.committed) throw estimateBatchRefusalError(result.results);
   // The committed row, as the transaction wrote it; read again only if the response does not carry it.
   const committed = (result.results[0]?.status === "ok"
     ? (result.results[0].data as { item?: ItemRow } | null)?.item : undefined);

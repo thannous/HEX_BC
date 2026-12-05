@@ -808,7 +808,7 @@ describe("executeEstimateBatch", () => {
         storedLinesSum: stored.reduce((sum, item) => sum + Number(item.line_total_ht_cents), 0),
         totalHt: db.version.total_ht_cents };
     };
-    /** The direct writes of the route (fixed margin, conversions), applied to the stored rows. */
+    /** The direct writes of the route (a fixed-margin line edit), applied to the stored rows. */
     const allowDirectItemWrites = () => {
       const read = db.from.getMockImplementation()!;
       db.from.mockImplementation(((table: string) => {
@@ -816,10 +816,7 @@ describe("executeEstimateBatch", () => {
         if (table !== "estimate_items") return query;
         return { ...query, update: (patch: Row) => {
           const target = { ...query, eq: (column: string, value: unknown) => {
-            // The response contract requires a majoration on every item: the double keeps the stored one.
-            const { h_mo_majoration: majoration, ...rest } = patch;
-            if (column === "id") Object.assign(db.rows.estimate_items.find((item) => item.id === value)!, rest,
-              majoration == null ? {} : { h_mo_majoration: majoration });
+            if (column === "id") Object.assign(db.rows.estimate_items.find((item) => item.id === value)!, patch);
             query.eq(column, value);
             return target;
           } };
@@ -910,18 +907,54 @@ describe("executeEstimateBatch", () => {
       expect([result.storedLinesSum, result.totalHt]).toEqual([1299, 1299]);
     });
 
-    it("re-prices the remaining lines and the footer when PATCH /items converts a line into a section", async () => {
+    it("converts a line into a section in the batch commit that re-prices the remaining line and the footer", async () => {
       tiered();
       Object.assign(db.version, { max_section_depth: 2 });
-      allowDirectItemWrites();
       commitApplies();
-      // The second line leaves the cost of the draft: 500 < 1 000, the first line goes back to 1.3.
       const result = await patchItems({ id: OTHER_ID, item_type: "section" });
       expect(result.status, JSON.stringify(result.payload)).toBe(200);
       expect(result.payload.data).toMatchObject({ converted_from_item_type: "line",
         item: { id: OTHER_ID, item_type: "section" }, version: { updated_at: COMMITTED_AT } });
+      // One transaction carries the conversion, the remaining line back at 1.3 (500 < 1 000) and the footer.
+      expect(db.commit).toHaveBeenCalledTimes(1);
       expect(result.lines).toEqual({ [ITEM_ID]: 650 });
       expect([result.storedLinesSum, result.totalHt]).toEqual([650, 650]);
+      expect(db.forbiddenWrite).not.toHaveBeenCalled();
+    });
+
+    it("answers a conversion the transaction refuses with its own status, with nothing written", async () => {
+      tiered();
+      Object.assign(db.version, { max_section_depth: 2 });
+      // The SQL writer refuses it (a child added to the section meanwhile, a depth it counts otherwise): nothing is written.
+      db.commit.mockResolvedValue({ data: {
+        committed: false, version: { id: VERSION_ID, updated_at: UPDATED_AT },
+        results: [{ index: 0, op: "update", status: "error", code: "ESTIMATE_BATCH_INVALID_INPUT", message: "Demande de batch invalide." }],
+      }, error: null });
+      const result = await patchItems({ id: OTHER_ID, item_type: "section" });
+      expect([result.status, result.payload.error?.code]).toEqual([400, "ESTIMATE_BATCH_INVALID_INPUT"]);
+      expect(db.forbiddenWrite).not.toHaveBeenCalled();
+      expect([result.lines, result.totalHt]).toEqual([{ [ITEM_ID]: 550, [OTHER_ID]: 550 }, 1100]);
+    });
+
+    it("leaves the draft unchanged when the batch commit of a conversion is refused", async () => {
+      tiered();
+      Object.assign(db.version, { max_section_depth: 2 });
+      const before = structuredClone({ items: db.rows.estimate_items, version: db.version });
+      db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+      const result = await patchItems({ id: OTHER_ID, item_type: "section" });
+      expect([result.status, result.payload.error?.code]).toEqual([409, "ESTIMATE_BATCH_STALE"]);
+      // Nothing was written apart from the one refused transaction: the item is still a priced line at 1.1.
+      expect(db.forbiddenWrite).not.toHaveBeenCalled();
+      expect(db.rows.estimate_items.find((item) => item.id === OTHER_ID)).toMatchObject({ item_type: "line", line_total_ht_cents: 550 });
+      expect([result.lines, result.totalHt]).toEqual([{ [ITEM_ID]: 550, [OTHER_ID]: 550 }, before.version.total_ht_cents]);
+    });
+
+    it("refuses an engine 3 conversion inside a batch, before anything is written", async () => {
+      tiered();
+      Object.assign(db.version, { calc_engine_version: 3 });
+      await expect(executeEstimateBatch(VERSION_ID, [{ op: "update", id: OTHER_ID, data: { item_type: "section" } }], OPTIONS))
+        .resolves.toMatchObject({ committed: false, results: [{ status: "error", code: "ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE" }] });
+      expect(db.commit).not.toHaveBeenCalled();
     });
 
     it("keeps the direct write of PATCH /items under a fixed margin", async () => {

@@ -87,6 +87,17 @@ const RPC_ERRORS: Record<string, [ApiError["status"], string]> = {
   ESTIMATE_BATCH_RECEIPT_TOO_LARGE: [413, "Le reçu de ce lot dépasserait 2 Mio. Rien n’a été écrit : découpez-le en lots plus petits."],
 };
 
+/**
+ * The error of a batch the transaction refused (committed: false), from its failed operation, for a caller that answers
+ * one request with it: the status of the refusal code, never a 500, because nothing was written.
+ */
+export function estimateBatchRefusalError(results: ReadonlyArray<{ status: string; code?: string; message?: string }>) {
+  const failure = results.find((result) => result.status === "error");
+  const known = failure?.code ? RPC_ERRORS[failure.code] : undefined;
+  if (!failure?.code || !known) return internalError("Impossible de mettre à jour l'élément.");
+  return new ApiError({ status: known[0], code: failure.code, message: failure.message ?? known[1] });
+}
+
 function rpcError(error: SupabaseErrorLike, mutation: boolean) {
   if (error.code === "M0A01") return estimateAnalysisOutOfScope();
   const known = RPC_ERRORS[error.message];

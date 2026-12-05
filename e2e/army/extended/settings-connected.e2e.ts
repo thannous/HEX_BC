@@ -136,7 +136,21 @@ armyTest("SET-C01 tenant tiers persist at exact threshold and labor inputs prese
   const reloaded = await readEstimate(ui.browser, versionId);
   expect(reloaded.items.find(item => item.id === first.id)).toMatchObject({ ...splitFields, line_total_ht_cents: Math.round(firstCost * 1.1) });
   expect(money(reloaded)).toEqual(money(patchedAt));
-  await recordEvidence(ui.army, "tiers-boundary-and-labor", { tiers, postCount: requests.length, threshold, expectedTotal, atBoundary: money(atBoundary), lower: money(lower), splitEnabled, laborCost, splitFields, expectedFirst, expectedSecond, patchedBelow: money(patchedBelow), patchedAt: money(patchedAt), reloaded: money(reloaded), staleStatus: stale.status, limitation: "Six labor values use the editor's batch writer over HTTP with the editor lease; the two price edits use PATCH /items with the same lease; no feature activation or split-column interaction." });
+  // Converting the second line into a section goes through the same transaction: its cost leaves the draft, the first
+  // line takes the tier of what remains, and the footer follows. The tenant's lower tiers belong to other journeys, so
+  // the step checks the stored invariant rather than a multiplier. This draft allows one section level, so the new
+  // section moves to the root in the same request.
+  const sessionHeaders = await connectedSession(ui, versionId);
+  const converted = await connectedApi<{ item: ArmyItem; converted_from_item_type?: string }>(ui, "PATCH", `/api/estimates/${versionId}/items`,
+    { id: second.id, item_type: "section", parent_id: null }, { ...sessionHeaders, "If-Match": reloaded.version.updated_at });
+  expect(converted).toMatchObject({ converted_from_item_type: "line",
+    item: { id: second.id, item_type: "section", parent_id: null, line_total_ht_cents: null } });
+  const afterConversion = await readEstimate(ui.browser, versionId);
+  const remaining = afterConversion.items.filter(item => item.item_type === "line");
+  expect(remaining.map(item => item.id)).toEqual([first.id]);
+  expect(remaining[0].line_total_ht_cents).toBe(afterConversion.version.total_ht_cents);
+  expect(afterConversion.version.total_ttc_cents).toBe(afterConversion.version.total_ht_cents);
+  await recordEvidence(ui.army, "tiers-boundary-and-labor", { tiers, postCount: requests.length, threshold, expectedTotal, atBoundary: money(atBoundary), lower: money(lower), splitEnabled, laborCost, splitFields, expectedFirst, expectedSecond, patchedBelow: money(patchedBelow), patchedAt: money(patchedAt), reloaded: money(reloaded), afterConversion: money(afterConversion), staleStatus: stale.status, limitation: "Six labor values use the editor's batch writer over HTTP with the editor lease; the two price edits and the line-to-section conversion use PATCH /items with the same lease; no feature activation or split-column interaction." });
 });
 
 armyTest("SET-C02 changing title preserves historical cascade discounts and exact financial values", options, async ({ app, screen, browser, army }) => {
