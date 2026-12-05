@@ -35,6 +35,28 @@ describe("Disclosure", () => {
   });
 });
 
+describe("Disclosure found in the page", () => {
+  it("keeps its folded content findable by the browser's search, and opens when the search shows a match", () => {
+    const change = vi.fn();
+    render(<Disclosure label="Plans écartés" count={1} onOpenChange={change}><p>Plan B.pdf</p></Disclosure>);
+    const trigger = screen.getByRole("button", { name: "Plans écartés 1" });
+    const content = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+    // Only a browser searches the page: it reveals the match and says so with « beforematch ».
+    expect(content).toHaveAttribute("hidden", "until-found");
+    act(() => {
+      content.removeAttribute("hidden");
+      content.dispatchEvent(new Event("beforematch"));
+    });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(change).toHaveBeenCalledWith(true);
+    expect(screen.getByText("Plan B.pdf")).toBeVisible();
+    // Folded again by the person, it stays findable.
+    fireEvent.click(trigger);
+    expect(screen.getByText("Plan B.pdf")).not.toBeVisible();
+    expect(content).toHaveAttribute("hidden", "until-found");
+  });
+});
+
 describe("RevealOnHash", () => {
   const observers: Array<{ callback: () => void; disconnect: ReturnType<typeof vi.fn> }> = [];
   class FakeResizeObserver {
@@ -52,11 +74,17 @@ describe("RevealOnHash", () => {
     vi.useRealTimers();
   });
 
-  function renderTarget(hash: string) {
+  // Each case opens its own page: what a person did is kept per address, as the browser keeps one module for the tab.
+  let page = 0;
+  function open(hash: string) {
+    page += 1;
+    window.history.replaceState(null, "", `/affaire-${page}/takeoff?postes=liste#${hash}`);
+  }
+
+  function renderTarget() {
     vi.stubGlobal("ResizeObserver", FakeResizeObserver);
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
-    window.history.replaceState(null, "", `/#${hash}`);
     render(
       <section id="liste" tabIndex={-1} aria-label="Liste">
         <RevealOnHash targetId="liste" focusId="liste" />
@@ -67,13 +95,15 @@ describe("RevealOnHash", () => {
   }
 
   it("brings the part the address names into view and gives it the focus", () => {
-    const scroll = renderTarget("liste");
+    open("liste");
+    const scroll = renderTarget();
     expect(scroll).toHaveBeenCalledWith({ block: "start" });
     expect(screen.getByRole("region", { name: "Liste" })).toHaveFocus();
   });
 
-  it("keeps it in view while the page above settles, until the member takes over", () => {
-    const scroll = renderTarget("liste");
+  it("keeps it in view while the page above settles, until the person takes over", () => {
+    open("liste");
+    const scroll = renderTarget();
     scroll.mockClear();
     act(() => observers[0].callback());
     expect(scroll).toHaveBeenCalledTimes(1);
@@ -83,14 +113,56 @@ describe("RevealOnHash", () => {
 
   it("stops following once the page has settled", () => {
     vi.useFakeTimers();
-    renderTarget("liste");
+    open("liste");
+    renderTarget();
     act(() => vi.advanceTimersByTime(4000));
     expect(observers[0].disconnect).toHaveBeenCalled();
   });
 
   it("leaves the page as it is when the address names another part", () => {
-    const scroll = renderTarget("ailleurs");
+    open("ailleurs");
+    const scroll = renderTarget();
     expect(scroll).not.toHaveBeenCalled();
     expect(screen.getByRole("region", { name: "Liste" })).not.toHaveFocus();
+  });
+
+  // The part streams in after the person has done something on the page: they have moved on, and are left there.
+  it.each([
+    ["pressed a key", () => fireEvent.keyDown(document.body, { key: "ArrowDown" })],
+    ["pressed the pointer", () => fireEvent.pointerDown(document.body)],
+    ["scrolled with the wheel", () => fireEvent.wheel(window)],
+    ["scrolled by touch", () => fireEvent.touchStart(window)],
+    ["moved the focus", () => screen.getByRole("button", { name: "Plus haut" }).focus()],
+  ])("does nothing once the person has %s since the page opened", (_, actOnPage) => {
+    open("liste");
+    render(<button type="button">Plus haut</button>);
+    actOnPage();
+    const scroll = renderTarget();
+    expect(scroll).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Liste" })).not.toHaveFocus();
+    expect(observers).toHaveLength(0);
+  });
+
+  it("counts what was done on the previous page as the way here, not as moving on", () => {
+    open("ailleurs");
+    // The click on the link that leads to the list was made under the previous address.
+    fireEvent.pointerDown(document.body);
+    open("liste");
+    const scroll = renderTarget();
+    expect(scroll).toHaveBeenCalledWith({ block: "start" });
+    expect(screen.getByRole("region", { name: "Liste" })).toHaveFocus();
+  });
+
+  it("brings the part into view when the person follows a link to it on the same page", () => {
+    open("ailleurs");
+    const scroll = renderTarget();
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.pointerDown(document.body);
+    act(() => {
+      window.history.replaceState(null, "", window.location.href.replace("#ailleurs", "#liste"));
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(scroll).toHaveBeenCalledWith({ block: "start" });
+    expect(screen.getByRole("region", { name: "Liste" })).toHaveFocus();
   });
 });

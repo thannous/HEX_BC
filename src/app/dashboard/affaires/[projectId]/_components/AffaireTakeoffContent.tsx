@@ -96,6 +96,17 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const detailsAddress = new URLSearchParams(search);
   detailsAddress.set("metreDetails", "1");
   const canOpenOptions = embedded ? canPrepareTakeoff : viewerRole !== "director";
+  // Once the affaire has an estimate, the whole list shows only when asked for: the way to it stays on the section
+  // whatever the table of items says (loading, failed, refused).
+  const listAsked = query.postes === "liste";
+  const listAddress = new URLSearchParams(search);
+  listAddress.set("postes", "liste");
+  const listLink = !overviewOnly && versionsResult.status === "fulfilled" && versions.length > 0 && !listAsked ? (
+    <Link href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
+      className={buttonVariants({ variant: "link", size: "sm" })}>
+      Liste des postes
+    </Link>
+  ) : null;
   const parameters = launchRequestsActive ? (
     <Link href={canOpenOptions ? takeoffOptionsHref : affaireTakeoffZoneHref(projectId)}
       className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -110,6 +121,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
         className={buttonVariants({ variant: "link", size: "sm" })}>
         {details ? "Retour aux métrés" : "Détails du métré"}
       </Link>}
+      {listLink}
       {parameters}
     </div>
   );
@@ -154,9 +166,9 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
         </>
       }
       analysisOverview={details ? undefined : { canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction }}
-      // Once the affaire has an estimate, the table of items says where its list comes from, with the way to it: the
-      // whole list shows only when asked for (« Voir la liste des postes »).
-      itemList={!overviewOnly && versionsResult.status === "fulfilled" && (versions.length === 0 || query.postes === "liste") ? (
+      // Once the affaire has an estimate, the whole list shows only when asked for: « Liste des postes » on the section,
+      // « Voir la liste des postes » in the table of items once it has read the list.
+      itemList={!overviewOnly && versionsResult.status === "fulfilled" && (versions.length === 0 || listAsked) ? (
         <Suspense>
           <TakeoffItemListPanel projectId={projectId} query={query} pathname={pathname}
             dossierOrder={dossierOrder} planSets={planSets.filter(({ file_count }) => file_count > 0).sort((a, b) =>

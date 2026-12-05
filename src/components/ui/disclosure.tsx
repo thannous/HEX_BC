@@ -22,18 +22,35 @@ type DisclosureProps = Omit<React.ComponentProps<"div">, "children" | "title"> &
 
 /**
  * A quiet row that opens what a page keeps folded: its chevron, its label and its count on one 44 px line, the content
- * under it on a hairline. The content stays in the document while folded (`hidden`), so a search of the page and a
- * test still find it; the trigger says its state (`aria-expanded`) and what it opens (`aria-controls`).
+ * under it on a hairline. The content stays in the document while folded, `hidden="until-found"`, as a native `details`
+ * would: the browser's find in page reaches it and opens the row on a match (`beforematch`), the row's state following;
+ * where the browser lacks it, the content is plainly hidden. The trigger says its state (`aria-expanded`) and what it
+ * opens (`aria-controls`). Controlled, `onOpenChange(true)` follows such a match and the owner opens the row.
  */
 export function Disclosure({ label, count, open: openProp, defaultOpen = false, onOpenChange, triggerTestId,
   contentClassName, className, children, ...props }: Readonly<DisclosureProps>) {
   const [ownOpen, setOwnOpen] = React.useState(defaultOpen)
   const open = openProp ?? ownOpen
   const contentId = React.useId()
-  const toggle = () => {
-    if (openProp === undefined) setOwnOpen(!open)
-    onOpenChange?.(!open)
+  const content = React.useRef<HTMLDivElement>(null)
+  const change = (next: boolean) => {
+    if (openProp === undefined) setOwnOpen(next)
+    onOpenChange?.(next)
   }
+  const toggle = () => change(!open)
+  const found = React.useEffectEvent(() => change(true))
+  // React writes `hidden` as a boolean: the server's markup hides the folded content, and before the first paint it is
+  // made findable. The browser shows a match itself (removing the attribute), then says so.
+  React.useLayoutEffect(() => {
+    if (!open) content.current?.setAttribute("hidden", "until-found")
+  }, [open])
+  React.useEffect(() => {
+    const element = content.current
+    if (!element) return
+    const onMatch = () => found()
+    element.addEventListener("beforematch", onMatch)
+    return () => element.removeEventListener("beforematch", onMatch)
+  }, [])
   return (
     <div data-slot="disclosure" data-open={open ? "" : undefined} className={cn("min-w-0", className)} {...props}>
       <button
@@ -54,9 +71,11 @@ export function Disclosure({ label, count, open: openProp, defaultOpen = false, 
         {/* The space separates the label from its count in the button's name; the flex row ignores it. */}
         {count !== undefined && count !== null ? <>{" "}<span className="typo-meta shrink-0">{count}</span></> : null}
       </button>
-      <div id={contentId} hidden={!open} data-slot="disclosure-content"
-        className={cn("min-w-0 border-t border-border-subtle pt-4 pb-2", contentClassName)}>
-        {children}
+      {/* The hairline and the room are the inner box's: a findable folded box keeps its own border and padding. */}
+      <div ref={content} id={contentId} hidden={!open} className="min-w-0">
+        <div data-slot="disclosure-content" className={cn("min-w-0 border-t border-border-subtle pt-4 pb-2", contentClassName)}>
+          {children}
+        </div>
       </div>
     </div>
   )

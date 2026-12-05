@@ -124,20 +124,43 @@ describe("TakeoffRequestActivity", () => {
       "« Plan D — copie.pdf » (copie identique)« Plan E.pdf » (non lu dans cette demande)");
   });
 
-  it("keeps each plan on one row: why it stopped is the state's title and a line the row opens", () => {
+  it("says in a failed plan's row why it failed, beside its blocking sign, and folds only what more there is", () => {
     renderActivity(fixtureActivityResponse(fixtureRequest(
       [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
       [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED", resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } })],
     )));
     const [row] = units();
-    expect(row).not.toHaveTextContent("Le PDF est invalide ou protégé.");
-    expect(within(row).getByTitle(/^Le PDF est invalide ou protégé\./)).toBeVisible();
+    // Read without pressing anything, in the plan's own row; never in a title alone.
+    const reason = within(row).getByText("Le PDF est invalide ou protégé.");
+    expect(reason).toBeVisible();
+    // On the line of the state it explains, not on a line of its own.
+    expect(reason.parentElement).toHaveTextContent(/^Échec/);
+    expect(row.querySelector("[title]")?.getAttribute("title") ?? "").not.toMatch(/Le PDF est invalide/);
     const detail = within(row).getByRole("button", { name: /^Détail de l’état de / });
     expect(detail).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Le PDF est invalide ou protégé.")).not.toBeVisible();
+    const resume = screen.getByText(/Cette analyse est close\. Préparez une nouvelle analyse depuis l’affaire\./);
+    expect(resume).not.toBeVisible();
     fireEvent.click(detail);
     expect(detail).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Le PDF est invalide ou protégé.")).toBeVisible();
+    expect(resume).toBeVisible();
+  });
+
+  it("names each row's send by the words it shows, then its plan (voice control), in a scroller named for the plans", () => {
+    renderActivity(fixtureActivityResponse(fixtureRequest(
+      [fixtureUnit("a", 1, { state: "succeeded", reviewable: true })], [fixtureActivityJob("a", { itemCount: 2, canSendItems: true })])));
+    const send = screen.getByRole("button", { name: /^Envoyer ce plan au devis : « / });
+    expect(send.getAttribute("aria-label")!.startsWith(send.textContent!.trim())).toBe(true);
+    expect(screen.getByRole("region", { name: "Liste des plans de l’analyse" }))
+      .toContainElement(screen.getByRole("table", { name: "Plans de l’analyse" }));
+  });
+
+  it("offers no detail to a failed plan that has nothing more to say than why", () => {
+    renderActivity(fixtureActivityResponse(fixtureRequest(
+      [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
+      [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED" })],
+    )));
+    expect(within(units()[0]).getByText("Le PDF est invalide ou protégé.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Détail de l’état de / })).toBeNull();
   });
 
   it("gives a reader the states and the review, never an action", () => {
@@ -186,8 +209,8 @@ describe("TakeoffRequestActivity", () => {
       [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
       [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED", resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } })],
     )));
-    fireEvent.click(screen.getByRole("button", { name: /^Détail de l’état de / }));
     expect(screen.getByText("Le PDF est invalide ou protégé.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^Détail de l’état de / }));
     expect(screen.getByText(/Cette analyse est close\. Préparez une nouvelle analyse depuis l’affaire\./)).toBeVisible();
     expect(screen.queryByRole("link", { name: /Revoir/ })).toBeNull();
   });

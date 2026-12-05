@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Layers } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { OneLine } from "@/components/ui/one-line";
 import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -134,6 +134,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
   const busy = useRef(false);
   const intent = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const noteId = useId();
   const personal = options?.filter(option => option.source.kind === "personal") ?? [];
   const company = options?.filter(option => option.source.kind === "company") ?? [];
   const selected = (tab === "personal" ? personal : company).find(option => keyOf(option.source) === selectedKey);
@@ -264,13 +265,19 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
   return <div className="flex flex-wrap items-center gap-2">
     <Dialog open={open} onOpenChange={openChange}>
       <DialogTrigger render={<Button type="button" variant="outline" size="sm" leftIcon={<Layers aria-hidden="true" />} />}>Appliquer un gabarit</DialogTrigger>
+      {/* The choice is described by what it asks, the preview by what the list becomes (its TaskOutcome). Before the
+          confirmation, the footer's reassurance says what to check and what is kept, and describes the confirmation; a
+          refusal or a lost answer takes its place. The assistant's refused request is said in the body, where it opened. */}
       <TaskDialogContent showCloseButton={!pending} titleRef={heading}
         title={preview ? "Aperçu de l’application" : "Appliquer un gabarit"}
         meta={preview
           ? <OneLine>{`${preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · ${preview.source.title}`}</OneLine>
-          : "Choisissez les postes à reprendre dans cette affaire."}
+          : <DialogDescription className="m-0">Choisissez les postes à reprendre dans cette affaire.</DialogDescription>}
         bodyLabel={preview ? "Postes du gabarit" : "Gabarits proposés"}
-        footerNote={preview ? "Les mesures, corrections et preuves de l’affaire sont conservées." : undefined}
+        footerNoteId={noteId}
+        footerReassurance={preview
+          ? "Vérifiez les postes et les unités avant de confirmer. Les mesures, corrections et preuves de l’affaire sont conservées."
+          : undefined}
         footerAlert={error ? <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert> : undefined}
         actions={<>
           <Button type="button" variant="ghost" disabled={pending} onClick={() => openChange(false)}>Annuler</Button>
@@ -283,6 +290,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
             requestAnimationFrame(() => heading.current?.focus());
           }}>Retour aux gabarits</Button>}
           <Button type="button" disabled={!selected} loading={pending} onClick={() => void submit()}
+            aria-describedby={preview ? noteId : undefined}
             data-agent-confirm={preview ? "Applique le gabarit à la liste des postes de l’affaire" : undefined}>
             {preview ? "Confirmer l’application" : "Voir l’aperçu"}
           </Button>
