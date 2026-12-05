@@ -280,13 +280,6 @@
   margin-block-end: var(--space-2);
 }
 
-.detailsBadges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-1);
-}
-
 .detailsLinks {
   display: flex;
   flex-direction: column;

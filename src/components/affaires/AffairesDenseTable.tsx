@@ -16,7 +16,7 @@ import { Spinner } from "@/components/ui/spinner";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
 import { AffaireListRowDetails } from "./AffaireListRowDetails";
-import { AffaireStateBadges, affaireVersionLabel } from "./AffaireStatusBadges";
+import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
 import { useDeleteAffaire } from "./useDeleteAffaire";
 import {
@@ -50,6 +50,8 @@ type Props = {
   onToggleFavorite: (projectId: string, nextIsFavorite: boolean) => void;
   favoritePendingIds: string[];
   managerQueue?: AffairesManagerQueue;
+  /** The expert mode reads an affaire's margin, line count and DPGF file in its row's details. */
+  expert?: boolean;
   selectedProjectIds?: ReadonlySet<string>;
   onToggleProjectSelection?: (projectId: string) => void;
 };
@@ -158,6 +160,7 @@ export function AffairesDenseTable({
   onToggleFavorite,
   favoritePendingIds,
   managerQueue,
+  expert = false,
   selectedProjectIds = EMPTY_SELECTED_PROJECT_IDS,
   onToggleProjectSelection,
 }: Readonly<Props>) {
@@ -301,7 +304,7 @@ export function AffairesDenseTable({
                         <AffaireStateBadges item={{ ...item, hasCurrentVersion }} className={styles.states} />
                       </td>
                       <td className={styles.version}>
-                        {(hasCurrentVersion && affaireVersionLabel(item)) || <span className={styles.none}>—</span>}
+                        {(hasCurrentVersion && currentAndAcceptedVersionLabel(item)) || <span className={styles.none}>—</span>}
                       </td>
                       <td data-figure="">
                         {item.currentTotalHtCents !== null && item.currentCurrency !== null
@@ -340,7 +343,9 @@ export function AffairesDenseTable({
                               <AffaireListRowDetails
                                 data={cached}
                                 projectId={item.projectId}
+                                projectName={item.projectName}
                                 versionCount={item.versionCount}
+                                expert={expert}
                               />
                             ) : null}
                           </div>

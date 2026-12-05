@@ -10,7 +10,7 @@ import { CardCollection, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
-import { AffaireStateBadges, affaireVersionLabel } from "./AffaireStatusBadges";
+import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
 import { useDeleteAffaire } from "./useDeleteAffaire";
 import type { AffaireListItem } from "./types";
@@ -72,7 +72,7 @@ export function AffairesCardList({
       <CardCollection className={styles.cards} aria-label="Affaires">
         {items.map((item) => {
           const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
-          const version = hasCurrentVersion ? affaireVersionLabel(item) : null;
+          const version = hasCurrentVersion ? currentAndAcceptedVersionLabel(item) : null;
 
           return (
             <li key={item.projectId} className={styles.cardItem}>

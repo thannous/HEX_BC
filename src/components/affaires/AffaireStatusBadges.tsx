@@ -42,7 +42,7 @@ export function AffaireStateBadges({ item, className }: Readonly<{ item: StateIt
 }
 
 /** « V3 », and the accepted version beside it when it is another one: « V3 · V2 acceptée ». */
-export function affaireVersionLabel(
+export function currentAndAcceptedVersionLabel(
   item: Pick<AffaireListItem, "currentVersionNumber" | "acceptedVersionNumber">,
 ): string | null {
   if (item.currentVersionNumber === null) return null;
