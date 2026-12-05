@@ -383,9 +383,22 @@ function TakeoffActivityCenterView({
       focusAfterView.current = null;
       return;
     }
-    if (lost) pending.ids.map((id) => document.getElementById(id)).find((element) => element !== null)?.focus();
+    // Never a scroll: the heading is where the person already is, or close; the page is not moved under them.
+    if (lost) pending.ids.map((id) => document.getElementById(id)).find((element) => element !== null)?.focus({ preventScroll: true });
     if (viewSettled) focusAfterView.current = null;
   });
+  // The person who acts (a press, a tap, a key) has moved on, even when the focus stays on the page (a click on text, a
+  // tap on Safari): the keeper lets go at once. The press that changed the view comes before the keeper is set.
+  useEffect(() => {
+    const letGo = () => { focusAfterView.current = null; };
+    const options = { capture: true, passive: true } as const;
+    window.addEventListener("pointerdown", letGo, options);
+    window.addEventListener("keydown", letGo, options);
+    return () => {
+      window.removeEventListener("pointerdown", letGo, options);
+      window.removeEventListener("keydown", letGo, options);
+    };
+  }, []);
   useEffect(() => {
     if (!lightAnswer) return;
     const inFlight = new Set(lightAnswer.inFlightJobIds);
@@ -605,7 +618,7 @@ function TakeoffActivityCenterView({
         ? <Fragment key="postes-du-metre">{itemTable}{itemList}</Fragment> : undefined}
       linked={linked}
       onShowLatest={() => {
-        focusAfterView.current = { ids: ["takeoff-selected-heading", "takeoff-request-heading"], from: view };
+        focusAfterView.current = { ids: ["takeoff-selected-heading", "takeoff-request-heading", "takeoff-read-failure"], from: view };
         updateParams({
         request: null, job: null, offset: null, [TAKEOFF_LINK_NOTICE_PARAMS.kind]: null, [TAKEOFF_LINK_NOTICE_PARAMS.jobId]: null,
         [TAKEOFF_ANALYSIS_PARAM]: null, [TAKEOFF_ANALYSIS_POINT_PARAM]: null,

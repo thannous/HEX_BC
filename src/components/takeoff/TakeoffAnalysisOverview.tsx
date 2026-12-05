@@ -3,7 +3,7 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import useSWR from "swr";
 
 import { COUNT_FORMAT, QUANTITY_FORMAT } from "@/lib/format/fr";
@@ -314,18 +314,26 @@ export const FOCUS_TARGET = "rounded-control focus:outline-2 focus:outline-offse
  * reading, it holds the room of one; while the page awaits the next view, it keeps the reading it shows, marked busy,
  * its controls inert.
  */
+function readingTitle(analysis: TakeoffReading | undefined) {
+  return analysis ? `Lecture du ${readingDate.format(new Date(analysis.createdAt))}` : "Lecture";
+}
+
 function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, busy }: {
   projectId: string; viewerKey: string; analysis: TakeoffReading | undefined; selection: string | undefined;
   canManageTemplate: boolean; reviewLeads: boolean; busy: boolean;
 }) {
   const { settings, error, mutate } = useAnalysisSettings(projectId, viewerKey, analysis);
   const pending = !analysis || (!settings && !error);
+  const title = readingTitle(analysis);
   return (
     <section className="takeoff-overview-card takeoff-reading-card" aria-labelledby="takeoff-selected-heading"
       data-pending={pending ? "" : undefined} aria-busy={pending || busy || undefined}>
       <header className="takeoff-overview-card-heading">
-        <h2 id="takeoff-selected-heading" tabIndex={-1} className={FOCUS_TARGET}>
-          {analysis ? `Lecture du ${readingDate.format(new Date(analysis.createdAt))}` : "Lecture"}
+        {/* While the page awaits the view the member asked for, the heading the keyboard is sent to says that it is
+            being read, never the kept reading's title as the destination. */}
+        <h2 id="takeoff-selected-heading" tabIndex={-1} className={FOCUS_TARGET}
+          aria-label={busy ? "Chargement de la lecture…" : undefined}>
+          {title}
         </h2>
         {analysis ? <Badge variant={analysis.tone}>{analysis.status}</Badge> : null}
       </header>
@@ -405,7 +413,7 @@ function historyName(analysis: TakeoffReading) {
 }
 
 export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs,
-  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, reviewLeads = true, busy = false }: {
+  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, saysEmpty = true, reviewLeads = true, busy = false }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
@@ -416,6 +424,8 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   loading: boolean;
   paginatedHistory: boolean;
   emptyAction?: ReactNode;
+  /** Whether the reads answered that there is no analysis: a failed read says nothing of the kind. */
+  saysEmpty?: boolean;
   /** Whether « Ouvrir la revue » is the page's next step (its one ink button); the page says so, by default it is. */
   reviewLeads?: boolean;
   /**
@@ -432,6 +442,13 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   const proofQuery = new URLSearchParams(query);
   // A return from a paginated history can reopen the exact analysis through its existing linked view.
   if (selected && paginatedHistory) proofQuery.set(selected.kind, selected.id);
+  // The reading that replaces a kept one is announced once, politely, when it arrives: the reading card's heading changes
+  // in place, which a screen reader would not say.
+  const title = readingTitle(selected);
+  const [arrival, setArrival] = useState({ busy, from: title, said: "" });
+  if (arrival.busy !== busy) {
+    setArrival({ busy, from: busy ? title : arrival.from, said: !busy && title !== arrival.from ? `${title} affichée.` : "" });
+  }
   const select = (analysis: TakeoffReading) => {
     const next = new URLSearchParams(query);
     next.set(TAKEOFF_ANALYSIS_PARAM, takeoffAnalysisSelectionKey(analysis));
@@ -441,6 +458,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
 
   return (
     <div className="takeoff-analysis-overview" aria-busy={busy || undefined}>
+      <p className="sr-only" role="status">{arrival.said}</p>
       {/* The reading is the work; the history only picks which reading, so it stays beside it, narrower. */}
       <div className="takeoff-overview-band">
         {selected || loading ? <ReadingCard projectId={projectId} viewerKey={viewerKey} analysis={selected} selection={selection}
@@ -450,7 +468,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
           <header className="takeoff-overview-card-heading"><h2 id="takeoff-overview-history">Historique</h2></header>
           {analyses.length > 0 ? (
             <>
-              <ul className="takeoff-history-list">
+              <ul className="takeoff-history-list" inert={busy}>
                 {analyses.map((analysis) => {
                   const sign = TONE_SIGNS[analysis.tone];
                   const name = historyName(analysis);
@@ -477,7 +495,9 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
             </>
           ) : (
             <>
-              <p className="takeoff-overview-note">{loading ? "Chargement de l’historique…" : "Aucune analyse enregistrée."}</p>
+              {loading || saysEmpty ? (
+                <p className="takeoff-overview-note">{loading ? "Chargement de l’historique…" : "Aucune analyse enregistrée."}</p>
+              ) : null}
               {loading ? null : emptyAction}
             </>
           )}
