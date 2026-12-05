@@ -18,6 +18,7 @@ vi.mock("node:crypto", async (importOriginal) => {
   return { ...crypto, randomUUID: vi.fn(crypto.randomUUID) };
 });
 
+import { persistAtomicEstimateItem } from "@/lib/estimates/atomic-item-creation";
 import { executeEstimateBatch } from "@/lib/estimates/batch";
 import { POST } from "@/app/api/estimates/[versionId]/batch/route";
 import { parseEstimateBatchResponse } from "@/lib/estimates/batch-contracts";
@@ -99,7 +100,7 @@ function readOnlyDatabase() {
       expect(input).toEqual({ p_version_id: version.id, p_operation_key: OPERATION_KEY });
       return { data: null, error: null };
     }
-    if (name === "commit_estimate_batch") return commit(input);
+    if (name === "commit_estimate_batch" || name === "atomic_create_estimate_item") return commit(input);
     throw new Error(`Unexpected RPC ${name}`);
   });
   const from = vi.fn((table: string) => {
@@ -712,6 +713,79 @@ describe("executeEstimateBatch", () => {
       expect(result).toMatchObject({ committed: true });
       expect(result.committed && "content_revision" in result.current_version).toBe(false);
       expect(readsAfterCommit).toBe(0);
+    });
+  });
+
+  // SET-C01: a tiered margin prices every line of a v1 draft from the cost of the whole draft.
+  describe("v1 tiered margin", () => {
+    const OTHER_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const tiered = () => {
+      Object.assign(db.version, { margin_mode: "tiered", tax_rate_bp: 0, total_ht_cents: 1100, total_tax_cents: 0, total_ttc_cents: 1100 });
+      db.rows.margin_tiers = [
+        { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", tenant_id: TENANT_ID, threshold_cents: 0, multiplier: 1.3, position: 0 },
+        { id: "ffffffff-ffff-4fff-8fff-ffffffffffff", tenant_id: TENANT_ID, threshold_cents: 1000, multiplier: 1.1, position: 1 },
+      ];
+      // Two lines of 500 cost each sit exactly at the 1 000 threshold: both are stored at 1.1.
+      db.rows.estimate_items = [section(),
+        { ...line(ITEM_ID, 1), unit_price_ht_cents: 500, tax_rate_bp: 0, pu_ht_cents: 550, line_total_ht_cents: 550, line_tax_cents: 0, line_total_ttc_cents: 550 },
+        { ...line(OTHER_ID, 2), unit_price_ht_cents: 500, tax_rate_bp: 0, pu_ht_cents: 550, line_total_ht_cents: 550, line_tax_cents: 0, line_total_ttc_cents: 550 },
+      ];
+      db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    };
+    const sent = async (operations: BatchOperationInput[]) => {
+      await expect(executeEstimateBatch(VERSION_ID, operations, OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+      const input = db.commit.mock.calls[0][0] as { p_item_updates: Array<Record<string, unknown>>; p_version_patch: Record<string, unknown> };
+      return { lines: Object.fromEntries(input.p_item_updates.map((update) => [update.id, update.line_total_ht_cents])), total: input.p_version_patch.total_ht_cents };
+    };
+
+    it("re-prices the untouched line when an edit moves the draft below the threshold", async () => {
+      tiered();
+      // 500 + 499 = 999 < 1 000: both lines leave 1.1 for 1.3, and the stored lines add up to the stored total.
+      expect(await sent([{ op: "update", id: OTHER_ID, data: { unit_price_ht_cents: 499 } }]))
+        .toEqual({ lines: { [ITEM_ID]: 650, [OTHER_ID]: 649 }, total: 1299 });
+    });
+
+    it("leaves an untouched line alone when the tier does not change", async () => {
+      tiered();
+      expect(await sent([{ op: "update", id: OTHER_ID, data: { unit_price_ht_cents: 600 } }]))
+        .toEqual({ lines: { [OTHER_ID]: 660 }, total: 1210 });
+    });
+
+    it("projects only the written lines under a fixed margin", async () => {
+      tiered();
+      Object.assign(db.version, { margin_mode: "fixed", margin_multiplier: 1.3 });
+      expect(await sent([{ op: "update", id: OTHER_ID, data: { unit_price_ht_cents: 499 } }]))
+        .toEqual({ lines: { [OTHER_ID]: 649 }, total: 1299 });
+    });
+
+    // The single-line creation (POST /items) prices the draft the same way.
+    const created = async () => {
+      // One line of 500 cost sits below the 1 000 threshold at 1.3; a second line of 500 reaches it.
+      db.rows.estimate_items = [section(), db.rows.estimate_items[1]];
+      Object.assign(db.rows.estimate_items[1], { pu_ht_cents: 650, line_total_ht_cents: 650, line_total_ttc_cents: 650 });
+      await expect(persistAtomicEstimateItem({
+        supabase: { from: db.from, rpc: db.rpc } as never, tenantId: TENANT_ID, projectUserId: ACTOR_ID,
+        versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, draftLockSessionId: SESSION_ID,
+        item: { id: OTHER_ID, parent_id: SECTION_ID, item_type: "line",
+          position: 2, title: "Ligne ajoutée", quantity: 1, unit_price_ht_cents: 500, tax_rate_bp: 0 },
+      })).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+      const input = db.commit.mock.calls[0][0] as {
+        p_item: Record<string, unknown>; p_item_updates: Array<Record<string, unknown>>; p_version_patch: Record<string, unknown>;
+      };
+      return { item: input.p_item.line_total_ht_cents,
+        lines: Object.fromEntries(input.p_item_updates.map((update) => [update.id, update.line_total_ht_cents])),
+        total: input.p_version_patch.total_ht_cents };
+    };
+
+    it("re-prices the existing line when a created line moves the draft to the next tier", async () => {
+      tiered();
+      expect(await created()).toEqual({ item: 550, lines: { [ITEM_ID]: 550 }, total: 1100 });
+    });
+
+    it("sends no other projection with a created line under a fixed margin", async () => {
+      tiered();
+      Object.assign(db.version, { margin_mode: "fixed", margin_multiplier: 1.3 });
+      expect(await created()).toEqual({ item: 650, lines: {}, total: 1300 });
     });
   });
 

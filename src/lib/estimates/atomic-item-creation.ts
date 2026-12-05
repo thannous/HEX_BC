@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EstimateItemRecord } from "@/lib/estimate-calculations";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
+import { legacyLineProjections } from "@/lib/estimates/stored-line-amounts";
 import { conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { projectUnifiedKfo, loadSupplyTypeFoProvisions } from "@/lib/estimates/fo-provision";
 import {
@@ -118,10 +119,15 @@ export async function persistAtomicEstimateItem(input: {
       line_total_ttc_cents: line.saleGrossCents + line.taxCents,
     };
   }
+  // The new line can move the existing ones to another tier: they are projected when their amounts change.
+  const itemUpdates = legacyLineProjections({
+    lines: items.filter((existing) => existing.id !== item.id), written: () => false, marginMode: version.margin_mode,
+    breakdown: (id) => breakdown.lineById.get(id), missing: () => internalError("Projection de ligne indisponible."),
+  });
   const { data, error } = await supabase.rpc("atomic_create_estimate_item", {
     p_version_id: versionId,
     p_item: item as Json,
-    p_item_updates: [],
+    p_item_updates: itemUpdates as Json,
     p_version_patch: totals,
     p_expected_updated_at: input.expectedUpdatedAt,
     p_draft_lock_session_id: input.draftLockSessionId,

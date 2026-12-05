@@ -35,6 +35,41 @@ describe("preparing a confirmed editor read", () => {
       updates: { pu_ht_cents: 3, line_total_ht_cents: 3, line_tax_cents: 1, line_total_ttc_cents: 4 } });
   });
 
+  describe("a tiered engine 1 draft", () => {
+    // Two lines of 500 cost reach the 1 000 threshold: the draft applies 1.1, whatever its fixed multiplier (1.5).
+    const tiered = (stored: number) => {
+      const data = discountedHistoricalRead();
+      data.version = { ...data.version, margin_mode: "tiered", margin_multiplier: 1.5, discount_bp: 0, tax_rate_bp: 0 };
+      const tier = (n: number, threshold_cents: number, multiplier: number) => ({ id: `0000000${n}-0000-4000-8000-000000000000`,
+        tenant_id: data.version.tenant_id, created_at: data.version.updated_at, updated_at: data.version.updated_at,
+        threshold_cents, multiplier, position: n });
+      data.marginTiers = [tier(1, 0, 1.3), tier(2, 1000, 1.1)];
+      data.items = data.items.map((item) => ({ ...item, unit_price_ht_cents: 500, tax_rate_bp: 0,
+        pu_ht_cents: stored, line_total_ht_cents: stored, line_tax_cents: 0, line_total_ttc_cents: stored }));
+      return prepareEstimateEditorRead(data, false);
+    };
+
+    it("opens lines stored at the applied tier without a corrective write", () => {
+      const prepared = tiered(550);
+      expect(prepared.normalizationUpdates).toEqual([]);
+      expect(prepared.draft.items.map((item) => item.line_total_ht_cents)).toEqual([550, 550]);
+    });
+
+    it("corrects lines stored at another multiplier to the applied tier", () => {
+      expect(tiered(750).normalizationUpdates.map(({ updates }) => updates.line_total_ht_cents)).toEqual([550, 550]);
+    });
+  });
+
+  it("opens a subcontractor draft's lines, stored without tax, without a corrective write", () => {
+    const data = discountedHistoricalRead();
+    data.version = { ...data.version, contractor_role: "subcontractor", discount_bp: 0, tax_rate_bp: 2000 };
+    data.items = data.items.map((item) => ({ ...item, tax_rate_bp: 2000,
+      pu_ht_cents: 3, line_total_ht_cents: 3, line_tax_cents: 0, line_total_ttc_cents: 3 }));
+    const prepared = prepareEstimateEditorRead(data, false);
+    expect(prepared.normalizationUpdates).toEqual([]);
+    expect(prepared.draft.items.map((item) => item.line_tax_cents)).toEqual([0, 0]);
+  });
+
   it.each([1, 3] as const)("does not recalculate issued engine %s lines", (engine) => {
     const data = read();
     data.version.calc_engine_version = engine;

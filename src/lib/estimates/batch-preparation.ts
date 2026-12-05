@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { EstimateLineBreakdown } from "@/lib/estimate-calculations";
+import { legacyLineProjections } from "@/lib/estimates/stored-line-amounts";
 import type { EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
 import { projectEstimateBatchPreview, type BatchPreviewSnapshot } from "@/lib/estimates/batch-preview";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
@@ -832,11 +833,10 @@ export async function prepareEstimateBatch(input: {
     ...calculationInput, lineItems: sortedLines, captureDependencies: true,
   });
   if (!dependencies) throw internalError("Contexte de calcul indisponible.");
-  const itemUpdates: ItemProjection[] = sortedLines.filter((item) => changedLineIds.has(item.id)).map((item) => {
-    const line = breakdown.lineById.get(item.id);
-    if (!line) throw internalError("Projection de ligne indisponible.");
-    return { id: item.id, ...legacyLineSale(line),
-      line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
+  // A tiered margin can move untouched lines to another tier: they are projected when their amounts change.
+  const itemUpdates: ItemProjection[] = legacyLineProjections({
+    lines: sortedLines, written: (id) => changedLineIds.has(id), marginMode: version.margin_mode,
+    breakdown: (id) => breakdown.lineById.get(id), missing: () => internalError("Projection de ligne indisponible."),
   });
   return complete({ createdIds, itemUpdates, calculationContext: dependencies, expectedAidPolicy,
     versionPatch: { total_ht_cents: breakdown.totals.saleTotalCents,
