@@ -16,6 +16,21 @@ const NARROW_WORKSPACE_REM = 64;
 
 const WorkspaceContext = React.createContext({ narrow: false });
 
+/** The resizable end column of a Workspace: its width in pixels, kept by the screen. */
+export type WorkspaceEndResize = {
+  /** Names the separator: « Largeur des résultats ». */
+  label: string;
+  /** The width the screen keeps, in pixels. Shown capped, so the canvas keeps a third of the workspace. */
+  value: number;
+  /** The narrowest the column may be, in pixels. */
+  min: number;
+  /** A new width, already within bounds. */
+  onChange: (value: number) => void;
+};
+
+// One arrow press moves the separator this far.
+const RESIZE_STEP = 40;
+
 /** Whether the surrounding Workspace is narrower than 64rem; false outside a Workspace and before it is measured. */
 export function useWorkspaceNarrow(): boolean {
   return React.useContext(WorkspaceContext).narrow;
@@ -38,8 +53,13 @@ export type WorkspaceProps = {
   top?: React.ReactNode;
   /** Top end, opposite the tabs: a WorkspaceStrip with the screen's name and its main action. */
   topEnd?: React.ReactNode;
-  /** Top centre of the canvas, under the top row: a WorkspaceNote about the document (loading, unavailable). */
+  /** Top centre of the canvas, under the top row: a WorkspaceNote about the document (loading, unavailable). Several
+   *  notes stack. */
   notice?: React.ReactNode;
+  /** From 64rem, makes the end column as wide as the screen keeps it, for results that need more than the token's
+   *  width, with a separator along its start edge (pointer, arrows, Home and End). The column never grows so wide
+   *  that the canvas between the columns keeps less than a third of the workspace. */
+  endResize?: WorkspaceEndResize;
   className?: string;
 };
 
@@ -49,19 +69,28 @@ export type WorkspaceProps = {
  * to the previous one, as desktop applications cycle their panes; each pane gets back the element it last focused.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, className,
+  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   usePaneCycling(rootRef);
-  const narrow = useNarrowWidth(rootRef);
+  const layout = useLayoutWidths(rootRef);
+  const narrow = layout.narrow;
   const context = React.useMemo(() => ({ narrow }), [narrow]);
+  const resizable = endResize && end && !narrow ? endResize : null;
+  const endMax = resizable ? widestEnd(layout, resizable.min) : null;
+  const endWidth = resizable ? Math.max(resizable.min, Math.min(resizable.value, endMax ?? resizable.value)) : null;
   return (
     <WorkspaceContext.Provider value={context}>
-      <div ref={rootRef} className={cn(styles.root, className)} data-workspace="">
+      <div
+        ref={rootRef}
+        className={cn(styles.root, className)}
+        data-workspace=""
+        style={endWidth === null ? undefined : ({ "--workspace-end-size": `${endWidth}px` } as React.CSSProperties)}
+      >
         <div className={styles.canvas} role="region" aria-label={canvasLabel} tabIndex={-1} {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}>
           {canvas}
         </div>
-        <div className={styles.overlay}>
+        <div className={styles.overlay} data-workspace-overlay="">
           {top || topEnd ? (
             <div className={styles.topRow}>
               {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top">{top}</div> : null}
@@ -72,7 +101,12 @@ export function Workspace({
           ) : null}
           {notice ? <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">{notice}</div> : null}
           {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start">{start}</div> : null}
-          {end ? <div className={cn(styles.slot, styles.end)} data-workspace-slot="end">{end}</div> : null}
+          {end ? (
+            <div className={cn(styles.slot, styles.end)} data-workspace-slot="end">
+              {resizable && endWidth !== null ? <EndSeparator resize={resizable} width={endWidth} max={endMax} /> : null}
+              {end}
+            </div>
+          ) : null}
           {bottom ? <div className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">{bottom}</div> : null}
         </div>
       </div>
@@ -80,8 +114,17 @@ export function Workspace({
   );
 }
 
-function useNarrowWidth(rootRef: React.RefObject<HTMLDivElement | null>): boolean {
-  const [narrow, setNarrow] = React.useState(false);
+type LayoutWidths = { narrow: boolean; width: number; start: number; inset: number };
+
+/** The widest the end column may be: the canvas between the columns keeps a third of the workspace. Null until
+ *  the workspace is laid out. */
+function widestEnd(layout: LayoutWidths, min: number): number | null {
+  if (layout.width === 0) return null;
+  return Math.max(min, Math.floor((layout.width * 2) / 3 - layout.start - 4 * layout.inset));
+}
+
+function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>): LayoutWidths {
+  const [layout, setLayout] = React.useState<LayoutWidths>({ narrow: false, width: 0, start: 0, inset: 0 });
   React.useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -90,14 +133,65 @@ function useNarrowWidth(rootRef: React.RefObject<HTMLDivElement | null>): boolea
       // Not laid out (hidden, or no layout engine): keep the wide default.
       if (width === 0) return;
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setNarrow(width < NARROW_WORKSPACE_REM * rem);
+      const overlay = root.querySelector<HTMLElement>("[data-workspace-overlay]");
+      const startSlot = root.querySelector<HTMLElement>("[data-workspace-slot=start]");
+      const next = {
+        narrow: width < NARROW_WORKSPACE_REM * rem,
+        width,
+        start: startSlot?.getBoundingClientRect().width ?? 0,
+        inset: overlay ? Number.parseFloat(getComputedStyle(overlay).paddingInlineStart) || 0 : 0,
+      };
+      setLayout((current) => (current.narrow === next.narrow && current.width === next.width
+        && current.start === next.start && current.inset === next.inset ? current : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
+    // The start column narrows between 64rem and 80rem: the end column's cap follows it.
+    const startSlot = root.querySelector("[data-workspace-slot=start]");
+    if (startSlot) observer.observe(startSlot);
     return () => observer.disconnect();
   }, [rootRef]);
-  return narrow;
+  return layout;
+}
+
+/** The separator along the end column's start edge: drag it, or use the arrows (Left widens, Right narrows),
+ *  Home (narrowest) and End (widest). */
+function EndSeparator({ resize, width, max }: Readonly<{ resize: WorkspaceEndResize; width: number; max: number | null }>) {
+  const drag = React.useRef<{ x: number; width: number } | null>(null);
+  const clamp = (value: number) => Math.max(resize.min, Math.min(max ?? value, Math.round(value)));
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={resize.label}
+      aria-valuenow={width}
+      aria-valuemin={resize.min}
+      aria-valuemax={max ?? undefined}
+      tabIndex={0}
+      className={styles.endSeparator}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { x: event.clientX, width };
+      }}
+      onPointerMove={(event) => {
+        if (drag.current) resize.onChange(clamp(drag.current.width - (event.clientX - drag.current.x)));
+      }}
+      onPointerUp={() => { drag.current = null; }}
+      onPointerCancel={() => { drag.current = null; }}
+      onKeyDown={(event) => {
+        const next = event.key === "ArrowLeft" ? width + RESIZE_STEP
+          : event.key === "ArrowRight" ? width - RESIZE_STEP
+          : event.key === "Home" ? resize.min
+          : event.key === "End" && max !== null ? max
+          : null;
+        if (next === null) return;
+        event.preventDefault();
+        resize.onChange(clamp(next));
+      }}
+    />
+  );
 }
 
 const TABBABLE = [

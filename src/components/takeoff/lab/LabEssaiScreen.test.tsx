@@ -37,7 +37,9 @@ const STATE = {
   latest_campaign: null,
 } as unknown as LabState;
 
-vi.mock("@/components/takeoff/lab/TakeoffLabShell", () => ({
+// The screen draws the lab's top row from the real LAB_VIEWS.
+vi.mock("@/components/takeoff/lab/TakeoffLabShell", async (importActual) => ({
+  ...await importActual<typeof import("@/components/takeoff/lab/TakeoffLabShell")>(),
   useTakeoffLab: () => ({ state: shell.state ?? STATE, refresh: vi.fn().mockResolvedValue(shell.state ?? STATE), refreshError: null }),
 }));
 

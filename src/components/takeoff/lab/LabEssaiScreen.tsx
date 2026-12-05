@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Crop, PanelLeftClose, PanelLeftOpen, Play, Plus, RotateCcw, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Crop, Play, Plus, RotateCcw, X } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import { Alert } from "@/components/ui/alert";
@@ -10,10 +10,16 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
+import { Workspace, WorkspaceNote, WorkspacePanel, WorkspaceToolButton, workspaceContent } from "@/components/workspace";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
+import { LabScreens, LabShellNote, LabStateStrip } from "@/components/takeoff/lab/LabTop";
+import { LabField, LabHistoryPanel, LabStep } from "@/components/takeoff/lab/LabPanelParts";
 import { ConfigStatusBadge, LabResultColumn, scoreText } from "@/components/takeoff/lab/LabResultColumn";
 import { LabPdfCanvas } from "@/components/takeoff/lab/LabPdfCanvas";
+import { LabPdfToolbar, useLabPdfView } from "@/components/takeoff/lab/LabPdfToolbar";
 import { errorMessage, formatInteger, formatLatency, labApi } from "@/components/takeoff/lab/lab-api";
 import { renderDecisionsImage } from "@/components/takeoff/lab/lab-pdf";
 import { formatUsd, formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
@@ -31,19 +37,6 @@ const RESULTS_MIN = 320;
 type DraftConfig = { provider: LabProvider; model: string; reasoningEffort: ChatGptReasoningEffort | null };
 
 const PROVIDER_LABELS: Record<LabProvider, string> = { chatgpt: "ChatGPT local", decisions: "Decisions", api_key: "Clé API OpenAI" };
-
-function Step({ index, title, aside, children }: Readonly<{ index: number; title: string; aside?: React.ReactNode; children: React.ReactNode }>) {
-  return (
-    <section aria-labelledby={`lab-step-${index}`} className="space-y-2 border-b border-border px-4 py-4">
-      <h2 id={`lab-step-${index}`} className="flex items-center gap-2 text-sm font-semibold text-foreground">
-        <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-micro font-bold text-primary">{index}</span>
-        {title}
-        {aside ? <span className="ml-auto text-xs font-normal text-muted-foreground">{aside}</span> : null}
-      </h2>
-      {children}
-    </section>
-  );
-}
 
 function boxLabel(box: NormalizedBox) {
   const pct = (value: number) => Math.round(value * 100);
@@ -72,28 +65,12 @@ export function LabEssaiScreen() {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [run, setRun] = useState<LabRun | null>(null);
   const [history, setHistory] = useState<LabRunSummary[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [leftOpen, setLeftOpen] = useState(true);
   const [resultsWidth, setResultsWidth] = useState(620);
+  const pdfView = useLabPdfView();
   const pdf = useRef<PDFDocumentProxy | null>(null);
   /** Whether the canvas has loaded the plan: a Decisions essai sends one rendered page of it. */
   const [planLoaded, setPlanLoaded] = useState(false);
   const fieldId = useId();
-  const workArea = useRef<HTMLDivElement>(null);
-  const [workWidth, setWorkWidth] = useState(0);
-  useEffect(() => {
-    const element = workArea.current;
-    if (!element) return;
-    const measure = () => setWorkWidth(element.clientWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  // The results panel leaves at least 40 % of the work area to the plan.
-  const resultsMax = Math.max(RESULTS_MIN, workWidth * 0.6);
-  const clampResults = (value: number) => Math.min(resultsMax, Math.max(RESULTS_MIN, value));
-  const resize = useRef<{ x: number; width: number } | null>(null);
 
   const chatgptReady = state.chatgpt.connected && Boolean(state.chatgpt.model);
   useEffect(() => {
@@ -243,276 +220,275 @@ export function LabEssaiScreen() {
   const promptEdited = task ? prompt !== task.defaultPrompt : false;
   const datasetDocuments = state.documents.filter((entry) => entry.source === "dataset");
   const fixtureDocuments = state.documents.filter((entry) => entry.source === "fixture");
+  const url = document ? labApi.documentUrl(document.id) : null;
+  const choosePage = (next: number) => { setPage(next); setBox(null); };
+  const launchLabel = `Lancer · ${configs.length} configuration${configs.length > 1 ? "s" : ""}`;
+  const launchLine = blocked ?? `${crop ? (box ? "Zone recadrée" : `Page ${page}`) : "PDF entier"} · campagne ${campaign}. Les configurations passent l’une après l’autre.`;
 
-  return (
-    <div className="flex h-full min-h-0">
-      {leftOpen ? (
-        <aside aria-label="Configuration de l’essai" className="flex w-[340px] shrink-0 flex-col border-r border-border bg-surface">
-          <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-4">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Configuration</span>
-            <IconButton label="Replier la configuration" size="icon-xs" variant="ghost" icon={<PanelLeftClose />} onClick={() => setLeftOpen(false)} />
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <Step index={1} title="Document" aside={document ? `${document.pages} page${document.pages > 1 ? "s" : ""}` : undefined}>
-              <div className="space-y-1 text-xs">
-                <label htmlFor={`${fieldId}-document`} className="block font-medium text-foreground-secondary">Document</label>
-                <NativeSelect id={`${fieldId}-document`} size="sm" value={documentId} onChange={(event) => chooseDocument(event.target.value)}>
-                  {datasetDocuments.length > 0 ? (
-                    <optgroup label="Dataset">{datasetDocuments.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</optgroup>
-                  ) : null}
-                  <optgroup label="Fixtures fictives">{fixtureDocuments.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</optgroup>
-                </NativeSelect>
-              </div>
-              {document ? (
-                <p className="text-xs text-muted-foreground">
-                  {document.truth === "lines" ? "Vérité par lignes : précision et rappel." : document.truth === "keys" ? "Vérité du banc : clés dans la tolérance." : "Sans vérité : pas de score."}
-                </p>
-              ) : null}
-              <div className="space-y-2 rounded-control border border-border-subtle bg-surface-subtle p-2 text-xs">
-                <p className="font-medium text-foreground-secondary">Recadrage</p>
-                {(document?.pages ?? 1) > 1 ? (
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={pageOnly || decisionsPage || Boolean(box)} disabled={Boolean(box) || decisionsPage}
-                      onChange={(event) => setPageOnly(event.target.checked)} />
-                    Seulement la page {page}{decisionsPage ? " (Decisions lit une page)" : ""}
-                  </label>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button size="xs" variant={cropMode ? "primary" : "outline"} leftIcon={<Crop />} aria-pressed={cropMode} onClick={() => setCropMode((value) => !value)} disabled={!document}>
-                    {cropMode ? "Tracez la zone sur le plan" : "Dessiner une zone"}
-                  </Button>
-                  {box ? <Button size="xs" variant="ghost" leftIcon={<X />} onClick={() => setBox(null)}>Effacer la zone</Button> : null}
-                </div>
-                <p className="text-muted-foreground">{box ? `${boxLabel(box)}, page ${page}` : crop ? `Page ${page} seule` : "PDF entier"}</p>
-              </div>
-              <div className="space-y-1 text-xs">
-                <label htmlFor={`${fieldId}-campaign`} className="block font-medium text-foreground-secondary">Campagne</label>
-                <Input id={`${fieldId}-campaign`} size="sm" value={campaign} spellCheck={false} aria-invalid={campaignInvalid || undefined}
-                  aria-describedby={describedByIds(`${fieldId}-campaign-hint`, campaignInvalid && `${fieldId}-campaign-error`)}
-                  onChange={(event) => { setCampaign(event.target.value); setCampaignEdited(true); }} />
-                <p id={`${fieldId}-campaign-hint`} className="text-muted-foreground">Par défaut : document et date. Lettres minuscules, chiffres, tirets.</p>
-                {campaignInvalid ? <p id={`${fieldId}-campaign-error`} className="text-danger">{LAB_CAMPAIGN_ERROR}</p> : null}
-              </div>
-            </Step>
-            <Step index={2} title="Tâche">
-              <fieldset className="space-y-2">
-                <legend className="sr-only">Tâche de l’essai</legend>
-                {/* « Classe de calque » is launched from the vectors page, on a whole page read by the server. */}
-                {state.tasks.filter((entry) => entry.screen !== "vectors").map((entry) => (
-                  <label key={entry.id} className={cn("flex cursor-pointer gap-2 rounded-control border p-2 text-xs",
-                    entry.id === taskId ? "border-primary bg-primary/5" : "border-border hover:bg-surface-subtle")}>
-                    <input type="radio" name="lab-task" value={entry.id} checked={entry.id === taskId} onChange={() => chooseTask(entry.id)} className="mt-1" />
-                    <span>
-                      <span className="block font-medium text-foreground">{entry.label}</span>
-                      <span className="block text-muted-foreground">{entry.description}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            </Step>
-            <Step index={3} title="Configurations" aside={`${configs.length} / ${LAB_MAX_CONFIGS}`}>
-              {modelsError && chatgptReady ? <p className="text-xs text-danger">{modelsError}</p> : null}
-              {!chatgptReady && configs.some((config) => config.provider === "chatgpt") ? <p className="text-xs text-warning">{state.chatgpt.message}</p> : null}
-              {!apiKeyReady && keyConfigured ? <p className="text-xs text-warning">{state.api_key.message}</p> : null}
-              {configs.map((config, index) => {
-                const options = config.provider === "api_key" ? apiModels : modelOptions;
-                const model = options.find((option) => option.id === config.model);
-                const efforts = model?.reasoningEfforts ?? [];
-                const missingModel = !model && config.model;
-                const missingEffort = config.reasoningEffort !== null && !efforts.includes(config.reasoningEffort) ? config.reasoningEffort : null;
-                const ready = config.provider === "api_key" ? apiKeyReady : chatgptReady;
-                const id = LAB_CONFIG_IDS[index];
-                return (
-                  <fieldset key={id} className="relative space-y-2 rounded-control border border-border p-2">
-                    <legend className="px-1 text-xs font-semibold text-foreground">Configuration {id}</legend>
-                    {configs.length > 1 ? (
-                      // Outside the legend: the group keeps the name « Configuration X ».
-                      <IconButton label={`Retirer la configuration ${id}`} size="icon-xs" variant="ghost" icon={<X />} className="absolute -top-3.5 right-1 bg-surface"
-                        onClick={() => setConfigs((current) => current.filter((_, position) => position !== index))} />
-                    ) : null}
-                    {task && task.providers.length > 1 ? (
-                      <div className="space-y-1 text-xs">
-                        <label htmlFor={`${fieldId}-${id}-provider`} className="block text-muted-foreground">Fournisseur</label>
-                        <NativeSelect id={`${fieldId}-${id}-provider`} size="sm" value={config.provider} onChange={(event) => updateConfig(index, { provider: event.target.value as LabProvider })}>
-                          {task.providers.map((provider) => (
-                            <option key={provider} value={provider}
-                              disabled={(provider === "decisions" && !state.decisions.available) || (provider === "api_key" && !apiKeyReady)}>
-                              {provider === "decisions" ? `Decisions (${state.decisions.model})`
-                                : provider === "api_key" && state.api_key.suffix ? `${PROVIDER_LABELS.api_key} (•••• ${state.api_key.suffix})` : PROVIDER_LABELS[provider]}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      </div>
-                    ) : null}
-                    {config.provider !== "decisions" ? (
-                      <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-2">
-                        <div className="space-y-1 text-xs">
-                          <label htmlFor={`${fieldId}-${id}-model`} className="block text-muted-foreground">Modèle</label>
-                          <NativeSelect id={`${fieldId}-${id}-model`} size="sm" value={config.model} onChange={(event) => updateConfig(index, { model: event.target.value })} disabled={!ready}>
-                            {!config.model ? <option value="" disabled>Choisir un modèle</option> : null}
-                            {missingModel ? <option value={config.model} disabled>
-                              {config.model}{models !== null || config.provider === "api_key" ? " · indisponible" : ""}
-                            </option> : null}
-                            {options.map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}
-                          </NativeSelect>
-                        </div>
-                        <div className="space-y-1 text-xs">
-                          <label htmlFor={`${fieldId}-${id}-effort`} className="block text-muted-foreground">Effort</label>
-                          <NativeSelect id={`${fieldId}-${id}-effort`} size="sm" value={config.reasoningEffort ?? "auto"} disabled={!ready}
-                            onChange={(event) => updateConfig(index, { reasoningEffort: event.target.value === "auto" ? null : event.target.value as ChatGptReasoningEffort })}>
-                            <option value="auto">Automatique</option>
-                            {missingEffort !== null ? <option value={missingEffort} disabled>
-                              {CHATGPT_REASONING_EFFORT_LABELS[missingEffort]}{models !== null || config.provider === "api_key" ? " · indisponible" : ""}
-                            </option> : null}
-                            {efforts.map((effort) => <option key={effort} value={effort}>{CHATGPT_REASONING_EFFORT_LABELS[effort]}</option>)}
-                          </NativeSelect>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        <span className="font-mono text-foreground">{state.decisions.model}</span> · sans effort.
-                        {!state.decisions.available ? <span className="block text-warning">{state.decisions.message}</span> : null}
-                      </p>
-                    )}
-                  </fieldset>
-                );
-              })}
-              <Button size="xs" variant="outline" leftIcon={<Plus />} disabled={configs.length >= LAB_MAX_CONFIGS}
-                onClick={() => setConfigs((current) => [...current, { ...(current.at(-1) ?? defaultConfig(task)) }])}>
-                Ajouter une configuration
-              </Button>
-              <p className="text-xs text-muted-foreground">Même document et même prompt pour chaque configuration.</p>
-              {keyConfigured ? (
-                <p role="status" aria-label="Plafond de la clé API" className="rounded-control border border-border-subtle bg-surface-subtle p-2 text-xs text-foreground">
-                  {`Clé API OpenAI · facturé sur votre compte · plafond ${formatUsdCeiling(apiCeiling)}. `
-                    + "OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond."}
-                </p>
-              ) : null}
-            </Step>
-            <Step index={4} title="Prompt" aside={task ? (promptEdited ? "modifié" : "par défaut") : undefined}>
-              <Button size="xs" variant="ghost" aria-expanded={promptOpen} rightIcon={promptOpen ? <ChevronUp /> : <ChevronDown />} onClick={() => setPromptOpen((value) => !value)}>
-                {promptOpen ? "Masquer le prompt" : "Modifier le prompt"}
-              </Button>
-              {promptOpen && task ? (
-                <div className="space-y-1">
-                  <Textarea aria-label="Prompt de l’essai" value={prompt} rows={12} spellCheck={false} className="font-mono text-micro leading-snug"
-                    onChange={(event) => setPrompts((current) => ({ ...current, [task.id]: event.target.value }))} />
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="tabular-nums">{formatInteger(prompt.length)} / {formatInteger(task.promptMax)} caractères</span>
-                    {promptEdited ? (
-                      <Button size="xs" variant="ghost" leftIcon={<RotateCcw />} onClick={() => setPrompts((current) => ({ ...current, [task.id]: task.defaultPrompt }))}>
-                        Prompt par défaut
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-              {task?.kind === "choice" && task.question ? (
-                <p className="text-xs text-muted-foreground">Choix fixés : {task.question.choices.map((choice) => choice.label).join(", ")}.</p>
-              ) : null}
-            </Step>
-          </div>
-          <div className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
-            {launchError ? <Alert variant="danger" className="px-4 py-2 text-xs">{launchError}</Alert> : null}
-            <Button className="w-full" size="lg" leftIcon={<Play />} loading={launching} disabled={Boolean(blocked)} onClick={() => void launch()}>
-              Lancer · {configs.length} configuration{configs.length > 1 ? "s" : ""}
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              {blocked ?? `${crop ? (box ? "Zone recadrée" : `Page ${page}`) : "PDF entier"} · campagne ${campaign}. Les configurations passent l’une après l’autre.`}
-            </p>
-          </div>
-        </aside>
-      ) : (
-        <div className="flex w-10 shrink-0 flex-col items-center border-r border-border bg-surface pt-1">
-          <IconButton label="Déplier la configuration" size="icon-xs" variant="ghost" icon={<PanelLeftOpen />} onClick={() => setLeftOpen(true)} />
+  const configuration = (
+    <WorkspacePanel
+      title="Configuration"
+      bodyClassName={workspaceContent.body}
+      footer={(
+        <div className="flex w-full min-w-0 flex-col gap-2">
+          {launchError ? <Alert variant="danger" className="px-4 py-2 text-xs">{launchError}</Alert> : null}
+          <Button className="w-full" leftIcon={<Play />} loading={launching} disabled={Boolean(blocked)} onClick={() => void launch()}>
+            {launchLabel}
+          </Button>
+          <OneLine as="p" className="text-xs text-muted-foreground">{launchLine}</OneLine>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div ref={workArea} className="flex min-h-0 flex-1">
-          <LabPdfCanvas className="min-w-0 flex-1" label="Plan de l’essai" url={document ? labApi.documentUrl(document.id) : null}
-            page={page} onPageChange={(next) => { setPage(next); setBox(null); }} onDocument={(value) => { pdf.current = value; setPlanLoaded(value !== null); }}
-            box={box} cropMode={cropMode} onBoxChange={(next) => { setBox(next); setCropMode(false); }} />
-          <div role="separator" aria-orientation="vertical" aria-label="Largeur des résultats" tabIndex={0}
-            aria-valuenow={Math.round(resultsWidth)} aria-valuemin={RESULTS_MIN} aria-valuemax={Math.round(resultsMax)}
-            className="w-1.5 shrink-0 cursor-col-resize bg-border hover:bg-primary/40 focus-visible:bg-primary/60 focus-visible:outline-none"
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId);
-              const panel = event.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? resultsWidth;
-              resize.current = { x: event.clientX, width: panel };
-            }}
-            onPointerMove={(event) => { if (resize.current) setResultsWidth(clampResults(resize.current.width - (event.clientX - resize.current.x))); }}
-            onPointerUp={() => { resize.current = null; }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft") setResultsWidth((value) => clampResults(value + 40));
-              if (event.key === "ArrowRight") setResultsWidth((value) => clampResults(value - 40));
-            }} />
-          <section aria-label="Résultats bruts" className="flex min-w-0 shrink-0 flex-col bg-surface" style={{ width: Math.min(resultsWidth, resultsMax) }}>
-            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4 text-xs">
-              <span className="font-semibold uppercase tracking-wide text-muted-foreground">Résultats bruts</span>
-              {run ? (
-                <span className="min-w-0 truncate text-muted-foreground">
-                  {new Date(run.created_at).toLocaleString("fr-FR")} · {run.document.id} · {promptVersionLabel(run.prompt.version)}
-                </span>
-              ) : null}
-              {run?.status === "stopped" ? <Badge size="sm" variant="warning" className="ml-auto">Arrêté</Badge> : null}
-            </div>
-            {run?.stop ? <p role="status" className="shrink-0 border-b border-warning-border bg-warning-subtle px-4 py-2 text-xs text-warning">{run.stop.message}</p> : null}
-            {run ? (
-              <div className="flex min-h-0 flex-1 overflow-x-auto">
-                {run.configs.map((config) => <LabResultColumn key={config.id} config={config} />)}
+    >
+      <LabStep index={1} title="Document" fact={document ? `${document.pages} page${document.pages > 1 ? "s" : ""}` : undefined}>
+        <label htmlFor={`${fieldId}-document`} className="sr-only">Document</label>
+        <NativeSelect id={`${fieldId}-document`} size="sm" className="text-xs" value={documentId} onChange={(event) => chooseDocument(event.target.value)}>
+          {datasetDocuments.length > 0 ? (
+            <optgroup label="Dataset">{datasetDocuments.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</optgroup>
+          ) : null}
+          <optgroup label="Fixtures fictives">{fixtureDocuments.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</optgroup>
+        </NativeSelect>
+        {document ? (
+          <p className="m-0 text-xs text-muted-foreground">
+            {document.truth === "lines" ? "Vérité par lignes : précision et rappel." : document.truth === "keys" ? "Vérité du banc : clés dans la tolérance." : "Sans vérité : pas de score."}
+          </p>
+        ) : null}
+        <p className="m-0 flex min-w-0 items-baseline gap-2 text-xs">
+          <span className="shrink-0 text-muted-foreground">Recadrage</span>
+          <OneLine className="typo-data">
+            {cropMode ? "Tracez la zone sur le plan" : box ? `${boxLabel(box)}, page ${page}` : crop ? `Page ${page} seule` : "PDF entier"}
+          </OneLine>
+        </p>
+        {box ? <Button size="xs" variant="ghost" className="self-start" leftIcon={<X />} onClick={() => setBox(null)}>Effacer la zone</Button> : null}
+        {(document?.pages ?? 1) > 1 ? (
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={pageOnly || decisionsPage || Boolean(box)} disabled={Boolean(box) || decisionsPage}
+              onChange={(event) => setPageOnly(event.target.checked)} />
+            Seulement la page {page}{decisionsPage ? " (Decisions lit une page)" : ""}
+          </label>
+        ) : null}
+        <LabField label="Campagne" htmlFor={`${fieldId}-campaign`}>
+          <Input id={`${fieldId}-campaign`} size="sm" className="typo-data" value={campaign} spellCheck={false} aria-invalid={campaignInvalid || undefined}
+            aria-describedby={describedByIds(`${fieldId}-campaign-hint`, campaignInvalid && `${fieldId}-campaign-error`)}
+            onChange={(event) => { setCampaign(event.target.value); setCampaignEdited(true); }} />
+          <p id={`${fieldId}-campaign-hint`} className="m-0 text-xs text-muted-foreground">Par défaut : document et date. Lettres minuscules, chiffres, tirets.</p>
+          {campaignInvalid ? <p id={`${fieldId}-campaign-error`} className="m-0 text-xs text-danger">{LAB_CAMPAIGN_ERROR}</p> : null}
+        </LabField>
+      </LabStep>
+      <LabStep index={2} title="Tâche">
+        <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
+          <legend className="sr-only">Tâche de l’essai</legend>
+          {/* « Classe de calque » is launched from the vectors page, on a whole page read by the server. */}
+          {state.tasks.filter((entry) => entry.screen !== "vectors").map((entry) => {
+            const selected = entry.id === taskId;
+            const descriptionId = `${fieldId}-task-${entry.id}`;
+            return (
+              <div key={entry.id}>
+                {/* The description of the other tasks stays in the title: the four steps fit the height. */}
+                <label title={selected ? undefined : entry.description}
+                  className={cn(workspaceContent.row, selected && workspaceContent.rowSelected, "cursor-pointer")}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <input type="radio" name="lab-task" value={entry.id} checked={selected} onChange={() => chooseTask(entry.id)}
+                      aria-describedby={selected && entry.description ? descriptionId : undefined} />
+                    <span className={cn("truncate", selected && "font-medium")}>{entry.label}</span>
+                  </span>
+                </label>
+                {selected && entry.description ? (
+                  <p id={descriptionId} className="m-0 px-2 pt-1 pb-2 pl-8 text-xs text-muted-foreground">{entry.description}</p>
+                ) : null}
               </div>
+            );
+          })}
+        </fieldset>
+      </LabStep>
+      <LabStep index={3} title="Configurations" fact={`${configs.length} / ${LAB_MAX_CONFIGS}`}>
+        {modelsError && chatgptReady ? <p className="m-0 text-xs text-danger">{modelsError}</p> : null}
+        {!chatgptReady && configs.some((config) => config.provider === "chatgpt") ? <p className="m-0 text-xs text-warning">{state.chatgpt.message}</p> : null}
+        {!apiKeyReady && keyConfigured ? <p className="m-0 text-xs text-warning">{state.api_key.message}</p> : null}
+        {configs.map((config, index) => {
+          const options = config.provider === "api_key" ? apiModels : modelOptions;
+          const model = options.find((option) => option.id === config.model);
+          const efforts = model?.reasoningEfforts ?? [];
+          const missingModel = !model && config.model;
+          const missingEffort = config.reasoningEffort !== null && !efforts.includes(config.reasoningEffort) ? config.reasoningEffort : null;
+          const ready = config.provider === "api_key" ? apiKeyReady : chatgptReady;
+          const id = LAB_CONFIG_IDS[index];
+          return (
+            <fieldset key={id} className="relative m-0 flex min-w-0 flex-col gap-2 border-0 border-t border-border-subtle p-0 pt-2 pb-2 first-of-type:border-t-0 first-of-type:pt-0">
+              <legend className="float-left flex h-9 w-full items-center p-0 text-xs font-semibold">Configuration {id}</legend>
+              {configs.length > 1 ? (
+                // Outside the legend: the group keeps the name « Configuration X ».
+                <IconButton label={`Retirer la configuration ${id}`} size="icon-xs" variant="ghost" icon={<X />} className="absolute top-1 right-0"
+                  onClick={() => setConfigs((current) => current.filter((_, position) => position !== index))} />
+              ) : null}
+              {task && task.providers.length > 1 ? (
+                <LabField label="Fournisseur" htmlFor={`${fieldId}-${id}-provider`} className="clear-both">
+                  <NativeSelect id={`${fieldId}-${id}-provider`} size="sm" className="text-xs" value={config.provider} onChange={(event) => updateConfig(index, { provider: event.target.value as LabProvider })}>
+                    {task.providers.map((provider) => (
+                      <option key={provider} value={provider}
+                        disabled={(provider === "decisions" && !state.decisions.available) || (provider === "api_key" && !apiKeyReady)}>
+                        {provider === "decisions" ? `Decisions (${state.decisions.model})`
+                          : provider === "api_key" && state.api_key.suffix ? `${PROVIDER_LABELS.api_key} (•••• ${state.api_key.suffix})` : PROVIDER_LABELS[provider]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </LabField>
+              ) : null}
+              {config.provider !== "decisions" ? (
+                <div className="clear-both grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
+                  <LabField label="Modèle" htmlFor={`${fieldId}-${id}-model`}>
+                    <NativeSelect id={`${fieldId}-${id}-model`} size="sm" className="text-xs" value={config.model} onChange={(event) => updateConfig(index, { model: event.target.value })} disabled={!ready}>
+                      {!config.model ? <option value="" disabled>Choisir un modèle</option> : null}
+                      {missingModel ? <option value={config.model} disabled>
+                        {config.model}{models !== null || config.provider === "api_key" ? " · indisponible" : ""}
+                      </option> : null}
+                      {options.map((option) => <option key={option.id} value={option.id}>{option.id}</option>)}
+                    </NativeSelect>
+                  </LabField>
+                  <LabField label="Effort" htmlFor={`${fieldId}-${id}-effort`}>
+                    <NativeSelect id={`${fieldId}-${id}-effort`} size="sm" className="text-xs" value={config.reasoningEffort ?? "auto"} disabled={!ready}
+                      onChange={(event) => updateConfig(index, { reasoningEffort: event.target.value === "auto" ? null : event.target.value as ChatGptReasoningEffort })}>
+                      <option value="auto">Automatique</option>
+                      {missingEffort !== null ? <option value={missingEffort} disabled>
+                        {CHATGPT_REASONING_EFFORT_LABELS[missingEffort]}{models !== null || config.provider === "api_key" ? " · indisponible" : ""}
+                      </option> : null}
+                      {efforts.map((effort) => <option key={effort} value={effort}>{CHATGPT_REASONING_EFFORT_LABELS[effort]}</option>)}
+                    </NativeSelect>
+                  </LabField>
+                </div>
+              ) : (
+                <p className="clear-both m-0 text-xs text-muted-foreground">
+                  <span className="typo-data text-foreground">{state.decisions.model}</span> · sans effort.
+                  {!state.decisions.available ? <span className="block text-warning">{state.decisions.message}</span> : null}
+                </p>
+              )}
+            </fieldset>
+          );
+        })}
+        <Button size="xs" variant="ghost" className="self-start" leftIcon={<Plus />} disabled={configs.length >= LAB_MAX_CONFIGS}
+          onClick={() => setConfigs((current) => [...current, { ...(current.at(-1) ?? defaultConfig(task)) }])}>
+          Ajouter une configuration
+        </Button>
+        <p className="m-0 text-xs text-muted-foreground">Même document et même prompt pour chaque configuration.</p>
+        {keyConfigured ? (
+          <p role="status" aria-label="Plafond de la clé API" className="m-0 border-l-2 border-warning-border pl-2 text-xs text-foreground">
+            {`Clé API OpenAI · facturé sur votre compte · plafond ${formatUsdCeiling(apiCeiling)}. `
+              + "OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond."}
+          </p>
+        ) : null}
+      </LabStep>
+      <LabStep index={4} title="Prompt" fact={task ? (promptEdited ? "modifié" : "par défaut") : undefined}>
+        <Button size="xs" variant="ghost" className="self-start" aria-expanded={promptOpen} rightIcon={promptOpen ? <ChevronUp /> : <ChevronDown />}
+          onClick={() => setPromptOpen((value) => !value)}>
+          {promptOpen ? "Masquer le prompt" : "Modifier le prompt"}
+        </Button>
+        {promptOpen && task ? (
+          <div className="flex flex-col gap-1">
+            <Textarea aria-label="Prompt de l’essai" value={prompt} rows={12} spellCheck={false} className="font-mono text-micro leading-snug"
+              onChange={(event) => setPrompts((current) => ({ ...current, [task.id]: event.target.value }))} />
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="typo-data">{formatInteger(prompt.length)} / {formatInteger(task.promptMax)} caractères</span>
+              {promptEdited ? (
+                <Button size="xs" variant="ghost" leftIcon={<RotateCcw />} onClick={() => setPrompts((current) => ({ ...current, [task.id]: task.defaultPrompt }))}>
+                  Prompt par défaut
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        {task?.kind === "choice" && task.question ? (
+          <p className="m-0 text-xs text-muted-foreground">Choix fixés : {task.question.choices.map((choice) => choice.label).join(", ")}.</p>
+        ) : null}
+      </LabStep>
+    </WorkspacePanel>
+  );
+
+  return (
+    <Workspace
+      canvasLabel="Plan de l’essai"
+      canvas={(
+        <LabPdfCanvas label="Plan de l’essai" url={url} page={page} view={pdfView}
+          onDocument={(value) => { pdf.current = value; setPlanLoaded(value !== null); }}
+          box={box} cropMode={cropMode} onBoxChange={(next) => { setBox(next); setCropMode(false); }} />
+      )}
+      top={<LabScreens />}
+      topEnd={<LabStateStrip />}
+      notice={(
+        <>
+          <LabShellNote />
+          {run?.stop ? <WorkspaceNote tone="warning">{run.stop.message}</WorkspaceNote> : null}
+        </>
+      )}
+      start={<aside aria-label="Configuration de l’essai" className="flex min-h-0 flex-col">{configuration}</aside>}
+      end={(
+        <>
+          <WorkspacePanel
+            title="Résultats bruts"
+            bodyClassName={workspaceContent.flush}
+            actions={run?.status === "stopped" ? <Badge variant="warning"><StateSign kind="proposed" />Arrêté</Badge> : null}
+          >
+            {run ? (
+              <>
+                <OneLine as="p" className="typo-data m-0 border-b border-border-subtle px-4 py-2 text-muted-foreground">
+                  {`${new Date(run.created_at).toLocaleString("fr-FR")} · ${run.document.id} · ${promptVersionLabel(run.prompt.version)}`}
+                </OneLine>
+                <div className="flex min-w-0">
+                  {run.configs.map((config) => <LabResultColumn key={config.id} config={config} />)}
+                </div>
+              </>
             ) : (
-              <p className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">
+              <p className="m-0 p-4 text-xs text-muted-foreground">
                 Lancez un essai : une colonne par configuration, avec jetons, latence, score et JSON brut.
               </p>
             )}
-          </section>
-        </div>
-        <section aria-label="Historique et comparaison" className={cn("flex shrink-0 flex-col border-t border-border bg-surface", historyOpen ? "h-56" : "h-10")}>
-          <button type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}
-            className="flex h-10 shrink-0 items-center gap-2 px-4 text-left text-sm font-medium text-foreground hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-            {historyOpen ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}
-            Historique et comparaison · {history.length} rapport{history.length > 1 ? "s" : ""}
-          </button>
-          {historyOpen ? (
-            <div className="min-h-0 flex-1 overflow-auto">
-              <table className="sheet-table w-full text-xs">
-                <thead className="sticky top-0 bg-surface text-left text-muted-foreground">
-                  <tr><th className="px-cell-x py-cell-y font-medium">Date</th><th className="px-cell-x py-cell-y font-medium">Campagne</th><th className="px-cell-x py-cell-y font-medium">Document</th>
-                    <th className="px-cell-x py-cell-y font-medium">Tâche</th><th className="px-cell-x py-cell-y font-medium">Configurations</th><th className="px-cell-x py-cell-y" /></tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {history.map((entry) => (
-                    <tr key={entry.id} className={cn(run?.id === entry.id && "bg-primary/5")}>
-                      <td className="px-cell-x py-cell-y whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
-                      <td className="px-cell-x py-cell-y font-mono">{entry.campaign}</td>
-                      <td className="px-cell-x py-cell-y font-mono">{entry.document.id}{entry.crop ? " (recadré)" : ""}</td>
-                      <td className="px-cell-x py-cell-y">{entry.task.label}</td>
-                      <td className="px-cell-x py-cell-y">
-                        <ul className="space-y-1">
-                          {entry.configs.map((config) => (
-                            <li key={config.id} className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono">{config.id} · {configLabel(config)}</span>
-                              <ConfigStatusBadge status={config.status} />
-                              <span className="text-muted-foreground tabular-nums">
-                                {config.usage ? `${formatInteger(config.usage.total)} jetons` : "—"} · {formatLatency(config.latency_ms)}
-                                {config.billing ? ` · ${formatUsd(config.billing.cost_nano_usd)}` : ""}
-                                {scoreText(config.score) ? ` · ${scoreText(config.score)}` : ""}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </td>
-                      <td className="px-cell-x py-cell-y text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
-                    </tr>
-                  ))}
-                  {history.length === 0 ? <tr><td colSpan={6} className="px-cell-x py-4 text-muted-foreground">Aucun essai enregistré.</td></tr> : null}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-        </section>
-      </div>
-    </div>
+          </WorkspacePanel>
+          <LabHistoryPanel count={history.length}>
+            <table className="register-table" data-register="atelier">
+              <thead>
+                <tr><th>Essai</th><th>Configurations</th><th><span className="sr-only">Action</span></th></tr>
+              </thead>
+              <tbody>
+                {history.map((entry) => (
+                  <tr key={entry.id} aria-current={run?.id === entry.id ? "true" : undefined} data-selected={run?.id === entry.id ? "" : undefined}>
+                    {/* Two cells that wrap, so the history reads in the results' width: the essai (campaign, then date,
+                        document and task), each configuration with its figures under it. */}
+                    <td className="min-w-48 py-2 align-top whitespace-normal">
+                      <span className="typo-data block text-foreground">{entry.campaign}</span>
+                      <span className="typo-data block text-muted-foreground">
+                        {new Date(entry.created_at).toLocaleString("fr-FR")} · {entry.document.id}{entry.crop ? " (recadré)" : ""}
+                      </span>
+                      <span className="block text-muted-foreground">{entry.task.label}</span>
+                    </td>
+                    <td className="min-w-64 py-2 align-top whitespace-normal">
+                      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                        {entry.configs.map((config) => (
+                          <li key={config.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="typo-data">{config.id} · {configLabel(config)}</span>
+                            <ConfigStatusBadge status={config.status} />
+                            <span className="typo-data basis-full text-muted-foreground">
+                              {config.usage ? `${formatInteger(config.usage.total)} jetons` : "—"} · {formatLatency(config.latency_ms)}
+                              {config.billing ? ` · ${formatUsd(config.billing.cost_nano_usd)}` : ""}
+                              {scoreText(config.score) ? ` · ${scoreText(config.score)}` : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td data-figure="" className="py-2 align-top"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
+                  </tr>
+                ))}
+                {history.length === 0 ? <tr><td colSpan={3} className="text-muted-foreground">Aucun essai enregistré.</td></tr> : null}
+              </tbody>
+            </table>
+          </LabHistoryPanel>
+        </>
+      )}
+      endResize={{ label: "Largeur des résultats", value: resultsWidth, min: RESULTS_MIN, onChange: setResultsWidth }}
+      bottom={(
+        <LabPdfToolbar view={pdfView} url={url} page={page} onPageChange={choosePage}>
+          <WorkspaceToolButton label="Dessiner une zone" icon={<Crop aria-hidden="true" />} pressed={cropMode} disabled={!document}
+            onClick={() => setCropMode((value) => !value)} />
+        </LabPdfToolbar>
+      )}
+    />
   );
 }
