@@ -1,0 +1,75 @@
+/* « Revue de l’affaire »: what is particular to its table on the register table (src/styles/registers.css). The
+   designation takes the room the other columns leave and never gets under 18rem, so it reads to its diameter. The
+   thresholds are the card widths where, the other columns at their widest (an 11rem lot and sheet, « Quantité retenue
+   partielle », « Vue du plan » and « Compter »), it would: the sheet's name folds first (the « Vue du plan » button
+   keeps it in its title), then the lot (the filter above says it). */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.scroll {
+  container-type: inline-size;
+}
+
+.table {
+  inline-size: 100%;
+}
+
+.label {
+  inline-size: 100%;
+  max-inline-size: 0;
+  min-inline-size: 18rem;
+}
+
+/* A cell's one-line text needs a bound: a table cell's own maximum width is not one. */
+.table [data-column="lot"] > [data-slot="one-line"],
+.table [data-column="sheet"] > [data-slot="one-line"] {
+  max-inline-size: 11rem;
+}
+
+/* Short figures under a short heading: the heading keeps them apart. */
+.table th[data-figure] {
+  min-inline-size: 5rem;
+}
+
+.actions {
+  text-align: end;
+}
+
+.pages {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.pageButtons {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+@container (width < 79rem) {
+  .table [data-column="sheet"] {
+    display: none;
+  }
+}
+
+@container (width < 67rem) {
+  .table [data-column="lot"] {
+    display: none;
+  }
+}

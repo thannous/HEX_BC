@@ -366,6 +366,8 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
   const listPage = activeIndex >= 0 ? Math.floor(activeIndex / LIST_PAGE) : Math.min(chosenPage, Math.max(0, Math.ceil(listed.length / LIST_PAGE) - 1));
   const rows = listed.slice(listPage * LIST_PAGE, (listPage + 1) * LIST_PAGE);
   const hasSymbols = rows.some(({ mark }) => symbolSearchProposal(mark));
+  // « Autre poste » only when a mark of the page is also another post's: an empty column would take a narrow panel's room.
+  const hasOthers = rows.some(({ mark }) => Boolean(mark?.others?.length));
   const pages = Math.max(1, Math.ceil(listed.length / LIST_PAGE));
   const names = marks.loaded?.view.names ?? {};
   const viewerId = marks.loaded?.view.viewerId ?? null;
@@ -410,10 +412,10 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
               <th role="columnheader" scope="col">N°</th>
               {hasSymbols ? <th role="columnheader" scope="col">Dessin et revue</th> : null}
               <th role="columnheader" scope="col">État</th>
-              <th role="columnheader" scope="col">Origine</th>
-              <th role="columnheader" scope="col">Position</th>
+              <th role="columnheader" scope="col" data-column="origin">Origine</th>
+              <th role="columnheader" scope="col" data-column="place">Position</th>
               <th role="columnheader" scope="col">Décision</th>
-              <th role="columnheader" scope="col">Autre poste</th>
+              {hasOthers ? <th role="columnheader" scope="col">Autre poste</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -455,16 +457,16 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
                     {mark.unsaved ? <span className="ml-1 text-primary">(non enregistré)</span> : null}
                     {mark.mark?.possibleDuplicates.length ? <span className="ml-1 font-medium text-foreground">· doublon possible</span> : null}
                   </td>
-                  <td role="gridcell" className={proposal ? "min-w-32 whitespace-normal" : undefined}>
+                  <td role="gridcell" data-column="origin" className={proposal ? "min-w-32 whitespace-normal" : undefined}>
                     {mark.mark ? countMarkOriginLabel(mark.mark, names, viewerId) : "Ajouté par vous"}
                   </td>
-                  <td role="gridcell" className="font-mono tabular-nums">{countMarkPlace(mark)}</td>
+                  <td role="gridcell" data-column="place" className="font-mono tabular-nums">{countMarkPlace(mark)}</td>
                   <td role="gridcell">{decision}</td>
-                  <td role="gridcell">{others.map((other) => `${COUNT_MARK_SHOWN_STATE_LABELS[other.state]} pour « ${marks.itemLabels[other.itemId] ?? "un autre poste"} »`).join(" ; ")}</td>
+                  {hasOthers ? <td role="gridcell">{others.map((other) => `${COUNT_MARK_SHOWN_STATE_LABELS[other.state]} pour « ${marks.itemLabels[other.itemId] ?? "un autre poste"} »`).join(" ; ")}</td> : null}
                 </tr>
               );
             }) : (
-              <tr role="row"><td role="gridcell" colSpan={6} className="text-muted-foreground">Aucun repère sur cette page.</td></tr>
+              <tr role="row"><td role="gridcell" colSpan={6} className="whitespace-normal text-muted-foreground">Aucun repère sur cette page.</td></tr>
             )}
           </tbody>
         </table>

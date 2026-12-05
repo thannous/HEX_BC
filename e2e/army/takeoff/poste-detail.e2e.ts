@@ -100,10 +100,13 @@ describe("Détail du poste", () => {
 
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
     const choices = screen.getByRole("table", "Quantités par lot et poste", { exact: true }).getByRole("row", /Deux feuilles témoins/);
-    await expect(choices).toContainText(`${firstPlan} · p. 2`);
-    await expect(choices).toContainText(`${PIPE_SHEET.name} · p. 2`);
-    await expect(choices).not.toContainText(laterName);
-    await choices.getByRole("button", "Atelier de métré", { exact: true }).nth(1).press("Enter");
+    // At 1280 px the sheets' column folds: the row's « Vue du plan » names them, then the workshop's tabs choose one.
+    const planView = choices.getByRole("button", "Vue du plan", { exact: true });
+    await expect(planView).toHaveAttribute("title", `Feuilles : ${firstPlan} · p. 2, ${PIPE_SHEET.name} · p. 2`);
+    await planView.press("Enter");
+    const sheets = screen.getByRole("tablist", "Feuilles du poste", { exact: true });
+    await expect(sheets.getByRole("tab", new RegExp(laterName))).toHaveCount(0);
+    await sheets.getByRole("tab", planLabel, { exact: true }).click();
     await expect(screen.getByLabel(planLabel, { exact: true })).toBeVisible();
 
     await recordEvidence(army, "POSTE-REPERE01", { sheet: PIPE_SHEET, screenshots: [located, withoutLocation, withoutObservation] });

@@ -5,9 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type SetStateAction } from "react";
 import useSWR from "swr";
 
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
 import { Workspace, WorkspaceNote } from "@/components/workspace";
 import { ItemDetailPlanPane, type ItemDetailPlanResolution } from "./item-detail/ItemDetailPlanPane";
@@ -25,10 +22,11 @@ import styles from "./AtelierTypography.module.css";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
 import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
-import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation, firstAtelierCountProof,
+import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
   readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
 import { AtelierCompactTrail, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip,
   type AtelierSheet } from "./atelier/AtelierFrameParts";
+import { AffaireReviewList } from "./atelier/AffaireReviewList";
 import { useAtelierLayout, useAtelierPanels } from "./atelier/atelier-layout";
 import { TakeoffToolViewContext } from "./takeoff-tool-view";
 import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
@@ -272,12 +270,10 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   usePageTrail(hidden ? null : [
     { label: "Affaires", href: "/dashboard/affaires" },
     { label: name, href: `/dashboard/affaires/${projectId}` },
-    ...(back ? [back] : []),
+    ...(back ? [back] : [{ label: "Métrés", href: `/dashboard/affaires/${projectId}/takeoff` }]),
     { label: workshop ? "Atelier de métré" : "Revue de l’affaire" },
   ]);
 
-  const loadMessage = error ? <p role="alert">Impossible de lire les postes de cette affaire.</p>
-    : <p role="status">Chargement des postes…</p>;
   if (hidden) return <p role="alert" className={styles.readingStatus}>L’accès à cet atelier de métré est indisponible.</p>;
   if (workshop) {
     // The sheets of the post: the pages its answers read (the count's pages in the count), the one shown selected.
@@ -312,14 +308,16 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       else if (target.answerId === selectedAnswer?.answerId || allowCountNavigation()) navigation?.openCount(target);
     };
     const top = sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : undefined;
+    // From the count, « Vue du plan » opens the sheet the answer observed the post on, this page first. An answer that
+    // observed it on no sheet has no plan view to give (the count's canvas already shows its raster page): no switch.
+    const countTargets = countMode && tableSelection && countProof ? atelierProofs(tableSelection) : [];
+    const planView = countTargets.find(({ answerId, page: targetPage }) => answerId === countProof?.answerId && targetPage === page)
+      ?? countTargets.find(({ answerId }) => answerId === countProof?.answerId);
     const topEnd = <AtelierStrip name={name}
-      count={countProof && workshopPlan?.planFileId && navigation ? { pressed: countMode, toggle: () => {
+      count={countProof && workshopPlan?.planFileId && navigation && (!countMode || planView) ? { pressed: countMode, toggle: () => {
         if (!allowCountNavigation()) return;
-        if (!countMode) { navigation.openCount(countProof); return; }
-        const targets = tableSelection ? atelierProofs(tableSelection) : [];
-        const original = targets.find(({ answerId, page: targetPage }) => answerId === countProof.answerId && targetPage === page)
-          ?? targets.find(({ answerId }) => answerId === countProof.answerId);
-        if (!original || !navigation.open(original)) navigateReview(returnToAtelierReview(query), false);
+        if (!countMode) navigation.openCount(countProof);
+        else if (planView) navigation.open(planView);
       } } : null}
       fullscreen={!fromAnalysis || proofPage ? { on: fullscreen, ref: fullscreenButton, toggle: () => void toggleFullscreen() } : null} />;
     const notice = <>
@@ -374,7 +372,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           : countMode && selected && selectedAnswer && reading && posteHref ? <AtelierCountReview key={selected.itemId} projectId={projectId} line={selected} reading={reading} answer={selectedAnswer}
             page={page} resolution={resolution} canReview={countDetail?.canReview ?? data.canReview} blocksNavigation={blocksNavigation} onRefused={countRefused}
             proof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
-            confirmationHref={posteHref} frame={{ top, topEnd, notice, poste: poste && <AtelierPosteFrame panels={panels}>{poste}</AtelierPosteFrame> }}
+            confirmationHref={posteHref} frame={{ top, topEnd, notice, poste: poste && <AtelierPosteFrame panels={panels}
+              footer={<AtelierPosteLink href={posteHref} blocksNavigation={blocksNavigation} />}>{poste}</AtelierPosteFrame> }}
             onPage={(answerId, nextPage) => {
               const next = atelierCountProof(selected, answerId, nextPage);
               if (next && (answerId === selectedAnswer.answerId || allowCountNavigation())) navigation?.openCount(next);
@@ -401,52 +400,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     );
   }
 
-  return <main aria-labelledby="titre-revue-atelier" className="mx-auto w-full max-w-[96rem] space-y-6 px-4 py-4">
-    {pilot}
-    <nav aria-label="Affaire" className="flex items-center gap-2 text-sm text-muted-foreground" data-repeated-by-header="">
-      <Link className="underline" href={`/dashboard/affaires/${projectId}`}>{name}</Link>
-      <span aria-hidden="true">/</span><span>Revue de l’affaire</span>
-    </nav>
-    <header className="flex items-center justify-between gap-4 border-b border-border pb-4">
-      <h1 id="titre-revue-atelier" className="text-2xl font-semibold">Revue de l’affaire</h1>
-      {acceptedAmount !== null && <p>Montant validé <strong>{acceptedAmount} HT</strong></p>}
-    </header>
-    {error || !data ? loadMessage : <>
-        <div className="flex flex-wrap items-end gap-4">
-          <label className="grid gap-1 text-sm">Lot
-            <NativeSelect value={address.filter.sections?.[0] ?? ""} onChange={event => navigation?.filter(address.filter.gap === "review", event.target.value || null)}>
-              <option value="">Tous les lots</option>{data.facets.sections?.map(lot => <option key={lot.value}>{lot.value}</option>)}
-            </NativeSelect></label>
-          <label className="grid gap-1 text-sm">Quantités
-            <NativeSelect value={address.filter.gap ?? ""} onChange={event => navigation?.filter(event.target.value === "review")}>
-              <option value="">Tous les postes</option><option value="review">Écarts à arbitrer</option>
-            </NativeSelect></label>
-        </div>
-        <div className="overflow-auto rounded-control border border-border"><table aria-label="Quantités par lot et poste" className="w-full text-left text-sm">
-          <thead className="bg-muted text-muted-foreground"><tr>{["Lot et poste", "DPGF", "Quantité observée", "Décision", "Feuille"].map(title => <th className="px-cell-x py-cell-y" key={title}>{title}</th>)}</tr></thead>
-          <tbody>{rows.map(row => {
-            const targets = atelierProofs(row);
-            const firstCount = targets.length ? null : firstAtelierCountProof(row);
-            return <tr key={row.itemId} className="border-t border-border">
-            <td className="px-cell-x py-cell-y"><div className="text-xs text-muted-foreground">{row.sectionPath.join(" › ")}</div><strong>{row.label}</strong></td>
-            <td className="px-cell-x py-cell-y">{row.reference ? row.reference.quantity + " " + (row.expectedUnit ?? "") : "—"}</td>
-            <td className="px-cell-x py-cell-y">{row.observed ? row.observed.quantity + " " + row.observed.unit + (row.observed.partial ? " (partielle)" : "") : "—"}</td>
-            <td className="px-cell-x py-cell-y">{row.decision === "pending" && row.gap?.requiresReview ? <Badge variant="warning">Écart à arbitrer</Badge> : row.retained ? (row.retained.partial ? "Quantité retenue partielle" : "Quantité retenue") : "—"}</td>
-            <td className="px-cell-x py-cell-y">{targets.map((target, index) => {
-              const marker = `${target.answerId}:${target.page}`;
-              return <div key={marker} className="flex items-center gap-4">
-                <span>{proofChoice(target.answerId, target.page, index)}</span>
-                <Button size="sm" variant="outline" ref={selectedId === row.itemId && params.get("repere") === marker ? opener : undefined}
-                  onClick={() => navigation?.open(target)}>Atelier de métré</Button>
-              </div>;
-            })}{firstCount && <Button size="sm" variant="outline" onClick={() => navigation?.openCount(firstCount)}
-              aria-label={`Compter les symboles de « ${row.label} »`}>Comptage des symboles</Button>}</td>
-          </tr>; })}</tbody></table>
-          {rows.length === 0 && <p className="p-4">Aucun poste pour ces filtres.</p>}</div>
-        {(data.page.offset > 0 || data.page.total > data.page.limit) && <nav aria-label="Pages des postes" className="flex gap-2">
-          <Button disabled={!data.page.offset} onClick={() => navigation?.paginate(Math.max(0, data.page.offset - data.page.limit))}>Précédent</Button>
-          <Button disabled={data.page.offset + data.page.limit >= data.page.total} onClick={() => navigation?.paginate(data.page.offset + data.page.limit)}>Suivant</Button></nav>}
-        <Link className={buttonVariants({ variant: "link" })} href={`/dashboard/affaires/${projectId}/takeoff`}>Tous les métrés de l’affaire</Link>
-      </>}
-  </main>;
+  return <AffaireReviewList projectId={projectId} name={name} acceptedAmount={acceptedAmount} data={data} error={error} address={address}
+    navigation={navigation} opener={{ itemId: selectedId ?? null, ref: opener }} sheetName={proofChoice} pilot={pilot} />;
 }
