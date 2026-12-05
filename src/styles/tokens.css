@@ -72,6 +72,9 @@
   --shell-aside-width: 20rem;
   --shell-topbar-height: 3.5rem;
   --shell-statusbar-height: 2rem;
+  /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
+  --page-width-reading: 80rem;
+  --page-width-form: 48rem;
   --shell-top-offset: 0px;
   --shell-bottom-offset: 0px;
   --shell-inline-start: 0px;

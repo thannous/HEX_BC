@@ -26,25 +26,29 @@ export const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
  */
 export const DOCUMENT_CITATION_SOURCE = `\\[\\[doc:(${UUID_PATTERN})/([1-9][0-9]{0,4})\\|([^\\[\\]|\\n]{1,160})\\]\\]`;
 
+export const PLAN_CITATION_SOURCE = `\\[\\[plan:(${UUID_PATTERN})/(${UUID_PATTERN})/([1-9][0-9]{0,4})\\|([^\\[\\]|\\n]{1,160})\\]\\]`;
+
 /**
  * Anything the model wrote that looks like a document citation, however
  * malformed: no bracket or bar inside, so that nested ones resolve from the
  * innermost out, and an unterminated one counts up to the end of its line.
  */
-const CITATION_CANDIDATE = /\[\[doc:([^[\]|\n]{0,200})\|([^[\]|\n]{0,200})(\]\]|(?=\n)|$)/gi;
+const CITATION_CANDIDATE = /\[\[(doc|plan):([^[\]|\n]{0,200})\|([^[\]|\n]{0,200})(\]\]|(?=\n)|$)/gi;
 /**
  * A citation of a shape the candidate does not take (a bar or a bracket in its
  * label, no label, a label too long): its opening up to its closing `]]` on the
  * same line, a closing followed by one more `]` being the end of a label's own
  * bracket, or else up to the end of the line.
  */
-const LEFTOVER = /\[\[doc:([^\n]*?)(?:\]\](?!\])|(?=\n)|$)/i;
+const LEFTOVER = /\[\[(?:doc|plan):([^\n]*?)(?:\]\](?!\])|(?=\n)|$)/i;
 /** Openings or references of other citations inside a leftover's text: they go, its words stay. */
-const INNER_REFERENCE = /\[{0,2}doc:[^\s|[\]]*\|?/gi;
-const ANY_OPENING = /\[\[doc:/i;
+const INNER_REFERENCE = /\[{0,2}(?:doc|plan):[^\s|[\]]*\|?/gi;
+const ANY_OPENING = /\[\[(?:doc|plan):/i;
 /** Far beyond any answer: a guard, so that the cleaning ends whatever was written. */
 const MAX_PASSES = 1_000;
 const VALID_REFERENCE = new RegExp(`^(${UUID_PATTERN})/([1-9][0-9]{0,4})$`, "i");
+const VALID_PLAN_REFERENCE = new RegExp(`^${UUID_PATTERN}/${UUID_PATTERN}/[1-9][0-9]{0,4}$`, "i");
+const citationName = (name: string, fallback: string) => name.replace(/[[\]|\r\n]+/g, " ").trim().slice(0, 140) || fallback;
 const UNVERIFIED = "(source non vérifiée)";
 /** Characters of the private use area hold kept citations while the rest is cleaned; a model's own are dropped. */
 const KEPT = /(\d+)/g;
@@ -61,6 +65,7 @@ type Pages = { pages: number; bytes: number };
  */
 export class AssistantDocumentLedger {
   private readonly names = new Map<string, string>();
+  private readonly verifiedPlans = new Map<string, string>();
   private readonly seenPages = new Map<string, Set<number>>();
   private unsent: Array<{ documentId: string; pages: number[] }> = [];
   private inFlight: Array<{ documentId: string; pages: number[] }> = [];
@@ -88,13 +93,22 @@ export class AssistantDocumentLedger {
     const documentId = read.documentId.toLowerCase();
     // The name becomes a citation label: nothing in it may close or split the citation.
     if (!this.names.has(documentId)) {
-      this.names.set(documentId, read.fileName.replace(/[[\]|\r\n]+/g, " ").trim().slice(0, 140) || "Pièce");
+      this.names.set(documentId, citationName(read.fileName, "Pièce"));
     }
     const pages = [];
     for (let page = read.from; page <= Math.min(read.to, read.pagesTotal); page += 1) pages.push(page);
     this.unsent.push({ documentId, pages });
     this.spent = { pages: this.spent.pages + read.pages, bytes: this.spent.bytes + read.bytes };
     this.round = { pages: this.round.pages + read.pages, bytes: this.round.bytes + read.bytes };
+  }
+
+  /** A confirmed report names a page of an attested plan. This verifies the link, without claiming PDF reading. */
+  recordPlanProof({ jobId, fileId, page, name }: { jobId: string; fileId: string; page: number; name: string }) {
+    const reference = `${jobId.toLowerCase()}/${fileId.toLowerCase()}/${page}`;
+    if (!VALID_PLAN_REFERENCE.test(reference)) return null;
+    const citation = `[[plan:${reference}|${citationName(name, "Plan")}, p. ${page}]]`;
+    this.verifiedPlans.set(reference, citation);
+    return citation;
   }
 
   /**
@@ -130,7 +144,7 @@ export class AssistantDocumentLedger {
   }
 
   /**
-   * Keeps a citation of a page the model has seen, under the document's own
+   * Keeps a citation of a PDF page the model has seen or a confirmed plan proof, under the source's own
    * name (never a label the model wrote), and turns any other one, malformed
    * ones included, into its label followed by « (source non vérifiée) ».
    * Nested citations resolve from the innermost out; nothing left of a
@@ -139,14 +153,16 @@ export class AssistantDocumentLedger {
   resolveCitations(text: string) {
     const kept: string[] = [];
     const unverified = (visible: string) => !visible ? UNVERIFIED : visible.endsWith(UNVERIFIED) ? visible : `${visible} ${UNVERIFIED}`;
-    const resolve = (value: string) => value.replace(CITATION_CANDIDATE, (_match, reference: string, label: string, closing: string) => {
+    const resolve = (value: string) => value.replace(CITATION_CANDIDATE, (_match, kind: string, reference: string, label: string, closing: string) => {
       const valid = VALID_REFERENCE.exec(reference.trim());
       const documentId = valid?.[1]?.toLowerCase();
       const page = Number(valid?.[2]);
       const visible = label.trim();
       // Only a complete citation can be kept: an unterminated one is the model's text, not a source.
-      if (closing === "]]" && documentId && this.seenPages.get(documentId)?.has(page)) {
-        kept.push(`[[doc:${documentId}/${page}|${this.names.get(documentId)}, p. ${page}]]`);
+      const citation = kind.toLowerCase() === "plan" ? this.verifiedPlans.get(reference.trim().toLowerCase())
+        : documentId && this.seenPages.get(documentId)?.has(page) ? `[[doc:${documentId}/${page}|${this.names.get(documentId)}, p. ${page}]]` : null;
+      if (closing === "]]" && citation) {
+        kept.push(citation);
         // What a kept citation held besides its own label (a refused or a kept citation) stays visible before it.
         const held = HOLDS_KEPT.test(visible) || visible.includes(UNVERIFIED);
         return `${held ? `${visible} ` : ""}\uE000${kept.length - 1}\uE001`;
@@ -169,7 +185,7 @@ export class AssistantDocumentLedger {
       current = current.replace(LEFTOVER, leftover);
     }
     // None is left unchecked at the end: an opening still there (past the guard) is no longer one.
-    while (ANY_OPENING.test(current)) current = current.replace(/\[\[doc:/gi, "doc:");
+    while (ANY_OPENING.test(current)) current = current.replace(/\[\[(doc|plan):/gi, "$1:");
     return current.replace(KEPT, (_match, index: string) => kept[Number(index)] ?? "");
   }
 }

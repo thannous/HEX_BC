@@ -10,6 +10,9 @@ import { useConfirm } from "@/components/feedback/confirm-provider";
 import { EmptyState, EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageLayout } from "@/components/layout/page-layout";
+import { PageTabs } from "@/components/layout/page-tabs";
+import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { PageSection } from "@/components/layout/page-section";
 import { TableFilterBar } from "@/components/TableFilterBar";
 import type { SortOption } from "@/components/TableFilterBar";
@@ -264,12 +267,8 @@ export default function SuppliersPage() {
     ) : null;
 
   return (
-    <div className="animate-fade-in">
+    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
-        breadcrumbs={[
-          { label: "Référentiel", href: "/dashboard/referentiel" },
-          { label: "Fournisseurs" },
-        ]}
         title="Fournisseurs"
         description="Gérez la liste de vos fournisseurs et leurs coordonnées."
         actions={
@@ -285,6 +284,7 @@ export default function SuppliersPage() {
           ) : null
         }
       />
+    }>
 
       {pageError ? (
         <Alert variant="danger" className="mb-6">
@@ -651,6 +651,6 @@ export default function SuppliersPage() {
           </table>
         </div>
       </PageSection>
-    </div>
+    </PageLayout>
   );
 }

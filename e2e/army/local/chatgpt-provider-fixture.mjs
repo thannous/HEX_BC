@@ -322,6 +322,21 @@ globalThis.fetch = async (input, init) => {
         : `${read.postes.length} postes lus. ${result.postes_a_ajouter} postes à ajouter. ${result.message}`;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
     }
+    // ASSIST13: follow the editor's selected line, then answer only from the confirmed report and its proof.
+    if (question.startsWith("ASSIST13-")) {
+      assert(rules.includes("appelle lire_arbitrage_metre"), "The tool's guidance must reach the model.");
+      assert.equal(body.input.filter(entry => entry.role === "user" && typeof entry.content === "string").length, 1,
+        "Each question starts in its own thread.");
+      if (outputs.length === 0) return call("lire_ligne_selectionnee", {});
+      const [line, value] = outputs;
+      assert(line.id && line.devis?.id, "The selected line must be read from the editor.");
+      if (outputs.length === 1) return call("lire_arbitrage_metre", { versionId: line.devis.id, lineId: line.id });
+      assert(value.report && value.source?.citation, JSON.stringify(value));
+      const { report, source } = value;
+      const change = source.remplacement ? ` Le plan ${source.remplacement.plan} est retenu dans la préparation.` : "";
+      const text = `DPGF ${report.dpgf}. Mesuré ${report.mesure}. Retenu ${report.retenue}. ${report.motif} Source ${source.etat}.${change} ${source.citation}`;
+      return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
+    }
     // ASSIST09 (TI-745): on the takeoff page, the written request opens the item's « Écarter » with the reason it said.
     if (question.startsWith("ASSIST09-")) {
       const tools = body.tools.map(tool => tool.name);

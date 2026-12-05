@@ -2,7 +2,7 @@
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import type { NavGroup } from "@/lib/navigation/build-nav-groups";
-import { isDashboardNavItemActive, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
+import { activeDashboardNavItem, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
 
 import { cn } from "@/lib/utils";
 
@@ -19,6 +19,7 @@ export function AppSidebar({ group, pathname, tenantName }: {
   pathname: string;
   tenantName: string | null;
 }) {
+  const activeItem = activeDashboardNavItem(group.items, pathname);
   return (
     <div id={APP_SIDEBAR_ID} className={cn("no-print", styles.sidebar)}>
       {/* The space's title: the rail already switches spaces, so this box names the space, it repeats no link. */}
@@ -38,7 +39,7 @@ export function AppSidebar({ group, pathname, tenantName }: {
               // The link holds the page's name only, so its accessible name is its visible text; the line under it
               // describes it. The link's area stretches over the whole row, which stays one target.
               <li key={item.navId ?? item.href} className={styles.sidebarItem}
-                data-active={isDashboardNavItemActive(pathname, item.href, item.navId) || undefined}>
+                data-active={item === activeItem || undefined}>
                 <span className={styles.mark} aria-hidden="true">{item.icon}</span>
                 <span className={styles.itemText}>
                   <Link

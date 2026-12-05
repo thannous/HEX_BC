@@ -14,6 +14,9 @@ import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
 import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageLayout } from "@/components/layout/page-layout";
+import { PageTabs } from "@/components/layout/page-tabs";
+import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -232,9 +235,8 @@ export default function EstimateAssembliesPage() {
   );
 
   return (
-    <div className={reading.page}>
+    <PageLayout tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
-        className={reading.header}
         title="Bibliothèque d'ouvrages"
         description="Créez et réutilisez des groupes de lignes préconfigurés dans vos chiffrages."
         actions={
@@ -248,6 +250,8 @@ export default function EstimateAssembliesPage() {
           </Button>
         }
       />
+    }>
+      <div className={reading.page}>
 
       <div className="flex flex-col gap-4 empty:hidden">
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
@@ -335,6 +339,7 @@ export default function EstimateAssembliesPage() {
         onConfirm={(value) => void confirmDuplicate(value)}
         onCancel={() => setDuplicatingAssembly(null)}
       />
-    </div>
+      </div>
+    </PageLayout>
   );
 }

@@ -18,6 +18,9 @@ import type { EnrichedPrice } from "@/components/catalogue/prices-manager/types"
 import { usePriceLookups } from "@/components/catalogue/prices-manager/usePriceLookups";
 import { useSupplierPricesList } from "@/components/catalogue/prices-manager/useSupplierPricesList";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageLayout } from "@/components/layout/page-layout";
+import { PageTabs } from "@/components/layout/page-tabs";
+import { TARIFS_TABS, TARIFS_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { StatCard, StatGrid } from "@/components/layout/stat-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { TEMPLATE_FILE_URL } from "@/lib/catalogue/product-price-template-client";
@@ -221,29 +224,8 @@ export function PricesManager({
   }, [refresh]);
 
 
-  return (
+  const content = (
     <div className="space-y-6">
-      {!embedded ? (
-        <PageHeader
-          className="mb-0 sm:mb-0"
-          breadcrumbs={[
-            { label: "Tarifs", href: "/dashboard/tarifs" },
-            { label: "Prix fournisseurs" },
-          ]}
-          title="Prix fournisseurs"
-          description="Gérez les tarifs de vos fournisseurs. Ajoutez-les un par un ou importez-les en masse depuis un fichier CSV."
-          actions={
-            <Button
-              size="lg"
-              className="w-full sm:w-auto"
-              leftIcon={<PlusIcon aria-hidden="true" />}
-              onClick={openCreateForm}
-            >
-              Ajouter un fournisseur / tarif
-            </Button>
-          }
-        />
-      ) : null}
 
       {productId ? (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-control border border-info-border bg-info-subtle px-4 py-4 text-sm text-foreground">
@@ -435,5 +417,27 @@ export function PricesManager({
         />
       ) : null}
     </div>
+  );
+
+  if (embedded) return content;
+  return (
+    <PageLayout tabs={<PageTabs label={TARIFS_TABS_LABEL} tabs={TARIFS_TABS} section="tarifs" />} header={
+      <PageHeader
+        title="Prix fournisseurs"
+        description="Gérez les tarifs de vos fournisseurs. Ajoutez-les un par un ou importez-les en masse depuis un fichier CSV."
+        actions={
+          <Button
+            size="lg"
+            className="w-full sm:w-auto"
+            leftIcon={<PlusIcon aria-hidden="true" />}
+            onClick={openCreateForm}
+          >
+            Ajouter un fournisseur / tarif
+          </Button>
+        }
+      />
+    }>
+      {content}
+    </PageLayout>
   );
 }

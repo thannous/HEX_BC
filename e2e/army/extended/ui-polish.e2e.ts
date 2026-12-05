@@ -123,21 +123,31 @@ armyTest("UI04 legacy utility styling and frozen FO MO header contrast remain ac
   const ui = { app, screen, browser, army };
   await polished(ui);
   await expect(ui.screen.getByTestId("estimate-editor-table")).toBeVisible();
-  await expect.poll(() => ui.browser.evaluate(() => {
+  // The utility class on a legacy `.btn` still wins: the button takes the background the utility gives on its own.
+  const cascade = () => ui.browser.evaluate(() => {
     const node = document.querySelector('[data-testid="cascade-button"]');
-    return node ? getComputedStyle(node).backgroundColor : null;
-  })).toBe("oklch(0.505 0.213 27.518)");
+    if (!node) return null;
+    const probe = document.body.appendChild(document.createElement("span"));
+    probe.className = "bg-red-700";
+    const utility = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { button: getComputedStyle(node).backgroundColor, utility };
+  });
+  await expect.poll(async () => {
+    const colors = await cascade();
+    return colors !== null && colors.utility !== "rgba(0, 0, 0, 0)" && colors.button === colors.utility;
+  }).toBe(true);
   const samples = [];
   for (const width of [1600, 1280]) {
     await ui.browser.setViewport({ width, height: 1000 });
     await expect(ui.browser.locator(".estimate-super-head__group--fo, .estimate-super-head__group--mo")).toHaveCount(2);
-    await expect.poll(() => ui.browser.evaluate(() => {
-      const node = document.querySelector(".estimate-super-head__group--fo");
-      return node ? getComputedStyle(node).fontSize : null;
-    })).toBe("10px");
+    // The FO and MO group headers show a label, with a contrast readable at their own size (axe reads that size).
+    const labels = await ui.browser.evaluate(() => [...document.querySelectorAll<HTMLElement>(".estimate-super-head__group--fo, .estimate-super-head__group--mo")]
+      .map((node) => ({ text: node.textContent?.trim() ?? "", fontSize: getComputedStyle(node).fontSize })));
+    expect(labels.every((label) => label.text.length > 0), JSON.stringify(labels)).toBe(true);
     const violations = await axe(ui, [".estimate-super-head__group--fo", ".estimate-super-head__group--mo"], true);
     expect(violations).toEqual([]);
-    samples.push({ width, violations });
+    samples.push({ width, labels, violations });
   }
-  await recordEvidence(ui.army, "frozen-header-contrast", { samples, expectedBackground: "oklch(0.505 0.213 27.518)", expectedFontSize: "10px" });
+  await recordEvidence(ui.army, "frozen-header-contrast", { samples, cascade: await cascade() });
 });

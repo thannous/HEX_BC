@@ -108,7 +108,6 @@ export const POLISH_ROUTES: PolishRoute[] = [
     tags: ["orders"],
   },
 
-  { id: "referentiel", path: "/dashboard/referentiel", heading: "Référentiel", tags: ["referentiel"] },
   { id: "suppliers", path: "/dashboard/suppliers", heading: "Fournisseurs", tags: ["referentiel"] },
   { id: "sites", path: "/dashboard/sites", heading: "Chantiers", tags: ["referentiel"] },
   {
@@ -117,7 +116,6 @@ export const POLISH_ROUTES: PolishRoute[] = [
     heading: "Produits & prix de référence",
     tags: ["referentiel"],
   },
-  { id: "tarifs", path: "/dashboard/tarifs", heading: "Tarifs", tags: ["tarifs"] },
   { id: "prices", path: "/dashboard/prices", heading: "Prix fournisseurs", tags: ["tarifs"] },
   { id: "indices", path: "/dashboard/indices", heading: "Indices matière", tags: ["tarifs"] },
   { id: "imports", path: "/dashboard/imports", heading: "Import DPGF", tags: ["dpgf"] },

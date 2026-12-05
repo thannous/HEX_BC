@@ -11,7 +11,6 @@ export default async function ImportSupplierBasePage() {
     <div>
       <PageHeader
         breadcrumbs={[
-          { label: "Référentiel", href: "/dashboard/referentiel" },
           { label: "Produits", href: "/dashboard/products" },
           { label: "Importer une base fournisseurs" },
         ]}

@@ -881,7 +881,6 @@ export function CostingWorkbookImport({
           + "L’import crée des articles en brouillon ; les articles déjà au catalogue ne sont pas modifiés. "
           + "Les références fournisseur se reprennent ensuite, dans le second onglet." : undefined}
         breadcrumbs={[
-          { label: "Référentiel", href: phase === "importing" ? undefined : "/dashboard/referentiel" },
           { label: "Produits", href: phase === "importing" ? undefined : catalogueHref },
           { label: "Import du classeur" },
         ]}

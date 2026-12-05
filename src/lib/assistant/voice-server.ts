@@ -85,7 +85,7 @@ async function prepareVoiceScope(scope: Scope, member: Member, readThread: boole
   if (!sameOwner(member, context) || project.id !== scope.projectId) throw notFound("Affaire introuvable.");
   return {
     projectId: project.id,
-    tools: buildAssistantTools({ context, projectId: project.id, documents }),
+    tools: buildAssistantTools({ context, projectId: project.id, documents, output: "voice" }),
     instructions: buildAssistantInstructions({
       project: { name: project.name, reference: project.reference, clientName: project.client_name },
       screen: scope.screen, today: parisToday(), output: "voice",

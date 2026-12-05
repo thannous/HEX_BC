@@ -175,37 +175,77 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
   await expect(purchases).toBeFocused();
   await expect(purchases).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel`);
 
-  const dimensions = () => browser.evaluate(() => {
+  // The navigation stands beside the dossier once the workbench frame reaches the width of its container query
+  // (AffaireWorkbench.css); below, it is one scrollable row above the dossier. The threshold is read from that rule,
+  // and the frame width from the page, so the journey follows the shell's rail, gutters and spacing tokens.
+  const threshold = await browser.evaluate(() => {
+    const rules = (list: CSSRuleList): CSSRule[] => [...list].flatMap((rule) =>
+      "cssRules" in rule && !(rule instanceof CSSContainerRule) ? rules((rule as CSSGroupingRule).cssRules) : [rule]);
+    const sheets = [...document.styleSheets].flatMap((sheet) => { try { return rules(sheet.cssRules); } catch { return []; } });
+    const rule = sheets.find((entry): entry is CSSContainerRule =>
+      entry instanceof CSSContainerRule && entry.containerName === "affaire-workbench");
+    // A minifier may write the query as a range: (min-width: 72rem) or (width >= 72rem).
+    const match = rule?.containerQuery.match(/(?:min-width:|width\s*>=)\s*([\d.]+)(rem|px)/);
+    if (!match) return null;
+    return Number(match[1]) * (match[2] === "rem" ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 1);
+  });
+  expect(threshold, "the workbench declares its side-by-side container query").toBeGreaterThan(0);
+  const layout = () => browser.evaluate(() => {
     const navigation = document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]');
     const rail = navigation[0];
+    const frame = document.querySelector(".affaire-workbench-frame");
     const content = document.getElementById("affaire-workbench-content");
     const link = rail?.querySelector("a");
-    if (navigation.length !== 1 || !rail || !content || !link) return null;
+    if (navigation.length !== 1 || !rail || !frame || !content || !link) return null;
 
     const railBounds = rail.getBoundingClientRect();
+    const frameBounds = frame.getBoundingClientRect();
     const contentBounds = content.getBoundingClientRect();
     const linkBounds = link.getBoundingClientRect();
     const controls = [...rail.querySelectorAll("button, a")].map((control) => control.getBoundingClientRect());
     return {
-      columns: railBounds.right < contentBounds.left && railBounds.top === contentBounds.top,
-      railWidth: railBounds.width,
-      oneRow: controls.every((control) => control.top === controls[0].top),
-      linkVisible: linkBounds.left >= railBounds.left - 1 && linkBounds.right <= railBounds.right + 1,
-      targets44: controls.every((control) => control.width >= 44 && control.height >= 44),
+      frameWidth: frameBounds.width,
+      viewport: innerWidth,
+      view: {
+        columns: railBounds.right < contentBounds.left && railBounds.top === contentBounds.top,
+        // Beside the dossier the navigation is a narrow column; above it, a row across the whole frame.
+        fullRow: Math.abs(railBounds.width - frameBounds.width) <= 1,
+        narrowColumn: railBounds.width < frameBounds.width / 2,
+        oneRow: controls.every((control) => control.top === controls[0].top),
+        insideViewport: railBounds.left >= 0 && railBounds.right <= innerWidth,
+        linkVisible: linkBounds.left >= railBounds.left - 1 && linkBounds.right <= railBounds.right + 1,
+        targets44: controls.every((control) => control.width >= 44 && control.height >= 44),
+      },
     };
   });
-  // From 64rem the shell's rail takes 4rem on the left; the affaire keeps the shell's sidebar closed, since it has
-  // its own navigation. The dossier and its navigation stand side by side from 1264 px.
-  for (const [width, railWidth, columns] of [
-    [1280, 208, true],
-    [1263, 1151, false],
-    [1264, 208, true],
-    [1265, 208, true],
-    // A phone keeps the 16 px page gutter on each side.
-    [390, 358, false],
+  const expected = (columns: boolean) => ({
+    columns, fullRow: !columns, narrowColumn: columns, oneRow: !columns, insideViewport: true, linkVisible: true, targets44: true,
+  });
+  // Set the viewport so that the frame (viewport minus the shell around it) is `frameWidth` wide.
+  const frameAt = async (frameWidth: number) => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const current = await layout();
+      expect(current).not.toBeNull();
+      if (Math.round(current!.frameWidth) === Math.round(frameWidth)) return;
+      await browser.setViewport({ width: Math.round(frameWidth + current!.viewport - current!.frameWidth), height: 900 });
+    }
+    expect(Math.round((await layout())?.frameWidth ?? 0)).toBe(Math.round(frameWidth));
+  };
+  for (const [frameWidth, columns] of [
+    [threshold! - 1, false],
+    [threshold!, true],
+    [threshold! + 1, true],
   ] as const) {
-    await browser.setViewport({ width, height: width === 390 ? 844 : 900 });
-    await expect.poll(dimensions).toEqual({ columns, railWidth, oneRow: !columns, linkVisible: true, targets44: true });
+    await frameAt(frameWidth);
+    await expect.poll(async () => (await layout())?.view).toEqual(expected(columns));
     await expect(purchases).toBeFocused();
   }
+  // A phone keeps the navigation as one row inside the screen, clear of its edges.
+  await browser.setViewport({ width: 390, height: 844 });
+  await expect.poll(async () => (await layout())?.view).toEqual(expected(false));
+  expect(await browser.evaluate(() => {
+    const rail = document.querySelector('nav[aria-label="Navigation de l\'affaire"]')!.getBoundingClientRect();
+    return rail.left > 0 && rail.right < innerWidth && document.documentElement.scrollWidth <= innerWidth;
+  })).toBe(true);
+  await expect(purchases).toBeFocused();
 });

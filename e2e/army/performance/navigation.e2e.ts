@@ -14,8 +14,9 @@ test(
     await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
     const steps = [
       { route: "/dashboard/orders", heading: "Bons de commande", global: true },
-      { route: "/dashboard/referentiel", heading: "Référentiel", global: true },
-      { route: "/dashboard/products", heading: "Produits & prix de référence", global: false },
+      // The rail opens the référentiel on its first tab, then a tab moves to its next page.
+      { route: "/dashboard/products", heading: "Produits & prix de référence", global: true },
+      { route: "/dashboard/catalogue", heading: "Catalogue", global: false },
       { route: "/dashboard/affaires", heading: "Affaires", global: true },
     ];
     const results = [];
