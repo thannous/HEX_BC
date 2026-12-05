@@ -146,6 +146,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
                 { label: project.name, href: `/dashboard/affaires/${projectId}` },
                 { label: "Métrés" },
               ]}
+              meta={[project.name, project.reference].filter(Boolean).join(" · ")}
               title="Métrés"
               stage="Étude"
               context={description}
