@@ -1112,7 +1112,7 @@ export function AffaireHub({
   };
 
   return (
-    <div className={`affaire-workbench${activeSection === "dossier" && detailsOpen ? " is-reviewing-brief" : ""}`} onClickCapture={(event) => {
+    <div className="affaire-workbench" onClickCapture={(event) => {
       const link = (event.target as HTMLElement).closest("a[href]");
       if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const url = new URL(link.getAttribute("href")!, window.location.href);
