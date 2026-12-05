@@ -113,9 +113,11 @@
 .dpgf-entries > :last-child { padding-block-end: 0; }
 .dpgf-entries > * + * { border-top: 1px solid var(--border-subtle); }
 
-/* The decisions: four pressed-or-not choices on two columns when the aside is wide enough. */
-.dpgf-decisions { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
-.dpgf-decisions > button { justify-content: flex-start; }
+/* The decisions: four pressed-or-not choices that share each line. A choice is never narrower than its label (« Corriger
+   manuellement » overflowed a fixed column of the aside): a line holds the choices that fit whole, the rest go to the
+   next, and those of a line share its room. */
+.dpgf-decisions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dpgf-decisions > button { flex: 1 1 auto; justify-content: flex-start; }
 .dpgf-decisions > button[aria-pressed="true"] { border-color: var(--border-strong); background: var(--brand-sand); color: var(--foreground); }
 
 /* The summary card: the comparison's figures and the risk radar's side by side when there is room. */
