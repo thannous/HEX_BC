@@ -12,7 +12,7 @@ import {
   type TakeoffActivityCenterResponse,
 } from "@/lib/takeoff/client";
 import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-shared";
-import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM, takeoffAnalysisSelectionKey } from "@/lib/takeoff/atelier-proof";
+import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -38,6 +38,10 @@ import {
 
 import TakeoffJobsTable from "./TakeoffJobsTable";
 import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
+import { useTakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
+import {
+  shownTakeoffReading, takeoffHistoryReadings, takeoffReadingReviewHref, takeoffReadings,
+} from "./TakeoffAnalysisOverviewReadings";
 import { ItemDetailOpenerFocus } from "./item-detail/ItemDetailOpenerFocus";
 import { TakeoffItemTable } from "./item-table/TakeoffItemTable";
 import { isTakeoffReadRefusal, isTakeoffRequestActivityKey, useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
@@ -123,11 +127,14 @@ function AnalysisCompletionList({ label, completions }: { label: string; complet
   );
 }
 
-/** The tracking list, behind a closed disclosure when it would only say again what « Analyse des plans » says. */
+/**
+ * The tracking list, behind a closed disclosure when it would only say again what « Analyse des plans » says. One
+ * structure either way, so the list (and the focus in it) stays when an analysis starts or ends and the fold comes or goes.
+ */
 function TrackingRepeatFold({ folded, count, children }: { folded: boolean; count: number; children: ReactNode }) {
-  if (!folded) return <>{children}</>;
   return (
-    <Disclosure data-testid="takeoff-tracking-repeat" className="px-4 sm:px-6" contentClassName="-mx-4 sm:-mx-6 pt-0"
+    <Disclosure data-testid={folded ? "takeoff-tracking-repeat" : undefined} className={folded ? "px-4 sm:px-6" : undefined}
+      contentClassName="-mx-4 sm:-mx-6 pt-0" folds={folded}
       label={count > 1 ? "Analyses de cette demande" : "Analyse de cette demande"} count={count}>
       {children}
     </Disclosure>
@@ -269,6 +276,9 @@ function TakeoffActivityCenterView({
   const requestActivity = useTakeoffRequestActivity({
     viewerKey, projectId, view: linked?.view ?? "current", target: linked?.target ?? null, poll: true,
   });
+  // The older executions, a page at a time: the reading card lists them, and which one it shows decides the next step.
+  const requestHistory = useTakeoffRequestHistory({ viewerKey, projectId, linked: linked !== null,
+    includeStandaloneHistory: Boolean(analysisOverview) });
   const refreshEverything = useCallback(() => {
     void mutateAll((key: unknown) => (Array.isArray(key) && key[0] === "activity-center") || isTakeoffRequestActivityKey(key));
   }, [mutateAll]);
@@ -493,19 +503,28 @@ function TakeoffActivityCenterView({
     ? resolveErrorTitle(errorStatus)
     : nextStep?.title ?? (isSlowLoading ? "Le chargement prend plus de temps que prévu…" : "");
 
-  // One place says what to do now. When the reading card shows the analysis the next step is about and that step is its
-  // review, « Ouvrir la revue » says it: the next-step card would only repeat it (its announcement stays mounted).
-  // Otherwise the card leads, under the page's header, and the reading's review steps back to an outline button.
-  const readingShown = Boolean(analysisOverview) && (Boolean(lightData?.current) || hasAnalyses);
-  const leading = requestLeads && currentRequest
-    ? { key: takeoffAnalysisSelectionKey({ kind: "request", id: currentRequest.id }),
-      jobs: (currentRequest.units?.units ?? []).filter(({ reviewable }) => reviewable).map(({ jobId }) => jobId) }
-    : latestJob && !latestJob.launchRequestId
-      ? { key: takeoffAnalysisSelectionKey({ kind: "job", id: latestJob.jobId }), jobs: [latestJob.jobId] } : null;
-  const selectedReading = searchParams.get(TAKEOFF_ANALYSIS_PARAM);
-  const stepReview = nextStep?.action?.kind === "href" ? /\/takeoff\/([^/?#]+)\/review(?:[?#]|$)/.exec(nextStep.action.href)?.[1] : undefined;
-  const reviewIsNext = readingShown && !pageError && !linked && showTracking && leading !== null
-    && (!selectedReading || selectedReading === leading.key) && stepReview !== undefined && leading.jobs.includes(stepReview);
+  // The reading card's own derivation: the readings of the page of history in view (with the list's analyses launched
+  // without a request), and the one the address selects, else the newest.
+  const standaloneJobs = (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
+    .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId)));
+  const readingSources = takeoffHistoryReadings(linked || requestHistory.read.refused ? undefined : requestHistory.read.data,
+    standaloneJobs);
+  const shownReading = analysisOverview ? shownTakeoffReading(takeoffReadings({ current: lightData?.current ?? null,
+    history: readingSources.olders, standaloneJobs: readingSources.standaloneJobs }), searchParams.get(TAKEOFF_ANALYSIS_PARAM)) : undefined;
+  // Beside a reading card, nothing of the step is shown until the reads that decide it have answered: a card (or its
+  // facts) shown meanwhile could be withdrawn as they arrive, the page jumping and the focus lost with it. What then
+  // comes takes its place once. Without a reading card the step's own loading line stays: it is never withdrawn.
+  const answered = (data: unknown, error: unknown) => data !== undefined || error !== undefined;
+  const stepPending = Boolean(analysisOverview) && !pageError && (!answered(summaryAnswer, summaryError)
+    || !answered(requestActivity.data, requestActivity.error)
+    || (!linked && !answered(requestHistory.read.data, requestHistory.read.error)));
+  // One place says what to do now. The next step gives way only to a control on screen that goes where it goes: the
+  // reading card's « Ouvrir la revue », one link to the same review of the same analysis. The card would then only repeat
+  // it (its announcement stays mounted); in every other state it leads, under the page's header, and the reading's
+  // review steps back to an outline button.
+  const stepHref = nextStep?.action?.kind === "href" ? nextStep.action.href : null;
+  const reviewIsNext = !stepPending && !pageError && showTracking && stepHref !== null && shownReading !== undefined
+    && takeoffReadingReviewHref(projectId, shownReading) === stepHref;
   // The tracking list says nothing « Analyse des plans » does not when it holds only the analyses of the request that
   // card shows, settled and read without fault: a closed request, nothing in progress, every analysis of it read (no
   // failure to relaunch, no blocking exception, no earlier attempt), on one page, with at most its own end. Its table then
@@ -546,12 +565,12 @@ function TakeoffActivityCenterView({
         data: lightData, error: refusal ?? requestActivity.error, isLoading: requestActivity.isLoading,
         refused, refreshMs: requestActivity.refreshMs, checkedAt: requestActivity.checkedAt, refresh: refreshEverything,
       }}
+      history={requestHistory}
       overview={analysisOverview ? {
         canManageTemplate: analysisOverview.canManageTemplate,
         emptyAction: analysisOverview.emptyAction,
         reviewLeads: Boolean(analysisOverview.only) || (reviewIsNext && !listHoldsStep),
-        standaloneJobs: (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
-          .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId))),
+        standaloneJobs,
       } : undefined}
       overviewOnly={analysisOverview?.only}
       afterOverview={analysisOverview && !analysisOverview.only
@@ -586,7 +605,7 @@ function TakeoffActivityCenterView({
       {header}
       {/* Always mounted, so a step that changes by itself is announced even when the card is not shown. */}
       <p className="sr-only" role="status">{announcement}</p>
-      {reviewIsNext ? null : (
+      {reviewIsNext || stepPending ? null : (
         <div className="journey-grid">
           <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
             {pageError ? (

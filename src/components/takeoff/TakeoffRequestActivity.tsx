@@ -7,7 +7,6 @@ import { Fragment, useId, useState, type ComponentProps, type ReactNode } from "
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { Disclosure } from "@/components/ui/disclosure";
-import { OneLine } from "@/components/ui/one-line";
 import { RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -30,10 +29,11 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { describeTakeoffJobFailure } from "@/lib/takeoff/visible-status";
 import { cn } from "@/lib/utils";
 
-import { useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
 import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 import { TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
+import { describeTakeoffRequestState, takeoffHistoryReadings } from "./TakeoffAnalysisOverviewReadings";
+import { useTakeoffRequestHistory, type TakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 import "./takeoff-request-activity.css";
@@ -50,25 +50,6 @@ const formatClock = (value: string) => clock.format(new Date(value));
 const UNIT_SIGNS: Record<TakeoffRequestUnitView["state"], StateSignKind | null> = {
   queued: null, running: "proposed", succeeded: "validated", failed: "blocking", canceled: null, not_started: null,
 };
-
-/** The request's own state, for a request that has no unit to show (not admitted) or once it is closed. */
-function describeRequestState(request: Activity) {
-  switch (request.state) {
-    case "evaluating": return "Vérification du dossier";
-    case "not_eligible": return "En attente du dossier";
-    case "blocked": return "Non démarrée";
-    case "admitted": return "En cours";
-    case "superseded": return "Remplacée par une relance";
-    case "closed":
-      switch (request.outcome) {
-        case "success": return "Terminée";
-        case "partial": return "Terminée en partie";
-        case "failure": return "Échouée";
-        case "canceled": return "Arrêtée";
-        default: return "Close";
-      }
-  }
-}
 
 function describeDates(request: Activity) {
   const parts = [`demandée le ${formatTakeoffCompletionDate(request.createdAt)}`];
@@ -118,9 +99,9 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
 
   return (
     <RegisterTableScroll label={grouped ? "Liste de l’analyse groupée" : "Liste des plans de l’analyse"} className="register-table-frame takeoff-request-units">
-      {/* The register's table: one line per plan, the plan's name cut to one line (whole in its title), the state as a
-          sign and its word (and, for a plan that stopped, why), the date in mono and the row's gestures as quiet buttons.
-          The plans of a grouped reading list under its name. */}
+      {/* The register's table: one line per plan, the plan's name whole (a long one wraps rather than hide in a title),
+          the state as a sign and its word (and, for a plan that stopped, why), the date in mono and the row's gestures as
+          quiet buttons. The row's header is the plan's name alone; the plans of a grouped reading list on a line under it. */}
       <table className="register-table" data-register="synthese" aria-label={grouped ? "Analyse groupée" : "Plans de l’analyse"}>
         <thead>
           <tr>
@@ -154,28 +135,9 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
               <Fragment key={unit.key}>
               <tr data-testid="takeoff-request-unit" data-state={unit.state}>
                 <th scope="row" data-sticky="start" className="takeoff-request-unit-plan">
-                  <OneLine className="font-medium text-foreground">
+                  <span className="font-medium text-foreground [overflow-wrap:anywhere]">
                     {grouped ? `Analyse groupée de ${request.groupedPlans.length} plan${request.groupedPlans.length > 1 ? "s" : ""}` : name}
-                  </OneLine>
-                  {grouped && request.groupedPlans.length > 0 ? (
-                    <ul className="mt-1 space-y-1 text-sm" aria-label="Plans de l’analyse groupée">
-                      {request.groupedPlans.map((plan, index) => (
-                        <li key={plan.planFileId ?? `${index}:${plan.name}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                          <span className="flex min-w-0 flex-1 items-baseline gap-1">
-                            <OneLine>{plan.name}</OneLine>
-                            <span className="typo-data shrink-0 text-muted-foreground"> · {describeTakeoffRequestPages(plan.pages)}</span>
-                          </span>
-                          {plan.planFileId && job?.planSetId ? (
-                            <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
-                              aria-label={`Bâtiment et niveau de ${plan.name}`}
-                              onClick={() => onLocate({ setId: job.planSetId!, fileId: plan.planFileId!, name: plan.name })}>
-                              Bâtiment et niveau
-                            </Button>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+                  </span>
                 </th>
                 <td className="typo-data text-muted-foreground">{grouped ? "—" : describeTakeoffRequestPages(unit.pages)}</td>
                 <td className="takeoff-request-unit-state">
@@ -235,16 +197,17 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                         Redistribuer
                       </Button>
                     ) : null}
+                    {/* Named by the words they show, then their plan, while they run too. */}
                     {job?.canResubmit ? (
                       <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending !== null}
-                        aria-label={`Soumettre à nouveau ${name}`}
+                        aria-label={busy && pending?.kind === "resubmit" ? `Nouvelle soumission de ${name}` : `Soumettre à nouveau ${name}`}
                         onClick={() => onCommand({ jobId: unit.jobId, kind: "resubmit" })}>
                         {busy && pending?.kind === "resubmit" ? "Nouvelle soumission…" : "Soumettre à nouveau"}
                       </Button>
                     ) : null}
                     {job?.canCancel ? (
                       <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending !== null}
-                        aria-label={`Annuler l’analyse de ${name}`}
+                        aria-label={busy && pending?.kind === "cancel" ? `Annulation de l’analyse de ${name}` : `Annuler l’analyse de ${name}`}
                         onClick={() => onCommand({ jobId: unit.jobId, kind: "cancel" })}>
                         {busy && pending?.kind === "cancel" ? "Annulation…" : "Annuler"}
                       </Button>
@@ -252,6 +215,29 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                   </div>
                 </td>
               </tr>
+              {grouped && request.groupedPlans.length > 0 ? (
+                <tr data-testid="takeoff-request-unit-plans" className="takeoff-request-unit-detail">
+                  <td colSpan={5}>
+                    <ul className="space-y-1 text-sm text-foreground" aria-label="Plans de l’analyse groupée">
+                      {request.groupedPlans.map((plan, index) => (
+                        <li key={plan.planFileId ?? `${index}:${plan.name}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                            {plan.name}
+                            <span className="typo-data text-muted-foreground"> · {describeTakeoffRequestPages(plan.pages)}</span>
+                          </span>
+                          {plan.planFileId && job?.planSetId ? (
+                            <Button type="button" variant="ghost" size="xs" className="pointer-coarse:h-11"
+                              aria-label={`Bâtiment et niveau de ${plan.name}`}
+                              onClick={() => onLocate({ setId: job.planSetId!, fileId: plan.planFileId!, name: plan.name })}>
+                              Bâtiment et niveau
+                            </Button>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </td>
+                </tr>
+              ) : null}
               {notes.length > 0 ? (
                 <tr id={detailId} hidden={!detailOpen} data-testid="takeoff-request-unit-detail" className="takeoff-request-unit-detail">
                   <td colSpan={5}>
@@ -268,6 +254,27 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   );
 }
 
+const OMITTED: Record<Activity["plansOmitted"][number]["reason"], string> = {
+  alternate: "autre indice retenu", identical_copy: "copie identique", unsupported_format: "format non lu",
+  not_requested: "lu par une analyse précédente",
+  not_selected: "non lu dans cette demande",
+};
+
+/** The plans left out of an analysis listed whole, without folding, up to this many. */
+const OMITTED_SHOWN = 8;
+
+function OmittedPlans({ label, plans }: { label: string; plans: Activity["plansOmitted"] }) {
+  return (
+    <ul className="space-y-1" aria-label={label}>
+      {plans.map((plan) => (
+        <li key={`${plan.name}:${plan.reason}`} className="[overflow-wrap:anywhere]">
+          {`« ${plan.name} »`} <span className="whitespace-nowrap">({OMITTED[plan.reason]})</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** What the request's units cannot say: its reason, its gesture, the plans set aside and the dossier's changes since. */
 function RequestNotes({ projectId, request, onChanged }: { projectId: string; request: Activity; onChanged: () => void }) {
   const action = request.action;
@@ -277,11 +284,6 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
   // Beside « Reprendre avec ma clé API », the reason does not tell the member to resume with a plan.
   const reason = request.reason
     ? (assumes && viaKey ? describeTakeoffLaunchReasonWithKey(request.reason.code) : null) ?? request.reason.message : null;
-  const OMITTED: Record<Activity["plansOmitted"][number]["reason"], string> = {
-    alternate: "autre indice retenu", identical_copy: "copie identique", unsupported_format: "format non lu",
-    not_requested: "lu par une analyse précédente",
-    not_selected: "non lu dans cette demande",
-  };
 
   return (
     <>
@@ -303,16 +305,18 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
         </p>
       ) : null}
       {request.plansOmitted.length > 0 ? (
-        // Folded: a list of long file names would push the plans read below the fold.
-        <Disclosure label="Plans écartés" count={request.plansOmitted.length}>
-          <ul className="space-y-1 text-sm text-muted-foreground" aria-label="Plans écartés de cette analyse">
-            {request.plansOmitted.map((plan) => (
-              <li key={`${plan.name}:${plan.reason}`} className="flex min-w-0">
-                <OneLine>{`« ${plan.name} »`}</OneLine><span className="shrink-0 whitespace-pre">{` (${OMITTED[plan.reason]})`}</span>
-              </li>
-            ))}
-          </ul>
-        </Disclosure>
+        // Each with why, on screen, its name whole; past eight, the others wait behind their count.
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <p className="font-medium text-foreground-secondary">
+            Plans écartés de cette analyse <span className="typo-meta">{request.plansOmitted.length}</span>
+          </p>
+          <OmittedPlans label="Plans écartés de cette analyse" plans={request.plansOmitted.slice(0, OMITTED_SHOWN)} />
+          {request.plansOmitted.length > OMITTED_SHOWN ? (
+            <Disclosure label="Autres plans écartés" count={request.plansOmitted.length - OMITTED_SHOWN}>
+              <OmittedPlans label="Autres plans écartés de cette analyse" plans={request.plansOmitted.slice(OMITTED_SHOWN)} />
+            </Disclosure>
+          ) : null}
+        </div>
       ) : null}
       {changed ? (
         <div className="rounded-card border border-warning-border bg-warning-light p-4 text-sm text-foreground-secondary" data-testid="takeoff-request-dossier-changed">
@@ -327,12 +331,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
   );
 }
 
-/**
- * The affaire's launch requests, in its activity: the latest execution, its plans as they are read, and the older
- * executions below. Readers see the states and open the reviews; only the member a decision allows sees an action. The
- * latest execution is the page's one poll; the older ones are read again only when it moves.
- */
-export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onShowLatest, onChanged, overview, overviewOnly = false, afterOverview }: {
+type Props = {
   projectId: string;
   viewerKey: string;
   /** The page's one poll of the latest execution (or of the request a link names). */
@@ -355,13 +354,27 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   overview?: Pick<ComponentProps<typeof TakeoffAnalysisOverview>, "canManageTemplate" | "standaloneJobs" | "emptyAction" | "reviewLeads">;
   overviewOnly?: boolean;
   afterOverview?: ReactNode;
-}) {
-  const [historyPages, setHistoryPages] = useState([{ offset: 0, standaloneOffset: 0 }]);
-  const { offset: historyOffset, standaloneOffset } = historyPages[historyPages.length - 1];
-  const history = useTakeoffRequestActivity({
-    viewerKey, projectId, view: "history", offset: historyOffset, poll: false, enabled: linked === null,
-    includeStandaloneHistory: Boolean(overview), standaloneOffset,
-  });
+};
+
+/**
+ * The affaire's launch requests, in its activity: the latest execution, its plans as they are read, and the older
+ * executions below. Readers see the states and open the reviews; only the member a decision allows sees an action. The
+ * latest execution is the page's one poll; the older ones are read again only when it moves. The page that decides from
+ * the reading card holds the pages of history (`history`); without it the panel holds its own.
+ */
+export function TakeoffRequestActivity({ history, ...props }: Props & { history?: TakeoffRequestHistory }) {
+  return history ? <RequestActivity {...props} history={history} /> : <RequestActivityOwnHistory {...props} />;
+}
+
+function RequestActivityOwnHistory(props: Props) {
+  const history = useTakeoffRequestHistory({ viewerKey: props.viewerKey, projectId: props.projectId, linked: props.linked !== null,
+    includeStandaloneHistory: Boolean(props.overview) });
+  return <RequestActivity {...props} history={history} />;
+}
+
+function RequestActivity({ projectId, viewerKey, live, history: requestHistory, linked, onShowLatest, onChanged, overview,
+  overviewOnly = false, afterOverview }: Props & { history: TakeoffRequestHistory }) {
+  const { read: history, pages: historyPages, setPages: setHistoryPages, offset: historyOffset, standaloneOffset } = requestHistory;
   const [locating, setLocating] = useState<LocationTarget | null>(null);
   const [sending, setSending] = useState<SendTarget | null>(null);
   const [pending, setPending] = useState<Command | null>(null);
@@ -399,8 +412,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     );
   }
   const current = live.data?.current ?? null;
-  const olders = linked || history.refused ? [] : history.data?.history ?? [];
-  const standaloneHistory = linked || history.refused ? undefined : history.data?.standaloneHistory;
+  const { olders, standaloneHistory, standaloneJobs: overviewJobs } = takeoffHistoryReadings(
+    linked || history.refused ? undefined : history.data, overview?.standaloneJobs ?? []);
   const next = standaloneHistory ? standaloneHistory.next
     : history.data?.historyHasOlder ? { offset: historyOffset + 5, standaloneOffset: 0 } : null;
   const hasNewer = historyPages.length > 1;
@@ -422,11 +435,9 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
       Voir toutes les lectures
     </Button>
   ) : historyControls;
-  const knownJobs = new Map(overview?.standaloneJobs.map((job) => [job.jobId, job]));
-  const overviewJobs = standaloneHistory?.jobs.map((job) => ({ ...knownJobs.get(job.jobId), ...job })) ?? overview?.standaloneJobs ?? [];
   const overviewPanel = overview ? (
     <TakeoffAnalysisOverview key={linked?.target ?? "latest"} projectId={projectId} viewerKey={viewerKey} current={current}
-      history={olders} describeStatus={describeRequestState} loading={live.isLoading || (!linked && history.isLoading)}
+      history={olders} describeStatus={describeTakeoffRequestState} loading={live.isLoading || (!linked && history.isLoading)}
       pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs} paginatedHistory={hasNewer}
       emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
       reviewLeads={overview.reviewLeads} />
@@ -493,7 +504,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
         <div className="journey-panel-body space-y-4" data-testid="takeoff-request-current" data-request-state={current.state}>
           {/* The request's state in one quiet line under the title: its plans say the rest. */}
           <p className="text-sm text-muted-foreground">
-            {describeTakeoffRequestOrigin(current)} · {describeRequestState(current)} · {describeDates(current)}
+            {describeTakeoffRequestOrigin(current)} · {describeTakeoffRequestState(current)} · {describeDates(current)}
             {/* Announced when it changes; an arrival never moves the focus or the selection. For one plan it says that
                 plan's name and state, which its row in the table below already shows: it is then only announced. */}
             <span className={current.units?.format !== "grouped" && current.units?.units.length === 1 ? "sr-only" : "block text-foreground-secondary"}
@@ -518,7 +529,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
               <li key={request.id}>
                 <Disclosure label={(
                   <>
-                    <span className="font-medium text-foreground">{describeTakeoffRequestOrigin(request)} · {describeRequestState(request)}</span>
+                    <span className="font-medium text-foreground">{describeTakeoffRequestOrigin(request)} · {describeTakeoffRequestState(request)}</span>
                     <span className="typo-data ml-2 text-muted-foreground">{describeDates(request)}</span>
                     {describeTakeoffRequestActivityCoverage(request) ? (
                       <span className="block text-xs text-muted-foreground">{describeTakeoffRequestActivityCoverage(request)}</span>

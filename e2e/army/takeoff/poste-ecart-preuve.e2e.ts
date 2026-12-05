@@ -32,6 +32,12 @@ describe("Preuve d’un écart DPGF", () => {
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       const detail = screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true });
       await expect(table).toBeVisible();
+      // Under about 60rem of card the filters wait behind « Filtres » (takeoff-item-table.css): open them as a person
+      // would; wider, the button is not shown and the filters are.
+      const showFilters = async () => {
+        const toggle = screen.getByRole("button", /^Filtres/);
+        if (await toggle.count() && await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+      };
 
       const timing = await browser.evaluate(async (projectId) => {
         const start = performance.now();
@@ -44,8 +50,10 @@ describe("Preuve d’un écart DPGF", () => {
       await recordEvidence(army, "POSTE-ECART01-items-timing", timing);
       expect(timing).toMatchObject({ status: 200, candidates: 1_000, matches: 2 });
 
+      await showFilters();
       await section.selectOption({ label: "Plomberie (2)" });
       await expect(browser).toHaveURL(/[?&]posteSection=Plomberie(?:&|$)/);
+      await showFilters();
       await gap.selectOption({ label: "À vérifier (> 1 %)" });
       await expect(table.getByRole("row")).toHaveCount(2);
       await detail.click();

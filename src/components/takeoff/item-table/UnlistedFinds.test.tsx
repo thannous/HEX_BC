@@ -75,10 +75,26 @@ describe("UnlistedFinds", () => {
     expect(items()).toHaveLength(5);
     expect(screen.queryByRole("button", { name: /Afficher|Replier/ })).toBeNull();
     const first = items()[0];
-    // Cut to one line on screen, whole in `title`.
-    expect(within(first).getByText("Plan fictif niveau 1.pdf · page 1")).toHaveAttribute("title", "Plan fictif niveau 1.pdf · page 1");
-    expect(within(first).getByText("Symbole repéré près de la gaine 1")).toHaveAttribute("title", "Symbole repéré près de la gaine 1");
+    // Read on the line itself, whole: nothing waits in a title a pen cannot hover.
+    expect(within(first).getByText("Plan fictif niveau 1.pdf · page 1")).toBeVisible();
+    expect(within(first).getByText("Symbole repéré près de la gaine 1")).toBeVisible();
+    expect(first.querySelector("[title]")).toBeNull();
     expect(within(first).getByRole("link", { name: "Voir le plan — page 1" }).getAttribute("href"))
       .toBe(`/api/takeoff/jobs/${JOB}/vector-plans/${FILE}#page=1`);
+  });
+
+  it.each([
+    ["Ajouter à la liste", "Ajouter à la liste"],
+    ["Écarter", "Écarter l’ouvrage"],
+  ])("repeats where the find was seen and what was read in the « %s » dialog", (gesture, title) => {
+    const long = { ...find(0), evidence: "Symbole fictif repéré près de la gaine technique du palier, au droit de la trémie, avec un repère de légende illisible" };
+    render(<UnlistedFinds view={{ ...view(1), finds: [long] }} projectId="project" planKey={null}
+      refresh={async () => undefined} measure={() => undefined} />);
+    fireEvent.click(within(items()[0]).getByRole("button", { name: gesture }));
+    const dialog = screen.getByRole("dialog", { name: title });
+    expect(within(dialog).getByText("Plan fictif niveau 1.pdf · page 1")).toBeVisible();
+    expect(within(dialog).getByText(long.evidence)).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

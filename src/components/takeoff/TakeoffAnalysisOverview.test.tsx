@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buttonVariants } from "@/components/ui/button";
 import type { TakeoffAnalysisSettings } from "@/lib/takeoff/analysis-settings-contract";
 import { TAKEOFF_ANALYSIS_PARAM } from "@/lib/takeoff/atelier-proof";
+import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import {
   FIXTURE_PROJECT,
   fixtureActivityJob,
@@ -61,23 +61,30 @@ describe("TakeoffAnalysisOverview", () => {
     expect(within(reading).getByText("Moteur IA")).toBeInTheDocument();
   });
 
-  it("makes « Ouvrir la revue » the reading's one primary action, the points' link a plain link", () => {
-    renderOverview();
-    // The kit's own variants, read from the kit: the reading's action is primary, the points' one a link.
-    expect(screen.getByRole("link", { name: "Ouvrir la revue de cette lecture" }).className)
-      .toBe(buttonVariants({ variant: "primary", size: "md" }));
-    const points = screen.getByRole("region", { name: "Postes à vérifier" });
-    expect(within(points).getByRole("link", { name: /Voir tous les points/ }).className).toBe(buttonVariants({ variant: "link", size: "md" }));
-    expect(within(points).getByText("2 points à traiter")).toHaveAttribute("data-variant", "warning");
-    const row = within(points).getByRole("row", { name: /Lavabo fictif/ });
-    expect(within(row).getByRole("cell", { name: "3 u" })).toBeInTheDocument();
-    expect(within(row).getByText("Quantité à confirmer")).toBeInTheDocument();
+  // Whether « Ouvrir la revue » is the page's one ink button (reviewLeads) or steps back to an outline is said by colour and
+  // fill only: the browser look checks it. Here, what each control is called, where it leads, and what the points say.
+  it("opens the reading's review from « Ouvrir la revue », and every point from the points' link, whichever leads", () => {
+    for (const leads of [true, false]) {
+      renderOverview(leads);
+      expect(screen.getByRole("link", { name: "Ouvrir la revue de cette lecture" })).toHaveAttribute("href",
+        takeoffReviewHref({ projectId: FIXTURE_PROJECT, jobId: JOB, versionId: null }));
+      const points = screen.getByRole("region", { name: "Postes à vérifier" });
+      expect(within(points).getByRole("link", { name: /^Voir tous les points/ })).toBeVisible();
+      // How many points wait is said in words beside them, not only by the tag's colour.
+      expect(within(points).getByText("2 points à traiter")).toBeVisible();
+      const row = within(points).getByRole("row", { name: /Lavabo fictif/ });
+      expect(within(row).getByRole("cell", { name: "3 u" })).toBeInTheDocument();
+      expect(within(row).getByText("Quantité à confirmer")).toBeVisible();
+      cleanup();
+    }
   });
 
-  it("steps the review back to an outline button when the page's next step is another", () => {
-    renderOverview(false);
-    expect(screen.getByRole("link", { name: "Ouvrir la revue de cette lecture" }).className)
-      .toBe(buttonVariants({ variant: "outline", size: "md" }));
+  it("says in each entry of the history how many plans the reading read", () => {
+    renderOverview();
+    const [first, second] = within(screen.getByRole("region", { name: "Historique" })).getAllByRole("button");
+    expect(first).toHaveTextContent("· 3 plans");
+    expect(second).toHaveTextContent("· 1 plan");
+    expect(second).not.toHaveTextContent("· 1 plans");
   });
 
   it("lists the history beside the reading, the shown reading pressed, and selects another in the address", () => {

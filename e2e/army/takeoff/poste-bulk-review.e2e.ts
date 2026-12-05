@@ -35,7 +35,8 @@ describe("Tableau des postes", () => {
       await waitForHydration(ui.browser);
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       await expect(table).toBeVisible();
-      await expect(row(20)).toContainText("Hypothèse");
+      // Read where the width puts it: in « Motifs », or under the designation once « Motifs » has folded.
+      await expect(row(20).getByText("Hypothèse", { exact: false, visible: true }).first()).toBeVisible();
       await expect(row(21)).toContainText("Incertain");
       await expect(row(22)).toContainText("Non trouvé");
       await expect(row(22)).toContainText("—");

@@ -29,6 +29,8 @@ import { formatItemQuantity, itemLineReasonLabel, itemReasonBlocks } from "@/lib
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import type { UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 
+import { StateSign } from "@/components/ui/state-sign";
+
 import { CellDisclosure } from "./CellDisclosure";
 import { ItemDecisionLabel, ItemStateLabel, ItemToVerifyLabel } from "./item-signs";
 import { ItemUncertainReadings } from "./ItemUncertainReadings";
@@ -45,11 +47,13 @@ export function itemLineReasons(line: ItemTableResponseLine) {
 }
 
 /**
- * The DPGF's two columns (« Prévu à la DPGF », « Écart ») only where they can say something: a list taken from a DPGF,
- * or a line of the page that carries a DPGF quantity. Elsewhere they would be a column of dashes the table pays in width.
+ * The DPGF's two columns (« Prévu à la DPGF », « Écart ») follow the list, never the page shown: a page turned, filtered
+ * or scoped to a plan keeps the columns of its list. A list taken from a gabarit or from the dossier's plans leaves them
+ * out (a column of dashes the table would pay in width) unless the person filters on the gap to the DPGF; a DPGF list,
+ * one of another or unknown source, or a read that does not say keeps them, as before the columns could fold.
  */
-export function itemTableShowsDpgf(lines: readonly ItemTableResponseLine[], listOrigin: ItemListOrigin | null | undefined) {
-  return listOrigin === "dpgf" || lines.some(({ reference }) => reference);
+export function itemTableShowsDpgf(listOrigin: ItemListOrigin | null | undefined, gapFiltered: boolean) {
+  return gapFiltered || (listOrigin !== "template" && listOrigin !== "dossier");
 }
 
 function QuantityColumnHelp({ label, description }: { label: string; description: string }) {
@@ -141,8 +145,9 @@ export function itemTableColumns(canReview: boolean, showDpgf: boolean) {
 type Revisions = ReturnType<typeof useContributionRevisions>;
 
 /**
- * One item on one line of 44px: its label and every word of the row on a single line, the full text of what is cut in
- * `title` and in the line's detail. Only an opened disclosure and the quantities already sent per version add height.
+ * One item on a line of 44px: its label on up to two lines, every other word of the row on one, the full text of what is
+ * cut in the line's detail. An opened disclosure, the quantities already sent per version and, once « Motifs » has
+ * folded, the blocking reason said under the label add height.
  */
 export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listOrigin, canReview, showDpgf, selected, focused,
   open, draft, revisions, sourceFind, onSelect, onToggle, onDraft, onMeasureFind }: {
@@ -189,6 +194,7 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
   const unitMissing = typedQuantity.trim() !== "" && !typedUnit.trim() && !line.expectedUnit;
   const reasons = itemLineReasons(line);
   const reasonText = reasons.map(([text]) => text).join(" · ");
+  const blocking = reasons.find(([, blocks]) => blocks)?.[0];
   // Without the « Unité » column the unit reads in the quantities; a line that shows none says it after its family.
   const unitShown = comparison.measured.kind === "value" || line.retained !== null;
   const remember = (from?: "label") => () => rememberItemDetailOpener(projectId, viewerKey, query, line.itemId, from);
@@ -208,10 +214,13 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
         </td>
       ) : null}
       <th scope="row" data-sticky="start" className="takeoff-item-label">
-        <span className="flex min-w-0 items-center gap-1">
+        {/* A wrapping line: the label grows to its own width only, so what follows it stays beside it; what opens or
+            unfolds under it takes a line of its own (CellDisclosure). */}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1">
           <Link href={proofHref} prefetch={false} data-poste-label-link="" title={line.label} onNavigate={remember("label")}
-            className="min-w-0 truncate font-medium text-primary underline underline-offset-2">
-            {line.label}
+            className="min-w-0 max-w-fit grow basis-0 font-medium text-primary underline underline-offset-2">
+            {/* Two lines tell long designations apart; the line's detail says it whole. */}
+            <span className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere]">{line.label}</span>
           </Link>
           {/* Shown only once « Famille » has folded, so a missing unit is never hidden with it. */}
           {line.expectedUnit === null ? <Badge variant="warning" size="sm" className="shrink-0" data-unfold="2">Unité à préciser</Badge> : null}
@@ -226,6 +235,18 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
               ) : null}
             </CellDisclosure>
           ) : null}
+          {/* Shown only once « Motifs » has folded: a blocked line still says why, and how many reasons more it has. */}
+          {blocking ? (
+            <span data-unfold="1" className="basis-full items-start gap-1 whitespace-normal font-sans text-xs text-warning">
+              <StateSign kind="blocking" />
+              <span className="font-medium">
+                {blocking}
+                {reasons.length > 1 ? <span className="font-normal text-muted-foreground">
+                  {` · ${reasons.length - 1} autre${reasons.length > 2 ? "s" : ""} motif${reasons.length > 2 ? "s" : ""}`}
+                </span> : null}
+              </span>
+            </span>
+          ) : null}
         </span>
       </th>
       <td className="text-muted-foreground" data-fold="2">
@@ -238,9 +259,9 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
         </span>
       </td>
       <td>
-        <span className="inline-flex items-center gap-2">
-          <ItemStateLabel state={line.state} />
-          <ItemUncertainReadings line={line} projectId={projectId} planKey={planKey} query={query} canReview={canReview} />
+        <span className="flex flex-wrap items-center gap-x-2">
+          <ItemUncertainReadings line={line} projectId={projectId} planKey={planKey} query={query} canReview={canReview}
+            lead={<ItemStateLabel state={line.state} />} />
         </span>
       </td>
       <td data-figure>{line.coverage.expected > 0 ? `${line.coverage.answered}/${line.coverage.expected}` : null}</td>

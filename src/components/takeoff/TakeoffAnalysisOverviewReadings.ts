@@ -1,0 +1,129 @@
+import { takeoffAnalysisSelectionKey } from "@/lib/takeoff/atelier-proof";
+import { describeTakeoffRequestActivityCoverage } from "@/lib/takeoff/request-activity";
+import type {
+  TakeoffHistoryJob,
+  TakeoffRequestActivity,
+  TakeoffRequestActivityResponse,
+} from "@/lib/takeoff/request-activity-contracts";
+import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import type { TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
+
+/**
+ * The readings of the Métrés page's reading card, and which one it shows: one derivation, read by the card itself and by
+ * the page when it decides whether the next step would only repeat the card's review.
+ */
+
+export type StandaloneJob = TakeoffHistoryJob & Partial<Pick<TakeoffActivityCenterResponse["jobs"][number], "plans" | "operatorStateLabel">>;
+
+export type TakeoffReading = {
+  id: string;
+  kind: "request" | "job";
+  createdAt: string;
+  settingsRevision: string;
+  status: string;
+  tone: "neutral" | "info" | "success" | "warning" | "danger";
+  order: string | null;
+  sourceName?: string | null;
+  readsList: boolean;
+  plans: NonNullable<StandaloneJob["plans"]>;
+  coverage: string | null;
+  progress: { read: number; total: number } | null;
+  reviews: { id: string; versionId: string | null; label: string }[];
+};
+
+/** The request's own state, for a request that has no unit to show (not admitted) or once it is closed. */
+export function describeTakeoffRequestState(request: TakeoffRequestActivity) {
+  switch (request.state) {
+    case "evaluating": return "Vérification du dossier";
+    case "not_eligible": return "En attente du dossier";
+    case "blocked": return "Non démarrée";
+    case "admitted": return "En cours";
+    case "superseded": return "Remplacée par une relance";
+    case "closed":
+      switch (request.outcome) {
+        case "success": return "Terminée";
+        case "partial": return "Terminée en partie";
+        case "failure": return "Échouée";
+        case "canceled": return "Arrêtée";
+        default: return "Close";
+      }
+  }
+}
+
+function fromRequest(request: TakeoffRequestActivity, describeStatus: (request: TakeoffRequestActivity) => string): TakeoffReading {
+  const reviewing = new Map(request.jobs.map((job) => [job.jobId, job]));
+  const units = request.units?.units ?? [];
+  const plans = request.units?.format === "grouped" ? request.groupedPlans
+    : units.map(({ name, pages }) => ({ name, pages }));
+  const tone = request.state === "admitted" ? "info"
+    : request.outcome === "success" ? "success"
+    : request.outcome === "failure" ? "danger"
+    : request.outcome === "partial" ? "warning" : "neutral";
+
+  return {
+    id: request.id, kind: "request", createdAt: request.createdAt, status: describeStatus(request), tone, plans,
+    settingsRevision: [request.admittedAt, request.closedAt, ...request.jobs.map((job) => job.lastTransitionAt)].join("|"),
+    readsList: request.order === "item_list",
+    order: request.units ? (request.order === "item_list" ? "Lecture sur la liste des postes" : "Lecture libre") : null,
+    coverage: describeTakeoffRequestActivityCoverage(request),
+    progress: request.units?.format === "per_plan" && request.units.coverage.expected > 0
+      ? { read: request.units.coverage.succeeded, total: request.units.coverage.expected } : null,
+    reviews: units.flatMap((unit) => {
+      const job = reviewing.get(unit.jobId);
+      return unit.reviewable && job ? [{ id: job.jobId, versionId: job.estimateVersionId, label: unit.name }] : [];
+    }),
+  };
+}
+
+function fromJob(job: StandaloneJob): TakeoffReading {
+  const done = job.technicalStatusRaw === "completed" || job.technicalStatusRaw === "applied";
+  const failed = job.technicalStatusRaw === "failed";
+  return {
+    id: job.jobId, kind: "job", createdAt: job.createdAt, status: job.operatorStateLabel ?? job.statusLabel,
+    tone: done ? "success" : failed ? "danger" : "neutral",
+    settingsRevision: [job.technicalStatusRaw, job.model].join("|"),
+    sourceName: job.sourceFileName, order: null, readsList: false, plans: job.plans ?? [], coverage: null, progress: null,
+    reviews: done ? [{ id: job.jobId, versionId: job.estimateVersionId, label: "Analyse" }] : [],
+  };
+}
+
+/**
+ * What the history read gives the reading card: the older requests of its page, and the analyses launched without a
+ * request on that page, completed with what the list of analyses already knows of them (their plans, their state's word).
+ * Before the history answers (or for a linked analysis, which reads no history), the list's own standalone analyses.
+ */
+export function takeoffHistoryReadings(read: TakeoffRequestActivityResponse | undefined, known: StandaloneJob[]) {
+  const knownJobs = new Map(known.map((job) => [job.jobId, job]));
+  const standaloneHistory = read?.standaloneHistory;
+  return {
+    olders: read?.history ?? [],
+    standaloneHistory,
+    standaloneJobs: standaloneHistory?.jobs.map((job) => ({ ...knownJobs.get(job.jobId), ...job })) ?? known,
+  };
+}
+
+/** Every reading the card lists, newest first: the latest request, the older ones, the standalone analyses. */
+export function takeoffReadings({ current, history, standaloneJobs, describeStatus = describeTakeoffRequestState }: {
+  current: TakeoffRequestActivity | null;
+  history: TakeoffRequestActivity[];
+  standaloneJobs: StandaloneJob[];
+  describeStatus?: (request: TakeoffRequestActivity) => string;
+}) {
+  return [...(current ? [current] : []), ...history.filter((entry) => entry.id !== current?.id)]
+    .map((entry) => fromRequest(entry, describeStatus)).concat(standaloneJobs.map(fromJob))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** The reading the card shows: the one the address selects, else the newest. */
+export function shownTakeoffReading(readings: TakeoffReading[], selectedKey: string | null) {
+  return readings.find((reading) => takeoffAnalysisSelectionKey(reading) === selectedKey) ?? readings[0];
+}
+
+/**
+ * Where the card's « Ouvrir la revue » goes when it is one link: the review of its one reviewable analysis. Null when it
+ * has none, or several (it then opens the list of their reviews, not a review).
+ */
+export function takeoffReadingReviewHref(projectId: string, reading: TakeoffReading) {
+  const [review, ...others] = reading.reviews;
+  return review && others.length === 0 ? takeoffReviewHref({ projectId, jobId: review.id, versionId: review.versionId }) : null;
+}
