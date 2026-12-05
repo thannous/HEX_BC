@@ -127,6 +127,20 @@ describe("Détail du poste", () => {
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       const search = async () => new URL(await ui.browser.url()).searchParams;
       const shots: Record<string, string> = {};
+      /** The plan's sheet against the region « Plan du poste »: drawn on, within the region, and where (rounded). */
+      const sheetInRegion = () => ui.browser.evaluate(() => {
+        const region = document.querySelector('[role="region"][aria-label="Plan du poste"]')!.getBoundingClientRect();
+        const canvas = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]')!;
+        const sheet = canvas.getBoundingClientRect();
+        const pixels = canvas.width > 0 ? canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data : [];
+        const round = (value: number) => Math.round(value);
+        return {
+          painted: Array.prototype.some.call(pixels, (value: number, index: number) => index % 4 === 3 && value > 0),
+          inside: sheet.left >= region.left - 1 && sheet.top >= region.top - 1 && sheet.right <= region.right + 1
+            && sheet.bottom <= region.bottom + 1,
+          box: [round(sheet.left), round(sheet.top), round(sheet.width), round(sheet.height)],
+        };
+      });
 
       const tableAddress = `/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`;
       await app.open(tableAddress);
@@ -145,6 +159,8 @@ describe("Détail du poste", () => {
       await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Source")').click();
       await expect(evidence).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
       shots.measured = await app.screenshot("poste-detail-measured");
+      const firstSheet = await sheetInRegion();
+      expect(firstSheet.painted && firstSheet.inside).toBe(true);
 
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.
       const historyLength = await ui.browser.evaluate(() => history.length);
@@ -154,6 +170,10 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toHaveCount(0);
       expect((await search()).get("poste")).not.toBe(item(0));
       expect(await ui.browser.evaluate(() => history.length)).toBe(historyLength);
+      // The next item is read on the same plan and page: the sheet stays painted inside its region, fitted as it was
+      // (the frame once went with the item and the plan was drawn for a frame no longer in the page).
+      await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect.poll(sheetInRegion).toEqual(firstSheet);
 
       // 3. An uncertain item and an absence: the candidate and the unreadable page; the pages searched, no point.
       await option(LABELS[1]).click();

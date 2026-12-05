@@ -1417,6 +1417,85 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     expect(document.activeElement).toBe(list());
   });
 
+  // Written with the fix (review of the redrawn detail): the frame was keyed by the item while the plan's hook stayed, so
+  // after a move the hook went on measuring, and listening on, the first item's frame, gone from the page: measured empty,
+  // the next plan was drawn at a guessed scale, out of its region, and neither « Ajuster » nor a resize brought it back.
+  it("keeps the plan fitted to its frame in the page after moving to an item on the same plan and page", async () => {
+    // As in a browser: the frame in the page has a size, a frame taken out of it has none, and a layout pass tells
+    // every size observer the size of what it observes.
+    const frameSize = { width: 800, height: 600 };
+    const isFrame = (element: Element) => element.isConnected && element.matches('[data-testid="poste-detail-plan"]');
+    const widths = vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+      return isFrame(this) ? frameSize.width : 0;
+    });
+    const heights = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return isFrame(this) ? frameSize.height : 0;
+    });
+    const observers = new Set<{ callback: ResizeObserverCallback; own: Set<Element> }>();
+    vi.stubGlobal("ResizeObserver", class {
+      private entry: { callback: ResizeObserverCallback; own: Set<Element> };
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = { callback, own: new Set() };
+        observers.add(this.entry);
+      }
+      observe(element: Element) { this.entry.own.add(element); }
+      unobserve(element: Element) { this.entry.own.delete(element); }
+      disconnect() { observers.delete(this.entry); }
+    });
+    const layout = async () => {
+      act(() => {
+        for (const { callback, own } of [...observers]) {
+          callback([...own].map((target) => ({ target }) as ResizeObserverEntry), {} as ResizeObserver);
+        }
+      });
+      await settle();
+    };
+    try {
+      // The WC read on the ground floor where the basin's first symbol is: the same plan, at the same page.
+      const basinFirst = DETAIL_READINGS[0]!.answer!.observations[0]!;
+      const readings = [...DETAIL_READINGS, { ...DETAIL_READINGS[0]!, itemId: ITEMS.scan, decision: null, decisionRevision: 0,
+        answer: fixtureAnswer("measured", 2, { jobId: JOB_RDC, searchedPages: [basinFirst.page],
+          observations: [{ ...basinFirst, observationId: "o-rdc-wc", quantity: 2, evidence: "Symbole WC, sanitaires hommes" }] }) }];
+      const toolViews = createTakeoffToolViewStore();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { readings }, undefined, toolViews, { analysis: await rdcReview({ readings }) });
+      await settle();
+      await layout();
+      const sheet = () => screen.getByRole("img", { name: /^Plan RDC, page \d+$/ });
+      const drawnWidth = () => Number.parseFloat(sheet().style.width);
+      const fitted = drawnWidth();
+      expect(fitted).toBeGreaterThan(0);
+      expect(fitted).toBeLessThanOrEqual(frameSize.width);
+      const shownSheet = sheet().getAttribute("aria-label");
+
+      fireEvent.click(within(list()).getByRole("option", { name: /WC suspendu/ }));
+      await settle();
+      await layout();
+      expect(new URLSearchParams(window.location.search).get("poste")).toBe(ITEMS.scan);
+      // The same sheet, fitted to the frame in the page as a direct load fits it, and the one the tools call painted.
+      expect(sheet()).toHaveAttribute("aria-label", shownSheet);
+      expect(sheet().width).toBeGreaterThan(0);
+      expect(drawnWidth()).toBe(fitted);
+      expect(toolViews.read().plan).toMatchObject({ painted: true });
+      const frame = screen.getByTestId("poste-detail-plan");
+      expect(frame).toContainElement(sheet());
+
+      // Ctrl + wheel over the frame zooms, « Ajuster » fits again, a smaller frame refits the sheet.
+      fireEvent.wheel(frame, { ctrlKey: true, deltaY: -100 });
+      await settle();
+      expect(drawnWidth()).toBeGreaterThan(fitted);
+      fireEvent.click(screen.getByRole("button", { name: "Ajuster" }));
+      await settle();
+      expect(drawnWidth()).toBe(fitted);
+      frameSize.width = 400;
+      await layout();
+      expect(drawnWidth()).toBeLessThan(fitted);
+      expect(drawnWidth()).toBeLessThanOrEqual(frameSize.width);
+    } finally {
+      widths.mockRestore();
+      heights.mockRestore();
+    }
+  });
+
   it("takes the plans as tabs: the arrows move between them, choosing one opens it through the address", async () => {
     open(address({}));
     await settle();

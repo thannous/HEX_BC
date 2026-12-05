@@ -8,7 +8,7 @@ import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeAct
 import { MeasureRetention } from "./MeasureRetention";
 import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { RevisionPanel } from "@/components/takeoff/contribution-revision/RevisionPanel";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
@@ -767,16 +767,20 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
           <CountSymbolReviewReader className="flex min-h-0 flex-1 flex-col">
             {/* The workspace stays from one item to the next, so the list keeps the keyboard, its scroll and the panels
-                their folding; what shows one item (its plan, marks, evidence and tools) is keyed by it and starts afresh. */}
+                their folding; what shows one item (its marks, notes, evidence and tools) is keyed by it and starts afresh.
+                The plan's frame is not: it lives as long as its hook (`plan`, held by this view), which observes it, listens
+                on it and draws on its canvas; keyed by the item, a new frame would be left to a hook bound to the first. */}
             <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1"
-              canvas={<div key={itemId} ref={freeArea} className="absolute inset-0">
+              canvas={<div ref={freeArea} className="absolute inset-0">
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
-                  <><CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}</>
+                  <Fragment key={itemId}>
+                    <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
+                  </Fragment>
                 )} />
-                {card ? <div className={styles.stateCard}>{card}</div> : null}
+                {card ? <div key={itemId} className={styles.stateCard}>{card}</div> : null}
                 {/* The notes about the item and its plan, at the top of what the panels leave free: inside the plan's
                     region, so a message and its « Réessayer » are read with the plan they are about. */}
-                <div className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
+                <div key={itemId} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
                   {decisionNotice ? <WorkspaceNote tone={decisionNotice.tone === "danger" ? "danger" : "neutral"}>
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
