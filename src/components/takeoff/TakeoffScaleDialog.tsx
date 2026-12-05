@@ -10,7 +10,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   briefTakeoffCalibrationSchema, checkBriefTakeoffScale, type BriefTakeoffCalibration, type BriefTakeoffCalibrationTarget,
 } from "@/lib/takeoff/brief-takeoff-framing";
-import { parseDecimalInput } from "@/lib/numeric-input/parsers";
+import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 
 export function TakeoffScaleDialog({ projectId, target, calibration, onApply }: {
@@ -38,9 +38,9 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply }: 
 
   function changeOpen(next: boolean) {
     if (next) {
-      setLength(calibration ? String(calibration.referenceLength) : "");
+      setLength(calibration ? formatDecimalInput(calibration.referenceLength) : "");
       setUnit(calibration?.referenceUnit ?? "m");
-      setDeclared(calibration?.declaredDenominator === undefined ? "" : String(calibration.declaredDenominator));
+      setDeclared(formatDecimalInput(calibration?.declaredDenominator));
       setReference(calibration?.referenceLine);
       setPointing(!calibration);
     }
