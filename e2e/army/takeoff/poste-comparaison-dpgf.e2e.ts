@@ -154,8 +154,8 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       expect(JSON.stringify(call.requested)).not.toMatch(/quantit|reference|C6\.1/i);
       expect(call.promptMarkers).toEqual([PVC]);
       expect(call.pieceMarkers).toEqual(["(fictif)"]);
-      // The plan and the dossier's CCTP, both PDF: the DPGF is never a file of the reading.
-      expect(call.files.map((file) => file.mimeType)).toEqual(["application/pdf", "application/pdf"]);
+      // The plan in PDF and, of the dossier's CCTP, its prescription as text (M653-02): the DPGF is never a file of the reading.
+      expect(call.files.map((file) => file.mimeType).sort()).toEqual(["application/pdf", "text/plain"]);
       const readings = await readOwnedItemReadings(owner, projectId);
       expect(readings.map(({ label, state }) => [label, state]).sort()).toEqual([[PVC, "measured"], [ROBINET, "uncertain"]].sort());
       const observation = readings.find(({ label }) => label === PVC)!.readings[0].answer?.observations;

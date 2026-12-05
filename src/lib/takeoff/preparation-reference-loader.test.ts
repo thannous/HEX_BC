@@ -1,17 +1,27 @@
 import { createHash } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFHexString } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
 
+// The PDF reader runs for real; one test gives what it would read of a page too dense to print in a fixture.
+vi.mock("@/lib/pdf/page-render-server", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/pdf/page-render-server")>();
+  return { ...original, renderPdfPages: vi.fn(original.renderPdfPages) };
+});
+
 import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { TakeoffErrorCode } from "@/lib/takeoff/errors";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
 import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot, type TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { buildDeducedTakeoffPreparation } from "@/lib/takeoff/preparation-from-dossier";
 import { planReadingReferenceFiles } from "@/lib/takeoff/plan-reading-inputs";
-import { loadPlanReadingReferences } from "@/lib/takeoff/preparation-reference-loader";
+import { printedPdf } from "@/lib/takeoff/plan-reading.test-fixtures";
+import {
+  createPreparationReferenceBudget, loadPlanReadingReferences, readPreparationReference,
+} from "@/lib/takeoff/preparation-reference-loader";
 import { toPreparationIntakeSource, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
 
 const TENANT_ID = "22222222-2222-4222-8222-222222222222";
@@ -90,7 +100,17 @@ function database(documents: Document[], bytes: Buffer, options: {
   return { supabase: { from, storage: { from: storageFrom } } as unknown as AuthenticatedTenantContext["supabase"], download, storageFrom, from };
 }
 
-async function pdfBytes() {
+/** A fictional CCTP of three pages, each printing its own prescription; the second also a planned quantity and a price. */
+const CCTP_PAGES = [
+  "3.1 Alimentations\nTubes cuivre écroui Ø 16 x 1,5 brasés.",
+  "Canalisations en PVC DN 40, pose en apparent.\nPrévoir 120 m de tube PVC.\nTube PVC DN 40 : 12,50 EUR le mètre.",
+  "Calorifuge en coquilles, épaisseur 30 mm.",
+];
+const pdfBytes = () => printedPdf(CCTP_PAGES);
+const attachedText = (reference: { file: { data: string } }) => Buffer.from(reference.file.data, "base64").toString("utf8");
+
+/** A PDF without any text: what a scanner produces. */
+async function scannedPdf() {
   const pdf = await PDFDocument.create();
   for (const width of [101, 202, 303]) pdf.addPage([width, 500]);
   return Buffer.from(await pdf.save());
@@ -109,41 +129,186 @@ describe("confirmed preparation reference contents", () => {
     expect(download).toHaveBeenCalledWith(document.storage_path);
     expect(selected.readiness.reservations).toEqual([]);
   });
-  it("passes a complete verified PDF unchanged and identifies its original pages", async () => {
+  // M653-02: a reading receives of a CCTP its passages of prescription, as text: never the PDF, a planned quantity or a price.
+  it("attaches of a PDF the prescription its pages print, as text, without its planned quantities and prices", async () => {
     const bytes = await pdfBytes();
     const { document, source } = fixture(bytes);
     const db = database([document], bytes);
     const result = await loadPlanReadingReferences({ ...db, job, snapshot: snapshot([source]) });
-    expect(planReadingReferenceFiles(result)).toEqual([{ data: bytes.toString("base64"), mimeType: "application/pdf" }]);
-    expect(result[0].provenance).toContain("1→1, 2→2, 3→3");
+    expect(planReadingReferenceFiles(result)).toEqual([{ mimeType: "text/plain", data: Buffer.from([
+      "Alimentations", "Tubes cuivre écroui Ø 16 x 1,5 brasés.", "Canalisations en PVC DN 40, pose en apparent.",
+      "Calorifuge en coquilles, épaisseur 30 mm.",
+    ].join("\n"), "utf8").toString("base64") }]);
     // What a prompt names of the piece attached: its identity, kind, name and indice.
     expect(result[0]).toMatchObject({ documentId: DOCUMENT_ID, kind: "cctp", name: document.file_name, revision: source.revision });
     expect(db.storageFrom).toHaveBeenCalledWith(AFFAIRE_INTAKE_BUCKET);
     expect(db.download).toHaveBeenCalledExactlyOnceWith(document.storage_path);
   });
 
-  it("physically includes only selected PDF pages in their confirmed order", async () => {
+  it("reads only the selected PDF pages, in their confirmed order", async () => {
     const bytes = await pdfBytes();
     const { document, source } = fixture(bytes);
     source.pages = [3, 1];
     const result = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
-    const selected = await PDFDocument.load(Buffer.from(result[0].file.data, "base64"));
-    expect(selected.getPages().map((page) => page.getWidth())).toEqual([303, 101]);
-    expect(result[0].provenance).toContain("1→3, 2→1");
+    expect(attachedText(result[0])).toBe("Calorifuge en coquilles, épaisseur 30 mm.\nAlimentations\nTubes cuivre écroui Ø 16 x 1,5 brasés.");
+  });
+
+  // A scanned or protected CCTP, or one whose every passage is withheld: nothing is attached, and the analysis reads its
+  // plans without it.
+  it.each([
+    ["without any text", scannedPdf],
+    ["whose every passage carries a quantity or a price", () => printedPdf(["Prévoir 120 m de tube PVC.\nForfait de raccordement."])],
+    ["protected by a password", async () => {
+      const pdf = await PDFDocument.load(await pdfBytes());
+      pdf.context.trailerInfo.Encrypt = pdf.context.register(pdf.context.obj({ Filter: "Standard", V: 1, R: 2, P: -4,
+        O: PDFHexString.of("00".repeat(32)), U: PDFHexString.of("00".repeat(32)) }));
+      return Buffer.from(await pdf.save({ useObjectStreams: false }));
+    }],
+  ])("attaches nothing of a PDF %s, and does not fail the analysis", async (_label, make) => {
+    const bytes = await make();
+    const { document, source } = fixture(bytes);
+    await expect(loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) })).resolves.toEqual([]);
+  });
+
+  // A line the PDF reader cut may end on the number its unit followed: it is never a passage.
+  it("drops the last line of a PDF page read up to its text bound", async () => {
+    // 40 printed lines of 1 483 characters on a page wide enough to print them whole: more than the bound of a page.
+    const line = Array.from({ length: 28 }, () => "Canalisations en PVC, pose en apparent sur colliers.").join(" ");
+    const bytes = await printedPdf([Array.from({ length: 40 }, () => line).join("\n")], { width: 3_000, fontSize: 2 });
+    const { document, source } = fixture(bytes);
+    const [reference] = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
+    const lines = attachedText(reference).split("\n");
+    expect(new Set(lines)).toEqual(new Set([line]));
+    expect(lines.length).toBeLessThan(40);
+  });
+
+  // The two ways the reader stops before the end of a page: it marks the text truncated (too many text items), or the
+  // text reaches the bound exactly, between two items of a line, unmarked.
+  it.each([
+    ["marked truncated", (line: string, cut: string) => ({ text: `${line}\n${cut}`, textTruncated: true })],
+    ["read up to the bound exactly", (line: string, cut: string) => ({
+      text: `${`${line}\n`.repeat(Math.ceil(40_000 / (line.length + 1)))}`.slice(0, 40_000 - cut.length - 1) + `\n${cut}`, textTruncated: false })],
+  ] as const)("drops the last line of a PDF page %s", async (_case, read) => {
+    const line = "Calorifuge en coquilles.";
+    const page = read(line, "Tube cuivre Ø 22 x 35");
+    vi.mocked(renderPdfPages).mockResolvedValueOnce({ durationMs: 5, pages: [{ page: 1, ...page }] } as never);
+    const bytes = await printedPdf(["Page dense."]);
+    const { document, source } = fixture(bytes);
+    const [reference] = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
+    expect(attachedText(reference)).not.toContain("35");
+    expect(attachedText(reference).split("\n")[0]).toBe(line);
+  });
+
+  it("drops a PDF line too long to be read whole, which would end on a length read as a thickness", async () => {
+    const kept = "Calorifuge en coquilles.";
+    const opening = "Tube cuivre ";
+    const cut = " Ø 22 x 35";
+    const long = `${opening}${"a".repeat(2_000 - opening.length - cut.length)}${cut} m de longueur`;
+    // A page wide enough to print the whole line.
+    const bytes = await printedPdf([`${long}\n${kept}`], { width: 3_000, fontSize: 2 });
+    const { document, source } = fixture(bytes);
+    const [reference] = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
+    expect(attachedText(reference)).toBe(kept);
+  });
+
+  const readCctp = (bytes: Buffer, budget = createPreparationReferenceBudget()) => readPreparationReference({
+    piece: { kind: "cctp", documentId: DOCUMENT_ID, name: "CCTP.pdf", revision: null }, bytes, format: "pdf",
+    document: { file_name: "CCTP.pdf", mime_type: "application/pdf" }, pages: [] }, budget);
+  const pageRead = (page: number, text = "Canalisations en PVC, pose en apparent.") => ({ page, text, textTruncated: false, failed: false });
+
+  // What the reader did not read whole is in no passage: the piece is attached less those pages, which are counted.
+  it("reads every page of a PDF whole, a page without text included", async () => {
+    const pdf = await PDFDocument.load(await pdfBytes());
+    pdf.addPage([300, 300]);
+    await expect(readCctp(Buffer.from(await pdf.save()))).resolves.toMatchObject({ unreadPages: 0, withheld: 2 });
+  });
+
+  it.each([
+    ["not read before the delay", [pageRead(1), pageRead(3)]],
+    ["that could not be read", [pageRead(1), { ...pageRead(2, ""), failed: true }, pageRead(3)]],
+    ["cut at its text bound", [pageRead(1), { ...pageRead(2), textTruncated: true }, pageRead(3)]],
+    ["one line of which is too long to be read whole", [pageRead(1), pageRead(2, `Pose en apparent.\n${"a".repeat(2_000)}`), pageRead(3)]],
+  ])("counts a page of a PDF %s, and attaches the text of the others", async (_case, pages) => {
+    vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "partial", timedOut: true, durationMs: 20_000, pages } as never);
+    const admission = await readCctp(await pdfBytes());
+    expect(admission.unreadPages).toBe(1);
+    expect(attachedText(admission.reference!).split("\n").filter((line) => line.startsWith("Canalisations"))).toHaveLength(2);
+  });
+
+  // The unit of a number that ends a line may be in what the reader did not read whole after it: « Tube cuivre Ø 22 x 35 »
+  // before « m en vide sanit… ». Whatever the reason the text is missing, that line is not transmitted.
+  const ENDS_ON_A_NUMBER = "Tube cuivre Ø 22 x 35";
+  const filledToTheBound = (ending: string) => `${"Pose en apparent.\n".repeat(2_500).slice(0, 40_000 - ending.length - 1)}\n${ending}`;
+  it.each([
+    ["the last line of its page, cut where the reader marks the text truncated",
+      [{ ...pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}\nm en vide sanit`), textTruncated: true }, pageRead(2), pageRead(3)]],
+    ["the last line of its page, cut at the text bound exactly",
+      [pageRead(1, filledToTheBound(`${ENDS_ON_A_NUMBER}\nm en vide sanit`)), pageRead(2), pageRead(3)]],
+    ["a line too long to be read whole",
+      [pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}\n${"m en vide sanitaire ".repeat(100)}\nPose sur colliers.`), pageRead(2), pageRead(3)]],
+    ["a page that could not be read", [pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`), { ...pageRead(2, ""), failed: true }, pageRead(3)]],
+    ["a page not read before the delay", [pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`), pageRead(3)]],
+  ])("withholds a PDF line that ends on a number before %s", async (_case, pages) => {
+    vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "partial", timedOut: true, durationMs: 5, pages } as never);
+    const admission = await readCctp(await pdfBytes());
+    const lines = attachedText(admission.reference!).split("\n");
+    expect(lines).not.toContain(ENDS_ON_A_NUMBER);
+    expect(lines.join("\n")).not.toMatch(/35|sanit/);
+    // The lines read whole around it are transmitted.
+    expect(lines.some((line) => line === "Calorifuge en coquilles." || line === "Pose en apparent.")).toBe(true);
+    expect(admission).toMatchObject({ withheld: 1, unreadPages: 1 });
+  });
+
+  it("transmits the PDF line that ends its page on a number when the next page is read whole", async () => {
+    vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "complete", timedOut: false, durationMs: 5,
+      pages: [pageRead(1, ENDS_ON_A_NUMBER), pageRead(2), pageRead(3)] } as never);
+    await expect(readCctp(await pdfBytes())).resolves.toMatchObject({ withheld: 0, unreadPages: 0 });
+  });
+
+  // A line break between an allowance and its percentage, as a PDF and a plain text both print it: neither line is
+  // transmitted, since « 10 % » alone would read as a characteristic.
+  it.each([
+    ["a PDF", "pdf", async (text: string) => printedPdf([text])],
+    ["a plain text", "text", async (text: string) => Buffer.from(text.replace(/\n/g, "\r\n"), "utf8")],
+  ] as const)("withholds the percentage of an allowance that %s cuts from it at a line break", async (_case, format, make) => {
+    const bytes = await make("Calorifuge en coquilles.\nPrévoir une surlongueur de\n10 % pour les coupes.\nPose sur colliers.");
+    const name = format === "pdf" ? "CCTP.pdf" : "CCTP.txt";
+    const admission = await readPreparationReference({ piece: { kind: "cctp", documentId: DOCUMENT_ID, name, revision: null }, bytes, format,
+      document: { file_name: name, mime_type: format === "pdf" ? "application/pdf" : "text/plain" }, pages: [] }, createPreparationReferenceBudget());
+    expect(attachedText(admission.reference!)).toBe("Calorifuge en coquilles.\nPose sur colliers.");
+    expect(admission.withheld).toBe(2);
+  });
+
+  // The sealing runs in a member's request: the references of one analysis share the time PDF.js may take.
+  it("gives each PDF at most its own delay of what is left of the references' reading time, then reads no more", async () => {
+    const reader = vi.mocked(renderPdfPages);
+    reader.mockClear();
+    const budget = createPreparationReferenceBudget();
+    const bytes = await pdfBytes();
+    const spent = (durationMs: number) => reader.mockResolvedValueOnce({ status: "complete", durationMs, pages: [pageRead(1), pageRead(2), pageRead(3)] } as never);
+    const delays: number[] = [];
+    for (const durationMs of [20_000, 20_000, 15_000, 5_000]) {
+      spent(durationMs);
+      await expect(readCctp(bytes, budget)).resolves.toMatchObject({ unreadPages: 0 });
+      delays.push(reader.mock.lastCall![1].limits!.timeoutMs!);
+    }
+    expect(delays).toEqual([20_000, 20_000, 20_000, 5_000]);
+    // The time is spent: the next piece is one without readable text, its pages unread, and PDF.js is not started.
+    await expect(readCctp(bytes, budget)).resolves.toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 3 });
+    expect(reader).toHaveBeenCalledTimes(4);
   });
 
   // The CSV reading of a piece a reading receives (a CCTP's nomenclature). The same file classified as a DPGF is not
   // read at all: neither looked up nor downloaded (M653-02).
-  it("converts a semicolon CSV of a CCTP without losing quoted labels, accents or figures, and reads nothing of the same file as a DPGF", async () => {
-    const csv = '\uFEFFRéférence;Quantité;Unité\n"Tube, Ø32";2031;ml\nRobinet;0;u';
+  it("converts a semicolon CSV of a CCTP row by row, keeping quoted labels and accents, and reads nothing of the same file as a DPGF", async () => {
+    const csv = '\uFEFFRéférence;Matériau;Pose\n"Tube, Ø32";cuivre écroui;brasé\nTube PVC;2031;ml\nRobinet;laiton;vissé';
     const bytes = Buffer.from(csv, "utf8");
     const { document, source } = fixture(bytes, { file_name: "Nomenclature CCTP.csv", mime_type: "text/csv" });
     const result = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
-    const text = Buffer.from(result[0].file.data, "base64").toString("utf8");
     expect(result[0].file.mimeType).toBe("text/plain");
-    expect(text).toContain("Référence,Quantité,Unité");
-    expect(text).toContain('"Tube, Ø32",2031,ml');
-    expect(text).toContain("Robinet,0,u");
+    // The row that carries a quantity is withheld whole.
+    expect(attachedText(result[0]).split("\n")).toEqual([
+      "Référence;Matériau;Pose", "Tube, Ø32;cuivre écroui;brasé", "Robinet;laiton;vissé"]);
 
     const dpgf = fixture(bytes, { file_name: "DPGF.csv", mime_type: "text/csv", document_kind: "dpgf" });
     const db = database([dpgf.document], bytes);
@@ -166,40 +331,39 @@ describe("confirmed preparation reference contents", () => {
     expect(db.download).toHaveBeenCalledExactlyOnceWith(document.storage_path);
   });
 
-  it.each(["xls", "xlsx"] as const)("converts every %s sheet and retains values beyond an intake snippet", async (bookType) => {
+  it.each(["xls", "xlsx"] as const)("reads every %s sheet row by row, beyond an intake snippet, and withholds the rows with a quantity", async (bookType) => {
+    const letters = Array.from({ length: 25 }, (_, index) => String.fromCharCode(65 + index));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
-      ["Désignation", "Quantité"], ...Array.from({ length: 25 }, (_, index) => [`Tube ${index}`, index + 1]),
+      ["Désignation", "Matériau"], ...letters.map((letter) => [`Réseau ${letter}`, "cuivre"]), ["Tube cuivre", 2031],
     ]), "Plomberie");
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Vannes", 37.5]]), "Chauffage");
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Vannes", "laiton"], ["Vannes", 37.5]]), "Chauffage");
     const bytes = Buffer.from(XLSX.write(workbook, { type: "buffer", bookType, compression: true }));
     const { document, source } = fixture(bytes, { file_name: `Nomenclature CCTP.${bookType}`, mime_type: null });
     const result = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
-    const text = Buffer.from(result[0].file.data, "base64").toString("utf8");
-    expect(text).toContain('Feuille "Plomberie"');
-    expect(text).toContain("Tube 24,25");
-    expect(text).toContain('Feuille "Chauffage"');
-    expect(text).toContain("Vannes,37.5");
+    expect(attachedText(result[0]).split("\n")).toEqual([
+      'Feuille "Plomberie"', "Désignation;Matériau", ...letters.map((letter) => `Réseau ${letter};cuivre`),
+      'Feuille "Chauffage"', "Vannes;laiton"]);
   });
 
   it("decodes BOM-labelled UTF-16 text in full", async () => {
-    const text = "Déductions : aucune.\nQuantité : 12,5 ml.";
+    const text = "Déductions : aucune.\nRobinets posés à 1,20 m du sol fini.";
     const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
     const { document, source } = fixture(bytes, { file_name: "conventions.txt", mime_type: "text/plain" });
     const result = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
-    expect(Buffer.from(result[0].file.data, "base64").toString("utf8")).toBe(text);
+    expect(attachedText(result[0])).toBe(text);
   });
 
-  it("preserves leading worksheet rows and columns so CSV coordinates match the source", async () => {
+  // A row is one passage, whatever its cells hold: a quantity on the second line of a cell withholds the whole row.
+  it("withholds whole the row of a table whose cell carries a quantity on a line of its own", async () => {
     const workbook = XLSX.utils.book_new();
-    const sheet = XLSX.utils.aoa_to_sheet([]);
-    XLSX.utils.sheet_add_aoa(sheet, [["Vannes", 12]], { origin: "C4" });
-    XLSX.utils.book_append_sheet(workbook, sheet, "Nomenclature");
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+      ["Vannes d'isolement", "laiton"], ["Tube PVC\nprévoir 120 m", "collé"], ["Robinets", "quart de tour"],
+    ]), "Nomenclature");
     const bytes = Buffer.from(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
     const { document, source } = fixture(bytes, { file_name: "Nomenclature CCTP.xlsx", mime_type: null });
     const result = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
-    const csv = Buffer.from(result[0].file.data, "base64").toString("utf8").split("\n").slice(1);
-    expect(csv).toEqual([",,,", ",,,", ",,,", ",,Vannes,12"]);
+    expect(attachedText(result[0]).split("\n")).toEqual(['Feuille "Nomenclature"', "Vannes d'isolement;laiton", "Robinets;quart de tour"]);
   });
 
   it.each(["tenant_id", "project_id", "updated_at", "storage_path", "document_kind", "deleted_at", "deletion_token", "upload_status"])("rejects a changed %s without loading a substitute", async (field) => {
@@ -304,20 +468,27 @@ describe("confirmed preparation reference contents", () => {
     expect(db.from).not.toHaveBeenCalled();
   });
 
-  it("bounds UTF-8 context bytes after text decoding expands the original encoding", async () => {
-    const bytes = Buffer.alloc(11 * 1024 * 1024, 0xe9);
-    const { document, source } = fixture(bytes, { file_name: "conventions.txt", mime_type: "text/plain; charset=windows-1252" });
+  // What is attached is text, which every reader's adapter sends up to a bound: a piece whose transmitted text passes it
+  // is refused, as the sealing refuses it, never sent to fail at the adapter.
+  it("bounds the text attached of one reference, counted after decoding and after the rule", async () => {
+    const line = "Canalisations en PVC, pose en apparent sur colliers.\n";
+    const lines = Math.ceil(1.5 * 1024 * 1024 / line.length) + 1;
+    const bytes = Buffer.from(line.repeat(lines), "latin1");
+    const { document, source } = fixture(bytes, { file_name: "CCTP.txt", mime_type: "text/plain; charset=windows-1252" });
     await expect(loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) })).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE });
+    // The same piece, its passages withheld but the first: what counts is what is attached.
+    const withheld = Buffer.from(line + "Prévoir 120 m de tube.\n".repeat(lines), "latin1");
+    const kept = fixture(withheld, { file_name: "CCTP.txt", mime_type: "text/plain; charset=windows-1252" });
+    const result = await loadPlanReadingReferences({ ...database([kept.document], withheld), job, snapshot: snapshot([kept.source]) });
+    expect(attachedText(result[0])).toBe(line.trim());
   });
 
-  it("allows a retained page from a large PDF while rejecting its entire over-budget scope", async () => {
-    const pdf = await PDFDocument.create();
-    for (let index = 0; index < 201; index += 1) pdf.addPage([100 + index, 500]);
-    const bytes = Buffer.from(await pdf.save());
+  it("reads a retained page of a large PDF while rejecting its entire over-budget scope", async () => {
+    const bytes = await printedPdf(Array.from({ length: 201 }, (_, index) => index === 200 ? "Calorifuge en coquilles." : "Sans objet."));
     const { document, source } = fixture(bytes);
     source.pages = [201];
     const selected = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
-    expect((await PDFDocument.load(Buffer.from(selected[0].file.data, "base64"))).getPage(0).getWidth()).toBe(300);
+    expect(attachedText(selected[0])).toBe("Calorifuge en coquilles.");
     source.pages = [];
     await expect(loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) })).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE });
   });

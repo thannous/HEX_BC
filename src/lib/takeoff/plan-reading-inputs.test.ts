@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PlanReadingReference, planReadingObjective, planReadingPreparation, planReadingReferenceSources, planReadingReservationReach,
-  planReadingReservations, planReadingRole,
+  PlanReadingReference, planReadingObjective, planReadingPreparation, planReadingReferenceNames, planReadingReferenceSources,
+  planReadingReservationReach, planReadingReservations, planReadingRole,
 } from "@/lib/takeoff/plan-reading-inputs";
 import { takeoffPreparationSourceSchema, type TakeoffPreparationUnknown } from "@/lib/takeoff/preparation";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
@@ -19,10 +19,96 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
   });
 
   // A kind added to the dossier later is received by no reading until this rule decides it.
-  it("gives nothing of a kind of piece it does not know", async () => {
+  it("gives nothing of a kind of piece it does not know", () => {
     expect(planReadingRole("devis")).toBeNull();
-    await expect(PlanReadingReference.admit({ kind: "devis", documentId: "devis", name: "Devis.pdf", revision: null },
-      { data: Buffer.from("%PDF-1.4"), mimeType: "application/pdf", provenance: "Pages du PDF joint." })).resolves.toBeNull();
+    expect(PlanReadingReference.admit({ kind: "devis", documentId: "devis", name: "Devis.pdf", revision: null },
+      { passages: ["Canalisations en PVC DN 40."] })).toBeNull();
+  });
+
+  const CCTP = { kind: "cctp", documentId: "cctp", name: "CCTP plomberie.pdf", revision: "B" };
+
+  it("makes a CCTP's reference of its passages of prescription alone, as text, and counts the passages it withholds", () => {
+    const admission = PlanReadingReference.admit(CCTP, { passages: [
+      "3.2 Évacuations", "Canalisations en PVC DN 40, pose en apparent sur colliers.", "", "  ,,, ",
+      "Prévoir 120 m de tube en vide sanitaire.", "Tube PVC DN 40;ml;120;12,50 €", "Pente de 2 % vers le collecteur.",
+    ] });
+    expect(admission?.withheld).toBe(2);
+    expect(admission?.reference?.file.mimeType).toBe("text/plain");
+    expect(Buffer.from(admission!.reference!.file.data, "base64").toString("utf8")).toBe(
+      "Évacuations\nCanalisations en PVC DN 40, pose en apparent sur colliers.\nPente de 2 % vers le collecteur.");
+    expect(admission?.reference).toMatchObject({ kind: "cctp", documentId: "cctp", name: "CCTP plomberie.pdf", revision: "B" });
+  });
+
+  it("makes no reference of a CCTP without readable text, nor of one whose every passage is withheld", () => {
+    expect(PlanReadingReference.admit(CCTP, { passages: ["", "   ", "—"] }))
+      .toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 0 });
+    expect(PlanReadingReference.admit(CCTP, { passages: ["Prévoir 120 m de tube.", "Forfait de raccordement."] }))
+      .toEqual({ reference: null, without: "prescription", withheld: 2, unreadPages: 0 });
+  });
+
+  // A line of a PDF or of a text cut between a number and its unit: neither half says a quantity alone.
+  it("withholds a passage that ends on a number when the next one read opens with a unit of quantity", () => {
+    const admit = (passages: (string | null)[]) => {
+      const admission = PlanReadingReference.admit(CCTP, { passages });
+      return { withheld: admission?.withheld, text: admission?.reference && Buffer.from(admission.reference.file.data, "base64").toString("utf8") };
+    };
+    // An empty line between the two halves does not hide the cut.
+    expect(admit(["Pose sur colliers.", "Tube cuivre Ø 22 x 35", "  ", "m en vide sanitaire."]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers.\nm en vide sanitaire." });
+    expect(admit(["Pose sur colliers.", "Tube cuivre Ø 22 x 35", "Mise en œuvre brasée."]))
+      .toEqual({ withheld: 0, text: "Pose sur colliers.\nTube cuivre Ø 22 x 35\nMise en œuvre brasée." });
+    // What the reader did not read whole (null) may have opened with the unit: it is no passage, transmitted or withheld.
+    expect(admit(["Pose sur colliers.", "Tube cuivre Ø 22 x 35", "  ", null, "Mise en œuvre brasée."]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers.\nMise en œuvre brasée." });
+    expect(PlanReadingReference.admit(CCTP, { passages: [null, null] }))
+      .toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 0 });
+  });
+
+  // A line break between an allowance and its percentage: the passage before is the last one read whole, whatever
+  // stands between them (an empty line, a line not read whole).
+  it("withholds a passage that prints a percentage when the last one read before it ends on an allowance", () => {
+    const text = (passages: (string | null)[]) => {
+      const admission = PlanReadingReference.admit(CCTP, { passages });
+      return { withheld: admission?.withheld, text: admission?.reference && Buffer.from(admission.reference.file.data, "base64").toString("utf8") };
+    };
+    expect(text(["Pose sur colliers.", "Prévoir une surlongueur de", "  ", "10 % pour les coupes.", "Mise en œuvre brasée."]))
+      .toEqual({ withheld: 2, text: "Pose sur colliers.\nMise en œuvre brasée." });
+    expect(text(["Compter des chutes de", null, "5 % sur les tubes.", "Pente de 2 % vers le collecteur."]))
+      .toEqual({ withheld: 1, text: "Compter des chutes de\nPente de 2 % vers le collecteur." });
+  });
+
+  it("names a reference to a reading by its piece's name only if the rule transmits that name whole", () => {
+    const named = (name: string) => PlanReadingReference.admit({ ...CCTP, documentId: name, name },
+      { passages: ["Canalisations en PVC DN 40."] })!.reference!;
+    expect(planReadingReferenceNames([named("CCTP plomberie.pdf"), named("CCTP_Lot12_Plomberie_48_logements.pdf"),
+      named("CCTP lot 12 plomberie.pdf"), named("CCTP forfait 4500 HT.pdf")]))
+      .toEqual(["CCTP plomberie.pdf", "Pièce de référence 2", "CCTP lot 12 plomberie.pdf", "Pièce de référence 4"]);
+    expect(planReadingReferenceNames(undefined)).toEqual([]);
+    expect(() => planReadingReferenceNames([{ kind: "cctp", documentId: "cctp", name: "CCTP.pdf", revision: null,
+      provenance: "", file: { data: "", mimeType: "text/plain" } } as unknown as PlanReadingReference])).toThrow();
+  });
+
+  it("tells a reservation raised from the CCTP only if neither its question nor its answer carries a quantity or a price", () => {
+    const raised = (id: string, question: string, answer: string | null, piece: string | null): TakeoffPreparationUnknown => ({
+      id, question, impact: "reservation", status: answer ? "answered" : "open", answer, responsible: "Camille Fictive",
+      source_document_id: piece, page: null });
+    const unknowns = [
+      raised("prescription", "Le CCTP impose-t-il le PVC DN 40 en apparent ?", "Oui, sur colliers isophoniques.", "cctp"),
+      raised("question-chiffree", "Le CCTP prévoit 120 m de tube : est-ce le marché ?", "Oui.", "cctp"),
+      raised("reponse-chiffree", "Quel réseau le CCTP décrit-il ?", "Le réseau PVC, au prix de 12,50 € le mètre.", "cctp"),
+      raised("sans-reponse", "Le CCTP impose-t-il un calorifuge de 30 mm ?", null, "cctp"),
+      // A member's own reservation is told as written, whatever it carries.
+      raised("membre", "Faut-il compter 120 m de tube au sous-sol ?", "Oui, 120 m.", null),
+    ];
+    expect(planReadingReservations({ sources: SOURCES, unknowns }).map(({ question }) => question)).toEqual([
+      "Le CCTP impose-t-il le PVC DN 40 en apparent ?", "Le CCTP impose-t-il un calorifuge de 30 mm ?",
+      "Faut-il compter 120 m de tube au sous-sol ?"]);
+    // What the preparation's screen says under each of them.
+    expect(unknowns.map((unknown) => planReadingReservationReach(SOURCES, unknown)))
+      .toEqual(["told", "content_withheld", "content_withheld", "told", "told"]);
+    // A piece no reading receives is said first: the content of its reservation is not read.
+    expect(planReadingReservationReach([source("double", "cctp"), source("double", "dpgf")],
+      raised("du-double", "Le CCTP prévoit 120 m de tube : est-ce le marché ?", null, "double"))).toBe("piece_not_read");
   });
 
   it("tells a reading the reservations of a member or of a piece it receives, as their question, answer and status only", () => {
@@ -40,7 +126,8 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
 
   // The screen of the preparation says it under each reservation from this function, so both read one rule.
   it("says of each reservation whether a reading is told it, and why not", () => {
-    const reach = (id: string, piece: string | null) => planReadingReservationReach(SOURCES, { id, source_document_id: piece });
+    const reach = (id: string, piece: string | null) => planReadingReservationReach(SOURCES,
+      { id, source_document_id: piece, question: "Les réseaux sont-ils en apparent ?", answer: null });
     expect([reach("membre", null), reach("du-plan", "plan"), reach("du-cctp", "cctp"), reach("source_revision:plan", null),
       reach("de-la-dpgf", "dpgf"), reach("de-l-annexe", "annexe"), reach("de-la-dpgf-ecartee", "dpgf-ecartee"),
       reach("source_revision:dpgf", null), reach("d-une-piece-retiree", "piece-retiree"), reach("source_revision:retiree", null)])
@@ -83,13 +170,30 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
     snapshot.preparation.sources = SOURCES;
     const calibration = { page: 1, reference_length: 5, reference_unit: "m" as const, measured_span: 120, measured_span_unit: "pdf_points" as const };
     snapshot.preparation.conventions.calibration = { ...calibration, document_id: "plan" };
-    const onPlan = planReadingPreparation(snapshot);
-    expect(onPlan.sources.map(({ document_id }) => document_id)).toEqual(["plan", "cctp"]);
+    const attached = [PlanReadingReference.admit({ kind: "cctp", documentId: "cctp", name: "CCTP_48_logements.pdf", revision: "A" },
+      { passages: ["Canalisations en PVC DN 40."] })!.reference!];
+    const onPlan = planReadingPreparation(snapshot, attached);
+    // The CCTP attached is one of the pieces, under the name the prompt gives it: its file name carries a number.
+    expect(onPlan.sources.map(({ document_id, document_name }) => [document_id, document_name]))
+      .toEqual([["plan", "plan.pdf"], ["cctp", "Pièce de référence 1"]]);
     expect(onPlan.conventions.calibration).toMatchObject({ document_id: "plan", reference_length: 5 });
     snapshot.preparation.conventions.calibration = { ...calibration, document_id: "dpgf" };
-    expect(planReadingPreparation(snapshot).conventions.calibration).toBeNull();
+    expect(planReadingPreparation(snapshot, attached).conventions.calibration).toBeNull();
     // A calibration that names no piece is the member's own convention: it is kept.
     snapshot.preparation.conventions.calibration = { ...calibration, document_id: null };
-    expect(planReadingPreparation(snapshot).conventions.calibration).toMatchObject({ document_id: null, reference_length: 5 });
+    expect(planReadingPreparation(snapshot, attached).conventions.calibration).toMatchObject({ document_id: null, reference_length: 5 });
+  });
+
+  // A member's confirmation keeps a CCTP of which nothing is attached (a scan): the reading is told nothing of it.
+  it("serializes no reference of a preparation that its call does not attach", () => {
+    const snapshot = confirmedPreparationFixture();
+    snapshot.preparation.sources = SOURCES;
+    snapshot.preparation.conventions.calibration = { page: 1, reference_length: 5, reference_unit: "m", measured_span: 120,
+      measured_span_unit: "pdf_points", document_id: "cctp" };
+    for (const references of [[], undefined]) {
+      const told = planReadingPreparation(snapshot, references);
+      expect(told.sources.map(({ document_id }) => document_id)).toEqual(["plan"]);
+      expect(told.conventions.calibration).toBeNull();
+    }
   });
 });

@@ -14,6 +14,13 @@ référence avant de mesurer pousse à retrouver les postes et quantités attend
 Réécrire le relevé pour le faire coïncider avec la référence masque l'écart et
 l'erreur qu'il peut signaler.
 
+Du CCTP, la première passe ne reçoit que la prescription technique : matériau,
+diamètre, règle de pose (décision du 4 décembre 2026). Un passage qui porte une
+quantité prévue, un prix ou un forfait reste dans le dossier pour la
+comparaison. Dans le doute il reste aussi : le lecteur peut perdre du contexte,
+jamais recevoir une quantité attendue. « PVC DN 40 » part, « prévoir 120 m »
+reste. Voir [ce qu'une lecture de plan reçoit](regles-metre.md).
+
 C6 est rejoué par
 [`poste-comparaison-dpgf.e2e.ts`](../../e2e/army/takeoff/poste-comparaison-dpgf.e2e.ts) :
 rien de ce que reçoit le lecteur ne porte la quantité DPGF, le relevé reste à côté
@@ -24,7 +31,8 @@ réserve qu'elle n'est pas transmise au lecteur, depuis la règle de
 
 ### Contrôles à couvrir
 
-- Garder le premier relevé indépendant des quantités, prix et forfaits contenus dans le CCTP, le libellé de poste ou le périmètre venu du brief.
+- Garder le premier relevé indépendant des quantités, prix et forfaits contenus dans le libellé de poste ou le périmètre venu du brief.
+- Dire au chiffreur, après une confirmation ou une commande de plans par un membre, qu'un CCTP n'a pas été transmis faute de texte et combien de ses passages sont restés au dossier.
 - Garder l'origine d'un périmètre proposé pendant le cadrage et accepté par le membre.
 
 ## Décompte

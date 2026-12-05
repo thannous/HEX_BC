@@ -107,7 +107,7 @@ const PANEL_SECTION_TITLE_CLASS =
   "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
 
 function parseEstimateQualityFilter(value: string): EstimateQualityFilter {
-  if (value === "all_lines" || value === "with_anomalies") {
+  if (value === "all_lines" || value === "with_anomalies" || value === "to_price") {
     return value;
   }
   if (ESTIMATE_QUALITY_FLAG_KEYS.includes(value as never)) {
@@ -572,6 +572,9 @@ export function EstimateEditorCommandBar({
                       <option value="with_anomalies">
                         Lignes concernées ({qualityCounts.linesWithAnomaliesCount})
                       </option>
+                      {qualityFilter === "to_price" ? (
+                        <option value="to_price">Lignes à chiffrer</option>
+                      ) : null}
                       {ESTIMATE_QUALITY_FLAG_KEYS.filter(
                         (flag) => qualityCounts.byFlag[flag] > 0,
                       ).map((flag) => (

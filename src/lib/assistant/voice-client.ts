@@ -51,12 +51,14 @@ export function waitForVoiceIce(
   });
 }
 
-export function createVoiceDisplay(change: (view: VoiceView) => void, started: () => void, speech: () => void) {
+/** `question`: the member starts speaking after the assistant's last words, once per spoken question. */
+export function createVoiceDisplay(change: (view: VoiceView) => void, started: () => void, speech: () => void, question?: () => void) {
   let view: VoiceView = { ...IDLE_VOICE, status: "connecting" };
   let speaking: ReturnType<typeof setTimeout> | undefined;
   let lastOutputEnd: number | undefined;
   let ready = false;
   let finished = false;
+  let asking = false;
 
   function update(next: Partial<VoiceView>) {
     view = { ...view, ...next };
@@ -74,7 +76,12 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
     }
     if (!ready || typeof event?.delta !== "string") return;
     if ((event.type === "session.input_transcript.delta" || event.type === "session.output_transcript.delta") && event.delta.trim()) speech();
+    if (event.type === "session.input_transcript.delta" && event.delta.trim() && !asking) {
+      asking = true;
+      question?.();
+    }
     if (event.type !== "session.output_transcript.delta") return;
+    asking = false;
     clearTimeout(speaking);
     const paragraph = typeof event.start_ms === "number" && lastOutputEnd !== undefined && event.start_ms - lastOutputEnd > SPEAKING_GAP_MS;
     if (typeof event.end_ms === "number") lastOutputEnd = event.end_ms;
@@ -125,6 +132,8 @@ export function connectAssistantVoice(
   audio: HTMLAudioElement,
   change: (view: VoiceView) => void,
   showWorkflow?: (workflow: AssistantWorkflow) => boolean,
+  /** The member starts a spoken question. */
+  asked?: () => void,
 ): VoiceConnection {
   const seenWorkflows = new Set<string>();
   const headers = { "content-type": "application/json" };
@@ -161,7 +170,7 @@ export function connectAssistantVoice(
   const display = createVoiceDisplay(change, () => {
     clearTimeout(connect);
     resetSilence();
-  }, resetSilence);
+  }, resetSilence, asked);
 
   function resetSilence() {
     clearTimeout(silence);

@@ -89,3 +89,67 @@ describe("the line save acknowledgement", () => {
     }
   );
 });
+
+describe("the simulation of a batch", () => {
+  const created = { op: "create" as const, data: { item_type: "line" as const, title: "Ligne créée" } };
+  const amounts = { pu_ht_cents: 1000, line_total_ht_cents: 3000, cost_ht_cents: 2000 };
+  function simulated(lines: unknown[], results = [{ index: 0, op: "update", status: "ok", data: { dry_run: true } }]) {
+    return { committed: false, version: { id: versionId, updated_at: before }, results,
+      preview: { before_basis: "computed", lines, total_ht_cents: { before: 1000, after: 3000 } } };
+  }
+
+  const stored = new Map<string, string>();
+  beforeEach(() => {
+    stored.clear();
+    vi.stubGlobal("window", { sessionStorage: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value); },
+      removeItem: (key: string) => { stored.delete(key); },
+    } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("returns the amounts the server simulated, sent with the queued token and no intention", async () => {
+    const preview = simulated([{ item_id: itemId, before: { ...amounts, line_total_ht_cents: 1000 }, after: amounts }]);
+    const transport = vi.fn().mockResolvedValue(preview);
+    const result = await executeClientEstimateBatch({ transport, versionId, updatedAtToken: before, operations, dryRun: true });
+    expect(result.value).toEqual({ committed: false, results: preview.results, versionToken: preview.version, preview: preview.preview });
+    expect(transport).toHaveBeenCalledWith(`/api/estimates/${versionId}/batch?dry_run=true`, expect.objectContaining({
+      method: "POST", headers: expect.objectContaining({ "If-Match": before }),
+    }), expect.any(String));
+    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ concurrency_token: before, dry_run: true, operations });
+    expect(stored.size).toBe(0);
+  });
+
+  it.each([
+    ["a line listed twice", operations, simulated([
+      { item_id: itemId, before: amounts, after: amounts }, { item_id: itemId, before: amounts, after: amounts }])],
+    ["a creation index on an update", operations, simulated([{ create_index: 0, before: null, after: amounts }])],
+    ["a creation index on a section", [{ op: "create" as const, data: { item_type: "section" as const, title: "Chapitre" } }],
+      simulated([{ create_index: 0, before: null, after: amounts }], [{ index: 0, op: "create", status: "ok", data: { dry_run: true } }])],
+  ])("refuses a simulation with %s", async (_case, batch, payload) => {
+    const transport = vi.fn().mockResolvedValue(payload);
+    await expect(executeClientEstimateBatch({ transport, versionId, updatedAtToken: before, operations: batch, dryRun: true }))
+      .rejects.toMatchObject({ code: "BATCH_OUTCOME_UNKNOWN" });
+  });
+
+  it("accepts a creation index on a line created by the batch", async () => {
+    const payload = simulated([{ create_index: 0, before: null, after: amounts }], [{ index: 0, op: "create", status: "ok", data: { dry_run: true } }]);
+    const result = await executeClientEstimateBatch({ transport: vi.fn().mockResolvedValue(payload), versionId,
+      updatedAtToken: before, operations: [created], dryRun: true });
+    expect(result.value.preview).toEqual(payload.preview);
+  });
+
+  it("refuses amounts answered to a request that was not a simulation", async () => {
+    const unregister = registerEstimateEditorMutations(versionId, {
+      getToken: () => before, getIdentity: () => identity, onCommit: vi.fn(), onPendingChange: vi.fn(),
+    });
+    try {
+      const transport = vi.fn().mockResolvedValue(simulated([{ item_id: itemId, before: amounts, after: amounts }]));
+      await expect(executeClientEstimateBatch({ transport, versionId, updatedAtToken: before, operations, attempt: { operationKey } }))
+        .rejects.toMatchObject({ code: "BATCH_OUTCOME_UNKNOWN" });
+    } finally {
+      unregister();
+    }
+  });
+});

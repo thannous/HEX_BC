@@ -16,7 +16,8 @@ import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy
 import { authenticatedContext, createSupabaseFake, filterValue, M3_PLAN_SET_ID, M3_PROJECT_ID, M3_TENANT_ID, M3_USER_ID, M3_VERSION_ID } from "@/lib/takeoff/metre-m3.test-utils";
 
 vi.mock("@/lib/ai/chatgpt-takeoff", () => ({ getTakeoffExecutionSelection: vi.fn() }));
-vi.mock("@/lib/pdf/page-render-server", () => ({ renderPdfPages: vi.fn() }));
+vi.mock("@/lib/pdf/page-render-server", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/pdf/page-render-server")>(), renderPdfPages: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/lib/takeoff/preparation-assistance-server", () => ({ generateTakeoffPreparationAssistance: vi.fn() }));
@@ -116,6 +117,10 @@ function addOtherPlanSet(f: ReturnType<typeof fixture>) {
   return plan;
 }
 
+/** The page reader: each requested page prints this text, and a plan's title block gives no index. */
+const pagesPrinting = (text: string): typeof renderPdfPages => async (_bytes, options) => ({
+  status: "complete", pages: options.pages.map((page) => ({ page, text, textTruncated: false, regionText: "" })) }) as never;
+
 /** What the launch dialog does when a plan set is selected: open it, save the deduced draft, confirm. */
 async function confirmPlanSet(planSetId: string) {
   const opened = await loadTakeoffPreparation(M3_PROJECT_ID, planSetId);
@@ -131,7 +136,7 @@ function launchPlanSet(f: ReturnType<typeof fixture>, planSetId: string, prepara
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getTakeoffExecutionSelection).mockResolvedValue(selection);
-  vi.mocked(renderPdfPages).mockResolvedValue({ pages: [{ regionText: "" }] } as never);
+  vi.mocked(renderPdfPages).mockImplementation(pagesPrinting("Canalisations en PVC, pose en apparent."));
 });
 
 describe("persisted preparation server boundary", () => {
@@ -790,6 +795,22 @@ describe("the sealing of a member's confirmation", () => {
     expect(confirmed.confirmedAt).not.toBeNull();
     expect(confirmed.draft.sources.filter((source) => source.active).map((source) => source.document_name).sort())
       .toEqual(["CCTP lot plomberie.pdf", "CCTP.txt", "Plan fictif.pdf"]);
+  });
+
+  // M653-02: a reading receives of a CCTP its text of prescription. A scan has none, and a CCTP may hold only planned
+  // quantities: the reading rule attaches nothing of either, and neither stops the member, who keeps the piece retained.
+  it.each([
+    ["a scanned CCTP, without any text", ""],
+    ["a CCTP whose every passage carries a quantity", "Prévoir 120 m de tube PVC."],
+  ])("confirms a preparation that retains %s", async (_label, printed) => {
+    const f = fixture();
+    vi.mocked(renderPdfPages).mockImplementation(pagesPrinting(printed));
+    addReference(f, { name: "CCTP numérisé.pdf", mime: "application/pdf", bytes: await pdfOfPages(3) });
+    const confirmed = await confirmPlanSet(M3_PLAN_SET_ID);
+    expect(confirmed.confirmedAt).not.toBeNull();
+    expect(confirmed.draft.sources.filter((source) => source.kind === "cctp")
+      .map(({ document_name, active, content_hash }) => [document_name, active, /^[a-f0-9]{64}$/u.test(content_hash ?? "")]))
+      .toEqual([["CCTP numérisé.pdf", true, true]]);
   });
 
   // The review serves a plan's locations and its original PDF only for a source the preparation attested.

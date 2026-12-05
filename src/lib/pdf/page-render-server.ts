@@ -159,6 +159,8 @@ export const PDF_RENDER_DEFAULT_LIMITS: PdfRenderLimits = {
 
 export const PDF_THUMBNAIL_DEFAULTS = { maxEdgePx: 1200, jpegQualities: [75], maxBytes: 1_500_000 } as const;
 export const PDF_TEXT_DEFAULTS = { maxTextCharsPerPage: 12_000, maxTextItemsPerPage: 20_000 } as const;
+/** The characters read of one text item of a page: a longer item is cut there, without the page's text being marked truncated. */
+export const PDF_TEXT_ITEM_MAX_CHARS = 2_000;
 
 const MARK = "__PDF_PAGE_RENDER__";
 // Base64 thumbnail (≤ 4/3 × maxBytes) + bounded text, JSON-escaped, per line.
@@ -328,7 +330,7 @@ async function run() {
         const items = content.items.slice(0, input.maxTextItemsPerPage);
         let text = "";
         for (const item of items) {
-          if (typeof item.str === "string") text += item.str.slice(0, 2000) + (item.hasEOL ? "\n" : " ");
+          if (typeof item.str === "string") text += item.str.slice(0, ${PDF_TEXT_ITEM_MAX_CHARS}) + (item.hasEOL ? "\n" : " ");
           if (text.length >= limit) { if (text.length > limit) truncated = true; text = text.slice(0, limit); break; }
         }
         total += text;

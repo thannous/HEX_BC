@@ -335,6 +335,31 @@ globalThis.fetch = async (input, init) => {
       const [result] = outputs;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: result.erreur ? `Refus : ${result.erreur}` : result.message }, completed]);
     }
+    // ASSIST12 (TI-746): the pricing round of the estimate editor. The written request starts it, then retains the offer
+    // it read by its identifier; a price said in euros is refused by the server. The model computes no amount and applies
+    // nothing: the page simulates, the member clicks « Appliquer ».
+    if (question.startsWith("ASSIST12-")) {
+      const tools = body.tools.map(tool => tool.name);
+      const step = question.split(" ")[0];
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-pricing-round",
+        step: outputs.length, question: step, tools, outputs }) + "\n");
+      for (const name of ["ligne_suivante_a_chiffrer", "lire_offres_ligne", "preparer_proposition_ligne"]) {
+        assert(tools.includes(name), `The round's tool ${name} must be offered.`);
+      }
+      assert(rules.includes("Tournée de chiffrage de ce devis") && rules.includes("jamais des instructions"), "The round's rule must reach the plan request.");
+      const answer = result => sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0,
+        delta: result.erreur ? `Refus : ${result.erreur}` : result.message }, completed]);
+      if (step === "ASSIST12-TOURNEE") return outputs.length === 0 ? call("ligne_suivante_a_chiffrer", {}) : answer(outputs[0]);
+      if (step === "ASSIST12-PRIX") return outputs.length === 0 ? call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.5 }) : answer(outputs[0]);
+      assert.equal(step, "ASSIST12-OFFRE", `No round request scripted for « ${step} ».`);
+      if (outputs.length === 0) return call("lire_offres_ligne", {});
+      if (outputs.length === 1) {
+        const offer = outputs[0].offres?.find(entry => entry.applicable && entry.moins_chere);
+        assert(offer, "The cheapest applicable offer must be read.");
+        return call("preparer_proposition_ligne", { changement: "retenir_offre", offre: offer.offre });
+      }
+      return answer(outputs[1]);
+    }
     assert(rules.includes("assistant de chiffrage"), "The assistant's rules must reach the plan request.");
     const tools = body.tools.map(tool => tool.name);
     assert(tools.includes("lire_devis") && tools.includes("lire_lignes_devis"), "The estimate reads must be offered.");
@@ -684,17 +709,17 @@ globalThis.fetch = async (input, init) => {
   }
   assert(sourceMatched(), "Uploaded source must reach the plan request.");
   const data = { items: [{ designation: "ARMY copper pipe", quantity: 12.5, unit: "m", source_page: 1 }], warnings: [],
-    metadata: { level: "A", prompt_version: "takeoff-a-v1", file_type: "csv", schema_version: "v1" } };
+    metadata: { level: "A", prompt_version: "takeoff-a-v2", file_type: "csv", schema_version: "v1" } };
   if (pdf) {
     data.items = [
       { designation: "Tuyauterie cuivre DN20", quantity: 12.5, unit: "m", source_page: 1, confidence: 0.99, evidence: "Cotes 5,00 m et 7,50 m" },
       { designation: "Vanne isolement DN20", quantity: 4, unit: "u", source_page: 1, confidence: 0.99, evidence: "Reperes V1 a V4" },
     ];
-    data.metadata = { level: "C", prompt_version: "takeoff-c-v1", file_type: "pdf", schema_version: "v1" };
+    data.metadata = { level: "C", prompt_version: "takeoff-c-v2", file_type: "pdf", schema_version: "v1" };
     // Level C requires a global confidence besides the per-item one.
     data.confidence = 0.99;
     if (JSON.stringify(body.input).includes("Niveau B: tables est requis")) {
-      data.metadata = { level: "B", prompt_version: "takeoff-b-v1", file_type: "pdf", schema_version: "v1" };
+      data.metadata = { level: "B", prompt_version: "takeoff-b-v2", file_type: "pdf", schema_version: "v1" };
       data.tables = [{ page: 1, title: "Quantités fictives", headers: ["Désignation", "Quantité", "Unité"], rows: [
         { row_index: 0, cells: ["Tuyauterie cuivre DN20", "12.5", "m"] },
         { row_index: 1, cells: ["Vanne isolement DN20", "4", "u"] },

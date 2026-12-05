@@ -129,7 +129,7 @@ function baseJob(overrides: Partial<StoredTakeoffJob> = {}): StoredTakeoffJob {
     source_file_type: "text/csv",
     source_file_size_bytes: 1024,
     source_file_path: `${TENANT_ID}/${JOB_ID}/source.csv`,
-    prompt_version: "takeoff-a-v1",
+    prompt_version: "takeoff-a-v2",
     schema_version: "v1",
     model: "gemini-3-flash-preview",
     thinking_level: "high",
