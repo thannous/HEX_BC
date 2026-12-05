@@ -186,6 +186,39 @@ describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" });
     expect(selected()).toHaveTextContent("Réseau fictif B");
   });
+
+  // The frame's review, round 2: the frame folded « Décision » without its screen knowing, so choosing another line, or
+  // typing a quantity, « opened » a panel the screen believed open and nothing changed; the field stayed in a hidden body.
+  it("opens « Décision » again from a line or a typed digit after the member opened the lines over it", async () => {
+    narrow();
+    stubFetch(CONTEXT);
+    review();
+    const list = await screen.findByRole("listbox", { name: "Lignes à trancher", hidden: true });
+    await within(list).findByText("Réseau fictif A");
+    const lines = () => screen.getByRole("button", { name: "Lignes à revoir" });
+    const decision = () => screen.getByRole("button", { name: "Décision" });
+
+    fireEvent.click(lines());
+    await waitFor(() => expect(lines()).toHaveAttribute("aria-expanded", "true"));
+    fireEvent.click(within(list).getByText("Réseau fictif A"));
+    await waitFor(() => expect(decision()).toHaveAttribute("aria-expanded", "true"));
+    expect(lines()).toHaveAttribute("aria-expanded", "false");
+
+    // The member opens the lines from their heading: the frame folds « Décision », and its screen knows.
+    fireEvent.click(lines());
+    await waitFor(() => expect(decision()).toHaveAttribute("aria-expanded", "false"));
+    fireEvent.click(within(list).getByText("Réseau fictif B"));
+    await waitFor(() => expect(decision()).toHaveAttribute("aria-expanded", "true"));
+    expect(lines()).toHaveAttribute("aria-expanded", "false");
+
+    // Again, then a digit typed starts an entry: its field shows, in the open « Décision ».
+    fireEvent.click(lines());
+    await waitFor(() => expect(decision()).toHaveAttribute("aria-expanded", "false"));
+    fireEvent.keyDown(document.body, { key: "4" });
+    const field = await screen.findByRole("textbox", { name: /Quantité/ });
+    await waitFor(() => expect(decision()).toHaveAttribute("aria-expanded", "true"));
+    expect(field).toBeVisible();
+  });
 });
 
 describe("TakeoffTargetedReview, why the send waits", () => {

@@ -2,6 +2,8 @@
 
 import { useCallback, useLayoutEffect, useState, type RefObject } from "react";
 
+import type { WorkspacePanelChange } from "@/components/workspace";
+
 /**
  * The metering workshop's panels follow the Workspace frame (src/components/workspace): from 80rem of workspace width
  * both columns at their full width (`wide`), from 64rem narrowed (`columns`), under 64rem bottom sheets (`overlay`).
@@ -25,8 +27,32 @@ export type AtelierPanelChoices = Partial<Record<AtelierPanelName, boolean>>;
 export type AtelierPanels = {
   layout: AtelierLayout;
   open: Record<AtelierPanelName, boolean>;
-  set: (panel: AtelierPanelName, open: boolean) => void;
+  /** The member's or the screen's change, or the frame's (`change.byFrame`): see useFrameFolds. */
+  set: (panel: AtelierPanelName, open: boolean, change?: WorkspacePanelChange) => void;
 };
+
+/**
+ * The panels the Workspace folded under 64rem to keep one sheet open, kept apart from the member's choices so that they
+ * never outlive the layout's defaults: the frame opens them again itself, and any opening by the member or the screen
+ * clears its fold (a real change, though the panel was open before the frame folded it). `note` records a change and
+ * says whether it was the frame's, which the choices then skip.
+ */
+export function useFrameFolds<Name extends string>() {
+  const [folds, setFolds] = useState<ReadonlySet<Name>>(() => new Set());
+  const note = useCallback((panel: Name, open: boolean, change?: WorkspacePanelChange) => {
+    const byFrame = Boolean(change?.byFrame);
+    const folded = byFrame && !open;
+    setFolds((current) => {
+      if (current.has(panel) === folded) return current;
+      const next = new Set(current);
+      if (folded) next.add(panel);
+      else next.delete(panel);
+      return next;
+    });
+    return byFrame;
+  }, []);
+  return [folds, note] as const;
+}
 
 // The Workspace frame's widths (workspace.module.css): its columns narrow under 80rem and become sheets under 64rem.
 const COLUMNS_REM = 80;
@@ -61,12 +87,14 @@ export function useAtelierLayout(frame: RefObject<HTMLElement | null>, mounted: 
 /** The panels' state: the member's choices over the layout's defaults. `reset` forgets the choices (a new visit). */
 export function useAtelierPanels(layout: AtelierLayout) {
   const [choices, setChoices] = useState<AtelierPanelChoices>({});
-  const set = useCallback((panel: AtelierPanelName, open: boolean) => {
+  const [folds, note] = useFrameFolds<AtelierPanelName>();
+  const set = useCallback((panel: AtelierPanelName, open: boolean, change?: WorkspacePanelChange) => {
+    if (note(panel, open, change)) return;
     setChoices(current => current[panel] === open ? current : { ...current, [panel]: open });
-  }, []);
+  }, [note]);
   const reset = useCallback(() => setChoices(current => Object.keys(current).length ? {} : current), []);
   const defaults = ATELIER_PANEL_DEFAULTS[layout];
-  const open = Object.fromEntries(ATELIER_PANEL_NAMES.map(name => [name, choices[name] ?? defaults[name]])) as
+  const open = Object.fromEntries(ATELIER_PANEL_NAMES.map(name => [name, !folds.has(name) && (choices[name] ?? defaults[name])])) as
     Record<AtelierPanelName, boolean>;
   return { panels: { layout, open, set } satisfies AtelierPanels, reset };
 }

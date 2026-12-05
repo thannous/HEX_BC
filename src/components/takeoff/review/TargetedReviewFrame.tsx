@@ -4,11 +4,11 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useState, type ReactNode, type RefObject } from "react";
 
-import { useAtelierLayout, type AtelierLayout, type AtelierPanelName } from "@/components/takeoff/atelier/atelier-layout";
+import { useAtelierLayout, useFrameFolds, type AtelierLayout, type AtelierPanelName } from "@/components/takeoff/atelier/atelier-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StateSign } from "@/components/ui/state-sign";
-import { Workspace, WorkspaceFreeArea, WorkspaceNote, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize } from "@/components/workspace";
+import { Workspace, WorkspaceFreeArea, WorkspaceNote, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize, type WorkspacePanelChange } from "@/components/workspace";
 import { plural } from "@/lib/text/plural";
 
 import styles from "./targeted-review.module.css";
@@ -26,7 +26,8 @@ export type TargetedPanelName = AtelierPanelName | "coverage";
 export type TargetedPanels = {
   layout: AtelierLayout;
   open: Record<TargetedPanelName, boolean>;
-  set: (panel: TargetedPanelName, open: boolean) => void;
+  /** The member's or the screen's change, or the frame's (`change.byFrame`): see useFrameFolds. */
+  set: (panel: TargetedPanelName, open: boolean, change?: WorkspacePanelChange) => void;
 };
 
 /** The lines and the decision side by side from 64rem; under it, the plan first, each panel a sheet on demand, one at a
@@ -53,10 +54,12 @@ export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRe
     setNamedSurface(surfaceRequest);
     if (surfaceRequest) setChoices((current) => ({ ...current, settings: true }));
   }
-  const set = useCallback((panel: TargetedPanelName, open: boolean) => {
+  const [folds, note] = useFrameFolds<TargetedPanelName>();
+  const set = useCallback((panel: TargetedPanelName, open: boolean, change?: WorkspacePanelChange) => {
+    if (note(panel, open, change)) return;
     setChoices((current) => current[panel] === open ? current : { ...current, [panel]: open });
-  }, []);
-  const open = Object.fromEntries(PANEL_NAMES.map((name) => [name, choices[name] ?? PANEL_DEFAULTS[layout][name]])) as
+  }, [note]);
+  const open = Object.fromEntries(PANEL_NAMES.map((name) => [name, !folds.has(name) && (choices[name] ?? PANEL_DEFAULTS[layout][name])])) as
     Record<TargetedPanelName, boolean>;
   return { layout, open, set };
 }
@@ -151,7 +154,7 @@ export function TargetedReviewWorkspace({ panels, strip, notice, lines, linesCou
 }>) {
   const panel = (name: TargetedPanelName) => ({
     collapsed: !panels.open[name],
-    onCollapsedChange: (collapsed: boolean) => panels.set(name, !collapsed),
+    onCollapsedChange: (collapsed: boolean, change?: WorkspacePanelChange) => panels.set(name, !collapsed, change),
   });
   return (
     <Workspace canvasLabel="Plan" topEnd={strip} notice={notice} canvas={<TargetedReviewCanvasMessage>{canvas}</TargetedReviewCanvasMessage>}

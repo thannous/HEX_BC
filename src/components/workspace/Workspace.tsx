@@ -17,12 +17,15 @@ export const WORKSPACE_PANE_ATTRIBUTE = "data-workspace-pane";
 // workspace.module.css, so an open shell sidebar counts.
 const NARROW_WORKSPACE_REM = 64;
 
-/** The panels open as bottom sheets, under 64rem: each registers how the frame folds it and opens it again, whether the
- *  frame folded it, when the member last used it and whether a screen holds it. */
-type WorkspaceSheet = {
-  fold: () => void; unfold: () => void; frameFolded: () => boolean; usedAt: () => number; held: () => boolean;
+/** A bottom sheet under 64rem: how the frame folds it and opens it again, when the member last used it and whether a
+ *  screen holds it as it is. */
+type WorkspaceSheet = { fold: () => void; unfold: () => void; usedAt: () => number; held: () => boolean };
+/** The sheets of a Workspace: those open, by the identity of their panel, and those the frame folded, with the sheet it
+ *  folded each one for. The frame alone knows its folds: a sheet is never asked. */
+type WorkspaceSheets = {
+  open: Map<object, WorkspaceSheet>;
+  folded: Map<object, { sheet: WorkspaceSheet; for: object }>;
 };
-type WorkspaceSheets = Map<object, WorkspaceSheet>;
 
 // When a panel was last opened or touched, across every Workspace of the page: only the order counts.
 let sheetUses = 0;
@@ -64,47 +67,66 @@ export function useWorkspaceNarrow(): boolean {
 }
 
 /**
- * Under 64rem, one sheet at a time, so the plan keeps the screen and the sheet shown its height: the panel used last
- * stays open and the others fold. A panel that opens is the one used last; when the workspace turns narrow with several
- * open, the one the member opened or touched last stays (tree order only among panels never used). A panel a screen
- * holds as it is (`locked`) neither folds nor is folded: its task needs it, and it shows beside the other sheet.
- * A fold of the frame's is not the member's: the panel opens again once the workspace turns wide, and when the sheet
- * that took its place is folded (by the member or the screen), the panel it folded last comes back, so opening a sheet
- * and folding it leaves the plan as it was. Called by WorkspacePanel with its open state and its sheet.
+ * Under 64rem, one sheet at a time, so the plan keeps the screen and the sheet shown its height: the sheet used last
+ * stays open and the others fold. A sheet that opens is the one used last; when the workspace turns narrow with several
+ * open, the one the member opened or touched last stays (tree order only among sheets never used). A sheet a screen
+ * holds as it is (`locked`) neither folds nor is folded: its task needs it, and it shows beside the other; once the hold
+ * ends, the rule applies again.
+ * The frame keeps which sheets it folded, and for which: once the workspace turns wide it opens them again, and when the
+ * sheet that took a place is folded or leaves the page (by the member or the screen), the sheet it folded last comes
+ * back, so opening a sheet and folding it leaves the plan as it was. A sheet that opens again by any other way (the
+ * member, the screen, a hold) is no longer the frame's fold. Called by WorkspacePanel and useWorkspaceToolSheet.
  */
 export function useWorkspaceSheet(open: boolean, sheet: WorkspaceSheet) {
   const { narrow, sheets } = React.useContext(WorkspaceContext);
-  const latest = React.useRef({ sheet, open, narrow });
-  React.useLayoutEffect(() => { latest.current = { sheet, open, narrow }; });
+  const [id] = React.useState(() => ({}));
+  const held = sheet.held();
+  const latest = React.useRef({ sheet, open, narrow, mounted: true });
+  React.useLayoutEffect(() => { latest.current = { ...latest.current, sheet, open, narrow }; });
+  // Before the passive cleanups below: a sheet that leaves the page counts as folded.
+  React.useLayoutEffect(() => () => { latest.current.mounted = false; }, []);
   React.useEffect(() => {
     if (!narrow || !open || !sheets) return;
     const self: WorkspaceSheet = {
       fold: () => latest.current.sheet.fold(), unfold: () => latest.current.sheet.unfold(),
-      frameFolded: () => latest.current.sheet.frameFolded(), usedAt: () => latest.current.sheet.usedAt(),
-      held: () => latest.current.sheet.held(),
+      usedAt: () => latest.current.sheet.usedAt(), held: () => latest.current.sheet.held(),
     };
-    // Held sheets stay whatever happens and decide nothing, shown beside the other: among the others, the one used last
-    // stays.
-    const others = [...sheets.values()].filter((other) => !other.held());
-    const displaced: WorkspaceSheet[] = [];
-    if (!self.held()) {
-      if (others.some((other) => other.usedAt() > self.usedAt())) self.fold();
-      else for (const other of others) {
+    // Open again by another way than the frame's: no longer its fold, and the screen is told so.
+    if (sheets.folded.delete(id)) self.unfold();
+    // Held sheets stay whatever happens and decide nothing: among the others, the one used last stays.
+    const others = [...sheets.open].filter(([, other]) => !other.held());
+    if (!held) {
+      const later = others.find(([, other]) => other.usedAt() > self.usedAt());
+      if (later) {
+        sheets.folded.set(id, { sheet: self, for: later[0] });
+        self.fold();
+      } else for (const [otherId, other] of others) {
+        sheets.folded.set(otherId, { sheet: other, for: id });
         other.fold();
-        displaced.push(other);
       }
     }
-    sheets.set(self, self);
+    sheets.open.set(id, self);
     return () => {
-      sheets.delete(self);
-      // Folded while the workspace stays narrow, by the member or the screen (not by the frame for another sheet): the
-      // sheet it folded last, still folded by the frame, comes back.
+      sheets.open.delete(id);
+      // Still open on the page (a hold that ends, the workspace turning wide): nothing to give back here.
       const now = latest.current;
-      if (now.open || !now.narrow || self.frameFolded()) return;
-      const back = displaced.filter((other) => other.frameFolded()).sort((a, b) => b.usedAt() - a.usedAt())[0];
-      back?.unfold();
+      if ((now.mounted && now.open) || (now.mounted && !now.narrow) || sheets.folded.has(id)) return;
+      // Folded by the member or the screen, or gone from the page: the sheet it folded last comes back.
+      const mine = [...sheets.folded].filter(([, fold]) => fold.for === id)
+        .sort(([, a], [, b]) => b.sheet.usedAt() - a.sheet.usedAt());
+      const back = mine[0];
+      if (!back) return;
+      sheets.folded.delete(back[0]);
+      back[1].sheet.unfold();
     };
-  }, [narrow, open, sheets]);
+  }, [narrow, open, sheets, held, id]);
+  // The workspace turned wide: what the frame folded opens again.
+  React.useEffect(() => {
+    if (narrow || !sheets?.folded.delete(id)) return;
+    latest.current.sheet.unfold();
+  }, [narrow, sheets, id]);
+  // Gone from the page: the frame forgets its fold of it.
+  React.useEffect(() => () => { sheets?.folded.delete(id); }, [sheets, id]);
 }
 
 /**
@@ -119,7 +141,7 @@ export function useWorkspaceToolSheet(open: boolean, close: () => void) {
     if (open) used.current = nextSheetUse();
   }, [open]);
   useWorkspaceSheet(open, {
-    fold: close, unfold: () => {}, frameFolded: () => false, usedAt: () => used.current, held: () => false,
+    fold: close, unfold: () => {}, usedAt: () => used.current, held: () => false,
   });
 }
 
@@ -170,13 +192,15 @@ export function Workspace({
   const layout = useLayoutWidths(rootRef);
   const narrow = layout.narrow;
   const [planOnlyChosen, setPlanOnly] = React.useState(false);
+  // A screen that stops offering « Plan seul » (its plan gone) drops the choice: it never comes back by itself.
+  if (!offersPlanOnly && planOnlyChosen) setPlanOnly(false);
   const planOnly = offersPlanOnly && planOnlyChosen;
   const toggleRef = React.useRef<HTMLButtonElement>(null);
   const togglePlanOnly = React.useCallback(() => setPlanOnly((current) => !current), []);
   usePlanOnlyKey(rootRef, offersPlanOnly ? togglePlanOnly : null);
   usePageAlone(planOnly);
   useFocusLeavesHiddenParts(planOnly, toggleRef);
-  const [sheets] = React.useState<WorkspaceSheets>(() => new Map());
+  const [sheets] = React.useState<WorkspaceSheets>(() => ({ open: new Map(), folded: new Map() }));
   const context = React.useMemo(() => ({ narrow, sheets }), [narrow, sheets]);
   const resizable = endResize && end && !narrow ? endResize : null;
   const widest = resizable ? widestEnd(layout, resizable.min) : null;

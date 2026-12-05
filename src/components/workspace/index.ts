@@ -6,7 +6,7 @@ export { bareKeyMayDecide } from "./bareKey";
 export { workspaceContent } from "./WorkspaceContent";
 export { sameWorkspaceArea, watchWorkspaceFreeArea, WorkspaceFreeArea, workspaceFreeArea, type WorkspaceArea } from "./WorkspaceFreeArea";
 export { WorkspaceNav, type WorkspaceNavItem } from "./WorkspaceNav";
-export { WorkspacePanel, type WorkspacePanelProps } from "./WorkspacePanel";
+export { WorkspacePanel, type WorkspacePanelChange, type WorkspacePanelProps } from "./WorkspacePanel";
 export { WorkspaceNote, WorkspaceStrip } from "./WorkspaceStrip";
 export { WorkspaceTabs, type WorkspaceDocumentTab, type WorkspaceTabsProps } from "./WorkspaceTabs";
 export {
