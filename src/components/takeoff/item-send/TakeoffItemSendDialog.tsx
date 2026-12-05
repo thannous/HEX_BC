@@ -1,13 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useToast } from "@/components/feedback/toast-provider";
 import { useCompletions } from "@/components/takeoff/item-detail/useCompletions";
+import { sendVersionOf } from "@/components/takeoff/send-dialog/send-destination";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { NumberedItems } from "@/components/ui/numbered-items";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign } from "@/components/ui/state-sign";
+import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { takeoffItemSendLandingHref } from "@/lib/takeoff/apply-landing";
@@ -26,17 +32,16 @@ import {
   type ItemSendPendingPageDecision,
   type ItemSendScreenChoices,
 } from "@/lib/takeoff/item-send-screen";
-import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { plural } from "@/lib/text/plural";
 
 import { ItemRedistributionPanel } from "./ItemRedistributionPanel";
-import { ItemSendPageDecision, ItemSendPoint } from "./ItemSendChoices";
+import { itemSendMeasureReviewItem, itemSendPageItem, itemSendPointItem } from "./ItemSendChoices";
 import {
-  ItemSendBlocked,
-  ItemSendBreakdownChoice,
-  ItemSendDestination,
+  itemSendBlockedNote,
+  itemSendCounts,
   ItemSendLines,
   ItemSendNotSent,
+  ItemSendOutcome,
   ItemSendRules,
   ItemSendSectionsCreated,
 } from "./ItemSendPreviewSections";
@@ -73,11 +78,11 @@ type Props = {
 
 export function TakeoffItemSendDialog(props: Props) {
   if (props.redistributionOnly) return <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-    <DialogContent><DialogHeader><DialogTitle>Redistribuer les apports</DialogTitle>
-      <DialogDescription>Choisissez les apports du poste à répartir dans le brouillon.</DialogDescription></DialogHeader>
-      <DialogBody><ItemRedistributionPanel key={props.viewerKey + props.jobId} jobId={props.jobId} viewerKey={props.viewerKey} /></DialogBody>
-      <DialogFooter><Button variant="outline" onClick={() => props.onOpenChange(false)}>Annuler</Button></DialogFooter>
-    </DialogContent></Dialog>;
+    <TaskDialogContent title="Redistribuer les apports" meta={<OneLine>{props.planName}</OneLine>} bodyLabel="Apports à redistribuer"
+      footerNote="Choisissez les apports du poste à répartir dans le brouillon."
+      actions={<Button variant="outline" className="h-10" onClick={() => props.onOpenChange(false)}>Annuler</Button>}>
+      <ItemRedistributionPanel key={props.viewerKey + props.jobId} jobId={props.jobId} viewerKey={props.viewerKey} />
+    </TaskDialogContent></Dialog>;
   return <TakeoffItemSendScreen key={`${props.viewerKey}:${props.jobId}`} {...props} />;
 }
 
@@ -102,8 +107,9 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
   const [redistributing, setRedistributing] = useState(false);
   const [checkedMeasureDigest, setCheckedMeasureDigest] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // Sent: nothing is confirmed again while the editor opens.
+  // Sent: nothing is confirmed again while the editor opens. The receipt is shown meanwhile, with the way to the estimate.
   const [sent, setSent] = useState(false);
+  const [receipt, setReceipt] = useState<{ response: ItemSendConfirmResponse; landing: string } | null>(null);
   // The pages whose note is being typed: the confirmation waits for it to reach the preview.
   const [typing, setTyping] = useState<ReadonlySet<string>>(new Set());
   const pending = useRef(false);
@@ -343,6 +349,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
       const landing = takeoffItemSendLandingHref(response.version_id,
         { lines_written: response.focus_item_id ? [response.focus_item_id] : [], sections_created: [] });
       if (completion.ownScreen()) {
+        setReceipt({ response, landing });
         router.push(landing);
         toast.success({ title, description });
         onSent?.(response);
@@ -382,125 +389,156 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
     setSubmitError(message);
   };
 
+
   const handleOpenChange = (next: boolean) => {
     if (submitting && !next) return;
     onOpenChange(next);
   };
-  const confirmLabel = submitting ? "Envoi…" : data?.destination?.kind === "first_draft"
-    ? `Créer le devis et y envoyer « ${shownPlan} »`
-    : `Envoyer « ${shownPlan} » dans ${data?.destination_label ?? "le brouillon"}`;
+  const counts = data ? itemSendCounts(data) : null;
+  const postes = plural(counts?.leaving ?? 0, "poste", "postes");
+  const version = sendVersionOf(data?.destination_label);
+  const confirmLabel = submitting ? "Envoi…" : !data?.destination ? "Envoyer au devis"
+    : data.destination.kind === "first_draft" ? `Créer le devis et y envoyer ${postes}`
+      : `Envoyer ${postes} dans ${version?.short ?? "le brouillon"}`;
   const disabled = redistributing || submitting;
+  const choicesOpen = data ? asked.length + data.to_resolve.filter((point) => point.kind === "page_decision").length : 0;
+  const measuresUnchecked = !!data?.measure_reviews?.length && checkedMeasureDigest !== data.plan_digest;
+  const blockedLink = data?.blocked?.href ? { href: data.blocked.href,
+    label: data.blocked.reason === "already_sent" ? ITEM_SEND_LANDING_LABEL : "Confirmer l’import du DPGF" } : null;
+  // The one line beside the confirmation: why it is disabled, the first reason that holds, or the reassurance before it.
+  const note: ReactNode = receipt ? "Le devis s’ouvre sur la ligne écrite."
+    : submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
+      // A lost answer may have written: its own message says so, the reassurance would contradict it.
+      : submitError ? null
+        : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
+          : loading ? "Calcul de l’aperçu de l’envoi…"
+            : current?.disagree ? <TaskReason kind="blocking">Relisez l’aperçu avant de confirmer.</TaskReason>
+              : data?.blocked ? itemSendBlockedNote(data.blocked)
+                : data && data.invalid_page_decisions.length > 0 ? <TaskReason kind="blocking">Une décision de page est refusée : corrigez-la.</TaskReason>
+                  : choicesOpen > 0 ? <TaskReason kind="proposed">{plural(choicesOpen, "choix", "choix")} à faire avant l’envoi.</TaskReason>
+                    : measuresUnchecked ? <TaskReason kind="proposed">Cochez le rapprochement vérifié pour envoyer.</TaskReason>
+                      : typing.size > 0 ? "Enregistrement de la note…"
+                        : redistributing ? "Redistribution en cours…"
+                          : data && !data.confirmable ? <TaskReason kind="proposed">L’envoi n’est pas encore possible.</TaskReason>
+                            : "Rien n’est écrit dans un devis avant votre confirmation.";
+  const noteId = `item-send-note-${jobId}`;
+  const choicePoints = data && (!data.blocked || data.blocked.reason === "no_line") ? [...asked, ...chosen] : [];
+  const pageDecisionPoints = data && (!data.blocked || data.blocked.reason === "no_line") ? pagePoints : [];
+  const pointCount = choicePoints.length + pageDecisionPoints.length + (data?.measure_reviews?.length ? 1 : 0);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!submitting}>
-      <DialogContent size="xl" showCloseButton={!submitting}>
-        <DialogHeader>
-          <DialogTitle>{`Envoyer le plan « ${shownPlan} » au devis`}</DialogTitle>
-          <DialogDescription>
-            Seuls les postes retenus de ce plan partent ; aucun autre plan n’est coché. Rien n’est écrit dans un devis avant votre
-            confirmation, ni version, ni section, ni quantité.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <div role="region" aria-label="Aperçu de l’envoi des postes" tabIndex={0}
-            className="max-h-[calc(100dvh-15rem)] space-y-4 overflow-y-auto overscroll-contain pr-1">
-            {notice ? (
-              <Alert variant="warning" data-testid="item-send-notice">
-                <p>{notice.text}</p>
-                {notice.changes.length > 0 ? (
-                  <ul aria-label="Ce qui a changé" className="mt-1 list-disc space-y-1 pl-6">
-                    {notice.changes.map((change) => <li key={change}>{change}</li>)}
-                  </ul>
-                ) : null}
-              </Alert>
-            ) : null}
-            {loading ? <Alert variant="info">Calcul de l’aperçu de l’envoi…</Alert> : null}
-            {current?.disagree ? (
-              <Alert variant="warning" data-testid="item-send-read-disagree">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <p className="min-w-0">
-                    Le devis a changé pendant la lecture de l’aperçu : ce que montrent ses pages et ce que ferait l’envoi ne concordent pas.
-                    Rien ne peut être confirmé avant une nouvelle lecture.
-                  </p>
-                  <Button type="button" variant="outline" size="sm"
-                    onClick={() => { disagreements.current = 0; update((currentAsk) => currentAsk, true); }}>Relire l’aperçu</Button>
-                </div>
-              </Alert>
-            ) : null}
-            {current?.error ? (
-              <Alert variant="danger">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <p className="min-w-0">{current.error}</p>
-                  <Button type="button" variant="outline" size="sm" onClick={() => update((currentAsk) => currentAsk, true)}>Réessayer</Button>
-                </div>
-              </Alert>
-            ) : null}
-            {data && data.plan ? (
-              <>
-                <ItemSendDestination data={data} disabled={disabled}
-                  onChange={(destination) => update((currentAsk) => ({ ...currentAsk, destination, choices: EMPTY_ITEM_SEND_CHOICES }))} />
-                <ItemSendBreakdownChoice value={data.breakdown}
-                  disabled={disabled || (data.blocked !== null && data.blocked.reason !== "no_line")}
-                  onChange={(breakdown) => update((currentAsk) => ({ ...currentAsk, breakdown, destination: data.destination ?? undefined }))} />
-              </>
-            ) : null}
-            {data?.destination?.kind === "existing_draft" && <ItemRedistributionPanel
-              key={data.destination.version_id} jobId={jobId} viewerKey={viewerKey} versionId={data.destination.version_id}
-              disabled={submitting || sent} onBusyChange={setRedistributing}
-              onChanged={() => update((currentAsk) => currentAsk, true)} />}
-            {data?.blocked ? <ItemSendBlocked blocked={data.blocked} /> : null}
-            {/* « Aucun poste à envoyer » keeps the choices shown: an item left out can be taken back. */}
-            {data && (!data.blocked || data.blocked.reason === "no_line") ? (
-              <>
-                {asked.length + chosen.length + pagePoints.length > 0 ? (
-                  <section aria-labelledby="item-send-choices" className="space-y-2">
-                    <h3 id="item-send-choices" className="text-sm font-semibold text-foreground">
-                      {asked.length + data.to_resolve.filter((point) => point.kind === "page_decision").length > 0
-                        ? "Choix à faire avant l’envoi" : "Vos choix"}
-                    </h3>
-                    {[...asked, ...chosen].map((point) => (
-                      <ItemSendPoint key={point.key} point={point} disabled={disabled}
-                        choice={ask.choices.resolutions.get(point.key)?.choice ?? null} onChoose={(choice) => choose(point, choice)} />
-                    ))}
-                    {pagePoints.map((point) => (
-                      <ItemSendPageDecision key={point.key} point={point} labels={labels} disabled={disabled}
-                        decision={ask.choices.pageDecisions.get(itemSendPageKey(point.page)) ?? null}
-                        leftOut={ask.choices.resolutions.get(point.key)?.choice.kind === "leave_out"}
-                        invalid={invalidFor(point.page)} onNoteTyping={noteTyping}
-                        onFlushNote={(decidedOn, note) => flushNote(point.page, decidedOn, note)}
-                        onDecide={(decision) => decidePage(point, decision)}
-                        onLeaveOut={(leave) => choose(point, leave ? { kind: "leave_out" } : null)} />
-                    ))}
-                  </section>
-                ) : null}
-                {invalidElsewhere.map((entry) => <Alert key={`${entry.page}-${entry.reason}`} variant="danger">{entry.message}</Alert>)}
-                <ItemSendSectionsCreated sections={data.sections} />
-                <ItemSendLines lines={data.lines} />
-                <ItemSendNotSent data={data} labels={labels} />
-                <ItemSendRules rules={data.rules} />
-              </>
-            ) : null}
-          </div>
-          {data?.measure_reviews?.length ? <div className="mt-4 space-y-2 text-sm">
-            <h3 className="font-semibold">Rapprochement à confirmer dans ce devis</h3>
-            {data.measure_reviews.map(review => {
-              const line = data.lines.find(line => line.key === review.target);
-              const show = (value: number | null) => value === null ? "Aucune" : formatItemQuantity(value, review.unit);
-              return <div key={review.target}><strong>{line?.label}</strong>
-                {!review.matched && <p>La ligne de destination diffère du rapprochement initial.</p>}
-                <p>Référence DPGF · {show(review.reference)} · Quantité cumulée · {show(review.measured)} · Écart · {show(review.gap)}</p>
-              </div>;
-            })}
-            <label className="flex items-center gap-2"><input type="checkbox" disabled={submitting} checked={checkedMeasureDigest === data.plan_digest}
-              onChange={event => setCheckedMeasureDigest(event.target.checked ? data.plan_digest : null)} />J’ai vérifié le rapprochement et l’écart dans ce devis.</label>
-          </div> : null}
-          {submitError ? <Alert variant="danger" className="mt-4" data-testid="item-send-error">{submitError}</Alert> : null}
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
-          <Button onClick={() => void confirm()} disabled={!confirmable}>{confirmLabel}</Button>
-        </DialogFooter>
-      </DialogContent>
+      <TaskDialogContent showCloseButton={!submitting} title="Envoyer au devis" meta={<OneLine>{shownPlan}</OneLine>}
+        name={`Envoyer le plan « ${shownPlan} » au devis`} bodyLabel="Aperçu de l’envoi des postes"
+        footerNote={note} footerNoteId={noteId}
+        footerAlert={submitError ? (
+          <p role="alert" data-testid="item-send-error" className="m-0 flex items-start gap-2 text-sm text-danger">
+            <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>
+          </p>
+        ) : null}
+        actions={<>
+          {/* Once written, the estimate is opening and the send stays locked until it does: only the way to it is left. */}
+          {receipt ? null : (
+            <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
+          )}
+          {receipt ? (
+            <Link className={buttonVariants({ className: "h-10" })} href={receipt.landing}>Ouvrir le devis</Link>
+          ) : blockedLink ? (
+            <Link className={buttonVariants({ className: "h-10" })} href={blockedLink.href}>{blockedLink.label}</Link>
+          ) : (
+            <Button className="h-10" onClick={() => void confirm()} disabled={!confirmable} aria-describedby={noteId}>{confirmLabel}</Button>
+          )}
+        </>}>
+        {receipt ? <ItemSendReceipt receipt={receipt.response} destinationLabel={data?.destination_label ?? null} /> : <>
+          {notice ? (
+            <Alert variant="warning" data-testid="item-send-notice">
+              <p>{notice.text}</p>
+              {notice.changes.length > 0 ? (
+                <ul aria-label="Ce qui a changé" className="mt-1 list-disc space-y-1 pl-6">
+                  {notice.changes.map((change) => <li key={change}>{change}</li>)}
+                </ul>
+              ) : null}
+            </Alert>
+          ) : null}
+          {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l’aperçu de l’envoi…</p> : null}
+          {current?.disagree ? (
+            <Alert variant="warning" data-testid="item-send-read-disagree">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="min-w-0">
+                  Le devis a changé pendant la lecture de l’aperçu : ce que montrent ses pages et ce que ferait l’envoi ne concordent pas.
+                  Rien ne peut être confirmé avant une nouvelle lecture.
+                </p>
+                <Button type="button" variant="outline" size="sm"
+                  onClick={() => { disagreements.current = 0; update((currentAsk) => currentAsk, true); }}>Relire l’aperçu</Button>
+              </div>
+            </Alert>
+          ) : null}
+          {current?.error ? (
+            <Alert variant="danger">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="min-w-0">{current.error}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => update((currentAsk) => currentAsk, true)}>Réessayer</Button>
+              </div>
+            </Alert>
+          ) : null}
+          {data && data.plan ? (
+            <ItemSendOutcome data={data} disabled={disabled}
+              breakdownDisabled={disabled || (data.blocked !== null && data.blocked.reason !== "no_line")}
+              onDestinationChange={(destination) => update((currentAsk) => ({ ...currentAsk, destination, choices: EMPTY_ITEM_SEND_CHOICES }))}
+              onBreakdownChange={(breakdown) => update((currentAsk) => ({ ...currentAsk, breakdown, destination: data.destination ?? undefined }))} />
+          ) : null}
+          {/* The decisions come before the tables: the confirmation waits for them. « Aucun poste à envoyer » keeps them shown:
+              an item left out can be taken back. */}
+          {data && pointCount > 0 ? (
+            <TaskSection id="item-send-choices" title={choicesOpen > 0 || measuresUnchecked ? "Choix à faire avant l’envoi" : "Vos choix"}
+              count={pointCount}>
+              <NumberedItems label="Choix à faire avant l’envoi" items={[
+                ...choicePoints.map((point) => itemSendPointItem({ point, disabled,
+                  choice: ask.choices.resolutions.get(point.key)?.choice ?? null, onChoose: (choice) => choose(point, choice) })),
+                ...pageDecisionPoints.map((point) => itemSendPageItem({ point, labels, disabled,
+                  decision: ask.choices.pageDecisions.get(itemSendPageKey(point.page)) ?? null,
+                  leftOut: ask.choices.resolutions.get(point.key)?.choice.kind === "leave_out",
+                  invalid: invalidFor(point.page), onNoteTyping: noteTyping,
+                  onFlushNote: (decidedOn, note) => flushNote(point.page, decidedOn, note),
+                  onDecide: (decision) => decidePage(point, decision),
+                  onLeaveOut: (leave) => choose(point, leave ? { kind: "leave_out" } : null) })),
+                ...(data.measure_reviews?.length ? [itemSendMeasureReviewItem({ data, disabled: submitting,
+                  checked: checkedMeasureDigest === data.plan_digest,
+                  onCheckedChange: (checked) => setCheckedMeasureDigest(checked ? data.plan_digest : null) })] : []),
+              ]} />
+            </TaskSection>
+          ) : null}
+          {data?.destination?.kind === "existing_draft" && <ItemRedistributionPanel
+            key={data.destination.version_id} jobId={jobId} viewerKey={viewerKey} versionId={data.destination.version_id}
+            disabled={submitting || sent} onBusyChange={setRedistributing}
+            onChanged={() => update((currentAsk) => currentAsk, true)} />}
+          {data && (!data.blocked || data.blocked.reason === "no_line") ? (
+            <>
+              {invalidElsewhere.map((entry) => <Alert key={`${entry.page}-${entry.reason}`} variant="danger">{entry.message}</Alert>)}
+              <ItemSendSectionsCreated sections={data.sections} />
+              <ItemSendLines lines={data.lines} />
+              <ItemSendNotSent data={data} labels={labels} />
+              <ItemSendRules rules={data.rules} />
+            </>
+          ) : null}
+        </>}
+      </TaskDialogContent>
     </Dialog>
+  );
+}
+
+/** What the confirmation wrote, from its receipt, while the estimate opens: the lines written and the estimate fed. */
+function ItemSendReceipt({ receipt, destinationLabel }: { receipt: ItemSendConfirmResponse; destinationLabel: string | null }) {
+  const version = sendVersionOf(destinationLabel);
+  return (
+    <TaskOutcome label="Résultat de l’envoi"
+      figure={{ label: "Écrit dans le devis", value: String(receipt.lines_written),
+        unit: receipt.lines_written > 1 ? "lignes écrites" : "ligne écrite",
+        note: receipt.parts_replaced > 0 ? plural(receipt.parts_replaced, "apport remplacé", "apports remplacés") : undefined }}
+      details={[
+        { term: "Devis", value: receipt.version_created ? "Premier brouillon, créé" : version?.name ?? "Brouillon", mono: false },
+        { term: "Statut", value: "Brouillon", mono: false },
+        { term: "Apports écrits", value: String(receipt.parts_written) },
+      ]} />
   );
 }

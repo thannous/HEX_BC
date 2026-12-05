@@ -140,7 +140,7 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     await expect(decision.getByRole("radio", "Remplacer la mesure précédente (recommandé)", { exact: true })).toBeChecked();
     // Each estimate line once, with the quantity it will hold (Codex review of 708c7fbf: organised by estimate line).
     await expect(notice.getByRole("list", "Lignes du devis sur ces pages", { exact: true })).toContainText(`${network.designation} : `);
-    await expect(wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true })).toBeEnabled();
+    await expect(wizard.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeEnabled();
     screenshots.push(await ui.app.screenshot("ti682-apply-wizard-page-already-in-estimate"));
     await wizard.getByRole("button", "Annuler", { exact: true }).click();
     await expect(wizard).toBeHidden();
@@ -166,11 +166,11 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     const applyWizard = await openWizardConfirmation(ui, String(target.parent_id), network.designation);
     const keep = applyWizard.getByRole("group", `Page ${relaunchName}, page 1`, { exact: true });
     await keep.getByRole("radio", "Garder les deux", { exact: true }).check();
-    await expect(applyWizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true })).toBeDisabled();
+    await expect(applyWizard.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeDisabled();
     await keep.getByLabel(`Motif pour ${relaunchName}, page 1`, { exact: true }).selectOption({ value: "other_zone" });
     const [applyResponse] = await Promise.all([
       ui.browser.waitForResponse(`**/api/takeoff/jobs/${second}/apply`),
-      applyWizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click(),
+      applyWizard.getByRole("button", TAKEOFF_SEND_CONFIRM).click(),
     ]);
     expect(applyResponse.status).toBe(200);
     const sent = (await applyResponse.json<Envelope<{ summary: { created_count: number; updated_count: number; ignored_count: number; created_ids: string[]; item_links: Array<{ estimate_item_id: string }> } }>>()).data;
@@ -296,7 +296,7 @@ armyTest("TKD02 re-measuring a page replaces its earlier measure line by line, k
     await expect(updated).toContainText("Robinet d'arrêt : 4 → 5 (+1)");
     await expect(panel.getByLabel("Remplace, pour WC suspendu", { exact: true })).toHaveValue("");
     // The vanished line has no default: the confirmation waits for « remove » or « keep ».
-    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true });
+    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM);
     await expect(confirm).toBeDisabled();
     await panel.getByLabel("Choix pour Vanne de purge", { exact: true }).selectOption({ value: "remove" });
     await expect(panel.getByLabel("Choix pour Vanne de purge", { exact: true })).toHaveValue("remove");

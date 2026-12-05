@@ -30,6 +30,10 @@ import { signUpWorkerOwner, type WorkerUi } from "./worker-support";
 // send, red on 427c6fd9f (no such reading).
 
 const SEND = "Envoyer au tableau de chiffrage";
+const SEND_DIALOG = "Envoyer le métré au devis";
+// The confirmation says what goes where: « Créer le devis et y envoyer 2 lignes », « Envoyer 1 ligne dans V1 ».
+const CREATE_AND_SEND = /^Créer le devis et y envoyer \d+ lignes?$/;
+const CONFIRM_SEND = /^Envoyer \d+ lignes? dans /;
 const LINES = "Lignes du devis après l’envoi";
 const VALVE = "Vanne d'arrêt DN20";
 const NETWORK = "Réseau EF";
@@ -49,7 +53,7 @@ async function openSend(ui: WorkerUi, projectId: string, jobId: string) {
   await ui.app.open(takeoffReviewHref({ projectId, jobId }));
   await waitForHydration(ui.browser);
   await ui.screen.getByRole("button", SEND, { exact: true }).click();
-  const dialog = ui.screen.getByRole("dialog", SEND, { exact: true });
+  const dialog = ui.screen.getByRole("dialog", SEND_DIALOG, { exact: true });
   await expect(dialog.getByRole("region", "Contenu de l’envoi", { exact: true })).toBeVisible({ timeout: 30_000 });
   return dialog;
 }
@@ -130,7 +134,7 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
       expect(await querySql(`select public.renew_takeoff_processing_lease(j.id, j.tenant_id, j.processing_lease_token, clock_timestamp(),
         clock_timestamp() + interval '45 minutes') from public.takeoff_jobs j where j.id = '${jobB.id}';`)).toContain("t");
       expect(await leaseOfB()).not.toBe(leaseBefore);
-      await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
+      await dialog.getByRole("button", CREATE_AND_SEND).click();
       await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit\?focusItemId=/, { timeout: 60_000 });
       await expect(ui.screen.getByText("Plan « plan-a.pdf » envoyé au tableau de chiffrage", { exact: true })).toBeVisible();
       const [versionId] = await querySql(`select target_version_id from public.takeoff_send_receipts where job_id = '${jobA.id}';`);
@@ -169,7 +173,7 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
       const patched = await apiRequest<{ ok: boolean }>(ui.browser, "PATCH", `/api/takeoff/jobs/${jobC.id}/items`, { items: [{
         item_id: faucet.id, updated_at: faucet.updated_at, fields: { is_excluded: true, exclusion_reason: "Robinet fictif hors lot." } }] });
       expect([patched.status, patched.body.ok]).toEqual([200, true]);
-      await dialog.getByRole("button", "Confirmer l'envoi", { exact: true }).click();
+      await dialog.getByRole("button", CONFIRM_SEND).click();
       // The server's own preview at the confirmation already differs (its context names C's line set aside): refused at once.
       await expect(dialog.getByText("Le métré, le devis ou un autre plan de l’affaire a changé depuis l’aperçu : vérifiez le nouvel aperçu "
         + "puis confirmez. Rien n’a été écrit.", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -189,14 +193,14 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
         values ('${owner.tenantId}', '${dossier.projectId}', '${sourceKind}', '${sourceId}', '${planB.hash}', 1, 'value', 'A',
           '${owner.userId}', now(), 1, 'value', 'R+1', '${owner.userId}', now(), 1, '${planB.id}', 'plan-b.pdf', '${owner.userId}',
           '${owner.userId}') returning 'located';`)).toContain("located");
-      await dialog.getByRole("button", "Confirmer l'envoi", { exact: true }).click();
+      await dialog.getByRole("button", CONFIRM_SEND).click();
       await expect(dialog.getByText("Le métré, le devis ou un autre plan de l’affaire a changé depuis l’aperçu : vérifiez le nouvel aperçu "
         + "puis confirmez. Rien n’a été écrit.", { exact: true })).toBeVisible({ timeout: 30_000 });
       expect((await linesOf(versionId)).find((line) => line.title === VALVE)?.quantity).toBe(3);
       await expect(dialog.getByText("Localisation du plan saisie par un opérateur : bâtiment A, niveau R+1. Une page sans niveau lu est "
         + "comparée sous ce niveau.", { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", VALVE, { exact: true })).toContainText(/3 → 5 u$/);
-      await dialog.getByRole("button", "Confirmer l'envoi", { exact: true }).click();
+      await dialog.getByRole("button", CONFIRM_SEND).click();
       await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/estimates/${versionId}/edit\\?focusItemId=`), { timeout: 60_000 });
       await expect(ui.screen.getByText("Plan « plan-b.pdf » envoyé au tableau de chiffrage", { exact: true })).toBeVisible();
       const afterB = await linesOf(versionId);

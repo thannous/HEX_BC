@@ -32,7 +32,7 @@ async function prepare(ui: NativeUi, names: string[]) {
   const send = async () => {
     const plan = seeded.plans[0];
     await button(`Envoyer ce plan au devis : « ${plan.name} »`).click();
-    await dialog.getByRole("button", `Créer le devis et y envoyer « ${plan.name} »`).click();
+    await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/).click();
     await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/.+\/edit/, { timeout: 60_000 });
     const line = (await readOwnedLines(seeded.projectId)).find(row => row.item_type === "line");
     expect(line?.quantity).toBe(4);

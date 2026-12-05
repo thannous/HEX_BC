@@ -453,7 +453,7 @@ describe("Déductions de surface sur le plan", () => {
     const approve = () => retention.getByRole("button", "Retenir cette mesure", { exact: true }).click();
     const retainedQuantity = screen.getByText(/^Retenu sur ce plan · 94 m[²2]$/);
     const sending = screen.getByRole("dialog", `Envoyer le plan « ${planB} » au devis`, { exact: true });
-    const send = sending.getByRole("button", new RegExp(`^Envoyer « ${planB} »`));
+    const send = sending.getByRole("button", /^Envoyer \d+ postes? dans /);
     async function prepareSending() {
       await app.open(takeoffHref);
       await waitForHydration(browser);

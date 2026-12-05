@@ -77,12 +77,12 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   await expect(sendDialog.getByTestId(`item-send-line-${item}-dpgf`)).toContainText("3 u");
   if (scenario === "both") {
     await expect(sendDialog).toContainText("Référence DPGF · 2 u · Quantité cumulée · 3 u · Écart · 1 u");
-    await expect(sendDialog.getByRole("button", /^Envoyer « sanitaires.pdf »/)).toBeDisabled();
+    await expect(sendDialog.getByRole("button", /^Envoyer \d+ postes? dans /)).toBeDisabled();
     expect(await countOwnedReceipts(seeded.projectId)).toBe(0);
     expect((await readOwnedLines(seeded.projectId)).find(row => row.id === line)?.quantity).toBe(2);
     await sendDialog.getByRole("checkbox", /vérifié le rapprochement/).check();
   }
-  await sendDialog.getByRole("button", /^Envoyer « sanitaires.pdf »/).click();
+  await sendDialog.getByRole("button", /^Envoyer \d+ postes? dans /).click();
   // An unchanged DPGF quantity still receives its part and receipt. Only a line whose quantity changes receives focus.
   const landing = `/dashboard/estimates/${version}/edit${scenario === "rule" ? "" : `\\?focusItemId=${line}`}$`;
   await expect(ui.browser).toHaveURL(new RegExp(landing), { timeout: 60_000 });

@@ -79,7 +79,8 @@ function withAction(action: "skip" | "apply_assembly" | "set_price") {
     transformed: { ...PREVIEW_RESPONSE.items[0].transformed, is_excluded: action === "skip" } }] };
 }
 
-const confirm = () => screen.getByRole("button", { name: "Confirmer l'envoi" });
+// The confirmation names what leaves and where: « Envoyer 2 lignes dans V2 », « Envoyer dans V2 » on a DPGF version.
+const confirm = () => screen.getByRole("button", { name: /^Envoyer (au devis$|(\d+ lignes? )?dans )/ });
 
 /** The lines listed: « Lignes envoyées », or on a DPGF version the lines retained before its reconciliation. */
 const LINES = /^Lignes (envoyées|retenues avant le rapprochement DPGF)$/;
@@ -132,14 +133,14 @@ describe("TakeoffApplyWizard", () => {
 
   // 2026-11-18, the owner's validated redesign: sending a reviewed takeoff to the estimate is one screen. Written before
   // the change, which walked four steps with « Suivant », asked for a strategy and computed the impact on step 3 only.
-  describe("one screen « Envoyer au tableau de chiffrage »", () => {
+  describe("one screen « Envoyer au devis »", () => {
     it("computes the impact preview without a click and confirms from the same screen, with no step and no strategy", async () => {
       const onConfirm = vi.fn().mockResolvedValue(undefined);
       render(
         <TakeoffApplyWizard open jobId={JOB_ID} versionId={VERSION_ID} targetVersionLabel="V2" includedCount={1}
           isSubmitting={false} submitError={null} onOpenChange={() => undefined} onConfirm={onConfirm} />
       );
-      const dialog = screen.getByRole("dialog", { name: "Envoyer au tableau de chiffrage" });
+      const dialog = screen.getByRole("dialog", { name: "Envoyer le métré au devis" });
       await reachConfirmation();
       expect(previewTakeoffConversion).toHaveBeenCalledTimes(1);
       expect(previewTakeoffConversion).toHaveBeenCalledWith(JOB_ID, { strategy: "append", target_section_id: SECTION_ID });
@@ -339,9 +340,12 @@ describe("TakeoffApplyWizard", () => {
       expect(screen.getByRole("heading", { name: "Lignes envoyées (5)" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Laissées de côté par une règle (1)" })).toBeInTheDocument();
       expect(entry("Tube cu 22")).toHaveTextContent("Tube cu 22 → Tube cuivre DN 22");
-      expect(entry("Tube cu 22")).toHaveTextContent("12 ml · plan-r1.pdf, page 3");
+      // Its provenance under its name, its quantity at the end of its row.
+      expect(entry("Tube cu 22")).toHaveTextContent("plan-r1.pdf, page 3");
+      expect(entry("Tube cu 22")).toHaveTextContent(/12 ml$/);
       expect(entry("Tube cu 22")).toHaveTextContent("Renommée par la règle « Libellés plomberie »");
-      expect(entry("Vanne d’arrêt")).toHaveTextContent("3 u · plan-r1.pdf, page non renseignée");
+      expect(entry("Vanne d’arrêt")).toHaveTextContent("plan-r1.pdf, page non renseignée");
+      expect(entry("Vanne d’arrêt")).toHaveTextContent(/3 u$/);
       expect(entry("Vanne d’arrêt")).toHaveTextContent("Prix fixé par la règle « Prix vannes »");
       expect(entry("WC suspendu")).toHaveTextContent("Catégorie fixée par la règle « Catégorie sanitaire »");
       expect(entry("WC suspendu")).toHaveTextContent("Provenance non renseignée");

@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { NumberedItems } from "@/components/ui/numbered-items";
 import { canKeepBoth } from "@/lib/takeoff/contribution-revision-choices";
 import type { RevisionChoices, RevisionPreview as Preview } from "@/lib/takeoff/contribution-revision-contracts";
-import { ItemSendPoint } from "../item-send/ItemSendChoices";
+import { itemSendPointItem } from "../item-send/ItemSendChoices";
 import { ItemSendBreakdownChoice, ItemSendBlocked, ItemSendLines } from "../item-send/ItemSendPreviewSections";
 import { quantity, sourceNames } from "./RevisionQuantities";
 
@@ -239,16 +240,14 @@ export function RevisionPreview({
               {d.message}
             </p>
           ))}
-          {add.to_resolve.map((point) =>
-            point.kind === "page_decision" ? (
-              <div key={point.key}>
-                <p>
-                  Cette page est déjà au devis
-                  {point.earlier_lines.length
-                    ? ` sur ${point.earlier_lines.map((line) => `« ${line.title ?? "Sans titre"} » (${quantity(line.quantity)})`).join(", ")}`
-                    : " par une autre analyse"}
-                  .
-                </p>
+          {add.to_resolve.length ? <NumberedItems label="Points à trancher" items={add.to_resolve.map((point) =>
+            point.kind === "page_decision" ? {
+              id: point.key,
+              title: point.page === null ? "Toutes les pages" : `Page ${point.page}`,
+              sentence: `Cette page est déjà au devis${point.earlier_lines.length
+                ? ` sur ${point.earlier_lines.map((line) => `« ${line.title ?? "Sans titre"} » (${quantity(line.quantity)})`).join(", ")}`
+                : " par une autre analyse"}.`,
+              action: (
                 <PageChoice
                   page={point.page}
                   onLeaveOut={() =>
@@ -267,14 +266,12 @@ export function RevisionPreview({
                     })
                   }
                 />
-              </div>
-            ) : (
-              <ItemSendPoint
-                key={point.key}
-                point={point}
-                choice={null}
-                disabled={busy}
-                onChoose={(c) =>
+              ),
+            } : itemSendPointItem({
+                point,
+                choice: null,
+                disabled: busy,
+                onChoose: (c) =>
                   c.kind === "leave_out" && point.item_id
                     ? leaveOut(point.item_id)
                     : setAdd({
@@ -285,11 +282,9 @@ export function RevisionPreview({
                             choice: c.kind === "line" ? { kind: c.kind, estimate_item_id: c.estimateItemId } : c,
                           },
                         ],
-                      })
-                }
-              />
-            ),
-          )}
+                      }),
+              }),
+          )} /> : null}
         </>
       )}
       {Object.keys(choices.lines ?? {}).length > 0 ||

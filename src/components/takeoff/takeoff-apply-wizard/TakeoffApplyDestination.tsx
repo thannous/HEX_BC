@@ -6,9 +6,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 
 import type { SectionOption } from "./shared";
 
-/** Where the takeoff's lines go: the section (the first one preselected) and what it receives. */
+/**
+ * The section that receives the takeoff's lines (the first one preselected) and what it receives: the choice set under
+ * the destination of the send's outcome block, which names the version itself.
+ */
 export function TakeoffApplyDestination({
-  targetVersionLabel,
   targetSectionId,
   sectionOptions,
   isLoadingSections,
@@ -18,7 +20,6 @@ export function TakeoffApplyDestination({
   onRetrySections,
   reconcilesDpgf,
 }: {
-  targetVersionLabel?: string | null;
   targetSectionId: string | null;
   sectionOptions: SectionOption[];
   isLoadingSections: boolean;
@@ -30,21 +31,9 @@ export function TakeoffApplyDestination({
   reconcilesDpgf: boolean;
 }) {
   return (
-    <section aria-labelledby="takeoff-apply-destination-title" className="space-y-4 rounded-card border border-border bg-surface-subtle p-4">
+    <div className="flex flex-col gap-2">
       <div>
-        <h3 id="takeoff-apply-destination-title" className="text-sm font-semibold text-foreground">
-          Destination
-        </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {targetVersionLabel ? `${targetVersionLabel} — brouillon actuellement ouvert` : "Brouillon actuellement ouvert"}
-        </p>
-      </div>
-
-      <div>
-        <label
-          htmlFor="takeoff-target-section"
-          className="block text-xs font-semibold text-foreground-secondary"
-        >
+        <label htmlFor="takeoff-target-section" className="block text-xs font-semibold text-foreground-secondary">
           Section cible
         </label>
         <NativeSelect
@@ -65,16 +54,14 @@ export function TakeoffApplyDestination({
             </option>
           ))}
         </NativeSelect>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {reconcilesDpgf
-            ? "Les lignes DPGF rapprochées gardent leur place ; cette section reçoit les nouvelles lignes."
-            : "Les lignes du métré arrivent dans cette section ; une page déjà mesurée met à jour ses lignes à leur place."}
-        </p>
       </div>
+      <p className="m-0 text-xs text-muted-foreground">
+        {reconcilesDpgf
+          ? "Les lignes DPGF rapprochées gardent leur place ; cette section reçoit les nouvelles lignes."
+          : "Les lignes du métré arrivent dans cette section ; une page déjà mesurée met à jour ses lignes à leur place."}
+      </p>
 
-      {isLoadingSections && (
-        <Alert variant="info">Chargement des sections…</Alert>
-      )}
+      {isLoadingSections ? <p className="m-0 text-xs text-muted-foreground">Chargement des sections…</p> : null}
       {sectionsError && (
         <Alert variant="danger">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -86,10 +73,10 @@ export function TakeoffApplyDestination({
         </Alert>
       )}
       {!isLoadingSections && !sectionsError && sectionOptions.length === 0 && (
-        <Alert variant="info">
+        <p className="m-0 text-xs text-muted-foreground">
           Créez d&apos;abord un lot ou un chapitre dans le devis pour y rattacher les lignes du métré.
-        </Alert>
+        </p>
       )}
-    </section>
+    </div>
   );
 }

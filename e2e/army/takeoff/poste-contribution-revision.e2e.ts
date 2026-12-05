@@ -75,7 +75,7 @@ describe("Correction d’un apport de plan au devis", () => {
         .locator('[data-testid="poste-plan-send"]')
         .getByRole("button", "Envoyer ce plan au devis", { exact: true })
         .click();
-      await screen.getByRole("dialog").getByRole("button", `Créer le devis et y envoyer « ${name} »`).click();
+      await screen.getByRole("dialog").getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/).click();
       await expect(ui.browser).toHaveURL(/\/edit\?focusItemId=/, { timeout: 60_000 });
       const [line] = (await readOwnedLines(seeded.projectId)).filter((l) => l.item_type === "line");
       expect(line.quantity).toBe(3);

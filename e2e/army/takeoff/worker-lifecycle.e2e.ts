@@ -122,7 +122,7 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   const dialog = await openTakeoffSend(ui, String(target.parent_id), "ARMY worker pipe");
   const [applied] = await Promise.all([
     ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobId}/apply`),
-    dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click(),
+    dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click(),
   ]);
   const application = await applied.json<{ ok: boolean }>();
   await recordEvidence(ui.army, "TKW01-apply-response", { status: applied.status, body: application });

@@ -176,7 +176,7 @@ armyTest("TKF06 final wizard confirmation applies through the owning page sessio
   await expect(lines).not.toContainText(measures[2].designation);
   await expect(dialog.getByRole("region", "Aperçu d’impact", { exact: true })).toContainText("Rien n’est écrit dans le devis avant votre confirmation.");
   const finalApply = browser.waitForResponse(`**/api/takeoff/jobs/${seed.jobId}/apply`);
-  await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+  await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
   const response = await finalApply;
   const result = await response.json<Envelope<{ job: { id: string; status: string }; summary: { created_count: number; updated_count: number } }>>();
   await recordEvidence(army, "takeoff-ui-apply-response", { ids, seed, status: response.status, ok: result.ok,
@@ -258,7 +258,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
     await expect(dialog.getByRole("checkbox", item.designation, { exact: true })).toBeChecked();
     await expect(dialog.getByLabel(`Motif : ${item.designation}`, { exact: true })).toHaveValue("");
   }
-  await expect(dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeDisabled();
   const force = dialog.getByRole("button", "Forcer l'application (2 lignes)", { exact: true });
   await expect(force).toBeDisabled();
   await dialog.getByLabel("Motif de la sélection", { exact: true }).selectOption({ value: "additional_evidence" });

@@ -71,7 +71,7 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   await app.open(planPath);
   await waitForHydration(browser);
   await page.getByTestId("poste-plan-send").getByRole("button", { name: "Envoyer ce plan au devis", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: `Créer le devis et y envoyer « ${fileName} »`, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Créer le devis et y envoyer \d+ postes?$/ }).click();
   await expect(browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit\?focusItemId=/, { timeout: 60_000 });
   const [base] = await readOwnedVersions(seeded.projectId);
   ownEstimate(army, { projectId: seeded.projectId, versionId: base.id });
