@@ -69,6 +69,8 @@ import {
 } from "@/lib/takeoff/count-marks-view";
 import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 
+import { IN_FLIGHT_NOTICE, NOTHING_IN_FRAME_NOTICE, PAGE_NOT_DRAWN_NOTICE, PAGE_NOT_SHOWN_NOTICE, UNSAVED_REATTRIBUTION_NOTICE } from "./countMarksNotices";
+
 /**
  * The counted marks of the answer the detail of an item shows (lot 5): one state for the layer on the plan, the
  * accessible list and the history, fed by the marks' readers and changed only by their edit command.
@@ -87,13 +89,8 @@ import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
  *   shown only while it is still that, a failure as a success.
  */
 
-const IN_FLIGHT_NOTICE = "Ce geste est en cours d’enregistrement : modifiez-le une fois enregistré.";
-const PAGE_NOT_SHOWN_NOTICE = "Une page se vérifie sur son plan affiché : ouvrez-la avant de la déclarer vérifiée.";
-const PAGE_NOT_DRAWN_NOTICE = "Le plan de cette page n’est pas encore dessiné : déclarez-la vérifiée une fois affichée.";
-const NOTHING_IN_FRAME_NOTICE = "Aucune partie de la page n’est dans le cadre : ramenez-la pour y pointer un repère au clavier.";
 /** The states a member still decides on a page before declaring it verified. */
 const UNDECIDED_STATES: readonly string[] = ["proposed", "to_attribute"];
-const UNSAVED_REATTRIBUTION_NOTICE = "Enregistrez d’abord cet ajout : un repère non enregistré ne s’affecte pas à un autre poste.";
 
 export type CountMarksAnswer = {
   answerId: string;
