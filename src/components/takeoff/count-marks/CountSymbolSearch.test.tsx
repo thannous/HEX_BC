@@ -117,7 +117,9 @@ describe("the search by example's rectangle", () => {
 
   // Round 3 of the review: the marks' panel ignored the frame's rule; under 40rem, « Poste » open, both sheets showed and
   // the plan to frame a symbol on was a thin band.
-  it("obeys the frame's one sheet under 64rem: the tool's marks fold « Poste », « Poste » folds them", async () => {
+  // Round 2 of the lot's review: folded by « Poste » while the rectangle tool was armed, the marks hid the instruction
+  // while the plan still waited for the rectangle. Held while a tool of theirs is armed, as a locked panel.
+  it("obeys the frame's one sheet under 64rem, held beside « Poste » while the rectangle tool is armed", async () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() =>
       ({ left: 0, top: 0, right: 375, bottom: 812, x: 0, y: 0, width: 375, height: 812, toJSON: () => ({}) }) as DOMRect);
     render(<Screen pageFrame={frame()} framed />);
@@ -127,10 +129,19 @@ describe("the search by example's rectangle", () => {
     expect(poste).toHaveAttribute("aria-expanded", "true");
     expect(panel).not.toBeVisible();
 
+    // Armed: the marks open beside « Poste » with the instruction, and opening « Poste » again leaves them.
     fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
     expect(panel).toBeVisible();
-    expect(poste).toHaveAttribute("aria-expanded", "false");
+    expect(within(panel).getByText("Tracez un rectangle serré autour du symbole sur la feuille.")).toBeVisible();
+    expect(poste).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(poste);
+    fireEvent.click(poste);
+    expect(poste).toHaveAttribute("aria-expanded", "true");
+    expect(panel).toBeVisible();
 
+    // The tool cancelled, the marks are one sheet again: « Poste » opening folds them.
+    fireEvent.keyDown(screen.getByRole("group", { name: "Rectangle de l’exemple" }), { key: "Escape" });
+    fireEvent.click(poste);
     fireEvent.click(poste);
     expect(poste).toHaveAttribute("aria-expanded", "true");
     expect(panel).not.toBeVisible();

@@ -95,6 +95,11 @@ const TakeoffVectorViewer = lazy(() => import("@/components/takeoff/review/Takeo
 
 type Job = TakeoffJobDetailResponse["job"];
 const SEND_STATUS_ID = "targeted-review-send-status";
+// What holds the send for a moment, not something the member settles: neutral notes, which leave in « Plan seul ».
+const LOADING_JOB = "Chargement du métré…";
+const SAVING = "Enregistrement en cours…";
+const LOADING_DPGF = "Chargement du rapprochement DPGF…";
+const PASSING_SEND_STATES: ReadonlySet<string> = new Set([LOADING_JOB, SAVING, LOADING_DPGF]);
 const DECISION_WIDTH = { initial: 420, min: 340, max: 720 };
 const NO_LOCATION = "Aucun emplacement repéré pour cette ligne sur cette page.";
 
@@ -449,13 +454,19 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     }
   };
 
-  // Where the keys act after a decision or a cancelled entry: the list when it can take the focus, else (folded away:
-  // under 64rem one sheet shows at a time) the screen's root, which the frame's rule for bare keys accepts. Never the
-  // field or the button it came from: a field refuses bare keys. The selected line is kept in view by revealLine: the
+  // Where the keys act after a decision or a cancelled entry: the list when it can take the focus; folded away (under
+  // 64rem one sheet shows at a time), the open « Décision », a named pane of the frame that shows the line the keys act
+  // on; else the plan's canvas. Each is a pane of the frame (F6 goes on from it) where bare keys decide; never the field
+  // or the button the focus came from: a field refuses bare keys. The selected line is kept in view by revealLine: the
   // focus itself never scrolls the list.
   const workTarget = useCallback(() => {
     const list = listRef.current;
-    return list && canTakeFocus(list) ? list : rootRef.current;
+    if (list && canTakeFocus(list)) return list;
+    const frame = rootRef.current?.querySelector<HTMLElement>("[data-workspace]");
+    const decision = [...frame?.querySelectorAll<HTMLElement>("[data-workspace-slot] > aside, [data-workspace-slot] > section") ?? []]
+      .find((panel) => panel.querySelector("h2")?.textContent?.trim() === TARGETED_DECISION_TITLE);
+    if (decision && canTakeFocus(decision) && decision.querySelector("h2 [aria-expanded=true]")) return decision;
+    return frame?.querySelector<HTMLElement>(":scope > [role=region][tabindex='-1']") ?? rootRef.current;
   }, []);
   const focusList = useCallback(() => workTarget()?.focus({ preventScroll: true }), [workTarget]);
   const requestFocusList = () => setTimeout(focusList, 0);
@@ -545,9 +556,14 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setPinnedId(itemId);
   }
 
+  // The line the keys now act on, said once: the list says it itself while it holds the focus (its active option);
+  // from anywhere else (« Décision » under 64rem), this polite status in the panel does.
+  const [lineAnnouncement, setLineAnnouncement] = useState("");
   const move = (delta: number) => {
     if (visible.length === 0) return;
     const index = selectedIndex < 0 ? 0 : Math.min(visible.length - 1, Math.max(0, selectedIndex + delta));
+    setLineAnnouncement(document.activeElement === listRef.current ? ""
+      : `Ligne ${index + 1} sur ${visible.length} : ${visible[index].item.designation}`);
     chooseReviewLine(visible[index].item.id);
     setDraft(null);
   };
@@ -559,7 +575,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     const target = event.target as HTMLElement;
     const key = event.key;
     const entry = current && draft?.itemId === current.item.id && entryFocus.current !== null
-      && (target === listRef.current || target === rootRef.current || target === document.body) ? draft : null;
+      && (target === listRef.current || target === rootRef.current || target === document.body || target === workTarget()) ? draft : null;
     if (entry) {
       // An entry started from the list whose field has not taken the focus yet: the keys typed meanwhile are its own.
       if (key === "Enter") {
@@ -636,15 +652,15 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
 
   const included = items.filter((item) => !item.is_excluded);
   const applyBlocker = !canEdit ? "Ce métré est accessible en lecture seule."
-    : !job ? "Chargement du métré…"
+    : !job ? LOADING_JOB
     : applied ? "Ce métré a déjà été appliqué au chiffrage."
       : job.status !== "completed" ? "Le métré doit être terminé avant l’application."
-        : saving.size > 0 ? "Enregistrement en cours…"
+        : saving.size > 0 ? SAVING
           : included.length === 0 ? "Incluez au moins une ligne avant l’envoi."
             : included.some(hasBlockingTakeoffAnomaly) ? "Corrigez les anomalies bloquantes (désignation vide, quantité nulle) dans la revue complète."
             : !review.guard.passed ? `${review.guard.blocked_items.length} ligne${review.guard.blocked_items.length > 1 ? "s" : ""} à trancher avant l’application.`
               // Lot 2 M2: no DPGF reconciliation to wait for without a version (the send's preview refuses a DPGF draft).
-              : versionId && dpgf.loading ? "Chargement du rapprochement DPGF…"
+              : versionId && dpgf.loading ? LOADING_DPGF
                 : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
                   : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
 
@@ -714,10 +730,11 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     {itemListSend.itemList ? (
       <WorkspaceNote><span data-testid="item-send-review-notice">{itemListSend.notice}</span></WorkspaceNote>
     ) : null}
-    {/* What stops the send, wherever its button is, for a plan sent item by item too (main said both): announced when it
-        changes, empty (and out of sight) once nothing does. A warning, so it stays in « Plan seul » beside the disabled
-        send: it is what the member settles before sending. */}
-    <WorkspaceNote id={SEND_STATUS_ID} tone="warning" className={styles.quiet}>
+    {/* What stops the send, wherever its button is, for a plan sent item by item too (main said both): one note, announced
+        when it changes, empty (and out of sight) once nothing does. What the member settles before sending is a warning,
+        so it stays in « Plan seul » beside the disabled send; a passing state (loading, saving) is neutral and leaves. */}
+    <WorkspaceNote id={SEND_STATUS_ID} tone={applyBlocker && !PASSING_SEND_STATES.has(applyBlocker) ? "warning" : "neutral"}
+      className={styles.quiet}>
       {applyBlocker ? <>
         <span className="min-w-0">{applyBlocker}</span>
         {blockerInReview ? <Link className="shrink-0 underline underline-offset-4" href={reviewHref}>Ouvrir la revue complète</Link> : null}
@@ -798,7 +815,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       )} />
   );
 
-  const decision = (
+  const decision = <>
+    <p role="status" className="sr-only">{lineAnnouncement}</p>
     <TargetedReviewDecision line={current} loaded={loaded} fromMeasure={!!answerId && !!contribution} level={level} guidance={guidance}
       acceptance={acceptance} detailScaleWarnings={current ? scaleWarnings.get(current.item.id) : undefined}
       busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={current ? lineErrors[current.item.id] ?? null : null} jobId={jobId}
@@ -825,7 +843,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       onSelectPartner={(itemId) => { focusPlanItem(itemId); focusList(); }}
       partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
       partnerHref={targetedHref} />
-  );
+  </>;
 
   const linesCount = job && !pricingPending ? visible.length : null;
   const ownFrame = (canvas: string | null, withLines: boolean) => (

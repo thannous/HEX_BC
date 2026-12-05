@@ -110,16 +110,18 @@ export function useWorkspaceSheet(open: boolean, sheet: WorkspaceSheet) {
 /**
  * The same rule for a tool's own panel laid in a side slot without a WorkspacePanel (it opens from the toolbar and has
  * no folded state): open under 64rem, it is the one sheet, the others fold; when another sheet opens, `close` closes
- * it; closed, the sheet it folded comes back.
+ * it; closed, the sheet it folded comes back. `held` while a task of the panel waits for a gesture on the plan (its
+ * instruction is in the panel): held like a `locked` WorkspacePanel, it neither folds nor is folded, and shows beside
+ * the other sheet.
  */
-export function useWorkspaceToolSheet(open: boolean, close: () => void) {
+export function useWorkspaceToolSheet(open: boolean, close: () => void, held = false) {
   const used = React.useRef(0);
   // Before the sheet below registers: opened now, it is the one used last.
   React.useEffect(() => {
     if (open) used.current = nextSheetUse();
   }, [open]);
   useWorkspaceSheet(open, {
-    fold: close, unfold: () => {}, frameFolded: () => false, usedAt: () => used.current, held: () => false,
+    fold: close, unfold: () => {}, frameFolded: () => false, usedAt: () => used.current, held: () => held,
   });
 }
 

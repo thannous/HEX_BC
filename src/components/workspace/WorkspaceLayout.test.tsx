@@ -13,6 +13,7 @@ import {
   WorkspaceToolbar,
   WorkspaceToolbarText,
   WorkspaceToolLink,
+  useWorkspaceToolSheet,
 } from "@/components/workspace";
 
 afterEach(() => {
@@ -135,6 +136,44 @@ describe("Workspace sheets under 64rem", () => {
     expect(toggle("Détail")).toHaveAttribute("aria-expanded", "true");
     expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "false");
     expect(toggle("Suivi")).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+// A tool's own panel (no WorkspacePanel) whose task waits for a gesture on the plan: folded by another sheet, it hid the
+// task's instruction while the plan still waited for the gesture.
+describe("useWorkspaceToolSheet under 64rem", () => {
+  function ToolPanel({ armed }: { armed: boolean }) {
+    const [open, setOpen] = React.useState(false);
+    useWorkspaceToolSheet(open, () => setOpen(false), armed);
+    return <>
+      <button type="button" onClick={() => setOpen(true)}>Ouvrir les repères</button>
+      <section aria-label="Repères" hidden={!open}>{armed ? "Tracez un rectangle." : "repères"}</section>
+    </>;
+  }
+  const screenWith = (armed: boolean) => <Workspace canvasLabel="Plan" canvas={null} start={<ToolPanel armed={armed} />}
+    end={<WorkspacePanel title="Détail">fiche</WorkspacePanel>} />;
+
+  it("is folded by another sheet while nothing of it is armed, and held beside it while a task of it waits", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 375, 800));
+    const user = userEvent.setup();
+    const { rerender } = render(screenWith(false));
+    const detail = () => screen.getByRole("button", { name: "Détail" });
+    const marks = () => document.querySelector<HTMLElement>("section[aria-label='Repères']");
+    await user.click(screen.getByRole("button", { name: "Ouvrir les repères" }));
+    expect(marks()).toBeVisible();
+    await user.click(detail());
+    expect(detail()).toHaveAttribute("aria-expanded", "true");
+    expect(marks()).not.toBeVisible();
+
+    // Armed: it opens beside the sheet shown without folding it, and another sheet opening leaves it.
+    rerender(screenWith(true));
+    await user.click(screen.getByRole("button", { name: "Ouvrir les repères" }));
+    expect(marks()).toBeVisible();
+    expect(detail()).toHaveAttribute("aria-expanded", "true");
+    await user.click(detail());
+    await user.click(detail());
+    expect(detail()).toHaveAttribute("aria-expanded", "true");
+    expect(marks()).toBeVisible();
   });
 });
 

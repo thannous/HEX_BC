@@ -29,10 +29,11 @@ vi.mock("@/lib/takeoff/page-contributions-client", () => ({
 vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({ useTakeoffRequestActivity: () => ({ data: undefined }) }));
 
 import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTargetedReview";
-import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, patchTakeoffItems } from "@/lib/takeoff/client";
 import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
+import { applyWorkspaceRules } from "@/components/workspace/workspace-css.test-utils";
 
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
 const VERSION_ID = "22222222-2222-4222-8222-222222222222";
@@ -162,11 +163,14 @@ describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
   }
   const selected = () => screen.getAllByRole("option", { hidden: true }).find((option) => option.getAttribute("aria-selected") === "true");
 
-  it.each(["Enter", "Escape"])("leaves the keys working after %s ends an entry, the lines folded", async (key) => {
+  // Lines whose quantity the plan shows: Enter saves the line's own quantity without a step of its own.
+  const printed: TakeoffRuleResult = { rule: "area_printed", status: "fail", code: "AREA_PRINTED_MISMATCH", version: 3, acceptable: true,
+    reason: "Surface écrite différente.", details: { printed_m2: 20, measured_m2: 4, expected_basis: "net_floor" } };
+
+  // Round 2 of the lot's review: the fallback was the screen's unnamed root, outside the frame: F6 did nothing from it,
+  // and a line changed by ↑ ↓ was told to nobody (the list, which says its active line, no longer held the focus).
+  it.each(["Enter", "Escape"])("leaves the keys in « Décision » after %s ends an entry, the lines folded", async (key) => {
     narrow();
-    // Lines whose quantity the plan shows: Enter saves the line's own quantity without a step of its own.
-    const printed: TakeoffRuleResult = { rule: "area_printed", status: "fail", code: "AREA_PRINTED_MISMATCH", version: 3, acceptable: true,
-      reason: "Surface écrite différente.", details: { printed_m2: 20, measured_m2: 4, expected_basis: "net_floor" } };
     job("B", ITEMS.map((line) => ({ ...line, rule_results: [printed] })));
     stubFetch(CONTEXT);
     review();
@@ -182,13 +186,62 @@ describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
     expect(screen.getByRole("button", { name: "Lignes à revoir" })).toHaveAttribute("aria-expanded", "false");
     fireEvent.keyDown(field, { key });
 
-    expect(field).not.toHaveFocus();
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" });
+    const decision = screen.getByRole("complementary", { name: "Décision" });
+    expect(decision).toHaveFocus();
+    fireEvent.keyDown(decision, { key: "ArrowDown" });
     expect(selected()).toHaveTextContent("Réseau fictif B");
+    // Told once, from the panel that shows it.
+    expect(within(decision).getByRole("status")).toHaveTextContent("Ligne 2 sur 3 : Réseau fictif B");
+
+    // E acts on the line « Décision » shows (the write mocked).
+    fireEvent.keyDown(decision, { key: "e" });
+    const dialog = await screen.findByRole("dialog", { name: "Exclure 1 item" });
+    fireEvent.change(within(dialog).getByLabelText(/Motif d.exclusion/), { target: { value: "Doublon fictif" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Exclure" }));
+    await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [expect.objectContaining({
+      item_id: ids[1], fields: { is_excluded: true, exclusion_reason: "Doublon fictif" } })] }));
+  });
+
+  it("goes on with F6 from « Décision » to the frame's next pane", async () => {
+    narrow();
+    job("B", ITEMS.map((line) => ({ ...line, rule_results: [printed] })));
+    stubFetch(CONTEXT);
+    review();
+    await within(await screen.findByRole("listbox", { name: "Lignes à trancher", hidden: true })).findByText("Réseau fictif A");
+    fireEvent.keyDown(document.body, { key: "4" });
+    const field = await screen.findByRole("textbox", { name: /Quantité/ });
+    await waitFor(() => expect(field).toHaveFocus());
+    fireEvent.keyDown(field, { key: "Escape" });
+    const decision = screen.getByRole("complementary", { name: "Décision" });
+    expect(decision).toHaveFocus();
+    fireEvent.keyDown(decision, { key: "F6" });
+    expect(document.activeElement).not.toBe(decision);
+    expect(document.activeElement?.closest("[data-workspace]")).not.toBeNull();
+  });
+
+  it("gives the list the focus back where it is shown, and the list says the line itself", async () => {
+    job("B", ITEMS.map((line) => ({ ...line, rule_results: [printed] })));
+    stubFetch(CONTEXT);
+    review();
+    const list = await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    await within(list).findByText("Réseau fictif A");
+    fireEvent.keyDown(list, { key: "4" });
+    const field = await screen.findByRole("textbox", { name: /Quantité/ });
+    await waitFor(() => expect(field).toHaveFocus());
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(list).toHaveFocus();
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(selected()).toHaveTextContent("Réseau fictif B");
+    expect(within(screen.getByRole("complementary", { name: "Décision" })).getByRole("status")).toBeEmptyDOMElement();
   });
 });
 
 describe("TakeoffTargetedReview, why the send waits", () => {
+  // What hides a neutral note in « Plan seul » is the frame's stylesheet: its notice rules are in the page.
+  let removeRules: () => void = () => undefined;
+  beforeEach(() => { removeRules = applyWorkspaceRules(["root", "notice", "note"]); });
+  afterEach(() => removeRules());
+
   it("keeps the reason of a disabled send in « Plan seul », as a warning", async () => {
     job("C");
     stubFetch(CONTEXT);
@@ -202,6 +255,28 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     expect(send).toBeVisible();
     expect(sendNote()).toBeVisible();
     expect(sendNote()).toHaveAttribute("data-tone", "warning");
+  });
+
+  // Round 2 of the lot's review: passing states (loading, saving) flashed as warnings in « Plan seul ».
+  it("says a passing state as a neutral note, which leaves in « Plan seul », the same note warning once it blocks", async () => {
+    job("C", ITEMS.map((line) => ({ ...line, rule_results: [], confidence: 0.99 })));
+    let fail: (error: unknown) => void = () => undefined;
+    vi.mocked(fetchTakeoffDpgfComparison).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }) as never);
+    stubFetch(CONTEXT);
+    review();
+    await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
+    await waitFor(() => expect(sendNote()).toHaveTextContent("Chargement du rapprochement DPGF…"));
+    const note = sendNote();
+    expect(note).toHaveAttribute("data-tone", "neutral");
+    fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+    expect(note).not.toBeVisible();
+
+    // The reconciliation unreadable: the member reloads before sending, a blocker of theirs.
+    await act(async () => fail(new Error("indisponible")));
+    await waitFor(() => expect(note).toHaveTextContent("Rapprochement DPGF indisponible : rechargez la revue avant l’application."));
+    expect(sendNote()).toBe(note);
+    expect(note).toHaveAttribute("data-tone", "warning");
+    expect(note).toBeVisible();
   });
 });
 
