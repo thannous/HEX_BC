@@ -15,6 +15,7 @@ import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-sha
 import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM, takeoffAnalysisSelectionKey } from "@/lib/takeoff/atelier-proof";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   JourneyFacts,
   JourneyNext,
@@ -125,12 +126,10 @@ function AnalysisCompletionList({ label, completions }: { label: string; complet
 function TrackingRepeatFold({ folded, count, children }: { folded: boolean; count: number; children: ReactNode }) {
   if (!folded) return <>{children}</>;
   return (
-    <details data-testid="takeoff-tracking-repeat">
-      <summary className="journey-panel-body cursor-pointer text-sm text-muted-foreground">
-        {count > 1 ? `Voir les ${count} analyses de cette demande` : "Voir l’analyse de cette demande"}
-      </summary>
+    <Disclosure data-testid="takeoff-tracking-repeat" className="px-4 sm:px-6" contentClassName="-mx-4 sm:-mx-6 pt-0"
+      label={count > 1 ? "Analyses de cette demande" : "Analyse de cette demande"} count={count}>
       {children}
-    </details>
+    </Disclosure>
   );
 }
 

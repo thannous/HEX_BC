@@ -30,6 +30,8 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 | `Steps` (`ui/steps`) | Des étapes numérotées : texte, à choisir (`mode="select"`) ou à déplier (`mode="expand"`), état, étiquette, barre hachurée de l'étape en cours. |
 | `NumberedItems` (`ui/numbered-items`) | Des points numérotés à traiter ou à préciser : titre, étiquette, phrase, action, et ce qu'un point ouvre sous son action (`content` : une note à saisir, un détail) sur toute la largeur du point. |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. |
+| `Disclosure` (`ui/disclosure`) | Ce qu'une page garde replié (un historique, des plans écartés) : une ligne discrète de 44 px, chevron, libellé et compte, le contenu sous un filet. Jamais `details`. |
+| `RevealOnHash` (`ui/reveal-on-hash`) | La partie qu'une adresse nomme (`#id`) quand elle arrive après le saut du navigateur : amenée en vue une fois la page posée, le focus sur elle. |
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). |
 | `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées sur la marge de la carte. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne, `data-fold-below` (cadre `.register-table-frame`) replie une colonne secondaire ; un en-tête de ligne (`th scope="row"`) se lit comme une cellule, et la ligne visée par l'adresse (`aria-current="true"`) est sur Sable comme une ligne sélectionnée. |
 | `WorkspaceFreeArea`, `workspaceFreeArea` | Un document ou un plan posé dans la part du canvas qu'aucune partie flottante ne couvre. |

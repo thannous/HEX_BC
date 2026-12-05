@@ -3,9 +3,20 @@
 /* The panel's body is padded; the table reaches the card's edges and lines its columns up with them itself. */
 .takeoff-request-units { margin-inline: calc(var(--space-6) * -1); }
 
-/* The plan's name takes the room the other columns leave, down to a readable floor; what a plan has more to say (why it
-   stopped, the plans of a grouped reading) wraps under the name and makes only that row taller. */
+/* The plan's name takes the room the other columns leave, down to a readable floor, on one line. The plans of a grouped
+   reading list under its name and make only that row taller. */
 .takeoff-request-units .takeoff-request-unit-plan { inline-size: 100%; max-inline-size: 0; min-inline-size: 12rem; white-space: normal; }
+
+/* Why a plan stopped or waits, opened from its state: a muted line under the row, read rather than scanned. */
+.register-table > tbody > tr.takeoff-request-unit-detail > td {
+  block-size: auto;
+  padding-block: var(--space-2) var(--space-4);
+  border-block-start: 0;
+  white-space: normal;
+  font-size: var(--font-size-xs);
+  color: var(--muted-foreground);
+  background: var(--surface);
+}
 .register-table > tbody > tr > th.takeoff-request-unit-plan:has(> :nth-child(2)) {
   block-size: auto;
   padding-block: var(--space-2);

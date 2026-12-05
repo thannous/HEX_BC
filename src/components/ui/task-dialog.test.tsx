@@ -30,6 +30,17 @@ describe("TaskDialogContent", () => {
     expect(within(dialog).getByRole("heading", { name: "Envoyer au devis" })).toBeVisible();
   });
 
+  it("lets its title take the focus when the dialog moves it there", () => {
+    const title = { current: null as HTMLHeadingElement | null };
+    render(
+      <Dialog open onOpenChange={() => undefined}>
+        <TaskDialogContent title="Aperçu de l’application" titleRef={title} bodyLabel="Postes du gabarit"><p>Corps</p></TaskDialogContent>
+      </Dialog>,
+    );
+    title.current?.focus();
+    expect(screen.getByRole("heading", { name: "Aperçu de l’application" })).toHaveFocus();
+  });
+
   it("scrolls its body as a region of its own, starts there, and keeps the footer's note and actions apart", async () => {
     const onCancel = vi.fn();
     render(

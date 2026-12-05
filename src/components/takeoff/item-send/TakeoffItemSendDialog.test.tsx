@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 // Lot 4, PR 5c, review of #499: the send of one plan by item on its real components, the network answering as the test
@@ -489,7 +489,7 @@ it("withdraws an earlier request's send when the freshest read says the member n
   network.history.mockReturnValue({ ...fixtureActivityResponse(null, { view: "history", history: [old] }), observedAt: "2026-11-22T10:00:00.000Z" });
   const rendered = render(latest(true));
   const history = screen.getByTestId("takeoff-request-history");
-  (history.querySelector("details") as HTMLDetailsElement).open = true;
+  fireEvent.click(within(history).getAllByRole("button", { expanded: false })[0]);
   fireEvent.click(await screen.findByRole("button", { name: /Envoyer ce plan au devis : « Plan A/ }));
   await waitFor(() => expect(sendButton()).toBeEnabled());
   rendered.rerender(latest(false));

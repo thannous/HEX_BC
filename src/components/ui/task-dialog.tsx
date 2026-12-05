@@ -30,6 +30,8 @@ type TaskDialogContentProps = Omit<React.ComponentProps<typeof DialogContent>, "
   footerAlert?: React.ReactNode
   /** The footer's actions, at its end: « Annuler » outline, then the one ink confirmation. */
   actions?: React.ReactNode
+  /** Makes the title focusable (`tabIndex={-1}`), for a dialog that moves the focus to it when its body changes. */
+  titleRef?: React.Ref<HTMLHeadingElement>
   children?: React.ReactNode
 }
 
@@ -39,7 +41,7 @@ type TaskDialogContentProps = Omit<React.ComponentProps<typeof DialogContent>, "
  * At most 720 px wide and never taller than the viewport less 32 px; under 640 px of width, a full-height sheet.
  */
 export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, footerNote, footerNoteId, footerAlert, actions,
-  className, children, ...props }: Readonly<TaskDialogContentProps>) {
+  titleRef, className, children, ...props }: Readonly<TaskDialogContentProps>) {
   const nameId = React.useId()
   return (
     <DialogContent
@@ -53,7 +55,8 @@ export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, foo
       )}
     >
       <div data-slot="task-dialog-header" className="flex min-w-0 flex-col gap-1 border-b border-border-subtle px-6 pt-6 pb-4 pe-12">
-        <DialogPrimitive.DialogTitle className="m-0 truncate font-sans text-lg leading-snug font-semibold tracking-heading text-foreground">
+        <DialogPrimitive.DialogTitle ref={titleRef} tabIndex={titleRef ? -1 : undefined}
+          className="m-0 truncate font-sans text-lg leading-snug font-semibold tracking-heading text-foreground outline-none">
           {title}
         </DialogPrimitive.DialogTitle>
         {meta ? <div data-slot="task-dialog-meta" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">{meta}</div> : null}

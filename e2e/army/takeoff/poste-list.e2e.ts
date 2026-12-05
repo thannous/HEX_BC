@@ -178,7 +178,7 @@ describe("Aperçu des postes à mesurer", () => {
     const proposedId = await lavabo.getAttribute("id");
     await waitForHydration(ui.browser);
     await screen.getByRole("button", "Enregistrer la liste proposée", { exact: true }).click();
-    await expect(screen.getByText("Liste enregistrée · révision 1 · 23 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("23 postes · révision 1", { exact: false })).toBeVisible();
     expect(await lavabo.getAttribute("id")).toBe(proposedId);
 
     // An item added by hand, without quantity or price, filed under « Postes ajoutés ».
@@ -187,7 +187,7 @@ describe("Aperçu des postes à mesurer", () => {
     await form.getByRole("textbox", "Désignation", { exact: true }).fill("Siphon de sol");
     await form.getByRole("textbox", "Unité (vide : à préciser)", { exact: true }).fill("u");
     await form.getByRole("button", "Ajouter le poste", { exact: true }).click();
-    await expect(screen.getByText("Liste enregistrée · révision 2 · 24 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("24 postes · révision 2", { exact: false })).toBeVisible();
     // The same gesture sent twice (a lost answer, a double click) adds nothing more; another content under its key refuses.
     const gesture = { expected_revision: 2, intent_key: randomUUID(), label: "Clapet anti-retour", expected_unit: "u" };
     const first = await ui.request.post(`/api/affaires/${projectId}/takeoff/item-list/items`, { data: gesture });
@@ -203,7 +203,7 @@ describe("Aperçu des postes à mesurer", () => {
     expect(elsewhere.status()).toBe(409);
     expect((await elsewhere.json() as { error: { code: string } }).error.code).toBe("TAKEOFF_ITEM_LIST_INTENT_CONFLICT");
     await ui.browser.reload();
-    await expect(screen.getByText("Liste enregistrée · révision 3 · 25 postes", { exact: false })).toBeVisible();
+    await expect(screen.getByText("25 postes · révision 3", { exact: false })).toBeVisible();
     const added = table.getByRole("row", /^Siphon de sol /);
     await expect(added).toContainText("Postes ajoutés");
     await expect(added).toContainText("Ajouté");
@@ -364,7 +364,7 @@ describe("Aperçu des postes à mesurer", () => {
       // Recorded, the list keeps the identities it proposed; the import's own rows stay as they were.
       await waitForHydration(browser);
       await screen.getByRole("button", "Enregistrer la liste proposée", { exact: true }).click();
-      await expect(screen.getByText("Liste enregistrée · révision 1", { exact: false })).toBeVisible();
+      await expect(screen.getByText(/^\d+ postes? · révision 1$/i)).toBeVisible();
       await expect(screen.getByText(`Liste issue du DPGF ${filename}.`, { exact: true })).toBeVisible();
       expect([await homonyms.nth(0).getAttribute("id"), await homonyms.nth(1).getAttribute("id")]).toEqual(ids);
       const versions = await client.from("estimate_versions").select("id").eq("project_id", projectId);

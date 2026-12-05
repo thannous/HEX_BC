@@ -1,0 +1,26 @@
+/* The list of postes on the register table (src/styles/registers.css): what is particular to it only. The designation
+   is read first and whole, never cut: what tells two postes apart (« Ø 20 », « Ø 26 ») is often at its end. It takes the
+   room the other columns leave; they keep to a bounded width, their text cut to one line (whole in its title). The
+   secondary columns fold before the designation would be squeezed, with the mechanism of the item table
+   (takeoff-item-table.css): the scroll frame is the container, data-fold="1" (« Origine ») folds first, data-fold="2"
+   (« Section ») next. The widths keep about 20rem for the designation (a 45-character one) beside the other columns. */
+
+/* The card's body is padded; the table reaches the card's edges and lines its columns up with them itself. */
+.takeoff-item-list-scroll { margin-inline: calc(var(--space-6) * -1); container-type: inline-size; }
+
+.takeoff-item-list-table .takeoff-item-list-label { inline-size: 100%; }
+.takeoff-item-list-table .takeoff-item-list-section { max-inline-size: 16rem; }
+.takeoff-item-list-table .takeoff-item-list-origin { max-inline-size: 14rem; }
+/* A long heading over short figures takes two lines of its row rather than widen its column. */
+.takeoff-item-list-table thead th[data-figure] { min-inline-size: 6rem; white-space: normal; line-height: var(--line-height-tight); }
+.takeoff-item-list-table .takeoff-item-list-unit { min-inline-size: 4rem; }
+
+@container (max-width: 63.99rem) {
+  .takeoff-item-list-table [data-fold="1"] { display: none; }
+}
+
+/* On a phone the designation wraps rather than pushing the unit and the reference out of view. */
+@container (max-width: 47.99rem) {
+  .takeoff-item-list-table [data-fold="2"] { display: none; }
+  .register-table.takeoff-item-list-table tbody .takeoff-item-list-label { white-space: normal; block-size: auto; padding-block: var(--space-2); }
+}

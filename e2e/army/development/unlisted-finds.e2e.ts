@@ -103,13 +103,13 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await button("Confirmer l’ajout").click();
       await expect.poll(async () => (await dossier.setup.from("takeoff_find_decisions").select("item_id")
         .eq("project_id",project).not("item_id","is",null)).data?.length).toBe(2);
-      await expect(ui.screen.getByText("Liste enregistrée · révision 2 · 5 postes", { exact: false })).toBeVisible();
+      await expect(ui.screen.getByText("5 postes · révision 2", { exact: false })).toBeVisible();
       await ui.screen.getByText("Ajouter un poste", { exact: true }).click();
       const manual = ui.screen.getByRole("form", "Ajouter un poste", { exact: true });
       await manual.getByRole("textbox", "Désignation", { exact: true }).fill("Poste manuel témoin");
       await manual.getByLabel("Section", { exact: true }).selectOption({ label: "Ventilation" });
       await manual.getByRole("button", "Ajouter le poste", { exact: true }).click();
-      await expect(ui.screen.getByText("Liste enregistrée · révision 3 · 6 postes", { exact: false })).toBeVisible();
+      await expect(ui.screen.getByText("6 postes · révision 3", { exact: false })).toBeVisible();
       expect(await readOwnedPlanJobs(project)).toHaveLength(1);
       // Compile the preview route without submitting the request the click is meant to exercise (#707).
       const previewStatus = await ui.browser.evaluate(async (pathname) => {
