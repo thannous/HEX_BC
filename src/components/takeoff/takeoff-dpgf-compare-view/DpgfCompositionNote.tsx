@@ -26,8 +26,8 @@ export function DpgfCompositionNote({ row }: Readonly<{ row: TakeoffDpgfComparis
   const takeoffs = new Set(composition.earlier.filter((entry) => !entry.read_again).map((entry) => entry.job_id)).size
     + (row.takeoff_quantity === null ? 0 : 1);
   return (
-    <div role="group" aria-label={`Composition de ${row.line_label}`} className="space-y-1 rounded-card border border-border-subtle bg-surface p-4 text-sm">
-      <p className="font-semibold text-foreground">
+    <div role="group" aria-label={`Composition de ${row.line_label}`} className="space-y-1 text-sm">
+      <p className="font-medium text-foreground">
         {takeoffs > 1 ? `Alimentée par ${takeoffs} métrés` : "Déjà alimentée par un autre métré"} : total {quantityFormat.format(composition.total_quantity)} {unit}
       </p>
       <ul className="list-disc space-y-1 pl-6 text-xs text-foreground-secondary">

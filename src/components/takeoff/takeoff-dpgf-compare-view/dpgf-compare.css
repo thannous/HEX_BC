@@ -1,0 +1,120 @@
+/* « Comparaison DPGF » in the synthesis register: what is particular to it on top of the review's shared register
+   (review/takeoff-review-register.css). */
+
+/* The view's title sits under its meta line, so it is not the heading row's direct child: same 18/600 as a card title. */
+.dpgf-title {
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-snug);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+}
+
+/* A quiet two-way switch (the view, the exception filters): the pressed one on Sable, like the journey view switch. */
+.dpgf-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.dpgf-toggle > button {
+  min-height: 30px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: calc(var(--radius-control) - var(--space-1));
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dpgf-toggle > button:hover { color: var(--foreground); }
+.dpgf-toggle > button[aria-pressed="true"] { background: var(--brand-sand); color: var(--foreground); }
+.dpgf-toggle > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Status, sort, search and refresh on one line when they fit. */
+.dpgf-filters {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: end;
+}
+
+.dpgf-filters > .dpgf-filters-search { grid-column: span 2; }
+.dpgf-filters > .dpgf-filters-refresh { justify-self: start; }
+
+@container (max-width: 40rem) {
+  .dpgf-filters > .dpgf-filters-search { grid-column: auto; }
+}
+
+/* The lines and the selected line's review: side by side from 64rem of content, the review spanning both rows so the
+   summary card follows the lines without waiting for the review's height. Stacked below, the review comes right after
+   the lines, before the summary. */
+.dpgf-band {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "lines" "review" "summary";
+  align-items: start;
+}
+
+.dpgf-band > .dpgf-band-lines { grid-area: lines; }
+.dpgf-band > .dpgf-band-review { grid-area: review; }
+.dpgf-band > .dpgf-band-summary { grid-area: summary; }
+
+@container (min-width: 64rem) {
+  .dpgf-band {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+    /* The review's extra height goes to the summary's row, so no gap opens under the lines. */
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "lines review" "summary review";
+  }
+}
+
+/* The label takes the room left by the figures, and keeps enough to be read before the table scrolls. */
+.dpgf-rows .dpgf-label-cell { width: 100%; max-width: 0; min-width: 12rem; }
+
+/* The review aside: one card whose sections sit on hairlines. Each section is a direct child (the journey reads the
+   persisted proofs as one of them). */
+.dpgf-review-card {
+  display: grid;
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.dpgf-review-card > * { min-width: 0; padding-block: var(--space-4); }
+.dpgf-review-card > :first-child { padding-block-start: 0; }
+.dpgf-review-card > :last-child { padding-block-end: 0; }
+.dpgf-review-card > * + * { border-top: 1px solid var(--border-subtle); }
+
+.dpgf-review-card h3 {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-snug);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  overflow-wrap: anywhere;
+}
+
+/* Proofs and risk signals: entries of a list, on hairlines, without a box of their own. */
+.dpgf-entries { display: grid; margin: 0; padding: 0; list-style: none; }
+.dpgf-entries > * { min-width: 0; padding-block: var(--space-4); }
+.dpgf-entries > :first-child { padding-block-start: 0; }
+.dpgf-entries > :last-child { padding-block-end: 0; }
+.dpgf-entries > * + * { border-top: 1px solid var(--border-subtle); }
+
+/* The decisions: four pressed-or-not choices on two columns when the aside is wide enough. */
+.dpgf-decisions { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+.dpgf-decisions > button { justify-content: flex-start; }
+.dpgf-decisions > button[aria-pressed="true"] { border-color: var(--border-strong); background: var(--brand-sand); color: var(--foreground); }
+
+/* The summary card: the comparison's figures and the risk radar's side by side when there is room. */
+.dpgf-summary-columns { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; }
