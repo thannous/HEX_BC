@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+import { WORKSPACE_NARROW_ATTRIBUTE } from "./Workspace";
 import styles from "./workspace.module.css";
 
 /** A rectangle in the coordinates of the element it was measured for. */
@@ -55,13 +56,14 @@ export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
   }
   const toolbar = toolbarTop(root);
   if (toolbar !== null) bottom = Math.min(bottom, toolbar - inset);
-  const middle = bounds.top + bounds.height / 2;
+  // Columns or bottom sheets: the frame says which. Where a box sits says nothing: a sheet at its cap starts above the
+  // canvas's middle on a tablet held upright.
+  const narrow = root?.hasAttribute(WORKSPACE_NARROW_ATTRIBUTE) ?? false;
   let sheets = false;
   for (const side of ["start", "end"] as const) {
     const column = slotBox(root, side);
     if (!column) continue;
-    // A column starts in the upper half; a bottom sheet in the lower one.
-    if (column.top >= middle) {
+    if (narrow) {
       sheets = true;
       bottom = Math.min(bottom, column.top - inset);
     } else if (side === "start") left = Math.max(left, column.right + inset);
@@ -102,9 +104,13 @@ export function watchWorkspaceFreeArea(element: HTMLElement, onChange: () => voi
   for (const layer of root?.children ?? []) {
     if (!layer.contains(element)) slots.observe(layer, { childList: true, subtree: true });
   }
+  // The frame may say its side slots turned into sheets (or back) after the boxes moved: measure again then.
+  const layout = new MutationObserver(onChange);
+  if (root) layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE] });
   return () => {
     observer.disconnect();
     slots.disconnect();
+    layout.disconnect();
   };
 }
 

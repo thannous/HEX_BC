@@ -28,6 +28,14 @@ export function WorkspaceToolbar({ label, className, children }: Readonly<{
   );
 }
 
+/**
+ * Rows stacked in the `bottom` slot, centred: a status line over the toolbar, a row of tools folded out of it. Only the
+ * rows take the pointer: a drag or a pinch in the gaps between them, or beside a narrower row, reaches the plan.
+ */
+export function WorkspaceToolbarStack({ className, children }: Readonly<{ className?: string; children: React.ReactNode }>) {
+  return <div className={cn(styles.stack, className)}>{children}</div>;
+}
+
 /** The tools of which one is active, like select, measure, count: the active one stays pressed. */
 export function WorkspaceToolGroup({ label, value, onValueChange, children }: Readonly<{
   label: string;

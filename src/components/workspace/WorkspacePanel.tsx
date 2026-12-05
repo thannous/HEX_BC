@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { useWorkspaceNarrow, useWorkspaceSheet, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import { nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
 import styles from "./workspace.module.css";
 
 export type WorkspacePanelProps = {
@@ -22,7 +22,8 @@ export type WorkspacePanelProps = {
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
   /** Keeps the panel as it is, open or collapsed, and says why, e.g. while a task on the plan needs it so: its
-   *  heading button stays reachable, announced disabled, with this reason as its description and tooltip. */
+   *  heading button stays reachable, announced disabled and described by this reason, which shows whole under the
+   *  heading, folded or open. */
   locked?: string;
   /** Buttons beside the heading (filter, add…). They stay visible while the panel is collapsed. */
   actions?: React.ReactNode;
@@ -113,7 +114,19 @@ export function WorkspacePanel({
   const [localChoice, setLocalChoice] = React.useState<boolean | null>(null);
   // A choice the browser would not save still holds in memory until the page reloads.
   const choice = persistKey ? localChoice ?? stored : localChoice;
-  const isCollapsed = collapsed ?? choice ?? (narrow || defaultCollapsed);
+  // Folded by the frame to keep one sheet open under 64rem: not the member's choice, never told to the screen nor saved.
+  // It lasts while the workspace is narrow, until the member opens the panel or the screen opens it itself.
+  const [frameFolded, setFrameFolded] = React.useState(false);
+  const [seenCollapsed, setSeenCollapsed] = React.useState(collapsed);
+  if (collapsed !== seenCollapsed) {
+    setSeenCollapsed(collapsed);
+    if (collapsed === false) setFrameFolded(false);
+  }
+  if (frameFolded && !narrow) setFrameFolded(false);
+  const isCollapsed = frameFolded || (collapsed ?? choice ?? (narrow || defaultCollapsed));
+  // When the member last opened or touched the panel, or the screen opened it: the sheet used last is the one kept.
+  const used = React.useRef(0);
+  const touch = () => { used.current = nextSheetUse(); };
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Zero is a count worth showing.
   const hasCount = count !== undefined && count !== null && count !== false && count !== "";
@@ -121,17 +134,21 @@ export function WorkspacePanel({
 
   const onOpenChange = (open: boolean) => {
     const next = !open;
+    setFrameFolded(false);
+    if (open) touch();
     if (collapsed === undefined) {
       if (persistKey) setLocalChoice(writeStored(persistKey, next) ? null : next);
       else setLocalChoice(next);
     }
     onCollapsedChange?.(next);
   };
-  // Under 64rem another sheet opening folds this one, for this visit only (a saved choice stays as the member left it).
-  useWorkspaceSheet(!isCollapsed, () => {
-    if (locked) return;
-    if (collapsed === undefined) setLocalChoice(true);
-    onCollapsedChange?.(true);
+  React.useEffect(() => {
+    if (collapsed === false) used.current = nextSheetUse();
+  }, [collapsed]);
+  useWorkspaceSheet(!isCollapsed, {
+    fold: () => { if (!locked) setFrameFolded(true); },
+    usedAt: () => used.current,
+    held: () => Boolean(locked),
   });
 
   return (
@@ -142,20 +159,23 @@ export function WorkspacePanel({
       render={landmark === "complementary" ? <aside /> : <section />}
       aria-labelledby={headingId}
       tabIndex={-1}
+      onPointerDownCapture={touch}
+      onFocusCapture={touch}
       className={cn(styles.panel, className)}
       {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}
     >
       <div className={styles.panelHeader}>
         <Heading id={headingId} className={styles.panelHeading}>
-          <CollapsibleTrigger className={styles.panelToggle} aria-describedby={describedBy} title={locked || undefined}>
+          <CollapsibleTrigger className={styles.panelToggle} aria-describedby={describedBy}>
             <span className={styles.panelTitle}>{title}</span>
             <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />
           </CollapsibleTrigger>
         </Heading>
         {hasCount ? <span id={countId} className={styles.panelCount}>{count}</span> : null}
-        {locked ? <span id={lockId} hidden>{locked}</span> : null}
         {actions ? <div className={styles.panelActions}>{actions}</div> : null}
       </div>
+      {/* Why the panel stays as it is, read under its heading, folded or open: a pen has no hover to find it. */}
+      {locked ? <p id={lockId} className={styles.panelLocked}>{locked}</p> : null}
       <CollapsiblePanel keepMounted className={cn(styles.panelBody, bodyClassName)}>
         {children}
       </CollapsiblePanel>

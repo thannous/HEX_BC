@@ -5,6 +5,7 @@ import { Expand, Shrink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
+import { bareKeyWithheld } from "./bareKey";
 import styles from "./workspace.module.css";
 
 /** The key that hides and brings back the interface around the plan: M, for « masquer ». No tool screen binds it. */
@@ -33,8 +34,9 @@ export function useFitsRoom(buttonRef: React.RefObject<HTMLElement | null>): boo
 }
 
 /**
- * « Plan seul », beside the toolbar: a pressed toggle that hides the interface around the plan. Pressed, its name says
- * the way back, « Afficher l’interface »; its pressed state is the only announcement.
+ * « Plan seul », beside the toolbar: it hides the interface around the plan. Its name says what a press does, « Plan
+ * seul » then « Afficher l’interface », so it carries no pressed state (« Afficher l’interface, pressed » would say it
+ * twice); while the mode is on, its ink ground tells the eye.
  */
 export function WorkspacePlanOnlyToggle({ on, onToggle, buttonRef }: Readonly<{
   on: boolean;
@@ -50,7 +52,7 @@ export function WorkspacePlanOnlyToggle({ on, onToggle, buttonRef }: Readonly<{
       ref={buttonRef}
       variant="outline"
       className={styles.planOnlyToggle}
-      aria-pressed={on}
+      data-on={on ? "" : undefined}
       aria-keyshortcuts={PLAN_ONLY_KEY}
       data-compact={fits ? undefined : ""}
       title={fits ? undefined : label}
@@ -63,21 +65,15 @@ export function WorkspacePlanOnlyToggle({ on, onToggle, buttonRef }: Readonly<{
   );
 }
 
-// Inputs that take no text: M pressed on them is not typing.
-const NON_TEXT_INPUT_TYPES = new Set([
-  "button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit",
-]);
-
-function isTyping(target: Node): boolean {
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
-  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(target.type.toLowerCase());
-  return target instanceof HTMLElement && (target.isContentEditable
-    || target.closest("[contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']") !== null);
-}
+// Widgets that take letters themselves (typeahead, a menu's mnemonics): M pressed in one is the widget's. Not part of
+// bareKeyWithheld: a screen's list may bind its decision letters (the targeted review's lines), which M must not take.
+const TAKES_LETTERS = "[role=listbox], [role=combobox], [role=tree], [role=treegrid], [role=menu], [role=menubar]";
 
 /**
- * M toggles « Plan seul » from anywhere on the screen: its root (the plan, the panels, the strip, the toolbar, the
- * assistant's entry), or the page holding it when nothing inside has the focus; never while typing in a field.
+ * M toggles « Plan seul » from anywhere on the screen: its root (the plan, the panels, the top row, the toolbar, the
+ * assistant's entry), or the page holding it when nothing inside has the focus. A view key, not a decision: never
+ * when bareKeyWithheld says so (a field, a dialog, a modifier, a modal holding the page), nor from a widget that takes
+ * letters.
  */
 export function usePlanOnlyKey(rootRef: React.RefObject<HTMLElement | null>, onToggle: (() => void) | null) {
   const latest = React.useRef(onToggle);
@@ -87,14 +83,13 @@ export function usePlanOnlyKey(rootRef: React.RefObject<HTMLElement | null>, onT
     const root = rootRef.current;
     if (!root || !enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toUpperCase() !== PLAN_ONLY_KEY || event.defaultPrevented || event.repeat || event.isComposing
-        || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key.toUpperCase() !== PLAN_ONLY_KEY || event.repeat || bareKeyWithheld(event)) return;
       const target = event.target;
-      if (!(target instanceof Node)) return;
+      if (!(target instanceof Element)) return;
       const inside = root.contains(target);
       // From the page around the screen (the main region after a navigation, the body), only the first frame answers.
       if (!inside && !(target.contains(root) && document.querySelector("[data-workspace]") === root)) return;
-      if (isTyping(target)) return;
+      if (target.closest(TAKES_LETTERS)) return;
       event.preventDefault();
       latest.current?.();
     };

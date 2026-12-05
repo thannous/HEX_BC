@@ -13,10 +13,13 @@ import {
   WorkspaceTool,
   WorkspaceToolbar,
   WorkspaceToolbarSeparator,
+  WorkspaceToolbarStack,
   WorkspaceToolButton,
   WorkspaceToolGroup,
   type WorkspaceDocumentTab,
 } from "@/components/workspace";
+
+import { applyWorkspaceRules } from "./workspace-css.test-utils";
 
 // Fictional documents of a fictional affaire.
 const DOCUMENTS: WorkspaceDocumentTab[] = [
@@ -235,7 +238,11 @@ describe("WorkspacePanel", () => {
     for (const toggle of [settings, posts]) {
       expect(toggle).toHaveAttribute("aria-disabled", "true");
       expect(toggle).toHaveAccessibleDescription(reason);
+      // Read whole beside the heading, folded too: never only in a tooltip a pen cannot hover.
+      expect(toggle).not.toHaveAttribute("title");
     }
+    for (const line of screen.getAllByText(reason)) expect(line).toBeVisible();
+    expect(screen.getAllByText(reason)).toHaveLength(2);
     await user.tab();
     expect(settings).toHaveFocus();
     await user.click(settings);
@@ -456,5 +463,38 @@ describe("WorkspaceToolbar", () => {
     expect(select).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("toolbar", { name: "Outils du plan" })).not.toContainElement(document.activeElement as HTMLElement);
+  });
+});
+
+// The second review: the lab's verdict bar stacked its rows in a wrapper that took the pointer, so a drag or a pinch
+// started between the status line and the bar never reached the plan.
+describe("WorkspaceToolbarStack", () => {
+  /** Whether a pointer pressed on the element stops there, as the frame's stylesheet says. */
+  const takesPointer = (element: Element) => getComputedStyle(element).pointerEvents !== "none";
+
+  it("lets the pointer through to the plan between and beside its rows, and only its rows take it", () => {
+    const removeRules = applyWorkspaceRules(["slot", "stack"]);
+    try {
+      render(
+        <Workspace canvasLabel="Plan" canvas={<p>Plan fictif</p>} planOnly={false} bottom={<>
+          <WorkspaceToolbarStack>
+            <WorkspaceNote>B : pas bon · G : bon</WorkspaceNote>
+            <WorkspaceToolbar label="Verdict"><button type="button">Bon</button></WorkspaceToolbar>
+          </WorkspaceToolbarStack>
+          <WorkspaceToolbar label="Outils"><button type="button">Ajuster</button></WorkspaceToolbar>
+        </>} />,
+      );
+      const bar = screen.getByRole("toolbar", { name: "Verdict" });
+      const line = screen.getByRole("status");
+      const stack = bar.parentElement!;
+      expect(stack).toContainElement(line);
+      expect(takesPointer(stack)).toBe(false);
+      expect(takesPointer(bar)).toBe(true);
+      expect(takesPointer(line)).toBe(true);
+      // Any other part a slot holds still takes it.
+      expect(takesPointer(screen.getByRole("toolbar", { name: "Outils" }))).toBe(true);
+    } finally {
+      removeRules();
+    }
   });
 });
