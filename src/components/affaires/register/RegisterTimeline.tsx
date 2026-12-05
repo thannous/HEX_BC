@@ -1,18 +1,14 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { useId } from "react";
 
-import { Button } from "@/components/ui/button";
-import { OneLine } from "@/components/ui/one-line";
-import { RegisterCard } from "@/components/ui/register-card";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   AFFAIRE_REGISTER_EVENT_LABELS,
   AFFAIRE_REGISTER_KIND_LABELS,
   AFFAIRE_REGISTER_STATUS_LABELS,
   type AffaireRegisterTimelineEvent,
 } from "@/lib/affaires/register";
-import { cn } from "@/lib/utils";
 
 import { formatDateTime } from "./registerViewModel";
 
@@ -20,67 +16,66 @@ type RegisterTimelineProps = {
   timelineEvents: AffaireRegisterTimelineEvent[];
 };
 
+const HISTORY_TITLE = "Historique récent du registre";
+
 /**
- * Who did what on the register, as the section's second card: folded until asked for, its events as rows (date, event,
- * author) once opened.
+ * Who did what lately on the register, folded at the end of the points' card: one row named by what it opens, then its
+ * events as rows (date, event and the point it touched, author) under a heading of the card's section.
  */
 export function RegisterTimeline({
   timelineEvents,
 }: Readonly<RegisterTimelineProps>) {
-  const [open, setOpen] = useState(false);
-  const bodyId = useId();
+  const headingId = useId();
   const count = timelineEvents.length;
 
   return (
-    <RegisterCard
-      flush
-      title="Historique du registre"
-      fact={`${count} événement${count > 1 ? "s" : ""}`}
-      actions={
-        <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
-          {open ? "Masquer" : "Afficher"}
-          <ChevronDown aria-hidden="true" className={cn("transition-transform duration-150 motion-reduce:transition-none", open && "rotate-180")} />
-        </Button>
-      }
+    <Disclosure
+      label={HISTORY_TITLE}
+      count={`${count} événement${count > 1 ? "s" : ""}`}
+      className="affaire-register-history-fold"
+      contentClassName="affaire-register-history-content"
     >
-      <div id={bodyId} hidden={!open} className="register-table-frame">
-        <table className="register-table affaire-register-history" data-register="synthese" aria-label="Événements du registre">
-          <thead>
-            <tr>
-              <th scope="col" data-fold-below="36">Date</th>
-              <th scope="col">Événement</th>
-              <th scope="col" data-fold-below="36">Auteur</th>
-            </tr>
-          </thead>
-          <tbody>
-            {timelineEvents.map((event) => {
-              const author = event.actorUserName || "Système";
-              const date = formatDateTime(event.createdAt);
-              const statusChange = event.beforeStatus && event.afterStatus && event.beforeStatus !== event.afterStatus
-                ? `${AFFAIRE_REGISTER_STATUS_LABELS[event.beforeStatus]} → ${AFFAIRE_REGISTER_STATUS_LABELS[event.afterStatus]}`
-                : null;
-              return (
-                <tr key={event.id}>
-                  <td data-fold-below="36" className="typo-data text-muted-foreground">{date}</td>
-                  <td className="affaire-register-event">
-                    <div data-unfold-below="36" className="typo-data text-muted-foreground">{date}</div>
-                    <span className="font-medium text-foreground">{AFFAIRE_REGISTER_EVENT_LABELS[event.eventType]}</span>
-                    <span className="text-muted-foreground">
-                      {" · "}{AFFAIRE_REGISTER_KIND_LABELS[event.entryKind]}{statusChange ? " · " + statusChange : null}
-                    </span>
-                    <span className="affaire-register-event-entry" title={`${event.scopeLabel}: ${event.entryText}`}>
-                      {event.scopeLabel}: {event.entryText}
-                    </span>
-                    {event.comment ? <span className="block text-foreground-secondary">« {event.comment} »</span> : null}
-                    <div data-unfold-below="36" className="text-muted-foreground"><OneLine>{author}</OneLine></div>
-                  </td>
-                  <td data-fold-below="36" className="text-muted-foreground"><OneLine className="max-w-48">{author}</OneLine></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </RegisterCard>
+      <section aria-labelledby={headingId}>
+        {/* The row above already shows these words: the heading places the history in the page's outline. */}
+        <h3 id={headingId} className="sr-only">{HISTORY_TITLE}</h3>
+        <div className="register-table-frame">
+          <table className="register-table affaire-register-history" data-register="synthese" aria-label="Événements du registre">
+            <thead>
+              <tr>
+                <th scope="col" data-fold-below="36">Date</th>
+                <th scope="col">Événement</th>
+                <th scope="col" data-fold-below="36">Auteur</th>
+              </tr>
+            </thead>
+            <tbody>
+              {timelineEvents.map((event) => {
+                const author = event.actorUserName || "Système";
+                const date = formatDateTime(event.createdAt);
+                const statusChange = event.beforeStatus && event.afterStatus && event.beforeStatus !== event.afterStatus
+                  ? `${AFFAIRE_REGISTER_STATUS_LABELS[event.beforeStatus]} → ${AFFAIRE_REGISTER_STATUS_LABELS[event.afterStatus]}`
+                  : null;
+                return (
+                  <tr key={event.id}>
+                    <td data-fold-below="36" className="typo-data text-muted-foreground">{date}</td>
+                    <td className="affaire-register-event">
+                      <div data-unfold-below="36" className="typo-data text-muted-foreground">{date}</div>
+                      <span className="font-medium text-foreground">{AFFAIRE_REGISTER_EVENT_LABELS[event.eventType]}</span>
+                      <span className="text-muted-foreground">
+                        {" · "}{AFFAIRE_REGISTER_KIND_LABELS[event.entryKind]}{statusChange ? " · " + statusChange : null}
+                      </span>
+                      {/* Whole: on a tablet there is no tooltip to read a cut sentence from. */}
+                      <span className="affaire-register-event-entry">{event.scopeLabel}: {event.entryText}</span>
+                      {event.comment ? <span className="block text-foreground-secondary">« {event.comment} »</span> : null}
+                      <div data-unfold-below="36" className="affaire-register-author text-muted-foreground">{author}</div>
+                    </td>
+                    <td data-fold-below="36" className="affaire-register-author text-muted-foreground">{author}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </Disclosure>
   );
 }

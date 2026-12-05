@@ -44,18 +44,18 @@ describe("RegisterCard", () => {
     expect(within(card).getByRole("button", { name: "Ajouter à Réseaux" })).toBeVisible();
   });
 
-  it("without a title, adds no heading nor name of its own and opens on its controls", () => {
+  it("without a title, adds no heading nor name of its own: it belongs to the section named above it", () => {
     render(
       <section aria-label="Points à traiter">
-        <RegisterCard flush actions={<><button type="button">Tous</button><button type="button">Filtres</button></>}>
+        <RegisterCard flush footer={<button type="button">Ajouter un point</button>}>
           <p>Contenu</p>
         </RegisterCard>
       </section>,
     );
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.getAllByRole("region")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Tous" })).toBeVisible();
     expect(screen.getByText("Contenu")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Ajouter un point" })).toBeVisible();
   });
 
   it("takes a lower heading level inside a page section", () => {

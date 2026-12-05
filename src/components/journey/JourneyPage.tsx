@@ -56,7 +56,6 @@ export function JourneySectionHeader({
   tag,
   context,
   actions,
-  headingId,
 }: Readonly<{
   title: ReactNode;
   /** A `Badge` beside the title, outside the h2 so the heading keeps its exact name. */
@@ -64,14 +63,13 @@ export function JourneySectionHeader({
   /** One line: a sentence, or the section's facts (« 8 points ouverts »). A block, so it may hold its own paragraph. */
   context?: ReactNode;
   actions?: ReactNode;
-  headingId?: string;
 }>) {
   return (
     <header className="journey-section-heading">
       <div className="journey-section-heading-row">
         <div className="min-w-0">
           <div className="journey-title-row">
-            <h2 id={headingId} className="journey-section-title">{title}</h2>
+            <h2 className="journey-section-title">{title}</h2>
             {tag}
           </div>
           {context ? <div className="journey-section-context">{context}</div> : null}

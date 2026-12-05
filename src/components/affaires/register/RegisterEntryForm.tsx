@@ -20,7 +20,6 @@ type RegisterEntryFormProps = {
   activeScopeOptions: AffaireRegisterScopeOptions["lots"] | AffaireRegisterScopeOptions["lines"];
   versionId: string | null;
   isMutationPending: boolean;
-  isExpanded: boolean;
   canCreateEntry: boolean;
   formHint: string;
   formReadinessMessage: string;
@@ -63,7 +62,7 @@ export function RegisterEntryForm({
   onUpdateForm,
   onScopeTypeChange,
   onCreateEntry,
-}: Readonly<Omit<RegisterEntryFormProps, "isExpanded">>) {
+}: Readonly<RegisterEntryFormProps>) {
   const headingId = useId();
   const readinessId = useId();
 

@@ -104,10 +104,14 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await expect(register).toBeVisible();
 
   const assumption = register.getByTestId("register-entry").filter({ hasText: texts[3] });
-  await assumption.getByRole("button", "Traiter " + texts[3], { exact: true }).click();
+  // The whole row opens its point, as its one control does.
+  await assumption.getByText(texts[3], { exact: true }).click();
+  await expect(assumption.getByRole("button", "Traiter " + texts[3], { exact: true })).toHaveAttribute("aria-expanded", "true");
   await assumption.getByRole("button", "Marquer comme traité Le point est considéré comme levé ou accepté.", { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", "Marquer ce point comme traité", { exact: true });
-  await dialog.getByRole("textbox").fill("Pièce et hypothèse vérifiées pendant la recette ARMY.");
+  // The dialog opens in its comment: the member types the reason at once.
+  await expect(dialog.getByRole("textbox")).toBeFocused();
+  await ui.browser.keyboard.type("Pièce et hypothèse vérifiées pendant la recette ARMY.");
   await dialog.getByRole("button", "Marquer comme traité", { exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(register.getByTestId("register-open-count")).toHaveText("4 points ouverts");

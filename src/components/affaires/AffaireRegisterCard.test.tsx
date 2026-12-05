@@ -122,6 +122,35 @@ describe("AffaireRegisterCard", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("opens a point from anywhere on its row, keeping one named control per point", () => {
+    renderRegister();
+    const group = pointGroup("Hauteur sous plafond");
+    const [row] = within(group).getAllByRole("row");
+    // One control per point, named as before; nothing interactive nests in it.
+    const toggle = within(row).getByRole("button");
+    expect(toggle).toHaveAccessibleName("Traiter Hauteur sous plafond du niveau 2 à confirmer");
+    expect(toggle.querySelector("a, button, input, select, textarea")).toBeNull();
+
+    fireEvent.click(within(row).getByText("Hauteur sous plafond du niveau 2 à confirmer"));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveFocus();
+    // A press in the opened detail reads it, it does not close the point.
+    fireEvent.click(within(group).getByText("Ce point concerne toute l'affaire Affaire fictive."));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(within(row).getAllByText("Hypothèse")[0]);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("does not open a point when a press ends a selection of its text", () => {
+    renderRegister();
+    const sentence = screen.getByText("Hauteur sous plafond du niveau 2 à confirmer");
+    window.getSelection()?.selectAllChildren(sentence);
+    fireEvent.click(sentence);
+    window.getSelection()?.removeAllRanges();
+    expect(screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" }))
+      .toHaveAttribute("aria-expanded", "false");
+  });
+
   it("opens the point the address points to, marked as the current row", () => {
     renderRegister({ registerPage: registerPage({}, { focusEntryId: "p-1" }) });
     expect(screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" }))
@@ -138,7 +167,11 @@ describe("AffaireRegisterCard", () => {
     const outcome = within(dialog).getByRole("region", { name: "Ce que cela change" });
     expect(within(outcome).getByText("Validée")).toBeVisible();
     expect(within(outcome).getByText("Ouverte")).toBeVisible();
-    expect(within(dialog).getByRole("textbox", { name: "Trace de résolution (facultative)" })).toBeVisible();
+    // The point decided on, whole, and the outcome describe the dialog.
+    expect(within(outcome).getByText("Hauteur sous plafond du niveau 2 à confirmer")).toBeVisible();
+    expect(dialog).toHaveAccessibleDescription(/Validée.*Point\s*Hauteur sous plafond du niveau 2 à confirmer\s*Statut actuel\s*Ouverte/);
+    // It opens in the comment: the reason is typed at once.
+    await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Trace de résolution (facultative)" })).toHaveFocus());
     fireEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(updateStatus).not.toHaveBeenCalled();
@@ -231,16 +264,25 @@ describe("AffaireRegisterCard", () => {
     expect(screen.getByRole("button", { name: "Ajouter un point" })).toBeVisible();
   });
 
-  it("keeps the history folded in its own card until asked for", () => {
+  it("keeps the recent history folded at the end of the points' card, named by what it opens", () => {
     renderRegister();
-    const history = screen.getByRole("region", { name: "Historique du registre" });
-    expect(within(history).getByText("1 événement")).toBeVisible();
-    const toggle = within(history).getByRole("button", { name: "Afficher" });
-    expect(within(history).getByRole("table", { hidden: true })).not.toBeVisible();
+    const section = screen.getByRole("region", { name: "Points à traiter" });
+    const toggle = within(section).getByRole("button", { name: "Historique récent du registre 1 événement" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // In the points' card, after the points: no second card.
+    const card = toggle.closest("[data-slot=register-card]");
+    expect(card).toContainElement(screen.getByRole("table", { name: "Points du registre" }));
+    expect(section.querySelectorAll("[data-slot=register-card]")).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: "Historique récent du registre", hidden: true })).not.toBeVisible();
+
     fireEvent.click(toggle);
+    const history = screen.getByRole("region", { name: "Historique récent du registre" });
+    // Its heading sits under the section's.
+    expect(within(history).getByRole("heading", { level: 3, name: "Historique récent du registre" })).toBeInTheDocument();
     const table = within(history).getByRole("table", { name: "Événements du registre" });
     expect(within(table).getByText("Statut modifié")).toBeVisible();
     expect(within(table).getByText(/Ouverte → Validée/)).toBeVisible();
+    expect(within(table).getByText("Affaire fictive: Note du maître d’œuvre reçue")).toBeVisible();
   });
 
   it("pages through the register from the card's foot", () => {

@@ -26,7 +26,8 @@ const READ_ONLY_TAG = <Badge variant="neutral">Consultation uniquement</Badge>;
 
 /**
  * The affaire's « Points à traiter » section, in the synthèse register: its heading with the open points as its fact,
- * one card holding the views, the filters, what blocks the remise and the points, then the history as a second card.
+ * one card holding the views, the filters, what blocks the remise and the points, with their recent history folded at its
+ * end.
  */
 export function AffaireRegisterCard({
   isReadOnly = false,
@@ -131,8 +132,8 @@ export function AffaireRegisterCard({
         {controller.inlineFeedback ? (
           <RegisterCardNote role="status" className="text-foreground-secondary">{controller.inlineFeedback.message}</RegisterCardNote>
         ) : null}
+        {timelineEvents.length > 0 ? <RegisterTimeline timelineEvents={timelineEvents} /> : null}
       </RegisterCard>
-      {timelineEvents.length > 0 ? <RegisterTimeline timelineEvents={timelineEvents} /> : null}
       <RegisterTransitionDialog
         pendingTransition={controller.pendingTransition}
         transitionComment={controller.transitionComment}
