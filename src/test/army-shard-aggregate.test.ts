@@ -37,7 +37,14 @@
 // 11. takeoff shards: a plan that drops a selected full-only journey, shards
 //    planned for an explicit "none", a shard that is not the full runner's
 //    filtered run of its files, or a fail-safe unsharded run without the
-//    development phase its whole full selection includes.
+//    development phase its whole full selection includes;
+// 12. the carry-over ledger of a pull request (carry-ledger.ts): a journey
+//    that failed, passed only on its retry or ran in quarantine is recorded as
+//    proven; so is any journey of a shard whose evidence is not its own, whose
+//    runner failed or that an earlier attempt, another run or job produced, or
+//    of a run whose shard jobs did not all succeed or tested another commit; a carried journey that ran again
+//    keeps its old proof; a ledger is written for a push, a forced selection or
+//    a selection made for another commit.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -46,7 +53,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { aggregateEvidence, type AggregateInput } from "../../scripts/tester-army/aggregate-shards";
+import { aggregateEvidence, aggregateLedger, type AggregateInput } from "../../scripts/tester-army/aggregate-shards";
 
 import { sharedExecutionInputs, sharedJourneyFiles, sharedScenarios } from "../../scripts/tester-army/shared-journeys";
 
@@ -54,6 +61,9 @@ const root = process.cwd();
 const AGGREGATOR = "scripts/tester-army/aggregate-shards.ts";
 const SETUP = "e2e/army/critical/auth.setup.e2e.ts";
 const REVISION = "a".repeat(40);
+/** The run and attempt of the aggregate, which each runner manifest records by default. */
+const RUN_ID = 900;
+const RUN_ATTEMPT = 2;
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 
 let directory: string;
@@ -90,6 +100,10 @@ type UnitOptions = {
   summary?: Record<string, number>;
   /** Other evidence files of the unit, by relative path. */
   files?: Record<string, string>;
+  /** The e2e manifest each phase retains beside its report: by default, source and build unchanged during the run. */
+  phaseManifest?: Record<string, unknown>;
+  /** The run, attempt and job the runner recorded: by default this aggregate's run and attempt, in a shard job. */
+  ci?: Record<string, unknown> | null;
 };
 
 /** Writes a unit's evidence as the runner does: phase reports, then the inventory, then manifest.json. */
@@ -114,6 +128,7 @@ function writeUnit(options: UnitOptions) {
     const summary = { discovered: results.length + unselected.length, selected: results.length, executed: results.length, passed: results.length,
       failed: 0, interrupted: 0, flaky: 0, skipped: 0, ...(options.summary ?? {}) };
     write(`${phase}/report.json`, `${JSON.stringify({ schemaVersion: 1, run: { exitCode: 0, errors: [], summary, results: [...results, ...unselected] } }, null, 2)}\n`);
+    write(`${phase}/manifest.json`, `${JSON.stringify(options.phaseManifest ?? { source: { changedDuringRun: false }, productionBuild: { changedDuringRun: false } })}\n`);
   }
   for (const { phase, status } of options.calcV3?.phases ?? []) {
     if (status === "passed") write(`${phase}/sdk/report.json`, JSON.stringify({ run: {
@@ -140,6 +155,8 @@ function writeUnit(options: UnitOptions) {
     source: { revision: options.revision ?? REVISION, diffSha256: sha256(""), inputs: [{ path: "package.json", sha256: sha256("{}") }] },
     phases: options.phases.map((phase) => ({ phase, status: "passed", serverMode: "production", result: {} })),
     files: inventory,
+    ...(options.ci === null ? {} : { ci: options.ci ?? { runId: RUN_ID, runAttempt: RUN_ATTEMPT,
+      job: options.suite === "critical" ? "army-critical-pr-shard" : options.suite === "full" ? "army-takeoff-shard" : "army-calc-v3-group" } }),
     ...(options.extra ?? {}),
   };
   write("manifest.json", `${JSON.stringify(manifest, null, 2)}\n`);
@@ -171,7 +188,7 @@ function writeCriticalShards(shards = [[SETUP, A, C], [SETUP, B]], options: (ind
 }
 
 function critical(selection: unknown, results: Record<string, string> = { "army-select": "success", "army-critical-shard": "success" }): AggregateInput {
-  return { suite: "critical", plan: selection, evidence, out, results, revision: REVISION };
+  return { suite: "critical", plan: selection, evidence, out, results, revision: REVISION, run: { id: RUN_ID, attempt: RUN_ATTEMPT } };
 }
 
 function problems(input: AggregateInput) {
@@ -812,7 +829,7 @@ describe("TesterArmy takeoff aggregation", () => {
   }
 
   function takeoff(selection: unknown, results: Record<string, string> = ok): AggregateInput {
-    return { suite: "takeoff", plan: selection, evidence, out, results, revision: REVISION };
+    return { suite: "takeoff", plan: selection, evidence, out, results, revision: REVISION, run: { id: RUN_ID, attempt: RUN_ATTEMPT } };
   }
 
   it("passes when the takeoff shards ran exactly the selected full-only journeys, and fails when one left no evidence", () => {
@@ -854,5 +871,145 @@ describe("TesterArmy takeoff aggregation", () => {
     fs.rmSync(evidence, { recursive: true, force: true });
     writeTakeoffShards([[]]);
     expect(aggregateEvidence(takeoff(failSafe)).problems).toEqual([]);
+  });
+});
+
+describe("TesterArmy carry-over ledger", () => {
+  const BASE = "b".repeat(40);
+  const PR_HEAD = "d".repeat(40);
+  const RUN = RUN_ID;
+  const TREE = "1".repeat(40);
+  const RUNTIME = "runner=ubuntu-24.04";
+  const OLD = { base: "e".repeat(40), head: "f".repeat(40), runId: 800, runAttempt: 1, tree: "2".repeat(40), runtime: RUNTIME };
+  const D = "e2e/army/critical/d.e2e.ts";
+  const carryOver = { head: PR_HEAD, tree: TREE, runtime: RUNTIME, pullRequest: 7, applied: true, reason: "test", dropped: [] };
+  const prSelection = (overrides: Record<string, unknown> = {}) => criticalSelection({
+    base: BASE, head: REVISION, carryOver,
+    carried: [{ file: D, suite: "critical", provenAt: OLD }, { file: "e2e/army/takeoff/t.e2e.ts", suite: "takeoff", provenAt: OLD }], ...overrides,
+  });
+  const entry = (file: string) => ({ file, suite: "critical", base: BASE, head: PR_HEAD, runId: RUN, runAttempt: 2, tree: TREE, runtime: RUNTIME });
+  const ledgerOf = (input: AggregateInput, runtime: string | undefined = RUNTIME) =>
+    aggregateLedger(input, aggregateEvidence(input), { id: RUN, attempt: 2, runtime });
+
+  it("records every journey file a green run proved at its base, head, tree, runtime and attempt, and passes the carried ones on", () => {
+    writeCriticalShards();
+    expect(ledgerOf(critical(prSelection()))).toEqual({ schemaVersion: "army-carry-ledger-2", suite: "critical", pullRequest: 7, runId: RUN,
+      runAttempt: 2, job: "army-critical",
+      entries: [entry(A), entry(B), entry(C), { file: D, suite: "critical", ...OLD }].sort((x, y) => x.file.localeCompare(y.file)) });
+  });
+
+  it("proves nothing from a shard whose source or production build changed during a phase, red as it is", () => {
+    for (const changed of [{ source: { changedDuringRun: true }, productionBuild: { changedDuringRun: false } },
+      { source: { changedDuringRun: false }, productionBuild: { changedDuringRun: true } }, { source: { changedDuringRun: false } }]) {
+      fs.rmSync(evidence, { recursive: true, force: true });
+      // The runner keeps the report of the phase it then fails: every journey of shard 1 passed in it. Its own status
+      // left passed, the phase's manifest alone keeps them unproven.
+      writeCriticalShards(undefined, (index) => (index === 1
+        ? { phaseManifest: changed, extra: { phases: [{ phase: "critical", status: "failed", serverMode: "production", result: {} }] } } : {}));
+      const input = critical(prSelection());
+      expect(aggregateEvidence(input).status, JSON.stringify(changed)).toBe("failed");
+      expect(ledgerOf(input)?.entries.map((ledger) => ledger.file), JSON.stringify(changed)).toEqual([B, D].sort());
+    }
+  });
+
+  it("leaves out a journey that failed, passed only on its retry or ran in quarantine, and every journey of a shard its runner failed", () => {
+    // The runner fails on any result but a first-attempt pass; a quarantined journey reports passed and leaves it green.
+    const red: Array<[label: string, result: { status: string; attempts?: { status: string }[]; expectedFailure?: { reason: string } }, runner: string]> = [
+      ["failed", { status: "failed" }, "failed"],
+      ["intermittent", { status: "flaky", attempts: [{ status: "failed" }, { status: "passed" }] }, "failed"],
+      ["quarantined", { status: "passed", expectedFailure: { reason: "TI-900 broken on main" } }, "passed"],
+      ["skipped", { status: "skipped" }, "failed"],
+    ];
+    for (const [label, result, runner] of red) {
+      fs.rmSync(evidence, { recursive: true, force: true });
+      writeCriticalShards(undefined, (index) => (index === 1 ? { results: (file) => (file === A ? result : { status: "passed" }), extra: { status: runner } } : {}));
+      const files = ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file);
+      expect(files, label).toEqual(runner === "passed" ? [B, C, D].sort() : [B, D].sort());
+    }
+  });
+
+  it("proves nothing from an earlier attempt's evidence, another run's or job's, nor from a run whose shard jobs did not all succeed", () => {
+    // Attempt 2 reran shard 1, whose journeys step stopped before it uploaded: attempt 1's artifact is still there.
+    for (const [label, ci] of [
+      ["earlier attempt", { runId: RUN_ID, runAttempt: 1, job: "army-critical-pr-shard" }],
+      ["another run", { runId: RUN_ID - 1, runAttempt: RUN_ATTEMPT, job: "army-critical-pr-shard" }],
+      ["another job", { runId: RUN_ID, runAttempt: RUN_ATTEMPT, job: "army-critical" }],
+      ["no record", null],
+    ] as const) {
+      fs.rmSync(evidence, { recursive: true, force: true });
+      writeCriticalShards(undefined, (index) => (index === 1 ? { ci } : {}));
+      expect(ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file), label).toEqual([B, D].sort());
+    }
+    // The matrix result does not name the failed shard, which may have recorded a pass before its job failed.
+    fs.rmSync(evidence, { recursive: true, force: true });
+    writeCriticalShards();
+    for (const result of ["failure", "cancelled"]) {
+      expect(ledgerOf(critical(prSelection(), { "army-select": "success", "army-critical-shard": result }))?.entries.map((ledger) => ledger.file), result)
+        .toEqual([D]);
+    }
+    const unknown = { ...critical(prSelection()), run: undefined };
+    expect(aggregateLedger(unknown, aggregateEvidence(unknown), { id: RUN, attempt: RUN_ATTEMPT, runtime: RUNTIME })?.entries.map((ledger) => ledger.file)).toEqual([D]);
+  });
+
+  it("proves nothing from a partial report, nor a file red in another phase of its unit", () => {
+    writeCriticalShards(undefined, (index) => (index === 2 ? { summary: { selected: 5, executed: 5 } } : {}));
+    expect(ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file)).toEqual([A, C, D].sort());
+  });
+
+  it("proves nothing from evidence that is not a shard's own, nor from shards of another commit", () => {
+    writeCriticalShards();
+    fs.appendFileSync(path.join(evidence, "army-critical-shard-2-evidence", "critical", "report.json"), " ");
+    expect(ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file)).toEqual([A, C, D].sort());
+
+    for (const options of [(index: number) => (index === 2 ? { revision: "c".repeat(40) } : {}), () => ({ revision: "c".repeat(40) })]) {
+      fs.rmSync(evidence, { recursive: true, force: true });
+      writeCriticalShards(undefined, options);
+      expect(ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file)).toEqual([D]);
+    }
+  });
+
+  it("drops the old proof of a carried journey that ran again, and passes the carried ones on when nothing ran", () => {
+    writeCriticalShards(undefined, (index) => (index === 2 ? { results: (file) => (file === B ? { status: "failed" } : { status: "passed" }) } : {}));
+    const ledger = ledgerOf(critical(prSelection({ carried: [{ file: B, suite: "critical", provenAt: OLD }, { file: D, suite: "critical", provenAt: OLD }] })));
+    expect(ledger?.entries.map((ledgerEntry) => ledgerEntry.file)).toEqual([A, C, D].sort());
+
+    fs.rmSync(evidence, { recursive: true, force: true });
+    const none = prSelection({ mode: "none", files: [], shards: { schemaVersion: "army-shard-plan-1", suite: "critical", reason: "none", files: [], workers: 2,
+      durationsSha256: null, shards: [] } });
+    const input = critical(none, { "army-select": "success", "army-critical-shard": "skipped" });
+    expect(aggregateEvidence(input).status).toBe("not-run");
+    expect(ledgerOf(input)?.entries).toEqual([{ file: D, suite: "critical", ...OLD }]);
+  });
+
+  it("writes no ledger for a push, a selection without a pull request head, tested tree or runtime, or one made for another commit or runner", () => {
+    writeCriticalShards();
+    for (const [label, selection] of [
+      ["push", prSelection({ event: "push" })],
+      ["forced", prSelection({ carryOver: undefined })],
+      ["no base", prSelection({ base: null })],
+      ["another commit", prSelection({ head: "c".repeat(40) })],
+      ["no tree", prSelection({ carryOver: { ...carryOver, tree: undefined } })],
+      ["no runtime", prSelection({ carryOver: { ...carryOver, runtime: undefined } })],
+    ] as const) expect(ledgerOf(critical(selection)), label).toBeNull();
+    // The runner the shards were given is read again by the aggregate job: another one writes nothing.
+    expect(ledgerOf(critical(prSelection()), "runner=large-16")).toBeNull();
+    expect(aggregateLedger(critical(prSelection()), aggregateEvidence(critical(prSelection())), { id: RUN, attempt: 1, runtime: undefined })).toBeNull();
+    expect(aggregateLedger(critical(prSelection()), aggregateEvidence(critical(prSelection())), { id: Number.NaN, attempt: 1, runtime: RUNTIME })).toBeNull();
+    expect(aggregateLedger(critical(prSelection()), aggregateEvidence(critical(prSelection())), { id: RUN, attempt: 0, runtime: RUNTIME })).toBeNull();
+  });
+
+  it("writes the ledger of a red run on the command line, carried journeys alone, and hands its path to the workflow", () => {
+    writeCriticalShards(undefined, (index) => (index === 1 ? { results: (file) => (file === A ? { status: "failed" } : { status: "passed" }) } : {}));
+    const selection = path.join(directory, "selection.json");
+    fs.writeFileSync(selection, JSON.stringify(prSelection()));
+    const output = path.join(directory, "github-output");
+    const ledger = path.join(directory, "ledger", "ledger.json");
+    const run = spawnSync(process.execPath, [AGGREGATOR, "critical", "--plan", selection, "--evidence", evidence, "--out", out,
+      "--results", "army-select=success,army-critical-shard=failure", "--revision", REVISION, "--ledger", ledger], {
+      cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "", GITHUB_RUN_ID: String(RUN), GITHUB_RUN_ATTEMPT: "2", ARMY_RUNTIME: RUNTIME }, windowsHide: true,
+    });
+    expect(run.status).toBe(1);
+    expect(fs.readFileSync(output, "utf8")).toContain(`ledger=${ledger}\n`);
+    expect(JSON.parse(fs.readFileSync(ledger, "utf8")).entries.map((ledgerEntry: { file: string }) => ledgerEntry.file)).toEqual([D]);
   });
 });

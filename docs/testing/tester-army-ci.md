@@ -108,6 +108,19 @@ avec le résumé de sélection et les exclusions du modèle.
 L’exécution du listage peut exposer la clé du filtre au code applicatif d’une
 PR interne. Chaque push peut répéter les appels au modèle.
 
+## Report des parcours prouvés
+
+Sur une PR, `army-critical` et `army-takeoff` publient un ledger des parcours
+passés du premier coup dans un shard intègre, quand chaque shard a réussi à
+cette tentative du run. Au push suivant, `army-select`
+ne relance pas un parcours prouvé que le diff entre l’arbre testé par sa preuve
+et l’arbre courant n’atteint pas. Le résumé de sélection le liste sous
+« Parcours reportés » avec son run de preuve.
+
+Une fusion de `main` qui touche un chemin partagé, comme la coquille, annule
+les preuves : fusionner `main` avant une série de corrections. Le label
+`army-full` ignore les ledgers, et Full rejoue tout sur `main`.
+
 ## Check rouge sur une pull request
 
 Retenir le premier échec, le run de PR, le SHA de tête et celui du commit de

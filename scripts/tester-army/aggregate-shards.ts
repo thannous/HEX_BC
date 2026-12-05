@@ -3,7 +3,7 @@
 // selection reaches, each a runner full --files run), army-full (shards of the
 // nightly full suite and its development job) and army-calc-v3 (groups of
 // phases, each group one job that runs its phases on one stack). Runs with
-// plain Node (type stripping, builtins and the calc-v3 phase table only), after
+// plain Node (type stripping, builtins, the calc-v3 phase table and the carry-over ledger only), after
 // `actions/download-artifact` put each job's evidence in
 // <evidence>/<artifact name>/. Contract:
 // docs/testing/tester-army-ci.md, "Jobs parallèles"; failure modes:
@@ -24,6 +24,13 @@
 // ticket is refused (journey-outcomes.ts).
 // It writes <out>/manifest.json (each unit's manifest SHA-256) beside a copy of
 // every unit's evidence, so one artifact keeps the whole run.
+//
+// critical and takeoff on a pull request (--ledger): the carry-over ledger of the run (carry-ledger.ts,
+// docs/testing/tester-army-ci.md, "Report des parcours prouvés"), red or green. A journey file is proven when
+// the unit that ran it left evidence whose identity and integrity check (manifest, inventory, scope, shard,
+// files, phases run, source and build unchanged in every phase), all units tested the same commit, and each of its
+// journeys passed on its first attempt, outside quarantine. The ledger records the run's attempt, tested tree and
+// runtime. The journeys the selection carried and did not run are passed on unchanged.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,6 +39,7 @@ import { fileURLToPath } from "node:url";
 import { calcV3Scope } from "./calc-v3-phases.ts";
 import { durationWarnings, measuredSeconds } from "./file-durations.ts";
 import { journeyOutcomes, quarantineProblems } from "./journey-outcomes.ts";
+import { RUNTIME, ledgerFor, type Ledger, type LedgerEntry, type LedgerSuite } from "./carry-ledger.ts";
 
 import { makeSharedReceipt, sharedDiscovery, sharedFiles, verifySharedReceipt, type SharedReceipt, type SharedSource } from "./shared-journeys.ts";
 
@@ -52,6 +60,11 @@ export type AggregateInput = {
   results: Record<string, string>;
   /** The tested commit (GITHUB_SHA). */
   revision?: string;
+  /**
+   * critical and takeoff: this aggregate's run and attempt (GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT). A shard proves journeys
+   * only from evidence its runner recorded in them; without them, nothing is proven.
+   */
+  run?: { id: number; attempt: number };
   sharing?: { runId: string; receipt?: unknown };
 };
 export type AggregateResult = {
@@ -68,6 +81,10 @@ export type AggregateResult = {
   /** The aggregate evidence directory to retain, null when nothing was planned. */
   evidence: string | null;
   sharedReceipt?: SharedReceipt;
+  /** critical and takeoff: the journey files the run proved (login setup aside), for the carry-over ledger. */
+  proven: string[];
+  /** critical and takeoff: every journey file the run planned or ran, proven or not. */
+  ran: string[];
 };
 
 type PlannedShard = { shard: number; total: number; files: string[] };
@@ -81,8 +98,11 @@ type Unit = {
   /** calc-v3: the phases the group job was started with; ["all"] is the complete campaign in one job. */
   phases?: string[];
 };
-/** files: what its selected results ran; discovered: every file the e2e CLI discovered, selected or not. */
-type Report = { path: string; sha256: string; summary: unknown; files: string[]; discovered: string[] };
+/**
+ * files: what its selected results ran; discovered: every file the e2e CLI discovered, selected or not; passed:
+ * the files whose every selected result passed on its first attempt, outside quarantine.
+ */
+type Report = { path: string; sha256: string; summary: unknown; files: string[]; discovered: string[]; passed: string[] };
 type UnitRecord = {
   id: string;
   artifact: string;
@@ -95,6 +115,16 @@ type UnitRecord = {
   reports?: Report[];
   sharedReceipt?: SharedReceipt;
   source?: SharedSource;
+  /** False when its evidence failed an identity or integrity check, red journeys aside: it proves no journey. */
+  verified?: boolean;
+  /**
+   * True when the e2e manifest of each of its phases records the source, and outside development the production
+   * build, unchanged during the run. A phase that failed that check keeps its report for diagnosis: without this,
+   * its passes would prove journeys.
+   */
+  intact?: boolean;
+  /** The status its runner recorded, and the run, attempt and job that produced the evidence (absent before they were recorded). */
+  runner?: { status: unknown; runId: unknown; runAttempt: unknown; job: unknown };
 };
 
 const SETUP = "e2e/army/critical/auth.setup.e2e.ts";
@@ -104,6 +134,11 @@ export const AGGREGATE_JOBS: Record<AggregateSuite, { plan: string; units: strin
   takeoff: { plan: "army-select", units: "army-takeoff-shard" },
   full: { plan: "army-full-plan", units: "army-full-shard", development: "army-full-development" },
   "calc-v3": { plan: "army-calc-v3-plan", units: "army-calc-v3-group" },
+};
+/** The workflow jobs that run the shards proving critical and takeoff journeys (a pull request's critical shards apart). */
+export const SHARD_JOBS: Record<"critical" | "takeoff", readonly string[]> = {
+  critical: ["army-critical-shard", "army-critical-pr-shard"],
+  takeoff: ["army-takeoff-shard"],
 };
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
@@ -305,23 +340,24 @@ function nameJourneys(run: Record<string, unknown>, where: string, journeys: Jou
   return outcomes;
 }
 
-function checkReport(unitDirectory: string, phase: string, where: string, problems: string[], journeys: Journeys): Report | undefined {
+function checkReport(unitDirectory: string, phase: string, where: string, problems: string[], journeys: Journeys,
+  broken: (problem: string) => void): Report | undefined {
   const relative = `${phase}/report.json`;
   const file = path.join(unitDirectory, relative);
   if (!fs.existsSync(file)) {
-    problems.push(`${where} has no ${relative}.`);
+    broken(`${where} has no ${relative}.`);
     return undefined;
   }
   const bytes = fs.readFileSync(file);
   let run: Record<string, unknown>;
   try { run = record(record(JSON.parse(bytes.toString("utf8"))).run); } catch {
-    problems.push(`${where} ${relative} is not JSON.`);
+    broken(`${where} ${relative} is not JSON.`);
     return undefined;
   }
   const results = (Array.isArray(run.results) ? run.results : []).map(record).filter((result) => result.selected === true);
   journeys.durationWarnings.push(...durationWarnings(measuredSeconds(results)));
   const summary = record(run.summary);
-  if (results.length === 0) problems.push(`${where} ${relative} has no selected result.`);
+  if (results.length === 0) broken(`${where} ${relative} has no selected result.`);
   // A journey that needed its retry is among them: the e2e CLI exits 0 on it, the aggregate does not.
   const outcomes = nameJourneys(run, where, journeys);
   const red = outcomes.notPassed;
@@ -329,10 +365,15 @@ function checkReport(unitDirectory: string, phase: string, where: string, proble
   for (const problem of quarantineProblems(outcomes.quarantined)) problems.push(`${where} ${relative}: ${problem}.`);
   if (["failed", "skipped", "flaky", "interrupted"].some((key) => (summary[key] ?? 0) !== 0) ||
     ["selected", "executed", "passed"].some((key) => summary[key] !== results.length) || run.exitCode !== 0) {
-    problems.push(`${where} ${relative} counts do not add up to every selected result executed and passed.`);
+    // Results the summary does not account for (a partial report): no file of the unit is proven.
+    const problem = `${where} ${relative} counts do not add up to every selected result executed and passed.`;
+    if (summary.selected !== results.length || summary.executed !== results.length) broken(problem);
+    else problems.push(problem);
   }
   const discovered = (Array.isArray(run.results) ? run.results : []).map((result) => String(record(result).file));
-  return { path: relative, sha256: sha256(bytes), summary, files: sorted(results.map((result) => String(result.file))), discovered: sorted(discovered) };
+  const files = sorted(results.map((result) => String(result.file)));
+  const failing = new Set([...outcomes.notPassed, ...outcomes.quarantined].map((journey) => journey.file));
+  return { path: relative, sha256: sha256(bytes), summary, files, discovered: sorted(discovered), passed: files.filter((ran) => !failing.has(ran)) };
 }
 
 /** Checks one unit's evidence and returns what the aggregate manifest records of it. */
@@ -357,22 +398,28 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
     return { id: unit.id, artifact: unit.artifact, kind: unit.kind, status: "missing" };
   }
   const before = problems.length;
+  // An identity or integrity problem: the unit proves no journey (a red journey alone leaves the others proven).
+  let verified = true;
+  const broken = (problem: string) => {
+    verified = false;
+    problems.push(problem);
+  };
   const bytes = fs.readFileSync(manifestFile);
   let manifest: Record<string, unknown>;
   try { manifest = record(JSON.parse(bytes.toString("utf8"))); } catch {
     problems.push(`${where} ${unit.artifact}/manifest.json is not JSON.`);
-    return { id: unit.id, artifact: unit.artifact, kind: unit.kind, status: "failed", manifestSha256: sha256(bytes) };
+    return { id: unit.id, artifact: unit.artifact, kind: unit.kind, status: "failed", manifestSha256: sha256(bytes), verified: false };
   }
   // The takeoff shards are runs of the full suite.
   const suite = input.suite === "takeoff" ? "full" : input.suite;
-  if (manifest.schemaVersion !== "army-native-ci-1" || manifest.suite !== suite) problems.push(`${where} is not a ${suite} runner manifest.`);
+  if (manifest.schemaVersion !== "army-native-ci-1" || manifest.suite !== suite) broken(`${where} is not a ${suite} runner manifest.`);
   if (manifest.status !== "passed") {
     const error = typeof manifest.error === "string" ? `: ${manifest.error.slice(0, 300)}` : "";
     problems.push(`${where} status ${String(manifest.status)}${error}.`);
   }
-  if (manifest.privacy !== "passed") problems.push(`${where} did not pass its privacy check.`);
+  if (manifest.privacy !== "passed") broken(`${where} did not pass its privacy check.`);
   const scope = expectedScope(input, unit, plan);
-  if (manifest.scope !== scope) problems.push(`${where} has scope ${String(manifest.scope)}, expected ${scope}.`);
+  if (manifest.scope !== scope) broken(`${where} has scope ${String(manifest.scope)}, expected ${scope}.`);
 
   // Integrity: the downloaded bytes are the unit's own inventory, nothing more.
   const inventory = Array.isArray(manifest.files) ? manifest.files.map(record) : [];
@@ -380,16 +427,16 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
   for (const entry of inventory) {
     const relative = String(entry.path ?? "");
     if (!relative || path.isAbsolute(relative) || relative.split(/[\\/]/u).includes("..")) {
-      problems.push(`${where} inventory names an unsafe path ${relative}.`);
+      broken(`${where} inventory names an unsafe path ${relative}.`);
       continue;
     }
     listed.add(relative);
     const file = path.join(directory, relative);
-    if (!fs.existsSync(file) || sha256(fs.readFileSync(file)) !== entry.sha256) problems.push(`${where} ${relative} does not match its inventory.`);
+    if (!fs.existsSync(file) || sha256(fs.readFileSync(file)) !== entry.sha256) broken(`${where} ${relative} does not match its inventory.`);
   }
-  if (inventory.length === 0) problems.push(`${where} has no evidence inventory.`);
+  if (inventory.length === 0) broken(`${where} has no evidence inventory.`);
   for (const file of listFiles(directory)) {
-    if (file !== "manifest.json" && !listed.has(file)) problems.push(`${where} ${file} is not in its inventory.`);
+    if (file !== "manifest.json" && !listed.has(file)) broken(`${where} ${file} is not in its inventory.`);
   }
 
   const source = record(manifest.source);
@@ -397,6 +444,7 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
     id: unit.id, artifact: unit.artifact, kind: unit.kind, status: "passed", manifestSha256: sha256(bytes), scope: String(manifest.scope),
     source: { revision: source.revision, diffSha256: source.diffSha256, inputsSha256: Array.isArray(source.inputs) && source.inputs.length ? sha256(JSON.stringify(source.inputs)) : "",
       ...(source.sharedInputs ? { sharedInputs: source.sharedInputs } : {}) },
+    runner: { status: manifest.status, runId: record(manifest.ci).runId, runAttempt: record(manifest.ci).runAttempt, job: record(manifest.ci).job },
   };
   if (unit.kind === "calc-v3") {
     const planned = unit.phases!;
@@ -463,22 +511,25 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
     if (unit.kind === "shard") {
       const shard = record(manifest.shard);
       if (shard.index !== unit.shard!.shard || shard.total !== unit.shard!.total) {
-        problems.push(`${where}: its manifest records shard ${String(shard.index)}/${String(shard.total)}.`);
+        broken(`${where}: its manifest records shard ${String(shard.index)}/${String(shard.total)}.`);
       }
     }
-    if (plan?.workers != null && manifest.workers !== plan.workers) problems.push(`${where} ran ${String(manifest.workers)} workers, planned ${plan.workers}.`);
+    if (plan?.workers != null && manifest.workers !== plan.workers) broken(`${where} ran ${String(manifest.workers)} workers, planned ${plan.workers}.`);
     const planned = unit.shard?.files ?? [];
     const journeyFiles = strings(manifest.journeyFiles);
     result.journeyFiles = journeyFiles;
     if (planned.length ? !journeyFiles || !same(journeyFiles, planned) : journeyFiles !== undefined) {
-      problems.push(`${where} recorded journey files ${journeyFiles?.join(",") ?? "(none)"}, planned ${planned.join(",") || "(the runner's own suite)"}.`);
+      broken(`${where} recorded journey files ${journeyFiles?.join(",") ?? "(none)"}, planned ${planned.join(",") || "(the runner's own suite)"}.`);
     }
     if (input.suite === "full" && plan?.development === "none" && typeof manifest.grep !== "string") problems.push(`${where} is not a --grep run.`);
     const phases = (Array.isArray(manifest.phases) ? manifest.phases : []).map(record);
     const wanted = expectedPhases(input, unit, plan);
     result.phases = phases.map((phase) => String(phase.phase));
     if (!same(result.phases, wanted) || phases.length !== wanted.length || phases.some((phase) => phase.status !== "passed")) {
-      problems.push(`${where} phases ${phases.map((phase) => `${String(phase.phase)} ${String(phase.status)}`).join(", ") || "none"}, expected ${wanted.join(", ")} passed.`);
+      // Another list of phases is another run; a red phase is what its report names.
+      const problem = `${where} phases ${phases.map((phase) => `${String(phase.phase)} ${String(phase.status)}`).join(", ") || "none"}, expected ${wanted.join(", ")} passed.`;
+      if (!same(result.phases, wanted) || phases.length !== wanted.length) broken(problem);
+      else problems.push(problem);
     }
     if (input.suite === "critical" && record(input.plan).shared !== undefined) {
       try {
@@ -487,16 +538,23 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
         const run = record(record(readJson(path.join(directory, "critical", "report.json"))).run);
         const profile = sharedDiscovery(run, files, false, input.revision);
         verifySharedReceipt(input.sharing?.receipt, input.sharing?.runId ?? "", result.source!, profile);
-      } catch (error) { problems.push(`${where}: ${String(error)}`); }
+      } catch (error) { broken(`${where}: ${String(error)}`); }
     }
-    result.reports = wanted.flatMap((phase) => checkReport(directory, phase, where, problems, journeys) ?? []);
+    result.reports = wanted.flatMap((phase) => checkReport(directory, phase, where, problems, journeys, broken) ?? []);
+    result.intact = wanted.every((phase) => {
+      try {
+        const army = record(readJson(path.join(directory, phase, "manifest.json")));
+        return record(army.source).changedDuringRun === false && (phase === "development" || record(army.productionBuild).changedDuringRun === false);
+      } catch { return false; }
+    });
     const ran = result.reports.find((report) => report.path === `${wanted[0]}/report.json`)?.files ?? [];
     if (planned.length) {
-      for (const file of planned) if (!ran.includes(file)) problems.push(`${where} did not run ${file}.`);
-      for (const file of ran) if (!planned.includes(file)) problems.push(`${where} ran ${file}, which its plan does not list.`);
+      for (const file of planned) if (!ran.includes(file)) broken(`${where} did not run ${file}.`);
+      for (const file of ran) if (!planned.includes(file)) broken(`${where} ran ${file}, which its plan does not list.`);
     }
   }
   if (problems.length > before) result.status = "failed";
+  result.verified = verified;
   return result;
 }
 
@@ -571,7 +629,7 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
   checkJobs(input, units, plan, problems);
   if (units.length === 0) {
     // An explicit none: nothing ran, nothing is claimed.
-    return { status: problems.length ? "failed" : "not-run", problems, ...journeys, evidence: null };
+    return { status: problems.length ? "failed" : "not-run", problems, ...journeys, evidence: null, proven: [], ran: [] };
   }
   const directories = unitDirectories(input, units, problems);
   const records = units.map((unit) => checkUnit(input, unit, directories.get(unit)!, plan, problems, journeys));
@@ -584,6 +642,7 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
   const sharedReceipt = records.find((unit) => unit.sharedReceipt)?.sharedReceipt;
   const shared = input.suite === "critical" && record(input.plan).shared !== undefined ? { files: record(input.plan).shared, receipt: input.sharing?.receipt } : undefined;
   const status = problems.length ? "failed" : "passed";
+  const { proven, ran } = provenFiles(input, plan, records);
   const manifest = {
     schemaVersion: "army-ci-aggregate-1", suite: input.suite, scope, status, revision: input.revision ?? null,
     startedAt, finishedAt: new Date().toISOString(), jobs: input.results,
@@ -594,7 +653,64 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
   };
   fs.mkdirSync(input.out, { recursive: true });
   fs.writeFileSync(path.join(input.out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  return { status, problems, ...journeys, evidence: input.out, ...(status === "passed" && sharedReceipt ? { sharedReceipt } : {}) };
+  return { status, problems, ...journeys, evidence: input.out, proven, ran, ...(status === "passed" && sharedReceipt ? { sharedReceipt } : {}) };
+}
+
+/**
+ * critical and takeoff: the journey files the run proved and those it planned or ran. Nothing is proven when a
+ * shard job did not succeed in this attempt (the matrix result does not say which: a job can fail after its runner
+ * recorded a pass) or the units tested different sources or another commit than the tested one. Otherwise each
+ * verified shard whose runner passed and recorded this run, this attempt and a shard job proves the planned files
+ * (its own run's files for a whole-suite shard) that passed in its first phase's report, provided every phase of the
+ * shard kept its source and production build unchanged: an earlier attempt's artifact, left in place by a rerun
+ * that uploaded none, proves nothing.
+ */
+function provenFiles(input: AggregateInput, plan: Plan | undefined, records: UnitRecord[]): { proven: string[]; ran: string[] } {
+  if (input.suite !== "critical" && input.suite !== "takeoff") return { proven: [], ran: [] };
+  const shards = records.filter((unit) => unit.kind === "shard");
+  const ran = sorted([...(plan?.files ?? []), ...shards.flatMap((unit) => unit.reports?.flatMap((report) => report.files) ?? [])]).filter((file) => file !== SETUP);
+  const sources = new Set(shards.filter((unit) => unit.source).map((unit) => JSON.stringify(unit.source)));
+  if (sources.size !== 1 || !input.revision || shards.some((unit) => !unit.source || unit.source.revision !== input.revision)) return { proven: [], ran };
+  const run = input.run;
+  const suite = input.suite;
+  if (!run || input.results[AGGREGATE_JOBS[suite].units] !== "success") return { proven: [], ran };
+  const current = (unit: UnitRecord) => unit.runner?.status === "passed" && unit.runner.runId === run.id &&
+    unit.runner.runAttempt === run.attempt && SHARD_JOBS[suite].includes(String(unit.runner.job));
+  const proven = shards.filter((unit) => unit.verified && unit.intact && current(unit)).flatMap((unit) => {
+    const planned = unit.journeyFiles?.length ? unit.journeyFiles : undefined;
+    // A file red in any phase of the unit (the development phase of an unsharded run) is not proven.
+    const failing = new Set((unit.reports ?? []).flatMap((report) => report.files.filter((file) => !report.passed.includes(file))));
+    return (unit.reports?.[0]?.passed ?? []).filter((file) => file !== SETUP && !failing.has(file) && (!planned || planned.includes(file)));
+  });
+  return { proven: sorted(proven), ran };
+}
+
+/**
+ * The carry-over ledger of a pull request's critical or takeoff check (carry-ledger.ts), or null when the selection
+ * is not a pull request's with a base, head, number, tested tree and runtime (forced by its label, not the merge
+ * commit, unreadable), was made for another commit than the tested one, or names another runtime than this job's
+ * (`runtime`: the runner the shards were given, read again here).
+ */
+export function aggregateLedger(input: AggregateInput, result: Pick<AggregateResult, "proven" | "ran">,
+  run: { id: number; attempt: number; runtime: string | undefined }): Ledger | null {
+  if ((input.suite !== "critical" && input.suite !== "takeoff") || !Number.isSafeInteger(run.id) || run.id <= 0 ||
+    !Number.isSafeInteger(run.attempt) || run.attempt <= 0) return null;
+  const selection = record(input.plan);
+  const carry = record(selection.carryOver);
+  const commit = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value);
+  const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+  if (selection.schemaVersion !== "army-impact-selection-4" || selection.event !== "pull_request" || !commit(selection.base) ||
+    !commit(carry.head) || !commit(carry.tree) || typeof carry.runtime !== "string" || !RUNTIME.test(carry.runtime) ||
+    carry.runtime !== run.runtime || !positive(carry.pullRequest) || !input.revision || selection.head !== input.revision) return null;
+  const suite: LedgerSuite = input.suite;
+  const carried: LedgerEntry[] = (Array.isArray(selection.carried) ? selection.carried : []).map(record).flatMap((entry) => {
+    const at = record(entry.provenAt);
+    return entry.suite === suite && typeof entry.file === "string" && commit(at.base) && commit(at.head) && positive(at.runId) &&
+      positive(at.runAttempt) && commit(at.tree) && typeof at.runtime === "string" && RUNTIME.test(at.runtime)
+      ? [{ file: entry.file, suite, base: at.base, head: at.head, runId: at.runId, runAttempt: at.runAttempt, tree: at.tree, runtime: at.runtime }] : [];
+  });
+  return ledgerFor({ suite, pullRequest: carry.pullRequest, runId: run.id, runAttempt: run.attempt, base: selection.base, head: carry.head,
+    tree: carry.tree, runtime: carry.runtime, proven: result.proven, ran: result.ran, carried });
 }
 
 function summary(input: AggregateInput, result: AggregateResult): string {
@@ -624,6 +740,13 @@ function summary(input: AggregateInput, result: AggregateResult): string {
   return `${lines.join("\n")}\n`;
 }
 
+function ledgerSummary(ledger: Ledger, proven: number): string {
+  const carried = ledger.entries.length - proven;
+  return `${["#### Report des parcours prouvés", "",
+    `Ledger \`army-${ledger.suite}-ledger\` : ${proven} fichier(s) de parcours prouvé(s) par ce run, ${carried} reporté(s) d'un run précédent de la PR. ` +
+    "Le push suivant de cette PR ne relance que ceux que ses changements atteignent.", ""].join("\n")}\n`;
+}
+
 /** The plan job's group matrix (its `groups` output); undefined when it is not JSON, which the aggregate refuses. */
 function calcV3Groups(json: string): unknown {
   try { return JSON.parse(json); } catch { return undefined; }
@@ -633,7 +756,7 @@ function main() {
   const [suite, ...args] = process.argv.slice(2);
   const values = new Map<string, string>();
   for (let index = 0; index < args.length; index += 2) {
-    if (!["--plan", "--phases", "--groups", "--evidence", "--out", "--results", "--revision"].includes(args[index]) || values.has(args[index]) || !args[index + 1]) {
+    if (!["--plan", "--phases", "--groups", "--evidence", "--out", "--results", "--revision", "--ledger"].includes(args[index]) || values.has(args[index]) || !args[index + 1]) {
       throw new Error(`Unknown, repeated or empty argument ${args[index]}.`);
     }
     values.set(args[index], args[index + 1]);
@@ -641,7 +764,7 @@ function main() {
   if (!["critical", "takeoff", "full", "calc-v3"].includes(suite) || !values.get("--evidence") || !values.get("--out") || !values.has("--results") ||
     (suite === "calc-v3" ? !values.has("--phases") || !values.has("--groups") : !values.has("--plan"))) {
     throw new Error("Usage: node scripts/tester-army/aggregate-shards.ts critical|takeoff|full --plan FILE | calc-v3 --phases A,B --groups MATRIX_JSON " +
-      "--evidence DIR --out DIR --results job=result,... [--revision SHA]");
+      "--evidence DIR --out DIR --results job=result,... [--revision SHA] [--ledger FILE]");
   }
   const results = Object.fromEntries(values.get("--results")!.split(",").filter(Boolean).map((pair) => {
     const index = pair.indexOf("=");
@@ -655,12 +778,28 @@ function main() {
     plan = undefined;
   }
   const input: AggregateInput = { suite: suite as AggregateSuite, plan, evidence: path.resolve(values.get("--evidence")!),
-    out: path.resolve(values.get("--out")!), results, revision: values.get("--revision") };
+    out: path.resolve(values.get("--out")!), results, revision: values.get("--revision"),
+    run: { id: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT) } };
   if (process.env.ARMY_SHARE_JOURNEYS === "true" && process.env.GITHUB_RUN_ID) {
     input.sharing = { runId: process.env.GITHUB_RUN_ID, receipt: JSON.parse(process.env.ARMY_SHARED_RECEIPT || "null") };
   }
   const result = aggregateEvidence(input);
   if (process.env.GITHUB_OUTPUT && result.evidence) fs.appendFileSync(process.env.GITHUB_OUTPUT, `evidence=${result.evidence}\n`);
+  const ledgerFile = values.get("--ledger");
+  // Red or green: what passed is proven, and a later push does not run it again unless its changes reach it. A
+  // ledger that cannot be written only costs the next push its carry-over, never this check its verdict.
+  try {
+    const ledger = ledgerFile ? aggregateLedger(input, result, { id: Number(process.env.GITHUB_RUN_ID),
+      attempt: Number(process.env.GITHUB_RUN_ATTEMPT), runtime: process.env.ARMY_RUNTIME }) : null;
+    if (ledgerFile && ledger) {
+      fs.mkdirSync(path.dirname(path.resolve(ledgerFile)), { recursive: true });
+      fs.writeFileSync(ledgerFile, `${JSON.stringify(ledger, null, 2)}\n`);
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `ledger=${ledgerFile}\n`);
+      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ledgerSummary(ledger, result.proven.length));
+    }
+  } catch (error) {
+    console.log(`::warning title=TesterArmy carry-over::Ledger not written: ${(error as Error).message.replace(/\r?\n/gu, " ")}`);
+  }
   if (process.env.GITHUB_OUTPUT && result.status === "passed" && result.sharedReceipt) {
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `shared_receipt=${JSON.stringify(result.sharedReceipt)}\n`);
   }

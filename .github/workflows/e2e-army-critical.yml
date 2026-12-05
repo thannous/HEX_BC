@@ -32,6 +32,15 @@ name: TesterArmy Critical
 # are (army-shards.json suite "takeoff", one worker each), and the army-takeoff
 # job is their check, aggregated the same way.
 #
+# Carry-over ledger (docs/testing/tester-army-ci.md, "Report des parcours
+# prouvés"): on a pull request, the army-critical and army-takeoff checks leave
+# the journey files their run proved (army-critical-ledger,
+# army-takeoff-ledger). The next run of the same pull request reads them in
+# army-select and does not run again a proven journey that nothing changed
+# since (base and head) can reach; a shared or unknown path since carries
+# nothing. Never with the label army-full; the full campaign of main still runs
+# every journey after the merge.
+#
 # The army-build job builds the production application once, beside army-select.
 # Critical shards on a pull request start after selection and build for their
 # own stack. Other shards reuse the shared build when it is provably theirs
@@ -47,6 +56,11 @@ on:
 
 permissions:
   contents: read
+
+# The runner the shards get (their runs-on): a journey proven on another runner
+# is not carried over (select-journeys.ts --runtime, aggregate-shards.ts --ledger).
+env:
+  ARMY_RUNTIME: runner=${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
 
 concurrency:
   group: army-critical-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && 'main-push' || github.run_id }}
@@ -75,6 +89,10 @@ jobs:
     runs-on: ubuntu-24.04
     # The checkout, the selection, an install and the decision model (6 minutes at most) with room to narrow.
     timeout-minutes: 18
+    # actions: read lists this pull request's earlier runs and downloads their carry-over ledger.
+    permissions:
+      contents: read
+      actions: read
     env:
       CI: "1"
       DO_NOT_TRACK: "1"
@@ -155,6 +173,28 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # The ledgers of this pull request's latest earlier run, through the API
+      # with this job's token (actions: read). Any failure, a fork's pull
+      # request included, leaves nothing to carry: never a failed job.
+      # The script gives up after 90 s; `timeout` bounds it even if it hangs.
+      # ARMY_CARRY_DEADLINE then bounds the whole carry-over: past it, the
+      # selector (run twice, before and after the decision model) fetches no
+      # commit and the proofs it cannot verify are not carried.
+      - name: Read the carry-over ledger of this pull request's earlier runs
+        id: carry
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'army-full')
+        timeout-minutes: 4
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          echo "ARMY_CARRY_DEADLINE=$(( $(date +%s) + 150 ))" >> "$GITHUB_ENV"
+          PR_BASE_SHA="$(git rev-parse --verify --quiet 'HEAD^1' || true)" timeout 120 \
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/carry-ledger.ts fetch --out "$RUNNER_TEMP/army-carry" \
+            || { rm -f "$RUNNER_TEMP/army-carry/critical.json" "$RUNNER_TEMP/army-carry/takeoff.json"; echo "::notice title=TesterArmy carry-over::Ledger not read; the selection by impact stands."; }
       # Plain Node, no install: a "none" selection starts no shard. A selector
       # error selects the full suite; a missing or empty output also runs it,
       # since only an explicit "none" skips the journeys.
@@ -163,6 +203,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PUSH_BEFORE: ${{ github.event.before }}
           ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
         run: |
@@ -177,7 +218,10 @@ jobs:
               elif [[ "$(git rev-parse --verify --quiet 'HEAD^2' || true)" != "$PR_HEAD_SHA" ]]; then
                 args+=(--force-full "the checkout is not the pull request merge commit")
               else
-                args+=(--base "$(git rev-parse 'HEAD^1')" --head "$(git rev-parse HEAD)")
+                # The head and number the checks record in their ledger; the
+                # journeys an earlier run proved and nothing since reaches do not run.
+                args+=(--base "$(git rev-parse 'HEAD^1')" --head "$(git rev-parse HEAD)" --pr-head "$PR_HEAD_SHA" --pull-request "$PR_NUMBER" --runtime "$ARMY_RUNTIME")
+                if [[ -d "$RUNNER_TEMP/army-carry" ]]; then args+=(--carry "$RUNNER_TEMP/army-carry"); fi
               fi
               ;;
             push)
@@ -889,6 +933,7 @@ jobs:
           --plan .e2e/army/ci/aggregate-input/selection/selection.json
           --evidence .e2e/army/ci/aggregate-input/shards --out .e2e/army/ci/aggregate
           --results "army-select=$SELECT_RESULT,army-critical-shard=$SHARDS_RESULT" --revision "$GITHUB_SHA"
+          --ledger .e2e/army/ci/ledger/ledger.json
       - name: Retain sanitized business evidence
         if: always() && steps.aggregate.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -899,6 +944,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           # A rerun replaces the artifact of the attempt before it: the name stays unique.
+          overwrite: true
+      # A pull request's proven journeys, red run included: the next run of the
+      # pull request reads them (army-select, "Read the carry-over ledger").
+      - name: Retain the carry-over ledger
+        id: ledger_upload
+        if: always() && steps.aggregate.outputs.ledger != ''
+        # Without it the next push carries nothing: never a red check, nor a
+        # job held past its own timeout by a stalled upload.
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: army-critical-ledger
+          include-hidden-files: true
+          path: ${{ steps.aggregate.outputs.ledger }}
+          if-no-files-found: error
+          retention-days: 30
           overwrite: true
 
   # The check of the takeoff journeys, as army-critical is for the critical
@@ -1002,6 +1064,7 @@ jobs:
           --plan .e2e/army/ci/aggregate-input/selection/selection.json
           --evidence .e2e/army/ci/aggregate-input/shards --out .e2e/army/ci/aggregate
           --results "army-select=$SELECT_RESULT,army-takeoff-shard=$SHARDS_RESULT" --revision "$GITHUB_SHA"
+          --ledger .e2e/army/ci/ledger/ledger.json
       - name: Retain sanitized business evidence
         if: always() && steps.aggregate.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1012,4 +1075,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           # A rerun replaces the artifact of the attempt before it: the name stays unique.
+          overwrite: true
+      - name: Retain the carry-over ledger
+        id: ledger_upload
+        if: always() && steps.aggregate.outputs.ledger != ''
+        # Without it the next push carries nothing: never a red check, nor a
+        # job held past its own timeout by a stalled upload.
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: army-takeoff-ledger
+          include-hidden-files: true
+          path: ${{ steps.aggregate.outputs.ledger }}
+          if-no-files-found: error
+          retention-days: 30
           overwrite: true

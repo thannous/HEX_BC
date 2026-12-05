@@ -502,7 +502,8 @@ describe("CI and local quality guardrails", () => {
       expect(workflow, file).toContain("if-no-files-found: error");
       // No step that runs a stack or a journey may fail unseen. The three steps of the decision filter may:
       // their failure keeps the selection by impact, which runs more journeys, never fewer. So may the download
-      // of the run's prebuilt application (one per sharded job): without it the job builds its own, as before.
+      // of the run's prebuilt application (one per sharded job): without it the job builds its own, as before. So may
+      // the upload of a carry-over ledger: without it the next push of the pull request carries nothing over.
       const tolerated = workflowSteps(workflow).filter((step) => /^ {8}continue-on-error:/mu.test(step));
       // One job may fail without failing the run: the one that builds the application once. Its shards then build
       // their own, as before, and its last step says so as a warning (src/test/army-prebuilt-build.test.ts).
@@ -514,7 +515,12 @@ describe("CI and local quality guardrails", () => {
         ".github/workflows/e2e-army-full.yml": "army-full-build",
       }[file]]);
       expect(tolerated.map((step) => /^\s+id: (\w+)$/mu.exec(step)?.[1]), file)
-        .toEqual(file === ".github/workflows/e2e-army-critical.yml" ? ["decision_install", "decision", "narrow", "prebuilt", "prebuilt"] : ["prebuilt"]);
+        .toEqual(file === ".github/workflows/e2e-army-critical.yml"
+          ? ["decision_install", "decision", "narrow", "prebuilt", "prebuilt", "ledger_upload", "ledger_upload"] : ["prebuilt"]);
+      for (const step of tolerated.filter((value) => /^\s+id: ledger_upload$/mu.test(value))) {
+        expect(step, file).toContain("uses: actions/upload-artifact@");
+        expect(step, file).toMatch(/\n {10}name: army-(?:critical|takeoff)-ledger\n/u);
+      }
       for (const step of tolerated.filter((value) => /^\s+id: prebuilt$/mu.test(value))) {
         expect(step, file).toContain("uses: actions/download-artifact@");
         expect(step, file).toContain(`\n          name: ${file.includes("calc-v3") ? "army-calc-v3-prebuilt-build" : "army-prebuilt-build"}\n`);
@@ -1022,9 +1028,11 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     for (const file of prWorkflows) {
       const workflow = read(file);
       expect(workflow, file).toMatch(/^ {2}merge_group:\s*$/mu);
-      // Every CI_LARGE_RUNNER reference must fall back safely to ubuntu-24.04.
+      // Every CI_LARGE_RUNNER reference must fall back safely to ubuntu-24.04: the runs-on of a job, or the runtime
+      // the carry-over ledger records for it (the same expression).
       for (const line of workflow.split(/\r?\n/u).filter((entry) => entry.includes("CI_LARGE_RUNNER"))) {
-        expect(line.trim(), file).toBe("runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}");
+        expect(["runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}", "ARMY_RUNTIME: runner=${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}"], file)
+          .toContain(line.trim());
       }
     }
 
