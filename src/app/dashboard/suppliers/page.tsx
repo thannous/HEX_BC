@@ -267,7 +267,7 @@ export default function SuppliersPage() {
     ) : null;
 
   return (
-    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} />} header={
+    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Fournisseurs"
         description="Gérez la liste de vos fournisseurs et leurs coordonnées."

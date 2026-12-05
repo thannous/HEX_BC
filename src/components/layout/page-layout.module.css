@@ -56,6 +56,8 @@
   min-inline-size: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  /* A tab reached by the keyboard stops clear of the fade. */
+  scroll-padding-inline: var(--space-8);
   /* A row wider than the screen fades at its end: more tabs follow. The room after the last tab clears the fade once
      scrolled to its last tab; on a wide screen the fade falls on empty space. */
   mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);

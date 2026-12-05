@@ -538,7 +538,7 @@ export default function ProductsPage() {
   }
 
   return (
-    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} />} header={
+    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Produits & prix de référence"
         meta={

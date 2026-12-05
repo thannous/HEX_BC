@@ -421,7 +421,7 @@ export function PricesManager({
 
   if (embedded) return content;
   return (
-    <PageLayout tabs={<PageTabs label={TARIFS_TABS_LABEL} tabs={TARIFS_TABS} />} header={
+    <PageLayout tabs={<PageTabs label={TARIFS_TABS_LABEL} tabs={TARIFS_TABS} section="tarifs" />} header={
       <PageHeader
         title="Prix fournisseurs"
         description="Gérez les tarifs de vos fournisseurs. Ajoutez-les un par un ou importez-les en masse depuis un fichier CSV."

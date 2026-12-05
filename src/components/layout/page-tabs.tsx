@@ -6,6 +6,8 @@ import { useEffect, useRef } from "react";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { cn } from "@/lib/utils";
 
+import { useHasShellSection } from "./shell-sections";
+
 import styles from "./page-layout.module.css";
 
 export type PageTab = {
@@ -36,7 +38,13 @@ export function currentPageTab(pathname: string, tabs: readonly PageTab[]): Page
  * The row of tabs under a page's title: links to the sibling pages of one section, the current one marked. They are
  * links, not a tablist (each opens its own page); tabs switching views inside one page use ui/tabs.
  */
-export function PageTabs({ label, tabs }: { label: string; tabs: readonly PageTab[] }) {
+export function PageTabs({ label, tabs, section }: {
+  label: string;
+  tabs: readonly PageTab[];
+  /** The sidebar item (nav id) the tabs belong to: a user whose navigation lacks it sees no tabs. */
+  section?: string;
+}) {
+  const visible = useHasShellSection(section);
   const pathname = usePathname() ?? "";
   const current = currentPageTab(pathname, tabs);
   const navRef = useRef<HTMLElement>(null);
@@ -47,21 +55,22 @@ export function PageTabs({ label, tabs }: { label: string; tabs: readonly PageTa
     if (!nav || !link) return;
     const end = link.offsetLeft + link.offsetWidth;
     if (link.offsetLeft < nav.scrollLeft || end > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = Math.max(0, end - nav.clientWidth / 2);
-  }, [current]);
+  }, [current, visible]);
+  if (!visible) return null;
   return (
     <div className={cn("no-print", styles.tabsFrame)}>
-    <nav ref={navRef} aria-label={label} className={styles.tabs}>
-      <ul className={styles.tabList}>
-        {tabs.map(tab => (
-          <li key={tab.href}>
-            <Link href={tab.href} prefetch={false} aria-current={tab === current ? "page" : undefined} className={styles.tab}>
-              {tab.label}
-              {tab.count !== undefined ? <span className={styles.tabCount}>{tab.count.toLocaleString("fr-FR")}</span> : null}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+      <nav ref={navRef} aria-label={label} className={styles.tabs}>
+        <ul className={styles.tabList}>
+          {tabs.map(tab => (
+            <li key={tab.href}>
+              <Link href={tab.href} prefetch={false} aria-current={tab === current ? "page" : undefined} className={styles.tab}>
+                {tab.label}
+                {tab.count !== undefined ? <span className={styles.tabCount}>{tab.count.toLocaleString("fr-FR")}</span> : null}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </div>
   );
 }

@@ -18,7 +18,8 @@ export function isDashboardNavItemActive(pathname: string, href: string, navId?:
   }
 
   if (href === "/dashboard/affaires") {
-    if (isTakeoff || pathname === "/dashboard/estimates/list" || inSection(pathname, REFERENTIEL_TABS)) return false;
+    // Ouvrages stays under Affaires for the roles without Référentiel; activeDashboardNavItem prefers the section.
+    if (isTakeoff || pathname === "/dashboard/estimates/list") return false;
     return (
       pathname.startsWith("/dashboard/affaires") ||
       pathname.startsWith("/dashboard/estimates")
@@ -41,4 +42,13 @@ export function isDashboardNavItemActive(pathname: string, href: string, navId?:
   if (navId === "tarifs") return inSection(pathname, TARIFS_TABS);
 
   return pathname.startsWith(href);
+}
+
+/**
+ * The one item standing for this page. A section's item (one with a navId) comes before a space's broad prefix, so
+ * Ouvrages is Référentiel's page for the roles that have it, and Affaires' for the others.
+ */
+export function activeDashboardNavItem<T extends { href: string; navId?: string }>(items: readonly T[], pathname: string): T | null {
+  const active = items.filter(item => isDashboardNavItemActive(pathname, item.href, item.navId));
+  return active.find(item => item.navId) ?? active[0] ?? null;
 }

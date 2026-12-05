@@ -235,7 +235,7 @@ export default function EstimateAssembliesPage() {
   );
 
   return (
-    <PageLayout tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} />} header={
+    <PageLayout tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Bibliothèque d'ouvrages"
         description="Créez et réutilisez des groupes de lignes préconfigurés dans vos chiffrages."

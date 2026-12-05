@@ -256,7 +256,7 @@ export default function SitesPage() {
     ) : null;
 
   return (
-    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} />} header={
+    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Chantiers"
         description="Gérez les sites de livraison et leurs contacts."

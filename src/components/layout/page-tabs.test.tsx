@@ -7,10 +7,12 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean }) => <a data-prefetch={String(prefetch)} {...props} />,
 }));
 
-import { isDashboardNavItemActive } from "@/lib/navigation/dashboard-nav-active";
+import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
+import { activeDashboardNavItem, isDashboardNavItemActive } from "@/lib/navigation/dashboard-nav-active";
 import { REFERENTIEL_TABS, TARIFS_TABS } from "@/lib/navigation/section-tabs";
 
 import { currentPageTab, PageTabs } from "./page-tabs";
+import { ShellSectionsProvider } from "./shell-sections";
 
 function renderTabs(pathname: string) {
   navigation.pathname = pathname;
@@ -39,16 +41,31 @@ describe("PageTabs", () => {
 });
 
 describe("sections in the sidebar", () => {
-  it("keeps Référentiel current on each of its tabs, Ouvrages included, and Affaires not", () => {
-    for (const tab of REFERENTIEL_TABS) {
-      expect(isDashboardNavItemActive(tab.href, REFERENTIEL_TABS[0].href, "referentiel")).toBe(true);
-      expect(isDashboardNavItemActive(tab.href, "/dashboard/affaires")).toBe(false);
-    }
+  function currentItem(pathname: string, role: "admin" | "director") {
+    const items = buildNavGroups({ pathname, role, uiMode: "expert", featureFlags: { takeoffEnabled: true } }).flatMap(group => group.items);
+    return activeDashboardNavItem(items, pathname)?.label;
+  }
+
+  it("keeps Référentiel current on each of its tabs, Ouvrages included", () => {
+    for (const tab of REFERENTIEL_TABS) expect(currentItem(tab.href, "admin")).toBe("Référentiel");
     expect(isDashboardNavItemActive("/dashboard/estimates/list", REFERENTIEL_TABS[0].href, "referentiel")).toBe(false);
+  });
+
+  it("keeps Ouvrages under Affaires for a role without Référentiel", () => {
+    expect(currentItem("/dashboard/estimates/assemblies", "director")).toBe("Affaires");
   });
 
   it("keeps Tarifs current on its tabs only", () => {
     expect(isDashboardNavItemActive("/dashboard/indices", TARIFS_TABS[0].href, "tarifs")).toBe(true);
     expect(isDashboardNavItemActive("/dashboard/products", TARIFS_TABS[0].href, "tarifs")).toBe(false);
+  });
+
+  it("shows a section's tabs only to a user whose navigation holds the section", () => {
+    navigation.pathname = "/dashboard/estimates/assemblies";
+    const tabs = <PageTabs label="Pages du référentiel" tabs={REFERENTIEL_TABS} section="referentiel" />;
+    const { rerender } = render(<ShellSectionsProvider value={new Set(["takeoff"])}>{tabs}</ShellSectionsProvider>);
+    expect(screen.queryByRole("navigation", { name: "Pages du référentiel" })).toBeNull();
+    rerender(<ShellSectionsProvider value={new Set(["referentiel"])}>{tabs}</ShellSectionsProvider>);
+    expect(screen.getByRole("navigation", { name: "Pages du référentiel" })).toBeInTheDocument();
   });
 });

@@ -7,7 +7,7 @@ import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/secti
 
 export default function DashboardCataloguePage() {
   return (
-    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} />} header={
+    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Catalogue"
         description="Gérez les articles du catalogue et liez les lignes importées aux produits."
