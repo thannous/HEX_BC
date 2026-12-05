@@ -82,6 +82,8 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
     expect((await readOwnedLines(seeded.projectId)).find(row => row.id === line)?.quantity).toBe(2);
     await sendDialog.getByRole("checkbox", /vérifié le rapprochement/).check();
   }
+  // The confirmation names the items and the estimate, no longer the plan: the dialog shows which plan is sent.
+  await expect(sendDialog.getByText("sanitaires.pdf", { exact: true })).toBeVisible();
   await sendDialog.getByRole("button", /^Envoyer \d+ postes? dans /).click();
   // An unchanged DPGF quantity still receives its part and receipt. Only a line whose quantity changes receives focus.
   const landing = `/dashboard/estimates/${version}/edit${scenario === "rule" ? "" : `\\?focusItemId=${line}`}$`;

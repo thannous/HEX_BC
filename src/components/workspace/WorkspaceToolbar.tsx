@@ -89,17 +89,24 @@ export function WorkspaceTool({ value, label, icon, shortcut, disabled }: Readon
 }
 
 /** A one-off action of the toolbar: fit to view, undo… With `pressed`, a toggle the screen keeps (the assistant
- *  shown or hidden): announced as pressed and drawn in ink while it is on. */
-export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, onClick }: Readonly<ToolContentProps & {
-  pressed?: boolean;
-  onClick: () => void;
-}>) {
+ *  shown or hidden): announced as pressed and drawn in ink while it is on. With `expanded`, the tool opens a panel
+ *  (`controls` names it): announced as a disclosure, expanded or not, never as pressed, and drawn in ink while open. */
+export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, onClick }: Readonly<
+  ToolContentProps & {
+    pressed?: boolean;
+    expanded?: boolean;
+    /** The id of the panel an `expanded` tool opens. */
+    controls?: string;
+    onClick: () => void;
+  }>) {
+  const disclosure = expanded !== undefined;
   return (
     <ToolTooltip
       label={label}
       shortcut={shortcut}
       icon={icon}
-      trigger={<ToolbarButton disabled={disabled} onClick={onClick} aria-pressed={pressed} className={styles.tool} />}
+      trigger={<ToolbarButton disabled={disabled} onClick={onClick} aria-pressed={disclosure ? undefined : pressed}
+        aria-expanded={expanded} aria-controls={disclosure ? controls : undefined} className={styles.tool} />}
     />
   );
 }

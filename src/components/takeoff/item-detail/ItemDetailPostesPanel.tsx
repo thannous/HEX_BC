@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -44,6 +44,10 @@ type Props = {
   } | null;
   /** The review's previous and next items (its own buttons), or the keys of the list. */
   steps?: { previous: boolean; next: boolean; onStep: (step: -1 | 1) => void; hidden: boolean } | null;
+  /** Folded by the member; the detail opens it again before it gives the list the focus. Shown at every width until
+   *  then: the list holds the keyboard, so a narrow workspace does not fold it into a sheet's heading. */
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
 };
 
 /**
@@ -51,15 +55,13 @@ type Props = {
  * Entrée to the evidence, Échap back to the table, V E I F2 to decide), the review's items not found folded at its end,
  * and at its foot the review's previous and next, or the keys of the list.
  */
-export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps }: Props) {
+export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps,
+  collapsed, onCollapsedChange }: Props) {
   const selected = rows.some((row) => row.itemId === itemId);
-  // Shown at every width until the reader folds it: the list holds the keyboard (the detail opens with the focus on it),
-  // so a narrow workspace does not fold it into a sheet's heading as it folds the other panels.
-  const [collapsed, setCollapsed] = useState(false);
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
   const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
   return (
-    <WorkspacePanel title="Postes" count={count ?? undefined} collapsed={collapsed} onCollapsedChange={setCollapsed}
+    <WorkspacePanel title="Postes" count={count ?? undefined} collapsed={collapsed} onCollapsedChange={onCollapsedChange}
       footer={steps ? (steps.hidden ? null : (
         <>
           <Button variant="ghost" size="xs" disabled={!steps.previous} onClick={() => steps.onStep(-1)}>Précédent</Button>

@@ -33,7 +33,9 @@ export function DefinitionList({ items, className }: Readonly<{ items: Definitio
         // Terms are nodes, not keys: their place is their identity.
         <React.Fragment key={index}>
           <dt className="min-w-0 text-muted-foreground">{item.term}</dt>
-          <dd className={cn("m-0 text-end", item.mono === false ? null : "typo-data", TONE[item.tone ?? "default"])}>
+          {/* The tone as data too: a value to check is told by `data-tone`, not by its colour's class. */}
+          <dd data-tone={item.tone ?? "default"}
+            className={cn("m-0 text-end", item.mono === false ? null : "typo-data", TONE[item.tone ?? "default"])}>
             {item.value}
           </dd>
         </React.Fragment>

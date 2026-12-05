@@ -54,8 +54,8 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
   return (
     <>
       {tabs.length ? (
-        <WorkspaceTabs label="Plans du poste" tabs={tabs.map(({ value, label }) => ({ value, label, closable: false }))}
-          value={review ? review.planKey : earlier ? null : shown} onClose={() => undefined}
+        <WorkspaceTabs label="Plans du poste" tabs={tabs.map(({ value, label }) => ({ value, label }))}
+          value={review ? review.planKey : earlier ? null : shown}
           onValueChange={(value) => {
             const tab = tabs.find((entry) => entry.value === value);
             if (tab && !review) onPlan(tab.value, tab.jobId);

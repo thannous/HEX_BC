@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { isRightRefusal, useCompletions, type Completion, type CompletionTarget } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
@@ -265,7 +266,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   /** Shows another page of the plan (the question of a refusal names marks of the refused gesture's page). */
   showPage?: (page: number) => void;
   symbolSearchItemId?: string;
-  /** Whether the panel of the marks starts open: a workspace keeps it folded until its tool or a gesture opens it. */
+  /** Whether the marks' panel starts open (a workspace folds it); a guided symbol review in progress, whose keys live there, opens it. */
   defaultPanelOpen?: boolean;
   children: ReactNode;
 }) {
@@ -305,7 +306,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const [historyVersion, setHistoryVersion] = useState(0);
   const [refused, setRefused] = useState(false);
   const [dialog, setDialog] = useState<CountMarksDialog>(null);
-  const [panelOpen, setPanelOpen] = useState(defaultPanelOpen);
+  const reviewing = useCountSymbolReviewQueue()?.queue != null;
+  const [panelOpen, setPanelOpen] = useState(defaultPanelOpen || reviewing);
   // The items a mark of this answer may be given to: the other items of its reading, read from the server when the member
   // first asks to give one (whatever the table of items shows).
   const [destinations, setDestinations] = useState<Record<string, CountMarksTarget[]>>({});

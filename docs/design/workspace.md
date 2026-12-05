@@ -6,7 +6,7 @@ Le plan ou le document occupe toute la zone ; les outils flottent par-dessus dan
 
 | Emplacement | Rôle | Composant |
 |---|---|---|
-| `canvas` | Le dessin ou le document, sous tout le reste, avec pointeur, défilement et zoom, sur un fond pointillé | Celui de l'écran |
+| `canvas` | Le dessin ou le document, sous tout le reste, avec pointeur, défilement et zoom | Celui de l'écran |
 | `top` | Les documents ouverts, le long du bord haut ; ou les écrans d'un outil, en liens | `WorkspaceTabs` ou `WorkspaceNav` |
 | `topEnd` | En haut à droite : le nom de l'écran et son action principale | `WorkspaceStrip` |
 | `notice` | En haut au centre du canvas : un message sur le document, ou les faits d'une page sur un bandeau. Plusieurs s'empilent. | `WorkspaceNote`, `WorkspaceStrip` |
@@ -27,11 +27,11 @@ Avec l'assistant, le cadre offre une entrée à côté de la barre d'outils et, 
 - F6 passe au volet suivant (canvas, onglets, bandeau, panneaux de gauche puis de droite, barre d'outils) et Maj+F6 au précédent. Chaque volet retrouve son focus. La note n'est pas un volet : son bouton se joint par Tab.
 - Sans `onClose`, aucun onglet ne se ferme ; `name` donne à un onglet son nom accessible quand le libellé ne le distingue pas (deux pages d'un même plan).
 - Dans les onglets, les flèches déplacent le focus et Entrée ou Espace ouvre le document. Suppr ou la croix demande la fermeture : l'écran retire l'onglet, ou le garde pour confirmer. Le focus passe à l'onglet voisin, ou au canvas après le dernier. La croix ne sert qu'au pointeur : l'écran offre aussi la fermeture dans son menu.
-- La barre d'outils est un seul arrêt de tabulation, parcouru aux flèches. L'outil actif reste enfoncé ; l'infobulle montre son raccourci, lié par l'écran. Outre `WorkspaceToolButton` (`pressed` pour une bascule de l'écran), `WorkspaceToolLink` ouvre une page, `WorkspaceToolbarText` lit une position et `WorkspaceToolAction` pose une décision avec sa touche en indice ; `primary` la met à l'encre, une par écran. Désactivés, les outils restent atteignables (`aria-disabled`).
+- La barre d'outils est un seul arrêt de tabulation, parcouru aux flèches. L'outil actif reste enfoncé ; l'infobulle montre son raccourci, lié par l'écran. Outre `WorkspaceToolButton` (`pressed` : bascule ; `expanded`, `controls` : ouvre un panneau), `WorkspaceToolLink` ouvre une page, `WorkspaceToolbarText` lit une position et `WorkspaceToolAction` pose une décision avec sa touche en indice ; `primary` la met à l'encre, une par écran. Désactivés, les outils restent atteignables (`aria-disabled`).
 
 ## Panneaux
 
-Le titre nomme la région et la replie. `landmark="complementary"` en fait un aside (détail de la sélection). `count` s'affiche à côté et décrit le bouton sans le renommer. Le corps défile seul et reste monté une fois replié ; `footer` reste épinglé dessous et disparaît avec lui. Avec `persistKey`, le choix est conservé dans ce navigateur. Le contenu se compose avec `workspaceContent` : `bodyClassName={workspaceContent.body}`, des `section` à sous-titre, des lignes `row` de 36 px ; `flush` sans marge (colonnes, `.register-table`).
+Le titre nomme la région et la replie. `landmark="complementary"` en fait un aside. `count` s'affiche à côté et décrit le bouton sans le renommer. Le corps défile seul et reste monté une fois replié ; `footer` reste épinglé dessous et disparaît avec lui. Avec `persistKey`, ce navigateur garde le choix. `locked` le fige en disant pourquoi. Le contenu se compose avec `workspaceContent` : `bodyClassName={workspaceContent.body}`, des `section` à sous-titre, des lignes `row` de 36 px ; `flush` sans marge (colonnes, `.register-table`).
 
 ## Largeurs
 

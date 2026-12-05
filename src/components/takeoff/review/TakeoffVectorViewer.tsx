@@ -33,7 +33,7 @@ import { COUNT_FORMAT } from "@/lib/format/fr";
 import styles from "../AtelierTypography.module.css";
 import type { AtelierPanelName, AtelierPanels } from "../atelier/atelier-layout";
 import { useTakeoffToolView } from "../takeoff-tool-view";
-import { AtelierInspector, AtelierPlanToolbar, focusAtelierTool, VectorNetworkToggles } from "./AtelierVectorParts";
+import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTool, VectorNetworkToggles } from "./AtelierVectorParts";
 
 // Viewer of a takeoff job's vector reading (TI-662), in the takeoff review:
 // the plan page rendered by pdfjs in the browser, the centrelines of its
@@ -962,10 +962,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // in the end column, the tools under the plan. Escape cancels a trace, else folds the panel it is pressed in, else
   // closes the inspector; while the page is fullscreen the browser takes it to leave fullscreen.
   const { panels } = workshop;
-  const panelProps = (name: AtelierPanelName, forced = false) => ({
-    collapsed: !(forced || panels.open[name]),
-    onCollapsedChange: (collapsed: boolean) => { if (!forced) panels.set(name, !collapsed); },
-  });
+  const panelProps = (name: AtelierPanelName) => atelierPanelProps(name, panels, trace.active);
   const planShown = Boolean(reading && !readingStatus && !sourcePdf);
   return (
     <section data-workshop-viewer aria-label="Lecture vectorielle du plan" className={styles.viewer} onKeyDown={(event) => {
@@ -1002,7 +999,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             count={<span aria-live="polite">{shownItems} / {page?.items.length ?? 0} éléments affichés</span>}>
             <div className={workspaceContent.body}>{toggles(true)}</div>
           </WorkspacePanel>}
-          {planShown && <WorkspacePanel title={ATELIER_PANEL_TITLES.settings} {...panelProps("settings", trace.active)}>
+          {planShown && <WorkspacePanel title={ATELIER_PANEL_TITLES.settings} {...panelProps("settings")}>
             <div id="atelier-outils" data-workshop-tools data-tracing={trace.active || undefined} className={`${workspaceContent.body} ${styles.tools}`}>
               {settings}
             </div>

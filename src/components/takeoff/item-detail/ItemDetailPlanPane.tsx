@@ -333,7 +333,8 @@ export function ItemDetailPlanMessage({ plan, onRetry }: { plan: ItemDetailPlan;
   );
 }
 
-/** The plan in one column: its name, pages and zoom above the frame (the atelier's proof and count review). */
+/** The plan in one column: its name, pages and zoom above the frame. The affaire's quantity review (the workshop of
+ *  AffaireQuantityReview) shows it as the source PDF of a proof whose page has no vector reading. */
 export function ItemDetailPlanPane({ tools, layer, frameClassName, requestedMissing, ...options }: PlanOptions & {
   requestedMissing: boolean;
   frameClassName?: string;

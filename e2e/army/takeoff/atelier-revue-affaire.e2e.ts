@@ -264,13 +264,19 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         })).toBe(true);
       }
 
-      // A panel that opens or folds leaves the plan where it is.
+      // A panel that opens or folds leaves the plan where it is: the settings, then the posts one way and back.
       await settings.click();
       await expect(settings).toHaveAttribute("aria-expanded", "true");
       await expect.poll(planState).toEqual(shown);
       await settings.click();
       await expect(settings).toBeFocused();
       await expect(settings).toHaveAttribute("aria-expanded", "false");
+      await expect.poll(planState).toEqual(shown);
+      const postsOpen = await postsToggle.getAttribute("aria-expanded") === "true";
+      for (const open of [!postsOpen, postsOpen]) {
+        await setPanel(postsToggle, open);
+        await expect.poll(planState).toEqual(shown);
+      }
 
       // The midpoint of the real EF trunk must be a pointer target.
       await clickTrunk(ui);
@@ -563,6 +569,15 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expect(inspector).toBeHidden();
     };
     await start();
+    // While the trace goes, its settings stay open and the posts (whose links would leave the plan) folded: their
+    // headings stay reachable, disabled, and Enter on them changes nothing.
+    for (const [held, open] of [[settings, true], [postsToggle, false]] as const) {
+      await expect(held).toHaveAttribute("aria-disabled", "true");
+      await held.press("Enter");
+      await expect(held).toBeFocused();
+      await expect(held).toHaveAttribute("aria-expanded", String(open));
+    }
+    await expect(posts).toBeHidden();
     await panel.getByLabel(/^Motif/).fill("Tracé provisoire fictif");
     await browser.keyboard.press("Escape");
     await expect(panel.getByLabel(/^Motif/)).toHaveCount(0);

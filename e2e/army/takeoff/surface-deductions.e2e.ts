@@ -465,6 +465,8 @@ describe("Déductions de surface sur le plan", () => {
       await expect(sending.getByTestId(`item-send-line-${item}-dpgf`)).toContainText(/94 m[²2]/);
       const gap = sending.getByRole("checkbox", /vérifié le rapprochement/);
       if (await gap.count()) await gap.check();
+      // The confirmation names the items and the estimate, no longer the plan: the dialog shows which plan is sent.
+      await expect(sending.getByText(planB, { exact: true })).toBeVisible();
     }
     async function confirmRevisionB() {
       await switchRevision("right");
