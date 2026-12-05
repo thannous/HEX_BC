@@ -1,5 +1,5 @@
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
-import { hasPassageContent, prescriptionPassage } from "@/lib/takeoff/plan-reading-passages";
+import { hasPassageContent, prescriptionPassage, scopePassage } from "@/lib/takeoff/plan-reading-passages";
 import type {
   TakeoffObjective, TakeoffPreparation, TakeoffPreparationSnapshot, TakeoffPreparationSource, TakeoffPreparationUnknown,
 } from "@/lib/takeoff/preparation";
@@ -259,6 +259,19 @@ export function planReadingObjective(objective: TakeoffObjective) {
   };
 }
 
+/** A confirmed scope can include a proposal drawn from the dossier. Retain the same passages as from the CCTP. */
+export function planReadingScope(scope: TakeoffPreparation["scope"]) {
+  const passages = (values: string[]) => values.flatMap((value) => {
+    const transmitted = scopePassage(value);
+    return transmitted ? [transmitted] : [];
+  });
+  return {
+    ...(scope.buildings ? { buildings: passages(scope.buildings) } : {}),
+    lots: passages(scope.lots), networks: passages(scope.networks), levels: passages(scope.levels), zones: passages(scope.zones),
+    inclusions: passages(scope.inclusions), exclusions: passages(scope.exclusions), confirmed: scope.confirmed,
+  };
+}
+
 /**
  * The preparation as the free extraction's prompt may serialize it, an allow-list: the objective as a reading is asked
  * it, the member's scope, conventions and profile, the reservations a reading is told, and the pieces it receives:
@@ -278,7 +291,7 @@ export function planReadingPreparation(snapshot: TakeoffPreparationSnapshot, ref
     revision: snapshot.preparation_revision,
     ...planReadingObjective(preparation.objective),
     fromDossier: Boolean(preparation.provenance),
-    scope: preparation.scope,
+    scope: planReadingScope(preparation.scope),
     conventions: {
       ...preparation.conventions,
       calibration: calibration && (calibration.document_id === null

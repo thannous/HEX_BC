@@ -10,7 +10,7 @@ import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
 import type { Database } from "@/types/database";
 
 import { AssistantToolError, withUserFacingRefusals, type AssistantTool } from "./loop";
-import { assistantPageForContext, type AssistantPage } from "./page-context";
+import { assistantGuidePage, assistantPageForContext, assistantPageInfo, assistantPageTool, type AssistantPage, type AssistantPageDestination } from "./page-context";
 import type { AssistantSessionContext } from "./session-context";
 import type { voiceWorkflowEventSchema } from "./voice-contract";
 import {
@@ -20,10 +20,10 @@ import {
 } from "./workflow-contract";
 import { prepareAssistantMaterialCorrection, prepareAssistantMaterialDraft, readAssistantCctpReview } from "./workflow-server";
 import {
-  takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool, takeoffReviewReadTool, takeoffReviewStartTool,
+  takeoffDpgfProposalTool, takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool, takeoffReviewReadTool, takeoffReviewStartTool,
   type TakeoffReviewAction,
 } from "./takeoff-review-contract";
-import { readAssistantTakeoffGaps, readAssistantTakeoffRight } from "./takeoff-review-server";
+import { readAssistantTakeoffDpgf, readAssistantTakeoffGaps, readAssistantTakeoffRight } from "./takeoff-review-server";
 import {
   PRICING_ROUND_APPLY_REFUSAL, PRICING_ROUND_ENGINE_REFUSALS, PRICING_ROUND_LINE_CHANGED, pricingRoundChange, pricingRoundNextTool,
   pricingRoundOffersTool, pricingRoundPrepareTool, type PricingRoundAction,
@@ -75,7 +75,7 @@ export function toolForMember(member: AssistantPageMember, tool: AssistantTool |
 export function resolveAssistantPageScope(
   context: AssistantSessionContext, request: z.infer<typeof assistantPageRequestSchema>, member: Pick<AuthenticatedTenantContext, "tenantRole">,
 ): {
-  page: AssistantPage | undefined; selection?: AssistantPageSelection; materialProjectId?: string; materialBlocked?: AssistantMaterialDraftBlocked;
+  page: AssistantPage | undefined; guidePage?: AssistantPage; selection?: AssistantPageSelection; materialProjectId?: string; materialBlocked?: AssistantMaterialDraftBlocked;
   /** The open draft the page showed, on a page that may draft one; `buildAssistantPageTools` ignores it while a save waits. */
   materialDraft?: AssistantMaterialDraftView;
   takeoffProjectId?: string;
@@ -92,6 +92,7 @@ export function resolveAssistantPageScope(
   const material = request.materialDraftOnPage && canWriteTechnicians(member) ? materialProjectId : undefined;
   return {
     page,
+    guidePage: assistantGuidePage(context, page),
     selection: versionId
       ? { versionId, lineId: request.selectedLineId === undefined ? legacyLineId ?? null : request.selectedLineId }
       : undefined,
@@ -136,15 +137,15 @@ export async function resolveAssistantTakeoff(member: AssistantPageMember, proje
  * read together (each falls back to no tool on a refused read), then `buildAssistantPageTools` builds the tools on them.
  */
 export async function prepareAssistantPageTools(
-  scope: { takeoffProjectId?: string; takeoffItemId?: string | null; templates?: AssistantTemplatesScope; selection?: AssistantPageSelection },
-  options: Omit<Parameters<typeof buildAssistantPageTools>[0], "selection" | "takeoff" | "templates" | "pricing">,
+  scope: { guidePage?: AssistantPage; takeoffProjectId?: string; takeoffItemId?: string | null; templates?: AssistantTemplatesScope; selection?: AssistantPageSelection },
+  options: Omit<Parameters<typeof buildAssistantPageTools>[0], "selection" | "takeoff" | "templates" | "pricing" | "guidePage">,
 ) {
   const [takeoff, templates, pricing] = await Promise.all([
     resolveAssistantTakeoff(options.member, scope.takeoffProjectId, scope.takeoffItemId ?? null),
     resolveAssistantTemplates(options.member, scope.templates),
     resolveAssistantPricing(options.member, scope.selection, options.projectId),
   ]);
-  return buildAssistantPageTools({ ...options, selection: scope.selection, takeoff, templates, pricing });
+  return buildAssistantPageTools({ ...options, guidePage: scope.guidePage, selection: scope.selection, takeoff, templates, pricing });
 }
 
 /**
@@ -165,6 +166,8 @@ export function buildAssistantPageTools(options: {
   member: AssistantPageMember;
   /** The conversation's affaire, once checked. */
   projectId?: string;
+  guidePage?: AssistantPage;
+  recordGuideLink?(destination: AssistantPageDestination): string;
   selection?: AssistantPageSelection;
   /**
    * The conversation's line read (`lire_ligne_devis`), bound to its affaire, which re-checks the active member before
@@ -201,6 +204,22 @@ export function buildAssistantPageTools(options: {
   const voice = options.output === "voice";
   const tools: AssistantTool[] = [];
   const rules: string[] = [];
+  if (options.guidePage && !voice) {
+    const { next, ...guide } = assistantPageInfo(options.guidePage);
+    tools.push({
+      ...assistantPageTool,
+      activity: "Lecture de la page ouverte",
+      run: (args) => runForMember(member, async (current) => {
+        assistantPageTool.input.parse(args);
+        if ((next === "plans" || next === "metre") && !await isTakeoffEnabled(current.tenantId, { supabase: current.supabase })) {
+          return { page: guide.page, description: "Vérifiez les pièces de l’affaire avant d’ouvrir un devis." };
+        }
+        const lien = projectId && next ? options.recordGuideLink?.(next) : undefined;
+        return { ...guide, ...(lien ? { lien } : {}) };
+      }),
+    });
+    rules.push("Pour guider l’utilisateur sur l’écran ouvert ou indiquer la prochaine étape, appelle lire_page_assistant. Reprends son lien tel quel quand il est fourni. Pour savoir où en est l’affaire, vérifie aussi les données disponibles via les outils métier de la page. Ne déduis aucun choix métier de la description d’une page.");
+  }
   if (selection && readLine) {
     tools.push({
       ...selectedEstimateLineTool,
@@ -333,7 +352,26 @@ export function buildAssistantPageTools(options: {
         // The page may still refuse it (another item shown, a confirmation already open): only the screen says what opened.
         return { message: "La demande est envoyée à l’écran, qui dit s’il a ouvert la confirmation. Rien n’est enregistré : le métreur vérifie et confirme lui-même." };
       }),
+    }, {
+      ...takeoffDpgfProposalTool,
+      activity: "Lecture de la référence DPGF du poste",
+      run: (args, signal) => runForMember(member, async (current) => {
+        takeoffDpgfProposalTool.input.parse(args);
+        if (!takeoff.itemId) throw new AssistantToolError("Ouvrez la fiche du poste à comparer à la DPGF.");
+        if (await readAssistantTakeoffRight(current, takeoff.projectId) !== true) {
+          throw new AssistantToolError("Un opérateur du métré de l’affaire peut préparer cette saisie.");
+        }
+        const { proposal, canEnter } = await readAssistantTakeoffDpgf(takeoff.projectId, takeoff.itemId);
+        signal.throwIfAborted();
+        if (canEnter) act({ type: "prepare", gesture: "enter_quantity", itemId: takeoff.itemId, prefill: { dpgf: proposal } });
+        return {
+          source: "DPGF", quantite: proposal.quantity, unite: proposal.unit, reference: proposal.reference,
+          message: canEnter ? "Le chiffreur vérifie la source DPGF et confirme la saisie sur la fiche."
+            : "La saisie de ce poste n’est pas encore proposée par la fiche. La DPGF reste une proposition à vérifier.",
+        };
+      }),
     });
+    if (takeoff.canDecide) rules.push("Si l’utilisateur demande de proposer la quantité DPGF d’un poste sans mesure, appelle proposer_quantite_dpgf. Donne explicitement la source DPGF et invite le chiffreur à confirmer à l’écran si la fiche propose la saisie. Ce chiffre est une référence documentaire. Garde la mesure et le report en tant que données séparées.");
     rules.push("Pour la revue des écarts du métré de cette affaire : lire_ecarts_metre lit les écarts encore à vérifier (combien, où), "
       + "revoir_ecarts_metre lance la revue à l’écran, poste_suivant passe au poste suivant"
       + (takeoff.canDecide ? ", preparer_decision_poste ouvre la confirmation d’un geste sur le poste affiché. Mets un motif ou une quantité seulement si l’utilisateur l’a dit dans cette question." : ". Ce membre ne peut pas décider des postes.")

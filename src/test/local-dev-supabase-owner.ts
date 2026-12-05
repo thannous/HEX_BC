@@ -88,6 +88,63 @@ export function nativeStackRegistryId(projectRoot: string, branchContext = "ordi
   return digest.digest("hex");
 }
 
+export type RegistryShell = { shell: true; directories: string[] } | { shell: false; found: string };
+
+/**
+ * Whether a native registry entry is the shell its stack's `stack destroy`
+ * leaves. The pinned CLI (3.0) removes the entry's state.json, owner files and
+ * logs and empties its data/, but keeps the entry and data/ directories. Once
+ * a stack host is ready, it forks an orphan sweep that prunes such shells of
+ * other stacks (data/ alone, empty, ten minutes old): a shell goes when some
+ * other stack next starts. A shell holds directories only: they are returned
+ * deepest first (none once the entry is gone). Anything else is named
+ * relative to the entry: a file, a symbolic link (never followed) or a path
+ * that cannot be read.
+ */
+export function inspectRegistryShell(directory: string): RegistryShell {
+  const directories: string[] = [];
+  const pending = [""];
+  while (pending.length) {
+    const relative = pending.pop()!;
+    const target = path.join(directory, relative);
+    let names: string[];
+    try {
+      const stat = fs.lstatSync(target);
+      if (stat.isSymbolicLink()) return { shell: false, found: relative ? `holds the symbolic link ${relative}` : "the entry is a symbolic link" };
+      if (!stat.isDirectory()) return { shell: false, found: relative ? `holds ${relative}` : "the entry is not a directory" };
+      names = fs.readdirSync(target);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") continue; // removed meanwhile
+      return { shell: false, found: `${relative || "the entry"} unreadable (${code ?? "unknown error"})` };
+    }
+    directories.push(target);
+    for (const name of names.sort()) pending.push(path.join(relative, name));
+  }
+  // Every directory follows its parent: reversed, children come first.
+  return { shell: true, directories: directories.reverse() };
+}
+
+/**
+ * Removes a registry shell (`inspectRegistryShell`) one empty directory at a
+ * time, never recursively. Returns null once it is gone, or what it holds
+ * that is not an empty directory: something written meanwhile then stays.
+ */
+export function removeRegistryShell(directory: string): string | null {
+  const shell = inspectRegistryShell(directory);
+  if (!shell.shell) return shell.found;
+  for (const target of shell.directories) {
+    try { fs.rmdirSync(target); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") continue;
+      const now = inspectRegistryShell(directory);
+      return now.shell ? `${path.relative(directory, target) || "the entry"} not removed (${code ?? "unknown error"})` : now.found;
+    }
+  }
+  return null;
+}
+
 /** The private development project lies outside any Git repository and uses the default stack. */
 export const localDevStackRegistryId = (project: string) => nativeStackRegistryId(project);
 

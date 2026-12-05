@@ -15,7 +15,7 @@ import { readAssistantStream } from "@/lib/assistant/client-stream";
 import { assistantActionChips, assistantContextChip, type AssistantActionChip } from "@/lib/assistant/dock-presentation";
 import type { EstimateLineDetail } from "@/lib/assistant/line-card";
 import { ASSISTANT_TAKEOFF_DECISION_TOOL } from "@/lib/assistant/takeoff-decision-contract";
-import { assistantPageForPath } from "@/lib/assistant/page-context";
+import { assistantPageForPath, assistantPageTool } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import type { SendBlockersReading } from "@/lib/estimates/send-blockers";
@@ -45,7 +45,7 @@ import { type HomeAssistantAnswer, useHomeAssistantTool } from "./use-home-assis
 const storedMessage = z.object({
   id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(60_000), contextKey: z.string().max(500),
   sources: z.array(z.object({ label: z.string(), href: z.string().regex(/^\/dashboard(?:\/|$)/) })).max(8).optional(),
-  projectId: z.uuid().optional(), interrupted: z.boolean().optional(), planProof: z.literal(true).optional(),
+  projectId: z.uuid().optional(), interrupted: z.boolean().optional(), planProof: z.literal(true).optional(), pageGuide: z.literal(true).optional(),
   fileNames: z.array(z.string().max(180)).max(ASSISTANT_MAX_FILES).optional(),
   /** A written answer of the voice: shown in the conversation, never sent back to the model as history. */
   voice: z.boolean().optional(),
@@ -284,10 +284,10 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
       }
       setMessages((current) => current.filter(({ id }) => id !== userMessage.id));
     };
-    function addAnswer(id: string, body: string, sources?: AssistantSourceLink[], projectId?: string, interrupted?: boolean, planProof?: true) {
+    function addAnswer(id: string, body: string, sources?: AssistantSourceLink[], projectId?: string, interrupted?: boolean, planProof?: true, pageGuide?: true) {
       if (!body && !sources?.length) return;
       setMessages((current) => [...current, { id, role: "assistant" as const, text: body.slice(0, 60_000),
-        contextKey: turnKey, sources, projectId, interrupted, planProof }].slice(-MAX_SAVED_MESSAGES));
+        contextKey: turnKey, sources, projectId, interrupted, planProof, pageGuide }].slice(-MAX_SAVED_MESSAGES));
     }
     try {
       const encoded = await Promise.all(attachments.map(encodeFile));
@@ -329,7 +329,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
           if (analysisSnapshot && criterion) setWorkbookAction({ messageId: answerId, snapshot: analysisSnapshot, criterion });
           const answer = part.message?.content || text || (criterion ? "Le critère d’exclusion est prêt." : "");
           const planProof = part.message?.activity?.some(({ name, ok }) => ok && name === ASSISTANT_TAKEOFF_DECISION_TOOL) || undefined;
-          addAnswer(answerId, answer, part.sources, part.projectId, part.message?.status === "interrupted", planProof);
+          const pageGuide = part.message?.activity?.some(({ name, ok }) => ok && name === assistantPageTool.name) || undefined;
+          addAnswer(answerId, answer, part.sources, part.projectId, part.message?.status === "interrupted", planProof, pageGuide);
           const failure = part.message?.errorCode === "AI_KEY_CEILING" ? ASSISTANT_CEILING_MESSAGE : part.error?.message;
           if (failure) setError(failure);
           outcome = failure ? { erreur: failure } : answer.trim()
@@ -529,7 +530,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
       </div>
     ) } : { key: message.id, assistant: true, node: (
       <div className="space-y-2">
-        <AnswerText text={message.text} streaming={false} projectId={message.projectId} verified={Boolean(message.projectId)} planProof={message.planProof} />
+        <AnswerText text={message.text} streaming={false} projectId={message.projectId} verified={Boolean(message.projectId)} planProof={message.planProof} pageGuide={message.pageGuide} />
         {/* While the session runs, its readings are listed live below the conversation. */}
         {message.activities?.length && !voice.active ? <ul aria-label="Lectures de la voix" className="space-y-1 text-xs text-muted-foreground">
           {message.activities.map((activity, index) => <li key={index}>{activity}</li>)}

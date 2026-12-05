@@ -5,8 +5,9 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
-import { nativeStackRegistryId, registryIdPattern } from "../../src/test/local-dev-supabase-owner";
+import { inspectRegistryShell, nativeStackRegistryId, registryIdPattern, removeRegistryShell } from "../../src/test/local-dev-supabase-owner";
 import { BROWSER_RESTRICTED_LOCAL_PORTS } from "../../src/test/local-supabase-ci";
+import { nativeStackHostsFor } from "../../src/test/native-stack-guard";
 import { CALC_V3_FORBIDDEN_PORTS } from "./calc-v3-phases";
 import { sqlInventory } from "./local-recipe-common.mjs";
 
@@ -343,11 +344,17 @@ export function ownsRecordedProject(state: LoopState) {
   }
 }
 
+/** Whether `directory` is one this loop could have created: `prefix*` directly under the temporary directory. */
+export function isOwnedTemporaryDirectory(directory: string, prefix: string) {
+  const resolved = path.resolve(directory);
+  const name = path.basename(resolved);
+  return path.dirname(resolved) === path.resolve(os.tmpdir()) && name.startsWith(prefix) && name !== prefix;
+}
+
 /** Removes a directory this loop created under the temporary directory, nothing else. */
 export function removeOwnedTemporaryDirectory(directory: string, prefix: string) {
   const resolved = path.resolve(directory);
-  const temporary = path.resolve(os.tmpdir());
-  if (path.dirname(resolved) !== temporary || !path.basename(resolved).startsWith(prefix) || path.basename(resolved) === prefix) {
+  if (!isOwnedTemporaryDirectory(resolved, prefix)) {
     throw new Error(`Refusing to remove ${resolved}: not an owned ${prefix}* temporary directory.`);
   }
   fs.rmSync(resolved, { recursive: true, force: true });
@@ -370,12 +377,12 @@ export async function listeningPorts(ports: readonly number[], host = "127.0.0.1
   return results.filter((port): port is number => port !== null);
 }
 
-/** Ports still listening on any of `hosts` after up to ten one-second retries. */
-export async function waitForClosedPorts(ports: readonly number[], hosts: readonly string[] = ["127.0.0.1"]) {
+/** Ports still listening on any of `hosts` after up to ten retries, `retryDelayMs` apart (one second by default). */
+export async function waitForClosedPorts(ports: readonly number[], hosts: readonly string[] = ["127.0.0.1"], retryDelayMs = 1_000) {
   const probe = async () => [...new Set((await Promise.all(hosts.map((host) => listeningPorts(ports, host)))).flat())].sort((a, b) => a - b);
   let listening = await probe();
   for (let attempt = 0; listening.length && attempt < 10; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     listening = await probe();
   }
   return listening;
@@ -410,6 +417,14 @@ function expectedRegistryIds(rootDirectory: string): ReadonlySet<string> | null 
   return new Set([path.resolve(rootDirectory), canonicalPath(rootDirectory)].map((root) => nativeStackRegistryId(root)));
 }
 
+export interface RegistryScan {
+  registered: RegisteredStack | null;
+  /** Entries that may be this stack and whose identity could not be read. */
+  unreadable: string[];
+  /** Entries named after this root that hold no file: the shell its own `stack destroy` leaves. */
+  leftovers: string[];
+}
+
 /**
  * The native registry entry of the stack started with `--workdir rootDirectory`,
  * and every entry whose identity could not be read and that may be it. The
@@ -421,16 +436,23 @@ function expectedRegistryIds(rootDirectory: string): ReadonlySet<string> | null 
  * name that is none of the ids this root hashes to (`expectedRegistryIds`).
  * Every other session's `stack destroy` leaves such a leftover (an empty
  * `data/`, no state.json); reporting it would leave this stack's cleanup
- * unproven forever. Any other name, or a root whose ids cannot be computed,
- * keeps the entry reported. Plain files (the registry lock) are not entries.
+ * unproven forever. The same shell named after this root, without state.json
+ * and holding no file (`inspectRegistryShell`), is listed apart, as a leftover
+ * `proveStackDestroyed` removes, but only for a root this loop could have
+ * created (`isOwnedTemporaryDirectory`): a state's recorded root is not
+ * otherwise validated, so the shell of any other root stays unreadable. One
+ * holding a file stays unreadable too, with what it holds. Any other name, or
+ * a root whose ids cannot be computed, keeps the entry reported. Plain files
+ * (the registry lock) are not entries.
  */
-export function inspectRegistry(rootDirectory: string, registry = SUPABASE_STACK_REGISTRY) {
+export function inspectRegistry(rootDirectory: string, registry = SUPABASE_STACK_REGISTRY): RegistryScan {
   const unreadable: string[] = [];
+  const leftovers: string[] = [];
   let names: string[];
   try { names = fs.readdirSync(registry); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { registered: null, unreadable };
-    return { registered: null, unreadable: [`${registry} (${errorCode(error)})`] };
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { registered: null, unreadable, leftovers };
+    return { registered: null, unreadable: [`${registry} (${errorCode(error)})`], leftovers };
   }
   const wanted = canonicalPath(rootDirectory);
   const wantedIds = expectedRegistryIds(rootDirectory);
@@ -448,9 +470,16 @@ export function inspectRegistry(rootDirectory: string, registry = SUPABASE_STACK
     let entry: { identity?: { projectRoot?: unknown }; ports?: unknown } | null;
     try { entry = JSON.parse(fs.readFileSync(path.join(directory, "state.json"), "utf8")); }
     catch (error) {
+      const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
       // Removed by its own `stack destroy` meanwhile: no longer an entry.
-      if ((error as NodeJS.ErrnoException).code === "ENOENT" && !fs.existsSync(directory)) continue;
-      if (!foreign(name)) unreadable.push(`${name} (state.json: ${errorCode(error)})`);
+      if ((missing && !fs.existsSync(directory)) || foreign(name)) continue;
+      if (missing && wantedIds?.has(name) && isOwnedTemporaryDirectory(rootDirectory, SUPABASE_PROJECT_PREFIX)) {
+        const shell = inspectRegistryShell(directory);
+        if (!shell.shell) unreadable.push(`${name} (state.json: ENOENT; ${shell.found})`);
+        else if (shell.directories.length) leftovers.push(name);
+        continue;
+      }
+      unreadable.push(`${name} (state.json: ${errorCode(error)})`);
       continue;
     }
     const projectRoot = entry?.identity?.projectRoot;
@@ -462,9 +491,9 @@ export function inspectRegistry(rootDirectory: string, registry = SUPABASE_STACK
     const api = Array.isArray(entry?.ports)
       ? (entry.ports as Array<{ key?: unknown; port?: unknown } | null>).find((port) => port?.key === "api")
       : undefined;
-    return { registered: { id: name, directory, apiPort: Number.isSafeInteger(api?.port) ? api!.port as number : null }, unreadable };
+    return { registered: { id: name, directory, apiPort: Number.isSafeInteger(api?.port) ? api!.port as number : null }, unreadable, leftovers };
   }
-  return { registered: null, unreadable };
+  return { registered: null, unreadable, leftovers };
 }
 
 /** The readable native registry entry of the stack started with `--workdir rootDirectory`. */
@@ -481,37 +510,104 @@ export function findRegisteredStack(rootDirectory: string, registry = SUPABASE_S
 export function ownsRegisteredStack(state: LoopState, registered: RegisteredStack) {
   const stack = state.stack;
   if (!stack || !stack.projectId.startsWith(`miaouffrage-ci-${state.supervisor.pid}-`)) return false;
-  const resolved = path.resolve(stack.rootDirectory);
-  const name = path.basename(resolved);
-  return path.dirname(resolved) === path.resolve(os.tmpdir()) && name.startsWith(SUPABASE_PROJECT_PREFIX) &&
-    name !== SUPABASE_PROJECT_PREFIX && registered.apiPort !== null && stack.ports.includes(registered.apiPort);
+  return isOwnedTemporaryDirectory(stack.rootDirectory, SUPABASE_PROJECT_PREFIX) &&
+    registered.apiPort !== null && stack.ports.includes(registered.apiPort);
 }
 
-export interface StackProof { projectDirectoryRemoved: boolean; registryEntryRemoved: boolean; portsClosed: boolean; problems: string[] }
+export interface StackProof {
+  projectDirectoryRemoved: boolean;
+  registryEntryRemoved: boolean;
+  portsClosed: boolean;
+  /** Registry ids of this stack whose teardown shell the proof removed. */
+  leftoversRemoved: string[];
+  problems: string[];
+}
+
+export interface StackProofOptions {
+  /** This user's native stack hosts that may serve one of these registry ids (default `nativeStackHostsFor`). */
+  stackHosts?: (registryIds: ReadonlySet<string>) => string[];
+  /** Pause before a port probe, a registry read or a stack-host read is repeated, in milliseconds (default 1,000). */
+  retryDelayMs?: number;
+}
+
+/**
+ * Removes this stack's teardown shells (`inspectRegistry` leftovers) once no
+ * native stack host names them, read up to five times a pause apart (a host
+ * may still be exiting). Returns the shells removed and the problems left,
+ * one per shell kept.
+ */
+async function removeOwnLeftovers(
+  leftovers: readonly string[], registry: string, options: StackProofOptions,
+): Promise<{ removed: string[]; problems: string[] }> {
+  const stackHosts = options.stackHosts ?? ((ids: ReadonlySet<string>) => nativeStackHostsFor(ids));
+  const ids = new Set(leftovers);
+  let hosts: string[];
+  try {
+    hosts = stackHosts(ids);
+    for (let attempt = 1; hosts.length && attempt < 5; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, options.retryDelayMs ?? 1_000));
+      hosts = stackHosts(ids);
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { removed: [], problems: leftovers.map((id) => `native registry entry ${id} kept: its native stack hosts could not be listed (${reason}), cleanup unproven`) };
+  }
+  if (hosts.length) {
+    return { removed: [], problems: leftovers.map((id) => `native registry entry ${id} kept: a native stack host may still serve it (${hosts.join(", ")}), cleanup unproven`) };
+  }
+  const removed: string[] = [];
+  const problems: string[] = [];
+  for (const id of leftovers) {
+    const found = removeRegistryShell(path.join(registry, id));
+    if (found === null) removed.push(id);
+    else problems.push(`native registry entry ${id} (state.json: ENOENT; ${found}) is unreadable, so it may be this stack: cleanup unproven`);
+  }
+  return { removed, problems };
+}
 
 /**
  * A stack is destroyed only once its workdir, its native registry entry and
  * every recorded port are gone. A registry entry that cannot be read and whose
  * name does not prove it another root's (`inspectRegistry`) may be that stack,
  * so it leaves the destruction unproven; it is read once more after a second,
- * in case another session's CLI was writing it.
+ * in case another session's CLI was writing it. The shell this stack's own
+ * `stack destroy` leaves (named after its root, no state.json, no file) is
+ * removed, one empty directory at a time, only once all else holds: workdir
+ * gone, no other entry that may be this stack, ports closed and no native
+ * stack host naming it. Until then it is kept and the entry counts as present.
  */
-export async function proveStackDestroyed(stack: LoopState["stack"], registry = SUPABASE_STACK_REGISTRY): Promise<StackProof> {
-  const listening = await waitForClosedPorts(stack?.ports ?? []);
+export async function proveStackDestroyed(
+  stack: LoopState["stack"], registry = SUPABASE_STACK_REGISTRY, options: StackProofOptions = {},
+): Promise<StackProof> {
+  const listening = await waitForClosedPorts(stack?.ports ?? [], undefined, options.retryDelayMs);
   const projectDirectoryRemoved = !stack || !fs.existsSync(stack.rootDirectory);
-  let scan = stack ? inspectRegistry(stack.rootDirectory, registry) : { registered: null, unreadable: [] as string[] };
+  let scan: RegistryScan = stack ? inspectRegistry(stack.rootDirectory, registry) : { registered: null, unreadable: [], leftovers: [] };
   if (stack && !scan.registered && scan.unreadable.length) {
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await new Promise((resolve) => setTimeout(resolve, options.retryDelayMs ?? 1_000));
     scan = inspectRegistry(stack.rootDirectory, registry);
   }
-  const { registered, unreadable } = scan;
+  const { registered, unreadable, leftovers } = scan;
+  const restProven = projectDirectoryRemoved && !registered && unreadable.length === 0 && listening.length === 0;
+  const { removed, problems: leftoverProblems } = !leftovers.length ? { removed: [], problems: [] }
+    : restProven ? await removeOwnLeftovers(leftovers, registry, options)
+      : {
+        removed: [],
+        problems: leftovers.map((id) => `native registry entry ${id} (the empty shell of its stack destroy) kept until the rest of the cleanup is proven`),
+      };
   const problems = [
     ...(projectDirectoryRemoved ? [] : ["project directory remains"]),
     ...(registered ? [`native registry entry ${registered.id} remains (stack data kept)`] : []),
     ...unreadable.map((entry) => `native registry entry ${entry} is unreadable, so it may be this stack: cleanup unproven`),
+    ...leftoverProblems,
     ...(listening.length ? [`ports still listening: ${listening.join(", ")}`] : []),
   ];
-  return { projectDirectoryRemoved, registryEntryRemoved: !registered && unreadable.length === 0, portsClosed: listening.length === 0, problems };
+  return {
+    projectDirectoryRemoved,
+    registryEntryRemoved: !registered && unreadable.length === 0 && leftoverProblems.length === 0,
+    portsClosed: listening.length === 0,
+    leftoversRemoved: removed,
+    problems,
+  };
 }
 
 /** `appPortClosed` is null when the loop owned no listener on its application port, which was then not probed. */
@@ -538,11 +634,13 @@ export async function appPortClosedOnLoopbacks(appPort: number) {
  * `next start` can outlive the supervisor. Otherwise the loop owns no
  * listener on that port, which another process may use: it is not probed.
  */
-export async function proveLoopClosed(state: Pick<LoopState, "stack" | "appOrigin" | "journeysStartedAt">, registry = SUPABASE_STACK_REGISTRY): Promise<LoopClosureProof> {
-  if (state.journeysStartedAt === undefined) return { ...await proveStackDestroyed(state.stack, registry), appPortClosed: null };
+export async function proveLoopClosed(
+  state: Pick<LoopState, "stack" | "appOrigin" | "journeysStartedAt">, registry = SUPABASE_STACK_REGISTRY, options: StackProofOptions = {},
+): Promise<LoopClosureProof> {
+  if (state.journeysStartedAt === undefined) return { ...await proveStackDestroyed(state.stack, registry, options), appPortClosed: null };
   const appPort = loopAppPort(state.appOrigin);
   const [stack, appPortClosed] = await Promise.all([
-    proveStackDestroyed(state.stack, registry),
+    proveStackDestroyed(state.stack, registry, options),
     appPort === null ? Promise.resolve(false) : appPortClosedOnLoopbacks(appPort),
   ]);
   const problem = appPort === null

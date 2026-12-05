@@ -100,9 +100,9 @@ export function buildAssistantTools(scope: {
     },
     {
       name: ASSISTANT_TAKEOFF_DECISION_TOOL, activity: "Lecture du report de la quantité depuis le métré",
-      description: "Pour expliquer pourquoi une quantité a été retenue ou reportée au devis, lis le dernier report direct confirmé de cette ligne. Il donne la référence DPGF au moment du report, le mesuré, le retenu, ce qui a été écrit et la quantité actuelle du devis. Indique si la source est à revoir. Si une citation est fournie, reprends-la telle quelle pour ouvrir la page du plan d’origine.",
+      description: "Pour expliquer pourquoi une quantité a été retenue ou reportée au devis, lis les faits confirmés sur le report et la contribution dont elle provient. Il donne la référence DPGF au moment du report, le mesuré, le retenu, ce qui a été écrit et la quantité actuelle du devis. Indique si la source est à revoir. Si une citation est fournie, reprends-la telle quelle pour ouvrir la page du plan d’origine.",
       input: assistantTakeoffDecisionInput,
-      run: (input) => withUserFacingRefusals(() => readAssistantTakeoffDecision(scope.projectId, assistantTakeoffDecisionInput.parse(input), documents)),
+      run: (input) => withUserFacingRefusals(() => readAssistantTakeoffDecision(scope.projectId, assistantTakeoffDecisionInput.parse(input), documents, scope.output)),
     },
     {
       name: "lire_metre", activity: "Lecture du métré",
@@ -180,5 +180,5 @@ export function buildAssistantTools(scope: {
       run: () => readAffaireBriefAndRegister(scope.projectId),
     },
   ];
-  return scope.output === "voice" ? tools.filter(({ name }) => name !== ASSISTANT_TAKEOFF_DECISION_TOOL) : tools;
+  return tools;
 }

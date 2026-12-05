@@ -62637,6 +62637,38 @@
                 ],
                 "additionalProperties": false,
                 "description": "Catégorie choisie une fois pour la sélection, et sa note."
+              },
+              "dpgf_proposal": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 999999999.999999
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16
+                  },
+                  "reference": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "quantity",
+                  "unit",
+                  "reference"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

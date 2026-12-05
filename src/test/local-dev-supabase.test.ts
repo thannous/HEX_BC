@@ -184,6 +184,48 @@ describe("persistent local development Supabase", () => {
     expect(fs.existsSync(path.dirname(ownerFile))).toBe(false);
   });
 
+  it.each([
+    ["an empty entry", []],
+    ["nested empty directories", ["data/base/pg_wal"]],
+    ["logs/ beside data/", ["data", "logs"]],
+  ])("counts its own entry holding %s, no file, as destroyed, and leaves it in place", async (_shape, directories) => {
+    await run(["start"]);
+    const entryDirectory = path.dirname(registryFile);
+    fs.unlinkSync(registryFile);
+    for (const nested of directories) fs.mkdirSync(path.join(entryDirectory, nested), { recursive: true });
+    const before = fs.readdirSync(entryDirectory, { recursive: true }).map(String).sort();
+    commands.length = 0;
+
+    await run(["destroy", "--yes"]);
+
+    expect(commands).toEqual([]);
+    expect(fs.existsSync(path.dirname(ownerFile))).toBe(false);
+    // The CLI's own sweep prunes the shell; this path deletes nothing of it.
+    expect(fs.readdirSync(entryDirectory, { recursive: true }).map(String).sort()).toEqual(before);
+  });
+
+  it.each([
+    ["a symbolic link", (entryDirectory: string) => fs.symlinkSync("elsewhere", path.join(entryDirectory, "data"))],
+    ["a file", (entryDirectory: string) => {
+      fs.mkdirSync(path.join(entryDirectory, "data"));
+      fs.writeFileSync(path.join(entryDirectory, "data", "PG_VERSION"), "17\n");
+    }],
+    ["owner.lock", (entryDirectory: string) => fs.writeFileSync(path.join(entryDirectory, "owner.lock"), "")],
+  ])("refuses its own entry without state.json that holds %s", async (_shape, add) => {
+    await run(["start"]);
+    const entryDirectory = path.dirname(registryFile);
+    fs.unlinkSync(registryFile);
+    add(entryDirectory);
+    const before = fs.readdirSync(entryDirectory, { recursive: true }).map(String).sort();
+    commands.length = 0;
+
+    await expect(run(["destroy", "--yes"])).rejects.toThrow(/identity/);
+
+    expect(commands).toEqual([]);
+    expect(fs.existsSync(ownerFile)).toBe(true);
+    expect(fs.readdirSync(entryDirectory, { recursive: true }).map(String).sort()).toEqual(before);
+  });
+
   it("preserves the project and registry data when state is missing from a nonempty stack", async () => {
     await run(["start"]);
     fs.unlinkSync(registryFile);

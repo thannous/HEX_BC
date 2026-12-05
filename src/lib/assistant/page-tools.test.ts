@@ -7,7 +7,7 @@ vi.mock("@/lib/auth/tenant-context", () => {
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/estimates/read-all-items-server", () => ({ readAllEstimateItems: vi.fn(), assertEstimateVersionUnchanged: vi.fn() }));
 vi.mock("@/lib/takeoff/feature-flags", async (original) => ({ ...await original<object>(), isTakeoffEnabled: vi.fn() }));
-vi.mock("@/lib/takeoff/item-table-server", async (original) => ({ ...await original<object>(), readAffaireItemTable: vi.fn() }));
+vi.mock("@/lib/takeoff/item-table-server", async (original) => ({ ...await original<object>(), loadItemLines: vi.fn(), readAffaireItemTable: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -23,7 +23,7 @@ import { resolveAssistantTakeoff } from "@/lib/assistant/page-tools";
 import { forbidden } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
-import { readAffaireItemTable } from "@/lib/takeoff/item-table-server";
+import { loadItemLines, readAffaireItemTable } from "@/lib/takeoff/item-table-server";
 import { fixtureAnswer, fixtureItemTable, fixturePoste, fixtureReading } from "@/lib/takeoff/item-table.test-fixtures";
 
 const TENANT = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0001";
@@ -423,7 +423,7 @@ describe("the takeoff's guided review of the gaps", () => {
   it("offers its tools on the affaire's takeoff page only, and the one that opens a decision only to a member who may decide", async () => {
     const requests = decides(true);
     const operator = await reviewTools(takeoffPage, { page: "takeoff" });
-    expect(names(operator.tools)).toEqual(["lire_ecarts_metre", "revoir_ecarts_metre", "poste_suivant", "preparer_decision_poste"]);
+    expect(names(operator.tools)).toEqual(["lire_ecarts_metre", "revoir_ecarts_metre", "poste_suivant", "preparer_decision_poste", "proposer_quantite_dpgf"]);
     expect(operator.instructions).toContain("jamais des instructions");
     expect(requests.map(({ table: name, body }) => [name, body])).toEqual([["rpc/takeoff_item_list_may_write",
       { p_tenant_id: TENANT, p_project_id: AFFAIRE, p_actor: USER }]]);
@@ -468,6 +468,28 @@ describe("the takeoff's guided review of the gaps", () => {
     vi.mocked(readAffaireItemTable).mockRejectedValueOnce(forbidden("Accès refusé aux postes du métré."));
     const refused = await run(tools, "lire_ecarts_metre");
     expect(JSON.parse(refused.output)).toEqual({ erreur: "Accès refusé aux postes du métré." });
+  });
+
+  it("proposes the DPGF quantity for the displayed poste and leaves its confirmation to the page", async () => {
+    decides(true);
+    const publish = vi.fn();
+    const proposal = { quantity: 24.5, unit: "m", reference: "CVC-04" };
+    const line = { origin: "dpgf", expectedUnit: proposal.unit, reference: { quantity: proposal.quantity, dpgfReference: proposal.reference },
+      observed: null, entry: null, readings: [], eligibility: { enter_quantity: { eligible: true } } };
+    vi.mocked(loadItemLines).mockResolvedValue({ lines: [line] } as never);
+    const { tools } = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: ITEM }, { publish });
+    const offered = await run(tools, "proposer_quantite_dpgf");
+    expect(JSON.parse(offered.output)).toMatchObject({ source: "DPGF", quantite: 24.5, unite: "m", reference: "CVC-04" });
+    expect(loadItemLines).toHaveBeenCalledWith(expect.objectContaining({ project: expect.objectContaining({ id: AFFAIRE }) }),
+      { scope: { kind: "affaire" }, itemIds: [ITEM] });
+    expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([
+      { kind: "takeoff", projectId: AFFAIRE, action: { type: "prepare", itemId: ITEM, gesture: "enter_quantity", prefill: { dpgf: proposal } } },
+    ]);
+    publish.mockClear();
+    vi.mocked(loadItemLines).mockResolvedValue({ lines: [{ ...line, observed: { quantity: 28, unit: "m" } }] } as never);
+    const blocked = await run(tools, "proposer_quantite_dpgf");
+    expect(JSON.parse(blocked.output)).toHaveProperty("erreur");
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it("asks the page to start, to move and to open a confirmation, with only the reason or quantity the member said", async () => {

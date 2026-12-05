@@ -12,7 +12,7 @@ import {
   foreignCheckoutReason, inspectLoopState, type LoopBuild, loopAppPort, type LoopState, type LoopStateStore,
   markIterationArchive, ownsRecordedProject, ownsRegisteredStack, parseDevLoopArguments, probeSupervisor,
   proveLoopClosed, readBuildId, readBuildManifest, readLoopState, removeOwnedTemporaryDirectory, sha256,
-  stackInputsDigest, SUPABASE_PROJECT_PREFIX, SUPABASE_STACK_REGISTRY, supervisorModulesDigest, writeLoopState,
+  type StackProofOptions, stackInputsDigest, SUPABASE_PROJECT_PREFIX, SUPABASE_STACK_REGISTRY, supervisorModulesDigest, writeLoopState,
 } from "./dev-loop-state";
 import { buildSourceEvidence, untrackedJourneyInputs } from "./local-recipe-common.mjs";
 
@@ -372,6 +372,8 @@ export interface CleanupDependencies {
   supabase?: (args: string[]) => void;
   /** The native runtime's stack registry. */
   registry?: string;
+  /** How the closure proof lists stack hosts and paces its rereads. */
+  proof?: StackProofOptions;
 }
 
 /**
@@ -425,7 +427,8 @@ export async function cleanUpAbandonedLoop(statePath: string, state: LoopState, 
     try { removeOwnedTemporaryDirectory(path.dirname(state.socket), DEV_LOOP_SOCKET_PREFIX); }
     catch (error) { errors.push(error instanceof Error ? error.message : String(error)); }
   }
-  const proof = await proveLoopClosed(state, registry);
+  const proof = await proveLoopClosed(state, registry, dependencies.proof);
+  for (const id of proof.leftoversRemoved) notes.push(`removed native registry entry ${id}: the empty directories its stack destroy left`);
   errors.push(...proof.problems);
   if (errors.length) writeLoopState(statePath, { ...state, status: "cleanup-failed", expiresAt: null, error: errors.join("; ") });
   else fs.rmSync(statePath, { force: true });

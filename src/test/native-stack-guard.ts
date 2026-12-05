@@ -73,11 +73,17 @@ export function nativeStackLimit(environment: Readonly<Record<string, string | u
   return Number(value);
 }
 
-function listUserProcesses() {
-  const result = spawnSync("ps", ["-U", String(process.getuid?.() ?? os.userInfo().uid), "-o", "pid=,ppid=,command="], {
+/**
+ * This user's processes as `pid ppid command` lines. `-ww` (BSD and procps
+ * alike) lifts any width limit, so a COLUMNS in the environment cannot cut a
+ * command line before what the callers match in it. `purpose` names, in a
+ * failure, what the listing was for.
+ */
+export function listUserProcesses(purpose = "count native runs") {
+  const result = spawnSync("ps", ["-ww", "-U", String(process.getuid?.() ?? os.userInfo().uid), "-o", "pid=,ppid=,command="], {
     encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 10_000,
   });
-  if (result.error || result.status !== 0) throw new Error("Could not list this user's processes to count native runs");
+  if (result.error || result.status !== 0) throw new Error(`Could not list this user's processes to ${purpose}`);
   return result.stdout.split("\n").filter(Boolean);
 }
 
@@ -174,6 +180,28 @@ function currentStackHostIdentity(args: string) {
   if (saved === null || starting === null || (saved && starting && canonical(saved) !== canonical(starting))) return;
   const root = saved ?? starting;
   if (root) return { root, registryId: stackId };
+}
+
+const REGISTRY_ID = /(?<![a-f0-9])[a-f0-9]{64}(?![a-f0-9])/g;
+
+/**
+ * This user's native stack hosts that may still serve one of `registryIds`:
+ * each host whose command line names one of them (the pinned CLI passes the
+ * stack id, and a startup file under its registry entry), and each that names
+ * no registry id at all, which cannot be told apart. A host naming only other
+ * ids serves another stack. Throws when the processes cannot be listed.
+ */
+export function nativeStackHostsFor(
+  registryIds: ReadonlySet<string>, listProcesses: () => string[] = () => listUserProcesses("find the native stack hosts of a registry entry"),
+) {
+  return processEntries(listProcesses()).flatMap(({ pid, command }) => {
+    const host = /^(.+?) __supabase_stack_host__ (.*)$/.exec(command);
+    if (!host || path.basename(host[1]) !== "supabase") return [];
+    const named = host[2].match(REGISTRY_ID) ?? [];
+    const served = named.find((id) => registryIds.has(id));
+    if (named.length && !served) return [];
+    return [`PID ${pid ?? "unknown"} (${served ? `stack ${served.slice(0, 12)}` : "identity unavailable"})`];
+  });
 }
 
 /** Workdirs of native stack hosts, with an opaque fallback for unknown formats. */

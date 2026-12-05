@@ -69,6 +69,7 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
     const snapshot = confirmedPreparationFixture();
     snapshot.preparation.objective = "measure_all";
     snapshot.preparation.scope.networks = ["EF", "ECS"];
+    snapshot.preparation.scope.inclusions.push("Bouches de soufflage DN 125");
     snapshot.preparation.conventions.calibration = { document_id: "doc-calibration-secret", page: 2, reference_length: 5,
       reference_unit: "m", measured_span: 120, measured_span_unit: "pdf_points" };
     snapshot.preparation.conventions.purchase = { deductions: "Déduire les trémies", waste_percent: 5, rounding: "au mètre", packaging: "" };
@@ -81,8 +82,9 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
     const sent = getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Plan RDC.pdf", preparation: snapshot });
 
     for (const hidden of ["doc-calibration-secret", "doc-reservation-secret", "unknown-secret-id", "Camille Exemple", "fixture-document",
-      "Quantités fictives.csv", "CCTP fictif.pdf", "11111111-1111-4111-8111-111111111111"]) expect(sent).not.toContain(hidden);
-    for (const shown of ["measure_all", "EF", "Quantités documentaires du dossier fictif", "Variantes non retenues", "Déduire les trémies",
+      "Quantités fictives.csv", "CCTP fictif.pdf", "11111111-1111-4111-8111-111111111111",
+      "Quantités documentaires du dossier fictif"]) expect(sent).not.toContain(hidden);
+    for (const shown of ["measure_all", "EF", "Bouches de soufflage DN 125", "Variantes non retenues", "Déduire les trémies",
       "Le bouclage ECS est-il compris ?", "Oui, jusqu’aux nourrices."]) expect(sent).toContain(shown);
   });
 

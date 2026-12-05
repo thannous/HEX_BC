@@ -225,6 +225,7 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
     const today = parisToday();
     const pageTools = await prepareAssistantPageTools(pageScope ?? {}, {
       member: context, projectId: project.id, materialProjectId: pageScope?.materialProjectId,
+      recordGuideLink: (destination) => documents.recordGuideLink(destination),
       materialBlocked: pageScope?.materialBlocked, materialDraft: pageScope?.materialDraft,
       readLine: toolForMember(context, reads.find(({ name }) => name === "lire_ligne_devis")), question: prepared.question.content, today, output: "text",
       publish: emit,

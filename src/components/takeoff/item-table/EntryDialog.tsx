@@ -7,13 +7,14 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import type { ItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import { entryDestination, entryPlans, groupEntryCommands, type EntryChoiceItem } from "@/lib/takeoff/item-entry-choice";
 import type { ItemTableScope } from "@/lib/takeoff/item-table";
 import { fetchFrozenItemSelection, itemReviewStaleLines, sendItemReviewCommand } from "@/lib/takeoff/item-table-client";
 import type { ItemReviewResult, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { formatItemCount, formatEntryQuantity, ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
 import { noteText } from "@/lib/takeoff/rules/verification";
-import { HYPOTHESIS_NOTE, QUANTITY_ENTRY_CATEGORIES, quantityEntryError, type QuantityEntryCategory } from "@/lib/takeoff/quantity-entry";
+import { HYPOTHESIS_NOTE, QUANTITY_ENTRY_CATEGORIES, quantityEntryError, type QuantityEntry, type QuantityEntryCategory } from "@/lib/takeoff/quantity-entry";
 import { EntryBatchResult, type EntryBatch } from "./EntryBatchResult";
 import { confirmOnEnter } from "./ItemTableGestureDialogs";
 import { PARIS_DATE_TIME_FORMAT as date } from "@/lib/format/fr";
@@ -21,8 +22,8 @@ import { PARIS_DATE_TIME_FORMAT as date } from "@/lib/format/fr";
 const CATEGORIES = Object.keys(QUANTITY_ENTRY_CATEGORIES) as QuantityEntryCategory[];
 type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
 
-export function EntryDialog({ projectId, viewScope, values, resume, onClose, onRefused, onFinished }: {
-  projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; onClose: () => void;
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, onClose, onRefused, onFinished }: {
+  projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; onClose: () => void;
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
@@ -68,10 +69,11 @@ export function EntryDialog({ projectId, viewScope, values, resume, onClose, onR
   const scopeId = useId();
   const categoryId = useId();
   const noteId = useId();
-  const [category, setCategory] = useState<QuantityEntryCategory | "">("");
-  const [note, setNote] = useState("");
+  const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : "");
+  const provenance = dpgf?.reference ? "Source DPGF · " + dpgf.reference : "Source DPGF";
+  const [note, setNote] = useState(dpgf ? provenance : "");
   const text = noteText(note);
-  const entry = category ? { category, ...(text ? { note: text } : {}) } : null;
+  const entry: QuantityEntry | null = category ? { category, ...(text ? { note: text } : {}) } : null;
   const invalid = entry && quantityEntryError(entry);
   const complete = entry && !invalid && rows.some(r => r.destination) && rows.every(r => r.destination || r.keepDraft);
   const replacements = rows.filter(r => r.destination?.existing).length;
@@ -94,7 +96,8 @@ export function EntryDialog({ projectId, viewScope, values, resume, onClose, onR
         destination: key === "affaire" ? "Toute l’affaire" : item.plans.find(p => p.key === key)?.name ?? "Brouillon sans portée",
         state: "Non envoyé" })),
       remaining: groupEntryCommands(rows.flatMap(({ destination, value }) =>
-        destination ? [{ destination, quantity: value.quantity, unit: value.unit }] : []), entry!),
+        destination ? [{ destination, quantity: value.quantity, unit: value.unit }] : []), entry!)
+        .map(command => dpgf ? { ...command, dpgf_proposal: dpgf } : command),
       result: { outcome: "applied", applied: [], skipped: [] },
     };
     try {
@@ -168,16 +171,16 @@ export function EntryDialog({ projectId, viewScope, values, resume, onClose, onR
         </ul>
         <Field>
           <FieldLabel htmlFor={categoryId}>Ce qui fonde ces quantités</FieldLabel>
-          <NativeSelect id={categoryId} value={category} onChange={event => setCategory(event.target.value as QuantityEntryCategory | "")}>
+          <NativeSelect id={categoryId} disabled={!!dpgf} value={category} onChange={event => setCategory(event.target.value as QuantityEntryCategory | "")}>
             <option value="">Choisir…</option>
             {CATEGORIES.map(key => <option key={key} value={key}>{QUANTITY_ENTRY_CATEGORIES[key]}</option>)}
           </NativeSelect>
         </Field>
         <Field>
           <FieldLabel htmlFor={noteId}>{category === "hypothesis" ? "Ce qui est supposé (obligatoire)" : "Note (facultative)"}</FieldLabel>
-          <Textarea id={noteId} rows={2} value={note} maxLength={2000} onChange={e => setNote(e.target.value)} />
-          <FieldDescription>{category === "hypothesis" ? `${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu’une fois incluse, poste par poste.` :
-            "La même note est écrite sur chaque poste : ne la donnez que si elle vaut pour chacun."}</FieldDescription>
+          <Textarea id={noteId} rows={2} value={note} maxLength={2000} readOnly={!!dpgf} onChange={e => setNote(e.target.value)} />
+          {!dpgf && <FieldDescription>{category === "hypothesis" ? `${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu’une fois incluse, poste par poste.` :
+            "La même note est écrite sur chaque poste : ne la donnez que si elle vaut pour chacun."}</FieldDescription>}
           {invalid && <p role="alert">{invalid}</p>}
         </Field>
       </fieldset>}

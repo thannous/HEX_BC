@@ -1356,7 +1356,7 @@
     },
     {
       "id": "chatgpt-local-assistant",
-      "note": "Assistant conversationnel, voix et WebMCP : sélectionne les parcours ChatGPT local qui exercent l'assistant (ASSIST01-13, INTOCR02), dont les outils des gabarits de postes (ASSIST11) et la tournée de chiffrage de l'éditeur (ASSIST12).",
+      "note": "Assistant conversationnel, voix et WebMCP : sélectionne les parcours ChatGPT local qui exercent l'assistant (ASSIST01-14, INTOCR02), dont les outils des gabarits de postes (ASSIST11) et la tournée de chiffrage de l'éditeur (ASSIST12).",
       "paths": [
         "src/lib/assistant/**",
         "src/components/assistant/**",

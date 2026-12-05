@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
@@ -10,10 +10,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   acquireNativeStackSlot,
   cleanUpOnTerminationSignals,
+  listUserProcesses,
   MAX_ACTIVE_NATIVE_STACKS,
+  nativeStackHostsFor,
   nativeStackLimit,
   NativeStackLimitError,
 } from "@/test/native-stack-guard";
+
+// Passthrough, so the process listing's own `ps` call can be observed.
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return { ...actual, spawnSync: vi.fn(actual.spawnSync) };
+});
 
 // The real process listing would count this machine's other stacks.
 const noProcesses = () => [];
@@ -353,5 +361,32 @@ describe("termination signal cleanup", () => {
     expect(cleanup).toHaveBeenCalledExactlyOnceWith("SIGINT");
     expect(target.kill).toHaveBeenCalledExactlyOnceWith(42, "SIGINT");
     expect(target.listenerCount("SIGINT") + target.listenerCount("SIGTERM")).toBe(0);
+  });
+});
+
+describe("process listing", () => {
+  it("passes -ww to ps, so a COLUMNS in the environment cannot cut a command line", async () => {
+    // A process of this user whose command line is far wider than COLUMNS.
+    const marker = `native-guard-listing-${"x".repeat(400)}`;
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)", marker], { stdio: "ignore" });
+    const columns = process.env.COLUMNS;
+    process.env.COLUMNS = "40";
+    try {
+      await new Promise((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });
+      vi.mocked(spawnSync).mockClear();
+      const line = listUserProcesses().find((entry) => entry.trimStart().startsWith(`${child.pid} `));
+      expect(line).toContain(marker);
+      expect(vi.mocked(spawnSync)).toHaveBeenCalledExactlyOnceWith("ps", expect.arrayContaining(["-ww"]), expect.anything());
+    } finally {
+      if (columns === undefined) delete process.env.COLUMNS;
+      else process.env.COLUMNS = columns;
+      child.kill();
+    }
+  });
+
+  it("says what the listing was for when ps fails", () => {
+    vi.mocked(spawnSync).mockReturnValueOnce({ status: 1, stdout: "", stderr: "", pid: 0, output: [], signal: null } as never);
+    expect(() => nativeStackHostsFor(new Set(["0".repeat(64)])))
+      .toThrow("Could not list this user's processes to find the native stack hosts of a registry entry");
   });
 });

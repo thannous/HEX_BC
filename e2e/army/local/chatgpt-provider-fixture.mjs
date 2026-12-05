@@ -322,6 +322,16 @@ globalThis.fetch = async (input, init) => {
         : `${read.postes.length} postes lus. ${result.postes_a_ajouter} postes à ajouter. ${result.message}`;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
     }
+    if (question.startsWith("ASSIST14-")) {
+      const dpgf = question.startsWith("ASSIST14-DPGF");
+      const tool = dpgf ? "proposer_quantite_dpgf" : "lire_page_assistant";
+      if (outputs.length === 0) return call(tool, {});
+      const [result] = outputs;
+      if (dpgf && !result.erreur) assert.equal(result.source, "DPGF", JSON.stringify(result));
+      const text = result.erreur ? `Refus : ${result.erreur}` : dpgf ? `${result.source} ${result.quantite} ${result.unite}. ${result.message}`
+        : [result.page, result.description, result.lien].filter(Boolean).join(" ");
+      return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
+    }
     // ASSIST13: follow the editor's selected line, then answer only from the confirmed report and its proof.
     if (question.startsWith("ASSIST13-")) {
       assert(rules.includes("appelle lire_arbitrage_metre"), "The tool's guidance must reach the model.");
@@ -333,6 +343,11 @@ globalThis.fetch = async (input, init) => {
       if (outputs.length === 1) return call("lire_arbitrage_metre", { versionId: line.devis.id, lineId: line.id });
       assert(value.report && value.source?.citation, JSON.stringify(value));
       const { report, source } = value;
+      if (question.startsWith("ASSIST13-COPIE")) {
+        assert.equal(report.operation, "copie", JSON.stringify(value));
+        const text = `Copie du devis. Apport du plan ${report.apport.quantite} ${report.apport.unite}. Quantité actuelle ${value.devis.quantite_actuelle} ${value.devis.unite}. ${source.citation}`;
+        return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
+      }
       const change = source.remplacement ? ` Le plan ${source.remplacement.plan} est retenu dans la préparation.` : "";
       const text = `DPGF ${report.dpgf}. Mesuré ${report.mesure}. Retenu ${report.retenue}. ${report.motif} Source ${source.etat}.${change} ${source.citation}`;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);

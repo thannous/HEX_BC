@@ -4,6 +4,7 @@ import { loadAnalysisReviewPageAction } from "@/app/dashboard/affaires/_actions/
 import { AnalysisReviewFindings } from "./AnalysisReviewFindings";
 import { AnalysisReviewSendButton } from "./AnalysisReviewSendButton";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
+import { itemDpgfProposal, sameItemDpgfProposal, type ItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import { itemDetailHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import { TAKEOFF_ITEM_DETAIL_PARAMS, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { itemTableAddressParams, withItemTableParams } from "@/lib/takeoff/item-table-query";
@@ -64,6 +65,7 @@ type Pending = {
   scopeKey: string;
   value: { quantity: number; unit: string } | null;
   initial: string;
+  dpgf?: ItemDpgfProposal;
   /** The reason « Écarter » starts with, when one of its own was asked for. */
   reason: ItemSetAsideReason | null;
   /**
@@ -104,8 +106,8 @@ function resultNotice(result: ItemReviewResult, done: string): Notice {
 }
 
 /** The value of an entry typed for the item shown: a quantity and its unit, the item's expected unit by default. */
-function EntryValueDialog({ line, initial, focusTitle, onClose, onConfirm }: {
-  line: ItemDetailLine; initial: string; focusTitle: boolean; onClose: () => void; onConfirm: (value: { quantity: number; unit: string }) => void;
+function EntryValueDialog({ line, initial, dpgf, focusTitle, onClose, onConfirm }: {
+  line: ItemDetailLine; initial: string; dpgf?: ItemDpgfProposal; focusTitle: boolean; onClose: () => void; onConfirm: (value: { quantity: number; unit: string }) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const quantityId = useId();
@@ -120,7 +122,10 @@ function EntryValueDialog({ line, initial, focusTitle, onClose, onConfirm }: {
       <DialogContent size="sm" initialFocus={focusTitle ? title : undefined}>
         <DialogHeader>
           <DialogTitle ref={title} tabIndex={focusTitle ? -1 : undefined} className="outline-none">Saisir une quantité</DialogTitle>
-          <DialogDescription>« {line.label} » : la valeur saisie est écrite à part de la lecture, qui reste consultable.</DialogDescription>
+          <DialogDescription>
+            « {line.label} » : la valeur saisie est écrite à part de la lecture, qui reste consultable.
+            {dpgf ? <span className="block">Source DPGF{dpgf.reference ? ` · ${dpgf.reference}` : ""}</span> : null}
+          </DialogDescription>
         </DialogHeader>
         <div
           className="flex gap-4"
@@ -236,7 +241,8 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
   const begin = useCompletions({ screen: screenKey, item: shown?.key ?? null });
   // The confirmation open now: the one asked on what is shown, by this member, in this scope, for a gesture still offered.
   const active = useMemo(() => (pending && shown && pending.key === shown.key && pending.viewerKey === viewerKey
-    && pending.scopeKey === scopeKey && shown.offered.includes(pending.gesture) ? { ...pending, line: shown.line } : null),
+    && pending.scopeKey === scopeKey && shown.offered.includes(pending.gesture)
+    && (!pending.dpgf || sameItemDpgfProposal(pending.dpgf, itemDpgfProposal(shown.line))) ? { ...pending, line: shown.line } : null),
   [pending, shown, viewerKey, scopeKey]);
   useEffect(() => {
     if (pending && !active) setPending(null);
@@ -314,8 +320,11 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
         gesture: "include_entry", targets: [shown.line.targets] }, "inclus", null);
       return;
     }
-    setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null,
-      initial: request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "",
+    const dpgf = request.gesture === "enter_quantity" ? request.prefill?.dpgf : undefined;
+    if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return;
+    setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null, dpgf,
+      initial: dpgf ? String(dpgf.quantity)
+        : request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "",
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       byTools: request.prefill !== undefined });
   };
@@ -395,18 +404,21 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
             gesture: "set_aside", reason, ...(note ? { note } : {}) }, "écarté", pending)} />
       ) : null}
       {active?.gesture === "enter_quantity" && !active.value ? (
-        <EntryValueDialog line={active.line} initial={active.initial} focusTitle={active.byTools} onClose={close}
-          onConfirm={(value) => setPending({ ...pending!, value })} />
+        <EntryValueDialog line={active.line} initial={active.initial} dpgf={active.dpgf} focusTitle={active.byTools} onClose={close}
+          onConfirm={(value) => setPending({ ...pending!, value,
+            dpgf: active.dpgf?.quantity === value.quantity && active.dpgf.unit === value.unit ? active.dpgf : undefined })} />
       ) : null}
       {active?.gesture === "enter_quantity" && active.value ? (
         <EntryDialog key={active.intentKey} projectId={projectId} viewScope={scope} onRefused={withdrawOnRefusal}
           onClose={close} values={[{ line: active.line, ...active.value }]}
+          dpgf={active.dpgf}
           onFinished={(result, batch, error) => {
             const uncertain = batch.rows.some(row => row.state === "État inconnu");
             setPending(null);
-            setNotice(error || uncertain ? { tone: "danger", text: itemReviewStaleLines(error)
-              ? "Le poste a changé. Vérifiez la saisie après relecture."
-              : "La saisie n’a pas été confirmée. Vérifiez le poste après relecture." } : resultNotice(result, "saisi"));
+            const message = isTakeoffApiError(error) && error.code === "TAKEOFF_DPGF_REFERENCE_CHANGED" ? error.message
+              : itemReviewStaleLines(error) ? "Le poste a changé. Vérifiez la saisie après relecture."
+              : "La saisie n’a pas été confirmée. Vérifiez le poste après relecture.";
+            setNotice(error || uncertain ? { tone: "danger", text: message } : resultNotice(result, "saisi"));
             refreshItem(active.line.itemId, uncertain);
           }} />
       ) : null}

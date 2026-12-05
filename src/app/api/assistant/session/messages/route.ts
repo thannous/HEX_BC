@@ -84,6 +84,7 @@ export async function POST(request: Request) {
     const pageScope = resolveAssistantPageScope(input.context, input, member);
     const pageTools = await prepareAssistantPageTools(pageScope, {
       member, projectId: prepared.projectId, materialProjectId: pageScope.materialProjectId,
+      recordGuideLink: (destination) => documents.recordGuideLink(destination),
       materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft,
       readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question: input.content, today, output: "text",
       publish: (event) => emit(event),
