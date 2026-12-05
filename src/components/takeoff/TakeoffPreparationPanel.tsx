@@ -24,10 +24,12 @@ import type { RelaunchPlanChoice, RelaunchPlanState } from "@/lib/takeoff/relaun
 import { describeTakeoffRequestUnitState } from "@/lib/takeoff/request-activity";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
-import { describeTakeoffPageLaunch, TakeoffPreparationPage, type TakeoffPageMissing } from "./TakeoffPreparationPage";
+import { describeTakeoffPageLaunch, TakeoffPreparationPage, type TakeoffAssistancePlace, type TakeoffPageMissing } from "./TakeoffPreparationPage";
 import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
 
 const STEPS = ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"];
+/** The dialog's step that holds what the assistance proposes: its third step holds the conventions and the questions. */
+const DIALOG_STEP_OF: Record<TakeoffAssistancePlace, number> = { sources: 0, scope: 1, conventions: 2, questions: 2, recap: 3 };
 const PLAN_STATE_LABELS: Record<RelaunchPlanState, string> = {
   analysed: describeTakeoffRequestUnitState({ state: "succeeded", retryAt: null }, null),
   in_progress: describeTakeoffRequestUnitState({ state: "running", retryAt: null }, null),
@@ -300,8 +302,8 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         );
       })}
     </fieldset>;
-  const assistance = (onStepChange: (step: number) => void) => <TakeoffPreparationAssistance projectId={projectId} draft={draft} onChange={updateDraft}
-    save={saveOptions} disabled={locked} onStepChange={onStepChange} onOrderQuestions={setOrderedQuestionIds} />;
+  const assistance = (onGoTo: (place: TakeoffAssistancePlace) => void) => <TakeoffPreparationAssistance projectId={projectId} draft={draft} onChange={updateDraft}
+    save={saveOptions} disabled={locked} onGoTo={onGoTo} onOrderQuestions={setOrderedQuestionIds} />;
   const profiles = <TakeoffPreparationProfiles draft={draft} onChange={updateDraft} profiles={support.profiles}
     loadError={support.profilesError} onSaved={addProfile} />;
   const triage = (compact: boolean) => <TakeoffPageTriage projectId={projectId} draft={draft} availability={support.pageTriage} onChange={updateDraft}
@@ -424,7 +426,9 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         payer, button: launchButton,
         destination: !analysisOnly && destinationSummary ? <p>Destination : {destinationSummary}</p> : null,
         payment: paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null,
-        notices: <>{pagesNotice}{statusNotices}{reservations}</>,
+        // A held launch's notice is said above the steps, from every step; the others stay beside the button.
+        notices: <>{pagesNotice}{selectionNotice && <p role="status" className="text-sm text-muted-foreground">{selectionNotice}</p>}{reservations}</>,
+        held: launchDisabled ? launchNotice : null,
         errors: errorNotice,
       }} />;
   }
@@ -460,7 +464,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     {changedSources}
     {/* Keep the proposal and its question ordering active while navigating the steps. */}
     {renderStep(step)}
-    {showOptions && <div hidden={step !== 1}>{assistance(setStep)}</div>}
+    {showOptions && <div hidden={step !== 1}>{assistance((place) => setStep(DIALOG_STEP_OF[place]))}</div>}
     {step === 3 && review}
     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
       {showOptions && <Button type="button" variant="outline" disabled={locked || step === 0} onClick={() => setStep((value) => value - 1)}>Retour</Button>}

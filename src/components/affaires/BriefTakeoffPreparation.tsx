@@ -111,7 +111,10 @@ export function BriefTakeoffPreparation({
       asPage
       disabled={pageNavigating || confirming}
       launchDisabled={!canConfirm || !eligiblePlans || Boolean(choicesError)}
-      launchNotice={canConfirm && !choicesError && !eligiblePlans ? "Aucun plan n’est actuellement disponible pour un lancement avec le brief." : null}
+      // Said above the preparation's steps, from every step: what holds the launch is no field of theirs.
+      launchNotice={!canConfirm ? "Le métré se lance une fois les quatre rubriques du brief validées."
+        : choicesError ? "Les plans et la mention de paiement doivent être relus avant le lancement."
+        : !eligiblePlans ? "Aucun plan n’est actuellement disponible pour un lancement avec le brief." : null}
       onBusyChange={setPreparing}
       onRegisterSave={registerSave}
       briefConfirmation={{

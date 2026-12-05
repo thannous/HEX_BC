@@ -626,7 +626,8 @@ function LaunchMetreDialogContent({
                   destinationSummary={versionMode ? selectedVersionOption?.helper ?? null : null}
                   disabled={pageNavigating || isSubmitting}
                   launchDisabled={!hasTargetVersion || launchMode.kind === "save_only"}
-                  launchNotice={launchMode.kind === "save_only" ? launchMode.reason : null}
+                  launchNotice={launchMode.kind === "save_only" ? launchMode.reason
+                    : asPage && !hasTargetVersion ? "Le métré se lance sur une version de devis : créez-en une première." : null}
                   planChoice={launchMode.kind === "request" && launchMode.planDispatch ? "required" : undefined}
                   relaunchPlans={predecessorJobId ? relaunchPlans : undefined}
                   onRefreshRelaunchPlans={predecessorJobId ? async () => {

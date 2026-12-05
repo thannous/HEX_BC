@@ -19,6 +19,7 @@ import { DefinitionList } from "@/components/ui/definition-list";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
+import { StateSign } from "@/components/ui/state-sign";
 import { Steps, type Step } from "@/components/ui/steps";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import { checkBriefTakeoffScale, type BriefTakeoffCalibration } from "@/lib/takeoff/brief-takeoff-framing";
@@ -34,7 +35,8 @@ import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 import "./takeoff-preparation-page.css";
 
 /** Where a missing piece is set: the launch list leads there, opening the step and the settings that hold it. */
-export type TakeoffPageTarget = "plans" | "quantities" | "scope" | "unit" | "scale" | "questions" | "pages" | "purchase" | "destination" | "ai" | "payment";
+export type TakeoffPageTarget = "plans" | "quantities" | "scope" | "unit" | "scale" | "questions" | "pages" | "purchase" | "destination" | "ai" | "payment"
+  | "triage" | "conventions" | "launch";
 export type TakeoffPageMissing = { key: string; message: string; target: TakeoffPageTarget };
 
 const MEASURES = ["count", "measure_length", "measure_area", "extract_quantities"] as const satisfies readonly TakeoffSpecificObjective[];
@@ -55,10 +57,14 @@ const SHORT_MEASURES: Partial<Record<string, string>> = {
 
 const STEP_TITLES = ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"] as const;
 const LAUNCH_STEP = STEP_TITLES.length - 1;
-/** The step that holds each target. */
+/** The step that holds each target: the one place that says which step holds what. */
 const STEP_OF: Record<TakeoffPageTarget, number> = {
-  plans: 0, pages: 0, quantities: 1, scope: 1, unit: 1, scale: 1, purchase: 1, questions: 2, destination: 3, ai: 3, payment: 3,
+  plans: 0, pages: 0, triage: 0, quantities: 1, scope: 1, unit: 1, scale: 1, purchase: 1, conventions: 1, questions: 2,
+  destination: 3, ai: 3, payment: 3, launch: 3,
 };
+/** Where the assistance's proposed next step lands: the fields it talks about. */
+const ASSISTANCE_TARGETS = { sources: "plans", scope: "scope", conventions: "conventions", questions: "questions", recap: "launch" } as const;
+export type TakeoffAssistancePlace = keyof typeof ASSISTANCE_TARGETS;
 
 function targetOf(issue: TakeoffPreparationIssue): TakeoffPageTarget {
   if (issue.code === "source_pages_invalid") return "pages";
@@ -111,7 +117,8 @@ export type TakeoffPreparationPageProps = {
   /** The AI settings need the member's attention (unreadable, stale): they open with the advanced settings. */
   aiAttention: boolean;
   plansNotices: ReactNode;
-  assistance: (goToStep: (step: number) => void) => ReactNode;
+  /** The assistance leads to the place it proposes, opened and in view. */
+  assistance: (goTo: (place: TakeoffAssistancePlace) => void) => ReactNode;
   profiles: ReactNode;
   triage: ReactNode;
   aiSettings: ReactNode;
@@ -120,6 +127,8 @@ export type TakeoffPreparationPageProps = {
   refusals?: number;
   launch: {
     summary: string; payer: ReactNode; button: ReactNode; notices: ReactNode; errors: ReactNode;
+    /** Why the launch is held when no field of the page can lift it (another analysis, the brief): said from every step. */
+    held?: string | null;
     /** Where the results go when it is an estimate version: never only inside the collapsed settings. */
     destination?: ReactNode;
     /** The AI settings a spending launch must show before its click (API key ceiling, payment to connect). */
@@ -141,8 +150,9 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 
 /**
  * « Préparer le métré » on the affaire, in four numbered steps: the pieces to read, what to measure, the points to
- * clarify, then the check and the launch. One step is open at a time; each ends with its « Continuer » and, folded,
- * its own advanced settings. Beside the steps, « Ce métré » says what the launch will do and what still stops it.
+ * clarify, then the check and the launch. One step is shown at a time, the others kept as typed; each ends with its
+ * « Continuer » and, folded, its own advanced settings. Beside the steps, « Ce métré » says what the launch will do and
+ * what still stops it; what holds the launch beyond any field is said above the steps, whatever the step.
  */
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, unsaved = false,
@@ -153,8 +163,9 @@ export function TakeoffPreparationPage({
   const ids = {
     plans: `${id}-plans`, quantities: `${id}-quantities`, scope: `${id}-scope`, unit: `${id}-unit`, scale: `${id}-scale`,
     questions: `${id}-questions`, pages: `${id}-pages`, purchase: `${id}-purchase`, destination: `${id}-destination`, ai: `${id}-ai`, payment: `${id}-payment`,
+    triage: `${id}-triage`, conventions: `${id}-conventions`, launch: `${id}-launch`,
   } satisfies Record<TakeoffPageTarget, string>;
-  const headings = [ids.plans, ids.quantities, ids.questions, `${id}-launch`];
+  const headings = [ids.plans, ids.quantities, ids.questions, ids.launch];
   const headerSlot = usePreparationHeaderSlot();
   const objectives = getTakeoffObjectives(draft.objective);
   const estimate = draft.objective === "estimate";
@@ -171,7 +182,9 @@ export function TakeoffPreparationPage({
   const destinationMismatch = !analysisOnly && draft.destination.kind === "estimate_review" && Boolean(estimateVersionId)
     && draft.destination.estimate_version_id !== estimateVersionId;
   const advancedTarget = (target: TakeoffPageTarget) => target === "pages" || target === "purchase" || target === "destination"
-    || target === "ai" || (target === "unit" && !estimate);
+    || target === "ai" || target === "conventions" || (target === "unit" && !estimate);
+  // A page triage proposed and not answered yet: no blocker, as before, but nobody launches every page without seeing it.
+  const pendingTriage = draft.sources.some((source) => source.active && source.page_triage && !source.page_triage.accepted);
   // What the member must see in a step's advanced settings: they open by themselves, and close only on the member's click.
   const advancedNeeded = [
     missing.some(({ target }) => target === "pages") || blockers.some(({ code }) => code === "source_duplicate"),
@@ -189,9 +202,15 @@ export function TakeoffPreparationPage({
   }
   const openAdvanced = (step: number, open: boolean) => setAdvancedOpen((current) => current.map((value, index) => index === step ? open : value));
 
-  // The preparation opens on the first step that still needs the member, else on its launch: the dossier's defaults
-  // stay one click from launching.
-  const [step, setStep] = useState(() => Math.min(LAUNCH_STEP, ...pending.map(({ target }) => STEP_OF[target])));
+  // The preparation opens on the first step that still needs the member, an unanswered triage included, else on its
+  // launch: the dossier's defaults stay one click from launching.
+  const [openedOn] = useState(() => Math.min(LAUNCH_STEP, ...pending.map(({ target }) => STEP_OF[target]), ...(pendingTriage ? [STEP_OF.triage] : [])));
+  const [step, setStep] = useState(openedOn);
+  const [openedForTriage] = useState(pendingTriage && openedOn === STEP_OF.triage);
+  useEffect(() => {
+    // Opened for the proposal: it is brought into view, without taking the focus from where the page was opened.
+    if (openedForTriage) document.getElementById(ids.triage)?.scrollIntoView?.({ block: "nearest" });
+  }, [openedForTriage, ids.triage]);
   const { scope } = draft;
   const defaultInclusion = scope.inclusions.length === 1 && scope.inclusions[0] === DEFAULT_DOSSIER_SCOPE_INCLUSION;
   const filtered = [scope.networks, scope.levels, scope.zones, scope.lots, scope.buildings ?? [], scope.exclusions].some((values) => values.length > 0)
@@ -223,6 +242,7 @@ export function TakeoffPreparationPage({
     setStep(next);
     moveFocus(headings[next]);
   }
+  const goToPlace = (place: TakeoffAssistancePlace) => goTo(ASSISTANCE_TARGETS[place]);
 
   function chooseObjective(objective: TakeoffObjective) {
     const next = changeTakeoffObjective(draft, objective);
@@ -285,10 +305,13 @@ export function TakeoffPreparationPage({
 
   const heading = (index: number, text: string) =>
     <h3 id={headings[index]} tabIndex={-1} className="takeoff-prep-heading">{text}</h3>;
-  const advanced = (index: number, children: ReactNode) => <details open={advancedOpen[index]} className="takeoff-prep-advanced"
+  // Locked, every step still opens and reads; none of its fields changes what the launch confirms.
+  const body = (index: number, children: ReactNode) =>
+    <fieldset disabled={locked} className="takeoff-prep-step-body">{children}</fieldset>;
+  const advanced = (index: number, children: ReactNode, focusId?: string) => <details open={advancedOpen[index]} className="takeoff-prep-advanced"
     onToggle={(event) => { const open = event.currentTarget.open; if (open !== advancedOpen[index]) openAdvanced(index, open); }}>
     <summary><span>Réglages avancés</span><ChevronDown aria-hidden="true" className="size-3.5" /></summary>
-    <fieldset disabled={locked} className="takeoff-prep-advanced-body">{children}</fieldset>
+    <fieldset id={focusId} tabIndex={focusId ? -1 : undefined} disabled={locked} className="takeoff-prep-advanced-body outline-none">{children}</fieldset>
   </details>;
   const foot = (index: number) => <div className="takeoff-prep-foot">
     {index > 0 ? <Button type="button" variant="ghost" className="h-10" onClick={() => goToStep(index - 1)}>Retour</Button> : <span />}
@@ -297,16 +320,18 @@ export function TakeoffPreparationPage({
 
   function documentsStep() {
     return <>
-      {heading(0, planChoice?.relaunch ? "Plans à relancer" : "Plans à lire")}
-      {documentControls}
-      {plansNotices}
-      {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
-      <fieldset disabled={locked} className="min-w-0"><PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} /></fieldset>
-      {draft.sources.length > 0 ? <TakeoffPreparationSourcesTable projectId={projectId} draft={draft} onChange={onChange} availableSources={availableSources}
-        retainedIds={retainedIds} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
-        : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
-      <p className="takeoff-prep-note">Un plan manque ? <Link href={`/dashboard/affaires/${projectId}/plans`} className="text-primary underline">Gérer les plans du dossier</Link></p>
-      {triage}
+      {body(0, <>
+        {heading(0, planChoice?.relaunch ? "Plans à relancer" : "Plans à lire")}
+        {documentControls}
+        {plansNotices}
+        {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
+        <PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />
+        {draft.sources.length > 0 ? <TakeoffPreparationSourcesTable projectId={projectId} draft={draft} onChange={onChange} availableSources={availableSources}
+          retainedIds={retainedIds} locked={locked} planChoice={planChoice} briefPlans={briefPlans} labelledBy={ids.plans} />
+          : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
+        <p className="takeoff-prep-note">Un plan manque ? <Link href={`/dashboard/affaires/${projectId}/plans`} className="text-primary underline">Gérer les plans du dossier</Link></p>
+        <div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>
+      </>)}
       {foot(0)}
       {retained.length > 0 ? advanced(0, <div id={ids.pages} tabIndex={-1} className="space-y-4 outline-none">
         <h4 className="text-sm font-semibold">Pages et référence des plans</h4>
@@ -339,6 +364,7 @@ export function TakeoffPreparationPage({
 
   function quantitiesStep() {
     return <>
+      {body(1, <>
       {heading(1, "Quantités à relever")}
       <fieldset disabled={locked} className="min-w-0">
         <div role="radiogroup" aria-labelledby={ids.quantities} className="takeoff-prep-choices">
@@ -425,6 +451,7 @@ export function TakeoffPreparationPage({
           <ScopeFilterFields scope={scope} onChange={changeScope} />
         </fieldset>
       </details>
+      </>)}
       {foot(1)}
       {advanced(1, <>
         {!estimate && draft.objective !== "measure_all" && draft.conventions.unit_mode !== "per_item" && unitField}
@@ -450,26 +477,33 @@ export function TakeoffPreparationPage({
             ? "Chaque quantité déduite porte son hypothèse à vérifier." : "Une quantité impossible à établir est signalée pour vérification."}</small>
         </label>}
         {profiles}
-      </>)}
+      </>, ids.conventions)}
     </>;
   }
 
   function questionsStep() {
     return <>
-      {heading(2, "Points à préciser")}
-      {draft.unknowns.length > 0 ? <fieldset disabled={locked} className="min-w-0">
-        <PreparationUnknownItems draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources}
+      {body(2, <>
+        {heading(2, "Points à préciser")}
+        {draft.unknowns.length > 0 ? <PreparationUnknownItems draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources}
           orderedQuestionIds={orderedQuestionIds} effectiveSources={sources} />
-      </fieldset> : <p className="takeoff-prep-note">Aucun point à préciser : le dossier répond à tout ce que le métré demande.</p>}
-      <fieldset disabled={locked} className="min-w-0"><TakeoffPreparationQuestionInput draft={draft} onChange={onChange} /></fieldset>
+          : <p className="takeoff-prep-note">Aucun point à préciser : le dossier répond à tout ce que le métré demande.</p>}
+        <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
+      </>)}
       {foot(2)}
     </>;
   }
 
   function launchStep() {
     return <>
+      {body(3, <>
       {heading(3, "Vérifier et lancer")}
       <section aria-label="Lancement" className="takeoff-prep-launch">
+        {pendingTriage && <p className="takeoff-prep-sign-line">
+          <StateSign kind="proposed" className="mt-0.5" />
+          <span>Un tri des pages proposé attend votre réponse : sans elle, le métré lit toutes les pages retenues.{" "}
+            <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0" onClick={() => goTo("triage")}>Voir le tri proposé</Button></span>
+        </p>}
         {launch.notices}
         {launch.payment && <div id={ids.payment} tabIndex={-1} className="space-y-4 outline-none">{launch.payment}</div>}
         <div className="takeoff-prep-launch-row">
@@ -484,6 +518,7 @@ export function TakeoffPreparationPage({
           ? "Les quantités relevées restent à vérifier dans la revue avant tout envoi au devis."
           : "Les quantités relevées restent à vérifier dans la revue avant toute application au devis."}{estimate ? " Une estimation reste une hypothèse." : ""}</p>
       </section>
+      </>)}
       {advanced(3, <>
         {(!analysisOnly || draft.destination.kind === "estimate_review" || destinationControls) && <div id={ids.destination} tabIndex={-1} className="space-y-4 outline-none">
           <h4 className="text-sm font-semibold">Destination des résultats</h4>
@@ -514,24 +549,31 @@ export function TakeoffPreparationPage({
     draft.destination.kind === "estimate_review" ? "Résultats en revue du devis" : "Résultats en analyse sans devis",
   ];
   const content = [documentsStep, quantitiesStep, questionsStep, launchStep];
+  const toVerify = STEP_TITLES.map((_, index) => pendingTriage && index === STEP_OF.triage);
   const steps: Step[] = STEP_TITLES.map((title, index) => {
     const ready = index === LAUNCH_STEP ? !launchDisabled && pending.length === 0 : !stepMissing[index];
     return {
       id: String(index), title, description: descriptions[index],
-      state: index === step ? "current" : index < LAUNCH_STEP && ready ? "done" : "upcoming",
+      state: index === step ? "current" : index < LAUNCH_STEP && ready && !toVerify[index] ? "done" : "upcoming",
       end: index === LAUNCH_STEP && launchDisabled ? <Badge variant="neutral">En attente</Badge>
+        : ready && toVerify[index] ? <Badge variant="warning"><StateSign kind="proposed" className="text-current" />À vérifier</Badge>
         : <Badge variant={ready ? "success" : "warning"}>{ready ? "Prêt" : "À compléter"}</Badge>,
-      content: index === step ? <div className="takeoff-prep-step">{content[index]()}</div> : undefined,
-      disabled: locked && index !== step,
+      // Every step stays mounted: what was typed in one survives a change of step.
+      content: <div className="takeoff-prep-step">{content[index]()}</div>,
     };
   });
+  // A held launch is said above the steps, so its « En attente » is never read without its reason.
+  const held = launchDisabled ? launch.held || "Le lancement n’est pas disponible pour le moment." : null;
 
   const saveStatus = <SaveStatus saveState={saveState} unsaved={unsaved} onSaveNow={onSaveNow} locked={locked} />;
   return <div className="takeoff-prep" data-save-state={saveState}>
     {headerSlot ? createPortal(saveStatus, headerSlot) : <div className="takeoff-prep-save-row">{saveStatus}</div>}
     <div className="takeoff-prep-card">
-      <Steps mode="select" navigation label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(Number(next))} />
-      {assistance(goToStep)}
+      <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
+        <StateSign kind="blocking" className="mt-0.5" /><span>{held}</span>
+      </p>}</div>
+      <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(Number(next))} />
+      <div className="takeoff-prep-assist">{assistance(goToPlace)}</div>
     </div>
     <aside className="takeoff-prep-aside" aria-labelledby={`${id}-summary`}>
       <h3 id={`${id}-summary`} className="takeoff-prep-aside-title">Ce métré</h3>

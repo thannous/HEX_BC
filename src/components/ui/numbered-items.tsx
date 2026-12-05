@@ -20,6 +20,8 @@ export type NumberedItem = {
   action?: React.ReactNode
   /** What the item opens under its action (a short form, a detail), across the item's whole width. */
   content?: React.ReactNode
+  /** Gives the item this id, so a link elsewhere can bring it into view and move the focus to it. */
+  anchorId?: string
 }
 
 /**
@@ -35,7 +37,7 @@ export function NumberedItems({ label, items, className }: Readonly<{
   return (
     <ol aria-label={label} className={cn(styles.list, styles.items, className)} data-slot="numbered-items">
       {items.map((item, index) => (
-        <li key={item.id} className={styles.item}>
+        <li key={item.id} id={item.anchorId} tabIndex={item.anchorId ? -1 : undefined} className={styles.item}>
           <span className={styles.marker}>
             {item.sign ? <><StateSign kind={item.sign} /><span className="sr-only">{index + 1}.</span></> : index + 1}
           </span>
