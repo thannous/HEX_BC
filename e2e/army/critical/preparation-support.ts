@@ -28,6 +28,14 @@ export async function openPreparationStep(page: Container, title: PreparationSte
   await expect(step).toHaveAttribute("aria-current", "step");
 }
 
+/**
+ * The open step's content. The page keeps the other steps' fields in place out of sight (a typed value survives a
+ * change of step), so a text several steps share, such as « Réglages avancés », is looked up in the open one.
+ */
+export function openStepContent(page: Container, title: PreparationStep) {
+  return page.getByRole("region", new RegExp(`${title}$`));
+}
+
 /** What each step's « Réglages avancés » holds, to tell them open. */
 const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
   "Mes documents": "Pages et référence des plans",
@@ -41,8 +49,9 @@ const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
  */
 export async function openAdvancedSettings(page: Container, step: PreparationStep = "Vérifier et lancer") {
   await openPreparationStep(page, step);
-  const mark = page.getByRole("heading", ADVANCED_MARKS[step]!, { exact: true });
-  if (!(await mark.isVisible())) await page.getByText("Réglages avancés", { exact: true }).click();
+  const content = openStepContent(page, step);
+  const mark = content.getByRole("heading", ADVANCED_MARKS[step]!, { exact: true });
+  if (!(await mark.isVisible())) await content.getByText("Réglages avancés", { exact: true }).click();
   await expect(mark).toBeVisible();
 }
 
