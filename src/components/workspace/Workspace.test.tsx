@@ -111,6 +111,32 @@ describe("Workspace", () => {
     await user.keyboard("{Shift>}{F6}{/Shift}");
     expect(screen.getByRole("button", { name: "Calque eau froide" })).toHaveFocus();
   });
+
+  it("lands on the pane's next control when the one it last focused has been disabled since", async () => {
+    function Layers() {
+      const [locked, setLocked] = React.useState(false);
+      return (
+        <Workspace
+          canvasLabel="Plan"
+          canvas={<button type="button" onClick={() => setLocked(true)}>Verrouiller</button>}
+          start={
+            <WorkspacePanel title="Calques">
+              <button type="button" disabled={locked}>Calque eau froide</button>
+              <button type="button">Calque eau chaude</button>
+            </WorkspacePanel>
+          }
+        />
+      );
+    }
+    const user = userEvent.setup();
+    render(<Layers />);
+    await user.click(screen.getByRole("button", { name: "Calque eau froide" }));
+    await user.click(screen.getByRole("button", { name: "Verrouiller" }));
+
+    await user.keyboard("{F6}");
+    expect(screen.getByRole("region", { name: "Calques" })).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getByRole("button", { name: "Calque eau froide" })).not.toHaveFocus();
+  });
 });
 
 describe("WorkspacePanel", () => {
@@ -130,6 +156,18 @@ describe("WorkspacePanel", () => {
     expect(screen.getByRole("button", { name: "Calques" })).toHaveAttribute("aria-expanded", "false");
     // A panel without a key starts again from its default.
     expect(screen.getByRole("button", { name: "Propriétés" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("still opens and closes when the browser refuses to save the choice", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Quota", "QuotaExceededError"); });
+    const user = userEvent.setup();
+    render(<Screen />);
+    const toggle = screen.getByRole("button", { name: "Calques" });
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
   });
 
   it("keeps the body's state while collapsed, and leaves the actions visible", async () => {

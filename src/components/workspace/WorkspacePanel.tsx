@@ -40,13 +40,16 @@ function readStored(key: string): string | null {
   }
 }
 
-function writeStored(key: string, collapsed: boolean) {
+/** Saves the choice; false when the browser refuses it (blocked storage, full quota). */
+function writeStored(key: string, collapsed: boolean): boolean {
+  let saved = true;
   try {
     window.localStorage.setItem(STORAGE_PREFIX + key, collapsed ? "true" : "false");
   } catch {
-    // Optional storage: the choice holds until the page reloads.
+    saved = false;
   }
   window.dispatchEvent(new Event(STORAGE_EVENT));
+  return saved;
 }
 
 function subscribeStorage(onChange: () => void) {
@@ -91,14 +94,15 @@ export function WorkspacePanel({
   const stored = useStoredCollapsed(persistKey);
   const narrow = useWorkspaceNarrow();
   const [localChoice, setLocalChoice] = React.useState<boolean | null>(null);
-  const choice = persistKey ? stored : localChoice;
+  // A choice the browser would not save still holds in memory until the page reloads.
+  const choice = persistKey ? localChoice ?? stored : localChoice;
   const isCollapsed = collapsed ?? choice ?? (narrow || defaultCollapsed);
   const Heading = headingLevel === 2 ? "h2" : "h3";
 
   const onOpenChange = (open: boolean) => {
     const next = !open;
     if (collapsed === undefined) {
-      if (persistKey) writeStored(persistKey, next);
+      if (persistKey) setLocalChoice(writeStored(persistKey, next) ? null : next);
       else setLocalChoice(next);
     }
     onCollapsedChange?.(next);

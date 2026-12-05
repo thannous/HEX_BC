@@ -136,11 +136,17 @@ function usePaneCycling(rootRef: React.RefObject<HTMLDivElement | null>) {
           : (current + step * tried + panes.length * panes.length) % panes.length;
         const pane = panes[next];
         const remembered = lastFocused.get(pane);
-        const target = remembered && remembered.isConnected && pane.contains(remembered) && isAvailable(remembered, pane)
-          ? remembered
-          : firstTabbable(pane) ?? pane;
-        target.focus();
-        if (pane.contains(document.activeElement)) return;
+        // The control last used there first; if it no longer takes the focus (disabled since), the pane's first
+        // control, then the pane itself.
+        const targets = [
+          remembered && remembered.isConnected && pane.contains(remembered) && isAvailable(remembered, pane) ? remembered : null,
+          firstTabbable(pane),
+          pane,
+        ];
+        for (const target of targets) {
+          target?.focus();
+          if (pane.contains(document.activeElement)) return;
+        }
       }
     };
 
