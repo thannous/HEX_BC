@@ -296,7 +296,8 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
   await screen.getByRole("link", "Essai").click();
   await expect(screen.getByRole("button", /Lancer/)).toBeVisible();
   await noPageScroll(browser);
-  await screen.getByRole("button", /Historique et comparaison · 1 rapport/).click();
+  // The report count describes the panel's button without renaming it.
+  await screen.getByRole("button", "Historique et comparaison", { exact: true }).click();
   await expect(screen.getByRole("region", "Historique et comparaison")).toContainText(MAIN_CAMPAIGN);
   await expect(screen.getByRole("status", "Chargement du plan")).toBeHidden();
   await noPageScroll(browser);

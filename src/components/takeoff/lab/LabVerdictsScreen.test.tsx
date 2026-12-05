@@ -47,13 +47,16 @@ const STATE = {
   message: null,
   documents: [],
   tasks: [],
-  decisions: { available: false, message: "", model: "gpt-6-luna", budget: { limit: 0, used: 0, remaining: 0, calls_without_usage: 0 } },
+  decisions: { available: false, message: "", model: "gpt-6-luna", budget: { cap: null, used: 0, remaining: null, calls_without_usage: 0 } },
   chatgpt: { connected: false, model: null, reasoning_effort: null, message: null },
+  api_key: { status: "empty", provider: "openai", suffix: null, message: null, models: [] },
   campaigns: ["campagne-a", "campagne-b"],
   latest_campaign: "campagne-a",
 } as unknown as LabState;
 
-vi.mock("@/components/takeoff/lab/TakeoffLabShell", () => ({
+// The screen draws the lab's top row from the real LAB_VIEWS.
+vi.mock("@/components/takeoff/lab/TakeoffLabShell", async (importActual) => ({
+  ...await importActual<typeof import("@/components/takeoff/lab/TakeoffLabShell")>(),
   useTakeoffLab: () => ({ state: STATE, refresh: vi.fn(), refreshError: null }),
 }));
 
@@ -106,8 +109,8 @@ describe("LabVerdictsScreen", () => {
     expect(judgeMock).not.toHaveBeenCalled();
     expect(undoMock).not.toHaveBeenCalled();
     expect(screen.queryAllByText(/Élément de A/)).toHaveLength(0);
-    expect((screen.getByRole("button", { name: /^Bon/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: /^Annuler/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: /^Bon/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: /^Annuler/ })).toHaveAttribute("aria-disabled", "true");
 
     const pressed = beforePassiveEffectsOf(() => screen.queryAllByText(/Élément de B/).length > 0, () => fireEvent.keyDown(document.body, { key: "g" }));
     campaignB.resolve({ campaign: "campagne-b", elements: [element(ID_B, "Élément de B")] });
@@ -148,7 +151,8 @@ describe("LabVerdictsScreen", () => {
     void firstVerdict.promise.then(() => {
       shownWhenPressed = {
         firstElement: screen.queryAllByText(/Premier élément/).length > 0,
-        buttonsDisabled: screen.getByRole("button", { name: /^Pas bon/ }).hasAttribute("disabled"),
+        // Toolbar actions stay focusable while disabled: aria-disabled, not the attribute.
+        buttonsDisabled: screen.getByRole("button", { name: /^Pas bon/ }).getAttribute("aria-disabled") === "true",
       };
       fireEvent.keyDown(document.body, { key: "b" });
     });

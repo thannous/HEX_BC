@@ -27,13 +27,16 @@ const STATE = {
   message: null,
   documents: [],
   tasks: [],
-  decisions: { available: false, message: "", model: "gpt-6-luna", budget: { limit: 0, used: 0, remaining: 0, calls_without_usage: 0 } },
+  decisions: { available: false, message: "", model: "gpt-6-luna", budget: { cap: null, used: 0, remaining: null, calls_without_usage: 0 } },
   chatgpt: { connected: false, model: null, reasoning_effort: null, message: null },
+  api_key: { status: "empty", provider: "openai", suffix: null, message: null, models: [] },
   campaigns: ["campagne-a", "campagne-b"],
   latest_campaign: "campagne-a",
 } as unknown as LabState;
 
-vi.mock("@/components/takeoff/lab/TakeoffLabShell", () => ({
+// The screen draws the lab's top row from the real LAB_VIEWS.
+vi.mock("@/components/takeoff/lab/TakeoffLabShell", async (importActual) => ({
+  ...await importActual<typeof import("@/components/takeoff/lab/TakeoffLabShell")>(),
   useTakeoffLab: () => ({ state: STATE, refresh: vi.fn(), refreshError: null }),
 }));
 

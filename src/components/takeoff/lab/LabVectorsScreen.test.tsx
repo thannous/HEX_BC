@@ -47,11 +47,14 @@ const STATE = {
     defaultPrompt: "", promptBase: "takeoff-vector-groups-v1", promptMax: 4000, question: null }],
   decisions: { available: true, message: "", model: "gpt-6-luna", budget: { cap: null, used: 0, remaining: null, calls_without_usage: 0 } },
   chatgpt: { connected: false, model: null, reasoning_effort: null, message: null },
+  api_key: { status: "empty", provider: "openai", suffix: null, message: null, models: [] },
   campaigns: [],
   latest_campaign: null,
 } as unknown as LabState;
 
-vi.mock("@/components/takeoff/lab/TakeoffLabShell", () => ({
+// The screen draws the lab's top row from the real LAB_VIEWS.
+vi.mock("@/components/takeoff/lab/TakeoffLabShell", async (importActual) => ({
+  ...await importActual<typeof import("@/components/takeoff/lab/TakeoffLabShell")>(),
   useTakeoffLab: () => ({ state: STATE, refresh: vi.fn().mockResolvedValue(STATE), refreshError: null }),
 }));
 
@@ -169,7 +172,7 @@ describe("LabVectorsScreen", () => {
 
     render(<LabVectorsScreen />);
     await waitFor(() => expect(vectorsMock).toHaveBeenCalledWith(DOC_A, 1, null));
-    fireEvent.click(await screen.findByRole("button", { name: /^Historique et comparaison · 1 rapport$/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Historique et comparaison", description: "1 rapport" }));
     fireEvent.click(screen.getByRole("button", { name: "Afficher" }));
     expect(runMock).toHaveBeenLastCalledWith(RUN_A.id);
 
@@ -193,7 +196,7 @@ describe("LabVectorsScreen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Afficher" }));
     await waitFor(() => expect(vectorsMock).toHaveBeenLastCalledWith(DOC_A, 1, RUN_A.id));
     await waitFor(() => expect(screen.getByRole("region", { name: "Classement Decisions" }).textContent).toContain("takeoff-vector-groups-v1"));
-    expect(screen.getByRole("button", { name: "Afficher" }).closest("tr")?.className).toContain("bg-primary/5");
+    expect(screen.getByRole("button", { name: "Afficher" }).closest("tr")).toHaveAttribute("aria-current", "true");
     expect(screen.queryByText("Cet essai porte sur une autre page ou un autre document.")).toBeNull();
   });
 
@@ -213,18 +216,19 @@ describe("LabVectorsScreen", () => {
     render(<LabVectorsScreen />);
     const copy = () => screen.getByRole("button", { name: "Copier la sélection" });
     const classify = () => screen.getByRole("button", { name: "Classer avec Decisions" });
-    const lengths = () => screen.getByRole("list", { name: "Longueurs mesurées" });
+    // The page's facts, measured lengths included, show only with the reading they belong to.
+    const lengths = () => screen.queryByRole("list", { name: "Longueurs mesurées" });
     // What of page 1's reading is on screen.
     const pageOneShown = () => Object.entries({
       group: screen.queryByRole("checkbox", { name: "Afficher FICTIF_EF_PAGE_1" }), scale: screen.queryByText("Échelle 1/50 vérifiée par une cote"),
       detection: screen.queryByText("Détection 78 %"), count: screen.queryByText("1 / 1 éléments affichés"),
-      length: lengths().textContent?.includes("EF") ? lengths() : null, copied: screen.queryByText(/^Sélection copiée/),
+      length: lengths()?.textContent?.includes("EF") ? lengths() : null, copied: screen.queryByText(/^Sélection copiée/),
     }).filter(([, node]) => node !== null).map(([name]) => name);
     const historyRow = (campaign: string) => within(screen.getByText(campaign).closest("tr")!).getByRole("button", { name: "Afficher" });
 
     // Page 1 read, its selection copied: everything acts on page 1.
     await screen.findByRole("checkbox", { name: "Afficher FICTIF_EF_PAGE_1" });
-    expect(lengths().textContent).toBe("EF 5,00 m");
+    expect(lengths()?.textContent).toBe("EF 5,00 m");
     expect(pageOneShown()).toEqual(["group", "scale", "detection", "count", "length"]);
     await waitFor(() => expect(classify()).toBeEnabled());
     fireEvent.click(copy());
@@ -232,7 +236,7 @@ describe("LabVectorsScreen", () => {
     expect(pageOneShown()).toEqual(["group", "scale", "detection", "count", "length", "copied"]);
 
     // « Afficher » on the run of page 2 while page 2's reading is held: nothing of page 1 is left, nothing acts.
-    fireEvent.click(await screen.findByRole("button", { name: /^Historique et comparaison · 2 rapports$/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Historique et comparaison", description: "2 rapports" }));
     fireEvent.click(historyRow(RUN_P2.campaign));
     await waitFor(() => expect(vectorsMock).toHaveBeenLastCalledWith(DOC_A, 2, RUN_P2.id));
     expect((screen.getByLabelText("Page") as HTMLSelectElement).value).toBe("2");
@@ -259,7 +263,7 @@ describe("LabVectorsScreen", () => {
     fireEvent.click(historyRow(RUN_P2.campaign));
     await screen.findByRole("checkbox", { name: "Afficher FICTIF_EU_PAGE_2" });
     expect(pageOneShown()).toEqual([]);
-    expect(lengths().textContent).toBe("EU 3,00 m");
+    expect(lengths()?.textContent).toBe("EU 3,00 m");
     expect(screen.getByText("Échelle 1/100 format conforme")).toBeTruthy();
     expect(screen.getByText("2 / 2 éléments affichés")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
