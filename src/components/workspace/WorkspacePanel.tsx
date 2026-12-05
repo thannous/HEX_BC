@@ -115,7 +115,8 @@ export function WorkspacePanel({
   // A choice the browser would not save still holds in memory until the page reloads.
   const choice = persistKey ? localChoice ?? stored : localChoice;
   // Folded by the frame to keep one sheet open under 64rem: not the member's choice, never told to the screen nor saved.
-  // It lasts while the workspace is narrow, until the member opens the panel or the screen opens it itself.
+  // It lasts while the workspace is narrow, until the member opens the panel, the screen opens it itself, or the sheet
+  // that took its place folds (useWorkspaceSheet).
   const [frameFolded, setFrameFolded] = React.useState(false);
   const [seenCollapsed, setSeenCollapsed] = React.useState(collapsed);
   if (collapsed !== seenCollapsed) {
@@ -147,6 +148,8 @@ export function WorkspacePanel({
   }, [collapsed]);
   useWorkspaceSheet(!isCollapsed, {
     fold: () => { if (!locked) setFrameFolded(true); },
+    unfold: () => setFrameFolded(false),
+    frameFolded: () => frameFolded,
     usedAt: () => used.current,
     held: () => Boolean(locked),
   });

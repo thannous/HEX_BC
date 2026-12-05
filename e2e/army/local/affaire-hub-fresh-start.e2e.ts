@@ -71,11 +71,12 @@ async function readHub(ui: Ui, projectId: string) {
   await expect(ui.screen.getByText("Chargement de l’historique des versions…", { exact: true })).toHaveCount(0, { timeout: 60_000 });
   const cards = await ui.browser.evaluate((cards) => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
-    // The hub keeps its sections mounted out of sight: a card counts wherever it sits, but once. The overview's pilotage
-    // titles its own points « Points à traiter » too: they never answer for the register's card, and a card found twice
-    // is reported as such, so the exact expectation below fails instead of reading either one.
+    // The hub keeps its sections mounted out of sight: a card counts only where a person sees it, on « Chiffrage »
+    // open, and once. The overview's pilotage titles its own points « Points à traiter » too: they never answer for the
+    // register's card, and a card seen twice is reported as such, so the exact expectation below fails instead of
+    // reading either one.
     const headingsOf = (title: string) => Array.from(document.querySelectorAll("h2"))
-      .filter((node) => text(node) === title && node.id !== "affaire-pilotage-points");
+      .filter((node) => text(node) === title && node.id !== "affaire-pilotage-points" && node.checkVisibility());
     const headingOf = (title: string) => {
       const found = headingsOf(title);
       return found.length === 1 ? found[0] : null;

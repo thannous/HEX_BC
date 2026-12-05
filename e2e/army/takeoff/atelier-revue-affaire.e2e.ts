@@ -40,12 +40,12 @@ function planOnCanvas() {
   const parts = Array.from(document.querySelectorAll<HTMLElement>('[data-workspace-slot]:not([data-workspace-slot="notice"]) > *'))
     .filter(part => part.getClientRects().length > 0).map(part => part.getBoundingClientRect());
   const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-  const start = document.querySelector('[data-workspace-slot="start"]')!.getBoundingClientRect();
   const near = (a: number, b: number) => Math.abs(a - b) <= 1;
   return {
     fillsCanvas: near(frame.left, canvas.left) && near(frame.right, canvas.right) && near(frame.top, canvas.top) && near(frame.bottom, canvas.bottom),
     clearOfPanels: fit.width > 0 && fit.height > 0 && !parts.some(part => overlaps(part, fit)),
-    columns: start.top < canvas.top + canvas.height / 2,
+    // The frame says whether its side slots are columns or bottom sheets (Workspace, data-workspace-narrow).
+    columns: !document.querySelector("[data-workspace]")!.hasAttribute("data-workspace-narrow"),
   };
 }
 
@@ -53,11 +53,11 @@ function planOnCanvas() {
 function panelStates() {
   const open = (name: string) => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-workspace-slot] h2 button"))
     .find(button => button.textContent?.trim() === name)?.getAttribute("aria-expanded") === "true";
-  const canvas = document.querySelector('[data-workspace] > [role="region"]')!.getBoundingClientRect();
-  const start = document.querySelector('[data-workspace-slot="start"]')!.getBoundingClientRect();
+  const workspace = document.querySelector("[data-workspace]")!;
   return {
-    width: Math.round(document.querySelector("[data-workspace]")!.getBoundingClientRect().width),
-    sheets: start.top > canvas.top + canvas.height / 2,
+    width: Math.round(workspace.getBoundingClientRect().width),
+    // The frame says whether its side slots are bottom sheets (Workspace, data-workspace-narrow).
+    sheets: workspace.hasAttribute("data-workspace-narrow"),
     posts: open("Postes"), networks: open("Réseaux"), settings: open("Réglages et preuves"), poste: open("Poste"),
   };
 }

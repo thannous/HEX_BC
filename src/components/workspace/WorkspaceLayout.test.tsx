@@ -212,6 +212,22 @@ describe("Workspace sheets as the workspace turns", () => {
     expect(toggle("Décision")).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("brings back the sheet it folded once the member folds the one opened over it, so the plan stays where it was", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    render(<Workspace canvasLabel="Plan" canvas={null}
+      start={<><WorkspacePanel title="Postes">postes</WorkspacePanel><WorkspacePanel title="Réglages">réglages</WorkspacePanel></>}
+      end={<WorkspacePanel title="Poste">poste</WorkspacePanel>} />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    await user.click(toggle("Postes"));
+    await user.click(toggle("Réglages"));
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle("Réglages"));
+    expect(toggle("Réglages")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("never saves a fold of the frame as the member's choice in the browser", async () => {
     const turn = tablet({ current: 820 });
     const user = userEvent.setup();
