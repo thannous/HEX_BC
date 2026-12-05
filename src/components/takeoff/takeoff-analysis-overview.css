@@ -34,10 +34,18 @@
   background: var(--surface);
 }
 
-.takeoff-overview-card > :is(header, ul, dl, div) {
+.takeoff-overview-card > :is(header, ul, dl, div),
+.takeoff-card-body > :is(header, ul, dl, div) {
   min-width: 0;
   width: 100%;
 }
+
+/* What a card says of one reading: its own parts lay out in the card as if the body were not there. */
+.takeoff-card-body { display: contents; }
+
+/* The previous view's answer while the page awaits the next one: kept in place, quieter, its controls inert. */
+.takeoff-analysis-overview[aria-busy="true"] .takeoff-card-body > *,
+.takeoff-analysis-overview[aria-busy="true"] .takeoff-history-list { opacity: 0.55; }
 
 .takeoff-overview-card h2 { overflow-wrap: anywhere; }
 
@@ -116,20 +124,22 @@
 
 /* « Postes à vérifier »: a flush register table between the card's padded heading and foot. */
 .takeoff-review-points { padding-inline: 0; }
-.takeoff-review-points > :is(header, p, .takeoff-overview-card-foot) { padding-inline: var(--space-6); }
+.takeoff-review-points > :is(header, p, .takeoff-overview-card-foot),
+.takeoff-review-points > .takeoff-card-body > :is(p, .takeoff-overview-card-foot) { padding-inline: var(--space-6); }
 /* The quantity, right-aligned, stands apart from the reason that follows it. */
 .takeoff-review-points [data-figure] { padding-inline-end: var(--space-6); }
 
 @media (max-width: 639.98px) {
   .takeoff-overview-card { padding: var(--space-4); }
   .takeoff-review-points { padding-inline: 0; }
-  .takeoff-review-points > :is(header, p, .takeoff-overview-card-foot) { padding-inline: var(--space-4); }
+  .takeoff-review-points > :is(header, p, .takeoff-overview-card-foot),
+  .takeoff-review-points > .takeoff-card-body > :is(p, .takeoff-overview-card-foot) { padding-inline: var(--space-4); }
   .takeoff-review-points .register-table { --register-table-edge: var(--space-4); }
 }
 
-/* While their reads answer, the reading card and its points hold the room they take once read (a card of its figure,
-   bar and four facts; three points, the most a reading shows), and the history its first entry's: what comes under
-   them (the lists of the page) is not pushed down as they fill. */
+/* On the first arrival only, with nothing read yet to keep in place, the reading card, its points and the history hold
+   a typical room (a card of its figure, bar and four facts; three points, the most a reading shows; one entry). A
+   later change of view keeps the previous answer at its own size instead. */
 .takeoff-reading-card[data-pending] { min-height: 24.5rem; }
 .takeoff-review-points[data-pending] { min-height: 18.625rem; }
 .takeoff-overview-history[data-pending] { min-height: 10.5rem; }

@@ -37,6 +37,7 @@ import {
 } from "@/components/takeoff/takeoff-job-list-shared";
 
 import TakeoffJobsTable from "./TakeoffJobsTable";
+import { FOCUS_TARGET } from "./TakeoffAnalysisOverview";
 import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
 import { useTakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
 import {
@@ -365,14 +366,25 @@ function TakeoffActivityCenterView({
   const lightAnswer = lightData;
   const comparedLists = useRef<string | null>(null);
   // A control that changes the view (« Voir toutes les analyses », « Voir la dernière analyse de l’affaire ») leaves with
-  // it: the keyboard goes to the heading of what it opened, once that heading is there, unless the person moved on.
-  const focusAfterView = useRef<string[] | null>(null);
+  // it. Once the view has changed (never on a render before), the keyboard goes to the heading of what it opened, the
+  // first of `ids` on the page, and is brought back there whenever it falls to the page until the view's reads have
+  // answered (a failed read replaces the reading card by the panel that says so); the person who moves on is left there.
+  const view = JSON.stringify([linked?.view ?? null, linked?.target ?? null, selectedJob]);
+  const viewSettled = answered(requestActivity.data, requestActivity.error)
+    && (linked !== null || answered(requestHistory.read.data, requestHistory.read.error))
+    && (listKey === null || answered(listAnswer, listError));
+  const focusAfterView = useRef<{ ids: string[]; from: string } | null>(null);
   useEffect(() => {
-    const ids = focusAfterView.current;
-    const heading = ids?.map((id) => document.getElementById(id)).find((element) => element !== null);
-    if (!heading) return;
-    focusAfterView.current = null;
-    if (!document.activeElement || document.activeElement === document.body) heading.focus();
+    const pending = focusAfterView.current;
+    if (!pending || pending.from === view) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body;
+    if (!lost && !pending.ids.includes(active.id)) {
+      focusAfterView.current = null;
+      return;
+    }
+    if (lost) pending.ids.map((id) => document.getElementById(id)).find((element) => element !== null)?.focus();
+    if (viewSettled) focusAfterView.current = null;
   });
   useEffect(() => {
     if (!lightAnswer) return;
@@ -577,7 +589,8 @@ function TakeoffActivityCenterView({
       projectId={projectId}
       viewerKey={viewerKey}
       live={{
-        data: lightData, error: refusal ?? requestActivity.error, isLoading: requestActivity.isLoading,
+        data: lightData, kept: refused ? undefined : requestActivity.kept, error: refusal ?? requestActivity.error,
+        isLoading: requestActivity.isLoading,
         refused, refreshMs: requestActivity.refreshMs, checkedAt: requestActivity.checkedAt, refresh: refreshEverything,
       }}
       history={requestHistory}
@@ -592,7 +605,7 @@ function TakeoffActivityCenterView({
         ? <Fragment key="postes-du-metre">{itemTable}{itemList}</Fragment> : undefined}
       linked={linked}
       onShowLatest={() => {
-        focusAfterView.current = ["takeoff-selected-heading", "takeoff-request-heading"];
+        focusAfterView.current = { ids: ["takeoff-selected-heading", "takeoff-request-heading"], from: view };
         updateParams({
         request: null, job: null, offset: null, [TAKEOFF_LINK_NOTICE_PARAMS.kind]: null, [TAKEOFF_LINK_NOTICE_PARAMS.jobId]: null,
         [TAKEOFF_ANALYSIS_PARAM]: null, [TAKEOFF_ANALYSIS_POINT_PARAM]: null,
@@ -670,7 +683,7 @@ function TakeoffActivityCenterView({
         <section className="journey-panel" aria-labelledby="takeoff-tracking-heading">
           <header className="journey-panel-heading">
             <div className="min-w-0">
-              <h2 id="takeoff-tracking-heading" tabIndex={-1} className="outline-none">Suivi des analyses</h2>
+              <h2 id="takeoff-tracking-heading" tabIndex={-1} className={FOCUS_TARGET}>Suivi des analyses</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div
@@ -922,7 +935,7 @@ function TakeoffActivityCenterView({
                     type="button"
                     className="journey-text-action min-h-11 sm:min-h-9"
                     onClick={() => {
-                      focusAfterView.current = ["takeoff-tracking-heading"];
+                      focusAfterView.current = { ids: ["takeoff-tracking-heading"], from: view };
                       updateParams({ job: null, offset: null });
                     }}
                   >

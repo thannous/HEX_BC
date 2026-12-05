@@ -41,7 +41,16 @@ async function prepare(ui: NativeUi, names: string[]) {
     expect(await countOwnedReceipts(seeded.projectId)).toBe(1);
   };
   await open();
-  return { seeded, owner, open, entry, save, send, dialog, button, scope: dialog.getByLabel("Portée de la saisie"),
+  /**
+   * A scope gesture proven twice, apart: its outcome is said to the member at once, without opening anything (where the
+   * screen says its last gesture's outcome), and the item's history lists the recorded event (read inside the history).
+   */
+  const told = async (outcome: string, where = ui.screen.getByTestId("poste-notice")) => {
+    await expect(where).toContainText(`${outcome}.`);
+    const history = ui.screen.getByTestId(`poste-historique-${seeded.items[label]}`);
+    await expect(history.getByText(new RegExp(`^${outcome}`))).toBeVisible();
+  };
+  return { seeded, owner, open, entry, save, send, dialog, button, told, scope: dialog.getByLabel("Portée de la saisie"),
     expand: () => button(`Détail du poste « ${label} »`).click() };
 }
 
@@ -65,7 +74,7 @@ test("POSTE-PORTEE02 rattache le total, puis envoie sa quantité sur le plan", o
   await f.button(attach).click();
   await f.dialog.getByLabel("Plan de destination").selectOption({ label: "sanitaires.pdf" });
   await f.dialog.getByRole("button", "Rattacher", { exact: true }).click();
-  await expect(ui.screen.getByText(/Saisie rattachée au plan/).first()).toBeVisible();
+  await f.told("Saisie rattachée au plan");
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([expect.objectContaining({ quantity: 4, unit: "u", category: "site_survey", included: true })]);
   expect(await storedPlan(f.seeded.projectId)).toBe(f.seeded.plans[0].fileId);
   await f.send();
@@ -92,7 +101,7 @@ test("POSTE-PORTEE03 la collision présente la saisie en place avant un remplace
   await expect(f.dialog).toContainText(/\d{2}\/\d{2}\/\d{4}/);
   expect(await readOwnedEntries(f.seeded.projectId)).toHaveLength(2);
   await f.dialog.getByRole("button", "Remplacer la saisie du plan", { exact: true }).click();
-  await expect(ui.screen.getByText(/Saisie du plan remplacée/).first()).toBeVisible();
+  await f.told("Saisie du plan remplacée");
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([expect.objectContaining({ quantity: 4 })]);
   expect(await storedPlan(f.seeded.projectId)).toBe(f.seeded.plans[0].fileId);
 });
@@ -120,8 +129,11 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await f.button(withdraw).click();
   await expect(f.dialog).toContainText("5 u");
   await f.dialog.getByRole("button", "Retirer", { exact: true }).click();
-  // Said where the last gesture's outcome is said, over the plan, in the history's words (« Historique » stays folded).
+  // Said where the last gesture's outcome is said, over the plan, at once; then the history, folded in the item's panel
+  // under « Historique », opened to read the recorded withdrawal.
   await expect(ui.screen.getByTestId("poste-detail-decision")).toContainText("Saisie de l’affaire retirée.");
+  await ui.screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true }).getByText("Historique", { exact: true }).click();
+  await f.told("Saisie de l’affaire retirée", ui.screen.getByTestId("poste-detail-decision"));
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([]);
 });
 
@@ -174,7 +186,7 @@ test("POSTE-PORTEE06 le retrait confirmé du dernier apport libère le rattachem
   await f.button(attach).click();
   await f.dialog.getByLabel("Plan de destination").selectOption({ label: "aile-b.pdf" });
   await f.dialog.getByRole("button", "Rattacher", { exact: true }).click();
-  await expect(ui.screen.getByText(/Saisie rattachée au plan/).first()).toBeVisible();
+  await f.told("Saisie rattachée au plan");
   expect((await querySql(`select quantity from public.takeoff_item_entries where project_id='${f.seeded.projectId}'
     and plan_logical_id='${f.seeded.plans[1].fileId}'`)).at(-1)).toMatch(/^6(?:\.0+)?$/);
 });

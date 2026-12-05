@@ -30,6 +30,12 @@ export function isTakeoffReadRefusal(error: unknown) {
   return isTakeoffApiError(error) && (error.status === 401 || error.status === 403 || error.status === 404);
 }
 
+/**
+ * Which view each answer answers: SWR keeps the previous view's answer while the next has none (keepPreviousData), and
+ * keeps returning it when the next one's read fails. The page tells the two apart by the answer's own view.
+ */
+const answeredViews = new WeakMap<object, string>();
+
 type Memo = {
   dossierPosition: string | null; dossierChanged: TakeoffRequestActivity["dossierChanged"];
   actionKey: string | null; actionReadAt: string | null; action: TakeoffRequestActivity["action"];
@@ -74,23 +80,31 @@ export function useTakeoffRequestActivity(input: {
       dossierPosition: answer.reused.dossierPosition, dossierChanged,
       actionKey: answer.reused.actionKey, actionReadAt: answer.reused.action ? last?.actionReadAt ?? null : answer.observedAt, action,
     });
-    return current ? { ...answer, current: { ...current, dossierChanged, action } } : answer;
+    // One object per read, stamped with the view it answers.
+    const read = current ? { ...answer, current: { ...current, dossierChanged, action } } : { ...answer };
+    answeredViews.set(read, memoKey);
+    return read;
   }, []);
   const key: TakeoffRequestActivityKey | null = input.enabled === false ? null
     : ["takeoff-request-activity", input.viewerKey, input.projectId, input.view, input.target ?? "", input.offset ?? 0, input.includeStandaloneHistory === true, input.standaloneOffset ?? 0];
   const result = useSWR(key, fetchActivity, {
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
-    // Every view keeps its previous answer while the next one loads (another page of history, the latest execution after
-    // a linked one): what the person was reading, and the control they just pressed, stay until the answer replaces them.
-    // The page remounts for another member.
+    // The previous view's answer stays while the next one loads (another page of history, the latest execution after a
+    // linked one), as `kept`, never as this view's `data`: the page keeps it in place, marked busy, and never takes it
+    // for this view's answer. The page remounts for another member.
     keepPreviousData: true,
     // A failed read is tried again after 30, 60 then 110 s, or once the tab is shown; a refusal withdraws what was shown
     // and stops.
     ...takeoffReadRetry,
   });
   const refused = isTakeoffReadRefusal(result.error);
-  const data = refused ? undefined : result.data;
+  // An answer not stamped (a test's) is this view's.
+  const answeredView = result.data === undefined ? undefined : answeredViews.get(result.data);
+  const own = result.data !== undefined && (answeredView === undefined || answeredView === key?.join("|"));
+  const data = refused || !own ? undefined : result.data;
+  /** The previous view's answer while this view's is awaited; none once this view's read failed or was refused. */
+  const kept = refused || own || result.error !== undefined ? undefined : result.data;
   const follows = key !== null && !refused;
   const activity = useTakeoffActivityFeed({ ...viewerOfKey(input.viewerKey), projectId: input.projectId, enabled: follows });
   const { mutate } = result;
@@ -105,7 +119,7 @@ export function useTakeoffRequestActivity(input: {
   const history = data?.history;
   const waits = useMemo(() => [current, ...history ?? []].flatMap((request) => request?.jobs ?? []), [current, history]);
   // A failed read is tried again by its own retry, not at each check meanwhile.
-  useFollowTakeoffActivity({ state: activity, marker: result.data ? result.data.activityMarker ?? null : undefined, refresh: reread,
+  useFollowTakeoffActivity({ state: activity, marker: data ? data.activityMarker ?? null : undefined, refresh: reread,
     busy: result.isValidating, enabled: follows, failed: result.error !== undefined, waits,
     // Several screens may read one view (a plan's review: its plans' navigation and the send of its lines): once per event.
     readKey: key ? JSON.stringify(key) : undefined });
@@ -114,5 +128,5 @@ export function useTakeoffRequestActivity(input: {
   // The last instant the marker vouched for this answer (a later failed check keeps it): the state shown is that recent.
   const checkedAt = input.poll && follows && activity?.checkedAt && activity.marker === data?.activityMarker
     ? new Date(activity.checkedAt).toISOString() : null;
-  return { ...result, data, refused, refreshMs, checkedAt };
+  return { ...result, data, kept, refused, refreshMs, checkedAt };
 }
