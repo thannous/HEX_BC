@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { useUiMode } from "@/hooks/useUiMode";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { useIsHydrated } from "@/hooks/useIsHydrated";
 import { useIsWideViewport } from "@/hooks/useIsTablet";
 import { JourneyPageHeader } from "@/components/journey/JourneyPage";
@@ -116,6 +117,8 @@ export function AffairesPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isExpert } = useUiMode();
+  // Server-given, so the meta line is the same before and after hydration.
+  const tenantName = useOptionalUserContext()?.tenantName ?? null;
   const isHydrated = useIsHydrated();
   const isWideViewport = useIsWideViewport();
   const toast = useToast();
@@ -632,21 +635,19 @@ export function AffairesPageClient({
       <AffaireConfirmDialog {...bulkArchive.modalProps} contentClassName={styles.popup} />
       <AffaireConfirmDialog {...bulkDelete.modalProps} contentClassName={styles.popup} />
       <JourneyPageHeader
+        meta={tenantName ?? "Espace personnel"}
         title="Affaires"
-        context="Suivez vos affaires et leurs versions de chiffrage."
+        context={`${data.counters.totalCount} affaire${data.counters.totalCount > 1 ? "s" : ""}`}
         actions={
-          <Link
-            href="/dashboard/affaires/new"
-            className={buttonVariants({ variant: "primary", size: "lg", className: "h-auto min-h-(--density-input-h) w-full whitespace-normal text-(length:--type-action) sm:w-auto" })}
-          >
+          <Link href="/dashboard/affaires/new" className={buttonVariants({ variant: "primary", size: "lg" })}>
             <PlusIcon aria-hidden="true" />
             Nouvelle affaire
           </Link>
         }
       />
 
-      <div className={cn(styles.filters, "mb-4 flex flex-wrap items-center gap-4")}>
-        <div className={cn(styles.searchField, "w-full min-w-0 sm:w-auto sm:min-w-64 sm:flex-1")}>
+      <div className={cn(styles.filters, "mb-4 flex flex-wrap items-center gap-2")}>
+        <div className={cn(styles.searchField, "w-full min-w-0 sm:w-auto sm:min-w-48 sm:flex-1")}>
           <FilterSearch
             value={searchValue}
             onChange={setSearchValue}
@@ -690,9 +691,10 @@ export function AffairesPageClient({
       {/* Result count, with draft selection as a quiet action until something is selected */}
       <div className="journey-result-row flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="min-h-6">
+          {/* The header already gives the count: the row speaks when a filter or a search narrows it. */}
           {isSearchPending ? (
             <LoadingState label="Actualisation des affaires…" className="justify-start py-0" />
-          ) : (
+          ) : activeFilterCount > 0 || searchValue ? (
             <ResultCount
               filteredCount={data.counters.filteredCount}
               totalCount={data.counters.totalCount}
@@ -701,7 +703,7 @@ export function AffairesPageClient({
               searchValue={searchValue}
               onClearAll={handleClearAll}
             />
-          )}
+          ) : null}
         </div>
         {!hasSelection && visibleDraftIds.length > 0 ? (
           <Button ref={selectDraftsRef} variant="link" size="sm" onClick={handleToggleAllVisibleDrafts}>
@@ -760,51 +762,45 @@ export function AffairesPageClient({
         </div>
       ) : null}
 
+      {/* The table is the list's look wherever it fits; narrower screens read the same affaires as cards. Both
+          render until hydration, the CSS showing the one that fits, so the server's HTML is already right. */}
       <section className="mt-4" aria-label="Liste des affaires" aria-busy={isSearchPending}>
-        {isExpert ? (
-          <>
-            {!isHydrated || isWideViewport ? (
-              <div className={isHydrated ? undefined : "hidden xl:block"}>
-                <AffairesDenseTable
-                  items={data.list.items}
-                  emptyVariant={emptyVariant}
-                  onCreateAffaire={handleCreateAffaire}
-                  onToggleFavorite={handleToggleFavorite}
-                  favoritePendingIds={favoritePendingIds}
-                  selectedProjectIds={selectedProjectIdSet}
-                  onToggleProjectSelection={handleToggleProjectSelection}
-                  managerFilter={managerFilter}
-                  onManagerFilterChange={handleManagerFilterChange}
-                  managerQueueSummary={managerQueueSummary}
-                  managerQueueSummaryState={managerQueueSummaryState}
-                />
-              </div>
-            ) : null}
-            {!isHydrated || !isWideViewport ? (
-              <div className={isHydrated ? undefined : "xl:hidden"}>
-                <AffairesCardList
-                  items={data.list.items}
-                  emptyVariant={emptyVariant}
-                  onCreateAffaire={handleCreateAffaire}
-                  onToggleFavorite={handleToggleFavorite}
-                  favoritePendingIds={favoritePendingIds}
-                  selectedProjectIds={selectedProjectIdSet}
-                  onToggleProjectSelection={handleToggleProjectSelection}
-                />
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <AffairesCardList
-            items={data.list.items}
-            emptyVariant={emptyVariant}
-            onCreateAffaire={handleCreateAffaire}
-            onToggleFavorite={handleToggleFavorite}
-            favoritePendingIds={favoritePendingIds}
-            selectedProjectIds={selectedProjectIdSet}
-            onToggleProjectSelection={handleToggleProjectSelection}
-          />
-        )}
+        {!isHydrated || isWideViewport ? (
+          <div className={isHydrated ? undefined : "hidden xl:block"}>
+            <AffairesDenseTable
+              items={data.list.items}
+              emptyVariant={emptyVariant}
+              onCreateAffaire={handleCreateAffaire}
+              onToggleFavorite={handleToggleFavorite}
+              favoritePendingIds={favoritePendingIds}
+              selectedProjectIds={selectedProjectIdSet}
+              onToggleProjectSelection={handleToggleProjectSelection}
+              managerQueue={
+                isExpert
+                  ? {
+                      filter: managerFilter,
+                      onFilterChange: handleManagerFilterChange,
+                      summary: managerQueueSummary,
+                      state: managerQueueSummaryState,
+                    }
+                  : undefined
+              }
+            />
+          </div>
+        ) : null}
+        {!isHydrated || !isWideViewport ? (
+          <div className={isHydrated ? undefined : "xl:hidden"}>
+            <AffairesCardList
+              items={data.list.items}
+              emptyVariant={emptyVariant}
+              onCreateAffaire={handleCreateAffaire}
+              onToggleFavorite={handleToggleFavorite}
+              favoritePendingIds={favoritePendingIds}
+              selectedProjectIds={selectedProjectIdSet}
+              onToggleProjectSelection={handleToggleProjectSelection}
+            />
+          </div>
+        ) : null}
       </section>
 
       {showPagination ? (

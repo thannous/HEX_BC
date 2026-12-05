@@ -65,7 +65,7 @@ export function AffaireOnboardingClient() {
   }, [redirectUrl, router]);
 
   return (
-    <div className="mx-auto max-w-5xl animate-fade-in">
+    <div className="animate-fade-in">
       <AnimatePresence>
         {showAnimation && (
           <BlueprintCreationAnimation
@@ -74,18 +74,31 @@ export function AffaireOnboardingClient() {
           />
         )}
       </AnimatePresence>
-      <JourneyPageHeader
-        title="Nouvelle affaire"
-        stage="Cadrage"
-        context="Nommez l'affaire pour la créer : vous ajouterez ensuite les pièces (DPGF, plans, CCTP)."
-        breadcrumbs={[
-          { label: "Affaires", href: "/dashboard/affaires" },
-          { label: "Nouvelle affaire" },
-        ]}
-        actions={
+      <JourneyPageHeader meta="Affaires" title="Nouvelle affaire" stage="Cadrage" />
+
+      <AffaireProjectDetailsCard
+        mode="edit"
+        values={metadata}
+        iconKey={projectIcon}
+        iconSlot={
+          <ProjectIconPicker value={projectIcon} onChange={setProjectIcon} />
+        }
+        projectNameError={saveError}
+        autoFocusName
+        onProjectNameChange={(v) => {
+          setMetadata((c) => ({ ...c, projectName: v }));
+          if (saveError) setSaveError(null);
+        }}
+        onClientNameChange={(v) =>
+          setMetadata((c) => ({ ...c, clientName: v }))
+        }
+        onReferenceChange={(v) =>
+          setMetadata((c) => ({ ...c, reference: v }))
+        }
+        footer={
           <>
             <Button
-              variant="ghost"
+              variant="outline"
               size="lg"
               onClick={() => router.push("/dashboard/affaires")}
               disabled={saveBusy}
@@ -103,26 +116,9 @@ export function AffaireOnboardingClient() {
           </>
         }
       />
-
-      <AffaireProjectDetailsCard
-        mode="edit"
-        values={metadata}
-        iconKey={projectIcon}
-        iconSlot={
-          <ProjectIconPicker value={projectIcon} onChange={setProjectIcon} />
-        }
-        projectNameError={saveError}
-        onProjectNameChange={(v) => {
-          setMetadata((c) => ({ ...c, projectName: v }));
-          if (saveError) setSaveError(null);
-        }}
-        onClientNameChange={(v) =>
-          setMetadata((c) => ({ ...c, clientName: v }))
-        }
-        onReferenceChange={(v) =>
-          setMetadata((c) => ({ ...c, reference: v }))
-        }
-      />
+      <p className="mt-4 max-w-[720px] text-sm text-muted-foreground">
+        Nommez l&apos;affaire pour la créer : vous ajouterez ensuite les pièces (DPGF, plans, CCTP).
+      </p>
     </div>
   );
 }

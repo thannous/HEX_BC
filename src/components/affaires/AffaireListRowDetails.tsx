@@ -1,0 +1,122 @@
+"use client";
+
+import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
+import { ArrowRightIcon } from "lucide-react";
+
+import { formatEUR } from "@/lib/money";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
+import type { AffaireDenseExpandData } from "@/app/dashboard/affaires/_actions/dense-table-expand";
+import styles from "./AffairesList.module.css";
+import { formatAffaireListDate } from "./AffaireRowActions";
+
+type BadgeVariant = NonNullable<BadgeProps["variant"]>;
+
+const VERSION_STATUS_LABEL: Record<string, string> = {
+  draft: "Brouillon",
+  sent: "Envoyé",
+  accepted: "Accepté",
+  archived: "Archivé",
+};
+
+const IMPORT_STATUS: Record<string, { label: string; variant: BadgeVariant }> = {
+  done: { label: "Importé", variant: "success" },
+  running: { label: "En cours", variant: "info" },
+  failed: { label: "Échec", variant: "danger" },
+};
+
+const MAPPING_STATUS: Record<string, { label: string; variant: BadgeVariant }> = {
+  mapped: { label: "Mappé", variant: "success" },
+  partial: { label: "Partiel", variant: "warning" },
+  unmapped: { label: "Non mappé", variant: "neutral" },
+};
+
+/** The detail of one affaire under its row: its figures, its DPGF and the ways into it. */
+export function AffaireListRowDetails({
+  data,
+  projectId,
+  versionCount,
+}: Readonly<{
+  data: AffaireDenseExpandData;
+  projectId: string;
+  versionCount: number;
+}>) {
+  const { summary, dpgfSource } = data;
+  const current = summary.currentVersion;
+  const accepted = summary.acceptedVersion;
+
+  const figures: DefinitionItem[] = [{ term: "Versions", value: versionCount }];
+  if (current) {
+    figures.push(
+      { term: "Total HT", value: formatEUR(current.totalHtCents) },
+      { term: "Marge", value: current.marginPercent === null ? "indisponible" : `${current.marginPercent.toFixed(1)} %` },
+      { term: "Lignes", value: summary.lineCount },
+      { term: "Version courante", value: `V${current.versionNumber} · ${VERSION_STATUS_LABEL[current.status] ?? current.status}` },
+    );
+    if (accepted) {
+      figures.push({ term: "Version acceptée", value: `V${accepted.versionNumber} · ${formatEUR(accepted.totalHtCents)}` });
+    }
+  }
+
+  const importStatus = dpgfSource
+    ? IMPORT_STATUS[dpgfSource.importStatus] ?? { label: dpgfSource.importStatus, variant: "neutral" as const }
+    : null;
+  const mappingStatus = dpgfSource?.mappingStatus
+    ? MAPPING_STATUS[dpgfSource.mappingStatus] ?? { label: dpgfSource.mappingStatus, variant: "neutral" as const }
+    : null;
+
+  return (
+    <div className={styles.details}>
+      <section aria-labelledby={`affaire-${projectId}-figures`}>
+        <h3 id={`affaire-${projectId}-figures`} className="typo-meta">Résumé financier</h3>
+        <DefinitionList items={figures} />
+        {current ? null : <p className={styles.detailsNote}>Aucun chiffrage en cours</p>}
+      </section>
+      <section aria-labelledby={`affaire-${projectId}-dpgf`}>
+        <h3 id={`affaire-${projectId}-dpgf`} className="typo-meta">Source DPGF</h3>
+        {dpgfSource ? (
+          <DefinitionList
+            items={[
+              { term: "Fichier", value: dpgfSource.filename, mono: false },
+              { term: "Format", value: dpgfSource.sourceFormat },
+              { term: "Lignes source", value: dpgfSource.rowCount },
+              {
+                term: "Import",
+                mono: false,
+                value: (
+                  <span className={styles.detailsBadges}>
+                    {importStatus ? <Badge variant={importStatus.variant} size="sm">{importStatus.label}</Badge> : null}
+                    {mappingStatus ? <Badge variant={mappingStatus.variant} size="sm">{mappingStatus.label}</Badge> : null}
+                  </span>
+                ),
+              },
+              { term: "Importé le", value: formatAffaireListDate(dpgfSource.importedAt) },
+            ]}
+          />
+        ) : (
+          <p className={styles.detailsNote}>Aucune DPGF importée</p>
+        )}
+      </section>
+      <nav aria-label="Actions rapides" className={styles.detailsLinks}>
+        <h3 className="typo-meta">Actions rapides</h3>
+        <Link href={`/dashboard/affaires/${projectId}`} className="journey-text-action">
+          Ouvrir l’affaire<ArrowRightIcon size={14} aria-hidden="true" />
+        </Link>
+        {current ? (
+          <Link
+            href={current.status === "draft" ? `/dashboard/estimates/${current.id}/edit` : `/dashboard/estimates/${current.id}`}
+            className="journey-text-action"
+          >
+            {current.status === "draft" ? "Éditer le chiffrage" : "Voir le chiffrage"}
+            <ArrowRightIcon size={14} aria-hidden="true" />
+          </Link>
+        ) : null}
+        {current ? (
+          <Link href={`/dashboard/estimates/${current.id}/print`} className="journey-text-action">
+            Exporter<ArrowRightIcon size={14} aria-hidden="true" />
+          </Link>
+        ) : null}
+      </nav>
+    </div>
+  );
+}

@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import shellStyles from "@/components/DashboardShell.module.css";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
-import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,7 +14,6 @@ import { EstimateApprovalActions } from "@/components/estimates/EstimateApproval
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
 import { EstimateApprovalSummaryCard } from "@/components/estimates/EstimateApprovalSummaryCard";
-import { RiskAlertBanner } from "@/components/direction/RiskAlertBanner";
 import {
   createEstimateVariant,
   duplicateEstimateVersion,
@@ -51,7 +49,7 @@ import { useBriefSectionReview } from "./useBriefSectionReview";
 import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
-import { AffairePersistedProjectDetails } from "./AffairePersistedProjectDetails";
+import { AffaireHubHeader } from "./AffaireHubHeader";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
 import { PlansMetresCard } from "./PlansMetresCard";
 import {
@@ -89,7 +87,8 @@ import {
 import { XIcon } from "lucide-react";
 
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
-import { AffaireDossierOverview, AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
+import { AffaireDossierOverview } from "./AffaireDossierOverview";
+import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
 import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFeedback";
 import { useAffaireDossier } from "./useAffaireDossier";
@@ -1113,7 +1112,7 @@ export function AffaireHub({
   };
 
   return (
-    <div className={`affaire-workbench${activeSection === "dossier" && detailsOpen ? " is-reviewing-brief" : ""}`} onClickCapture={(event) => {
+    <div className="affaire-workbench" onClickCapture={(event) => {
       const link = (event.target as HTMLElement).closest("a[href]");
       if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const url = new URL(link.getAttribute("href")!, window.location.href);
@@ -1152,6 +1151,17 @@ export function AffaireHub({
         />
       </div>
 
+      <AffaireHubHeader
+        projectId={summary.project.id}
+        values={projectDetailsValues}
+        stage={journey.stages.find((stage) => stage.key === journey.current)?.label}
+        currentVersion={summary.currentVersion ?? null}
+        readOnlyReview={isReadOnlyReview}
+        editing={editingProject}
+        onEditingChange={setEditingProject}
+        editPortalTarget={projectEditorTarget}
+      />
+
       {shouldShowAffaireCreatedOnboardingBanner({
         showOnboardingBanner,
         intakeWorkspace,
@@ -1174,33 +1184,6 @@ export function AffaireHub({
             setShowImportFlow(true);
           }}
         />
-      )}
-
-      {!isReadOnlyReview ? (
-        <div>
-          <AffairePersistedProjectDetails
-            projectId={summary.project.id}
-            initialValues={projectDetailsValues}
-            editing={editingProject}
-            onEditingChange={setEditingProject}
-            editPortalTarget={projectEditorTarget}
-            compact
-            headingContext={<><strong>{journey.stages.find((stage) => stage.key === journey.current)?.label}</strong><span>{summary.currentVersion ? `V${summary.currentVersion.versionNumber} · ${summary.currentVersion.status === "draft" ? "Brouillon" : summary.currentVersion.status === "accepted" ? "Accepté" : summary.currentVersion.status === "sent" ? "Envoyé" : summary.currentVersion.status === "sending" ? "Envoi en cours" : "Archivé"}` : "Aucun devis"}</span></>}
-          />
-        </div>
-      ) : (
-        <>
-          <PageHeader
-            className="mb-4 sm:mb-4"
-            title={summary.project.name}
-          />
-          <Alert variant="info" className="mb-4">
-            <AlertTitle>Mode revue</AlertTitle>
-            <AlertDescription>
-              Consultation uniquement : les actions d&apos;édition sont réservées aux ingénieurs.
-            </AlertDescription>
-          </Alert>
-        </>
       )}
 
       {importResult && (
@@ -1310,7 +1293,7 @@ export function AffaireHub({
               manualEstimateHref={summary.currentVersion ? `/dashboard/estimates/${summary.currentVersion.id}/edit?entry=manual` : `/dashboard/estimates/new?projectId=${summary.project.id}`}
             />
           ) : journeyRequested ? (
-            <div className="mt-4">
+            <div>
               <AffairePilotagePanel
                 workspaceView={activeSection === "submission" ? "submission" : "overview"}
                 projectId={summary.project.id}
@@ -1331,6 +1314,9 @@ export function AffaireHub({
                     : null
                 }
                 lineCount={summary.lineCount}
+                totalHtCents={summary.currentVersion?.totalHtCents ?? null}
+                marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
+                directionAlerts={directionSignals?.alerts}
                 structureMode={summary.structureMode ?? null}
                 finishLineSummary={finishLineSummary ?? null}
                 takeoffEnabled={takeoffEnabled}
@@ -1368,11 +1354,6 @@ export function AffaireHub({
           ) : null}
 
           </div>
-          {directionSignals && directionSignals.alerts.length > 0 ? (
-            <div className="mt-4">
-              <RiskAlertBanner alerts={directionSignals.alerts} compact />
-            </div>
-          ) : null}
 
           <div className="space-y-6">
             <div className="contents">

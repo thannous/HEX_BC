@@ -5,12 +5,12 @@ import { FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
 
 import { formatCurrency } from "@/lib/money";
 import { EmptyState } from "@/components/layout/empty-state";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardCollection, CardFooter, CardTitle } from "@/components/ui/card";
+import { CardCollection, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
-import { AffaireApprovalBadge, AffaireStatusBadges } from "./AffaireStatusBadges";
+import { AffaireStateBadges, affaireVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
 import { useDeleteAffaire } from "./useDeleteAffaire";
 import type { AffaireListItem } from "./types";
@@ -29,6 +29,7 @@ type Props = {
 
 const EMPTY_SELECTED_PROJECT_IDS: ReadonlySet<string> = new Set();
 
+/** The affaires as « posées » cards, for screens too narrow for the table: the table's content in the same order. */
 export function AffairesCardList({
   items,
   emptyVariant,
@@ -49,7 +50,7 @@ export function AffairesCardList({
         description="Démarrez un nouveau projet pour lancer votre premier chiffrage."
         action={
           onCreateAffaire ? (
-            <Button size="lg" leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreateAffaire}>
+            <Button variant="outline" size="lg" leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreateAffaire}>
               Nouvelle affaire
             </Button>
           ) : undefined
@@ -71,80 +72,35 @@ export function AffairesCardList({
       <CardCollection className={styles.cards} aria-label="Affaires">
         {items.map((item) => {
           const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
+          const version = hasCurrentVersion ? affaireVersionLabel(item) : null;
 
           return (
-            <li
-              key={item.projectId}
-              className="[content-visibility:auto] [contain-intrinsic-size:auto_220px]"
-            >
-              <Card className="relative flex flex-col overflow-hidden transition-shadow hover:shadow-card-hover">
-                <Link
-                  href={`/dashboard/affaires/${item.projectId}`}
-                  prefetch={false}
-                  className="block flex-1 rounded-t-control p-4 pb-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                >
-                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <div className="min-w-0 flex-1 basis-48">
-                      <CardTitle className="wrap-anywhere text-(length:--type-panel-title) leading-snug">
-                        {item.projectName}
-                      </CardTitle>
-                      {item.projectClient && (
-                        <p className="mt-1 wrap-anywhere text-(length:--type-body) text-muted-foreground">
-                          {item.projectClient}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {item.hasDpgf && (
-                        <Badge variant="info" size="sm">
-                          DPGF
-                        </Badge>
-                      )}
-                      <span className="text-(length:--type-caption) text-muted-foreground">
-                        {item.versionCount} version{item.versionCount !== 1 ? "s" : ""}
-                      </span>
-                    </div>
+            <li key={item.projectId} className={styles.cardItem}>
+              <article className={cn("journey-panel", styles.card)}>
+                <Link href={`/dashboard/affaires/${item.projectId}`} prefetch={false} className={styles.cardLink}>
+                  <CardTitle className={styles.cardTitle}>{item.projectName}</CardTitle>
+                  {item.projectClient ? <p className={styles.cardClient}>{item.projectClient}</p> : null}
+                  <div className={styles.cardFacts}>
+                    {item.projectReference ? <span className={styles.reference}>{item.projectReference}</span> : null}
+                    <AffaireStateBadges item={{ ...item, hasCurrentVersion }} className={styles.states} />
+                    {version ? <span className={styles.version}>{version}</span> : null}
+                    {item.hasDpgf ? <span>DPGF</span> : null}
                   </div>
-
-                  {item.projectReference && (
-                    <p className="mb-2 wrap-anywhere text-(length:--type-caption) text-muted-foreground">
-                      Réf. {item.projectReference}
-                    </p>
-                  )}
-
-                  <div className="mb-4 flex flex-wrap items-center gap-2">
-                    {hasCurrentVersion ? (
-                      <AffaireStatusBadges
-                        currentVersionNumber={item.currentVersionNumber!}
-                        currentStatus={item.currentStatus!}
-                        acceptedVersionNumber={item.acceptedVersionNumber}
-                      />
-                    ) : (
-                      <span className="text-(length:--type-caption) font-medium text-muted-foreground">
-                        Aucun chiffrage
-                      </span>
-                    )}
-                    <AffaireApprovalBadge approvalStatus={item.currentApprovalStatus} />
-                  </div>
-
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
-                    <span className="text-(length:--type-body) font-medium text-foreground-secondary">
+                  <p className={styles.cardFigures}>
+                    <span className={styles.cardTotal}>
                       {item.currentTotalHtCents !== null && item.currentCurrency !== null
                         ? `${formatCurrency(item.currentTotalHtCents, item.currentCurrency)} HT`
                         : "—"}
                     </span>
-                    <span className="text-(length:--type-caption) text-muted-foreground">
-                      {formatAffaireListDate(item.currentUpdatedAt)}
-                    </span>
-                  </div>
+                    <span className={styles.date}>{formatAffaireListDate(item.currentUpdatedAt)}</span>
+                  </p>
                 </Link>
-
-                <CardFooter className="justify-start gap-1 px-4 py-2 sm:px-4">
+                <div className={styles.cardFoot}>
                   {isDraftOnly && onToggleProjectSelection ? (
-                    <label className="mr-auto inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-1 text-(length:--type-action) text-muted-foreground sm:pointer-fine:min-h-8">
+                    <label className={styles.cardSelect}>
                       <input
                         type="checkbox"
-                        className="h-4 w-4 rounded-tag border-border-strong text-primary"
+                        className={styles.check}
                         checked={selectedProjectIds.has(item.projectId)}
                         aria-label={`Sélectionner l'affaire ${item.projectName}`}
                         onChange={() => onToggleProjectSelection(item.projectId)}
@@ -152,21 +108,17 @@ export function AffairesCardList({
                       <span aria-hidden="true">Sélectionner</span>
                     </label>
                   ) : (
-                    <span className="mr-auto" />
+                    <span />
                   )}
                   <AffaireRowActions
                     item={item}
                     touch
                     isFavoritePending={favoritePendingIds.includes(item.projectId)}
-                    onToggleFavorite={() =>
-                      onToggleFavorite(item.projectId, !item.isFavorite)
-                    }
-                    onRequestDelete={() =>
-                      requestDelete(item.projectId, item.projectName)
-                    }
+                    onToggleFavorite={() => onToggleFavorite(item.projectId, !item.isFavorite)}
+                    onRequestDelete={() => requestDelete(item.projectId, item.projectName)}
                   />
-                </CardFooter>
-              </Card>
+                </div>
+              </article>
             </li>
           );
         })}

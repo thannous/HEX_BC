@@ -257,7 +257,7 @@ export function BriefDraftCard({
           {onBackToDossier ? <button type="button" className="brief-text-action" onClick={onBackToDossier}>Retour au dossier</button> : null}
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
             <span id={reviewCountId} role="status" className="brief-review-count"><span>Rubriques validées</span> <strong>{reviewedSections.length} sur {BRIEF_REVIEW_SECTIONS.length}</strong></span>
-            <Button onClick={confirmBrief} disabled={!allReviewed || isEditing} aria-describedby={reviewCountId} loading={isPending}>Confirmer le brief<ArrowRightIcon size={17} aria-hidden="true" /></Button>
+            <Button size="lg" onClick={confirmBrief} disabled={!allReviewed || isEditing} aria-describedby={reviewCountId} loading={isPending}>Confirmer le brief<ArrowRightIcon size={17} aria-hidden="true" /></Button>
           </div> : null}
         </div>
       </footer> : null}

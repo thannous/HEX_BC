@@ -1,28 +1,21 @@
-.brief-review { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); min-width: 0; color: var(--foreground); background: var(--surface); font-family: var(--font-geist, "Inter"), "Helvetica Neue", sans-serif; }
-.affaire-workbench.is-reviewing-brief .affaire-compact-heading { padding-block: var(--space-4); }
-.affaire-workbench.is-reviewing-brief .affaire-compact-heading .affaire-heading-icon { width: 40px; height: 40px; }
-.affaire-workbench.is-reviewing-brief .affaire-compact-heading h1 { font-size: var(--font-size-xl); }
-.affaire-workbench.is-reviewing-brief .affaire-heading-context { gap: var(--space-4); }
-.affaire-workbench.is-reviewing-brief .affaire-heading-context > strong { padding-block: var(--space-1); }
-.brief-review-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-6); }
-.brief-review-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-6); min-width: 0; }
-.brief-review-heading h2 { font-size: var(--font-size-3xl); font-weight: 750; line-height: var(--line-height-tight); letter-spacing: var(--tracking-display); }
-.brief-review-heading > [data-slot="badge"] { min-height: 28px; padding-inline: var(--space-4); font-size: var(--font-size-xs); }
-.brief-generation-date { flex-basis: 100%; color: var(--muted-foreground); font-size: var(--font-size-md); }
+/* The opened brief: a « posée » card of the synthèse register, its four parts as sections on a hairline rhythm. */
+.brief-review { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); min-width: 0; padding: var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-card); color: var(--foreground); background: var(--surface); }
+.brief-review-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-4); }
+.brief-review-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); min-width: 0; }
+.brief-review-heading h2 { font-size: var(--font-size-lg); font-weight: 600; line-height: var(--line-height-snug); letter-spacing: var(--tracking-section); }
+.brief-generation-date { flex-basis: 100%; color: var(--muted-foreground); font-family: var(--font-mono-family); font-size: var(--font-size-2xs); }
 .brief-review button, .brief-review a, .brief-review textarea { -webkit-tap-highlight-color: transparent; }
 .brief-review button:focus-visible, .brief-review a:focus-visible, .brief-review textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .brief-review button { cursor: pointer; }
 .brief-review button:disabled { cursor: default; }
 .brief-review [data-slot="button"] { transition-timing-function: var(--ease-out); }
 .brief-review [data-slot="button"]:focus-visible { scale: 1; transition: none; }
-.brief-review-actions button { min-height: 42px; font-size: var(--font-size-sm); }
-.brief-reference-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-6); padding: var(--space-4) var(--space-4); background: var(--success-subtle); color: var(--success); font-size: var(--font-size-xs); }
+.brief-reference-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-4); font-size: var(--font-size-xs); }
 .brief-reference-status > span:last-child { color: var(--muted-foreground); }
-.brief-review-body { display: grid; gap: var(--space-6); }
-.brief-review-body h3 { font-size: var(--font-size-xl); font-weight: 680; line-height: var(--line-height-compact); letter-spacing: var(--tracking-heading); }
-.brief-review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
-.brief-section-card { display: flex; flex-direction: column; gap: var(--space-4); padding: clamp(var(--space-4), 2vw, var(--space-6)); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
-.brief-section-card[data-validated="true"] { background: color-mix(in srgb, var(--success) 4%, var(--surface)); border-color: color-mix(in srgb, var(--success) 16%, var(--border)); }
+.brief-review-body { display: grid; gap: var(--space-4); }
+.brief-review-body h3 { font-size: var(--font-size-xs); font-weight: 600; line-height: var(--line-height-compact); }
+.brief-review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-8); }
+.brief-section-card { display: flex; flex-direction: column; gap: var(--space-2); padding-block: var(--space-4); border-top: 1px solid var(--border); font-size: var(--font-size-sm); }
 .brief-section-card > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
 .brief-section-status { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-xs); }
 .brief-section-card[data-validated="true"] .brief-section-status { color: var(--success); }
@@ -49,30 +42,18 @@
 .brief-source-links svg { flex-shrink: 0; margin-top: var(--space-1); }
 .brief-received-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .brief-received-summary ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
-.brief-review-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-8); padding: var(--space-6) 0 0; border-top: 1px solid var(--border); background: var(--surface); }
-.brief-confirmation-note { display: flex; align-items: flex-start; gap: var(--space-4); flex: 1 1 380px; font-size: var(--font-size-sm); font-weight: 500; line-height: var(--line-height-relaxed); }
+.brief-review-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4) var(--space-6); margin: var(--space-6) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }
+.brief-confirmation-note { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1 1 320px; color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
 .brief-confirmation-note svg { flex-shrink: 0; margin-top: var(--space-1); color: var(--muted-foreground); }
-.brief-review-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--space-4); }
+.brief-review-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
 .brief-confirm-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-4); }
 .brief-review-count { font-size: var(--font-size-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .brief-review-count span { color: var(--muted-foreground); font-weight: 400; }
-.brief-confirm-action > button { min-height: 46px; padding-inline: var(--space-6); font-size: var(--font-size-md); }
 .brief-edit-field { display: block; width: 100%; min-width: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-control); padding: var(--space-2) var(--space-4); color: var(--foreground); background: var(--surface); font-size: var(--font-size-sm); line-height: var(--line-height-normal); resize: vertical; }
-@media (min-width: 768px) {
-  .affaire-workbench.is-reviewing-brief .affaire-compact-heading { padding-block: var(--space-2); }
-  .affaire-workbench.is-reviewing-brief .affaire-heading-icon { display: none; }
-  .affaire-workbench.is-reviewing-brief .affaire-compact-heading h1 { font-size: var(--font-size-lg); }
-}
-@media (max-width: 1100px) {
-  .affaire-workbench.is-reviewing-brief .affaire-compact-heading { padding-inline: var(--space-6); }
-  .affaire-workbench.is-reviewing-brief .affaire-workbench-content { padding-inline: var(--space-6); }
-}
 @media (max-width: 767px) {
+  .brief-review { padding: var(--space-4); }
+  .brief-review-footer { margin: var(--space-4) calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-4); }
   .brief-review-grid { grid-template-columns: minmax(0, 1fr); }
-  .affaire-workbench.is-reviewing-brief .affaire-compact-heading, .affaire-workbench.is-reviewing-brief .affaire-workbench-content { padding-inline: var(--space-4); }
-  .brief-review-heading h2 { font-size: var(--font-size-2xl); }
-  .brief-review-header { margin-bottom: var(--space-6); }
-  .brief-generation-date { font-size: var(--font-size-sm); }
   .brief-confirmation-note { flex-basis: 100%; }
   .brief-review-actions { width: 100%; }
   .brief-confirm-action { width: 100%; }

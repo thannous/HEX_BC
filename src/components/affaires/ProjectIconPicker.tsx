@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 
 import {
   Popover,
@@ -39,45 +40,23 @@ export const PROJECT_ICON_KEYS = Object.keys(PROJECT_ICONS) as ProjectIconKey[];
 type ProjectIconPickerProps = {
   value: ProjectIconKey;
   onChange: (key: ProjectIconKey) => void;
-  size?: number;
 };
 
-export function ProjectIconPicker({ value, onChange, size = 44 }: ProjectIconPickerProps) {
+export function ProjectIconPicker({ value, onChange }: ProjectIconPickerProps) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="relative self-stretch">
+    <div className="relative min-w-0">
       <Popover open={open} onOpenChange={setOpen}>
+        {/* A field of the fiche: a 40 px control that reads its value, like the inputs beside it. */}
         <PopoverTrigger
-          className="group relative flex h-full w-24 flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-border px-4 py-2 transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-(--density-input-h) w-full min-w-0 items-center gap-2 rounded-control border border-input bg-surface px-4 text-base text-foreground transition-[border-color,box-shadow] outline-none hover:border-border-strong focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/15"
           title="Changer l'icone du projet"
           aria-label={`Changer l'icone du projet (${PROJECT_ICONS[value].label})`}
         >
-          <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-            className="text-subtle-foreground transition-colors group-hover:text-primary"
-          >
-            <path d={PROJECT_ICONS[value].path} />
-          </svg>
-          <span className="text-micro font-medium text-muted-foreground transition-colors group-hover:text-primary">
-            {PROJECT_ICONS[value].label}
-          </span>
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-border text-muted-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
-          >
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-            </svg>
-          </span>
+          <ProjectIcon iconKey={value} size={18} className="shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-left">{PROJECT_ICONS[value].label}</span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
 
         <PopoverContent align="start" className="w-auto gap-2 p-2">

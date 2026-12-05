@@ -1,10 +1,15 @@
 "use client";
 
+import "./AffaireProjectDetailsCard.css";
+
 import { PencilIcon, Plus, Trash2 } from "lucide-react";
 
 import { ProjectIcon, PROJECT_ICONS, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { StateSign } from "@/components/ui/state-sign";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AFFAIRE_SITE_CONTACT_NAME_MAX,
   AFFAIRE_SITE_CONTACT_PHONE_MAX,
@@ -30,9 +35,6 @@ export function toSiteContactDrafts(contacts: readonly AffaireSiteContact[] | un
   return (contacts ?? []).map((contact) => ({ name: contact.name, role: contact.role ?? "", phone: contact.phone ?? "" }));
 }
 
-const CONTACT_INPUT =
-  "w-full min-w-0 border-0 border-b-2 border-border bg-transparent pb-2 text-sm text-foreground placeholder:text-subtle-foreground transition-colors focus:border-primary focus:outline-none";
-
 /** The rows of « Contacts sur site »: a name, a role and one number each, added and removed in place. */
 function SiteContactsEditor({
   contacts,
@@ -41,48 +43,45 @@ function SiteContactsEditor({
   const update = (index: number, patch: Partial<AffaireSiteContactDraft>) =>
     onChange(contacts.map((contact, position) => (position === index ? { ...contact, ...patch } : contact)));
   return (
-    <fieldset className="lg:col-span-2">
-      <legend className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary">
+    <fieldset className="affaire-fiche-field affaire-fiche-wide">
+      <legend className="affaire-fiche-label">
         Contacts sur site
       </legend>
-      <p className="mt-1 text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Imprimés dans les instructions des bons de commande faits depuis les demandes de matériel de l’affaire.
       </p>
       {contacts.length > 0 ? (
-        <ul aria-label="Contacts sur site" className="mt-2 space-y-2">
+        <ul aria-label="Contacts sur site" className="space-y-2">
           {contacts.map((contact, index) => (
-            <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)_auto]">
-              <input
-                type="text"
+            <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)_auto]">
+              <Input
                 aria-label={`Nom, contact ${index + 1}`}
                 value={contact.name}
                 maxLength={AFFAIRE_SITE_CONTACT_NAME_MAX}
                 placeholder="Nom"
                 onChange={(event) => update(index, { name: event.target.value })}
-                className={`${CONTACT_INPUT} max-sm:col-span-2`}
+                className="max-sm:col-span-2"
               />
-              <input
-                type="text"
+              <Input
                 aria-label={`Rôle, contact ${index + 1}`}
                 value={contact.role}
                 maxLength={AFFAIRE_SITE_CONTACT_ROLE_MAX}
                 placeholder="Rôle (facultatif)"
                 onChange={(event) => update(index, { role: event.target.value })}
-                className={`${CONTACT_INPUT} max-sm:col-span-2`}
+                className="max-sm:col-span-2"
               />
-              <input
+              <Input
                 type="tel"
                 aria-label={`Téléphone, contact ${index + 1}`}
                 value={contact.phone}
                 maxLength={AFFAIRE_SITE_CONTACT_PHONE_MAX}
                 placeholder="06 00 00 00 00"
                 onChange={(event) => update(index, { phone: event.target.value })}
-                className={CONTACT_INPUT}
               />
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon-lg"
                 aria-label={`Retirer le contact ${index + 1}`}
                 onClick={() => onChange(contacts.filter((_, position) => position !== index))}
               >
@@ -95,8 +94,8 @@ function SiteContactsEditor({
       <Button
         type="button"
         variant="outline"
-        size="sm"
-        className="mt-4"
+        size="md"
+        className="w-fit"
         disabled={contacts.length >= AFFAIRE_SITE_CONTACTS_MAX}
         onClick={() => onChange([...contacts, { name: "", role: "", phone: "" }])}
       >
@@ -126,6 +125,8 @@ type AffaireProjectDetailsCardProps = {
   footer?: React.ReactNode;
   /** Page heading kept while the fiche is edited in place (the view mode renders the h1). */
   editHeading?: string;
+  /** Puts the focus in the name on arrival: the creation of an affaire starts there. */
+  autoFocusName?: boolean;
 };
 
 function renderValue(value: string, fallback: string) {
@@ -147,112 +148,77 @@ export function AffaireProjectDetailsCard({
   onEdit,
   footer,
   editHeading,
+  autoFocusName = false,
 }: Readonly<AffaireProjectDetailsCardProps>) {
-  const defaultIcon = (
-    <div className="flex w-24 shrink-0 flex-col items-center justify-center gap-2 rounded-card border-2 border-transparent px-4 py-2">
-      <ProjectIcon iconKey={iconKey} size={44} className="text-subtle-foreground" />
-      <span className="text-micro font-medium text-muted-foreground">
-        {PROJECT_ICONS[iconKey]?.label}
-      </span>
-    </div>
-  );
-
   if (mode === "edit") {
+    // A « posée » card of the synthèse register: labelled 40 px fields on an 8 px rhythm, the name first, the
+    // fiche's actions in its foot.
     return (
-      <section className="animate-fade-in space-y-6">
+      <section className="affaire-fiche-card" aria-label={editHeading ? undefined : "Fiche de l’affaire"}>
         {editHeading ? <h1 className="sr-only">{editHeading}</h1> : null}
-        <div className="flex items-stretch gap-4">
-          {iconSlot ?? defaultIcon}
-          <div className="grid min-w-0 flex-1 gap-x-6 gap-y-4 lg:grid-cols-[7fr_3fr]">
-            {/* Project name — left column, flex to align bottom border */}
-            <div className="flex flex-col lg:row-span-2">
-              <label
-                htmlFor="details-project-name"
-                className="text-2xl font-semibold uppercase tracking-wider text-foreground-secondary"
-              >
-                Nom du projet <span className="text-danger">*</span>
-              </label>
-              <div className="relative mt-1 flex flex-1 items-end">
-                <input
-                  id="details-project-name"
-                  type="text"
-                  value={values.projectName}
-                  onChange={(e) => onProjectNameChange?.(e.target.value)}
-                  placeholder="Ex : Résidence Les Jardins — Lot CVC"
-                  className={`w-full border-0 border-b-2 bg-transparent pb-2 text-3xl font-semibold text-foreground placeholder:text-subtle-foreground focus:outline-none transition-colors ${
-                    projectNameError
-                      ? "border-danger"
-                      : "border-border focus:border-primary"
-                  }`}
-                  aria-required="true"
-                />
-              </div>
-              {projectNameError && (
-                <p className="mt-2 text-xs font-medium text-danger" role="alert">
-                  {projectNameError}
-                </p>
-              )}
-            </div>
-
-            {/* Client — right column, top */}
-            <div>
-              <label
-                htmlFor="details-client"
-                className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
-              >
-                Client
-              </label>
-              <input
-                id="details-client"
-                type="text"
-                value={values.clientName}
-                onChange={(e) => onClientNameChange?.(e.target.value)}
-                placeholder="Nom du client (optionnel)"
-                className="mt-2 w-full border-0 border-b-2 border-border bg-transparent pb-2 text-base font-medium text-foreground placeholder:text-subtle-foreground transition-colors focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            {/* Reference — right column, bottom */}
-            <div>
-              <label
-                htmlFor="details-reference"
-                className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
-              >
-                Référence
-              </label>
-              <input
-                id="details-reference"
-                type="text"
-                value={values.reference}
-                onChange={(e) => onReferenceChange?.(e.target.value)}
-                placeholder="Réf. projet (optionnel)"
-                className="mt-2 w-full border-0 border-b-2 border-border bg-transparent pb-2 text-base font-medium text-foreground placeholder:text-subtle-foreground transition-colors focus:border-primary focus:outline-none"
-              />
-            </div>
-            {onSiteAddressChange ? (
-              <div className="lg:col-span-2">
-                <label htmlFor="details-site-address" className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary">
-                  Adresse du chantier
-                </label>
-                <textarea id="details-site-address" value={values.siteAddress ?? ""}
-                  onChange={(event) => onSiteAddressChange(event.target.value)}
-                  maxLength={1000} rows={3} placeholder="Rue, code postal et ville"
-                  className="mt-2 w-full rounded-control border border-border bg-transparent p-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
-              </div>
-            ) : null}
-            {onSiteContactsChange ? (
-              <SiteContactsEditor contacts={values.siteContacts ?? []} onChange={onSiteContactsChange} />
-            ) : null}
+        <div className="affaire-fiche-fields">
+          <div className="affaire-fiche-field affaire-fiche-wide">
+            <label htmlFor="details-project-name">
+              Nom du projet <span aria-hidden="true" className="text-danger">*</span>
+            </label>
+            <Input
+              id="details-project-name"
+              value={values.projectName}
+              onChange={(e) => onProjectNameChange?.(e.target.value)}
+              placeholder="Ex : Résidence Les Jardins — Lot CVC"
+              aria-required="true"
+              aria-invalid={projectNameError ? true : undefined}
+              aria-describedby={projectNameError ? "details-project-name-error" : undefined}
+              autoFocus={autoFocusName}
+            />
+            {projectNameError && (
+              <p id="details-project-name-error" className="affaire-fiche-error" role="alert">
+                <StateSign kind="blocking" />{projectNameError}
+              </p>
+            )}
           </div>
+          <div className="affaire-fiche-field">
+            <label htmlFor="details-client">Client</label>
+            <Input
+              id="details-client"
+              value={values.clientName}
+              onChange={(e) => onClientNameChange?.(e.target.value)}
+              placeholder="Nom du client (optionnel)"
+            />
+          </div>
+          <div className="affaire-fiche-field">
+            <label htmlFor="details-reference">Référence</label>
+            <Input
+              id="details-reference"
+              value={values.reference}
+              onChange={(e) => onReferenceChange?.(e.target.value)}
+              placeholder="Réf. projet (optionnel)"
+            />
+          </div>
+          {iconSlot ? (
+            <div className="affaire-fiche-field">
+              <span aria-hidden="true" className="affaire-fiche-label">Type de projet</span>
+              {iconSlot}
+            </div>
+          ) : null}
+          {onSiteAddressChange ? (
+            <div className="affaire-fiche-field affaire-fiche-wide">
+              <label htmlFor="details-site-address">Adresse du chantier</label>
+              <Textarea id="details-site-address" value={values.siteAddress ?? ""}
+                onChange={(event) => onSiteAddressChange(event.target.value)}
+                maxLength={1000} rows={3} placeholder="Rue, code postal et ville" />
+            </div>
+          ) : null}
+          {onSiteContactsChange ? (
+            <SiteContactsEditor contacts={values.siteContacts ?? []} onChange={onSiteContactsChange} />
+          ) : null}
         </div>
 
         {errorMessage ? (
-          <Alert variant="danger">
-            <AlertDescription className="text-danger">{errorMessage}</AlertDescription>
-          </Alert>
+          <p className="affaire-fiche-error" role="alert"><StateSign kind="blocking" />{errorMessage}</p>
         ) : null}
 
-        {footer ? <div>{footer}</div> : null}
+        {footer ? <footer className="affaire-fiche-foot">{footer}</footer> : null}
       </section>
     );
   }

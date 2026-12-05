@@ -44,7 +44,7 @@ async function readHub(ui: Ui, projectId: string) {
   await ui.browser.reload();
   // One render decides the layout: the journey (full hub) or the manual path of the upload card. The
   // intake region is no signal: in the fresh start it is rendered empty, hence hidden.
-  const study = ui.screen.getByRole("button", /Étude Structure, métrés et prix/);
+  const study = ui.screen.getByRole("button", "2. Étude", { exact: true });
   const manual = ui.screen.getByRole("link", "Continuer en manuel", { exact: true });
   await expect.poll(async () => (await study.isVisible()) || (await manual.isVisible()), { timeout: 60_000 }).toBe(true);
   // The server HTML shows the journey before React handles it, and its panel (a lazy chunk) hydrates after the
