@@ -203,7 +203,25 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     await settle();
     expect(within(toolbar).getByText("Page 4 · 2 / 2 pages lues")).toBeInTheDocument();
     expect(within(toolbar).getByRole("button", { name: "Page suivante" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByLabelText("Page lue")).not.toBeInTheDocument();
+    // The settings no longer choose it: the toolbar's reading does, and only it.
+    expect(screen.getAllByLabelText("Page lue")).toHaveLength(1);
+  });
+
+  // Round 3 of the review: main's « Page lue » reached any page read directly and named its file; the arrows alone walk a
+  // reading of twenty pages over several files one step at a time, without saying which file a page comes from.
+  it("jumps to any page read from the reading between the arrows, each page named with its file", async () => {
+    stubReading([page(1, 1), { ...page(2, 4), source_file_name: "Plan fictif R+2.pdf" }, page(3, 7)]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    const toolbar = screen.getByRole("toolbar", { name: "Zoom du plan" });
+    const choice = within(toolbar).getByRole("combobox", { name: "Page lue" });
+    expect(within(choice).getAllByRole("option").map((option) => option.textContent))
+      .toEqual(["Plan fictif R+1.pdf · page 1", "Plan fictif R+2.pdf · page 4", "Plan fictif R+1.pdf · page 7"]);
+    expect(choice).toHaveAccessibleDescription("Page 1 · 1 / 3 pages lues");
+    fireEvent.change(choice, { target: { value: page(3, 7).id } });
+    await settle();
+    expect(within(toolbar).getByText("Page 7 · 3 / 3 pages lues")).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Page suivante" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("says the page a sheet fixes, without arrows to leave it", async () => {

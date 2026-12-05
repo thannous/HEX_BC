@@ -996,7 +996,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     // The sheet's own page number, then its rank among the pages read: reading pages 2 and 7, « Page 7 · 2 / 2 pages lues ».
     : pages.length > 1 ? { position: `Page ${page.source_page} · ${pageIndex + 1} / ${pages.length} pages lues`,
       previous: pageIndex > 0 ? () => setPageId(pages[pageIndex - 1].id) : undefined,
-      next: pageIndex < pages.length - 1 ? () => setPageId(pages[pageIndex + 1].id) : undefined }
+      next: pageIndex < pages.length - 1 ? () => setPageId(pages[pageIndex + 1].id) : undefined,
+      // The reading opens the list of the pages read, each with its file, worded as main's « Page lue ».
+      choice: { value: page.id, choose: setPageId,
+        options: pages.map((entry) => ({ value: entry.id, label: `${entry.source_file_name ?? "Plan"} · page ${entry.source_page}` })) } }
     : null;
   return (
     <section data-workshop-viewer aria-label="Lecture vectorielle du plan" className={styles.viewer} onKeyDown={(event) => {
