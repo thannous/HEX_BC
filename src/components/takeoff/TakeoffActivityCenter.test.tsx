@@ -1,7 +1,9 @@
 import { cleanup,fireEvent,render,screen,within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
 import { buttonVariants } from "@/components/ui/button";
+import { ClaimTakeoffPageStep } from "./TakeoffActivityCenterStep";
 
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
 import { FIXTURE_REQUEST, fixtureActivityJob, fixtureActivityResponse, fixtureJob, fixtureRequest, fixtureThreePlans, fixtureUnit } from "@/lib/takeoff/request-activity.test-fixtures";
@@ -97,6 +99,8 @@ function renderCenter(input?: {
   requestActivity?: TakeoffRequestActivityResponse;
   /** The synthesis page's reading card above the activity (its own tests: TakeoffAnalysisOverview.test.tsx). */
   analysisOverview?: boolean;
+  /** The list of items the server streams into the page. */
+  itemList?: ReactNode;
 }) {
   useSWRMock.mockImplementation((key: unknown[] | null) => key?.[0] === "takeoff-request-activity" ? {
     // The launch requests of the affaire: none here (TakeoffRequestActivity.test.tsx covers them).
@@ -157,6 +161,7 @@ function renderCenter(input?: {
           : null
       }
       analysisOverview={input?.analysisOverview ? { canManageTemplate: false } : undefined}
+      itemList={input?.itemList}
     />
   );
 }
@@ -314,6 +319,27 @@ describe("TakeoffActivityCenter", () => {
       expect(stepAction()?.className).toBe(buttonVariants({ variant: "primary", className: "max-w-full" }));
       expect(screen.getByRole("complementary", { name: "Repères des métrés" })).toBeInTheDocument();
       expect(screen.queryByTestId("takeoff-tracking-facts")).toBeNull();
+    });
+
+    // A job launched outside a request (no launchRequestId), read and never applied: its review is the step.
+    const standalone = { ...EMPTY_RESPONSE, pagination: { limit: 20, offset: 0, total: 1 }, jobs: [{ jobId: fixtureJob("a"),
+      launchRequestId: null, createdAt: "2026-11-21T09:00:05.000Z", statusRaw: "completed", technicalStatusRaw: "completed",
+      neverApplied: true, itemCount: 3, planSetLabel: "Plans fictifs", estimateVersionId: null }] } as unknown as TakeoffActivityCenterResponse;
+
+    it("gives the ink to the list of items while none is saved: the reading's review steps back", () => {
+      renderCenter({ response: standalone, analysisOverview: true });
+      expect(overviewProps.last?.reviewLeads).toBe(true);
+      cleanup();
+      // The list holds the step (no list saved yet): what it blocks comes after it.
+      renderCenter({ response: standalone, analysisOverview: true, itemList: <ClaimTakeoffPageStep /> });
+      expect(overviewProps.last?.reviewLeads).toBe(false);
+      expect(stepAction()).toBeUndefined();
+    });
+
+    it("steps the next-step card's action back to outline when the list holds the step", () => {
+      renderCenter({ requestActivity, analysisOverview: false, itemList: <ClaimTakeoffPageStep /> });
+      expect(screen.getByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeVisible();
+      expect(stepAction()?.className).toBe(buttonVariants({ variant: "outline", className: "max-w-full" }));
     });
 
     it("leads with the next-step card before any reading", () => {

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ApplyItemTemplateDialog, ItemTemplatesUnavailable } from "@/components/takeoff/ApplyItemTemplateDialog";
 import { TakeoffItemListProposalForm } from "@/components/takeoff/TakeoffItemListActions";
 import { ItemListToolButtons, ItemListTools, ItemListToolSections } from "@/components/takeoff/TakeoffItemListPanelTools";
+import { ClaimTakeoffPageStep } from "@/components/takeoff/TakeoffActivityCenterStep";
 import { Disclosure } from "@/components/ui/disclosure";
 import { OneLine } from "@/components/ui/one-line";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
@@ -91,28 +92,15 @@ function originText(item: Poste, list: AffaireItemListView, sourceFormat: string
 }
 
 /**
- * The origin cell: the kit's sign and its word when the origin tells a state (an item of a list not saved yet is
- * proposed, an item typed by hand has no source), the source alone, muted, when it only says where the item comes from.
+ * The origin cell, in the words of the list (originText). An item added by hand has no source: the kit's manual sign
+ * stands beside its « Ajouté … ». The others only say where the item comes from, muted.
  */
-function OriginCell({ item, list, sourceFormat, proposed }: {
-  item: Poste; list: AffaireItemListView; sourceFormat: string | undefined; proposed: boolean;
-}) {
+function OriginCell({ item, list, sourceFormat }: { item: Poste; list: AffaireItemListView; sourceFormat: string | undefined }) {
   const text = originText(item, list, sourceFormat);
-  if (proposed) {
-    return (
-      <span className="flex min-w-0 items-center gap-2">
-        <StateSign kind="proposed" /><OneLine className="takeoff-item-list-origin">{`Proposé · ${text}`}</OneLine>
-      </span>
-    );
-  }
   if (item.origin.kind === "manual") {
-    const author = list.names[item.origin.addedBy];
     return (
       <span className="flex min-w-0 items-center gap-2">
-        <StateSign kind="manual" />
-        <OneLine className="takeoff-item-list-origin">
-          {`Saisi à la main${author ? ` par ${author}` : ""} le ${dateFormat.format(new Date(item.origin.addedAt))}`}
-        </OneLine>
+        <StateSign kind="manual" /><OneLine className="takeoff-item-list-origin">{text}</OneLine>
       </span>
     );
   }
@@ -213,8 +201,10 @@ function Omissions({ omissions, sourceFormat, label }: {
  * on demand, brought into view by its address.
  *
  * The ink is the page's next step. With a saved list, every action here is in outline: the next step is the reading's.
- * Without one, the action that creates it is: recording the list the sources propose when there is one, else proposing
- * the items from the plans — one of them, never both. A form's own confirm (« Ajouter le poste ») stays in outline.
+ * Without one, the action that creates it is: proposing the items from the plans, open in place, whenever the plans can
+ * propose (no usable DPGF: the list comes from the plans, and a template applies beside it in outline), else recording
+ * the list the sources propose — one of them, never both. A form's own confirm (« Ajouter le poste ») stays in outline.
+ * The card then tells the page that the list holds its ink (ClaimTakeoffPageStep), so the reading's review steps back.
  */
 export async function TakeoffItemListPanel({ projectId, query, planSets = [], dossierOrder = false, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
   projectId: string; query: Query; planSets?: { id: string; name: string }[]; dossierOrder?: boolean; pathname?: string;
@@ -258,17 +248,24 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   const preferred = planSets.find(({ id }) => id === query.dossierPlans)?.id;
   const author = list.current ? list.names[list.current.created_by] : null;
 
-  // The page's next step (see above): recording the proposed list, else proposing from the plans, only without a list.
-  const recordIsStep = !list.current && Boolean(proposal) && list.canWrite;
+  // The page's next step (see above), only without a saved list: proposing from the plans whenever they can propose
+  // (without a usable DPGF the list comes from the plans, the template is the fallback), else recording the proposed list.
   const proposeFromPlans = prepareFromDossier && planSets.length > 0;
-  const proposeIsStep = !list.current && proposeFromPlans && !recordIsStep;
+  const proposeIsStep = !list.current && proposeFromPlans;
+  const recordIsStep = !list.current && Boolean(proposal) && list.canWrite && !proposeFromPlans;
+  // An address that names the dossier's plans (« Préparer la liste des postes » after a launch the list blocked) opens
+  // their form, a saved list or not.
+  const namesPlans = typeof query.dossierPlans === "string" && query.dossierPlans !== "";
   const showSource = (!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
     && (!list.current?.templateApplication || list.sources.kind !== "template");
   const sourceLine = [list.originLine, ...(showSource ? sourceParts(list) : [])].filter(Boolean);
   const history = list.history.length + list.continuities.length;
 
   return (
-    <ItemListTools defaultOpen={proposeIsStep ? "propose" : null}>
+    <ItemListTools key={namesPlans ? String(query.dossierPlans) : ""}
+      defaultOpen={proposeFromPlans && (proposeIsStep || namesPlans) ? "propose" : null}>
+      {/* The list holds the page's one ink: the reading's review steps back (TakeoffActivityCenter). */}
+      {proposeIsStep || recordIsStep ? <ClaimTakeoffPageStep /> : null}
       <RegisterCard
         id={CARD_ID}
         tabIndex={-1}
@@ -370,28 +367,28 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
           </p>
         )}
         {start < items.length && (
-          <RegisterTableScroll label="Liste des postes à mesurer" className="takeoff-item-list-scroll">
+          <RegisterTableScroll label="Liste des postes à mesurer" className="register-table-frame takeoff-item-list-scroll">
             <table className="register-table takeoff-item-list-table" data-register="synthese" aria-label="Postes à mesurer">
               <thead>
                 <tr>
                   <th scope="col" data-sticky="start" className="takeoff-item-list-label">Poste</th>
-                  <th scope="col" data-fold="2">Section</th>
+                  <th scope="col" data-fold-below="48">Section</th>
                   <th scope="col" className="takeoff-item-list-unit">Unité</th>
                   <th scope="col" data-figure>Référence quantitative</th>
-                  <th scope="col" data-fold="1">Origine</th>
+                  <th scope="col" data-fold-below="60">Origine</th>
                 </tr>
               </thead>
               <tbody>
                 {items.slice(start, end).map((item) => (
                   <tr key={item.id} id={`poste-${item.id}`}>
                     <th scope="row" data-sticky="start" className="takeoff-item-list-label font-medium">{item.label}</th>
-                    <td data-fold="2" className="text-muted-foreground">
+                    <td data-fold-below="48" className="text-muted-foreground">
                       {sectionPath(item) ? <OneLine className="takeoff-item-list-section">{sectionPath(item)}</OneLine> : "—"}
                     </td>
                     <td className={item.expectedUnit ? "typo-data" : "text-muted-foreground"}>{item.expectedUnit ?? "À préciser"}</td>
                     <td data-figure>{item.referenceQuantity === null ? "—" : referenceFormat.format(item.referenceQuantity)}</td>
-                    <td data-fold="1">
-                      <OriginCell item={item} list={list} sourceFormat={sourceFormat} proposed={!list.current} />
+                    <td data-fold-below="60">
+                      <OriginCell item={item} list={list} sourceFormat={sourceFormat} />
                     </td>
                   </tr>
                 ))}

@@ -46,6 +46,7 @@ import {
 } from "./useTakeoffActivityFeed";
 import TakeoffExceptionsTab from "./TakeoffExceptionsTab";
 import TakeoffApplicationHistoryTab from "./TakeoffApplicationHistoryTab";
+import { TakeoffPageStepClaims } from "./TakeoffActivityCenterStep";
 import {
   resolveTakeoffNextStep,
   resolveTakeoffRequestStep,
@@ -233,6 +234,11 @@ function TakeoffActivityCenterView({
   // The affaire's shared ends have their own page.
   const rawEndsOffset = Number(searchParams.get("ends") ?? "0");
   const endsOffset = Number.isSafeInteger(rawEndsOffset) && rawEndsOffset >= 0 ? rawEndsOffset : 0;
+
+  // Parts streamed into the page that hold its one ink (the list of items while none is saved): the page's own next
+  // action then steps back, so that what the missing list blocks comes first.
+  const [stepClaims, setStepClaims] = useState(0);
+  const listHoldsStep = stepClaims > 0;
 
   const tabListRef = useRef<HTMLDivElement>(null);
   const filtersToggleRef = useRef<HTMLButtonElement>(null);
@@ -513,8 +519,9 @@ function TakeoffActivityCenterView({
     && !listData.analysisCompletionsHasOlder && listData.analysisCompletions.length <= 1;
   function renderNextAction(action: TakeoffNextStepAction | null) {
     if (!action) return null;
-    // The card is shown only when its step is not the reading's review: its action is then the page's one ink button.
-    const variant = "primary";
+    // The card is shown only when its step is not the reading's review: its action is then the page's one ink button,
+    // unless the list of items holds it.
+    const variant = listHoldsStep ? "outline" : "primary";
     // A plan file name in the label keeps one line; the button's name stays the whole label.
     const content = <><OneLine className="max-w-[24rem]">{action.label}</OneLine><ArrowRight size={14} aria-hidden="true" /></>;
     return action.kind === "href" ? (
@@ -542,7 +549,7 @@ function TakeoffActivityCenterView({
       overview={analysisOverview ? {
         canManageTemplate: analysisOverview.canManageTemplate,
         emptyAction: analysisOverview.emptyAction,
-        reviewLeads: Boolean(analysisOverview.only) || reviewIsNext,
+        reviewLeads: Boolean(analysisOverview.only) || (reviewIsNext && !listHoldsStep),
         standaloneJobs: (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
           .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId))),
       } : undefined}
@@ -574,6 +581,7 @@ function TakeoffActivityCenterView({
   );
 
   return (
+    <TakeoffPageStepClaims value={setStepClaims}>
     <div className="journey-page">
       {header}
       {/* Always mounted, so a step that changes by itself is announced even when the card is not shown. */}
@@ -1006,5 +1014,6 @@ function TakeoffActivityCenterView({
         />
       ) : null}
     </div>
+    </TakeoffPageStepClaims>
   );
 }
