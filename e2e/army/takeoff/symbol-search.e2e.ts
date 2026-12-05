@@ -77,7 +77,7 @@ describe("Recherche de symboles par exemple", () => {
       await app.open(`${root}?revue=affaire`);
       await waitForHydration(browser);
       if (mode === "vector") {
-        await screen.getByRole("button", "Atelier de métré", { exact: true }).click();
+        await screen.getByRole("button", "Vue du plan", { exact: true }).click();
         await screen.getByRole("button", "Comptage des symboles", { exact: true }).click();
       } else {
         await screen.getByRole("button", `Compter les symboles de « ${label} »`, { exact: true }).click();

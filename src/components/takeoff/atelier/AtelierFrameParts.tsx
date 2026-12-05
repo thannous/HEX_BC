@@ -90,7 +90,8 @@ export function AtelierPostePanel({ line, listOrigin, wholeAffaire, sheet }: {
     ...(reference ? [{ term: ITEM_COMPARISON_LABELS.reference, value: reference, mono: comparison.reference.kind === "value" }] : []),
     ...(gap && gap.quantity !== 0 ? [{ term: ITEM_COMPARISON_LABELS.gap, value: percent ? `${describeItemGap(gap)} · ${percent}` : describeItemGap(gap),
       tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
-    ...(sheet ? [{ term: "Feuille", value: sheet, mono: false }] : []),
+    // A plan's file name runs to 60 characters and more: one line, the whole name in its title.
+    ...(sheet ? [{ term: "Feuille", value: <OneLine>{sheet}</OneLine>, mono: false }] : []),
   ];
   return <div className={workspaceContent.body}>
     <div className={styles.posteHead}>
@@ -105,8 +106,9 @@ export function AtelierPostePanel({ line, listOrigin, wholeAffaire, sheet }: {
 }
 
 /** The post's panel where the workshop lays it out itself (the count): the viewer lays it in its end column. */
-export function AtelierPosteFrame({ panels, children }: { panels: AtelierPanels; children: ReactNode }) {
-  return <WorkspacePanel title="Poste" collapsed={!panels.open.poste} onCollapsedChange={collapsed => panels.set("poste", !collapsed)}>
+export function AtelierPosteFrame({ panels, footer, children }: { panels: AtelierPanels; footer?: ReactNode; children: ReactNode }) {
+  return <WorkspacePanel title="Poste" collapsed={!panels.open.poste} onCollapsedChange={collapsed => panels.set("poste", !collapsed)}
+    footer={footer}>
     {children}
   </WorkspacePanel>;
 }

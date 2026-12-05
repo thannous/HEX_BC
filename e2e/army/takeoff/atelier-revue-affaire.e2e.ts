@@ -123,7 +123,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(row).toContainText("6 m");
     await expect(row).toContainText("Écart à arbitrer");
     await app.screenshot("01-revue");
-    const openWorkshop = row.getByRole("button", "Atelier de métré", { exact: true });
+    const openWorkshop = row.getByRole("button", "Vue du plan", { exact: true });
     await openWorkshop.click();
     await openWorkshop.click();
     const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
@@ -432,7 +432,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         if (!bounds) throw new Error("Commande tactile hors du cadre.");
         await tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
       };
-      await tapControl(touchPage.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Atelier de métré" }));
+      await tapControl(touchPage.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Vue du plan" }));
       const touchInspector = touchPage.getByRole("complementary", { name: "Élément sélectionné" });
       await touchPage.getByRole("button", { name: "Suivre cette conduite" }).waitFor();
       const point = await touchPage.locator(map + " g[data-focus] > line").first().evaluate(line => {
@@ -482,7 +482,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         await context.addCookies(await browser.cookies());
         const page = context.pages()[0];
         await page.goto(reviewAddress.href);
-        await page.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Atelier de métré" }).click();
+        await page.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Vue du plan" }).click();
         await page.getByRole("button", { name: "Ajuster", exact: true }).waitFor();
         const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
         const dimensions = () => page.evaluate(() => ({
@@ -671,7 +671,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(lot).toHaveValue("Plomberie");
     await expect(filter).toHaveValue("review");
     await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null)).toContain(pipe);
-    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Atelier de métré");
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Vue du plan");
     const after = await readOwnedLines(affaire.projectId);
     const versionsAfter = await readOwnedVersions(affaire.projectId);
     const transfers = await countOwnedReceipts(affaire.projectId);
@@ -692,7 +692,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(lot).toHaveValue("Plomberie");
     await expect(filter).toHaveValue("review");
     await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null)).toContain(pipe);
-    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Atelier de métré");
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Vue du plan");
 
     await querySql(`update public.tenant_memberships set role = 'viewer' where user_id = '${owner.userId}' and tenant_id = '${owner.tenantId}';`);
     await browser.reload();
@@ -752,7 +752,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null)).toBe("Plein écran");
     const fit = reading.getByRole("button", "Ajuster", { exact: true });
     const follow = reading.getByRole("button", "Suivre cette conduite", { exact: true });
-    const open = (label: string) => screen.getByRole("row", new RegExp(label)).getByRole("button", "Atelier de métré", { exact: true });
+    const open = (label: string) => screen.getByRole("row", new RegExp(label)).getByRole("button", "Vue du plan", { exact: true });
     const choose = (label: string) => posts.getByRole("button", label, { exact: true }).click();
     // Fitted: the sheet fills, on one side, the part of the canvas no floating panel covers, and stays inside it.
     const frameFit = () => browser.evaluate(() => {
@@ -879,7 +879,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const filter = screen.getByLabel("Quantités", { exact: true });
     await lot.selectOption({ label: "Plomberie" });
     await filter.selectOption({ value: "review" });
-    const open = screen.getByRole("row", new RegExp(label)).getByRole("button", "Atelier de métré", { exact: true });
+    const open = screen.getByRole("row", new RegExp(label)).getByRole("button", "Vue du plan", { exact: true });
     await open.click();
     const source = screen.getByRole("region", "PDF source de la preuve", { exact: true });
     // The way back is in the trail: the shell's header from 64rem, the workshop's own line under it.
@@ -889,7 +889,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expect(lot).toHaveValue("Plomberie");
       await expect(filter).toHaveValue("review");
       await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null)).toContain(label);
-      await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Atelier de métré");
+      await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Vue du plan");
     };
     const centrePixel = () => browser.evaluate(() => {
       const c = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]');

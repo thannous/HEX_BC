@@ -25,7 +25,7 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 | `StickyActionBar` (`ui/sticky-action-bar`) | Les actions d'une longue page au pied de l'écran, l'état du travail à gauche. |
 | `TaskDialogContent` (`ui/task-dialog`) | Le cadre d'une tâche en dialogue : 720 px au plus, feuille pleine hauteur sous 640 px ; titre et ligne méta figés, corps seul défilant, pied avec la note à gauche et les actions à droite, une seule à l'encre. |
 | `TaskOutcome`, `TaskSection`, `TaskReason` (`ui/task-dialog`) | Dans ce cadre : le résultat d'abord, les parties titrées avec leur compte, la raison qui retient la confirmation. |
-| `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite. |
+| `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite ; une valeur longue (un nom de fichier en `OneLine`) prend la place que les termes laissent une fois sur une ligne. |
 | `Steps` (`ui/steps`) | Des étapes numérotées : texte, à choisir (`mode="select"`) ou à déplier (`mode="expand"`), état, étiquette, barre hachurée de l'étape en cours. |
 | `NumberedItems` (`ui/numbered-items`) | Des points numérotés à traiter ou à préciser : titre, étiquette, phrase, action. |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. |

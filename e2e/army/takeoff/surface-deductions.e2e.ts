@@ -253,7 +253,7 @@ describe("Déductions de surface sur le plan", () => {
     await app.open(takeoffHref);
     await waitForHydration(browser);
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
-    await screen.getByRole("row", new RegExp(label)).getByRole("button", "Atelier de métré", { exact: true }).click();
+    await screen.getByRole("row", new RegExp(label)).getByRole("button", "Vue du plan", { exact: true }).click();
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
     const exitFullscreen = screen.getByRole("button", "Quitter le plein écran", { exact: true });
     await fullscreen.click();

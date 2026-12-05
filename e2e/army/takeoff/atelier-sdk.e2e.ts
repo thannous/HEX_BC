@@ -82,7 +82,7 @@ describe("Atelier TI-772", () => {
     await expect(row).toContainText("105 m");
     await expect(screen.getByRole("row", new RegExp(SDK_BOUNDARY))).toHaveCount(0);
     await expect(resolved).toHaveCount(0);
-    const opener = row.getByRole("button", "Atelier de métré", { exact: true });
+    const opener = row.getByRole("button", "Vue du plan", { exact: true });
     if (usePilot) {
       await expect.poll(async () => (await call("snapshot"))?.proofs?.length ?? 0).toBe(1);
       const snapshot = await call("snapshot");
@@ -117,7 +117,7 @@ describe("Atelier TI-772", () => {
     const zoomed = await width();
     await screen.getByRole("link", "Revenir à la revue de l’affaire", { exact: true }).click();
     await expect(screen.getByLabel("Quantités", { exact: true })).toHaveValue("review");
-    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent?.trim() ?? null)).toBe("Atelier de métré");
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent?.trim() ?? null)).toBe("Vue du plan");
     await opener.press("Enter");
     await expect.poll(width).toBeGreaterThan(baseline);
     await expect.poll(width).toBeCloseTo(zoomed, 0);
