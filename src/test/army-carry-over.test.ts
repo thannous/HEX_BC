@@ -146,6 +146,15 @@ describe("the journeys a pull request carries over", () => {
     expect(carried.carryOver?.dropped).toEqual([expect.stringContaining(`2 file(s) proven at head ${"7".repeat(12)}`)]);
   });
 
+  it("asks what changed since each recorded tested tree, and carries that tree on", () => {
+    const tree = "8".repeat(40);
+    const asked: Array<{ base: string; head: string; tree?: string }> = [];
+    const carried = carry(select([sharedPath]), [...everyJourney({ tree }).slice(0, 2), ...everyJourney().slice(2)],
+      (entry) => { asked.push(entry); return []; });
+    expect(asked).toEqual([{ base: PROVEN_BASE, head: PROVEN_HEAD, tree }, { base: PROVEN_BASE, head: PROVEN_HEAD }]);
+    expect(carried.carried?.filter((entry) => entry.provenAt.tree === tree)).toHaveLength(2);
+  });
+
   it("keeps the login setup, brings the anchor back beside anonymous journeys and never carries what runs", () => {
     const anonymous = map.suite.anonymous[0];
     // Proven: everything but one anonymous journey, which therefore still runs.
@@ -212,9 +221,11 @@ describe("the carry-over ledger", () => {
       ["a path outside the journeys", ledger({}, [{ ...entry, file: "e2e/army/../../etc/x.e2e.ts" }]), "unreadable"],
       ["another suite's entry", ledger({}, [{ ...entry, suite: "takeoff" }]), "unreadable"],
       ["a file twice", ledger({}, [entry, entry]), "twice"],
+      ["a short tree", ledger({}, [{ ...entry, tree: "abc" }]), "entry 1 is unreadable"],
     ];
     for (const [label, value, reason] of refused) expect(() => readLedger(value, "critical", PR), label).toThrow(reason);
     expect(readLedger(ledger(), "critical", PR).entries).toHaveLength(map.suite.journeys.length - 1);
+    expect(readLedger(ledger({}, [{ ...entry, tree: "3".repeat(40) }]), "critical", PR).entries).toEqual([{ ...entry, tree: "3".repeat(40) }]);
   });
 
   it("trusts an entry only when its run is an earlier run of the pull request that tested its head", () => {
@@ -226,11 +237,11 @@ describe("the carry-over ledger", () => {
 
   it("records what the run proved at its own base and head, then the carried entries it did not run", () => {
     const [a, b, c] = everyJourney().filter((entry) => entry.suite === "critical").map((entry) => entry.file);
-    const old = { suite: "critical" as const, base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN };
-    const written = ledgerFor({ suite: "critical", pullRequest: PR, runId: RUN + 5, base: BASE, head: HEAD, proven: [b], ran: [a, b],
+    const old = { suite: "critical" as const, base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN, tree: "4".repeat(40) };
+    const written = ledgerFor({ suite: "critical", pullRequest: PR, runId: RUN + 5, base: BASE, head: HEAD, tree: "5".repeat(40), proven: [b], ran: [a, b],
       carried: [{ file: a, ...old }, { file: c, ...old }, { file: c, ...old, suite: "takeoff" }] });
     expect(written).toEqual({ schemaVersion: LEDGER_SCHEMA, suite: "critical", pullRequest: PR, runId: RUN + 5, entries: [
-      { file: b, suite: "critical", base: BASE, head: HEAD, runId: RUN + 5 }, { file: c, ...old },
+      { file: b, suite: "critical", base: BASE, head: HEAD, runId: RUN + 5, tree: "5".repeat(40) }, { file: c, ...old },
     ].sort((x, y) => x.file.localeCompare(y.file)) });
     // a ran and was not proven: neither its old proof nor a new one is kept.
     expect(written.entries.map((entry) => entry.file)).not.toContain(a);
@@ -247,6 +258,8 @@ describe("the carry-over ledger", () => {
     const carried = selectFromRepository(root, request);
     expect(carried).toMatchObject({ mode: "none", fullOnly: { mode: "none" }, carryOver: { applied: true, pullRequest: PR } });
     expect(carried.carried).toHaveLength(everyJourney().length);
+    // The tree this checkout tests goes with the selection, for the ledger entries of this run.
+    expect(carried.carryOver?.tree).toBe(spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: root, encoding: "utf8" }).stdout.trim());
 
     fs.writeFileSync(ledgerPath(directory, "critical"), JSON.stringify(ledger({ pullRequest: PR + 1 })));
     const partly = selectFromRepository(root, request);
@@ -300,20 +313,26 @@ describe("the paths changed since a proof, on a checkout", () => {
     run("checkout", "-q", "pr");
     run("merge", "-q", "--no-edit", "main");
     const pr2 = run("rev-parse", "HEAD");
-    const proven = { base: m1, head: pr1 };
+    // The tree the proof's run tested, as its ledger entry records it.
+    const provenTree = run("merge-tree", "--write-tree", m1, pr1);
+    const proven = { base: m1, head: pr1, tree: provenTree };
     const current = { base: m2, head: pr2 };
     const mergeBases = { [pairKey(proven)]: c0, [pairKey(current)]: m2 };
+    const union = ["a.txt", "b.txt"];
     // The checkout is the tree GitHub tests for the current pair (pr2 already contains m2).
     expect(gitChangedSince(repository, current, mergeBases)(proven)).toEqual(["a.txt"]);
-    // A checkout that is not that tree leaves the rebuild untrusted: the base, head and merge base diffs stand.
+    // A rebuild that is not the recorded tree (GitHub merged otherwise), or no recorded tree: the diffs stand.
+    expect(gitChangedSince(repository, current, mergeBases)({ ...proven, tree: run("rev-parse", "HEAD^{tree}") })?.sort()).toEqual(union);
+    expect(gitChangedSince(repository, current, mergeBases)({ base: m1, head: pr1 })?.sort()).toEqual(union);
+    // A checkout that is not the tree tested now leaves the rebuild untrusted too.
     run("checkout", "-q", "--detach", m1);
-    expect(gitChangedSince(repository, current, mergeBases)(proven)?.sort()).toEqual(["a.txt", "b.txt"]);
+    expect(gitChangedSince(repository, current, mergeBases)(proven)?.sort()).toEqual(union);
   });
 
   it("counts what only the merge base changed when the tree is not rebuilt, and reads nothing without a merge base", () => {
-    // A repository where the pull request head moved without changing its tree, and its merge base changed p:
-    // a merge of the base branch followed by a revert. Neither the base nor the head diff names p. The checkout
-    // (c0) is not the tested tree, so the diffs stand.
+    // Only the fallback: the entries record no tree. A repository where the pull request head moved without
+    // changing its tree, and its merge base changed p: a merge of the base branch followed by a revert. Neither
+    // the base nor the head diff names p.
     const { repository, run } = repositoryWithGit();
     fs.writeFileSync(path.join(repository, "p.txt"), "Y\n");
     run("add", "p.txt");
@@ -328,7 +347,6 @@ describe("the paths changed since a proof, on a checkout", () => {
     const head = run("rev-parse", "HEAD");
     const proven = { base, head: provenHead };
     const current = { base, head };
-    run("checkout", "-q", "--detach", older);
     const since = gitChangedSince(repository, current, { [pairKey(proven)]: base, [pairKey(current)]: older });
     expect(since(proven)).toEqual(["p.txt"]);
     expect(gitChangedSince(repository, current, { [pairKey(current)]: older })(proven)).toBeNull();

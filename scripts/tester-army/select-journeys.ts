@@ -153,10 +153,12 @@ export type Selection = {
   /** The journey files proven earlier on this pull request that nothing changed since reaches: they do not run. */
   carried?: CarriedJourney[];
 };
-export type CarriedJourney = { file: string; suite: LedgerSuite; provenAt: { base: string; head: string; runId: number } };
+export type CarriedJourney = { file: string; suite: LedgerSuite; provenAt: { base: string; head: string; runId: number; tree?: string } };
 export type CarryOver = {
   /** The pull request head the merge commit tested (its second parent): the head of this run's ledger entries. */
   head: string;
+  /** The tree this run tests (the army-select checkout's): the tree of this run's ledger entries. */
+  tree?: string;
   pullRequest: number | null;
   /** False: nothing was carried, and `reason` says why. */
   applied: boolean;
@@ -1129,7 +1131,7 @@ export function narrowSelection(input: { map: ImpactMap; selection: Selection; l
  * base branch into the pull request moves it). Each path of the tested merge commit is a function of those three
  * commits' versions of it. null: a commit or a merge base cannot be read, nothing is carried.
  */
-export type ChangedSince = (entry: { base: string; head: string }) => string[] | null;
+export type ChangedSince = (entry: { base: string; head: string; tree?: string }) => string[] | null;
 
 /**
  * The selection less the journey files an earlier run of this pull request proved and that nothing changed since
@@ -1168,14 +1170,14 @@ export function carryOver(input: {
   const cache = new Map<string, FileImpact>();
   const groups = new Map<string, LedgerEntry[]>();
   for (const entry of input.entries) {
-    const key = `${entry.base} ${entry.head}`;
+    const key = `${entry.base} ${entry.head} ${entry.tree ?? ""}`;
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
   const carried: CarriedJourney[] = [];
   for (const group of groups.values()) {
-    const { base, head } = group[0];
+    const { base, head, tree } = group[0];
     const where = `${group.length} file(s) proven at head ${head.slice(0, 12)} on base ${base.slice(0, 12)}`;
-    const paths = input.changedSince({ base, head });
+    const paths = input.changedSince(tree ? { base, head, tree } : { base, head });
     if (paths === null) {
       dropped.push(`${where}: a commit cannot be fetched`);
       continue;
@@ -1190,7 +1192,7 @@ export function carryOver(input: {
     for (const entry of group) {
       const journeys = entry.suite === "critical" ? map.suite.journeys : map.fullOnly.journeys;
       if (entry.file === map.suite.setup || !journeys.includes(entry.file)) dropped.push(`${entry.file}: not a ${entry.suite} journey of this tree`);
-      else if (!reached.has(entry.file)) carried.push({ file: entry.file, suite: entry.suite, provenAt: { base, head, runId: entry.runId } });
+      else if (!reached.has(entry.file)) carried.push({ file: entry.file, suite: entry.suite, provenAt: { base, head, runId: entry.runId, ...(tree ? { tree } : {}) } });
     }
   }
   const of = (suite: LedgerSuite) => new Set(carried.filter((entry) => entry.suite === suite).map((entry) => entry.file));
@@ -1217,8 +1219,10 @@ const COMMIT = /^[0-9a-f]{40}$/u;
  * ChangedSince on this checkout, fetching (one commit deep) what it lacks from origin; mergeBases by pairKey.
  * The paths are those whose content differs between the tree each run tested, rebuilt with `git merge-tree` from
  * its base, head and merge base, so a merge of the base branch into the pull request counts only what it changed in
- * the tested tree. The rebuild is trusted only when it reproduces this checkout's tree (the merge commit GitHub
- * built for this run); otherwise, or when a rebuild fails, the union of the base, head and merge base diffs stands.
+ * the tested tree. A rebuild is trusted only when it reproduces a tree that was tested: this checkout's (the merge
+ * commit GitHub built for this run) and the one the proof's ledger entry records. GitHub may merge otherwise (several
+ * merge bases, another merge engine). Otherwise, or when a rebuild fails, the union of the base, head and merge base
+ * diffs stands.
  */
 export function gitChangedSince(root: string, current: { base: string; head: string }, mergeBases: Readonly<Record<string, string>>): ChangedSince {
   const present = (revision: string) => git(root, ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`]).status === 0;
@@ -1250,8 +1254,8 @@ export function gitChangedSince(root: string, current: { base: string; head: str
     if (missing.length) git(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", ...missing], 60_000);
     if (!commits.every(present)) return null;
     const tested = testedTree(currentMergeBase);
-    const proven = tested === null ? null : tree(provenMergeBase, entry.base, entry.head);
-    if (tested !== null && proven !== null) return diff(proven, tested);
+    const proven = tested === null || !entry.tree ? null : tree(provenMergeBase, entry.base, entry.head);
+    if (tested !== null && proven !== null && proven === entry.tree) return diff(proven, tested);
     const since = [diff(entry.base, current.base), diff(entry.head, current.head), diff(provenMergeBase, currentMergeBase)];
     return since.some((paths) => paths === null) ? null : [...new Set(since.flat() as string[])];
   };
@@ -1377,13 +1381,19 @@ export function selectFromRepository(root: string, request: SelectionRequest): S
         : loadCarryLedgers(request.carryDirectory, pullRequest);
       const { mergeBases, ...read } = ledgers;
       const byImpact = selection;
+      const checkedOut = git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
+      const testedTree = checkedOut.status === 0 ? checkedOut.stdout.toString("utf8").trim() : "";
+      const withTestedTree = (chosen: Selection): Selection => COMMIT.test(testedTree) && chosen.carryOver
+        ? { ...chosen, carryOver: { ...chosen.carryOver, tree: testedTree } } : chosen;
       try {
         selection = carryOver({ map, graph, selection, head: request.prHead, pullRequest, ...read, shards,
           changedSince: request.changedSince ?? gitChangedSince(root, { base: base ?? "", head: request.prHead }, mergeBases) });
+        selection = withTestedTree(selection);
       } catch (error) {
         // The selection by impact stands, and still records the head for the ledgers.
         selection = { ...byImpact, carried: [], carryOver: { head: request.prHead, pullRequest, applied: false,
           reason: `carry-over failed: ${(error as Error).message}`, dropped: [] } };
+        selection = withTestedTree(selection);
       }
     }
     if (request.decisionFile === undefined) return selection;

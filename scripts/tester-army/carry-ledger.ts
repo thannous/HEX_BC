@@ -21,7 +21,12 @@ export const LEDGER_SCHEMA = "army-carry-ledger-1";
 export type LedgerSuite = "critical" | "takeoff";
 export const LEDGER_SUITES: readonly LedgerSuite[] = ["critical", "takeoff"];
 /** One journey file proven by a run: the merge commit it ran on had `base` as first parent and `head` as second. */
-export type LedgerEntry = { file: string; suite: LedgerSuite; base: string; head: string; runId: number };
+/**
+ * One proven journey file. `tree` is the tree its run tested (the merge commit's): a later run trusts a tree it
+ * rebuilds from base and head only when the rebuild gives this one. Absent, the later run compares base, head and
+ * merge base separately.
+ */
+export type LedgerEntry = { file: string; suite: LedgerSuite; base: string; head: string; runId: number; tree?: string };
 export type Ledger = {
   schemaVersion: typeof LEDGER_SCHEMA;
   suite: LedgerSuite;
@@ -53,14 +58,17 @@ export function readLedger(value: unknown, suite: LedgerSuite, pullRequest: numb
   const entries = ledger.entries.map((value, index) => {
     const entry = record(value);
     if (typeof entry.file !== "string" || !JOURNEY.test(entry.file) || entry.file.split("/").includes("..") || entry.suite !== suite ||
-      typeof entry.base !== "string" || !SHA.test(entry.base) || typeof entry.head !== "string" || !SHA.test(entry.head) || !isRunId(entry.runId)) {
+      typeof entry.base !== "string" || !SHA.test(entry.base) || typeof entry.head !== "string" || !SHA.test(entry.head) || !isRunId(entry.runId) ||
+      (entry.tree !== undefined && (typeof entry.tree !== "string" || !SHA.test(entry.tree)))) {
       throw new Error(`ledger entry ${index + 1} is unreadable`);
     }
-    return { file: entry.file, suite, base: entry.base, head: entry.head, runId: entry.runId };
+    return withTree({ file: entry.file, suite, base: entry.base, head: entry.head, runId: entry.runId }, entry.tree as string | undefined);
   });
   if (new Set(entries.map((entry) => entry.file)).size !== entries.length) throw new Error("the ledger lists a journey file twice");
   return { schemaVersion: LEDGER_SCHEMA, suite, pullRequest, runId: ledger.runId, entries };
 }
+
+const withTree = (entry: LedgerEntry, tree: string | null | undefined): LedgerEntry => (tree ? { ...entry, tree } : entry);
 
 /**
  * The entries a later run may rely on: each one's run must be an earlier run of this pull request, and its head
@@ -91,6 +99,8 @@ export function ledgerFor(input: {
   runId: number;
   base: string;
   head: string;
+  /** The tree the run tested; null when unknown. */
+  tree?: string | null;
   proven: readonly string[];
   /** Every file the run planned or ran, proven or not. */
   ran: readonly string[];
@@ -98,12 +108,12 @@ export function ledgerFor(input: {
 }): Ledger {
   const ran = new Set([...input.ran, ...input.proven]);
   const entries: LedgerEntry[] = [...new Set(input.proven)].sort()
-    .map((file) => ({ file, suite: input.suite, base: input.base, head: input.head, runId: input.runId }));
+    .map((file) => withTree({ file, suite: input.suite, base: input.base, head: input.head, runId: input.runId }, input.tree));
   const seen = new Set(entries.map((entry) => entry.file));
   for (const entry of input.carried) {
     if (entry.suite !== input.suite || ran.has(entry.file) || seen.has(entry.file)) continue;
     seen.add(entry.file);
-    entries.push({ file: entry.file, suite: entry.suite, base: entry.base, head: entry.head, runId: entry.runId });
+    entries.push(withTree({ file: entry.file, suite: entry.suite, base: entry.base, head: entry.head, runId: entry.runId }, entry.tree));
   }
   return { schemaVersion: LEDGER_SCHEMA, suite: input.suite, pullRequest: input.pullRequest, runId: input.runId,
     entries: entries.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)) };

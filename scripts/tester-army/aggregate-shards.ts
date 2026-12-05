@@ -666,10 +666,10 @@ export function aggregateLedger(input: AggregateInput, result: Pick<AggregateRes
   const carried: LedgerEntry[] = (Array.isArray(selection.carried) ? selection.carried : []).map(record).flatMap((entry) => {
     const at = record(entry.provenAt);
     return entry.suite === suite && typeof entry.file === "string" && commit(at.base) && commit(at.head) && Number.isSafeInteger(at.runId)
-      ? [{ file: entry.file, suite, base: at.base, head: at.head, runId: at.runId as number }] : [];
+      ? [{ file: entry.file, suite, base: at.base, head: at.head, runId: at.runId as number, ...(commit(at.tree) ? { tree: at.tree } : {}) }] : [];
   });
   return ledgerFor({ suite, pullRequest: carry.pullRequest as number, runId, base: selection.base, head: carry.head,
-    proven: result.proven, ran: result.ran, carried });
+    tree: commit(carry.tree) ? carry.tree : null, proven: result.proven, ran: result.ran, carried });
 }
 
 function summary(input: AggregateInput, result: AggregateResult): string {

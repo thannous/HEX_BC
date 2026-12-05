@@ -882,6 +882,16 @@ describe("TesterArmy carry-over ledger", () => {
       entries: [entry(A), entry(B), entry(C), { file: D, suite: "critical", ...OLD }].sort((x, y) => x.file.localeCompare(y.file)) });
   });
 
+  it("records the tree the run tested, and keeps the tree of a carried proof", () => {
+    writeCriticalShards();
+    const tree = "1".repeat(40);
+    const oldTree = "2".repeat(40);
+    const selection = prSelection({ carryOver: { head: PR_HEAD, tree, pullRequest: 7, applied: true, reason: "test", dropped: [] },
+      carried: [{ file: D, suite: "critical", provenAt: { ...OLD, tree: oldTree } }] });
+    expect(ledgerOf(critical(selection))?.entries).toEqual([{ ...entry(A), tree }, { ...entry(B), tree }, { ...entry(C), tree },
+      { file: D, suite: "critical", ...OLD, tree: oldTree }].sort((x, y) => x.file.localeCompare(y.file)));
+  });
+
   it("leaves out a journey that failed, passed only on its retry or ran in quarantine, and keeps the rest of a red run", () => {
     const red: Array<[label: string, result: { status: string; attempts?: { status: string }[]; expectedFailure?: { reason: string } }]> = [
       ["failed", { status: "failed" }],
