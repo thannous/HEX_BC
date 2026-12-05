@@ -33,6 +33,7 @@ import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems } from "@/lib/t
 import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
+import { applyWorkspaceRules } from "@/components/workspace/workspace-css.test-utils";
 
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
 const VERSION_ID = "22222222-2222-4222-8222-222222222222";
@@ -189,6 +190,11 @@ describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
 });
 
 describe("TakeoffTargetedReview, why the send waits", () => {
+  // What hides a neutral note in « Plan seul » is the frame's stylesheet: its notice rules are in the page.
+  let removeRules: () => void = () => undefined;
+  beforeEach(() => { removeRules = applyWorkspaceRules(["root", "notice", "note"]); });
+  afterEach(() => removeRules());
+
   it("keeps the reason of a disabled send in « Plan seul », as a warning", async () => {
     job("C");
     stubFetch(CONTEXT);
@@ -202,6 +208,28 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     expect(send).toBeVisible();
     expect(sendNote()).toBeVisible();
     expect(sendNote()).toHaveAttribute("data-tone", "warning");
+  });
+
+  // Round 2 of the lot's review: passing states (loading, saving) flashed as warnings in « Plan seul ».
+  it("says a passing state as a neutral note, which leaves in « Plan seul », the same note warning once it blocks", async () => {
+    job("C", ITEMS.map((line) => ({ ...line, rule_results: [], confidence: 0.99 })));
+    let fail: (error: unknown) => void = () => undefined;
+    vi.mocked(fetchTakeoffDpgfComparison).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }) as never);
+    stubFetch(CONTEXT);
+    review();
+    await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
+    await waitFor(() => expect(sendNote()).toHaveTextContent("Chargement du rapprochement DPGF…"));
+    const note = sendNote();
+    expect(note).toHaveAttribute("data-tone", "neutral");
+    fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+    expect(note).not.toBeVisible();
+
+    // The reconciliation unreadable: the member reloads before sending, a blocker of theirs.
+    await act(async () => fail(new Error("indisponible")));
+    await waitFor(() => expect(note).toHaveTextContent("Rapprochement DPGF indisponible : rechargez la revue avant l’application."));
+    expect(sendNote()).toBe(note);
+    expect(note).toHaveAttribute("data-tone", "warning");
+    expect(note).toBeVisible();
   });
 });
 
