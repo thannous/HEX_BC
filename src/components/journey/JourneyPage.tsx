@@ -10,17 +10,21 @@ import "./journey.css";
 export type JourneyStageLabel = "Cadrage" | "Étude" | "Remise" | "Achats";
 
 /**
- * The single page heading of a journey screen: trail, one h1, the journey stage beside it
- * (outside the h1 so the heading keeps its exact name), one line of context and few actions.
+ * The single page heading of a journey screen: trail, the meta line that situates the page (the affaire it belongs to),
+ * one h1, the journey stage beside it (outside the h1 so the heading keeps its exact name), one line of context and
+ * few actions.
  */
 export function JourneyPageHeader({
   breadcrumbs,
+  meta,
   title,
   stage,
   context,
   actions,
 }: Readonly<{
   breadcrumbs?: BreadcrumbItem[];
+  /** Small monospace capitals above the title row: what the page belongs to, never a second title. */
+  meta?: ReactNode;
   title: ReactNode;
   stage?: JourneyStageLabel;
   context?: ReactNode;
@@ -30,6 +34,7 @@ export function JourneyPageHeader({
     <header className="journey-page-heading">
       <div>
         {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} className="mb-2" /> : null}
+        {meta ? <p className="typo-meta journey-page-meta">{meta}</p> : null}
         <div className="journey-title-row">
           <h1 className="journey-page-title">{title}</h1>
           {stage ? <span className="journey-tag">{stage}</span> : null}
