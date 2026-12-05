@@ -12,7 +12,6 @@ import {
 import { estimateLinesInOrder } from "@/lib/estimates/send-blockers";
 import { effectiveKfoValue } from "@/lib/estimates/unified-kfo";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
-import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 
 import type { SupplierComparisonResult } from "../hooks/useEstimateSupplierComparison";
 import { compareOffersForLine, formatSupplierPrice } from "../supplier-comparison-amounts";
@@ -81,7 +80,6 @@ export type PricingRoundView = {
   busy: "simulating" | "applying" | null;
   notice: { tone: "info" | "refusal" | "applied"; text: string } | null;
   readOnly: boolean;
-  canPreselect: boolean;
 };
 
 export const PRICING_ROUND_REFUSALS = {
@@ -119,12 +117,8 @@ function createStore<T>(initial: T) {
   };
 }
 
-const money = (cents: number | null, currency: string) => {
-  if (cents === null) return "—";
-  const code = normalizeEstimateCurrency(currency);
-  return code ? formatCurrency(cents, code) : formatSupplierPrice(cents, currency);
-};
-export const formatRoundAmount = money;
+export const formatRoundAmount = (cents: number | null, currency: string) =>
+  cents === null ? "—" : formatSupplierPrice(cents, currency);
 
 export function createPricingRoundController(editor: PricingRoundEditor) {
   const store = createStore<PricingRoundView | null>(null);
@@ -175,7 +169,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     const canPreselect = Boolean(editor.openPreselection) && writable;
     store.publish({
       runId: crypto.randomUUID(), step: "line", lineId: null, title: null, position: 0, total: queue.length,
-      proposal: null, busy: null, notice: null, readOnly: !writable, canPreselect,
+      proposal: null, busy: null, notice: null, readOnly: !writable,
     });
     // Owner's decision 3: the existing supplier preselection first, then the lines it left. A proposal asked on a line
     // of the round starts there.
@@ -373,7 +367,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     editor.showLine(proposal.lineId, { focus: true });
     update({
       busy: null, proposal: null,
-      notice: { tone: "applied", text: `Appliqué sur « ${proposal.title} » : total HT ${money(proposal.after.total, editor.read().currency)}. Ctrl+Z dans la grille la défait jusqu’à son enregistrement.` },
+      notice: { tone: "applied", text: `Appliqué sur « ${proposal.title} » : total HT ${formatRoundAmount(proposal.after.total, editor.read().currency)}. Ctrl+Z dans la grille la défait jusqu’à son enregistrement.` },
     });
     return null;
   }

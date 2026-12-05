@@ -163,8 +163,6 @@ function decodeCursor(cursor: string | null | undefined) {
   }
 }
 
-export { normalizeTakeoffDpgfUnit };
-
 function areUnitsCompatible(left: string | null, right: string | null) {
   if (!left || !right) return true;
   return left === right;

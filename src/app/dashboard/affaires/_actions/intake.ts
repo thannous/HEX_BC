@@ -12,8 +12,8 @@ import { ApiError, badRequest, internalError, notFound } from "@/lib/http/api-er
 import { isIntakeDecisionsSelected } from "@/lib/affaires/intake-decisions";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { revalidatePath } from "next/cache";
-import { briefPlanSelectionSchema, type BriefPlanSelection } from "@/lib/takeoff/brief-plan-choice";
-import { briefTakeoffChoiceSchema, type BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
+import { briefPlanSelectionSchema } from "@/lib/takeoff/brief-plan-choice";
+import { briefTakeoffChoiceSchema } from "@/lib/takeoff/brief-takeoff-framing";
 import { z } from "zod";
 import { deleteIntakeDocumentCopy } from "@/lib/affaires/intake-document-store";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -27,7 +27,6 @@ import {
 import {
   confirmAffaireBrief as confirmAffaireBriefServer,
   readAffaireBriefChoices as readAffaireBriefChoicesServer,
-  previewAffaireBriefTakeoff as previewAffaireBriefTakeoffServer,
   updateAffaireBrief as updateAffaireBriefServer,
   resolveAffaireBriefPlanGap as resolveAffaireBriefPlanGapServer,
 } from "@/lib/affaires/intake-brief-server";
@@ -344,11 +343,6 @@ export async function readAffaireBriefChoices(input: { projectId: string; paymen
     if (!refusal) throw cause;
     return { ok: false, ...refusal } as const;
   }
-}
-
-export async function previewAffaireBriefTakeoff(input: { projectId: string; plans: BriefPlanSelection; choice: BriefTakeoffChoice }) {
-  return previewAffaireBriefTakeoffServer(z.strictObject({ projectId: z.uuid(), plans: briefPlanSelectionSchema,
-    choice: briefTakeoffChoiceSchema }).parse(input));
 }
 
 export async function confirmAffaireBrief(input: ConfirmAffaireBriefInput) {

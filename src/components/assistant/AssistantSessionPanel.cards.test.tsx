@@ -150,7 +150,7 @@ it("shows the pricing round's waiting proposal when the panel first mounts", () 
   const amounts = { cost: 0, line: null, total: 439_140 };
   const waiting = {
     runId: "run-fictif", step: "line", lineId, title: "Tube cuivre 42×1,5", position: 1, total: 3, busy: null, notice: null,
-    readOnly: false, canPreselect: false,
+    readOnly: false,
     proposal: { id: "proposition-fictive", lineId, title: "Tube cuivre 42×1,5", token: "t", lineState: "{}", data: "{}", patch: { k_fo: 1.2 },
       change: "K FO 1,3 → 1,2", offer: null, basis: "computed", netLineTotal: true, currency: "EUR",
       before: amounts, after: { ...amounts, total: 438_000 } },

@@ -10,6 +10,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   briefTakeoffCalibrationSchema, checkBriefTakeoffScale, type BriefTakeoffCalibration, type BriefTakeoffCalibrationTarget,
 } from "@/lib/takeoff/brief-takeoff-framing";
+import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 
 export function TakeoffScaleDialog({ projectId, target, calibration, onApply }: {
@@ -27,19 +28,19 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply }: 
   const parsed = briefTakeoffCalibrationSchema.safeParse({
     documentId: target.documentId,
     page: target.page,
-    referenceLength: Number(length.trim().replace(",", ".")),
+    referenceLength: parseDecimalInput(length) ?? Number.NaN,
     referenceUnit: unit,
     referenceLine: reference,
-    declaredDenominator: declared.trim() ? Number(declared.trim().replace(",", ".")) : undefined,
+    declaredDenominator: declared.trim() ? parseDecimalInput(declared) ?? Number.NaN : undefined,
   });
   const result = parsed.success ? checkBriefTakeoffScale(parsed.data) : null;
   const conflict = result?.comparison?.consistent === false;
 
   function changeOpen(next: boolean) {
     if (next) {
-      setLength(calibration ? String(calibration.referenceLength) : "");
+      setLength(calibration ? formatDecimalInput(calibration.referenceLength) : "");
       setUnit(calibration?.referenceUnit ?? "m");
-      setDeclared(calibration?.declaredDenominator === undefined ? "" : String(calibration.declaredDenominator));
+      setDeclared(formatDecimalInput(calibration?.declaredDenominator));
       setReference(calibration?.referenceLine);
       setPointing(!calibration);
     }

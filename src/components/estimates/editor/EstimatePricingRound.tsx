@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import {
-  PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION, pricingRoundChange, pricingRoundNextTool, pricingRoundOffersTool, pricingRoundPrepareTool,
+  PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION, pricingRoundChange, pricingRoundNextTool, pricingRoundOffersTool, pricingRoundPrepareTool, saidOffers,
 } from "@/lib/assistant/pricing-round-contract";
 import { simulateEstimateBatch, type EstimateBatchOperation } from "@/lib/estimates/batch-operations-client";
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
@@ -146,10 +146,8 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
           try {
             const offers = await offersOf(signal);
             if ("erreur" in offers) return offers;
-            const { offers: rows, cheapest } = compareOffersForLine(offers.comparison.alternatives, {
-              currency: offers.currency, quantity: item.quantity, unit: offers.unit, isV3: offers.isV3 });
-            said = rows.map((row) => ({ id: row.offer.supplier_price_id, supplierName: row.offer.supplier_name, reference: row.offer.supplier_reference ?? null,
-              linePriceCents: row.linePrice.priceCents, applicable: !row.ineligibility, cheapest: row === cheapest }));
+            said = saidOffers(compareOffersForLine(offers.comparison.alternatives, {
+              currency: offers.currency, quantity: item.quantity, unit: offers.unit, isV3: offers.isV3 }));
           } catch {
             return { erreur: "Les offres de la ligne n’ont pas pu être lues." };
           }

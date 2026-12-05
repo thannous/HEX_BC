@@ -19,7 +19,7 @@ import { ASSISTANT_MAX_TOOL_CALLS, AssistantToolError, AssistantToolResult, runA
 import { assertAssistantRequest, createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "./model";
 import { assistantPageInfo, assistantPageTool, type AssistantPage } from "./page-context";
 import {
-  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantPricing, resolveAssistantTakeoff, resolveAssistantTemplates, runForMember,
+  prepareAssistantPageTools, resolveAssistantPageScope, runForMember,
   type AssistantPageSelection, type AssistantTemplatesScope,
 } from "./page-tools";
 import { ASSISTANT_CEILING_MESSAGE } from "./request-settings";
@@ -148,15 +148,13 @@ function prepareVoiceAnswer(options: {
         return boundVoiceOutput(await tool.run(args, signal));
       }),
     }));
-    // The selection is read when the question is asked: the line the member had selected while speaking; the right to
-    // decide on the takeoff's items, too.
-    const takeoff = await resolveAssistantTakeoff(member, takeoffProjectId, takeoffItemId ?? null);
-    const templates = await resolveAssistantTemplates(member, options.templates);
+    // The selection is read when the question is asked: the line the member had selected while speaking; the rights to
+    // decide on the takeoff's items and to prepare the pricing round, too (an estimate issued during the session prepares nothing).
     const pageSelection = selection && { versionId: selection.versionId, lineId: lineId ?? null };
-    // The pricing round's right, read at each question too: an estimate issued during the session prepares nothing.
-    const pricing = await resolveAssistantPricing(member, pageSelection, prepared.projectId);
-    const pageTools = buildAssistantPageTools({ takeoff, templates, pricing,
-      member, projectId: prepared.projectId, selection: pageSelection,
+    const pageTools = await prepareAssistantPageTools({
+      takeoffProjectId, takeoffItemId, templates: options.templates, selection: pageSelection,
+    }, {
+      member, projectId: prepared.projectId,
       readLine: tools.find(({ name }) => name === "lire_ligne_devis"), materialProjectId, question, today: parisToday(), output: "voice",
       // The page's draft when the member spoke: a draft settled during the session no longer refuses a dictation.
       materialBlocked: material?.blocked ?? undefined, materialDraft: material?.draft ?? undefined,

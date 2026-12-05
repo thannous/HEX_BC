@@ -11,7 +11,7 @@ import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop } from "@/lib/assistant/loop";
 import { assertAssistantRequest, createAssistantModel } from "@/lib/assistant/model";
 import {
-  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantPricing, resolveAssistantTakeoff, resolveAssistantTemplates, toolForMember,
+  prepareAssistantPageTools, resolveAssistantPageScope, toolForMember,
 } from "@/lib/assistant/page-tools";
 import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSourceLink } from "@/lib/assistant/session-context";
 import {
@@ -82,12 +82,9 @@ export async function POST(request: Request) {
     let emit: (event: AssistantStreamEvent) => void = () => {};
     // The page tools of this question: what the page said is checked against the conversation's context.
     const pageScope = resolveAssistantPageScope(input.context, input, member);
-    const takeoff = await resolveAssistantTakeoff(member, pageScope.takeoffProjectId, pageScope.takeoffItemId);
-    const templates = await resolveAssistantTemplates(member, pageScope.templates);
-    const pricing = await resolveAssistantPricing(member, pageScope.selection, prepared.projectId);
-    const pageTools = buildAssistantPageTools({
-      member, projectId: prepared.projectId, selection: pageScope.selection, materialProjectId: pageScope.materialProjectId,
-      materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft, takeoff, templates, pricing,
+    const pageTools = await prepareAssistantPageTools(pageScope, {
+      member, projectId: prepared.projectId, materialProjectId: pageScope.materialProjectId,
+      materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft,
       readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question: input.content, today, output: "text",
       publish: (event) => emit(event),
     });

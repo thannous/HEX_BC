@@ -12,7 +12,7 @@ import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop, type AssistantEvent } from "@/lib/assistant/loop";
 import { createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "@/lib/assistant/model";
 import {
-  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantPricing, resolveAssistantTakeoff, resolveAssistantTemplates, toolForMember,
+  prepareAssistantPageTools, resolveAssistantPageScope, toolForMember,
   type AssistantWorkflowEvent,
 } from "@/lib/assistant/page-tools";
 import { assistantScreenSchema, buildAssistantInstructions } from "@/lib/assistant/prompt";
@@ -223,12 +223,9 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
       ? resolveAssistantPageScope({ kind: "project", projectId: project.id, screen: prepared.screen }, prepared.page, context)
       : null;
     const today = parisToday();
-    const takeoff = await resolveAssistantTakeoff(context, pageScope?.takeoffProjectId, pageScope?.takeoffItemId);
-    const templates = await resolveAssistantTemplates(context, pageScope?.templates);
-    const pricing = await resolveAssistantPricing(context, pageScope?.selection, project.id);
-    const pageTools = buildAssistantPageTools({
-      member: context, projectId: project.id, selection: pageScope?.selection, materialProjectId: pageScope?.materialProjectId,
-      materialBlocked: pageScope?.materialBlocked, materialDraft: pageScope?.materialDraft, takeoff, templates, pricing,
+    const pageTools = await prepareAssistantPageTools(pageScope ?? {}, {
+      member: context, projectId: project.id, materialProjectId: pageScope?.materialProjectId,
+      materialBlocked: pageScope?.materialBlocked, materialDraft: pageScope?.materialDraft,
       readLine: toolForMember(context, reads.find(({ name }) => name === "lire_ligne_devis")), question: prepared.question.content, today, output: "text",
       publish: emit,
     });
