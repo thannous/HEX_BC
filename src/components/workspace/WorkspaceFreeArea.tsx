@@ -38,7 +38,8 @@ function insetPixels(root: Element | null): number {
 /**
  * The part of a Workspace's canvas that no floating part covers, in the coordinates of `element` (an element that
  * fills the canvas): under the top row, above the toolbar, between the side columns, and above the bottom sheets of
- * a workspace narrower than 64rem. The note is left out: it comes and goes over the document.
+ * a workspace narrower than 64rem. The note is left out where it is a short line over the document; under its
+ * sheets, where it spans the width and stacks, the area starts below it, so the plan is not laid under it.
  */
 export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
   const bounds = element.getBoundingClientRect();
@@ -55,13 +56,21 @@ export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
   const toolbar = toolbarTop(root);
   if (toolbar !== null) bottom = Math.min(bottom, toolbar - inset);
   const middle = bounds.top + bounds.height / 2;
+  let sheets = false;
   for (const side of ["start", "end"] as const) {
     const column = slotBox(root, side);
     if (!column) continue;
     // A column starts in the upper half; a bottom sheet in the lower one.
-    if (column.top >= middle) bottom = Math.min(bottom, column.top - inset);
-    else if (side === "start") left = Math.max(left, column.right + inset);
+    if (column.top >= middle) {
+      sheets = true;
+      bottom = Math.min(bottom, column.top - inset);
+    } else if (side === "start") left = Math.max(left, column.right + inset);
     else right = Math.min(right, column.left - inset);
+  }
+  const notes = root?.querySelector(`[${SLOT}="notice"]`)?.children ?? [];
+  for (const note of sheets ? [...notes] : []) {
+    const box = note.getBoundingClientRect();
+    if (box.height > 0) top = Math.max(top, box.bottom + inset);
   }
   return {
     x: left - bounds.left,
@@ -73,6 +82,30 @@ export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
 
 export function sameWorkspaceArea(left: WorkspaceArea, right: WorkspaceArea): boolean {
   return left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
+}
+
+/**
+ * Calls `onChange` each time the free area of `element`'s Workspace may have changed: the canvas resized, a column
+ * resized or taking its width as the workspace turns wide, a panel or a sheet opened, a slot filled. For a drawing
+ * that fits itself with `workspaceFreeArea`; returns how to stop.
+ */
+export function watchWorkspaceFreeArea(element: HTMLElement, onChange: () => void): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
+  const observer = new ResizeObserver(onChange);
+  observer.observe(element);
+  // A panel or a sheet that opens changes its slot's box; a slot that fills later is watched as well.
+  const root = element.closest("[data-workspace]");
+  const watch = () => root?.querySelectorAll(`[${SLOT}]`).forEach((slot) => observer.observe(slot));
+  watch();
+  const slots = new MutationObserver(watch);
+  // The floating parts' layer, not the canvas: a document that redraws itself does not count.
+  for (const layer of root?.children ?? []) {
+    if (!layer.contains(element)) slots.observe(layer, { childList: true, subtree: true });
+  }
+  return () => {
+    observer.disconnect();
+    slots.disconnect();
+  };
 }
 
 /**
@@ -92,22 +125,7 @@ export function WorkspaceFreeArea({ className, children }: Readonly<{ className?
       setArea((current) => (current && sameWorkspaceArea(current, next) ? current : next));
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    // A panel or a sheet that opens changes its slot's box; a slot that fills later is watched as well.
-    const root = box.closest("[data-workspace]");
-    const watch = () => root?.querySelectorAll(`[${SLOT}]`).forEach((slot) => observer.observe(slot));
-    watch();
-    const slots = new MutationObserver(watch);
-    // The floating parts' layer, not the canvas: a document that redraws itself does not count.
-    for (const layer of root?.children ?? []) {
-      if (!layer.contains(box)) slots.observe(layer, { childList: true, subtree: true });
-    }
-    return () => {
-      observer.disconnect();
-      slots.disconnect();
-    };
+    return watchWorkspaceFreeArea(box, measure);
   }, []);
   return (
     <div ref={boxRef} className={styles.freeArea}>

@@ -101,6 +101,41 @@ describe("Workspace endResize", () => {
     render(<ResizableScreen />);
     expect(screen.queryByRole("separator", { name: "Largeur des résultats" })).toBeNull();
   });
+
+  it("holds the column under the screen's own maximum when the width would allow more", async () => {
+    layOut();
+    const user = userEvent.setup();
+    function Bounded() {
+      const [width, setWidth] = React.useState(420);
+      return <Workspace canvasLabel="Plan" canvas={null} end={<WorkspacePanel title="Détail">fiche</WorkspacePanel>}
+        endResize={{ label: "Largeur du détail", value: width, min: 340, max: 560, onChange: setWidth }} />;
+    }
+    render(<Bounded />);
+    const separator = screen.getByRole("separator", { name: "Largeur du détail" });
+    expect(separator).toHaveAttribute("aria-valuemax", "560");
+    separator.focus();
+    await user.keyboard("{End}");
+    expect(separator).toHaveAttribute("aria-valuenow", "560");
+  });
+});
+
+describe("Workspace sheets under 64rem", () => {
+  it("opens one sheet at a time: opening a panel folds the one open, and a locked panel stays as it is", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 800));
+    const user = userEvent.setup();
+    render(<Workspace canvasLabel="Plan" canvas={null}
+      start={<><WorkspacePanel title="Lignes">liste</WorkspacePanel><WorkspacePanel title="Suivi" collapsed={false} locked="Suivi en cours.">étapes</WorkspacePanel></>}
+      end={<WorkspacePanel title="Détail">fiche</WorkspacePanel>} />);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    // Narrow: each panel without a choice starts folded.
+    for (const name of ["Lignes", "Détail"]) expect(toggle(name)).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle("Lignes"));
+    expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "true");
+    await user.click(toggle("Détail"));
+    expect(toggle("Détail")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Lignes")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Suivi")).toHaveAttribute("aria-expanded", "true");
+  });
 });
 
 describe("Workspace toolbar actions", () => {

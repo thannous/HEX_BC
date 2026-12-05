@@ -151,10 +151,11 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
               }} />
             <TargetedReviewUnit designation={item.designation} unit={item.unit} busy={busy} error={error} save={onSaveUnit}
               disabled={disabled || (draft !== null && draft !== quantity)} />
-            {/* Pressing it keeps the focus in the field: its blur would end an unchanged entry before the click (Codex #162). */}
+            {/* Pressing it keeps the focus in the field: its blur would end an unchanged entry before the click (Codex #162).
+                Escape on it does nothing, as the entry's field alone cancels: the frame would fold the panel over the draft. */}
             {draft !== null ? (
               <Button size="xs" variant="outline" onMouseDown={(event) => event.preventDefault()} onClick={onCommit} disabled={disabled}
-                aria-keyshortcuts="Enter">
+                aria-keyshortcuts="Enter" onKeyDown={(event) => { if (event.key === "Escape") event.preventDefault(); }}>
                 Enregistrer<Key>Entrée</Key>
               </Button>
             ) : null}
@@ -342,7 +343,8 @@ function DuplicateGuidance({ guidance, unit, alternative, disabled, jobId, onRed
               <span className="typo-data shrink-0">{metres(partner.overlap_m)}</span>
               {partner.job_id === jobId ? (
                 partnerListed(partner.item_id)
-                  ? <Button size="xs" variant="link" onClick={() => onSelectPartner(partner.item_id)}>Voir</Button>
+                  ? <Button size="xs" variant="link" aria-label={`Voir la ligne ${partner.designation}`}
+                    onClick={() => onSelectPartner(partner.item_id)}>Voir</Button>
                   : <span className="shrink-0 text-xs text-muted-foreground">Hors de cette liste</span>
               ) : (
                 <Link href={partnerHref(partner.job_id, partner.item_id)} className="shrink-0 text-xs text-primary underline-offset-4 hover:underline">

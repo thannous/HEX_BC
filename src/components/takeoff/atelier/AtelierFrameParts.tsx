@@ -35,7 +35,10 @@ export function AtelierSheetTabs({ sheets, value, onSelect }: {
   value: string | null;
   onSelect: (value: string) => void;
 }) {
-  return <WorkspaceTabs label="Feuilles du poste" value={value} onValueChange={next => { if (next !== value) onSelect(next); }}
+  // A sheet the address names that is none of the post's (a stale bookmark: a page the answer does not designate) keeps
+  // no tab selected: the tabs would otherwise select its neighbour, and open another sheet than the one asked for.
+  const selected = value !== null && sheets.some(sheet => sheet.value === value) ? value : null;
+  return <WorkspaceTabs label="Feuilles du poste" value={selected} onValueChange={next => { if (next !== selected) onSelect(next); }}
     tabs={sheets.map(sheet => ({ value: sheet.value, label: sheet.plan, name: `${sheet.plan} · page ${sheet.page}`,
       icon: <span className={`typo-data ${styles.sheetPage}`}>p. {sheet.page}</span> }))} />;
 }

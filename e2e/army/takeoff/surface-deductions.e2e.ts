@@ -183,7 +183,20 @@ describe("Déductions de surface sur le plan", () => {
       await waitForHydration(browser);
       await screen.getByRole("button", "Réglages et preuves", { exact: true }).click();
     };
-    const planPage = screen.getByLabel("Page lue");
+    // The page is chosen in the plan's toolbar, by its arrows; its text says the sheet's page number, « Page 7 · 2 / 2 pages lues ».
+    const planToolbar = screen.getByRole("toolbar", "Zoom du plan", { exact: true });
+    const showsPage = (sourcePage: number) => new RegExp(`Page ${sourcePage} ·`);
+    async function turnTo(sourcePage: number) {
+      for (const name of ["Page précédente", "Page suivante"]) {
+        const arrow = planToolbar.getByRole("button", name, { exact: true });
+        for (let step = 0; step < 8; step++) {
+          if (showsPage(sourcePage).test((await planToolbar.textContent()) ?? "")) break;
+          if ((await arrow.getAttribute("aria-disabled")) === "true") break;
+          await arrow.click();
+        }
+      }
+      await expect(planToolbar).toContainText(showsPage(sourcePage));
+    }
     const surface = screen.getByLabel("Surface du poste");
     const map = screen.getByRole("region", "Sur la feuille", { exact: true });
     const reportButton = screen.getByRole("button", "Rapport des surfaces", { exact: true });
@@ -211,7 +224,7 @@ describe("Déductions de surface sur le plan", () => {
     await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toHaveCount(0);
 
     await open(b.jobId);
-    await planPage.selectOption({ value: target.pageId });
+    await turnTo(7);
     await surface.selectOption({ value: target.vectorId });
     await expect(map).toContainText("Révision B · page 7");
     await addZone(ui, "Trémie", 3.95, 2.5);
@@ -244,7 +257,7 @@ describe("Déductions de surface sur le plan", () => {
     })).toBe("1");
     const reportScreenshot = await app.screenshot("metre-94-m2-rapport");
     await report.getByRole("link", "Voir « Réservation technique » sur le plan", { exact: true }).click();
-    await expect(planPage).toHaveValue(target.pageId);
+    await expect(planToolbar).toContainText(showsPage(7));
     await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");
     await expect(selected).toBeVisible();
@@ -277,7 +290,7 @@ describe("Déductions de surface sur le plan", () => {
 
     await app.open(linkedReview);
     await waitForHydration(browser);
-    await expect(planPage).toHaveValue(target.pageId);
+    await expect(planToolbar).toContainText(showsPage(7));
     await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");
     await expect(selected).toBeVisible();
@@ -331,7 +344,7 @@ describe("Déductions de surface sur le plan", () => {
     const persisted = await querySql(`select quantity from public.takeoff_items where id = ${text(target.vectorId)};`);
     expect(persisted.map(Number)).toEqual([100]);
 
-    await planPage.selectOption({ value: neighbor.pageId });
+    await turnTo(2);
     await surface.selectOption({ value: neighbor.vectorId });
     await screen.getByRole("button", "Ajuster", { exact: true }).click();
     await addZone(ui, "Local témoin", 3.95, 2.5);
@@ -508,7 +521,7 @@ describe("Déductions de surface sur le plan", () => {
 
     await switchRevision("left");
     await open(b.jobId);
-    await planPage.selectOption({ value: target.pageId });
+    await turnTo(7);
     await surface.selectOption({ value: target.vectorId });
     await expect(map).toContainText("Révision à revoir, bilan antérieur");
     await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toHaveCount(0);
@@ -593,7 +606,9 @@ describe("Déductions de surface sur le plan", () => {
         if (!frame || !svg) throw new Error("Le plan à calibrer manque.");
         const rect = svg.getBoundingClientRect();
         const scale = pointsPerMetre * rect.width / pageWidth;
-        const coord = { clientX: rect.left + x * scale, clientY: rect.top + y * scale, button: 0, bubbles: true };
+        const coord = { clientX: rect.left + x * scale, clientY: rect.top + y * scale, button: 0, bubbles: true,
+          // One primary mouse: the workshop ignores a pointer that is not primary, and matches the release to its press.
+          pointerId: 1, pointerType: "mouse", isPrimary: true };
         frame.dispatchEvent(new PointerEvent("pointerdown", coord));
         frame.dispatchEvent(new PointerEvent("pointerup", coord));
         return null;

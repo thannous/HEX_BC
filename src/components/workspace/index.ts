@@ -3,7 +3,7 @@ export {
 } from "./Workspace";
 export { bareKeyMayDecide } from "./bareKey";
 export { workspaceContent } from "./WorkspaceContent";
-export { sameWorkspaceArea, WorkspaceFreeArea, workspaceFreeArea, type WorkspaceArea } from "./WorkspaceFreeArea";
+export { sameWorkspaceArea, watchWorkspaceFreeArea, WorkspaceFreeArea, workspaceFreeArea, type WorkspaceArea } from "./WorkspaceFreeArea";
 export { WorkspaceNav, type WorkspaceNavItem } from "./WorkspaceNav";
 export { WorkspacePanel, type WorkspacePanelProps } from "./WorkspacePanel";
 export { WorkspaceNote, WorkspaceStrip } from "./WorkspaceStrip";

@@ -56,8 +56,8 @@ armyTest("TKQ01 targeted quantity review rounds whole priced lines once and expo
   const path = `/dashboard/affaires/${ids.projectId}/takeoff/${seed.jobId}/review/targeted?versionId=${ids.versionId}`;
   await ui.app.open(path);
   await waitForHydration(ui.browser);
-  // The coverage is folded beside the lines: open it, then its policy.
-  await ui.screen.getByText("Couverture", { exact: true }).click();
+  // « Couverture » is a panel of its own, folded on arrival: open it from its heading, then its policy.
+  await ui.screen.getByRole("button", "Couverture", { exact: true }).click();
   await ui.screen.getByText("Couverture des bâtiments, étages, zones et réseaux", { exact: true }).click();
   await expect(ui.screen.getByText("Étage · R+1", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText("Non analysé", { exact: true })).toBeVisible();
@@ -115,6 +115,9 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
   expect(financial.body.data.posts.find(post => post.line_id === lines[0].id)?.impact_cents)
     .toBe(Math.round(2 * lines[0].line_total_ht_cents! / network.length_m));
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}`);
+  await waitForHydration(ui.browser);
+  // The gap is a point of « Couverture », folded on arrival: the note over the plan opens it.
+  await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
   const gaps = ui.screen.getByRole("list", "Écarts entre les lectures", { exact: true });
   await expect(gaps).toContainText(`vectoriel ${network.length_m} ml`);
   await expect(gaps).toContainText(`ChatGPT ${network.length_m + 2} ml`);
@@ -269,9 +272,13 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   await expected();
   await expect(filters.getByText(LARGE_AMOUNTS, { exact: true })).toBeVisible();
 
-  // On a phone the filters stay in view and usable: the lines' sheet over the plan holds them whole, then the list widens
-  // again and narrows back.
+  // On a phone the plan comes first, every panel folded to its heading; the lines' sheet, opened, holds the filters whole
+  // above its rows, then the list widens again and narrows back.
   await ui.browser.setViewport({ width: 390, height: 844 });
+  const linesSheet = ui.screen.getByRole("button", "Lignes à revoir", { exact: true });
+  await expect(linesSheet).toHaveAttribute("aria-expanded", "false");
+  await linesSheet.click();
+  await expect(filters).toBeVisible();
   const phoneLayout = await ui.browser.evaluate(() => {
     const box = document.querySelector("[role='group'][aria-label='Filtrer les lignes']")!.getBoundingClientRect();
     return { left: box.left >= 0, right: box.right <= window.innerWidth, top: box.top >= 0, bottom: box.bottom <= window.innerHeight };

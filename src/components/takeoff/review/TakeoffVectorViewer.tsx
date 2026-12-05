@@ -17,9 +17,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspacePanel,
-  type WorkspaceArea } from "@/components/workspace";
+  watchWorkspaceFreeArea, type WorkspaceArea, type WorkspaceEndResize } from "@/components/workspace";
+import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 import { ATELIER_NO_LOCATION } from "@/lib/takeoff/atelier-proof";
-import { screenPointToVisible, zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
+import { screenPointToVisible } from "@/lib/takeoff/pdf-page-geometry";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
@@ -33,7 +34,11 @@ import { COUNT_FORMAT } from "@/lib/format/fr";
 import styles from "../AtelierTypography.module.css";
 import type { AtelierPanelName, AtelierPanels } from "../atelier/atelier-layout";
 import { useTakeoffToolView } from "../takeoff-tool-view";
-import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTool, VectorNetworkToggles } from "./AtelierVectorParts";
+import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTool, unverifiedScaleWarning, VectorNetworkToggles,
+  type WorkshopPanel, type WorkshopPanelNames } from "./AtelierVectorParts";
+import { fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, viewIn, withView, zoomed } from "./AtelierVectorViews";
+
+export type { TakeoffVectorViews } from "./AtelierVectorViews";
 
 // Viewer of a takeoff job's vector reading (TI-662), in the takeoff review:
 // the plan page rendered by pdfjs in the browser, the centrelines of its
@@ -71,7 +76,10 @@ type VectorItem = VectorPage["items"][number];
  * The metering workshop around the viewer: it lays the plan on the canvas of a Workspace frame, under the workshop's
  * own top row (`top`: the sheets of the post, `topEnd`: the affaire and its actions), with its notes (`notice`), the
  * posts it shows, and the post's panel (`poste`, with its `posteFooter`). The panels' state is the workshop's (it lives
- * across the posts and sheets the viewer is mounted again for).
+ * across the posts and sheets the viewer is mounted again for). Two hosts lay it out: the atelier (its « Postes » and
+ * « Poste », the defaults) and the targeted review, which names its panels (`names`), adds its own under the posts
+ * (`startPanels`), says the note of a line without geometry in its words (`noLocation`) and keeps a resizable end
+ * column (`endResize`).
  */
 type Workshop = {
   root: RefObject<HTMLElement | null>;
@@ -88,26 +96,20 @@ type Workshop = {
   vectorViews?: TakeoffVectorViews;
   setVectorViews?: Dispatch<SetStateAction<TakeoffVectorViews>>;
   blocksNavigation?: RefObject<(() => boolean) | null>;
+  names?: WorkshopPanelNames;
+  startPanels?: readonly WorkshopPanel[];
+  noLocation?: string;
+  endResize?: WorkspaceEndResize;
 };
 type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
 
 const NO_SURFACE_LABELS: readonly { id: string; designation: string }[] = [];
 type SurfaceSelection = { pageId: string; itemId: string | null; zoneId: string | null };
 type SurfaceLocation = { pageId: string; outline: SurfacePoint[] };
-/** What a page shows: its zoom over the fitted width, and its pan in screen pixels. */
-type View = { zoom: number; offset: { x: number; y: number } };
-export type TakeoffVectorViews = ReadonlyMap<string, View>;
 type FrameSize = { width: number; height: number };
 
-const FITTED: View = { zoom: 1, offset: { x: 0, y: 0 } };
 const EMPTY_FRAME: FrameSize = { width: 0, height: 0 };
 const EMPTY_AREA: WorkspaceArea = { x: 0, y: 0, width: 0, height: 0 };
-const zoomed = (view: View, factor: number): View => ({ ...view, zoom: zoomedBy(view.zoom, factor) });
-
-/** The views with one page's changed, a page never seen starting fitted. */
-function withView(views: ReadonlyMap<string, View>, pageId: string, change: (view: View) => View): ReadonlyMap<string, View> {
-  return new Map(views).set(pageId, change(views.get(pageId) ?? FITTED));
-}
 
 const percent = (value: number) => `${Math.round(value * 100)} %`;
 const plural = (count: number, word: string) => `${COUNT_FORMAT.format(count)} ${word}${count > 1 ? "s" : ""}`;
@@ -282,11 +284,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const focus = useMemo(() => new Set(focusKey === "" ? [] : focusKey.split(",")), [focusKey]);
 
   const page = reading?.pages.find((entry) => entry.id === pageId) ?? null;
-  // Read while rendering, so a page change draws the next page at its own view at once, never at the previous page's.
-  const { zoom, offset } = (pageId === null ? undefined : views.get(pageId)) ?? FITTED;
-  const changeView = (change: (view: View) => View) => {
-    if (pageId !== null) setViews((current) => withView(current, pageId, change));
-  };
   const networks = useMemo(() => {
     const totals = new Map<string, number>();
     for (const item of page?.items ?? []) {
@@ -375,25 +372,31 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     if (!element) return;
     const measure = () => measureFrame(element);
     measure();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(element);
+    // In the workshop the free area also changes without the frame resizing: the end column dragged, or taking its
+    // width once the workspace has turned wide (a tablet turned to landscape).
+    // Outside a workshop there is no slot to watch: the frame alone.
+    const stop = watchWorkspaceFreeArea(element, measure);
     window.addEventListener("resize", measure);
     if (contextual) document.addEventListener("fullscreenchange", measure);
     return () => {
-      observer?.disconnect();
+      stop();
       window.removeEventListener("resize", measure);
       if (contextual) document.removeEventListener("fullscreenchange", measure);
     };
   }, [contextual, measureFrame, reading]);
   const { fitArea } = frameMetrics;
-  const { width: frameWidth, height: frameHeight } = fitArea;
+  const { width: frameWidth } = fitArea;
   const base = useMemo(() => (page ? { width: page.reading.size_pt[0], height: page.reading.size_pt[1] } : null), [page]);
-  const fit = base && frameWidth > 0 ? Math.min(frameWidth / base.width,
-    contextual && frameHeight > 0 ? frameHeight / base.height : Infinity) : 0.25;
-  const origin = contextual && base ? {
-    x: fitArea.x + Math.max(0, (frameWidth - base.width * fit) / 2),
-    y: fitArea.y + Math.max(0, (frameHeight - base.height * fit) / 2),
-  } : { x: 0, y: 0 };
+  const fit = base && frameWidth > 0 ? fitScale(base, fitArea, contextual) : 0.25;
+  const origin = contextual && base ? fittedOrigin(base, fitArea, fit, true) : { x: 0, y: 0 };
+  // Read while rendering, so a page change draws the next page at its own view at once, never at the previous page's.
+  // In the workshop, in the free area shown now: a page zoomed or moved keeps its scale when a panel folds or opens,
+  // the end column is resized or « Plan seul » is chosen, and a fitted page is fitted again (AtelierVectorViews.ts).
+  const rebase = useCallback((view: View) => (contextual ? viewIn(view, base, fitArea) : view), [base, contextual, fitArea]);
+  const { zoom, offset } = rebase((pageId === null ? undefined : views.get(pageId)) ?? FITTED);
+  const changeView = (change: (view: View) => View) => {
+    if (pageId !== null) setViews((current) => withView(current, pageId, (view) => change(rebase(view))));
+  };
   const pageOffset = { x: origin.x + offset.x, y: origin.y + offset.y };
   const scale = fit * zoom;
   const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset: pageOffset });
@@ -416,12 +419,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const y = location.outline.map((point) => point[1]);
     const center = [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2];
     const { clientHeight, clientWidth } = viewport;
-    setViews((current) => withView(current, location.pageId, (view) => {
+    setViews((current) => withView(current, location.pageId, (stored) => {
+      const view = rebase(stored);
       const ratio = fit * view.zoom / pointsToMetres(1, geometryDenominator);
       return { ...view, offset: { x: clientWidth / 2 - center[0] * ratio - origin.x, y: clientHeight / 2 - center[1] * ratio - origin.y } };
     }));
     setLocation(null);
-  }, [location, pageId, base, geometryDenominator, frameWidth, fit, origin.x, origin.y, setViews]);
+  }, [location, pageId, base, geometryDenominator, frameWidth, fit, origin.x, origin.y, rebase, setViews]);
 
   // Ctrl/⌘ + wheel (and trackpad pinch) zooms the plan shown, without zooming the page: a non-passive listener.
   useEffect(() => {
@@ -431,11 +435,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       if (contextual) drag.current = null;
-      setViews((current) => withView(current, pageId, (view) => zoomed(view, event.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      setViews((current) => withView(current, pageId, (view) => zoomed(rebase(view), event.deltaY < 0 ? 1.15 : 1 / 1.15)));
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [contextual, reading, pageId, setViews]);
+  }, [contextual, reading, pageId, rebase, setViews]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
@@ -492,12 +496,22 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     : error && !reading ? renderSourcePdf?.("unavailable")
     : reading && !page ? renderSourcePdf?.("missing")
     : null;
+  const planShown = Boolean(reading && !readingStatus && !sourcePdf);
+  const wholePageContradiction = activeCalibrationChecks(calibration?.checks).some(check => check.zone === null && !check.comparison.consistent);
+  const scaleStatus = wholePageContradiction ? "unverified" : pageScale?.status ?? "unverified";
+  // The shell's status bar says the plan shown in the workshop: its file, its page in it, a scale the reading stands
+  // behind (as the lab's); nothing while no plan is shown.
+  const trustedScale = geometryDenominator && (scaleStatus === "verified" || scaleStatus === "format" || scaleStatus === "calibrated")
+    ? `1/${formatDenominator(geometryDenominator)}` : null;
+  usePageStatus(workshop && planShown && page ? { sheet: page.source_file_name ?? sourceName ?? "Plan",
+    page: pagePosition(page.source_page, plan.pageCount), scale: trustedScale } : null);
   if (!workshop && (!reading || readingStatus || reading.pages.length === 0)) return sourcePdf ?? readingStatus;
 
   // Page metres back to sheet points, then to screen pixels.
   const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
   const toScreen = (metres: number) => metres * pixelsPerMetre;
-  const missingLocation = workshop && page && !page.items.some(({ takeoff_item_id, geometry }) => {
+  // Said only for a line in focus (a post of the atelier, the line chosen in the review) that has nothing to draw here.
+  const missingLocation = workshop && page && focus.size > 0 && !page.items.some(({ takeoff_item_id, geometry }) => {
     if (!focus.has(takeoff_item_id)) return false;
     if (geometry.kind === "surface") return pixelsPerMetre > 0 && (geometry.polygon_m?.length ?? 0) >= 6;
     const zone = geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[geometry.scale_zone];
@@ -705,8 +719,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const points = capture?.points ?? [];
   const zone = capture?.zoned && points[0] && points[1] ? calibrationZone([points[0], points[1]]) : null;
   const dimensionPoints = capture?.zoned ? points.slice(2) : points;
-  const wholePageContradiction = activeCalibrationChecks(calibration?.checks).some(check => check.zone === null && !check.comparison.consistent);
-  const scaleStatus = wholePageContradiction ? "unverified" : pageScale?.status ?? "unverified";
   const decisions = page?.reading.decisions ?? null;
   const decisionCalls = decisions ? decisions.calls.batch + decisions.calls.dedicated : 0;
   const reviewCount = page?.reading.to_review ?? 0;
@@ -716,13 +728,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const toggles = (atelier: boolean) => <VectorNetworkToggles networks={networks} surfaces={surfaces.length}
     surfaceArea={surfaces.reduce((total, item) => total + (item.geometry.area_m2 ?? 0), 0)} sources={sources} hidden={hidden}
     disabled={trace.active} toggle={toggle} surfacesName={SURFACES} surfaceColor={SURFACE_COLOR} atelier={atelier} />;
+  // The workshop chooses the page in its toolbar and says the scale in a note over the plan.
+  const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale?.reason) : null;
+  const pageIndex = reading?.pages.findIndex((entry) => entry.id === pageId) ?? -1;
   const settings = reading && <>
-    <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
-    <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
-      {reading.pages.map((entry) => (
-        <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
-      ))}
-    </NativeSelect>
+    {!workshop && <>
+      <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
+      <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
+        {reading.pages.map((entry) => (
+          <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
+        ))}
+      </NativeSelect>
+    </>}
     {measurableOnPage.length > 0 && <div className="grid gap-1">
       <label className="text-xs font-medium text-muted-foreground" htmlFor={`surface-deduction-item-${jobId}`}>Surface du poste</label>
       <NativeSelect id={`surface-deduction-item-${jobId}`} size="sm" value={selectedSurface?.itemId ?? ""}
@@ -763,12 +780,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           onClick={() => setCrossingsOnPage(crossingsOnPage === pageId ? null : pageId)}>Repérer les traversées sur le plan</Button>
       </>}
     </section>}
-    {scaleStatus === "unverified" ? (
-      <p className="text-xs text-warning">{calibration
-        ? pageScale?.reason === "ambiguous_scale" ? "Le détail ne possède pas de cadre d’échelle vérifiable. Les longueurs sont écartées."
-          : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
-        : <>Échelle non vérifiée ({pageScale?.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</>}</p>
-    ) : null}
+    {!workshop && scaleWarning ? <p className="text-xs text-warning">{scaleWarning}</p> : null}
     {proofSelection && selectableReceipts.length > 0 && !trace.active && <label className="grid gap-1 text-xs font-medium">
       {focus.size ? "Preuve du poste sur le plan" : "Parcours validés de la feuille"}
       <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => proofSelection.select(event.target.value)}>
@@ -958,35 +970,49 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     </section>
   );
 
-  // The workshop: the plan on the canvas, its posts and settings in the start column, the post and the picked element
-  // in the end column, the tools under the plan. Escape cancels a trace, else folds the panel it is pressed in, else
-  // closes the inspector; while the page is fullscreen the browser takes it to leave fullscreen.
-  const { panels } = workshop;
+  // The workshop: the plan on the canvas, its posts (then the host's own panels) and settings in the start column, the
+  // post and the picked element in the end column, the tools and the page under the plan. Escape cancels a trace, else
+  // folds the panel it is pressed in, else closes the inspector; while the page is fullscreen the browser takes it to
+  // leave fullscreen.
+  const { panels, names } = workshop;
   const panelProps = (name: AtelierPanelName) => atelierPanelProps(name, panels, trace.active);
-  const planShown = Boolean(reading && !readingStatus && !sourcePdf);
+  const titles: Record<AtelierPanelName, string> = { ...ATELIER_PANEL_TITLES,
+    posts: names?.posts?.title ?? ATELIER_PANEL_TITLES.posts, poste: names?.poste?.title ?? ATELIER_PANEL_TITLES.poste };
+  const hostPanels = workshop.startPanels ?? [];
+  const pages = reading?.pages ?? [];
+  const pageControl = !page ? null : sourcePage !== undefined ? { position: `Page ${page.source_page}`, fixed: "page de la feuille" }
+    // The sheet's own page number, then its rank among the pages read: reading pages 2 and 7, « Page 7 · 2 / 2 pages lues ».
+    : pages.length > 1 ? { position: `Page ${page.source_page} · ${pageIndex + 1} / ${pages.length} pages lues`,
+      previous: pageIndex > 0 ? () => setPageId(pages[pageIndex - 1].id) : undefined,
+      next: pageIndex < pages.length - 1 ? () => setPageId(pages[pageIndex + 1].id) : undefined }
+    : null;
   return (
     <section data-workshop-viewer aria-label="Lecture vectorielle du plan" className={styles.viewer} onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement) return;
       const target = event.target instanceof Element ? event.target : null;
-      const section = target?.closest<HTMLElement>("[data-workspace-slot] > section");
-      const name = section ? ATELIER_PANEL_BY_TITLE.get(section.querySelector("h2")?.textContent?.trim() ?? "") : undefined;
+      const section = target?.closest<HTMLElement>("[data-workspace-slot] > section, [data-workspace-slot] > aside");
+      const title = section?.querySelector("h2")?.textContent?.trim() ?? "";
+      const name = section ? (Object.keys(titles) as AtelierPanelName[]).find((key) => titles[key] === title) : undefined;
+      const hostPanel = section ? hostPanels.find((entry) => entry.title === title) : undefined;
       if (trace.active && !trace.pending) {
         event.stopPropagation();
         cancelTrace();
-      } else if (section && name && panels.open[name]) {
+      } else if (section && ((name && panels.open[name]) || (hostPanel && !hostPanel.collapsed))) {
         event.stopPropagation();
-        panels.set(name, false);
+        if (name) panels.set(name, false);
+        else hostPanel?.onCollapsedChange(true);
         section.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
       } else if (inspectorOpen && pickedItem) {
         event.stopPropagation();
         closeInspector();
       }
     }}>
-      <Workspace canvasLabel="Plan" top={workshop.top} topEnd={workshop.topEnd}
+      <Workspace canvasLabel="Plan" top={workshop.top} topEnd={workshop.topEnd} endResize={workshop.endResize}
         notice={<>
           {workshop.notice}
           {readingStatus && <WorkspaceNote tone={error && !reading ? "danger" : "neutral"}>{readingStatus}</WorkspaceNote>}
-          {planShown && missingLocation && <WorkspaceNote role="status">{ATELIER_NO_LOCATION}</WorkspaceNote>}
+          {planShown && missingLocation && <WorkspaceNote role="status">{workshop.noLocation ?? ATELIER_NO_LOCATION}</WorkspaceNote>}
+          {planShown && scaleWarning && <WorkspaceNote tone="warning">{scaleWarning}</WorkspaceNote>}
           {planShown && proofStatus && <WorkspaceNote role="status">{proofStatus}</WorkspaceNote>}
           {planShown && unlocatedProof && <WorkspaceNote role="status">{unlocatedProof}</WorkspaceNote>}
           {planShown && (planWarning || error) && <WorkspaceNote tone="warning">{planWarning || error}</WorkspaceNote>}
@@ -994,19 +1020,24 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         canvas={sourcePdf ? <WorkspaceFreeArea className={styles.document}>{sourcePdf}</WorkspaceFreeArea>
           : planShown ? <div data-workshop-plan className={styles.plan}>{planFrame}</div> : null}
         start={<>
-          <WorkspacePanel title={ATELIER_PANEL_TITLES.posts} {...panelProps("posts")}>{workshop.posts}</WorkspacePanel>
-          {planShown && <WorkspacePanel title={ATELIER_PANEL_TITLES.networks} {...panelProps("networks")}
+          <WorkspacePanel title={titles.posts} count={names?.posts?.count} landmark={names?.posts?.landmark} {...panelProps("posts")}>
+            {workshop.posts}
+          </WorkspacePanel>
+          {hostPanels.map((entry) => <WorkspacePanel key={entry.title} title={entry.title} count={entry.count}
+            collapsed={entry.collapsed} onCollapsedChange={entry.onCollapsedChange}>{entry.children}</WorkspacePanel>)}
+          {planShown && <WorkspacePanel title={titles.networks} {...panelProps("networks")}
             count={<span aria-live="polite">{shownItems} / {page?.items.length ?? 0} éléments affichés</span>}>
             <div className={workspaceContent.body}>{toggles(true)}</div>
           </WorkspacePanel>}
-          {planShown && <WorkspacePanel title={ATELIER_PANEL_TITLES.settings} {...panelProps("settings")}>
+          {planShown && <WorkspacePanel title={titles.settings} {...panelProps("settings")}>
             <div id="atelier-outils" data-workshop-tools data-tracing={trace.active || undefined} className={`${workspaceContent.body} ${styles.tools}`}>
               {settings}
             </div>
           </WorkspacePanel>}
         </>}
         end={<>
-          {workshop.poste && <WorkspacePanel title={ATELIER_PANEL_TITLES.poste} footer={workshop.posteFooter} {...panelProps("poste")}>
+          {workshop.poste && <WorkspacePanel title={titles.poste} count={names?.poste?.count} landmark={names?.poste?.landmark}
+            footer={workshop.posteFooter} {...panelProps("poste")}>
             {workshop.poste}
           </WorkspacePanel>}
           {planShown && inspectorOpen && pickedItem && <AtelierInspector key={pickedItem.takeoff_item_id} item={pickedItem} closeRef={inspectorClose} onClose={closeInspector}
@@ -1017,7 +1048,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         </>}
         bottom={planShown ? <AtelierPlanToolbar panMode={trace.active ? null : panMode} toolsDisabled={trace.active || !!capture || !!editor.draft}
           setPanMode={setPanMode} trace={!readOnly && trace.sheet ? { disabled: !traceAvailable || !canStartTrace || trace.active, start: startTrace } : null}
-          zoom={percent(zoom)} zoomBy={(factor) => changeView((view) => zoomed(view, factor))} resetZoom={() => changeView((view) => ({ ...view, zoom: 1 }))}
+          page={pageControl} zoom={percent(zoom)} zoomBy={(factor) => changeView((view) => zoomed(view, factor))} resetZoom={() => changeView((view) => ({ ...view, zoom: 1 }))}
           fit={() => {
             if (frame.current) measureFrame(frame.current, true);
             changeView(() => FITTED);
@@ -1029,4 +1060,3 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
 const ATELIER_PANEL_TITLES: Record<AtelierPanelName, string> = {
   posts: "Postes", networks: "Réseaux", settings: "Réglages et preuves", poste: "Poste",
 };
-const ATELIER_PANEL_BY_TITLE = new Map(Object.entries(ATELIER_PANEL_TITLES).map(([name, title]) => [title, name as AtelierPanelName]));

@@ -39,12 +39,12 @@ export type TargetedReviewLinesProps = {
   /** Keys on the list the screen takes before its frame does (Escape). */
   onListKeyDown: (event: KeyboardEvent<HTMLUListElement>) => void;
   onChoose: (itemId: string) => void;
-  /** The page's surface bases, the filters, the bulk inclusion and the notes about the list, above the rows. */
+  /** The filters, pinned above the rows while they scroll. */
+  filters: ReactNode;
+  /** The page's surface bases, the bulk inclusion and the notes about the list, above the rows. */
   tools: ReactNode;
-  /** Pinned under the rows: where the sending stands, when it has something to say. */
+  /** Pinned under the rows: what the sending asks for, when it has something to say. */
   foot: ReactNode;
-  /** The coverage, where the frame has no panel for it. */
-  coverage?: ReactNode;
 };
 
 /**
@@ -52,11 +52,12 @@ export type TargetedReviewLinesProps = {
  * being cut), the quantity in data type at the end, the state as its sign and its word with why, under it. The list
  * is a listbox the keys act from (↑ ↓, E, F2, V, I, a digit); its active line follows the focus.
  */
-export function TargetedReviewLines({ lines, selectedId, keptId, saving, contextChangedIds, detailScaleIds, status, listRef, onListKeyDown, onChoose, tools,
-  foot, coverage }: Readonly<TargetedReviewLinesProps>) {
+export function TargetedReviewLines({ lines, selectedId, keptId, saving, contextChangedIds, detailScaleIds, status, listRef, onListKeyDown, onChoose, filters,
+  tools, foot }: Readonly<TargetedReviewLinesProps>) {
   const active = status === "pricing" ? null : lines.find((line) => line.item.id === selectedId) ?? null;
   return (
-    <div className={styles.lines}>
+    <div className={styles.lines} data-targeted-lines="">
+      <div className={styles.filters} data-targeted-filters="">{filters}</div>
       {tools}
       {status === "job" || status === "pricing" ? (
         <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
@@ -96,8 +97,7 @@ export function TargetedReviewLines({ lines, selectedId, keptId, saving, context
           );
         })}
       </ul>
-      {coverage}
-      {foot ? <div className={styles.foot}>{foot}</div> : null}
+      {foot ?<div className={styles.foot}>{foot}</div> : null}
     </div>
   );
 }

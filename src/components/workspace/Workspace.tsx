@@ -17,7 +17,10 @@ export const WORKSPACE_PANE_ATTRIBUTE = "data-workspace-pane";
 // workspace.module.css, so an open shell sidebar counts.
 const NARROW_WORKSPACE_REM = 64;
 
-const WorkspaceContext = React.createContext({ narrow: false, planOnly: false });
+/** The panels open as bottom sheets, under 64rem: each registers how to fold it. */
+type WorkspaceSheets = Map<object, () => void>;
+const WorkspaceContext = React.createContext<{ narrow: boolean; planOnly: boolean; sheets: WorkspaceSheets | null }>(
+  { narrow: false, planOnly: false, sheets: null });
 // True inside the `notice` slot: a neutral note there leaves with the interface in « Plan seul ».
 const WorkspaceNoticeContext = React.createContext(false);
 
@@ -29,6 +32,8 @@ export type WorkspaceEndResize = {
   value: number;
   /** The narrowest the column may be, in pixels. */
   min: number;
+  /** The widest the column may be, in pixels, below the canvas's third. */
+  max?: number;
   /** A new width, already within bounds. */
   onChange: (value: number) => void;
 };
@@ -46,6 +51,24 @@ export function useWorkspaceNarrow(): boolean {
 export function useWorkspaceNoticeHidden(tone: "neutral" | "warning" | "danger"): boolean {
   const inNotice = React.useContext(WorkspaceNoticeContext);
   return React.useContext(WorkspaceContext).planOnly && inNotice && tone === "neutral";
+}
+
+/**
+ * Under 64rem, one sheet at a time: a panel that opens folds the others (a panel a screen holds open, `locked`, stays),
+ * so the plan keeps the screen and the sheet shown its height. Called by WorkspacePanel with its open state and how
+ * to fold it.
+ */
+export function useWorkspaceSheet(open: boolean, fold: () => void) {
+  const { narrow, sheets } = React.useContext(WorkspaceContext);
+  const folder = React.useRef(fold);
+  React.useLayoutEffect(() => { folder.current = fold; });
+  React.useEffect(() => {
+    if (!narrow || !open || !sheets) return;
+    const self = {};
+    for (const [, other] of sheets) other();
+    sheets.set(self, () => folder.current());
+    return () => { sheets.delete(self); };
+  }, [narrow, open, sheets]);
 }
 
 export type WorkspaceProps = {
@@ -100,9 +123,11 @@ export function Workspace({
   usePlanOnlyKey(rootRef, offersPlanOnly ? togglePlanOnly : null);
   usePageAlone(planOnly);
   useFocusLeavesHiddenParts(planOnly, toggleRef);
-  const context = React.useMemo(() => ({ narrow, planOnly }), [narrow, planOnly]);
+  const [sheets] = React.useState<WorkspaceSheets>(() => new Map());
+  const context = React.useMemo(() => ({ narrow, planOnly, sheets }), [narrow, planOnly, sheets]);
   const resizable = endResize && end && !narrow ? endResize : null;
-  const endMax = resizable ? widestEnd(layout, resizable.min) : null;
+  const widest = resizable ? widestEnd(layout, resizable.min) : null;
+  const endMax = resizable?.max === undefined ? widest : Math.max(resizable.min, Math.min(resizable.max, widest ?? resizable.max));
   const endWidth = resizable ? Math.max(resizable.min, Math.min(resizable.value, endMax ?? resizable.value)) : null;
   const assistant = useAssistantPlaces();
   return (

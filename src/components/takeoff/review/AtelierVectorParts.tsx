@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode, type RefObject } from "react";
-import { Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
@@ -10,6 +10,7 @@ import {
   WorkspaceTool,
   WorkspaceToolbar,
   WorkspaceToolbarSeparator,
+  WorkspaceToolbarText,
   WorkspaceToolButton,
   WorkspaceToolGroup,
   WorkspacePanel,
@@ -25,6 +26,33 @@ import type { AtelierPanelName, AtelierPanels } from "../atelier/atelier-layout"
 
 type VectorItem = TakeoffVectorReadingResponse["pages"][number]["items"][number];
 export type VectorNetwork = { name: string; length: number; color: string };
+
+/** How a host names the workshop's posts and post panels: the targeted review's « Lignes à revoir » and « Décision ». */
+export type WorkshopPanelNames = Partial<Record<"posts" | "poste", {
+  title: string;
+  count?: ReactNode;
+  landmark?: "region" | "complementary";
+}>>;
+/** A panel a host adds to the start column, under its posts (the targeted review's « Couverture »). Its state is the
+ *  host's; Escape folds it as the others. A trace does not hold it: it neither leaves the plan nor holds a draft. */
+export type WorkshopPanel = {
+  title: string;
+  count?: ReactNode;
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
+  children: ReactNode;
+};
+
+/** Why the page's scale is not verified, in one sentence: what the member reads over the plan, or in the review's
+ *  settings. */
+export function unverifiedScaleWarning(calibrated: boolean, reason: string | null | undefined): string {
+  if (!calibrated) return `Échelle non vérifiée (${reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.`;
+  return reason === "ambiguous_scale" ? "Le détail ne possède pas de cadre d’échelle vérifiable. Les longueurs sont écartées."
+    : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue.";
+}
+
+/** The page shown in the toolbar: « Page 2 / 5 » between its arrows, or the page a sheet fixes, saying so. */
+export type WorkshopPageControl = { position: string; fixed?: string; previous?: () => void; next?: () => void };
 
 /** One handler for a toggle: React fires onClick and onChange for the same click, so Alt is read from the change's click. */
 const isolating = (event: { nativeEvent: Event }) => (event.nativeEvent as MouseEvent).altKey === true;
@@ -158,14 +186,15 @@ export function focusAtelierTool(root: HTMLElement | null, tool: "select" | "tra
 }
 
 /**
- * The workshop's toolbar, centred under the plan: the pointer's tools (select, pan, follow a pipe), then the zoom of
- * the plan and what goes with it (the surfaces' report, the plan being drawn).
+ * The workshop's toolbar, centred under the plan: the pointer's tools (select, pan, follow a pipe), the page shown, then
+ * the zoom of the plan and what goes with it (the surfaces' report, the plan being drawn).
  */
-export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, zoom, zoomBy, resetZoom, fit, extra, rendering }: {
+export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, page, zoom, zoomBy, resetZoom, fit, extra, rendering }: {
   panMode: boolean | null;
   toolsDisabled: boolean;
   setPanMode: (pan: boolean) => void;
   trace: { disabled: boolean; start: () => void } | null;
+  page?: WorkshopPageControl | null;
   zoom: string;
   zoomBy: (factor: number) => void;
   resetZoom: () => void;
@@ -182,6 +211,14 @@ export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, 
     </WorkspaceToolGroup>
     {trace && <WorkspaceToolButton label="Suivre cette conduite" disabled={trace.disabled} onClick={trace.start}
       icon={<Route aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "trace" }} />} />}
+    {page ? <>
+      <WorkspaceToolbarSeparator />
+      {page.fixed ? <WorkspaceToolbarText>{page.position} · {page.fixed}</WorkspaceToolbarText> : <>
+        <WorkspaceToolButton label="Page précédente" icon={<ChevronLeft aria-hidden />} disabled={!page.previous} onClick={() => page.previous?.()} />
+        <WorkspaceToolbarText>{page.position}</WorkspaceToolbarText>
+        <WorkspaceToolButton label="Page suivante" icon={<ChevronRight aria-hidden />} disabled={!page.next} onClick={() => page.next?.()} />
+      </>}
+    </> : null}
     <WorkspaceToolbarSeparator />
     <WorkspaceToolButton label="Zoom arrière" icon={<Minus aria-hidden />} onClick={() => zoomBy(1 / 1.25)} />
     <WorkspaceToolButton label={`${zoom} · Rétablir le zoom à 100 %`} icon={<span className={styles.zoomValue}>{zoom}</span>} onClick={resetZoom} />

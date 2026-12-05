@@ -41,15 +41,17 @@ export function WorkspaceStrip({ label, children, className }: Readonly<{
  * text, so assistive technologies announce the change. A neutral note leaves with the interface in « Plan seul »; a
  * warning or a refusal stays.
  */
-export function WorkspaceNote({ tone = "neutral", role = "status", children, className }: Readonly<{
+export function WorkspaceNote({ tone = "neutral", role = "status", id, children, className }: Readonly<{
   tone?: "neutral" | "warning" | "danger";
   role?: "status" | "alert";
+  /** For a control the note describes (aria-describedby). */
+  id?: string;
   children: React.ReactNode;
   className?: string;
 }>) {
   const hidden = useWorkspaceNoticeHidden(tone);
   return (
-    <div role={role} data-tone={tone} hidden={hidden} className={cn(styles.note, className)}>
+    <div id={id} role={role} data-tone={tone} hidden={hidden} className={cn(styles.note, className)}>
       {children}
     </div>
   );

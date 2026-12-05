@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   measureWorkspaceFreeArea,
+  watchWorkspaceFreeArea,
   Workspace,
   WorkspaceFreeArea,
   workspaceFreeArea,
+  WorkspaceNote,
   WorkspacePanel,
   WorkspaceTabs,
 } from "@/components/workspace";
@@ -43,7 +45,10 @@ function Frame({ narrow = false }: { narrow?: boolean }) {
   );
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("workspaceFreeArea", () => {
   it("keeps the area between the side columns, under the top row and above the toolbar", () => {
@@ -99,6 +104,23 @@ describe("workspaceFreeArea", () => {
     expect(area).toEqual({ x: 0, y: 0, width: 1440, height: 844 });
   });
 
+  it("starts under the notes of a narrow workspace, where they span its width", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const slot = this.getAttribute("data-workspace-slot");
+      const boxes: Record<string, DOMRect> = { top: box(8, 8, 359, 40), start: box(8, 600, 359, 136), bottom: box(16, 744, 300, 48) };
+      if (slot && boxes[slot]) return boxes[slot];
+      if (this.hasAttribute("data-free-area-probe")) return box(0, 0, 375, 800);
+      if (this.textContent === "Échelle non vérifiée sur cette page.") return box(8, 56, 359, 54);
+      return box(0, 0, 0, 0);
+    });
+    render(<Workspace canvasLabel="Plan" canvas={<div data-free-area-probe="" />}
+      top={<WorkspaceTabs label="Feuilles" tabs={[{ value: "a", label: "Plan RDC" }]} value="a" onValueChange={() => {}} />}
+      notice={<WorkspaceNote tone="warning">Échelle non vérifiée sur cette page.</WorkspaceNote>}
+      start={<WorkspacePanel title="Postes"><p>Eau froide</p></WorkspacePanel>} bottom={<div role="toolbar" aria-label="Outils du plan" />} />);
+    const area = workspaceFreeArea(document.querySelector<HTMLElement>("[data-free-area-probe]")!);
+    expect(area).toEqual({ x: 0, y: 110, width: 375, height: 490 });
+  });
+
   it("lays a document with its own frame on the free area", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       const slot = this.getAttribute("data-workspace-slot");
@@ -120,6 +142,32 @@ describe("workspaceFreeArea", () => {
     expect(document.style.top).toBe("40px");
     expect(document.style.width).toBe("800px");
     expect(document.style.height).toBe("560px");
+  });
+});
+
+describe("watchWorkspaceFreeArea", () => {
+  // The way it failed: a tablet turned to landscape gives the end column its kept width after the window resized, and
+  // the canvas itself does not change size: a plan that only watched its own frame stayed fitted under the column.
+  it("tells a drawing that a column changed size though its canvas did not", () => {
+    const watched: Array<{ targets: Set<Element>; notify: () => void }> = [];
+    vi.stubGlobal("ResizeObserver", class {
+      private readonly entry: { targets: Set<Element>; notify: () => void };
+      constructor(callback: () => void) { this.entry = { targets: new Set(), notify: callback }; watched.push(this.entry); }
+      observe(target: Element) { this.entry.targets.add(target); }
+      disconnect() { this.entry.targets.clear(); }
+    });
+    render(<Frame />);
+    const resized = (element: Element) => watched.filter((entry) => entry.targets.has(element)).forEach((entry) => entry.notify());
+    const probe = document.querySelector<HTMLElement>("[data-free-area-probe]")!;
+    const changed = vi.fn();
+    const stop = watchWorkspaceFreeArea(probe, changed);
+    resized(document.querySelector("[data-workspace-slot=end]")!);
+    expect(changed).toHaveBeenCalledTimes(1);
+    resized(probe);
+    expect(changed).toHaveBeenCalledTimes(2);
+    stop();
+    resized(document.querySelector("[data-workspace-slot=end]")!);
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 });
 

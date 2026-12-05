@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { useWorkspaceNarrow, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import { useWorkspaceNarrow, useWorkspaceSheet, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
 import styles from "./workspace.module.css";
 
 export type WorkspacePanelProps = {
@@ -127,6 +127,12 @@ export function WorkspacePanel({
     }
     onCollapsedChange?.(next);
   };
+  // Under 64rem another sheet opening folds this one, for this visit only (a saved choice stays as the member left it).
+  useWorkspaceSheet(!isCollapsed, () => {
+    if (locked) return;
+    if (collapsed === undefined) setLocalChoice(true);
+    onCollapsedChange?.(true);
+  });
 
   return (
     <Collapsible

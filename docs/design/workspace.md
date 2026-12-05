@@ -37,11 +37,11 @@ Le titre nomme la région et la replie. `landmark="complementary"` en fait un as
 
 ## Largeurs
 
-De 80rem, les colonnes mesurent 18rem et 20rem ; entre 64rem et 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées sauf choix déjà fait. La note y est pleine largeur. Le bandeau du haut passe sous les onglets, à droite, quand les deux ne tiennent plus.
+De 80rem, les colonnes mesurent 18rem et 20rem ; de 64rem à 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées sauf choix déjà fait, une ouverte à la fois. La note y est pleine largeur, le plan dessous. Le bandeau du haut passe sous les onglets, à droite, faute de place.
 
-Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`), laissant au canvas au moins un tiers. Son séparateur se glisse ou se règle aux flèches, Début et Fin.
+Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`, `max`), laissant un tiers au canvas. Son séparateur se glisse ou suit les flèches, Début et Fin.
 
-La zone libre du canvas se lit avec `workspaceFreeArea` ou `useWorkspaceFreeArea(ref)`, qui suit les panneaux ; `WorkspaceFreeArea` y pose un document à cadre propre.
+La zone libre se lit avec `workspaceFreeArea` ou `useWorkspaceFreeArea(ref)`, qui suit les panneaux ; `WorkspaceFreeArea` y pose un document à cadre propre.
 
 ## Adopter l'espace sur un écran
 
