@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils"
 
 import styles from "./numbered.module.css"
 
-/** done: the validated sign in the circle; current: ink circle, aria-current="step"; upcoming: outline circle;
- *  blocked: the blocking sign in the circle. */
+/** done: ink circle with a paper check; current: ink ring around the number, on a tinted row,
+ *  aria-current="step"; upcoming: hairline ring, muted; blocked: the blocking sign in a danger circle. */
 export type StepState = "done" | "current" | "upcoming" | "blocked"
 
 export type StepProgress = {
@@ -66,7 +66,8 @@ function Marker({ id, number, state }: { id: string; number: number; state: Step
   const sign = state === "done" ? "validated" : state === "blocked" ? "blocking" : null
   return (
     <span id={id} className={styles.marker} data-state={state}>
-      {sign ? <><StateSign kind={sign} /><span className="sr-only">{number}</span></> : number}
+      {/* The done check takes the circle's paper colour; the blocking sign keeps its red. */}
+      {sign ? <><StateSign kind={sign} className={state === "done" ? "text-current" : undefined} /><span className="sr-only">{number}</span></> : number}
       <span className="sr-only">.</span>
     </span>
   )
