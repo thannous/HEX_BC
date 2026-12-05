@@ -40,13 +40,15 @@ const PANEL_DEFAULTS: Record<AtelierLayout, Record<TargetedPanelName, boolean>> 
 const PANEL_NAMES = Object.keys(PANEL_DEFAULTS.wide) as TargetedPanelName[];
 
 /**
- * The member's choices, panel by panel, over the defaults of the workspace's width. An address that names a surface
+ * The member's choices, panel by panel, over the defaults of the workspace's width. « Décision » is open by default only
+ * while a line is chosen (`lineChosen`): with none (no line to review, or none yet), it is folded to its heading rather
+ * than cover the plan for one sentence; a member's own press holds either way. An address that names a surface
  * (a link from the item, from the surfaces' report) comes for its deductions: the settings, where they live, open, on
  * arrival and each time a navigation names a surface again (`surfaceRequest`: the address as the router read it, which
  * an in-place write leaves as it was, so a link naming the same surface again is a new request). The screen opens them
  * itself when the surfaces' report locates a zone without a navigation.
  */
-export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRequest: string | null): TargetedPanels {
+export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRequest: string | null, lineChosen: boolean): TargetedPanels {
   const layout = useAtelierLayout(root, true);
   const [choices, setChoices] = useState<Partial<Record<TargetedPanelName, boolean>>>(() => surfaceRequest ? { settings: true } : {});
   const [namedSurface, setNamedSurface] = useState(surfaceRequest);
@@ -59,7 +61,8 @@ export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRe
     if (note(panel, open, change)) return;
     setChoices((current) => current[panel] === open ? current : { ...current, [panel]: open });
   }, [note]);
-  const open = Object.fromEntries(PANEL_NAMES.map((name) => [name, !folds.has(name) && (choices[name] ?? PANEL_DEFAULTS[layout][name])])) as
+  const defaults = { ...PANEL_DEFAULTS[layout], poste: PANEL_DEFAULTS[layout].poste && lineChosen };
+  const open = Object.fromEntries(PANEL_NAMES.map((name) => [name, !folds.has(name) && (choices[name] ?? defaults[name])])) as
     Record<TargetedPanelName, boolean>;
   return { layout, open, set };
 }

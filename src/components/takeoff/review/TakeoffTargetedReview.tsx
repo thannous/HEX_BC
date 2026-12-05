@@ -172,7 +172,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null; reductionTarget?: QuantityReductionTarget } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null);
+  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null);
   const setPanel = panels.set;
   // The decision column's width, kept from line to line (main's « Largeur du détail »).
   const [decisionWidth, setDecisionWidth] = useState(DECISION_WIDTH.initial);
@@ -724,19 +724,22 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       sentence: `${plural(postsToCheck, "poste du devis à contrôler", "postes du devis à contrôler")}.` }] : []),
   ];
   const coverageCount = targetedCoverageCount(coveragePoints);
+  // What stops the send offered here: the estimate table's blockers where the table send is offered; a plan sent item by
+  // item has another gesture (its own dialog checks it), so nothing of the table's stands beside it.
+  const sendBlocker = itemListSend.itemList ? null : applyBlocker;
   // A blocker that names the complete review links to it, at every width (the strip's link leaves a phone).
-  const blockerInReview = applyBlocker?.endsWith("dans la revue complète.") === true;
+  const blockerInReview = sendBlocker?.endsWith("dans la revue complète.") === true;
   const notice = <>
     {itemListSend.itemList ? (
       <WorkspaceNote><span data-testid="item-send-review-notice">{itemListSend.notice}</span></WorkspaceNote>
     ) : null}
-    {/* What stops the send, wherever its button is, for a plan sent item by item too (main said both): one note, announced
-        when it changes, empty (and out of sight) once nothing does. What the member settles before sending is a warning,
-        so it stays in « Plan seul » beside the disabled send; a passing state (loading, saving) is neutral and leaves. */}
-    <WorkspaceNote id={SEND_STATUS_ID} tone={applyBlocker && !PASSING_SEND_STATES.has(applyBlocker) ? "warning" : "neutral"}
+    {/* What stops the send, wherever its button is: one note, announced when it changes, empty (and out of sight) once
+        nothing does. What the member settles before sending is a warning, so it stays in « Plan seul » beside the
+        disabled send; a passing state (loading, saving) is neutral and leaves. */}
+    <WorkspaceNote id={SEND_STATUS_ID} tone={sendBlocker && !PASSING_SEND_STATES.has(sendBlocker) ? "warning" : "neutral"}
       className={styles.quiet}>
-      {applyBlocker ? <>
-        <span className="min-w-0">{applyBlocker}</span>
+      {sendBlocker ? <>
+        <span className="min-w-0">{sendBlocker}</span>
         {blockerInReview ? <Link className="shrink-0 underline underline-offset-4" href={reviewHref}>Ouvrir la revue complète</Link> : null}
       </> : null}
     </WorkspaceNote>
