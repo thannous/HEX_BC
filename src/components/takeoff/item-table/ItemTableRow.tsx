@@ -216,14 +216,16 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
             onChange={(event) => onSelect(event.target.checked)} />
         </td>
       ) : null}
-      <th scope="row" data-sticky="start" className="takeoff-item-label">
+      {/* Named by the designation alone: a screen reader says the row's header with each of its cells, never the badge,
+          the source or the blocking reason that also sit here (those are read in the cell itself). */}
+      <th scope="row" data-sticky="start" className="takeoff-item-label" aria-labelledby={`poste-libelle-${line.itemId}`}>
         {/* A wrapping line: the label grows to its own width only, so what follows it stays beside it; what opens or
             unfolds under it takes a line of its own (CellDisclosure). */}
         <span className="flex min-w-0 flex-wrap items-center gap-x-1">
           <Link href={proofHref} prefetch={false} data-poste-label-link="" title={line.label} onNavigate={remember("label")}
             className="min-w-0 max-w-fit grow basis-0 font-medium text-primary underline underline-offset-2">
             {/* Two lines tell long designations apart; the line's detail says it whole. */}
-            <span className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere]">{line.label}</span>
+            <span id={`poste-libelle-${line.itemId}`} className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere]">{line.label}</span>
           </Link>
           {/* Shown only once « Famille » has folded, so a missing unit is never hidden with it. */}
           {line.expectedUnit === null ? <Badge variant="warning" size="sm" className="shrink-0" data-unfold="2">Unité à préciser</Badge> : null}

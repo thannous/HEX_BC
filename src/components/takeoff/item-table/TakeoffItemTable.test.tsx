@@ -620,6 +620,9 @@ describe("TakeoffItemTable", () => {
     expect(blockedBy("Évacuation EU")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(\+6 ml, \+\d/);
     expect(cellUnder("Évier", "Motifs")).toHaveTextContent("Hypothèse");
     expect(blockedBy("Évier")).toHaveTextContent(/Hypothèse( · \d+ autres? motifs?)?$/);
+    // The row's header is the designation alone: each cell of the row is not announced with the reason.
+    expect(blockedBy("Évier")).toHaveAccessibleName("Évier");
+    expect(blockedBy("Évacuation EU")).toHaveAccessibleName("Évacuation EU");
     expect(cellUnder("Vanne DN32", "Motifs")).toHaveTextContent("Réseau, matière ou diamètre illisible.");
     expect(blockedBy("Vanne DN32")).toHaveTextContent(/^Vanne DN32/);
     expect(blockedBy("Vanne DN32")).not.toHaveTextContent("illisible");
