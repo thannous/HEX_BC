@@ -1038,4 +1038,36 @@ describe("TakeoffApplyWizard", () => {
       expect(screen.queryByRole("region", { name: "Pages déjà au devis" })).toBeNull();
     });
   });
+
+  // Review of the redrawn send dialogs (2026-12-05): ways the one screen misled, written before each fix.
+  describe("what the confirmation says", () => {
+    it("keeps saying why nothing can be confirmed beside a refusal, once the preview read again retains nothing", async () => {
+      const props = { open: true, jobId: JOB_ID, versionId: VERSION_ID, targetVersionLabel: "V2", includedCount: 1,
+        isSubmitting: false, onOpenChange: () => undefined, onConfirm: vi.fn().mockResolvedValue(undefined) };
+      const { rerender } = render(<TakeoffApplyWizard {...props} submitError={null} />);
+      await reachConfirmation();
+      expect(screen.getByText("Rien n’est écrit dans le devis avant votre confirmation.")).toBeVisible();
+      // Another reviewer excluded the last line: the refusal arrives, and the preview read again retains none.
+      vi.mocked(previewTakeoffConversion).mockResolvedValue({ ...PREVIEW_RESPONSE, summary: { ...PREVIEW_RESPONSE.summary, included_count: 0 } });
+      rerender(<TakeoffApplyWizard {...props} submitError="Le métré ou le devis a changé depuis l’aperçu. Rechargez la revue avant d’appliquer."
+        submitErrorGuard="atomic_mapping_stale" />);
+      await waitFor(() => expect(screen.getByText(/Aucune ligne retenue à envoyer/)).toBeVisible());
+      expect(screen.getByRole("alert")).toHaveTextContent("Le métré ou le devis a changé depuis l’aperçu.");
+      expect(screen.queryByText("Rien n’est écrit dans le devis avant votre confirmation.")).toBeNull();
+      expect(confirm()).toBeDisabled();
+      expect(confirm()).toHaveAccessibleDescription(/a changé depuis l’aperçu.*Aucune ligne retenue à envoyer/);
+    });
+
+    it("says no line is written when every retained line is left aside by a rule, rather than « 0 ligne »", async () => {
+      vi.mocked(previewTakeoffConversion).mockResolvedValue(withAction("skip"));
+      render(
+        <TakeoffApplyWizard open jobId={JOB_ID} versionId={VERSION_ID} targetVersionLabel="V2" includedCount={1}
+          isSubmitting={false} submitError={null} onOpenChange={() => undefined} onConfirm={vi.fn().mockResolvedValue(undefined)} />
+      );
+      await reachConfirmation();
+      // When it enables is unchanged: the line is retained, a rule leaves it aside.
+      await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer dans V2 sans écrire de ligne" })).toBeEnabled());
+      expect(screen.queryByRole("button", { name: /0 ligne/ })).toBeNull();
+    });
+  });
 });

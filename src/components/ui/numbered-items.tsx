@@ -20,6 +20,11 @@ export type NumberedItem = {
   action?: React.ReactNode
   /** What the item opens under its action (a short form, a detail), across the item's whole width. */
   content?: React.ReactNode
+  /**
+   * Attributes of the item's whole body, its title, sentence, action and content together: `role: "group"` with an
+   * `aria-label` for a choice to make, which is then read and found as one, its title and sentence with its choices.
+   */
+  bodyProps?: { role?: "group"; "aria-label"?: string } & { [data: `data-${string}`]: string | undefined }
 }
 
 /**
@@ -39,7 +44,7 @@ export function NumberedItems({ label, items, className }: Readonly<{
           <span className={styles.marker}>
             {item.sign ? <><StateSign kind={item.sign} /><span className="sr-only">{index + 1}.</span></> : index + 1}
           </span>
-          <div className={styles.itemBody}>
+          <div {...item.bodyProps} className={styles.itemBody}>
             <div className={styles.itemHead}>
               <OneLine className={styles.itemTitle}>{item.title}</OneLine>
               {item.tag}

@@ -23,24 +23,56 @@ type TaskDialogContentProps = Omit<React.ComponentProps<typeof DialogContent>, "
   /** Names the scrolling body, a region reachable by keyboard so that it scrolls without a pointer. */
   bodyLabel: string
   bodyProps?: Omit<React.ComponentProps<"div">, "role" | "aria-label" | "tabIndex" | "children"> & { [data: `data-${string}`]: string | undefined }
-  /** One muted line at the start of the footer: why the confirmation is disabled, or the reassurance before it. */
+  /**
+   * One muted line at the start of the footer: why the confirmation is disabled, or what is under way. Kept whatever
+   * `footerAlert` says, and announced when it appears or changes (a re-read that blocks the confirmation).
+   */
   footerNote?: React.ReactNode
+  /**
+   * The closing reassurance before the confirmation (« Rien n’est écrit… »), said only while there is no `footerNote` and
+   * no `footerAlert`: a refusal or a lost answer may contradict it.
+   */
+  footerReassurance?: React.ReactNode
+  /**
+   * The id of what describes the confirmation: the footer's alert and its note together, always rendered with the footer,
+   * so that a confirmation's `aria-describedby` never points at nothing.
+   */
   footerNoteId?: string
-  /** A refusal or a lost answer, said above the footer's actions, where the confirmation was pressed. */
+  /** A refusal or a lost answer, said at the start of the footer above its note, beside the confirmation pressed. */
   footerAlert?: React.ReactNode
   /** The footer's actions, at its end: « Annuler » outline, then the one ink confirmation. */
   actions?: React.ReactNode
   children?: React.ReactNode
 }
 
+/** Whether a TaskOutcome is the outcome of a task dialog, which it then describes. */
+const InTaskDialog = React.createContext(false)
+
 /**
  * The frame of a dialog that prepares, confirms and reports a task: a short title with its object under it and the close
  * button, pinned; a body that alone scrolls; a footer pinned under it, its note at the start and its actions at the end.
- * At most 720 px wide and never taller than the viewport less 32 px; under 640 px of width, a full-height sheet.
+ * At most 720 px wide and never taller than the viewport less 32 px; under 640 px of width, a full-height sheet. The
+ * dialog is named by its title (or `name`) and described by its outcome (TaskOutcome) while one is shown.
  */
-export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, footerNote, footerNoteId, footerAlert, actions,
-  className, children, ...props }: Readonly<TaskDialogContentProps>) {
+export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, footerNote, footerReassurance, footerNoteId,
+  footerAlert, actions, className, children, ...props }: Readonly<TaskDialogContentProps>) {
   const nameId = React.useId()
+  const actionsRef = React.useRef<HTMLDivElement>(null)
+  // Whether focus was on one of the footer's actions and has not gone anywhere else since: an action that focus leaves
+  // because it was disabled or replaced (a confirmation that becomes the link to its receipt) did not send it elsewhere.
+  const actionHeldFocus = React.useRef(false)
+  // The ink action stands last: when focus fell from an action to nowhere, it goes back there as soon as that action can
+  // take it, rather than staying lost inside the modal.
+  React.useLayoutEffect(() => {
+    const actionsElement = actionsRef.current
+    if (!actionHeldFocus.current || !actionsElement) return
+    const active = document.activeElement
+    const lost = active === null || active === document.body || active.matches("[role=dialog]")
+    if (!lost) return
+    const last = actionsElement.lastElementChild
+    if (last instanceof HTMLElement && !last.matches(":disabled")) last.focus()
+  })
+  const note = footerNote ?? (footerAlert ? null : footerReassurance)
   return (
     <DialogContent
       {...props}
@@ -67,20 +99,28 @@ export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, foo
         data-slot="task-dialog-body"
         className={cn("flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-6 py-6 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", bodyProps?.className)}
       >
-        {children}
+        <InTaskDialog.Provider value={true}>{children}</InTaskDialog.Provider>
       </div>
-      {footerNote || footerAlert || actions ? (
-        <div data-slot="task-dialog-footer" className="flex flex-col gap-2 border-t border-border-subtle px-6 py-4">
-          {footerAlert}
-          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-            {footerNote ? (
-              <p id={footerNoteId} data-slot="task-dialog-note"
-                className="m-0 flex min-w-0 flex-[1_1_16rem] items-center gap-2 text-sm text-muted-foreground">
-                {footerNote}
-              </p>
-            ) : null}
-            {actions ? <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div> : null}
+      {footerNote || footerReassurance || footerAlert || actions ? (
+        <div data-slot="task-dialog-footer"
+          className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-border-subtle px-6 py-4">
+          <div id={footerNoteId} data-slot="task-dialog-status" className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
+            {footerAlert}
+            {/* Always there, so that a reason that appears after a re-read is announced. */}
+            <p role="status" data-slot="task-dialog-note" className="m-0 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+              {note}
+            </p>
           </div>
+          {actions ? (
+            <div ref={actionsRef} className="flex flex-wrap items-center justify-end gap-2"
+              onFocus={() => { actionHeldFocus.current = true }}
+              onBlur={(event) => {
+                // Focus sent somewhere: by the member, never by an action going away (that blur has nowhere to go).
+                if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget)) actionHeldFocus.current = false
+              }}>
+              {actions}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </DialogContent>
@@ -103,20 +143,26 @@ export function TaskOutcome({ label, figure, segments, barLabel, details, childr
   className?: string
 }>) {
   const shownParts = (segments ?? []).filter((segment) => segment.value > 0).length
+  // In a task dialog, the figure and where it goes describe the dialog (its DialogDescription); the choices under them do
+  // not. The description's own box takes no room: its two parts sit in the grid's columns.
+  const described = React.useContext(InTaskDialog)
+  const parts = (
+    <>
+      <div className={cn("flex min-w-0 flex-col gap-4", children && "@min-[30rem]:row-span-2")}>
+        <KeyFigure size="atelier" {...figure} />
+        {segments && shownParts > 1 ? <StackedBar label={barLabel ?? label} segments={segments} /> : null}
+      </div>
+      {details ? <div className="min-w-0 @min-[30rem]:col-start-2"><DefinitionList items={details} /></div> : null}
+    </>
+  )
   return (
     <section aria-label={label} data-slot="task-outcome" className={cn("@container", className)}>
-      {/* The figure needs less room than the destination and its choices. */}
-      <div className="grid gap-x-8 gap-y-4 @min-[30rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <KeyFigure size="atelier" {...figure} />
-          {segments && shownParts > 1 ? <StackedBar label={barLabel ?? label} segments={segments} /> : null}
-        </div>
-        {details || children ? (
-          <div className="flex min-w-0 flex-col gap-4">
-            {details ? <DefinitionList items={details} /> : null}
-            {children}
-          </div>
-        ) : null}
+      {/* The figure needs less room than the destination and its choices; the second row takes the figure's extra height. */}
+      <div className={cn("grid gap-x-8 gap-y-4 @min-[30rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
+        children && "@min-[30rem]:grid-rows-[auto_1fr]")}>
+        {described ? <DialogPrimitive.DialogDescription render={<div className="contents" />}>{parts}</DialogPrimitive.DialogDescription>
+          : parts}
+        {children ? <div className="flex min-w-0 flex-col gap-4 @min-[30rem]:col-start-2">{children}</div> : null}
       </div>
     </section>
   )

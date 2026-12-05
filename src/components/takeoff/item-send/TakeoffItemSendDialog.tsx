@@ -405,22 +405,21 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
   const measuresUnchecked = !!data?.measure_reviews?.length && checkedMeasureDigest !== data.plan_digest;
   const blockedLink = data?.blocked?.href ? { href: data.blocked.href,
     label: data.blocked.reason === "already_sent" ? ITEM_SEND_LANDING_LABEL : "Confirmer l’import du DPGF" } : null;
-  // The one line beside the confirmation: why it is disabled, the first reason that holds, or the reassurance before it.
+  // The one line beside the confirmation: why it is disabled, the first reason that holds, kept beside a refusal (the frame
+  // lets only the reassurance give way to one).
   const note: ReactNode = receipt ? "Le devis s’ouvre sur la ligne écrite."
     : submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
-      // A lost answer may have written: its own message says so, the reassurance would contradict it.
-      : submitError ? null
-        : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
-          : loading ? "Calcul de l’aperçu de l’envoi…"
-            : current?.disagree ? <TaskReason kind="blocking">Relisez l’aperçu avant de confirmer.</TaskReason>
-              : data?.blocked ? itemSendBlockedNote(data.blocked)
-                : data && data.invalid_page_decisions.length > 0 ? <TaskReason kind="blocking">Une décision de page est refusée : corrigez-la.</TaskReason>
-                  : choicesOpen > 0 ? <TaskReason kind="proposed">{plural(choicesOpen, "choix", "choix")} à faire avant l’envoi.</TaskReason>
-                    : measuresUnchecked ? <TaskReason kind="proposed">Cochez le rapprochement vérifié pour envoyer.</TaskReason>
-                      : typing.size > 0 ? "Enregistrement de la note…"
-                        : redistributing ? "Redistribution en cours…"
-                          : data && !data.confirmable ? <TaskReason kind="proposed">L’envoi n’est pas encore possible.</TaskReason>
-                            : "Rien n’est écrit dans un devis avant votre confirmation.";
+      : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
+        : loading ? "Calcul de l’aperçu de l’envoi…"
+          : current?.disagree ? <TaskReason kind="blocking">Relisez l’aperçu avant de confirmer.</TaskReason>
+            : data?.blocked ? itemSendBlockedNote(data.blocked)
+              : data && data.invalid_page_decisions.length > 0 ? <TaskReason kind="blocking">Une décision de page est refusée : corrigez-la.</TaskReason>
+                : choicesOpen > 0 ? <TaskReason kind="proposed">{plural(choicesOpen, "choix", "choix")} à faire avant l’envoi.</TaskReason>
+                  : measuresUnchecked ? <TaskReason kind="proposed">Cochez le rapprochement vérifié pour envoyer.</TaskReason>
+                    : typing.size > 0 ? "Enregistrement de la note…"
+                      : redistributing ? "Redistribution en cours…"
+                        : data && !data.confirmable ? <TaskReason kind="proposed">L’envoi n’est pas encore possible.</TaskReason>
+                          : null;
   const noteId = `item-send-note-${jobId}`;
   const choicePoints = data && (!data.blocked || data.blocked.reason === "no_line") ? [...asked, ...chosen] : [];
   const pageDecisionPoints = data && (!data.blocked || data.blocked.reason === "no_line") ? pagePoints : [];
@@ -431,6 +430,8 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
       <TaskDialogContent showCloseButton={!submitting} title="Envoyer au devis" meta={<OneLine>{shownPlan}</OneLine>}
         name={`Envoyer le plan « ${shownPlan} » au devis`} bodyLabel="Aperçu de l’envoi des postes"
         footerNote={note} footerNoteId={noteId}
+        // A lost answer may have written: its own message says so, and the reassurance gives way to it.
+        footerReassurance="Rien n’est écrit dans un devis avant votre confirmation."
         footerAlert={submitError ? (
           <p role="alert" data-testid="item-send-error" className="m-0 flex items-start gap-2 text-sm text-danger">
             <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>
