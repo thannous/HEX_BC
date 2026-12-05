@@ -1,0 +1,20 @@
+/* The affaire's first step, a « posée » card of the synthèse register: the sources beside the affaire's steps,
+   the manual path in its foot. */
+.affaire-empty-dossier-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6) var(--space-8); }
+.affaire-empty-dossier-sources { display: flex; flex: 999 1 420px; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.affaire-empty-dossier-steps { flex: 1 1 220px; max-width: 320px; }
+.affaire-empty-dossier-lead { max-width: 60ch; font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
+.affaire-empty-dossier-source { font-size: var(--font-size-md); font-weight: 600; color: var(--foreground); }
+.affaire-empty-dossier-drop { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-6) var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-control); background: var(--background); text-align: center; cursor: pointer; transition: border-color 120ms ease, background-color 120ms ease; }
+.affaire-empty-dossier-drop:hover, .affaire-empty-dossier-drop[data-active] { border-color: var(--action-primary); }
+.affaire-empty-dossier-drop[data-active] { background: var(--secondary); }
+.affaire-empty-dossier-drop:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.affaire-empty-dossier-drive { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding-block: var(--space-4); border-block: 1px solid var(--border-subtle); }
+.affaire-empty-dossier-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); font-size: var(--font-size-sm); color: var(--muted-foreground); }
+@media (max-width: 767px) {
+  .affaire-empty-dossier-foot { padding: var(--space-4); }
+  .affaire-empty-dossier-steps { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .affaire-empty-dossier-drop { transition: none; }
+}

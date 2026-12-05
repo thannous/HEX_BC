@@ -1151,6 +1151,17 @@ export function AffaireHub({
         />
       </div>
 
+      <AffaireHubHeader
+        projectId={summary.project.id}
+        values={projectDetailsValues}
+        stage={journey.stages.find((stage) => stage.key === journey.current)?.label}
+        currentVersion={summary.currentVersion ?? null}
+        readOnlyReview={isReadOnlyReview}
+        editing={editingProject}
+        onEditingChange={setEditingProject}
+        editPortalTarget={projectEditorTarget}
+      />
+
       {shouldShowAffaireCreatedOnboardingBanner({
         showOnboardingBanner,
         intakeWorkspace,
@@ -1174,17 +1185,6 @@ export function AffaireHub({
           }}
         />
       )}
-
-      <AffaireHubHeader
-        projectId={summary.project.id}
-        values={projectDetailsValues}
-        stage={journey.stages.find((stage) => stage.key === journey.current)?.label}
-        currentVersion={summary.currentVersion ?? null}
-        readOnlyReview={isReadOnlyReview}
-        editing={editingProject}
-        onEditingChange={setEditingProject}
-        editPortalTarget={projectEditorTarget}
-      />
 
       {importResult && (
         <Alert variant="success" className="mb-4 animate-fade-in">

@@ -1,0 +1,8 @@
+/* The three ways to go on after the creation stand side by side where they fit, each its own column. */
+.affaire-created { margin-bottom: var(--space-6); }
+.affaire-created-items { font-size: var(--font-size-sm); }
+@media (min-width: 64rem) {
+  .affaire-created-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+  /* Doubled to outweigh the list's own rule between stacked items. */
+  .affaire-created-items.affaire-created-items > li + li { padding-block-start: 0; border-block-start: 0; }
+}
