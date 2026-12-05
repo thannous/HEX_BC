@@ -1,10 +1,3 @@
-/* The Métrés page while the reads that shape it settle: the step's card and its facts stand in their places, and what
-   comes under them stays mounted (its reads under way) but is not shown, so that it comes in below what was shown and
-   moves nothing (TakeoffActivityCenter). The page holds a screen's height meanwhile: what follows it (the shell's
-   status bar) is already below the fold, and does not jump down either. */
-.takeoff-activity-page[data-settling] { min-height: 100dvh; }
-.takeoff-activity-page[data-settling] > .journey-grid ~ * { display: none; }
-
 /* The room of the step's card, held by its loading line too: the card that replaces the line pushes nothing when the
-   grid stacks. */
+   grid stacks (TakeoffActivityCenter). */
 .takeoff-step-room { min-height: 10.75rem; }

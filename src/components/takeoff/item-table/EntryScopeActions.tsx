@@ -10,7 +10,7 @@ import type { EntryScopeCommand, EntryScopeResult } from "@/lib/takeoff/entry-sc
 import { entryReadingReason } from "@/lib/takeoff/item-entry-choice";
 import { fetchItemLine, sendEntryScope } from "@/lib/takeoff/item-table-client";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
-import { formatEntryQuantity } from "@/lib/takeoff/item-table-labels";
+import { formatEntryQuantity, ITEM_ENTRY_SCOPE_DONE } from "@/lib/takeoff/item-table-labels";
 import { QUANTITY_ENTRY_CATEGORIES } from "@/lib/takeoff/quantity-entry";
 import { PARIS_DATE_TIME_FORMAT as date } from "@/lib/format/fr";
 
@@ -23,9 +23,11 @@ const messages = {
 type Entry = NonNullable<ItemTableResponseLine["entry"]>;
 type Snapshot = { action: keyof typeof titles; source: Entry; plans: Array<{ key: string; name: string; revision: number; unavailable: string | null }> };
 
-export function EntryScopeActions({ projectId, viewerKey, line, filtered, version, onRefused, onRefresh }: {
+export function EntryScopeActions({ projectId, viewerKey, line, filtered, version, onRefused, onRefresh, onApplied }: {
   projectId: string; viewerKey: string; line: ItemTableResponseLine; filtered: boolean; version: number;
   onRefused: (error: unknown) => boolean; onRefresh: (uncertain?: boolean) => void;
+  /** What the gesture did, in the history's words, for the screen to say where it says the last gesture's outcome. */
+  onApplied?: (done: string) => void;
 }) {
   const needsFullLine = filtered && line.entry?.scope !== "affaire";
   const read = useSWR(needsFullLine && line.wholeEntry ? ["poste-entry-scope", viewerKey, projectId, line.itemId, version] : null,
@@ -45,12 +47,17 @@ export function EntryScopeActions({ projectId, viewerKey, line, filtered, versio
       <Button size="xs" variant="outline" onClick={() => begin("withdraw")}>{titles.withdraw}</Button>
     </div>}
     {snapshot && <ScopeDialog snapshot={snapshot} projectId={projectId} onRefused={onRefused}
-      close={(refresh, uncertain) => { setSnapshot(null); if (refresh) onRefresh(uncertain); }} />}
+      close={(refresh, uncertain, applied) => {
+        setSnapshot(null);
+        if (applied) onApplied?.(`${ITEM_ENTRY_SCOPE_DONE[applied]}.`);
+        if (refresh) onRefresh(uncertain);
+      }} />}
   </>;
 }
 
 function ScopeDialog({ snapshot, projectId, onRefused, close }: {
-  snapshot: Snapshot; projectId: string; onRefused: (error: unknown) => boolean; close: (refresh: boolean, uncertain?: boolean) => void;
+  snapshot: Snapshot; projectId: string; onRefused: (error: unknown) => boolean;
+  close: (refresh: boolean, uncertain?: boolean, applied?: keyof typeof ITEM_ENTRY_SCOPE_DONE) => void;
 }) {
   const { source, plans, action } = snapshot;
   const field = useId();
@@ -77,7 +84,7 @@ function ScopeDialog({ snapshot, projectId, onRefused, close }: {
     setError("");
     try {
       const response = await sendEntryScope(projectId, source.itemId, command);
-      if (response.outcome === "applied") close(true);
+      if (response.outcome === "applied") close(true, false, command.action);
       else {
         setResult(response);
         if (response.outcome === "collision") setIntent(crypto.randomUUID());

@@ -13,9 +13,10 @@ function open() {
   const line = fixtureItemTable({ items: [fixturePoste(0, "Vanne")], entries: [source],
     readings: [fixtureReading(0, "plan-rdc", fixtureAnswer("not_found", null))] }).page.lines[0];
   const refresh = vi.fn();
+  const applied = vi.fn();
   render(<EntryScopeActions projectId="affaire" viewerKey="membre" line={line} filtered={false} version={0}
-    onRefused={() => false} onRefresh={refresh} />);
-  return refresh;
+    onRefused={() => false} onRefresh={refresh} onApplied={applied} />);
+  return Object.assign(refresh, { applied });
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -40,5 +41,20 @@ it("reconciles after leaving a withdrawal whose response was lost", async () => 
   fireEvent.click(dialog.getByRole("button", { name: "Retirer" }));
   await dialog.findByRole("alert");
   fireEvent.click(dialog.getByRole("button", { name: "Annuler" }));
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+// The gesture's outcome, in the history's words, for the screen to say in place of its earlier gesture's sentence.
+it.each([
+  ["Retirer la saisie de l’affaire", "Retirer", "Saisie de l’affaire retirée."],
+  ["Rattacher cette saisie à un plan", "Rattacher", "Saisie rattachée au plan."],
+] as const)("says what « %s » did once it is applied", async (opening, confirm, said) => {
+  vi.spyOn(client, "sendEntryScope").mockResolvedValue({ outcome: "applied", command_id: crypto.randomUUID(), replayed: false });
+  const refresh = open();
+  fireEvent.click(screen.getByText(opening));
+  const dialog = within(screen.getByRole("dialog"));
+  if (confirm === "Rattacher") fireEvent.change(dialog.getByLabelText("Plan de destination"), { target: { value: "plan-rdc" } });
+  fireEvent.click(dialog.getByRole("button", { name: confirm }));
+  await vi.waitFor(() => expect(refresh.applied).toHaveBeenCalledWith(said));
   expect(refresh).toHaveBeenCalledOnce();
 });

@@ -687,7 +687,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                                 {canReview && <EntryScopeActions key={screenKey + line.itemId} projectId={projectId} viewerKey={viewerKey}
                                   line={line} filtered={address.scope.kind === "plan"} version={historyVersion}
                                   onRefused={withdrawOnRefusal} onRefresh={uncertain => uncertain
-                                    ? void reconciliation.reconcile([{ id: line.itemId, label: line.label }]) : void refresh()} />}
+                                    ? void reconciliation.reconcile([{ id: line.itemId, label: line.label }]) : void refresh()}
+                                  onApplied={(done) => setNotice({ tone: "success", text: done })} />}
                                 <ItemTableLineDetail line={line} projectId={projectId} viewerKey={viewerKey} names={data.names} canReview={canReview} busy={busy}
                                   historyVersion={historyVersion} onRefused={withdrawOnRefusal}
                                   onChooseQuantity={(choice) => void runCommand({ command_version: ITEM_REVIEW_COMMAND_VERSION,

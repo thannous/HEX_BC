@@ -81,8 +81,10 @@ export function useTakeoffRequestActivity(input: {
   const result = useSWR(key, fetchActivity, {
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
-    // Only the history pages keep their previous answer while the next page loads; the page remounts for another member.
-    keepPreviousData: input.view === "history",
+    // Every view keeps its previous answer while the next one loads (another page of history, the latest execution after
+    // a linked one): what the person was reading, and the control they just pressed, stay until the answer replaces them.
+    // The page remounts for another member.
+    keepPreviousData: true,
     // A failed read is tried again after 30, 60 then 110 s, or once the tab is shown; a refusal withdraws what was shown
     // and stops.
     ...takeoffReadRetry,

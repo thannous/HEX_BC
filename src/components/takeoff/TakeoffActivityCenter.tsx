@@ -36,7 +36,6 @@ import {
   resolveErrorTitle,
 } from "@/components/takeoff/takeoff-job-list-shared";
 
-import { useAnalysisSettings } from "./TakeoffAnalysisOverview";
 import TakeoffJobsTable from "./TakeoffJobsTable";
 import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
 import { useTakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
@@ -351,8 +350,9 @@ function TakeoffActivityCenterView({
   const lightData = refused ? undefined : requestActivity.data;
   const pageError = summaryError ?? refusal;
   // Beside a reading card, the step waits for the reads that decide it (which control leads: the step's own or the
-  // reading's review). Nothing else waits, and nothing shown meanwhile moves when they settle: the step's card and the
-  // facts stand in their places from the first paint, the card holding the step's room with a loading line.
+  // reading's review). Nothing else waits and nothing is taken away: the step's card and the facts stand in their places
+  // from the first paint, the card holding the step's room with a loading line, and each part under them holds its own
+  // room or its last answer while it reads (TakeoffAnalysisOverview, useTakeoffRequestActivity).
   const answered = (data: unknown, error: unknown) => data !== undefined || error !== undefined;
   const stepPending = Boolean(analysisOverview) && !pageError && (!answered(summaryAnswer, summaryError)
     || !answered(requestActivity.data, requestActivity.error)
@@ -364,6 +364,16 @@ function TakeoffActivityCenterView({
   // light answer and list, so that a lasting difference never loops). A waiting row is then followed by the poll.
   const lightAnswer = lightData;
   const comparedLists = useRef<string | null>(null);
+  // A control that changes the view (« Voir toutes les analyses », « Voir la dernière analyse de l’affaire ») leaves with
+  // it: the keyboard goes to the heading of what it opened, once that heading is there, unless the person moved on.
+  const focusAfterView = useRef<string[] | null>(null);
+  useEffect(() => {
+    const ids = focusAfterView.current;
+    const heading = ids?.map((id) => document.getElementById(id)).find((element) => element !== null);
+    if (!heading) return;
+    focusAfterView.current = null;
+    if (!document.activeElement || document.activeElement === document.body) heading.focus();
+  });
   useEffect(() => {
     if (!lightAnswer) return;
     const inFlight = new Set(lightAnswer.inFlightJobIds);
@@ -523,11 +533,6 @@ function TakeoffActivityCenterView({
     standaloneJobs);
   const shownReading = analysisOverview ? shownTakeoffReading(takeoffReadings({ current: lightData?.current ?? null,
     history: readingSources.olders, standaloneJobs: readingSources.standaloneJobs }), searchParams.get(TAKEOFF_ANALYSIS_PARAM)) : undefined;
-  // What comes under the step and its facts (the reading card, the lists) waits, mounted but not shown, until the reads
-  // that shape it have answered: the step's, then the shown reading's settings. It then comes in below what was shown,
-  // and pushes nothing: the page never moves under the person while it settles.
-  const shownSettings = useAnalysisSettings(projectId, viewerKey, stepPending ? undefined : shownReading);
-  const settling = stepPending || (shownReading !== undefined && !answered(shownSettings.settings, shownSettings.error));
   // One control leads to what to do now. The step's card keeps its place and says the step, but its action gives way to
   // a control on screen that goes where it goes: the reading card's « Ouvrir la revue », one link to the same review of
   // the same analysis, which then leads; in every other state the card's action leads and the reading's review steps
@@ -586,10 +591,13 @@ function TakeoffActivityCenterView({
       afterOverview={analysisOverview && !analysisOverview.only
         ? <Fragment key="postes-du-metre">{itemTable}{itemList}</Fragment> : undefined}
       linked={linked}
-      onShowLatest={() => updateParams({
+      onShowLatest={() => {
+        focusAfterView.current = ["takeoff-selected-heading", "takeoff-request-heading"];
+        updateParams({
         request: null, job: null, offset: null, [TAKEOFF_LINK_NOTICE_PARAMS.kind]: null, [TAKEOFF_LINK_NOTICE_PARAMS.jobId]: null,
         [TAKEOFF_ANALYSIS_PARAM]: null, [TAKEOFF_ANALYSIS_POINT_PARAM]: null,
-      })}
+        });
+      }}
       onChanged={refreshEverything}
     />
   );
@@ -611,7 +619,7 @@ function TakeoffActivityCenterView({
 
   return (
     <TakeoffPageStepClaims value={setStepClaims}>
-    <div className="journey-page takeoff-activity-page" data-settling={settling ? "" : undefined}>
+    <div className="journey-page">
       {header}
       {/* Always mounted, so a step that changes by itself is announced even when the card is not shown. The page's one
           live region: the loading lines below are seen, the slow one is announced here. */}
@@ -662,7 +670,7 @@ function TakeoffActivityCenterView({
         <section className="journey-panel" aria-labelledby="takeoff-tracking-heading">
           <header className="journey-panel-heading">
             <div className="min-w-0">
-              <h2 id="takeoff-tracking-heading">Suivi des analyses</h2>
+              <h2 id="takeoff-tracking-heading" tabIndex={-1} className="outline-none">Suivi des analyses</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div
@@ -913,7 +921,10 @@ function TakeoffActivityCenterView({
                   <button
                     type="button"
                     className="journey-text-action min-h-11 sm:min-h-9"
-                    onClick={() => updateParams({ job: null, offset: null })}
+                    onClick={() => {
+                      focusAfterView.current = ["takeoff-tracking-heading"];
+                      updateParams({ job: null, offset: null });
+                    }}
                   >
                     Voir toutes les analyses
                   </button>

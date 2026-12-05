@@ -234,10 +234,13 @@ commit;`);
   await ui.browser.setViewport({ width: 1280, height: 800 });
   const reviewA = takeoffReviewHref({ projectId, jobId: jobs.a });
   await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`).first()).toHaveAttribute("href", reviewA);
-  // The step is A's review, which the reading card offers on screen, one link to the same address: the step's card says
-  // the step in its place without a control of its own, the step is announced, and the card's « Ouvrir la revue » leads.
+  // The step is A's review, which the reading card offers on screen, one link to the same address. The step is named
+  // once on the page, as the heading of its card, which keeps its place; the card has no control of its own and points
+  // to the reading card's « Ouvrir la revue », the one control that leads there.
   const stepCard = ui.screen.getByRole("region", "Métré de l’affaire", { exact: true });
+  await expect(ui.screen.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toHaveCount(1);
   await expect(stepCard.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toBeVisible();
+  await expect(stepCard.getByRole("link", `Revoir ${NAMES.a}`, { exact: true })).toHaveCount(0);
   await expect(stepCard.getByText("La revue s’ouvre depuis la lecture ci-dessous.", { exact: true })).toBeVisible();
   await expect(ui.screen.getByRole("status").filter({ hasText: "Premiers plans prêts à revoir" })).toBeAttached();
   const readingReview = ui.screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });

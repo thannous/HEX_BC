@@ -126,6 +126,13 @@ describe("TakeoffItemListPanel", () => {
       sources: { kind: "template", template: { key: "plomberie", version: 3, publicationId: null, publishedAt: null,
         publishedBy: null, title: "Plomberie" } } as AffaireItemListView["sources"] }));
     expect(headers(card)).toContain("Origine");
+    cleanup();
+    // A line naming version 20 does not say version 2: the whole number counts, not its first figures.
+    card = await renderPanel(view({ originLine: "Liste issue du gabarit Plomberie, version 20 (30 postes).",
+      current: { ...view().current!, items: fromTemplate } as unknown as AffaireItemListView["current"],
+      sources: { kind: "template", template: { key: "plomberie", version: 20, publicationId: null, publishedAt: null,
+        publishedBy: null, title: "Plomberie" } } as AffaireItemListView["sources"] }));
+    expect(headers(card)).toContain("Origine");
   });
 
   it("keeps every action of a saved list in outline: the page's next step is the reading's", async () => {

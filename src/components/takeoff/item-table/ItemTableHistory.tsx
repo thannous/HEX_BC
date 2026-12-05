@@ -6,7 +6,7 @@ import useSWR from "swr";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { fetchItemHistory } from "@/lib/takeoff/item-table-client";
 import { ITEM_HISTORY_LIMIT, type ItemHistoryEvent, type ItemHistoryResponse } from "@/lib/takeoff/item-table-contracts";
-import { formatItemQuantity, ITEM_SET_ASIDE_REASON_LABELS } from "@/lib/takeoff/item-table-labels";
+import { formatItemQuantity, ITEM_ENTRY_SCOPE_DONE, ITEM_SET_ASIDE_REASON_LABELS } from "@/lib/takeoff/item-table-labels";
 import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { Button } from "@/components/ui/button";
 
@@ -31,8 +31,8 @@ function itemHistoryLabel(event: ItemHistoryEvent): string {
         : after.kind === "accepted" ? "Réintégré tel qu’il était, accepté" : "Réintégré, à décider";
     case "entered": {
       const action = after.scope_action;
-      const label = action === "attach" ? "Saisie rattachée au plan" : action === "withdraw" ? "Saisie de l’affaire retirée"
-        : action === "replace" ? "Saisie du plan remplacée" : "Quantité saisie";
+      const label = action === "attach" || action === "withdraw" || action === "replace" ? ITEM_ENTRY_SCOPE_DONE[action]
+        : "Quantité saisie";
       const value = action === "withdraw" ? event.before : after;
       const quantity = number(value?.quantity);
       return quantity === null ? label : `${label} : ${formatItemQuantity(quantity, text(value?.unit))}`;
