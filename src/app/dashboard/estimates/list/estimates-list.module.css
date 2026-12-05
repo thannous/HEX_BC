@@ -206,10 +206,6 @@
   white-space: nowrap;
 }
 
-.version:hover {
-  text-decoration: underline;
-}
-
 .table .amount,
 .amount {
   text-align: end;

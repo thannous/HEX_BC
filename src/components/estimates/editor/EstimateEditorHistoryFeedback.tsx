@@ -27,7 +27,7 @@ export function EstimateEditorHistoryFeedback({
       aria-live="polite"
       aria-atomic="true"
       data-testid="estimate-editor-history-feedback"
-      className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-lg rounded-card border border-border bg-surface p-4 shadow-lg sm:left-auto sm:right-6 sm:mx-0"
+      className="fixed inset-x-4 bottom-[calc(var(--shell-bottom-offset)+var(--space-4))] z-40 mx-auto max-w-lg rounded-card border border-border bg-surface p-4 shadow-lg sm:left-auto sm:right-6 sm:mx-0"
       style={{ marginBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
       <p className="text-sm font-medium text-foreground">{feedback.message}</p>

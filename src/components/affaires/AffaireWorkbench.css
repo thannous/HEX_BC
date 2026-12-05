@@ -1,4 +1,4 @@
-.affaire-workbench { background: var(--surface); margin: calc(-1 * var(--space-6)); min-width: 0; min-height: calc(100dvh - 60px); }
+.affaire-workbench { background: var(--surface); margin: calc(-1 * var(--space-6)); min-width: 0; min-height: calc(100dvh - var(--shell-top-offset) - var(--shell-bottom-offset)); }
 .affaire-workbench .affaire-compact-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); padding: var(--space-8) var(--space-8); border-bottom: 1px solid var(--border); }
 .affaire-compact-heading .affaire-heading-icon { display: grid; place-items: center; width: 58px; height: 58px; flex-shrink: 0; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--primary); }
 .affaire-compact-heading h1 { font-size: var(--font-size-3xl); line-height: var(--line-height-tight); font-weight: 700; letter-spacing: var(--tracking-display); overflow-wrap: anywhere; min-width: 0; }

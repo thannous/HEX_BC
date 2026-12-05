@@ -470,7 +470,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       id="assistant-panel"
       aria-label="Assistant de chiffrage"
       className={embedded ? cn("flex max-h-[min(62dvh,38rem)] min-h-0 w-full flex-col bg-surface text-sm leading-reading text-foreground", DOCK_THEME)
-        : "fixed bottom-0 right-0 top-[60px] z-40 flex w-full flex-col border-l border-border bg-surface shadow-xl lg:w-(--assistant-panel-width)"}
+        : "fixed bottom-(--shell-bottom-offset) right-0 top-(--shell-top-offset) z-40 flex w-full flex-col border-l border-border bg-surface shadow-xl lg:w-(--assistant-panel-width)"}
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClose(); }}
       data-testid="assistant-panel"
     >
