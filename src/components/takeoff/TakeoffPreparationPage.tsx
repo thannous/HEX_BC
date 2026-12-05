@@ -216,8 +216,10 @@ export function TakeoffPreparationPage({
       referenceLength: calibration.reference_length, referenceUnit: calibration.reference_unit }
     : undefined;
   const measuredScale = pointedScale ? checkBriefTakeoffScale(pointedScale) : null;
-  const scopeSummary = [...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
-    ...(defaultInclusion ? [] : scope.inclusions)].join(" · ");
+  // The collapsed scope says everything the launch confirms, its exclusions included.
+  const scopeSummary = [[...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
+    ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || "tous les ouvrages des plans retenus",
+  scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : ""].filter(Boolean).join(", ");
   const sectionClass = "space-y-4";
   const headingClass = "scroll-mt-24 text-base font-semibold outline-none";
   const choiceBase = "flex min-h-11 cursor-pointer items-start gap-4 px-4 py-4 text-sm has-disabled:cursor-not-allowed";
@@ -244,7 +246,8 @@ export function TakeoffPreparationPage({
       <h3 id={ids.plans} tabIndex={-1} className={headingClass}>{planChoice?.relaunch ? "Plans à relancer" : "Plans à lire"}</h3>
       {documentControls}
       {plansNotices}
-      <PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />
+      {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
+      <fieldset disabled={locked} className="min-w-0"><PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} /></fieldset>
       {draft.sources.length > 0 ? <ul className="divide-y divide-border rounded-control border border-border bg-surface">
         {draft.sources.map((source) => {
           const choice = planChoice?.planIds.includes(source.document_id) ? planChoice : null;
@@ -278,8 +281,12 @@ export function TakeoffPreparationPage({
                 <TakeoffPreparationSourcePreview projectId={projectId} documentId={source.document_id} name={source.document_name} page={source.pages[0]} kind={source.kind} />
               </div>}
             </div>
-            {draft.provenance && getUnresolvedRevisionReading(source) && <RevisionReadingChoice source={source} onChange={(patch) => changeSource(source.document_id, patch)} />}
-            {isPreparationSourceOutOfDossier(draft, source, availableIds) && <SourceOutOfDossier source={source} onRemove={() => onChange(removePreparationSource(draft, source.document_id))} />}
+            {draft.provenance && getUnresolvedRevisionReading(source) && <fieldset disabled={locked} className="min-w-0">
+              <RevisionReadingChoice source={source} onChange={(patch) => changeSource(source.document_id, patch)} />
+            </fieldset>}
+            {isPreparationSourceOutOfDossier(draft, source, availableIds) && <fieldset disabled={locked} className="min-w-0">
+              <SourceOutOfDossier source={source} onRemove={() => onChange(removePreparationSource(draft, source.document_id))} />
+            </fieldset>}
           </li>;
         })}
       </ul> : <p className="text-sm text-muted-foreground">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
@@ -372,7 +379,7 @@ export function TakeoffPreparationPage({
 
       <details open={scopeOpen} onToggle={(event) => setScopeOpen(event.currentTarget.open)} className="text-sm">
         <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 py-2 sm:min-h-0">
-          <span className="text-muted-foreground">Périmètre : {scopeSummary || "tous les ouvrages des plans retenus"}</span>
+          <span className="text-muted-foreground">Périmètre : {scopeSummary}</span>
           <span className="font-medium text-primary underline underline-offset-4">Restreindre</span>
         </summary>
         <fieldset id={ids.scope} tabIndex={-1} disabled={locked} className="min-w-0 space-y-4 pt-2 outline-none">

@@ -75,7 +75,7 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await expect(dialog.getByRole("radio", /^Choisir les mesures/)).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Compter les équipements", exact: true })).toBeChecked();
     // The scope filters open by themselves once one is set.
-    await expect(dialog.getByText("Périmètre : Plomberie · R+1 · Zone 1 · Vannes repérées", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Périmètre : Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2", { exact: true })).toBeVisible();
     await expect(dialog.getByLabel("Exclusions", { exact: true })).toHaveValue("RDC, Zone 2");
     await openAdvancedSettings(dialog);
     await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);

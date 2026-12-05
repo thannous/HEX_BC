@@ -287,6 +287,30 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(screen.getByRole("button", { name: "Reprendre la dernière préparation" })).toBeVisible();
   });
 
+  it("names the exclusions in the collapsed scope", async () => {
+    stored.scope = { ...stored.scope, exclusions: ["RDC"] };
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(screen.getByText("Périmètre : tous les ouvrages des plans retenus, sauf RDC")).toBeVisible();
+  });
+
+  it("keeps the revision choices still while a launch saves and seals the preparation", async () => {
+    const revisions = ["A", "B"].map((index) => ({ ...SOURCE, document_id: `plan-${index}`, document_name: `Plan rev ${index}.pdf`,
+      revision: index, source_version: `version-${index}`, content_hash: index.toLowerCase().repeat(64) }));
+    availableSources = revisions;
+    stored = buildDeducedTakeoffPreparation({ sources: revisions, planSetId: PLAN_SET_ID });
+    actions.confirm.mockImplementation(() => new Promise(() => undefined));
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Retenir Plan rev B.pdf" }));
+    const launch = screen.getByRole("button", { name: "Lancer le métré" });
+    await waitFor(() => expect(launch).toBeEnabled());
+    await user.click(launch);
+    await waitFor(() => expect(actions.confirm).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Retenir Plan rev A.pdf" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Ce sont deux plans distincts" })).toBeDisabled();
+  });
+
   it("opens the scope filters only when one is already set", async () => {
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await screen.findByRole("heading", { name: "Plans à lire" });
