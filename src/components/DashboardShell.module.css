@@ -678,6 +678,9 @@
    offsets fall to zero, so the tool screen and what is laid out from them (the assistant) take the whole window. */
 .root[data-app-shell][data-page-alone] :is(.header, .rail, .sidebar, .statusBar) { display: none; }
 .root[data-app-shell][data-page-alone] .tool { border: 0; border-radius: 0; }
+/* Under 64rem the trail stays in the page: it leaves with the header, and a bar that held nothing else goes with it. */
+.root[data-app-shell][data-page-alone] main [data-repeated-by-header],
+.root[data-app-shell][data-page-alone] main .contextBar:has(> [data-repeated-by-header]:only-child) { display: none !important; }
 
 :global(:root):has(.root[data-app-shell][data-page-alone]) {
   --shell-bar-height: 0px;
