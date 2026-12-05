@@ -182,8 +182,10 @@ describe("the search by example's rectangle", () => {
     expect(poste).toHaveAttribute("aria-expanded", "true");
     expect(panel).toBeVisible();
 
-    // The tool cancelled, the marks are one sheet again, the one used last (their task just ended there, though the
-    // member pressed « Poste » meanwhile): « Poste » folds. Opening « Poste » then folds them.
+    // The tool cancelled, the marks are one sheet again, the one used last, though the member pressed « Poste »
+    // meanwhile: ending the hold is the member's later gesture, made in the marks' task (Escape, the rectangle drawn, a
+    // mark placed), whose outcome shows only there; « Poste » pressed while both showed hid nothing. « Poste » folds.
+    // Opening « Poste » then folds them.
     fireEvent.keyDown(screen.getByRole("group", { name: "Rectangle de l’exemple" }), { key: "Escape" });
     expect(panel).toBeVisible();
     expect(poste).toHaveAttribute("aria-expanded", "false");

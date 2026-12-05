@@ -579,7 +579,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const search = useCountSymbolSearch();
   const setPanelOpen = marks?.panel.set;
   const armed = Boolean(search?.selecting) || (marks?.mode.kind ?? "idle") !== "idle";
-  useWorkspaceToolSheet(Boolean(sheet) && marks?.panel.open === true, () => setPanelOpen?.(false), armed);
+  useWorkspaceToolSheet(Boolean(sheet) && marks?.panel.open === true, () => setPanelOpen?.(false), armed, marks?.panel);
   const symbolReview = Boolean(search?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
   const [withRemoved, setWithRemoved] = useState(false);
