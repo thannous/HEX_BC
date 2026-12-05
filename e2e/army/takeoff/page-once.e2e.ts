@@ -5,6 +5,7 @@ import { expect } from "e2e";
 import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contributions-contracts";
 
 import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, expectLandedOnTakeoffLine, openTakeoffSend } from "./fixtures";
 import { VECTOR_PLAN, buildVectorPlanPdf } from "./vector-plan-fixture";
 import { launchWorkerVectorUpload, ownedWorkerJobOwner, startOwnedWorker, type WorkerResult, type WorkerUi } from "./worker-support";
@@ -124,6 +125,10 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     const escaped = (name: string) => name.replace(/[.+]/g, "\\$&");
     const pageRow = new RegExp(`${escaped(relaunchName)}, page 1 : déjà au devis par le métré du \\d{2}/\\d{2}/\\d{4} \\(${escaped(fileName)}\\), 1 ligne`);
     await ui.app.open(targeted);
+    await waitForHydration(ui.browser);
+    // A one-line note over the plan says it; its « Voir » opens the coverage, where the banner lies.
+    await expect(ui.screen.getByText("1 page de ce métré est déjà au devis.", { exact: true })).toBeVisible();
+    await ui.screen.getByRole("button", "Voir", { exact: true }).first().click();
     const banner = ui.screen.getByRole("region", REGION, { exact: true });
     await expect(banner).toBeVisible();
     await expect(banner).toContainText(pageRow);

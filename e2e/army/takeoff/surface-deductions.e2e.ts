@@ -176,9 +176,12 @@ describe("Déductions de surface sur le plan", () => {
     const takeoffHref = `/dashboard/affaires/${seeded.projectId}/takeoff`;
 
     const review = (jobId: string) => `/dashboard/affaires/${seeded.projectId}/takeoff/${jobId}/review/targeted`;
+    // The page, the surface and its deductions live in the workshop's « Réglages et preuves » panel: an address without
+    // a surface arrives with it folded.
     const open = async (jobId: string) => {
       await app.open(review(jobId));
       await waitForHydration(browser);
+      await screen.getByRole("button", "Réglages et preuves", { exact: true }).click();
     };
     const planPage = screen.getByLabel("Page lue");
     const surface = screen.getByLabel("Surface du poste");
@@ -555,8 +558,12 @@ describe("Déductions de surface sur le plan", () => {
       return saved;
     };
 
+    // The surface, its deductions and the calibration live in the workshop's « Réglages et preuves » panel, folded on
+    // an address without a surface.
+    const settings = screen.getByRole("button", "Réglages et preuves", { exact: true });
     await app.open(review);
     await waitForHydration(browser);
+    await settings.click();
     await surface.selectOption({ value: itemId });
     await addZone(ui, "Trémie du sol contrôlé", 2.5, 2.5);
     await surface.selectOption({ value: neighbourId });
@@ -616,6 +623,7 @@ describe("Déductions de surface sur le plan", () => {
 
     await app.open(review);
     await waitForHydration(browser);
+    await settings.click();
     await verifyAffected();
     await screen.getByRole("button", "Rapport des surfaces", { exact: true }).click();
     const report = screen.getByRole("dialog", "Rapport des surfaces", { exact: true });
