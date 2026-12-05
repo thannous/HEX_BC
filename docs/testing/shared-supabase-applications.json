@@ -1,6 +1,17 @@
 {
-  "description": "Single index of the migrations applied to the shared Supabase project. The restamp guard (src/test/supabase-migration-restamp.ts) reads every file under docs/testing/shared-supabase- and refuses to rename a migration named here. Add one entry per application (date, title, migrations, checks), after its checks: see supabase/README.md. A migration is listed once, under the first application that recorded it.",
+  "description": "Index of migrations applied to the shared Supabase project and decisions about migrations left unapplied. The restamp guard (src/test/supabase-migration-restamp.ts) protects full migration names mentioned in reports under docs/testing/shared-supabase-. Use only the timestamp in sharedMigrationDecisions. Add one entry per application (date, title, migrations, checks) after its checks. See supabase/README.md. A migration is listed once in applications, under the first application that recorded it.",
   "historicalReceipts": "Entries with a receipt cite reports formerly kept under docs/testing/. Read one with: git show <receiptRevision>:docs/testing/<file>. Where no receiptRevision is specified, use 376fcac43be41ed57733e7a38b56277336d857f3.",
+  "sharedMigrationDecisions": [
+    {
+      "date": "2026-12-05",
+      "version": "20261201083015",
+      "title": "Délai de chargement du cache de schéma PostgREST",
+      "status": "abandoned",
+      "reason": "Supabase a refusé la modification des réglages des rôles réservés (SQLSTATE 42501).",
+      "revisit": "Rouvrir le sujet si des erreurs 503 PGRST002 réapparaissent au rechargement du cache. Faire valider la méthode par Supabase avant toute nouvelle tentative.",
+      "source": "https://github.com/thannous/HEX_BC/pull/807"
+    }
+  ],
   "remoteNamesWithoutRepositoryFile": [
     "20260225120000_tkf026_takeoff_retry_queue",
     "20260307182000_v3_020_correction_checklist_scope_prep",
