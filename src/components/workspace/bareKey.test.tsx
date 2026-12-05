@@ -40,6 +40,7 @@ function ReviewScreen({ dialog = false }: { dialog?: boolean }) {
             <WorkspacePanel title="Lignes">
               <button type="button">Ligne 1</button>
               <input aria-label="Quantité" />
+              <input type="checkbox" aria-label="Afficher le réseau EF" />
               <div contentEditable suppressContentEditableWarning aria-label="Commentaire">Texte</div>
               <div role="dialog" aria-label="Choix en ligne"><button type="button">Choisir</button></div>
             </WorkspacePanel>
@@ -100,6 +101,23 @@ describe("bareKeyMayDecide", () => {
     pressG(screen.getByRole("button", { name: "Choisir" }));
     pressG(screen.getByRole("button", { name: "Hors de l’écran" }));
     expect(decisions()).toBe(0);
+  });
+
+  // The second review of the frame: every key was withheld from every input, a checkbox's letters included.
+  it("lets a letter decide from a checkbox, which uses only its own keys, and leaves it those keys", () => {
+    render(<ReviewScreen />);
+    const checkbox = screen.getByRole("checkbox", { name: "Afficher le réseau EF" });
+    pressG(checkbox);
+    expect(decisions()).toBe(1);
+    const root = checkbox.closest("[data-workspace]");
+    for (const key of [" ", "ArrowDown", "Enter"]) {
+      const event = new KeyboardEvent("keydown", { key });
+      Object.defineProperty(event, "target", { value: checkbox });
+      expect(bareKeyMayDecide(event, root)).toBe(false);
+    }
+    // A text field keeps every key, its letters included.
+    pressG(screen.getByRole("textbox", { name: "Quantité" }));
+    expect(decisions()).toBe(1);
   });
 
   it("never with a modifier, for a key already handled, or while a modal dialog holds the page", () => {

@@ -169,6 +169,7 @@ describe("Plan seul", () => {
   it("is a view key: from the top row too, never from a widget that takes letters nor while a modal holds the page", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<Shell><Screen panel={<>
+      <input type="checkbox" aria-label="Afficher le réseau EF" />
       <ul role="listbox" aria-label="Réseaux lus" tabIndex={0}><li role="option" aria-selected="true">Eau froide</li></ul>
       <button type="button" role="combobox" aria-expanded="false" aria-controls="niveaux" aria-label="Niveau">R+1</button>
       <div role="dialog" aria-label="Choix en ligne"><button type="button">Choisir</button></div>
@@ -185,6 +186,12 @@ describe("Plan seul", () => {
       await user.keyboard("m");
       expect(toggle()).toHaveAccessibleName("Plan seul");
     }
+
+    // A checkbox uses Space and the arrows, not M.
+    screen.getByRole("checkbox", { name: "Afficher le réseau EF" }).focus();
+    await user.keyboard("m");
+    expect(toggle()).toHaveAccessibleName("Afficher l’interface");
+    await user.keyboard("m");
 
     rerender(<Shell><Screen dialog /></Shell>);
     expect(screen.getByRole("dialog", { name: "Confirmer l’envoi" })).toBeInTheDocument();
@@ -272,6 +279,19 @@ describe("Plan seul", () => {
     rerender(<Shell><p>Liste des affaires</p></Shell>);
     expect(screen.getByRole("banner", { name: "MergeOne" })).toBeInTheDocument();
     expect(screen.getByRole("contentinfo", { name: "Barre d’état" })).toBeInTheDocument();
+  });
+
+  // The second review of the frame: the choice outlived the plan, and « Plan seul » came back by itself with the next one.
+  it("drops the choice when the screen stops offering it, so it never comes back by itself", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Shell><Screen planOnly /></Shell>);
+    await user.click(toggle());
+    expect(toggle()).toHaveAccessibleName("Afficher l’interface");
+    rerender(<Shell><Screen planOnly={false} /></Shell>);
+    expect(screen.getByRole("banner", { name: "MergeOne" })).toBeInTheDocument();
+    rerender(<Shell><Screen planOnly /></Shell>);
+    expect(toggle()).toHaveAccessibleName("Plan seul");
+    expect(screen.getByRole("region", { name: "Postes" })).toBeInTheDocument();
   });
 
   it("is not offered on a canvas that holds no plan", async () => {
