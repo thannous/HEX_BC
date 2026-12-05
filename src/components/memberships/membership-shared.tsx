@@ -64,7 +64,7 @@ export function MemberIdentity({
   isSelf: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className="flex min-w-0 flex-col gap-1">
       <span className="flex flex-wrap items-center gap-2 font-medium text-foreground">
         {fullName}
         {isSelf ? (

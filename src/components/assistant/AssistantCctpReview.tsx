@@ -34,7 +34,7 @@ function CitationPdf({ versionId, citation }: { versionId: string; citation: Ass
   const title = `${preview.name} · page PDF ${citation.page}`;
   return (
     <iframe title={title} src={`${preview.url}#page=${citation.page}`}
-      className="h-[50vh] min-h-64 w-full rounded-md border" />
+      className="h-[50vh] min-h-64 w-full rounded-control border" />
   );
 }
 
@@ -80,9 +80,9 @@ export default function AssistantCctpReview({ owner, workflow, onClose }: {
           {citation ? <CitationPdf versionId={workflow.versionId} citation={citation}
             key={`${citation.copyId}:${citation.page}`} /> : null}
           {report.items.length ? (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {report.items.map((item) => (
-                <li key={item.id} className="space-y-2 rounded-md border p-3">
+                <li key={item.id} className="space-y-2 rounded-control border p-4">
                   <p className="break-words font-medium">{item.prescription}</p>
                   {item.citation ? (
                     <>

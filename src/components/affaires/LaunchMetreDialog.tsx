@@ -590,7 +590,7 @@ function LaunchMetreDialogContent({
                     ? " La demande est conservée et sera reprise automatiquement."
                     : " Le traitement a accepté la demande."}
               </p>
-              <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-center sm:gap-3">
+              <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-center sm:gap-4">
                 <button
                   type="button"
                   className={cn(buttonVariants({ variant: "outline", size: "md" }), "w-full sm:w-auto")}
@@ -672,9 +672,9 @@ function LaunchMetreDialogContent({
                   </div>}
 
                 />
-              ) : <div className="space-y-3 py-4 text-center"><p className="text-sm text-muted-foreground">Aucun jeu de plans exploitable n&apos;est disponible pour cette affaire.</p><Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>Voir les plans</Link>{planSetsLoadError && <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => void reloadPlanSets()}>Réessayer</button>}</div>}
+              ) : <div className="space-y-4 py-4 text-center"><p className="text-sm text-muted-foreground">Aucun jeu de plans exploitable n&apos;est disponible pour cette affaire.</p><Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>Voir les plans</Link>{planSetsLoadError && <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => void reloadPlanSets()}>Réessayer</button>}</div>}
               {planChoice && (
-                <section aria-label="Plans à relire" className="space-y-3 rounded-md border p-3">
+                <section aria-label="Plans à relire" className="space-y-4 rounded-control border p-4">
                   <p className="text-sm">{describeTakeoffRelaunchChoice(planChoice.choice)}</p>
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">Choisissez les plans de l’analyse à relire</legend>
@@ -719,7 +719,7 @@ function LaunchMetreDialogContent({
                   Préparer la liste des postes
                 </Link></>}
               </AlertDescription></Alert>}
-              {!hasTargetVersion && <Alert variant="warning"><AlertDescription>Créez d&apos;abord une première version pour lancer l&apos;analyse sur une cible de chiffrage.<div className="mt-3"><Link href={`/dashboard/estimates/new?projectId=${projectId}`} className={buttonVariants({ variant: "outline" })}>Créer une première version</Link></div></AlertDescription></Alert>}
+              {!hasTargetVersion && <Alert variant="warning"><AlertDescription>Créez d&apos;abord une première version pour lancer l&apos;analyse sur une cible de chiffrage.<div className="mt-4"><Link href={`/dashboard/estimates/new?projectId=${projectId}`} className={buttonVariants({ variant: "outline" })}>Créer une première version</Link></div></AlertDescription></Alert>}
             </div>
 
           )}

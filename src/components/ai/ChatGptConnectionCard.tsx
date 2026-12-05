@@ -124,7 +124,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
     return (
       <PageSection {...section}>
         {error ? (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <Alert variant="danger">{error}</Alert>
             <Button
               type="button"
@@ -175,7 +175,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
 
   return (
     <PageSection {...section} actions={connectionInfo}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground">Compte actif</p>
           <p className="mt-1 break-all text-sm font-medium text-foreground">
@@ -212,7 +212,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
       ) : null}
 
       {!connection.sharing ? (
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
           {selected?.connected ? (
             <p className="text-sm text-muted-foreground">
               Autorisez l’utilisation du forfait pour activer ChatGPT.
@@ -244,15 +244,15 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
         </Alert>
       ) : null}
 
-      <details className="group mt-5 border-t border-border-subtle pt-4">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-control text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+      <details className="group mt-6 border-t border-border-subtle pt-4">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-control text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
           <span>Gestion des comptes</span>
           <ChevronDownIcon
             className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
             aria-hidden="true"
           />
         </summary>
-        <div className="space-y-4 pt-3">
+        <div className="space-y-4 pt-4">
           {connection.profiles.length > 0 ? (
             <div className="space-y-2">
               <FieldLabel htmlFor={`${id}-account`}>Compte ChatGPT</FieldLabel>
@@ -373,7 +373,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
             href="https://chatgpt.com/settings/usage"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex min-h-11 items-center gap-2 rounded-tag text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             Gérer ma consommation
             <ExternalLinkIcon className="size-3.5" aria-hidden="true" />

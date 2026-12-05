@@ -17,7 +17,7 @@ export function ImportSuccessCta({
 }: ImportSuccessCtaProps) {
   return (
     <Card>
-      <CardContent className="py-8 text-center sm:py-10">
+      <CardContent className="py-8 text-center sm:py-12">
         <div className="mx-auto flex max-w-md flex-col items-center gap-4">
           <div
             aria-hidden="true"

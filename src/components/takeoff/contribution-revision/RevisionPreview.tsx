@@ -178,7 +178,7 @@ export function RevisionPreview({
         </p>
       ))}
       {p.blockers.map((b, i) => (
-        <div key={i} className="rounded border p-2">
+        <div key={i} className="rounded-tag border p-2">
           <p>
             {p.changes.find((c) => c.item_id === b.item_id)?.label}{" "}
             {explanation(

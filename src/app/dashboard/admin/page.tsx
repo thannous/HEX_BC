@@ -35,7 +35,7 @@ function HubCard({ href, icon, title, description, className }: HubCardProps) {
     <Link
       href={href}
       className={cn(
-        "group flex min-w-0 flex-col rounded-lg border border-border bg-surface p-5 shadow-card transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+        "group flex min-w-0 flex-col rounded-card border border-border bg-surface p-card shadow-card transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0",
         className
       )}
     >
@@ -45,7 +45,7 @@ function HubCard({ href, icon, title, description, className }: HubCardProps) {
       >
         {icon}
       </div>
-      <h3 className="mt-3 font-semibold text-foreground">{title}</h3>
+      <h3 className="mt-4 font-semibold text-foreground">{title}</h3>
       <p className="mt-1 text-sm text-muted-foreground">{description}</p>
     </Link>
   );
@@ -63,7 +63,7 @@ function HubSection({
   children: React.ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className={cn("space-y-3", className)}>
+    <section aria-labelledby={id} className={cn("space-y-4", className)}>
       <h2 id={id} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {title}
       </h2>
@@ -89,7 +89,7 @@ export default async function AdminHubPage() {
         description="Configuration et paramétrage de la plateforme."
       />
 
-      <div className="space-y-10">
+      <div className="space-y-12">
         <HubSection id="admin-system-heading" title="Système" className="animate-slide-in stagger-2">
           <HubCard
             href="/dashboard/tenants"
@@ -181,7 +181,7 @@ export default async function AdminHubPage() {
           </HubSection>
         ) : null}
 
-        <section aria-labelledby="admin-danger-heading" className="space-y-3 animate-slide-in stagger-5">
+        <section aria-labelledby="admin-danger-heading" className="space-y-4 animate-slide-in stagger-5">
           <h2
             id="admin-danger-heading"
             className="text-xs font-semibold uppercase tracking-wider text-danger"
@@ -190,7 +190,7 @@ export default async function AdminHubPage() {
           </h2>
           <Link
             href="/dashboard/admin/procurement-reset"
-            className="group flex flex-col gap-3 rounded-lg border border-danger-border bg-danger-subtle p-5 transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger sm:flex-row sm:items-center sm:gap-4"
+            className="group flex flex-col gap-4 rounded-card border border-danger-border bg-danger-subtle p-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger sm:flex-row sm:items-center sm:gap-4"
           >
             <div
               aria-hidden="true"

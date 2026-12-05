@@ -42,7 +42,7 @@ function HistoryEntry({ event }: { event: ReferencePriceHistory["events"][number
   const price = `${formatEUR(event.unit_price_cents)} / ${event.unit}`;
   const validation = event.operation === "average" ? "Moyenne validée" : "Prix manuel validé";
   return (
-    <li className="space-y-1.5 p-3">
+    <li className="space-y-2 p-4">
       <p className="font-medium text-foreground">{withdrawal ? "Retrait de la référence" : `${validation} · ${price}`}</p>
       <p className="break-words text-xs text-muted-foreground">
         {new Date(event.occurred_at).toLocaleString("fr-FR")} · {event.actor_name ?? event.actor_id}
@@ -55,10 +55,10 @@ function HistoryEntry({ event }: { event: ReferencePriceHistory["events"][number
       {event.justification ? <p className="whitespace-pre-wrap break-words text-sm">Justification · {event.justification}</p> : null}
       {event.offers.length > 0 ? (
         <details className="text-sm">
-          <summary className="cursor-pointer rounded text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <summary className="cursor-pointer rounded-tag text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             Offres examinées ({event.offers.length})
           </summary>
-          <ul className="mt-2 space-y-2 border-l border-border pl-3">
+          <ul className="mt-2 space-y-2 border-l border-border pl-4">
             {event.offers.map((offer) => (
               <li key={offer.id} className="break-words">
                 <span className="font-medium">{offer.supplier_name}{offer.supplier_sku ? ` · ${offer.supplier_sku}` : ""}</span>
@@ -166,8 +166,8 @@ export function ProductReferencePricePanel({ productId, onValidated }: {
   }
 
   return (
-    <section className="space-y-4 rounded-lg border border-border bg-surface p-4 sm:p-5" aria-label="Prix de référence">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="space-y-4 rounded-control border border-border bg-surface p-4 sm:p-6" aria-label="Prix de référence">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-foreground">Prix de référence</h2>
           <p className="text-sm text-muted-foreground">Moyenne des dernières offres comparables encore valables, une par fournisseur. Validité maximale : six mois, date de fin incluse.</p>
@@ -181,32 +181,32 @@ export function ProductReferencePricePanel({ productId, onValidated }: {
       {error ? <Alert variant="danger">{error}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
       {proposal && !loadError ? <>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex min-w-40 flex-1 flex-col gap-1.5 text-sm font-medium text-foreground-secondary">Quantité de référence ({proposal.unit})
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="flex min-w-40 flex-1 flex-col gap-2 text-sm font-medium text-foreground-secondary">Quantité de référence ({proposal.unit})
             <Input inputMode="decimal" value={quantityInput} disabled={busy}
               onChange={(event) => setQuantity(event.target.value)} placeholder="À préciser" />
           </label>
-          <label className="flex min-w-40 flex-1 flex-col gap-1.5 text-sm font-medium text-foreground-secondary">Base de comparaison
+          <label className="flex min-w-40 flex-1 flex-col gap-2 text-sm font-medium text-foreground-secondary">Base de comparaison
             <NativeSelect value={transportInput} disabled={busy} onChange={(event) => setTransport(event.target.value)}>
               <option value="">Transport à préciser</option><option value="excluded">Hors transport</option><option value="included">Transport inclus</option>
             </NativeSelect>
           </label>
           <Button variant="outline" size="lg" disabled={busy || isValidating} onClick={recalculate}>Calculer la moyenne</Button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-border-subtle bg-surface-subtle p-3">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="rounded-control border border-border-subtle bg-surface-subtle p-4">
             <p className="text-sm text-foreground-secondary">Référence actuelle{proposal.offer_count === 0 && proposal.current_price_cents !== null ? " · à actualiser" : ""}</p>
             <p className="text-xl font-semibold text-foreground">{proposal.current_price_cents === null ? "Prix de référence manquant" : `${formatEUR(proposal.current_price_cents)} / ${proposal.unit}`}</p>
             {data.latest_validation ? <p className="mt-1 text-xs text-muted-foreground">
               {data.latest_validation.mode === "average" ? "Moyenne validée" : "Choix manuel justifié"} le {new Date(data.latest_validation.validated_at).toLocaleString("fr-FR")}
             </p> : proposal.current_price_cents !== null ? <p className="mt-1 text-xs text-muted-foreground">Valeur antérieure conservée</p> : null}
             {data.can_validate && proposal.current_price_cents !== null ? (
-              <Button ref={withdrawButton} variant="outline" className="mt-3" disabled={busy || isValidating} onClick={() => setWithdrawalTarget(proposal)}>
+              <Button ref={withdrawButton} variant="outline" className="mt-4" disabled={busy || isValidating} onClick={() => setWithdrawalTarget(proposal)}>
                 Retirer le prix de référence
               </Button>
             ) : null}
           </div>
-          <div className="rounded-lg border border-info-border bg-info-subtle p-3">
+          <div className="rounded-control border border-info-border bg-info-subtle p-4">
             <p className="text-sm text-foreground-secondary">Moyenne proposée · à valider</p>
             <p className="text-xl font-semibold text-foreground">{proposal.proposed_price_cents === null ? "Aucune offre comparable" : `${formatEUR(proposal.proposed_price_cents)} / ${proposal.unit}`}</p>
             <p className="mt-1 text-xs text-foreground-secondary">{proposal.offer_count === 1 ? "Une seule source" : `${proposal.offer_count} fournisseurs retenus`}</p>
@@ -217,25 +217,25 @@ export function ProductReferencePricePanel({ productId, onValidated }: {
           Écart supérieur à 15 % : {proposal.dispersion_percent?.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} % entre le minimum et le maximum. Toutes les offres retenues restent dans la moyenne.
         </Alert> : null}
         {proposal.zero_price_requires_review ? <Alert variant="warning" role="alert">Une offre à prix nul est exclue de la moyenne et reste à clarifier. Valider la moyenne ne règle pas cette anomalie. Corrigez ou retirez l’offre concernée.</Alert> : null}
-        <details className="rounded-lg border border-border p-3" open>
-          <summary className="cursor-pointer rounded text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Offres retenues et exclues ({proposal.offers.length})</summary>
-          <div className="relative mt-3 overflow-x-auto" role="region" aria-label="Offres retenues et exclues" tabIndex={0}>
+        <details className="rounded-control border border-border p-4" open>
+          <summary className="cursor-pointer rounded-tag text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Offres retenues et exclues ({proposal.offers.length})</summary>
+          <div className="relative mt-4 overflow-x-auto" role="region" aria-label="Offres retenues et exclues" tabIndex={0}>
             <table className="sheet-table w-full text-left text-sm">
-              <thead className="text-xs text-muted-foreground"><tr><th scope="col" className="p-2 font-semibold">Fournisseur / référence</th><th scope="col" className="p-2 font-semibold">Prix HT</th><th scope="col" className="p-2 font-semibold">Conditions</th><th scope="col" className="p-2 font-semibold">Calcul</th></tr></thead>
+              <thead className="text-xs text-muted-foreground"><tr><th scope="col" className="px-cell-x py-cell-y font-semibold">Fournisseur / référence</th><th scope="col" className="px-cell-x py-cell-y font-semibold">Prix HT</th><th scope="col" className="px-cell-x py-cell-y font-semibold">Conditions</th><th scope="col" className="px-cell-x py-cell-y font-semibold">Calcul</th></tr></thead>
               <tbody>{proposal.offers.map((offer) => <tr key={offer.id} className="border-t border-border-subtle">
-                <td className="p-2">{offer.supplier_name}<span className="block text-xs text-muted-foreground">{offer.supplier_sku ?? "Référence manquante"}</span></td>
-                <td className="whitespace-nowrap p-2">{formatOfferPrice(offer.unit_price_cents, offer.currency)} / {offer.unit}</td>
-                <td className="p-2"><span className="block">Dès {offer.min_quantity} {offer.unit} · {offer.valid_from} → {offer.valid_to ?? "Fin non renseignée"}</span>
+                <td className="px-cell-x py-cell-y">{offer.supplier_name}<span className="block text-xs text-muted-foreground">{offer.supplier_sku ?? "Référence manquante"}</span></td>
+                <td className="whitespace-nowrap px-cell-x py-cell-y">{formatOfferPrice(offer.unit_price_cents, offer.currency)} / {offer.unit}</td>
+                <td className="px-cell-x py-cell-y"><span className="block">Dès {offer.min_quantity} {offer.unit} · {offer.valid_from} → {offer.valid_to ?? "Fin non renseignée"}</span>
                   {data.can_validate ? <NativeSelect size="sm" wrapperClassName="mt-1 w-auto" aria-label={`Transport pour ${offer.supplier_name} (${offer.id})`}
                     value={offer.transport_mode ?? ""} disabled={busy || isValidating}
                     onChange={(event) => { void save({ action: "set-transport", offer_id: offer.id, transport_mode: event.target.value || null, expected_updated_at: offer.updated_at }); }}>
                     <option value="">Transport à préciser</option><option value="excluded">Hors transport</option><option value="included">Transport inclus</option>
                   </NativeSelect> : <span className="block">{transportLabel(offer.transport_mode)}</span>}
                 </td>
-                <td className={`p-2 ${offer.exclusion ? "text-muted-foreground" : "font-medium text-success"}`}>
+                <td className={`px-cell-x py-cell-y ${offer.exclusion ? "text-muted-foreground" : "font-medium text-success"}`}>
                   {offer.exclusion ? exclusions[offer.exclusion] : "Retenue"}
                   {offer.exclusion === "zero_price" ? <Link
-                    className="mt-1 block rounded text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="mt-1 block rounded-tag text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     href={`/dashboard/prices?product_id=${encodeURIComponent(productId)}&supplier_id=${encodeURIComponent(offer.supplier_id)}`}
                   >Examiner l’offre à corriger</Link> : null}
                 </td>
@@ -243,11 +243,11 @@ export function ProductReferencePricePanel({ productId, onValidated }: {
             </table>
           </div>
         </details>
-        {data.can_validate ? <div className="space-y-3 border-t border-border pt-3">
+        {data.can_validate ? <div className="space-y-4 border-t border-border pt-4">
           <label className="flex min-h-9 items-center gap-2 text-sm text-foreground-secondary"><input type="checkbox" className="size-4 accent-primary" checked={manual} disabled={busy} onChange={(event) => setManual(event.target.checked)} />Choisir un prix manuel avec justification</label>
-          {manual ? <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground-secondary">Prix choisi HT (€ / {proposal.unit})<Input value={manualPrice} inputMode="decimal" disabled={busy} onChange={(event) => setManualPrice(event.target.value)} /></label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground-secondary">Justification obligatoire<Textarea className="min-h-20" value={justification} maxLength={2000} disabled={busy} onChange={(event) => setJustification(event.target.value)} /></label>
+          {manual ? <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-2 text-sm font-medium text-foreground-secondary">Prix choisi HT (€ / {proposal.unit})<Input value={manualPrice} inputMode="decimal" disabled={busy} onChange={(event) => setManualPrice(event.target.value)} /></label>
+            <label className="flex flex-col gap-2 text-sm font-medium text-foreground-secondary">Justification obligatoire<Textarea className="min-h-20" value={justification} maxLength={2000} disabled={busy} onChange={(event) => setJustification(event.target.value)} /></label>
           </div> : null}
           <Button size="lg" loading={busy} disabled={isValidating || basisChanged || !proposal.quantity || !proposal.transport_mode || (!manual && proposal.proposed_price_cents === null)} onClick={validate}>
             {manual ? "Valider le prix justifié" : "Valider la moyenne comme référence"}
@@ -255,21 +255,21 @@ export function ProductReferencePricePanel({ productId, onValidated }: {
           <p className="text-xs text-muted-foreground">La validation enregistre votre identité, la date et les offres examinées. Les coûts des devis existants restent inchangés.</p>
         </div> : <p className="text-sm text-muted-foreground">Un responsable autorisé doit valider la proposition.</p>}
       </> : null}
-      <details className="rounded-lg border border-border" onToggle={(event) => setShowHistory(event.currentTarget.open)}>
-        <summary className="cursor-pointer rounded p-3 text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <details className="rounded-control border border-border" onToggle={(event) => setShowHistory(event.currentTarget.open)}>
+        <summary className="cursor-pointer rounded-tag p-4 text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           Historique des prix de référence
         </summary>
         {showHistory ? (
           <div className="border-t border-border">
-            {historyLoading ? <LoadingState label="Chargement de l’historique…" className="justify-start p-3" /> : null}
-            {historyError ? <div className="p-3"><Alert variant="danger">Impossible de charger l’historique des prix de référence.</Alert></div> : null}
+            {historyLoading ? <LoadingState label="Chargement de l’historique…" className="justify-start p-4" /> : null}
+            {historyError ? <div className="p-4"><Alert variant="danger">Impossible de charger l’historique des prix de référence.</Alert></div> : null}
             {history?.events.length ? (
               <ol className="divide-y divide-border">
                 {history.events.map((event) => <HistoryEntry key={event.id} event={event} />)}
               </ol>
-            ) : history ? <p className="p-3 text-sm text-muted-foreground">Aucune décision enregistrée.</p> : null}
+            ) : history ? <p className="p-4 text-sm text-muted-foreground">Aucune décision enregistrée.</p> : null}
             {(historyPage > 1 || history?.has_more) ? (
-              <div className="flex flex-wrap gap-2 border-t border-border p-3">
+              <div className="flex flex-wrap gap-2 border-t border-border p-4">
                 <Button variant="outline" disabled={historyPage === 1} onClick={() => setHistoryPage(historyPage - 1)}>Page précédente</Button>
                 <Button variant="outline" disabled={!history?.has_more} onClick={() => setHistoryPage(historyPage + 1)}>Page suivante</Button>
               </div>

@@ -30,9 +30,9 @@ const FIELDS: ReadonlyArray<MaterialLineField | "quantity"> = [
 ];
 /** The ui controls drawn in the chatbox's colours. */
 const COMPOSER_CONTROLS = "[color-scheme:dark] [--border:var(--workbook-composer-border)] [--input:var(--workbook-composer-border)] [--border-strong:var(--workbook-composer-muted)] [--surface:var(--workbook-composer-surface)] [--surface-subtle:var(--workbook-composer-control)] [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--subtle-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)] [--destructive:var(--workbook-composer-text)] [--danger:var(--workbook-composer-text)]";
-const control = "h-8 px-2 text-[13px]";
+const control = "h-8 px-2 text-sm";
 /** A select keeps room on its end for its chevron. */
-const selectControl = "h-8 ps-2 pe-8 text-[13px]";
+const selectControl = "h-8 ps-2 pe-8 text-sm";
 const columns = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-2 min-[520px]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto_2.5rem]";
 
 /** How a save ended: written where every drawing of the card reads it, even once the card that sent it is gone. */
@@ -338,9 +338,9 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
               {correction ? <p className={cn(!correction.applied && "text-(--workbook-composer-muted)")}>{correction.message}</p> : null}
             </div>
             {recovery && !saving ? (
-              <div className="space-y-1.5 rounded-[10px] border border-(--workbook-composer-border) p-2">
+              <div className="space-y-2 rounded-control border border-(--workbook-composer-border) p-2">
                 <p>Retrouvez la demande précédente ou réessayez avec les informations confirmées.</p>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   <AssistantCardButton type="button" disabled={busy} onClick={() => void findSaved()}>
                     {discovering ? "Vérification…" : "Retrouver la demande"}
                   </AssistantCardButton>
@@ -357,7 +357,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                     }}>Abandonner l’enregistrement</AssistantCardButton>
                   ) : null}
                 </div>
-                <p className="text-[11.5px] text-(--workbook-composer-muted)">
+                <p className="text-xs text-(--workbook-composer-muted)">
                   Abandonné, l’enregistrement n’est plus repris ici ; une demande déjà enregistrée reste dans les demandes de matériel.
                 </p>
               </div>
@@ -368,8 +368,8 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                 <AssistantCardButton type="button" onClick={() => { void mutate().catch(() => {}); }}>Réessayer</AssistantCardButton>
               </div>
             ) : null}
-            <div className="flex flex-wrap items-end gap-x-3.5 gap-y-1.5">
-              <label className="grid gap-0.5 text-[11.5px] text-(--workbook-composer-muted)">
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+              <label className="grid gap-1 text-xs text-(--workbook-composer-muted)">
                 Technicien
                 <NativeSelect size="sm" className={selectControl} value={form.technicianId} disabled={!editable || !options}
                   onChange={(event) => setForm({ ...form, technicianId: event.target.value })}>
@@ -377,12 +377,12 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                   {options?.technicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.name}</option>)}
                 </NativeSelect>
               </label>
-              <label className="grid gap-0.5 text-[11.5px] text-(--workbook-composer-muted)">
+              <label className="grid gap-1 text-xs text-(--workbook-composer-muted)">
                 Nécessaire le
                 <Input size="sm" type="date" className={control} disabled={!editable} value={form.neededOn}
                   onChange={(event) => setForm({ ...form, neededOn: event.target.value })} />
               </label>
-              <label className="grid gap-0.5 text-[11.5px] text-(--workbook-composer-muted)">
+              <label className="grid gap-1 text-xs text-(--workbook-composer-muted)">
                 Urgent
                 <NativeSelect size="sm" className={selectControl} disabled={!editable} value={form.urgent ? "oui" : "non"}
                   onChange={(event) => setForm({ ...form, urgent: event.target.value === "oui" })}>
@@ -392,12 +392,12 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
               </label>
             </div>
             {spokenTechnician ? (
-              <p className="text-[11.5px] text-(--workbook-composer-muted)">
+              <p className="text-xs text-(--workbook-composer-muted)">
                 « {spokenTechnician} » ne désigne pas un seul technicien actif : choisissez-le dans la liste.
               </p>
             ) : null}
             <div className="tabular-nums">
-              <div aria-hidden="true" className={cn(columns, "pb-1 text-[11.5px] font-[550] text-(--workbook-composer-muted)")}>
+              <div aria-hidden="true" className={cn(columns, "pb-1 text-xs font-medium text-(--workbook-composer-muted)")}>
                 <span>Article</span><span className="max-[519px]:hidden">Dimension</span><span className="text-end">Qté</span><span>U</span>
               </div>
               <ol aria-label="Lignes de la demande" className="max-h-[min(26dvh,14rem)] overflow-y-auto overscroll-contain">
@@ -414,21 +414,21 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                       <button type="button" data-row-summary={row.id} aria-expanded={open} disabled={recovery}
                         aria-label={`${name} : ${row.line.product_type || "article à préciser"}${check ? ", à vérifier" : ""}${marked ? `, ${marked}` : ""}`}
                         onClick={() => setCurrent(open ? null : row.id)}
-                        className={cn(columns, "w-full rounded-[6px] py-[5px] text-start outline-none hover:bg-(--workbook-composer-control) focus-visible:outline-2 focus-visible:outline-ring")}>
+                        className={cn(columns, "w-full rounded-tag py-1 text-start outline-none hover:bg-(--workbook-composer-control) focus-visible:outline-2 focus-visible:outline-ring")}>
                         <span className="min-w-0 break-words">
                           {row.line.product_type || "Article à préciser"}
-                          {check ? <span className="ms-2 text-[11.5px] text-(--workbook-composer-send)">À vérifier</span> : null}
-                          {marked ? <span className="ms-2 text-[11.5px] text-(--workbook-composer-muted)">{marked === "ajoutée" ? "Ajoutée" : "Modifiée"}</span> : null}
+                          {check ? <span className="ms-2 text-xs text-(--workbook-composer-send)">À vérifier</span> : null}
+                          {marked ? <span className="ms-2 text-xs text-(--workbook-composer-muted)">{marked === "ajoutée" ? "Ajoutée" : "Modifiée"}</span> : null}
                         </span>
                         <span className="min-w-0 break-words max-[519px]:hidden">{row.line.dimension}</span>
                         <span className="whitespace-nowrap text-end">
-                          {struck ? <s className="me-1.5 text-(--workbook-composer-muted)">{struck}</s> : null}
-                          <span className={cn(struck && "rounded-[6px] bg-(--workbook-composer-send-soft) px-1.5")}>{row.quantity || "—"}</span>
+                          {struck ? <s className="me-2 text-(--workbook-composer-muted)">{struck}</s> : null}
+                          <span className={cn(struck && "rounded-tag bg-(--workbook-composer-send-soft) px-2")}>{row.quantity || "—"}</span>
                         </span>
                         <span className="min-w-0 break-words">{row.line.unit}</span>
                       </button>
                       {open ? (
-                        <div data-row-fields={row.id} className="space-y-1.5 pb-2.5 pt-1">
+                        <div data-row-fields={row.id} className="space-y-2 pb-2 pt-1">
                           {quantityInDoubt(row) ? (
                             <p>La quantité « {row.proposed} » ne se retrouve pas, en chiffres, dans la demande reçue.</p>
                           ) : null}
@@ -458,14 +458,14 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
               </ol>
             </div>
             {editable ? (
-              <p className="text-[11.5px] text-(--workbook-composer-muted)">
+              <p className="text-xs text-(--workbook-composer-muted)">
                 Dites « la deuxième, c’est 8 » pour corriger, « ajoute… » pour une ligne de plus.
               </p>
             ) : null}
             <AssistantCardButton type="button" data-add-line disabled={!editable || form.rows.length >= ASSISTANT_MATERIAL_DRAFT_MAX_LINES} onClick={addRow}>
               Ajouter une ligne
             </AssistantCardButton>
-            {blocked ? <p id={reasonId} className="text-[11.5px] text-(--workbook-composer-muted)">{blocked}</p> : null}
+            {blocked ? <p id={reasonId} className="text-xs text-(--workbook-composer-muted)">{blocked}</p> : null}
             {error ? <p role="alert">{error}</p> : null}
           </div>
         </AssistantCard>

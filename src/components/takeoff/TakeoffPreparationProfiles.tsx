@@ -38,9 +38,9 @@ export function TakeoffPreparationProfiles({ draft, onChange, profiles, loadErro
     } catch (cause) { setMessage(cause instanceof TakeoffActionError ? cause.message : "Impossible d'enregistrer ce profil."); }
     finally { setBusy(false); }
   }
-  return <details className="rounded-lg border border-border p-3">
+  return <details className="rounded-control border border-border p-4">
     <summary className="cursor-pointer text-sm font-medium">Réutiliser un profil métier</summary>
-    <div className="mt-3 space-y-3 text-sm">
+    <div className="mt-4 space-y-4 text-sm">
       <p className="text-xs text-muted-foreground">Un profil reprend l&apos;objectif, les lots, les réseaux et les conventions. Son application est proposée au brouillon et demande une nouvelle confirmation.</p>
       <label htmlFor={`${id}-profile`} className="block space-y-1"><span>Profil métier</span><NativeSelect id={`${id}-profile`} value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Choisir un profil enregistré</option>{profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · version {profile.version}</option>)}</NativeSelect></label>
       <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={!selected || busy} onClick={() => { const profile = profiles.find((item) => item.id === selected); if (profile) { onChange(applyTakeoffPreparationProfile(draft, profile)); setMessage("Profil repris dans le brouillon. Vérifiez et confirmez les champs modifiés."); } }}>Appliquer le profil au brouillon</button>

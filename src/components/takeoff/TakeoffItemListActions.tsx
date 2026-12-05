@@ -87,7 +87,7 @@ export function TakeoffItemListProposalForm({ projectId, expectedRevision, diges
     }
   };
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {continuities.length > 0 && (
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Même poste ? Cochez les rapprochements que vous confirmez.</legend>
@@ -151,7 +151,7 @@ export function TakeoffItemListAddForm({ projectId, expectedRevision, sections }
   };
   return (
     <form
-      className="grid gap-3 sm:grid-cols-2"
+      className="grid gap-4 sm:grid-cols-2"
       aria-label="Ajouter un poste"
       onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}
     >

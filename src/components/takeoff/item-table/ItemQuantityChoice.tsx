@@ -10,7 +10,7 @@ export function ItemQuantityChoiceButtons({ options, disabled, countScope = "cur
   const choose = (source: ItemQuantityChoice["source"]) => onChoose({ source, verified_quantity: options.verifiedQuantity,
     alternative_quantity: options.alternativeQuantity });
   return (
-    <div role="group" aria-label="Quantité retenue pour ce poste sur ce plan" className="space-y-1.5">
+    <div role="group" aria-label="Quantité retenue pour ce poste sur ce plan" className="space-y-2">
       <p className="text-sm">{countScope === "historical" ? "La sélection de feuilles ou de révisions a changé. Vérifiez le comptage sur le périmètre actuel."
         : countScope === "unconfirmed" ? "Le périmètre du comptage est à confirmer."
         : options.verifiedQuantity === null ? "Le comptage reste à vérifier. Vous pouvez retenir la saisie de ce plan pour le devis."

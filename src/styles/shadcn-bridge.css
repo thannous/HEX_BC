@@ -24,7 +24,7 @@
 
   /* ATTENTION. Chez shadcn, --accent est le SURVOL NEUTRE des items de menu
      (DropdownMenu, Select, Command, Tabs), pas une couleur d'accentuation de
-     marque. Le mapper sur --brand-orange rendrait orange tous les survols.
+     marque. Le mapper sur --brand-accent rendrait bleus tous les survols.
      On reprend donc la valeur deja utilisee par .btn-ghost:hover. */
   --accent: var(--slate-100);
   --accent-foreground: var(--slate-900);
@@ -32,12 +32,8 @@
   /* Bordure des champs de formulaire. */
   --input: var(--slate-200);
 
-  /* Ancre de rayon. Uniquement consommee par les calc() internes de shadcn
-     (ex. input-group : calc(var(--radius) - 3px)). 10px = le border-radius
-     deja code en dur sur .btn et .form-input dans legacy.css.
-     On NE redefinit PAS l'echelle --radius-sm/md/lg (tokens.css la fixe deja)
-     ni --radius-xl : y toucher deplacerait des centaines de sites existants. */
-  --radius: 0.625rem;
+  /* Ancre de rayon des calc() internes de shadcn : le rayon des controles. */
+  --radius: var(--radius-control);
 
   /* Palette de graphiques : dérivée de la marque, pas de la palette neutre de
      shadcn, pour rester coherente avec Sparkline/KPICard. */
@@ -52,8 +48,8 @@
      referencent, afin qu'ils ne rendent pas transparent. */
   --sidebar: var(--brand-blue);
   --sidebar-foreground: #ffffff;
-  --sidebar-primary: var(--brand-orange);
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary: var(--brand-canvas);
+  --sidebar-primary-foreground: var(--brand-blue);
   --sidebar-accent: var(--brand-blue-light);
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: var(--brand-blue-dark);

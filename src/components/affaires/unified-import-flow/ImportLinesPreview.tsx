@@ -85,7 +85,7 @@ function SaleCoefficientsFields({
     onChange?.({ fo: parsedFo, mo: parsedMo });
   };
   return (
-    <div className="mt-2 flex flex-wrap items-end gap-3">
+    <div className="mt-2 flex flex-wrap items-end gap-4">
       {([
         ["import-sale-coefficient-fo", "Coefficient de vente FO", fo, setFo, parsedFo],
         ["import-sale-coefficient-mo", "Coefficient de vente MO", mo, setMo, parsedMo],
@@ -152,7 +152,7 @@ export function ImportLinesPreview({
   if (isLoading || !preview) {
     return (
       <div
-        className="rounded-lg border border-border bg-surface p-4 text-sm text-muted-foreground shadow-card"
+        data-slot="card" className="rounded-card border border-border bg-surface p-card text-sm text-muted-foreground shadow-card"
         role="status"
       >
         Calcul de l’aperçu des heures et des contrôles…
@@ -208,7 +208,7 @@ export function ImportLinesPreview({
   return (
     <section
       aria-labelledby="import-lines-preview-title"
-      className="min-w-0 space-y-4 rounded-lg border border-border bg-surface p-4 shadow-card sm:p-6"
+      data-slot="card" className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-card shadow-card"
       data-testid="import-lines-preview"
     >
       <div>
@@ -282,7 +282,7 @@ export function ImportLinesPreview({
       ) : null}
 
       {workbookParameters ? (
-        <div className="rounded-lg border border-border bg-surface-subtle px-4 py-3 text-xs text-foreground-secondary">
+        <div className="rounded-control border border-border bg-surface-subtle px-4 py-4 text-xs text-foreground-secondary">
           <p className="font-medium text-foreground">
             Paramètres du classeur (ligne {workbookParameters.rowIndex + 1}, non importée)
           </p>
@@ -308,7 +308,7 @@ export function ImportLinesPreview({
       ) : null}
 
       {isV3 && saleCoefficients ? (
-        <div className="rounded-lg border border-border bg-surface-subtle px-4 py-3 text-xs text-foreground-secondary">
+        <div className="rounded-control border border-border bg-surface-subtle px-4 py-4 text-xs text-foreground-secondary">
           <p className="font-medium text-foreground">
             {`${saleCoefficients.source === "workbook"
               ? "Coefficients du classeur proposés"

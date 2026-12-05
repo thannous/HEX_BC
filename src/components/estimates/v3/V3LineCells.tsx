@@ -513,7 +513,7 @@ export function V3UnitField({
         aria-label={`Unité pour ${lineLabel(item)}`}
         disabled={isReadOnly}
       />
-      {error ? <span id={errorId} role="alert" className="mt-1 block text-xs text-red-700">{error}</span> : null}
+      {error ? <span id={errorId} role="alert" className="mt-1 block text-xs text-danger">{error}</span> : null}
     </>
   );
 }
@@ -565,7 +565,7 @@ export function V3LaborHoursCellContent({
         placeholder="0"
         disabled={isReadOnly}
       />
-      <span className="estimate-hours-stack__sum flex items-baseline justify-end gap-0.5 text-micro text-muted-foreground" title="Total d'heures de la ligne : Qté × h MO / u">
+      <span className="estimate-hours-stack__sum flex items-baseline justify-end gap-1 text-micro text-muted-foreground" title="Total d'heures de la ligne : Qté × h MO / u">
         <span aria-hidden="true">Σ</span>
         <output aria-label={`Heures de main-d’œuvre totales pour ${lineLabel(item)}`} className="tabular-nums">
           {formatEstimateV3Hours(totalHours)}
@@ -633,8 +633,8 @@ export function V3LineStateControls({
         <button
           type="button"
           className={missingReason
-            ? "shrink-0 whitespace-nowrap rounded border border-warning-border bg-warning-subtle px-1.5 text-xs text-warning"
-            : "shrink-0 whitespace-nowrap rounded border border-border px-1.5 text-xs text-muted-foreground hover:text-foreground"}
+            ? "shrink-0 whitespace-nowrap rounded-tag border border-warning-border bg-warning-subtle px-2 text-xs text-warning"
+            : "shrink-0 whitespace-nowrap rounded-tag border border-border px-2 text-xs text-muted-foreground hover:text-foreground"}
           aria-label={`${missingReason ? "Motif interne à saisir" : "Motif interne"} pour ${lineLabel(item)}`}
           title={missingReason ? "Motif interne à saisir avant l'envoi (jamais transmis au client)" : "Motif interne (jamais transmis au client)"}
           onClick={() => openReason(status)}
@@ -646,8 +646,8 @@ export function V3LineStateControls({
         <button
           type="button"
           className={reserve
-            ? "shrink-0 whitespace-nowrap rounded border border-info-border bg-info-subtle px-1.5 text-xs text-info"
-            : "shrink-0 whitespace-nowrap rounded border border-border px-1.5 text-xs text-muted-foreground hover:text-foreground"}
+            ? "shrink-0 whitespace-nowrap rounded-tag border border-info-border bg-info-subtle px-2 text-xs text-info"
+            : "shrink-0 whitespace-nowrap rounded-tag border border-border px-2 text-xs text-muted-foreground hover:text-foreground"}
           aria-label={`${reserve ? "Réserve déclarée" : "Déclarer une réserve"} pour ${lineLabel(item)}`}
           title={reserve
             ? "Réserve écrite dans l'offre : la ligne part « Non chiffrée », les précisions le disent"
@@ -662,8 +662,8 @@ export function V3LineStateControls({
         <button
           type="button"
           className={provisional
-            ? "shrink-0 whitespace-nowrap rounded border border-info-border bg-info-subtle px-1.5 text-xs text-info"
-            : "shrink-0 whitespace-nowrap rounded border border-border px-1.5 text-xs text-muted-foreground hover:text-foreground"}
+            ? "shrink-0 whitespace-nowrap rounded-tag border border-info-border bg-info-subtle px-2 text-xs text-info"
+            : "shrink-0 whitespace-nowrap rounded-tag border border-border px-2 text-xs text-muted-foreground hover:text-foreground"}
           aria-label={`${provisional ? "Quantité provisionnelle déclarée" : "Déclarer une quantité provisionnelle"} pour ${lineLabel(item)}`}
           title={provisional
             ? "Quantité provisionnelle : la ligne part chiffrée, les précisions disent sur quoi sa quantité est établie"

@@ -25,7 +25,7 @@ export function TakeoffPaymentFields({ settings, disabled, stale, onReload, onCh
         keepUnofferedEffort={settings.pinned}
         onChange={(value: AiRequestSettingsValue) => { settings.setValue(value); onChange?.(); }}
         sourcePicker={{ label: "Source IA" }}
-        fieldsClassName="grid grid-cols-1 gap-3 sm:grid-cols-2"
+        fieldsClassName="grid grid-cols-1 gap-4 sm:grid-cols-2"
         locked={disabled || stale}
         keyCeiling={{ nanoUsd: settings.data.maxCostCents * TAKEOFF_NANO_USD_PER_CENT,
           message: (amount) => `Plafond pour ${ceilingScope} avec votre clé API OpenAI : ${amount}.` }}

@@ -97,7 +97,7 @@ export function DuplicateEstimateButton({
       </Button>
 
       {actionError ? (
-        <Alert variant="danger" className="px-3 py-2 text-xs">
+        <Alert variant="danger" className="px-4 py-2 text-xs">
           {actionError}
         </Alert>
       ) : null}

@@ -200,8 +200,8 @@ function SummaryMetricCard({
   value: string;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-subtle p-4">
-      <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">
+    <div className="rounded-control border border-border bg-surface-subtle p-4">
+      <p className="text-xs uppercase tracking-widest text-muted-foreground">
         {label}
       </p>
       <p className="mt-2 text-sm font-semibold text-foreground">{value}</p>
@@ -217,9 +217,9 @@ function StatementSection({
   entries: EstimateExplanationStatement[];
 }) {
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <h3 className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">
           {title}
         </h3>
         <Badge variant="neutral" size="sm">
@@ -231,7 +231,7 @@ function StatementSection({
           {entries.map((entry) => (
             <article
               key={`${title}-${entry.label}`}
-              className="rounded-lg border border-border bg-surface p-3"
+              className="rounded-control border border-border bg-surface p-4"
             >
               <p className="text-sm font-medium text-foreground">{entry.label}</p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -244,7 +244,7 @@ function StatementSection({
           ))}
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed border-border bg-surface p-4 text-sm text-muted-foreground">
+        <div className="rounded-control border border-dashed border-border bg-surface p-4 text-sm text-muted-foreground">
           Aucun élément pour cette section.
         </div>
       )}
@@ -316,7 +316,7 @@ function PriceExplanationRequest({ price, versionId, lineId, disabled, onBusyCha
   }
 
   return (
-    <section className="space-y-3 rounded-lg border border-border bg-surface p-5">
+    <section className="space-y-4 rounded-control border border-border bg-surface p-6">
       {price.status === "stale" ? <p className="text-sm text-muted-foreground">Les données de cette ligne ont changé.</p> : null}
       <AssistantAiFeatureSettings
         sources={settings.sources}
@@ -539,10 +539,10 @@ function EstimateExplanationPanelContent({
       className="gap-0 bg-surface p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-3xl"
       data-testid="estimate-explanation-panel"
     >
-      <div className="shrink-0 border-b border-border bg-surface-subtle px-5 py-5 sm:px-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="shrink-0 border-b border-border bg-surface-subtle px-6 py-6 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">
               {surfaceLabel}
             </p>
             <SheetTitle className="mt-2 text-xl font-semibold text-foreground">
@@ -574,8 +574,8 @@ function EstimateExplanationPanelContent({
         </div>
 
         {explanation ? (
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg border border-border bg-surface p-3">
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div className="rounded-control border border-border bg-surface p-4">
               <p className="text-xs text-muted-foreground">Confiance</p>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <Badge
@@ -589,13 +589,13 @@ function EstimateExplanationPanelContent({
                 </span>
               </div>
             </div>
-            <div className="rounded-lg border border-border bg-surface p-3">
+            <div className="rounded-control border border-border bg-surface p-4">
               <p className="text-xs text-muted-foreground">Provenance</p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {explanation.provenance.length} source(s)
               </p>
             </div>
-            <div className="rounded-lg border border-border bg-surface p-3">
+            <div className="rounded-control border border-border bg-surface p-4">
               <p className="text-xs text-muted-foreground">Moteur</p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {usedSettings ? AI_REQUEST_SOURCE_LABELS[usedSettings.source]
@@ -612,10 +612,10 @@ function EstimateExplanationPanelContent({
         ) : null}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-surface-subtle px-5 py-5 sm:px-6">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto bg-surface-subtle px-6 py-6 sm:px-6">
         {currentState.kind === "loading" ? (
           <div
-            className="rounded-lg border border-dashed border-border bg-surface p-5 text-sm text-muted-foreground"
+            className="rounded-control border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground"
             role="status"
           >
             Chargement de l’explication…
@@ -630,25 +630,25 @@ function EstimateExplanationPanelContent({
 
         {explanation ? (
           <>
-            <section className="rounded-lg border border-border bg-surface p-5">
+            <section className="rounded-control border border-border bg-surface p-6">
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h3 className="text-base font-semibold text-foreground">
                       Résumé court
                     </h3>
-                    <p className="mt-1 text-sm leading-6 text-foreground-secondary">
+                    <p className="mt-1 text-sm leading-normal text-foreground-secondary">
                       {explanation.summary_short}
                     </p>
                   </div>
                 </div>
 
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                     Synthèse de l’impact
                   </p>
                   <div
-                    className={`mt-3 grid gap-3 ${
+                    className={`mt-4 grid gap-4 ${
                       kind === "delta" &&
                       hasMarginImpact({
                         currentMarginBp: explanation.impact_summary.current_margin_bp,
@@ -706,7 +706,7 @@ function EstimateExplanationPanelContent({
                   </p>
                 ) : null}
                 {explanation.summary_detail ? (
-                  <p className="mt-3 text-sm leading-7 text-foreground-secondary">
+                  <p className="mt-4 text-sm leading-relaxed text-foreground-secondary">
                     {explanation.summary_detail}
                   </p>
                 ) : null}
@@ -716,8 +716,8 @@ function EstimateExplanationPanelContent({
             {priceRequest}
 
             {explanation.risk_signals.length > 0 ? (
-              <section className="rounded-lg border border-border bg-surface p-5">
-                <div className="flex items-center justify-between gap-3">
+              <section className="rounded-control border border-border bg-surface p-6">
+                <div className="flex items-center justify-between gap-4">
                   <h3 className="text-base font-semibold text-foreground">
                     Signaux de risque
                   </h3>
@@ -725,7 +725,7 @@ function EstimateExplanationPanelContent({
                     {explanation.risk_signals.length}
                   </Badge>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap gap-2">
                   {explanation.risk_signals.map((signal) => (
                     <Badge
                       key={`${signal.label}-${signal.severity}`}
@@ -743,8 +743,8 @@ function EstimateExplanationPanelContent({
             <StatementSection title="Hypothèses" entries={explanation.hypotheses} />
             <StatementSection title="Inférences" entries={explanation.inferences} />
 
-            <section className="rounded-lg border border-border bg-surface p-5">
-              <div className="flex items-center justify-between gap-3">
+            <section className="rounded-control border border-border bg-surface p-6">
+              <div className="flex items-center justify-between gap-4">
                 <h3 className="text-base font-semibold text-foreground">
                   Provenance
                 </h3>
@@ -752,11 +752,11 @@ function EstimateExplanationPanelContent({
                   {explanation.provenance.length}
                 </Badge>
               </div>
-              <div className="mt-3 space-y-2">
+              <div className="mt-4 space-y-2">
                 {explanation.provenance.map((source) => (
                   <article
                     key={`${source.source_kind}-${source.label}-${source.source_ref ?? "none"}`}
-                    className="rounded-lg border border-border bg-surface-subtle p-3"
+                    className="rounded-control border border-border bg-surface-subtle p-4"
                   >
                     <p className="text-sm font-medium text-foreground">
                       {source.label}

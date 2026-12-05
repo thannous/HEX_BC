@@ -70,14 +70,14 @@ export function ApprovalQueueStateActions({
           <EllipsisIcon aria-hidden="true" />
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto! min-w-44 p-1.5">
+      <DropdownMenuContent align="end" className="w-auto! min-w-44 p-2">
         <DropdownMenuGroup>
           <DropdownMenuLabel>États de triage</DropdownMenuLabel>
           {STATE_OPTIONS.map((option) => (
             <DropdownMenuChoiceItem
               key={option.value}
               checked={option.value === currentState}
-              className="min-h-10 px-2.5 sm:min-h-8"
+              className="min-h-10 px-2 sm:min-h-8"
               onSelect={() => handleSelect(option.value)}
             >
               {option.label}

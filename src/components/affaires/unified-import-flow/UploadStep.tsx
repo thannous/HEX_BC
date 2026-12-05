@@ -257,23 +257,23 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
   return (
     <div className="space-y-4">
       {waitingForParse ? (
-        <div className="rounded-lg border border-border bg-surface shadow-card p-6">
+        <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
           <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-primary/10">
               <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">
                 Traitement en cours…
               </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Le serveur analyse votre fichier. Cela peut prendre quelques secondes.
               </p>
             </div>
           </div>
         </div>
       ) : (
-        <div className="rounded-lg border border-border bg-surface shadow-card p-6">
+        <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
           {intakeDpgfCandidates.length > 1 ? (
             <div className="mb-4">
               <label htmlFor="intake-dpgf-selection" className="text-sm font-medium">Choisir une DPGF du dossier</label>
@@ -307,13 +307,13 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
               setIsDragOver(true);
             }}
             onDragLeave={() => setIsDragOver(false)}
-            className={`relative rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
+            className={`relative rounded-card border-2 border-dashed p-8 text-center transition-colors ${
               isDragOver
                 ? "border-primary bg-primary/5"
                 : "border-border-strong bg-surface-subtle hover:border-border-strong"
             }`}
           >
-            <div className="flex flex-col items-center gap-3">
+            <div className="flex flex-col items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
                 <UploadIcon aria-hidden="true" stroke="var(--slate-400)" strokeWidth="1.5" />
               </div>
@@ -342,7 +342,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
           </div>
 
           {selectedFile && !fileError && getFileExtension(selectedFile.name) !== "pdf" && (
-            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3">
+            <div className="mt-4 flex items-center justify-between gap-4 rounded-control border border-border px-4 py-4">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">
                   {selectedFile.name}
@@ -377,7 +377,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
                 >
                   {isSubmitting ? (
                     <span className="flex items-center gap-2">
-                      <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                      <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-on-dark/30 border-t-on-dark" />
                       Import…
                     </span>
                   ) : (
@@ -390,8 +390,8 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
 
           {selectedFile && getFileExtension(selectedFile.name) === "pdf" && !fileError ? (
             isReviewingPdf ? (
-              <div className="mt-4 rounded-lg border border-primary bg-primary/5 px-4 py-4">
-                <div className="flex items-center gap-3 text-sm text-foreground-secondary">
+              <div className="mt-4 rounded-control border border-primary bg-primary/5 px-4 py-4">
+                <div className="flex items-center gap-4 text-sm text-foreground-secondary">
                   <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
                   Détection des tableaux puis validation explicite…
                 </div>

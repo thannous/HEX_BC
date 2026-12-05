@@ -102,7 +102,7 @@ function ChangeLine({ change, sourceFormat }: { change: { kind: "added" | "remov
     <li>
       <span>Modifié : {previous.label === current.label ? current.label : `${previous.label} → ${current.label}`}</span>
       {facts.length > 0 && (
-        <ul className="list-[circle] space-y-0.5 pl-5">
+        <ul className="list-[circle] space-y-1 pl-6">
           {facts.map((fact) => <li key={fact}>{fact}</li>)}
         </ul>
       )}
@@ -234,7 +234,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
 
   return (
     <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
-      <div className="journey-panel-body space-y-3">
+      <div className="journey-panel-body space-y-4">
         {list.originLine && <p className="text-sm">{list.originLine}</p>}
         {(!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
           && (!list.current?.templateApplication || list.sources.kind !== "template") && <SourceLine list={list} />}
@@ -267,7 +267,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
             label={`Révision ${list.current.revision}`} />
         )}
         {proposal && list.current && (
-          <section aria-label="Révision proposée" className="space-y-2 rounded-md border p-3">
+          <section aria-label="Révision proposée" className="space-y-2 rounded-control border p-4">
             <p className="text-sm font-medium">
               Révision proposée : {proposal.added.length} ajouté{proposal.added.length > 1 ? "s" : ""},{" "}
               {proposal.removed.length} retiré{proposal.removed.length > 1 ? "s" : ""}, {proposal.changes.length} modifié
@@ -317,23 +317,23 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
             <table className="w-full border-collapse text-left text-sm" aria-label="Postes à mesurer">
               <thead>
                 <tr className="border-b">
-                  <th scope="col" className="px-2 py-2">Poste</th>
-                  <th scope="col" className="px-2 py-2">Section</th>
-                  <th scope="col" className="px-2 py-2">Unité</th>
-                  <th scope="col" className="px-2 py-2">Référence quantitative</th>
-                  <th scope="col" className="px-2 py-2">Origine</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Poste</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Section</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Unité</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Référence quantitative</th>
+                  <th scope="col" className="px-cell-x py-cell-y">Origine</th>
                 </tr>
               </thead>
               <tbody>
                 {items.slice(start, end).map((item) => (
                   <tr key={item.id} id={`poste-${item.id}`} className="border-b align-top">
-                    <th scope="row" className="px-2 py-2 font-medium">{item.label}</th>
-                    <td className="px-2 py-2">{sectionPath(item) || "—"}</td>
-                    <td className="px-2 py-2">{item.expectedUnit ?? "À préciser"}</td>
-                    <td className="px-2 py-2">
+                    <th scope="row" className="px-cell-x py-cell-y font-medium">{item.label}</th>
+                    <td className="px-cell-x py-cell-y">{sectionPath(item) || "—"}</td>
+                    <td className="px-cell-x py-cell-y">{item.expectedUnit ?? "À préciser"}</td>
+                    <td className="px-cell-x py-cell-y">
                       {item.referenceQuantity === null ? "—" : referenceFormat.format(item.referenceQuantity)}
                     </td>
-                    <td className="px-2 py-2">{originText(item, list, sourceFormat)}</td>
+                    <td className="px-cell-x py-cell-y">{originText(item, list, sourceFormat)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -362,7 +362,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
         {list.canWrite && (
           <details>
             <summary className="cursor-pointer text-sm font-medium">Ajouter un poste</summary>
-            <div className="pt-3">
+            <div className="pt-4">
               <TakeoffItemListAddForm projectId={projectId} expectedRevision={expectedRevision} sections={sectionChoices} />
             </div>
           </details>

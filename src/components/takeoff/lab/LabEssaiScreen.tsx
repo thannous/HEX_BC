@@ -34,9 +34,9 @@ const PROVIDER_LABELS: Record<LabProvider, string> = { chatgpt: "ChatGPT local",
 
 function Step({ index, title, aside, children }: Readonly<{ index: number; title: string; aside?: React.ReactNode; children: React.ReactNode }>) {
   return (
-    <section aria-labelledby={`lab-step-${index}`} className="space-y-2 border-b border-border px-4 py-3">
+    <section aria-labelledby={`lab-step-${index}`} className="space-y-2 border-b border-border px-4 py-4">
       <h2 id={`lab-step-${index}`} className="flex items-center gap-2 text-sm font-semibold text-foreground">
-        <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">{index}</span>
+        <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-micro font-bold text-primary">{index}</span>
         {title}
         {aside ? <span className="ml-auto text-xs font-normal text-muted-foreground">{aside}</span> : null}
       </h2>
@@ -268,7 +268,7 @@ export function LabEssaiScreen() {
                   {document.truth === "lines" ? "Vérité par lignes : précision et rappel." : document.truth === "keys" ? "Vérité du banc : clés dans la tolérance." : "Sans vérité : pas de score."}
                 </p>
               ) : null}
-              <div className="space-y-1.5 rounded-md border border-border-subtle bg-surface-subtle p-2 text-xs">
+              <div className="space-y-2 rounded-control border border-border-subtle bg-surface-subtle p-2 text-xs">
                 <p className="font-medium text-foreground-secondary">Recadrage</p>
                 {(document?.pages ?? 1) > 1 ? (
                   <label className="flex items-center gap-2">
@@ -295,13 +295,13 @@ export function LabEssaiScreen() {
               </div>
             </Step>
             <Step index={2} title="Tâche">
-              <fieldset className="space-y-1.5">
+              <fieldset className="space-y-2">
                 <legend className="sr-only">Tâche de l’essai</legend>
                 {/* « Classe de calque » is launched from the vectors page, on a whole page read by the server. */}
                 {state.tasks.filter((entry) => entry.screen !== "vectors").map((entry) => (
-                  <label key={entry.id} className={cn("flex cursor-pointer gap-2 rounded-md border p-2 text-xs",
+                  <label key={entry.id} className={cn("flex cursor-pointer gap-2 rounded-control border p-2 text-xs",
                     entry.id === taskId ? "border-primary bg-primary/5" : "border-border hover:bg-surface-subtle")}>
-                    <input type="radio" name="lab-task" value={entry.id} checked={entry.id === taskId} onChange={() => chooseTask(entry.id)} className="mt-0.5" />
+                    <input type="radio" name="lab-task" value={entry.id} checked={entry.id === taskId} onChange={() => chooseTask(entry.id)} className="mt-1" />
                     <span>
                       <span className="block font-medium text-foreground">{entry.label}</span>
                       <span className="block text-muted-foreground">{entry.description}</span>
@@ -323,7 +323,7 @@ export function LabEssaiScreen() {
                 const ready = config.provider === "api_key" ? apiKeyReady : chatgptReady;
                 const id = LAB_CONFIG_IDS[index];
                 return (
-                  <fieldset key={id} className="relative space-y-1.5 rounded-md border border-border p-2">
+                  <fieldset key={id} className="relative space-y-2 rounded-control border border-border p-2">
                     <legend className="px-1 text-xs font-semibold text-foreground">Configuration {id}</legend>
                     {configs.length > 1 ? (
                       // Outside the legend: the group keeps the name « Configuration X ».
@@ -383,7 +383,7 @@ export function LabEssaiScreen() {
               </Button>
               <p className="text-xs text-muted-foreground">Même document et même prompt pour chaque configuration.</p>
               {keyConfigured ? (
-                <p role="status" aria-label="Plafond de la clé API" className="rounded-md border border-border-subtle bg-surface-subtle p-2 text-xs text-foreground">
+                <p role="status" aria-label="Plafond de la clé API" className="rounded-control border border-border-subtle bg-surface-subtle p-2 text-xs text-foreground">
                   {`Clé API OpenAI · facturé sur votre compte · plafond ${formatUsdCeiling(apiCeiling)}. `
                     + "OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond."}
                 </p>
@@ -395,7 +395,7 @@ export function LabEssaiScreen() {
               </Button>
               {promptOpen && task ? (
                 <div className="space-y-1">
-                  <Textarea aria-label="Prompt de l’essai" value={prompt} rows={12} spellCheck={false} className="font-mono text-[11px] leading-snug"
+                  <Textarea aria-label="Prompt de l’essai" value={prompt} rows={12} spellCheck={false} className="font-mono text-micro leading-snug"
                     onChange={(event) => setPrompts((current) => ({ ...current, [task.id]: event.target.value }))} />
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span className="tabular-nums">{formatInteger(prompt.length)} / {formatInteger(task.promptMax)} caractères</span>
@@ -412,8 +412,8 @@ export function LabEssaiScreen() {
               ) : null}
             </Step>
           </div>
-          <div className="shrink-0 space-y-1.5 border-t border-border bg-surface p-3">
-            {launchError ? <Alert variant="danger" className="px-3 py-2 text-xs">{launchError}</Alert> : null}
+          <div className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
+            {launchError ? <Alert variant="danger" className="px-4 py-2 text-xs">{launchError}</Alert> : null}
             <Button className="w-full" size="lg" leftIcon={<Play />} loading={launching} disabled={Boolean(blocked)} onClick={() => void launch()}>
               Lancer · {configs.length} configuration{configs.length > 1 ? "s" : ""}
             </Button>
@@ -447,7 +447,7 @@ export function LabEssaiScreen() {
               if (event.key === "ArrowRight") setResultsWidth((value) => clampResults(value - 40));
             }} />
           <section aria-label="Résultats bruts" className="flex min-w-0 shrink-0 flex-col bg-surface" style={{ width: Math.min(resultsWidth, resultsMax) }}>
-            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-xs">
+            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4 text-xs">
               <span className="font-semibold uppercase tracking-wide text-muted-foreground">Résultats bruts</span>
               {run ? (
                 <span className="min-w-0 truncate text-muted-foreground">
@@ -456,7 +456,7 @@ export function LabEssaiScreen() {
               ) : null}
               {run?.status === "stopped" ? <Badge size="sm" variant="warning" className="ml-auto">Arrêté</Badge> : null}
             </div>
-            {run?.stop ? <p role="status" className="shrink-0 border-b border-warning-border bg-warning-subtle px-3 py-1.5 text-xs text-warning">{run.stop.message}</p> : null}
+            {run?.stop ? <p role="status" className="shrink-0 border-b border-warning-border bg-warning-subtle px-4 py-2 text-xs text-warning">{run.stop.message}</p> : null}
             {run ? (
               <div className="flex min-h-0 flex-1 overflow-x-auto">
                 {run.configs.map((config) => <LabResultColumn key={config.id} config={config} />)}
@@ -470,7 +470,7 @@ export function LabEssaiScreen() {
         </div>
         <section aria-label="Historique et comparaison" className={cn("flex shrink-0 flex-col border-t border-border bg-surface", historyOpen ? "h-56" : "h-10")}>
           <button type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}
-            className="flex h-10 shrink-0 items-center gap-2 px-3 text-left text-sm font-medium text-foreground hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring">
+            className="flex h-10 shrink-0 items-center gap-2 px-4 text-left text-sm font-medium text-foreground hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             {historyOpen ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}
             Historique et comparaison · {history.length} rapport{history.length > 1 ? "s" : ""}
           </button>
@@ -478,20 +478,20 @@ export function LabEssaiScreen() {
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="sheet-table w-full text-xs">
                 <thead className="sticky top-0 bg-surface text-left text-muted-foreground">
-                  <tr><th className="px-3 py-1 font-medium">Date</th><th className="px-3 py-1 font-medium">Campagne</th><th className="px-3 py-1 font-medium">Document</th>
-                    <th className="px-3 py-1 font-medium">Tâche</th><th className="px-3 py-1 font-medium">Configurations</th><th className="px-3 py-1" /></tr>
+                  <tr><th className="px-cell-x py-cell-y font-medium">Date</th><th className="px-cell-x py-cell-y font-medium">Campagne</th><th className="px-cell-x py-cell-y font-medium">Document</th>
+                    <th className="px-cell-x py-cell-y font-medium">Tâche</th><th className="px-cell-x py-cell-y font-medium">Configurations</th><th className="px-cell-x py-cell-y" /></tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {history.map((entry) => (
                     <tr key={entry.id} className={cn(run?.id === entry.id && "bg-primary/5")}>
-                      <td className="px-3 py-1 whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
-                      <td className="px-3 py-1 font-mono">{entry.campaign}</td>
-                      <td className="px-3 py-1 font-mono">{entry.document.id}{entry.crop ? " (recadré)" : ""}</td>
-                      <td className="px-3 py-1">{entry.task.label}</td>
-                      <td className="px-3 py-1">
-                        <ul className="space-y-0.5">
+                      <td className="px-cell-x py-cell-y whitespace-nowrap tabular-nums">{new Date(entry.created_at).toLocaleString("fr-FR")}</td>
+                      <td className="px-cell-x py-cell-y font-mono">{entry.campaign}</td>
+                      <td className="px-cell-x py-cell-y font-mono">{entry.document.id}{entry.crop ? " (recadré)" : ""}</td>
+                      <td className="px-cell-x py-cell-y">{entry.task.label}</td>
+                      <td className="px-cell-x py-cell-y">
+                        <ul className="space-y-1">
                           {entry.configs.map((config) => (
-                            <li key={config.id} className="flex flex-wrap items-center gap-1.5">
+                            <li key={config.id} className="flex flex-wrap items-center gap-2">
                               <span className="font-mono">{config.id} · {configLabel(config)}</span>
                               <ConfigStatusBadge status={config.status} />
                               <span className="text-muted-foreground tabular-nums">
@@ -503,10 +503,10 @@ export function LabEssaiScreen() {
                           ))}
                         </ul>
                       </td>
-                      <td className="px-3 py-1 text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
+                      <td className="px-cell-x py-cell-y text-right"><Button size="xs" variant="ghost" onClick={() => void showRun(entry.id)}>Afficher</Button></td>
                     </tr>
                   ))}
-                  {history.length === 0 ? <tr><td colSpan={6} className="px-3 py-3 text-muted-foreground">Aucun essai enregistré.</td></tr> : null}
+                  {history.length === 0 ? <tr><td colSpan={6} className="px-cell-x py-4 text-muted-foreground">Aucun essai enregistré.</td></tr> : null}
                 </tbody>
               </table>
             </div>

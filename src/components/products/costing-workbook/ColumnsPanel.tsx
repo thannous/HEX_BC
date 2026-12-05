@@ -65,7 +65,7 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
   const proposed = suggestion?.index === null || suggestion?.index === undefined
     ? undefined : inspection.unrecognised.find((header) => header.index === suggestion.index);
   return (
-    <li className="grid gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] sm:items-center sm:gap-4">
+    <li className="grid gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] sm:items-center sm:gap-4">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
           <span className={name === column ? "font-mono" : undefined}>{name}</span>
@@ -202,7 +202,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
       ) : null}
 
       {missing.length > 0 ? (
-        <ul aria-label="Colonnes absentes du classeur" className="divide-y divide-border rounded-md border border-border px-3">
+        <ul aria-label="Colonnes absentes du classeur" className="divide-y divide-border rounded-control border border-border px-4">
           {missingRequired.map((column) => (
             <MissingColumn key={column} column={column} required inspection={inspection} suggestion={suggestions.get(column)} headers={headers} nameOf={nameOf}
               describedBy={describedBy} />
@@ -217,11 +217,11 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
       )}
 
       {headerRow !== null && found.length > 0 ? (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <h4 className="text-sm font-semibold">{`${found.length} colonnes reconnues`}</h4>
-          <ul aria-label="Colonnes reconnues" className="flex flex-wrap gap-1.5">
+          <ul aria-label="Colonnes reconnues" className="flex flex-wrap gap-2">
             {readHeaders.map(({ readAs: column, index, text, renamed }) => (column ? (
-              <li key={column} className="flex items-center gap-1.5 rounded border border-border bg-surface-subtle px-2 py-0.5 text-xs">
+              <li key={column} className="flex items-center gap-2 rounded-tag border border-border bg-surface-subtle px-2 py-1 text-xs">
                 <span>
                   <span className="font-mono text-muted-foreground">{columnLetter(headerRow, index)}</span>
                   {renamed ? ` « ${text} » → ${nameOf(column)}` : ` ${nameOf(column)}`}
@@ -246,7 +246,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
       ) : null}
 
       {headerRow !== null && unrecognised.length > 0 ? (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <h4 className="text-sm font-semibold">{`${unrecognised.length} ${unrecognised.length === 1 ? "colonne non lue" : "colonnes non lues"}`}</h4>
           <p className="break-words text-xs text-muted-foreground">
             {unrecognised.map(({ index, text }) => `${columnLetter(headerRow, index)} · ${text}`).join(" ; ")}

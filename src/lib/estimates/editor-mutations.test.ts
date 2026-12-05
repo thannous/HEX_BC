@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { applyEstimateStructureDraft } from "@/lib/estimates/structure-drafts-client";
-import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
+import { batchEstimateOperations, simulateEstimateBatch } from "@/lib/estimates/batch-operations-client";
+import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
+import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";
 import {
   bulkUpdateEstimateItems,
   createEstimateItem,
@@ -97,6 +99,27 @@ const structuralCases: Array<{ name: string; run: () => Promise<unknown>; data: 
   { name: "insertion de template", run: () => insertTemplateIntoVersion(OTHER, { versionId: ID }), data: { items: [{ id: ITEM }] } },
   { name: "insertion d’ouvrage", run: () => insertAssemblyIntoVersion(OTHER, { versionId: ID }), data: { items: [{ id: ITEM }], totals: { total_ht_cents: 100, total_tax_cents: 20, total_ttc_cents: 120 } } },
 ];
+
+// TI-746: the pricing round simulates a line's write before the member applies it. A simulation writes nothing, so it
+// never shows the editor saving and never acknowledges a version: the round re-reads both right after it.
+describe("a simulation of the editor's lines", () => {
+  it("is sent with the token shown and the lease header, without marking the editor saving or acknowledging a version", async () => {
+    const session = editor();
+    const amounts = { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 800 };
+    const preview = { before_basis: "computed", lines: [{ item_id: ITEM, before: amounts, after: { ...amounts, pu_ht_cents: 1200, line_total_ht_cents: 1200 } }],
+      total_ht_cents: { before: 1000, after: 1200 } };
+    const fetch = vi.fn().mockResolvedValue(response({ committed: false, version: { id: ID, updated_at: INITIAL },
+      results: [{ index: 0, op: "update", status: "ok", data: { dry_run: true } }], preview }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(simulateEstimateBatch(ID, INITIAL, [{ op: "update", id: ITEM, data: { k_fo: 1.2 } }])).resolves.toEqual(preview);
+    expect(session.onPendingChange).not.toHaveBeenCalled();
+    expect(session.onCommit).not.toHaveBeenCalled();
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`/api/estimates/${ID}/batch?dry_run=true`);
+    expect(new Headers(init.headers).get("If-Match")).toBe(INITIAL);
+    expect(new Headers(init.headers).get(ESTIMATE_DRAFT_LOCK_SESSION_HEADER)).toBe(getEstimateDraftLockSessionId(ID));
+  });
+});
 
 describe("editor writes and optimistic concurrency", () => {
   it.each(structuralCases)("uses the committed token after $name", async ({ run, data }) => {

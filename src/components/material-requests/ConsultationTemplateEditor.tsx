@@ -153,14 +153,14 @@ export function ConsultationTemplateEditor({
     renderConsultationMessage({ ...SAMPLE, deliveryPlace, template: draft, withReferences, supplierName });
 
   return (
-    <form noValidate onSubmit={(event) => void save(event)} className="flex min-w-0 flex-col gap-5">
-      <div className="flex min-w-0 flex-col gap-1.5">
+    <form noValidate onSubmit={(event) => void save(event)} className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-2">
         <FieldLabel htmlFor={`${ids}-message`}>Modèle du message</FieldLabel>
         <FieldButtons label="Insérer dans le message" fields={MESSAGE_FIELDS} onInsert={(token) => insert(messageRef, message, setMessage, token)} />
         <Textarea
           ref={messageRef}
           id={`${ids}-message`}
-          className="min-h-36 px-3 py-2 font-mono text-sm"
+          className="min-h-36 px-4 py-2 font-mono text-sm"
           value={message}
           aria-describedby={`${ids}-message-count ${ids}-syntax`}
           onChange={(event) => {
@@ -173,13 +173,13 @@ export function ConsultationTemplateEditor({
         </p>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-2">
         <FieldLabel htmlFor={`${ids}-line`}>Modèle de chaque ligne</FieldLabel>
         <FieldButtons label="Insérer dans la ligne" fields={LINE_FIELDS} onInsert={(token) => insert(lineRef, line, setLine, token)} />
         <Textarea
           ref={lineRef}
           id={`${ids}-line`}
-          className="min-h-16 px-3 py-2 font-mono text-sm"
+          className="min-h-16 px-4 py-2 font-mono text-sm"
           value={line}
           aria-describedby={`${ids}-line-count ${ids}-syntax`}
           onChange={(event) => {
@@ -192,7 +192,7 @@ export function ConsultationTemplateEditor({
         </p>
       </div>
 
-      <div id={`${ids}-syntax`} className="space-y-1 rounded-md bg-surface-subtle px-3 py-2 text-xs text-muted-foreground">
+      <div id={`${ids}-syntax`} className="space-y-1 rounded-control bg-surface-subtle px-4 py-2 text-xs text-muted-foreground">
         <p>
           Un champ entre accolades est remplacé par sa valeur. {"{lignes}"} s’écrit une fois. Le texte entre crochets
           disparaît quand son champ est vide, comme <code className="text-foreground">[ (réf. {"{référence}"})]</code>.
@@ -214,16 +214,16 @@ export function ConsultationTemplateEditor({
         </Alert>
       ) : null}
       {refusals.length > 0 ? (
-        <ul aria-label="À corriger avant d’enregistrer" className="list-disc space-y-0.5 pl-5 text-sm font-medium text-danger">
+        <ul aria-label="À corriger avant d’enregistrer" className="list-disc space-y-1 pl-6 text-sm font-medium text-danger">
           {refusals.map((sentence) => <li key={sentence}>{sentence}</li>)}
         </ul>
       ) : null}
 
-      <div className="grid min-w-0 gap-3 md:grid-cols-2">
+      <div className="grid min-w-0 gap-4 md:grid-cols-2">
         <Preview title="Aperçu au fournisseur habituel (avec références)" text={preview(true, "Négoce Alpha", "site")} />
         <Preview title="Aperçu en concurrence (sans référence)" text={preview(false, "Comptoir Bêta", null)} />
       </div>
-      <p className="-mt-3 text-xs text-muted-foreground">
+      <p className="-mt-4 text-xs text-muted-foreground">
         Lignes d’exemple, inventées. Livraison sur chantier dans le premier aperçu, lieu de livraison inconnu dans le
         second.
       </p>
@@ -261,7 +261,7 @@ function FieldButtons({
   onInsert,
 }: Readonly<{ label: string; fields: readonly { token: string; label: string }[]; onInsert: (token: string) => void }>) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {fields.map((field) => (
         <Button
           key={field.token}
@@ -283,7 +283,7 @@ function FieldButtons({
 function Preview({ title, text }: Readonly<{ title: string; text: string }>) {
   const id = useId();
   return (
-    <figure aria-labelledby={id} className="min-w-0 rounded-md border border-border bg-surface p-3">
+    <figure aria-labelledby={id} className="min-w-0 rounded-control border border-border bg-surface p-4">
       <figcaption id={id} className="mb-2 text-xs font-semibold text-foreground">{title}</figcaption>
       <pre aria-labelledby={id} className="whitespace-pre-wrap break-words font-sans text-sm text-foreground">{text}</pre>
     </figure>

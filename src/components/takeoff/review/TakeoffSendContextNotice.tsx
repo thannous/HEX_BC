@@ -42,16 +42,16 @@ export function TakeoffSendContextNotice({ context, items, className }: Readonly
   const lines = (items ?? []).filter((item) => sent.has(item.id));
   return (
     <section aria-label={SEND_CONTEXT_CHANGED_LABEL}
-      className={cn("flex items-start gap-3 rounded-lg border border-warning-border bg-warning-subtle px-4 py-3 text-sm", className)}>
-      <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-      <div className="min-w-0 flex-1 space-y-1.5">
+      className={cn("flex items-start gap-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-4 text-sm", className)}>
+      <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warning" />
+      <div className="min-w-0 flex-1 space-y-2">
         <h2 className="font-semibold text-foreground">{SEND_CONTEXT_CHANGED_LABEL}</h2>
         <p className="text-foreground-secondary">
           Depuis l’envoi de ce plan au tableau de chiffrage, ce que ses contrôles entre plans ont comparé a changé : {plural(
             context.item_ids.length, "ligne envoyée est concernée", "lignes envoyées sont concernées")}.{" "}
           {context.item_ids.length > 1 ? "Elles restent telles qu’envoyées." : "Elle reste telle qu’envoyée."}
         </p>
-        <ul aria-label="Changements depuis l’envoi" className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+        <ul aria-label="Changements depuis l’envoi" className="list-disc space-y-1 pl-6 text-muted-foreground">
           {context.changes.map((change) => (
             <li key={`${change.reason}-${change.plan_name ?? ""}`}>
               {CHANGE_LABELS[change.reason](change.plan_name ? `« ${change.plan_name} »` : "un plan sans nom")}
@@ -59,7 +59,7 @@ export function TakeoffSendContextNotice({ context, items, className }: Readonly
           ))}
         </ul>
         {lines.length > 0 ? (
-          <ul aria-label="Lignes envoyées à revoir" className="list-disc space-y-0.5 pl-5 text-foreground-secondary">
+          <ul aria-label="Lignes envoyées à revoir" className="list-disc space-y-1 pl-6 text-foreground-secondary">
             {lines.map((line) => <li key={line.id}>« {line.designation} » ({line.quantity} {line.unit})</li>)}
           </ul>
         ) : null}

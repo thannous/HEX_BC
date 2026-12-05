@@ -26,7 +26,7 @@ export function EstimateColumnOrderControls({ order, isLaborSplitEnabled, onMove
     return isLaborSplitEnabled ? group[0] !== "labor_hours" : !splitGroup;
   });
   return (
-    <details className="mt-3 rounded-lg border border-border p-2">
+    <details className="mt-4 rounded-control border border-border p-2">
       <summary className="cursor-pointer rounded-control px-1 py-1 text-sm font-medium text-foreground-secondary outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         Ordre des colonnes, par groupe
       </summary>

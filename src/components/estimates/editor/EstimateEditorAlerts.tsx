@@ -10,7 +10,7 @@ const EstimateMutationRecoveryAlert = dynamic(() =>
   import("./EstimateMutationRecoveryAlert").then((module) => module.EstimateMutationRecoveryAlert)
 );
 
-const ALERT_WITH_ACTION_CLASS = "flex flex-wrap items-center justify-between gap-3";
+const ALERT_WITH_ACTION_CLASS = "flex flex-wrap items-center justify-between gap-4";
 
 export function EstimateEditorAlerts({
   statusError,

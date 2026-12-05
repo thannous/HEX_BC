@@ -170,7 +170,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
     <BusinessDocumentFrame>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-5">
         <div className="text-xl font-bold text-brand-blue">{c.company.name}</div>
-        <div className="rounded-lg border border-border bg-surface-subtle px-4 py-3 text-right text-sm">
+        <div className="rounded-control border border-border bg-surface-subtle px-4 py-3 text-right text-sm">
           <p className="mb-1 text-xs font-semibold uppercase">Établissement principal :</p>
           <p>{c.company.address.street}</p><p>{c.company.address.postalCode} {c.company.address.city}</p>
           <p>{c.company.phone.landline}</p><p>{c.company.phone.mobile}</p>
@@ -190,11 +190,11 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
       <p className="mb-4 text-center text-xs">Validité : {c.version.validiteJours} jours — {c.version.contractorRole === "subcontractor"
         ? "Autoliquidation" : validityTax(c)}</p>
       <div className="mb-5 grid gap-4 sm:grid-cols-2">
-        <section className="rounded-lg border border-border p-4"><h2 className="text-xs font-semibold uppercase">Client</h2>
+        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Client</h2>
           <p className="font-bold">{c.project.clientName ?? "Client à renseigner"}</p>
           {c.project.reference ? <p>Référence projet : {c.project.reference}</p> : null}
         </section>
-        <section className="rounded-lg border border-border p-4"><h2 className="text-xs font-semibold uppercase">Chantier</h2>
+        <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Chantier</h2>
           <p className="font-bold">{c.project.name}</p><p>{c.project.siteAddress ?? "Adresse du chantier non renseignée"}</p>
         </section>
       </div>
@@ -206,7 +206,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
             style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{value}</td>)}
         </tr>)}</tbody>
       </table></div>
-      <dl className="mb-6 ml-auto w-full max-w-xs rounded-lg border border-border bg-surface-subtle">
+      <dl className="mb-6 ml-auto w-full max-w-xs rounded-control border border-border bg-surface-subtle">
         {footerRows(c).map((entry, index) => <div key={entry.label} data-emphasis={entry.emphasis}
           className={`flex justify-between px-4 py-2 ${footerRowStyle(entry, index)}`}>
           <dt>{entry.label}</dt><dd>{entry.amount}</dd>

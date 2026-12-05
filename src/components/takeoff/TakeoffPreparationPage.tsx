@@ -220,7 +220,7 @@ export function TakeoffPreparationPage({
     ...(defaultInclusion ? [] : scope.inclusions)].join(" · ");
   const sectionClass = "space-y-4";
   const headingClass = "scroll-mt-24 text-base font-semibold outline-none";
-  const choiceBase = "flex min-h-11 cursor-pointer items-start gap-3 px-3 py-3 text-sm has-disabled:cursor-not-allowed";
+  const choiceBase = "flex min-h-11 cursor-pointer items-start gap-4 px-4 py-4 text-sm has-disabled:cursor-not-allowed";
   const unitField = (
     <label className="block max-w-xs space-y-1 text-sm font-medium"><span>Unité de restitution</span>
       <Input id={ids.unit} value={draft.conventions.unit ?? ""} onChange={(event) => changeConventions({ unit: event.target.value || null })} placeholder="u, m, m²…" />
@@ -245,7 +245,7 @@ export function TakeoffPreparationPage({
       {documentControls}
       {plansNotices}
       <PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />
-      {draft.sources.length > 0 ? <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+      {draft.sources.length > 0 ? <ul className="divide-y divide-border rounded-control border border-border bg-surface">
         {draft.sources.map((source) => {
           const choice = planChoice?.planIds.includes(source.document_id) ? planChoice : null;
           const brief = briefPlans?.find(({ id: planId }) => planId === source.document_id);
@@ -254,10 +254,10 @@ export function TakeoffPreparationPage({
             : !briefUnavailable && (source.active || (source.alternate_of !== undefined && retainedIds.has(source.document_id)));
           const disabled = locked || (choice ? choice.unavailable(source.document_id) : briefUnavailable || unresolved.has(source.document_id));
           const meta = sourceMeta(source);
-          return <li key={source.document_id} className="space-y-2 px-3 py-2 sm:px-4">
-            <div className="flex flex-wrap items-start gap-x-3">
-              <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 py-2 has-disabled:cursor-not-allowed">
-                <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={checked} disabled={disabled}
+          return <li key={source.document_id} className="space-y-2 px-4 py-2 sm:px-4">
+            <div className="flex flex-wrap items-start gap-x-4">
+              <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-4 py-2 has-disabled:cursor-not-allowed">
+                <input type="checkbox" className="mt-1 size-4 shrink-0" checked={checked} disabled={disabled}
                   aria-label={choice ? [source.document_name, choice.describe(source.document_id)].filter(Boolean).join(" ") : `Utiliser ${source.document_name}`}
                   onChange={(event) => {
                     if (choice) choice.onChoose(source.document_id, event.target.checked);
@@ -289,9 +289,9 @@ export function TakeoffPreparationPage({
     <section aria-labelledby={ids.quantities} className={sectionClass}>
       <h3 id={ids.quantities} tabIndex={-1} className={headingClass}>Quantités à relever</h3>
       <fieldset disabled={locked} className="min-w-0">
-        <div role="radiogroup" aria-labelledby={ids.quantities} className="divide-y divide-border rounded-lg border border-border bg-surface">
+        <div role="radiogroup" aria-labelledby={ids.quantities} className="divide-y divide-border rounded-control border border-border bg-surface">
           <label className={`${choiceBase} has-checked:bg-surface-subtle`}>
-            <input type="radio" name={`${id}-objective`} className="mt-0.5 size-4 shrink-0" checked={mode === "measure_all"}
+            <input type="radio" name={`${id}-objective`} className="mt-1 size-4 shrink-0" checked={mode === "measure_all"}
               onChange={() => chooseObjective("measure_all")} aria-describedby={`${id}-all-help`} />
             <span className="min-w-0">
               <span className="block font-medium">{TAKEOFF_PREPARATION_OBJECTIVES.measure_all}</span>
@@ -300,16 +300,16 @@ export function TakeoffPreparationPage({
           </label>
           <div className="has-checked:bg-surface-subtle">
             <label className={choiceBase}>
-              <input type="radio" name={`${id}-objective`} className="mt-0.5 size-4 shrink-0" checked={mode === "pick"}
+              <input type="radio" name={`${id}-objective`} className="mt-1 size-4 shrink-0" checked={mode === "pick"}
                 onChange={() => chooseObjective(null)} aria-describedby={`${id}-pick-help`} />
               <span className="min-w-0">
                 <span className="block font-medium">Choisir les mesures</span>
                 <span id={`${id}-pick-help`} className="block text-muted-foreground">Limiter le relevé à certains types de quantités.</span>
               </span>
             </label>
-            {mode === "pick" && <div role="group" aria-label="Mesures à relever" className="grid gap-1 px-3 pb-3 pl-10 sm:grid-cols-2">
-              {MEASURES.map((value) => <label key={value} className="flex min-h-11 cursor-pointer items-start gap-2 py-1.5 text-sm">
-                <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={objectives.includes(value)}
+            {mode === "pick" && <div role="group" aria-label="Mesures à relever" className="grid gap-1 px-4 pb-4 pl-12 sm:grid-cols-2">
+              {MEASURES.map((value) => <label key={value} className="flex min-h-11 cursor-pointer items-start gap-2 py-2 text-sm">
+                <input type="checkbox" className="mt-1 size-4 shrink-0" checked={objectives.includes(value)}
                   aria-labelledby={`${id}-${value}-label`} aria-describedby={`${id}-${value}-note`} onChange={(event) => toggleObjective(value, event.target.checked)} />
                 <span className="min-w-0"><span id={`${id}-${value}-label`} className="block font-medium">{OPERATIONS[value].label}</span>
                   <span id={`${id}-${value}-note`} className="block text-xs text-muted-foreground">{OPERATIONS[value].note}</span></span>
@@ -318,20 +318,20 @@ export function TakeoffPreparationPage({
           </div>
           <div className="has-checked:bg-surface-subtle">
             <label className={choiceBase}>
-              <input type="radio" name={`${id}-objective`} className="mt-0.5 size-4 shrink-0" checked={mode === "estimate"}
+              <input type="radio" name={`${id}-objective`} className="mt-1 size-4 shrink-0" checked={mode === "estimate"}
                 onChange={() => chooseObjective("estimate")} aria-describedby={`${id}-estimate-help`} />
               <span className="min-w-0">
                 <span className="block font-medium">{TAKEOFF_PREPARATION_OBJECTIVES.estimate}</span>
                 <span id={`${id}-estimate-help`} className="block text-muted-foreground">Quantités indicatives, chacune avec son hypothèse à valider.</span>
               </span>
             </label>
-            {estimate && <div className="px-3 pb-3 pl-10">{unitField}</div>}
+            {estimate && <div className="px-4 pb-4 pl-12">{unitField}</div>}
           </div>
         </div>
       </fieldset>
 
       {(hasGeometry || mode === "measure_all") && <fieldset id={ids.scale} tabIndex={-1} disabled={locked}
-        className="min-w-0 space-y-3 rounded-lg border border-border p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-4">
+        className="min-w-0 space-y-4 rounded-control border border-border p-4 outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-4">
         <legend className="px-1 text-sm font-medium">Échelle du plan</legend>
         {measuredScale && <p className="text-sm" role="status">Échelle calculée · 1:{formatDenominator(measuredScale.denominator)} · page {scaleTarget?.page}</p>}
         {hasGeometry && <label className="block max-w-sm space-y-1 text-sm font-medium"><span>Base de mesure</span>
@@ -364,9 +364,9 @@ export function TakeoffPreparationPage({
                 reference_unit: reference.referenceUnit, measured_span: dimensionSpan(reference.referenceLine.points),
                 measured_span_unit: "pdf_points", reference_line: reference.referenceLine } } });
           }} /> : <p className="text-sm text-muted-foreground">Pour pointer l’échelle, ne retenez qu’un plan et une page.</p>}
-        {draft.conventions.measurement_basis === "calibrated" && <details className="space-y-3 text-sm">
+        {draft.conventions.measurement_basis === "calibrated" && <details className="space-y-4 text-sm">
           <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-0">Saisir une référence déjà mesurée</summary>
-          <div className="space-y-3 pt-1"><ManualCalibrationFields draft={draft} onChange={onChange} /></div>
+          <div className="space-y-4 pt-1"><ManualCalibrationFields draft={draft} onChange={onChange} /></div>
         </details>}
       </fieldset>}
 
@@ -375,9 +375,9 @@ export function TakeoffPreparationPage({
           <span className="text-muted-foreground">Périmètre : {scopeSummary || "tous les ouvrages des plans retenus"}</span>
           <span className="font-medium text-primary underline underline-offset-4">Restreindre</span>
         </summary>
-        <fieldset id={ids.scope} tabIndex={-1} disabled={locked} className="min-w-0 space-y-3 pt-2 outline-none">
+        <fieldset id={ids.scope} tabIndex={-1} disabled={locked} className="min-w-0 space-y-4 pt-2 outline-none">
           <legend className="sr-only">Périmètre</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <ListField label="Réseaux" values={scope.networks} onChange={(values) => changeScope("networks", values)} placeholder="Ex. Eau froide, Eau chaude sanitaire" />
             <ListField label="Éléments à relever" values={defaultInclusion ? [] : scope.inclusions} multiline placeholder="Ex. Vannes d’arrêt, Conduites Ø 20"
               onChange={(values) => changeScope("inclusions", values.length || !draft.provenance ? values : [DEFAULT_DOSSIER_SCOPE_INCLUSION])} />
@@ -389,7 +389,7 @@ export function TakeoffPreparationPage({
 
     {draft.unknowns.length > 0 && <section aria-labelledby={ids.questions} className={sectionClass}>
       <h3 id={ids.questions} tabIndex={-1} className={headingClass}>Points à préciser</h3>
-      <fieldset disabled={locked} className="min-w-0 space-y-3">
+      <fieldset disabled={locked} className="min-w-0 space-y-4">
         <PreparationUnknownFields draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources} orderedQuestionIds={orderedQuestionIds} effectiveSources={sources} />
       </fieldset>
     </section>}
@@ -397,11 +397,11 @@ export function TakeoffPreparationPage({
     <details open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)} className="border-t border-border pt-4">
       <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-muted-foreground sm:min-h-0">Réglages avancés</summary>
       <fieldset disabled={locked} className="mt-4 min-w-0 space-y-6">
-        {retained.length > 0 && <div id={ids.pages} tabIndex={-1} className="space-y-3 outline-none">
+        {retained.length > 0 && <div id={ids.pages} tabIndex={-1} className="space-y-4 outline-none">
           <h4 className="text-sm font-semibold">Pages et référence des plans</h4>
           {retained.map((source) => <div key={source.document_id} className="space-y-2">
             <p className="text-sm font-medium wrap-anywhere">{source.document_name}</p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} onChange={(pages) => changeSource(source.document_id, { pages })} />
               {source.kind === "plan" && <label className="block space-y-1 text-sm"><span>Référence du plan (facultative)</span>
                 <Input aria-label={`Référence du plan de ${source.document_name}`} value={getDeclaredPlanReference(source) ?? ""}
@@ -415,11 +415,11 @@ export function TakeoffPreparationPage({
         </div>}
         {!estimate && draft.objective !== "measure_all" && draft.conventions.unit_mode !== "per_item" && unitField}
         {triage}
-        <div className="space-y-3">
+        <div className="space-y-4">
           <h4 className="text-sm font-semibold">Usages des quantités</h4>
-          {USAGES.map((value) => <div key={value} className="space-y-3">
+          {USAGES.map((value) => <div key={value} className="space-y-4">
             <label className="flex min-h-11 cursor-pointer items-start gap-2 text-sm has-disabled:cursor-not-allowed">
-              <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={objectives.includes(value)} disabled={estimate}
+              <input type="checkbox" className="mt-1 size-4 shrink-0" checked={objectives.includes(value)} disabled={estimate}
                 aria-labelledby={`${id}-${value}-label`} aria-describedby={`${id}-${value}-note`} onChange={(event) => toggleObjective(value, event.target.checked)} />
               <span className="min-w-0"><span id={`${id}-${value}-label`} className="block font-medium">{OPERATIONS[value].label}</span>
                 <span id={`${id}-${value}-note`} className="block text-xs text-muted-foreground">{estimate ? "Indisponible avec une estimation." : OPERATIONS[value].note}</span></span>
@@ -439,10 +439,10 @@ export function TakeoffPreparationPage({
         {assistance(goToStep)}
         {profiles}
         <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
-        {(!analysisOnly || draft.destination.kind === "estimate_review" || destinationControls) && <div id={ids.destination} tabIndex={-1} className="space-y-3 outline-none">
+        {(!analysisOnly || draft.destination.kind === "estimate_review" || destinationControls) && <div id={ids.destination} tabIndex={-1} className="space-y-4 outline-none">
           <h4 className="text-sm font-semibold">Destination des résultats</h4>
           {destinationControls}
-          {destinationMismatch && <div className="space-y-2 rounded-lg border border-border bg-surface-subtle p-3">
+          {destinationMismatch && <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4">
             <p className="text-sm text-muted-foreground">La destination de la préparation diffère de la version cible sélectionnée.</p>
             <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...draft, destination: { ...draft.destination, estimate_version_id: estimateVersionId, confirmed: false } })}>Utiliser la version cible sélectionnée</Button>
           </div>}
@@ -450,7 +450,7 @@ export function TakeoffPreparationPage({
             : <><DestinationField draft={draft} onChange={onChange} estimateVersionId={estimateVersionId} analysisOnly={false} />
               <ReviewerField draft={draft} onChange={onChange} /></>}
         </div>}
-        <div id={ids.ai} tabIndex={-1} className="space-y-3 outline-none">
+        <div id={ids.ai} tabIndex={-1} className="space-y-4 outline-none">
           <h4 className="text-sm font-semibold">Réglages IA</h4>
           {aiSettings}
         </div>
@@ -458,7 +458,7 @@ export function TakeoffPreparationPage({
       </fieldset>
     </details>
 
-    <section aria-label="Lancement" className="space-y-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
+    <section aria-label="Lancement" className="space-y-4 rounded-card border border-border bg-surface p-4 sm:p-6">
       <div aria-live="polite">
         {missing.length > 0 && <div className="space-y-2">
           <p id={`${id}-missing`} className="text-sm font-medium">Pour lancer le métré</p>
@@ -470,9 +470,9 @@ export function TakeoffPreparationPage({
         </div>}
       </div>
       {launch.notices}
-      {launch.payment && <div id={ids.payment} tabIndex={-1} className="space-y-3 outline-none">{launch.payment}</div>}
+      {launch.payment && <div id={ids.payment} tabIndex={-1} className="space-y-4 outline-none">{launch.payment}</div>}
       {launch.errors}
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 text-sm">
           <p className="font-medium">{launch.summary}</p>
           {launch.destination && <div className="text-muted-foreground">{launch.destination}</div>}

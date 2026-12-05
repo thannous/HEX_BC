@@ -12,7 +12,7 @@ import {
   generatePdf, moveToS5, pdfText, printText, readApproval, retakeLease, S2, S5, settleOneLineV3, settleV3, storedPdfBytes,
   storedPdfState, verifySeal, type Envelope, type Evidence, type Scenario,
 } from "./engine-v3-emission-support";
-import { waitForDraftLease } from "./engine-v3-editor-support";
+import { revealLineControl, waitForDraftLease } from "./engine-v3-editor-support";
 import { readJsonlWitness } from "./jsonl-witness";
 import { markOwnedLineAsTakeoffHypothesis } from "./offer-emission-state";
 import { setTenantCalcPolicy, useDedicatedV3Owner } from "./engine-v3-persistence-support";
@@ -889,7 +889,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         await waitForDraftLease({ app, screen, browser });
       };
       await editorReady();
-      await screen.getByRole("button", `Déclarer une réserve pour ${reservedTitle}`, { exact: true }).click();
+      await (await revealLineControl({ screen }, reservedTitle,
+        screen.getByRole("button", `Déclarer une réserve pour ${reservedTitle}`, { exact: true, visible: true }))).click();
       const reserveDialog = screen.getByRole("dialog", "Réserve écrite dans l'offre", { exact: true });
       await expect(reserveDialog).toBeVisible({ timeout: 30_000 });
       const warned = normalizeQuotes(await reserveDialog.textContent()).includes("une réserve peut rendre l'offre irrégulière");
@@ -900,7 +901,11 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       await reserveDialog.getByRole("textbox", /Précision/).fill(NOTE);
       await reserveDialog.getByRole("button", "Déclarer la réserve", { exact: true }).click();
       await expect(reserveDialog).toBeHidden({ timeout: 30_000 });
-      await expect(screen.getByRole("button", `Réserve déclarée pour ${reservedTitle}`, { exact: true })).toBeVisible({ timeout: 30_000 });
+      // Saved first (the line's menu closes with the dialog), then the line says so where the member finds it.
+      await expect.poll(async () => ((await readEstimate(browser, ids.versionId)).items.find((item) => item.id === reservedId)?.offer_choice as
+        { kind?: string } | null | undefined)?.kind ?? null, { timeout: 30_000 }).toBe("reserve");
+      await revealLineControl({ screen }, reservedTitle,
+        screen.getByRole("button", `Réserve déclarée pour ${reservedTitle}`, { exact: true, visible: true }));
       const declared = await readEstimate(browser, ids.versionId);
       const choice = declared.items.find((item) => item.id === reservedId)?.offer_choice as Record<string, unknown> | null | undefined;
       const declaredView = { warned, status: declared.items.find((item) => item.id === reservedId)?.pricing_status,
@@ -1056,7 +1061,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         await waitForDraftLease({ app, screen, browser });
       };
       await editorReady();
-      await screen.getByRole("button", `Déclarer une quantité provisionnelle pour ${lineTitle}`, { exact: true }).click();
+      await (await revealLineControl({ screen }, lineTitle,
+        screen.getByRole("button", `Déclarer une quantité provisionnelle pour ${lineTitle}`, { exact: true, visible: true }))).click();
       const choiceDialog = screen.getByRole("dialog", "Quantité provisionnelle dans l'offre", { exact: true });
       await expect(choiceDialog).toBeVisible({ timeout: 30_000 });
       const warned = normalizeQuotes(await choiceDialog.textContent()).includes("peut rendre l'offre irrégulière");
@@ -1070,8 +1076,11 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const dialogScreenshot = await app.screenshot("v3m08-provisional-dialog");
       await choiceDialog.getByRole("button", "Déclarer la quantité provisionnelle", { exact: true }).click();
       await expect(choiceDialog).toBeHidden({ timeout: 30_000 });
-      await expect(screen.getByRole("button", `Quantité provisionnelle déclarée pour ${lineTitle}`, { exact: true }))
-        .toBeVisible({ timeout: 30_000 });
+      // Saved first (the line's menu closes with the dialog), then the line says so where the member finds it.
+      await expect.poll(async () => ((await readEstimate(browser, ids.versionId)).items.find((item) => item.id === lineId)?.offer_choice as
+        { kind?: string } | null | undefined)?.kind ?? null, { timeout: 30_000 }).toBe("provisional_quantity");
+      await revealLineControl({ screen }, lineTitle,
+        screen.getByRole("button", `Quantité provisionnelle déclarée pour ${lineTitle}`, { exact: true, visible: true }));
       const declared = await readEstimate(browser, ids.versionId);
       const declaredLine = declared.items.find((item) => item.id === lineId);
       const choice = declaredLine?.offer_choice as Record<string, unknown> | null | undefined;

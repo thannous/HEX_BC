@@ -889,7 +889,7 @@ export function CostingWorkbookImport({
       {/* Before any file, the imports already made come first: the office may come back to one of them. */}
       {!baseRows && recentImports ? <div className="mb-6">{recentImports("first")}</div> : null}
       {canImport && !baseRows && recentImportsPending ? (
-        <div role="status" className="space-y-3">
+        <div role="status" className="space-y-4">
           <span className="sr-only">Chargement des imports récents…</span>
           <Skeleton aria-hidden="true" className="h-9 w-80 max-w-full" />
           <Skeleton aria-hidden="true" className="h-24 w-full" />
@@ -921,16 +921,16 @@ export function CostingWorkbookImport({
         onValueChange={(value) => {
           if (value === "articles" || value === "supplier-references") changeMode(value);
         }}
-        className="min-w-0 gap-3"
+        className="min-w-0 gap-4"
       >
         {/* Pinned from a laptop's width: the tabs, the file read, the main action and one line of status. */}
-        <div className="space-y-1.5 border-b border-border bg-background pb-2 lg:sticky lg:top-15 lg:z-10 lg:pt-2">
+        <div className="space-y-2 border-b border-border bg-background pb-2 lg:sticky lg:top-(--shell-top-offset) lg:z-10 lg:pt-2">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <TabsList aria-label="Type d’import" variant="line" className="h-auto! max-w-full flex-wrap justify-start p-0">
-              <TabsTrigger value="articles" disabled={locked && supplierMode} aria-describedby={waitingFor} className="min-h-9 px-3">
+              <TabsTrigger value="articles" disabled={locked && supplierMode} aria-describedby={waitingFor} className="min-h-9 px-4">
                 Articles en brouillon
               </TabsTrigger>
-              <TabsTrigger value="supplier-references" disabled={locked && !supplierMode} aria-describedby={waitingFor} className="min-h-9 px-3">
+              <TabsTrigger value="supplier-references" disabled={locked && !supplierMode} aria-describedby={waitingFor} className="min-h-9 px-4">
                 Références fournisseur
               </TabsTrigger>
             </TabsList>
@@ -964,7 +964,7 @@ export function CostingWorkbookImport({
           </div>
 
           {fileName && baseRows ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <p className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
                 {`${fileName} · ${formatCount(baseRows.length)} ${plural(baseRows.length, "ligne lue", "lignes lues")} dans l’onglet « ${sheetName} »`}
               </p>
@@ -1003,7 +1003,7 @@ export function CostingWorkbookImport({
         </div>
 
         {/* In the flow under the pinned block: what the office reads once, and the other actions on the file. */}
-        <div className="space-y-3 empty:hidden">
+        <div className="space-y-4 empty:hidden">
           {rows ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -1075,7 +1075,7 @@ export function CostingWorkbookImport({
             </ExcludedRows>
           ) : null}
 
-          <div aria-live="polite" className="space-y-3 empty:hidden">
+          <div aria-live="polite" className="space-y-4 empty:hidden">
             {error ? <Alert variant="danger">{error}</Alert> : null}
             {unreadColumns?.expected ? <Alert variant="warning">{unreadColumns.message}</Alert> : null}
             {unfinishedValidations.map((entry) => (
@@ -1124,7 +1124,7 @@ export function CostingWorkbookImport({
             rows, originalRows: originalRows ?? undefined, busy: isBusy, waiting: previewQueue.pending, applyEdits, revision, isCurrentRevision, setEditorDirty,
           }}>
             {columnsToMap ? (
-              <div className="rounded-lg border border-border bg-surface p-4 sm:p-5">
+              <div className="rounded-control border border-border bg-surface p-4 sm:p-6">
                 <ColumnsPanel inspection={columnsToMap} />
               </div>
             ) : null}

@@ -35,10 +35,10 @@ export function PageHeader({
   className,
 }: PageHeaderProps) {
   return (
-    <header className={cn("mb-6 flex flex-col gap-3 sm:mb-8", className)}>
+    <header className={cn("mb-6 flex flex-col gap-4 sm:mb-8", className)}>
       {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} /> : null}
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
+        <div className="flex min-w-0 items-start gap-4">
           {back ? (
             <Link
               href={back.href}
@@ -50,7 +50,7 @@ export function PageHeader({
           ) : null}
           <div className="min-w-0">
             {eyebrow ? (
-              <p className="mb-1 text-micro font-semibold uppercase tracking-wider text-brand-orange-dark">
+              <p className="mb-1 text-micro font-semibold uppercase tracking-wider text-brand-accent-dark">
                 {eyebrow}
               </p>
             ) : null}
@@ -58,11 +58,11 @@ export function PageHeader({
               {title}
             </h1>
             {description ? (
-              <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
                 {description}
               </p>
             ) : null}
-            {meta ? <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">{meta}</div> : null}
+            {meta ? <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">{meta}</div> : null}
           </div>
         </div>
         {actions ? (

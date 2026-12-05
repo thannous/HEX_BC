@@ -61,7 +61,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
   }
 
   return (
-    <section aria-label="Préparer la liste des postes" className="space-y-3 rounded-md border p-3">
+    <section aria-label="Préparer la liste des postes" className="space-y-4 rounded-control border p-4">
       {planSets.length > 0 && (
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
@@ -87,7 +87,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
       {saved && <p role="status" className="text-sm">{saved}</p>}
       {preview && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <h3 className="font-medium">Proposition de métré · {preview.proposal.items.length} postes</h3>
           <p className="text-sm">
             Vérifiez les ouvrages et leurs repères. Décochez les postes à écarter, puis validez la liste pour la mesure détaillée.

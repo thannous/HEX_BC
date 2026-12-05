@@ -19,7 +19,7 @@ export function OpenEstimateTakeoffMenuItem({ versionId, lineId }: { versionId: 
       toast.error({ title: failure });
     }
   }
-  return <DropdownMenuItem className="px-2.5 py-2" onSelect={() => void open()}>
+  return <DropdownMenuItem className="px-2 py-2" onSelect={() => void open()}>
     Ouvrir le métré de cette ligne
   </DropdownMenuItem>;
 }

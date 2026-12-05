@@ -96,7 +96,7 @@ export function MaterialRequestBulkBar({
     <div
       role="group"
       aria-label="Actions sur la sélection"
-      className="rounded-lg border border-border bg-surface-subtle p-3"
+      className="rounded-control border border-border bg-surface-subtle p-4"
     >
       <p className="text-sm font-medium text-foreground" aria-live="polite">
         {none

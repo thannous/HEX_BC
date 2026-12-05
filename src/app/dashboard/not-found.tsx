@@ -6,7 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 
 export default function DashboardNotFound() {
   return (
-    <div className="mx-auto max-w-2xl py-8 sm:py-16">
+    <div className="mx-auto max-w-2xl py-8 sm:py-12">
       <EmptyState
         headingLevel={1}
         icon={<FileQuestionIcon />}

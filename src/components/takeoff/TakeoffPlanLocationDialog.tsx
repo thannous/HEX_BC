@@ -38,19 +38,19 @@ export function TakeoffPlanLocationSummary({ location, annotation, carryOver, te
   location: PlanLocationView; annotation: Annotation; carryOver: CarryOver; testId?: string;
 }) {
   return (
-    <dl className="grid gap-3 text-sm sm:grid-cols-2" data-testid={testId}>
+    <dl className="grid gap-4 text-sm sm:grid-cols-2" data-testid={testId}>
       {PLAN_LOCATION_FIELDS.map((field) => {
         const view = location[field];
         const others = planLocationOtherReadings(view);
         return (
           <div key={field} className="min-w-0" data-testid={testId ? `${testId}-${field}` : undefined} data-state={view.state}>
             <dt className="text-xs font-medium text-muted-foreground">{PLAN_LOCATION_FIELD_LABELS[field]}</dt>
-            <dd className="mt-0.5 flex flex-wrap items-center gap-2">
+            <dd className="mt-1 flex flex-wrap items-center gap-2">
               <span className="font-medium text-foreground">{planLocationValueLabel(field, view)}</span>
               {planLocationNeedsCheck(view) ? <Badge variant="warning" size="sm">À vérifier</Badge> : null}
             </dd>
-            <dd className="mt-0.5 text-xs text-muted-foreground">{planLocationProvenanceLabel(field, view, annotation, carryOver)}</dd>
-            {others.length ? <dd className="mt-0.5 text-xs text-muted-foreground">Autre lecture : {others.join(", ")}</dd> : null}
+            <dd className="mt-1 text-xs text-muted-foreground">{planLocationProvenanceLabel(field, view, annotation, carryOver)}</dd>
+            {others.length ? <dd className="mt-1 text-xs text-muted-foreground">Autre lecture : {others.join(", ")}</dd> : null}
           </div>
         );
       })}

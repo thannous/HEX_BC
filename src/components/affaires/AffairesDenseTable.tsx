@@ -255,8 +255,8 @@ export function AffairesDenseTable({
   return (
     <Card className="overflow-hidden">
       <AffaireConfirmDialog {...modalProps} contentClassName={styles.popup} />
-      <div className="border-b border-border bg-surface-subtle/70 px-4 py-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="border-b border-border bg-surface-subtle/70 px-4 py-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <CardTitle className="text-(length:--type-panel-title) leading-snug">
               Relances manager
@@ -389,7 +389,7 @@ export function AffairesDenseTable({
                       {isDraftOnly && onToggleProjectSelection ? (
                         <input
                           type="checkbox"
-                          className="h-4 w-4 rounded border-border-strong text-primary"
+                          className="h-4 w-4 rounded-tag border-border-strong text-primary"
                           checked={selectedProjectIds.has(item.projectId)}
                           aria-label={`Sélectionner l'affaire ${item.projectName}`}
                           onChange={() =>
@@ -403,7 +403,7 @@ export function AffairesDenseTable({
                         href={primaryHref}
                         prefetch={false}
                         title={item.projectName}
-                        className="block truncate rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="block truncate rounded-tag font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       >
                         {item.projectName}
                       </Link>
@@ -477,7 +477,7 @@ export function AffairesDenseTable({
                           aria-live="polite"
                         >
                           {cached === "loading" ? (
-                            <div className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface p-4">
+                            <div className="flex items-center gap-4 rounded-control border border-border-subtle bg-surface p-4">
                               <Spinner aria-hidden="true" className="text-primary" />
                               <span className="text-sm text-muted-foreground">Chargement…</span>
                             </div>
@@ -510,7 +510,7 @@ export function AffairesDenseTable({
 }
 
 const QUICK_LINK_CLASS =
-  "flex min-h-9 items-center gap-2 rounded-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "flex min-h-9 items-center gap-2 rounded-tag text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 function ExpandedContent({
   data,
@@ -611,7 +611,7 @@ function ExpandedContent({
             </p>
           </>
         ) : (
-          <p className="text-muted-foreground italic border border-dashed border-border rounded px-3 py-2">
+          <p className="text-muted-foreground italic border border-dashed border-border rounded-tag px-4 py-2">
             Aucune DPGF importée
           </p>
         )}

@@ -141,7 +141,7 @@ function PasteReview({
   }
 
   return (
-    <section aria-labelledby={labelId} className="space-y-3 rounded-lg border border-border p-3">
+    <section aria-labelledby={labelId} className="space-y-4 rounded-control border border-border p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 id={labelId} className="text-sm font-semibold">Lignes proposées</h4>
         <span className="text-xs text-muted-foreground">{plural(rows.length, "ligne", "lignes")}</span>
@@ -192,7 +192,7 @@ function PasteReview({
                     }}>Retirer</Button>
                   </div>
                   {cut?.id === row.id ? (
-                    <div className="grid gap-2 rounded-md border border-border p-2">
+                    <div className="grid gap-2 rounded-control border border-border p-2">
                       <label className="text-xs">Première partie
                         <Textarea value={cut.first} maxLength={MATERIAL_REQUEST_ORIGINAL_TEXT_MAX}
                           onChange={(event) => setCut({ ...cut, first: event.currentTarget.value })} />

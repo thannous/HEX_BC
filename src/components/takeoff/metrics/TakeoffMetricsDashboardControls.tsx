@@ -33,7 +33,7 @@ export function PeriodSelector({
           onClick={() => onChange(period)}
           aria-pressed={value === period}
           aria-label={PERIOD_LABELS[period].long}
-          className={`min-h-8 rounded-full px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+          className={`min-h-8 rounded-full px-4 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
             value === period
               ? "bg-surface text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground-secondary"

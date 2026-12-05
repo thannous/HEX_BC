@@ -26,7 +26,7 @@ export function ProjectStep({
   if (projectId) {
     return (
       <div className="grid gap-6">
-        <p className="rounded-lg border border-border-subtle bg-surface-subtle p-3 text-sm text-foreground-secondary">
+        <p className="rounded-control border border-border-subtle bg-surface-subtle p-4 text-sm text-foreground-secondary">
           Version ajoutée au projet existant.
         </p>
         <div className="flex min-w-0 flex-col gap-2">

@@ -90,10 +90,10 @@ function formatDate(value: string) {
 
 function SkeletonCard() {
   return (
-    <div className="rounded-lg border border-border-subtle bg-surface p-4">
+    <div className="rounded-control border border-border-subtle bg-surface p-4">
       <div className="flex items-start gap-4">
-        <Skeleton className="size-12 rounded-lg" />
-        <div className="flex-1 space-y-3">
+        <Skeleton className="size-12 rounded-control" />
+        <div className="flex-1 space-y-4">
           <Skeleton className="h-4 w-3/4" />
           <Skeleton className="h-3 w-1/2" />
         </div>
@@ -158,11 +158,11 @@ function SortableDevisRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "relative rounded-lg border bg-surface transition-[border-color,box-shadow] duration-200",
-        isDragging ? "border-brand-orange shadow-lg" : "border-border-subtle hover:border-border hover:shadow-sm"
+        "relative rounded-control border bg-surface transition-[border-color,box-shadow] duration-200",
+        isDragging ? "border-brand-accent shadow-lg" : "border-border-subtle hover:border-border hover:shadow-sm"
       )}
     >
-      <div className="flex items-start gap-3 p-4 sm:gap-4">
+      <div className="flex items-start gap-4 p-4 sm:gap-4">
         {canManage && !isEditing ? (
           <button
             type="button"
@@ -175,7 +175,7 @@ function SortableDevisRow({
           </button>
         ) : null}
 
-        <FileTypeIcon mimeType={item.mimeType} filename={item.originalFilename} className="!h-12 !w-12 !rounded-lg" />
+        <FileTypeIcon mimeType={item.mimeType} filename={item.originalFilename} className="!h-12 !w-12 !rounded-control" />
 
         <div className="min-w-0 flex-1">
           {isEditing ? (
@@ -215,7 +215,7 @@ function SortableDevisRow({
                 </Badge>
               </div>
 
-              <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 <span className="max-w-full truncate font-mono text-xs">{item.originalFilename}</span>
                 <span>{formatFileSize(item.fileSizeBytes)}</span>
                 {item.createdAt ? <span>{formatDate(item.createdAt)}</span> : null}
@@ -226,7 +226,7 @@ function SortableDevisRow({
       </div>
 
       {!isEditing ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-subtle px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-subtle px-4 py-2">
           <div className="flex items-center gap-2">
             {isPreviewableType(item.mimeType, item.originalFilename) ? (
               <Button
@@ -484,7 +484,7 @@ export function DevisList({
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
 
         {isLoading && items.length === 0 ? (
-          <div className="space-y-3" role="status" aria-label="Chargement des documents…">
+          <div className="space-y-4" role="status" aria-label="Chargement des documents…">
             <SkeletonCard />
             <SkeletonCard />
           </div>
@@ -510,7 +510,7 @@ export function DevisList({
             onDragEnd={handleDragEnd}
           >
             <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
-              <ul aria-label="Documents joints" className="space-y-3">
+              <ul aria-label="Documents joints" className="space-y-4">
                 {items.map((item) => (
                   <SortableDevisRow
                     key={item.id}

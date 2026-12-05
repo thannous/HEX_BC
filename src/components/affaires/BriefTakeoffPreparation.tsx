@@ -84,7 +84,7 @@ export function BriefTakeoffPreparation({
   const launchable = analysisAvailable && Boolean(eligiblePlans) && !choicesError;
   const linkClass = "h-auto! min-h-11 sm:min-h-0";
   return <div className="space-y-8">
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-dashed border-border px-4 py-2 text-sm text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-control border border-dashed border-border px-4 py-2 text-sm text-muted-foreground">
       <p className="min-w-0 flex-1 basis-56">{!canConfirm ? "Validez les quatre rubriques du brief avant de lancer le métré."
         : launchable ? "Le brief sera confirmé au lancement." : "Le brief peut être confirmé sans lancer le métré."}</p>
       {canConfirm && <Button type="button" variant="link" className={linkClass} loading={confirming && !preparing} disabled={busy} onClick={confirmOnly}>Confirmer le brief sans lancer</Button>}

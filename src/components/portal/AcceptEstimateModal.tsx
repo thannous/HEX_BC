@@ -105,7 +105,7 @@ export function AcceptEstimateModal({
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <DialogBody>
             {projectReference || totalTtcFormatted ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-subtle px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-4 py-4">
                 {projectReference ? (
                   <Badge variant="accent" className="rounded-control font-mono">
                     {projectReference}
@@ -127,13 +127,13 @@ export function AcceptEstimateModal({
               disabled={isSubmitting}
             />
 
-            <label className="flex cursor-pointer items-start gap-3">
+            <label className="flex cursor-pointer items-start gap-4">
               <input
                 type="checkbox"
                 checked={termsAccepted}
                 onChange={(e) => setTermsAccepted(e.target.checked)}
                 disabled={isSubmitting}
-                className="mt-0.5 size-4 shrink-0 cursor-pointer rounded-sm border-border-strong accent-primary disabled:cursor-not-allowed"
+                className="mt-1 size-4 shrink-0 cursor-pointer rounded-tag border-border-strong accent-primary disabled:cursor-not-allowed"
               />
               <span className="text-sm text-foreground-secondary">
                 J’accepte ce devis et ses conditions

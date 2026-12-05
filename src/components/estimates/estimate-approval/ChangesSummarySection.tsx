@@ -17,8 +17,8 @@ export function ChangesSummarySection({
   }
 
   return (
-    <section className="@container mt-4 rounded-lg border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="@container mt-4 rounded-control border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">
             Ce qui a changé depuis le cycle {changes.sourceCycleNumber}
@@ -31,8 +31,8 @@ export function ChangesSummarySection({
           Écart HT {formatCurrencyDelta(changes.totalHtDeltaCents)}
         </Badge>
       </div>
-      <div className="mt-3 grid gap-3 @md:grid-cols-2 @3xl:grid-cols-4">
-        <article className="rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3">
+      <div className="mt-4 grid gap-4 @md:grid-cols-2 @3xl:grid-cols-4">
+        <article className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Lots</p>
           <p className="mt-1 text-sm text-foreground-secondary">
             {formatDiffCounts(
@@ -42,7 +42,7 @@ export function ChangesSummarySection({
             )}
           </p>
         </article>
-        <article className="rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3">
+        <article className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Lignes</p>
           <p className="mt-1 text-sm text-foreground-secondary">
             {formatDiffCounts(
@@ -52,7 +52,7 @@ export function ChangesSummarySection({
             )}
           </p>
         </article>
-        <article className="rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3">
+        <article className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Checklist
           </p>
@@ -60,7 +60,7 @@ export function ChangesSummarySection({
             {changes.treatedItemsCount} traité(s), {changes.toDiscussCount} à discuter
           </p>
         </article>
-        <article className="rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3">
+        <article className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Périmètres touchés
           </p>
@@ -72,11 +72,11 @@ export function ChangesSummarySection({
         </article>
       </div>
       {changes.settingsChanges.length > 0 ? (
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-4 space-y-2">
           {changes.settingsChanges.map((change) => (
             <li
               key={change.field}
-              className="rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3 text-sm text-foreground-secondary"
+              className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4 text-sm text-foreground-secondary"
             >
               <span className="font-medium text-foreground">{change.label}</span>
               {" : "}

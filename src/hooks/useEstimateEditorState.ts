@@ -202,6 +202,8 @@ export type EstimateEditorStateModel = {
         generatedOuvrageDialogProps: GeneratedOuvrageDialogProps | null;
         versionZeroDraftDialogProps: VersionZeroDraftDialogProps | null;
         sendGatingDialogProps: EstimateSendGatingDialogProps;
+        /** A line's change as the editor writes it (TI-746): its simulation first, then the same patch, undone by Ctrl+Z. */
+        linePatch: Pick<ReturnType<typeof useEstimateEditorItemsController>["actions"], "patchItem" | "previewItemPatch">;
       };
 };
 
@@ -1023,6 +1025,7 @@ export function useEstimateEditorState({
     addLine: handleAddLine,
     deleteItem: handleDeleteItem,
     patchItem: handlePatchItem,
+    previewItemPatch,
     recreateItemsFromSnapshots,
     applySiblingOrder,
   } = itemsController.actions;
@@ -2361,6 +2364,7 @@ export function useEstimateEditorState({
       generatedOuvrageDialogProps,
       versionZeroDraftDialogProps,
       sendGatingDialogProps,
+      linePatch: { patchItem: handlePatchItem, previewItemPatch },
     },
   };
 }

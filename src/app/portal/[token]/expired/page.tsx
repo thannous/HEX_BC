@@ -23,7 +23,7 @@ export default async function PortalExpiredPage({ params }: PortalExpiredPagePro
         <ClockIcon aria-hidden="true" className="size-7 text-warning" />
       </div>
       <h1 className="typo-h1 text-foreground">Devis expiré</h1>
-      <p className="mt-3 max-w-md text-muted-foreground">
+      <p className="mt-4 max-w-md text-muted-foreground">
         La période de validité de ce devis est dépassée ou le lien a été remplacé.
         {issuer
           ? " Contactez votre interlocuteur ci-dessous pour obtenir un devis actualisé ou un nouveau lien."

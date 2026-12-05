@@ -45,7 +45,7 @@ function Amount({ cents }: Readonly<{ cents: number | null }>) {
   return <>{formatEUR(cents)}</>;
 }
 
-const cell = "px-3 py-2 text-right tabular-nums";
+const cell = "px-4 py-2 text-right tabular-nums";
 
 /** Budget, ordered, pending, and what is left of the budget once both are taken out (« — » without budget). */
 function AmountCells(amounts: Readonly<AffaireSupplyCostAmounts>) {
@@ -85,11 +85,11 @@ function Totals({ totals }: Readonly<{ totals: AffaireSupplyCostAmounts }>) {
       : { name: "Reste", value: <Amount cents={left} /> },
   ];
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
       {figures.map((figure) => (
         <div key={figure.name} className="min-w-0">
           <dt className="text-xs font-medium text-muted-foreground">{`${figure.name} HT`}</dt>
-          <dd className={`mt-0.5 break-words font-display text-xl font-semibold tabular-nums ${figure.over ? "text-danger" : "text-foreground"}`}>
+          <dd className={`mt-1 break-words font-display text-xl font-semibold tabular-nums ${figure.over ? "text-danger" : "text-foreground"}`}>
             {figure.value}
           </dd>
         </div>
@@ -100,30 +100,30 @@ function Totals({ totals }: Readonly<{ totals: AffaireSupplyCostAmounts }>) {
 
 function SupplyCostTable({ cost }: Readonly<{ cost: SupplyCost }>) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="overflow-x-auto rounded-control border border-border">
       {/* A sheet of cells, as the lines of a request: grid lines between the columns, one row per supply type. */}
       <table className="sheet-table w-full min-w-[640px] border-collapse text-left text-sm">
         <caption className="sr-only">Budget et commandé par famille de fourniture</caption>
         <thead className="border-b border-border bg-surface-subtle text-xs font-medium text-muted-foreground">
           <tr>
-            <th scope="col" className="px-3 py-2">Famille de fourniture</th>
-            <th scope="col" className="px-3 py-2 text-right">Budget</th>
-            <th scope="col" className="px-3 py-2 text-right">Commandé</th>
-            <th scope="col" className="px-3 py-2 text-right">En cours</th>
-            <th scope="col" className="px-3 py-2 text-right">Reste</th>
+            <th scope="col" className="px-cell-x py-cell-y">Famille de fourniture</th>
+            <th scope="col" className="px-cell-x py-cell-y text-right">Budget</th>
+            <th scope="col" className="px-cell-x py-cell-y text-right">Commandé</th>
+            <th scope="col" className="px-cell-x py-cell-y text-right">En cours</th>
+            <th scope="col" className="px-cell-x py-cell-y text-right">Reste</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
           {cost.rows.map((row) => (
             <tr key={`${row.kind}:${row.supply_type_id ?? ""}`}>
-              <th scope="row" className="px-3 py-2 font-medium text-foreground">{rowLabel(row)}</th>
+              <th scope="row" className="px-cell-x py-cell-y font-medium text-foreground">{rowLabel(row)}</th>
               <AmountCells {...shownAmounts(row)} />
             </tr>
           ))}
         </tbody>
         <tfoot className="border-t-2 border-border font-semibold text-foreground">
           <tr>
-            <th scope="row" className="px-3 py-2">Total HT</th>
+            <th scope="row" className="px-cell-x py-cell-y">Total HT</th>
             <AmountCells {...cost.totals} />
           </tr>
         </tfoot>
@@ -138,7 +138,7 @@ function Section({ action, children }: Readonly<{ action?: ReactNode; children: 
     <section
       id={SUPPLY_COST_ANCHOR}
       aria-labelledby={headingId}
-      className="min-w-0 scroll-mt-4 space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5"
+      className="min-w-0 scroll-mt-4 space-y-4 rounded-card border border-border bg-surface p-4 shadow-sm sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={headingId} className="typo-h3 text-foreground">

@@ -194,12 +194,15 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
       targets44: controls.every((control) => control.width >= 44 && control.height >= 44),
     };
   });
+  // From 64rem the shell's rail takes 4rem on the left; the affaire keeps the shell's sidebar closed, since it has
+  // its own navigation. The dossier and its navigation stand side by side from 1264 px.
   for (const [width, railWidth, columns] of [
     [1280, 208, true],
-    [1199, 1151, false],
-    [1200, 208, true],
-    [1201, 208, true],
-    [390, 366, false],
+    [1263, 1151, false],
+    [1264, 208, true],
+    [1265, 208, true],
+    // A phone keeps the 16 px page gutter on each side.
+    [390, 358, false],
   ] as const) {
     await browser.setViewport({ width, height: width === 390 ? 844 : 900 });
     await expect.poll(dimensions).toEqual({ columns, railWidth, oneRow: !columns, linkVisible: true, targets44: true });

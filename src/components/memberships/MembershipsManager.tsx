@@ -331,7 +331,7 @@ export function MembershipsManager() {
 
       <PageSection title="Ajouter un membre" className="mb-8">
         <form className="grid gap-4 sm:grid-cols-4" onSubmit={handleAddMembership}>
-          <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
+          <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
             <FieldLabel htmlFor="membership-search">Email de connexion</FieldLabel>
             <Input
               id="membership-search"
@@ -345,7 +345,7 @@ export function MembershipsManager() {
             />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="membership-user">Utilisateur</FieldLabel>
             <Combobox
               id="membership-user"
@@ -361,7 +361,7 @@ export function MembershipsManager() {
             />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="membership-role">Rôle</FieldLabel>
             <TenantRoleSelect
               id="membership-role"
@@ -371,7 +371,7 @@ export function MembershipsManager() {
             />
           </div>
 
-          <div className="flex flex-col gap-3 sm:col-span-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-4 sm:col-span-4 sm:flex-row sm:items-center sm:justify-between">
             <p
               id="membership-search-hint"
               className="text-xs text-muted-foreground"
@@ -392,7 +392,7 @@ export function MembershipsManager() {
         </form>
 
         {selectedCandidate ? (
-          <p className="mt-4 rounded-control border border-border bg-surface-subtle p-3 text-xs text-foreground-secondary">
+          <p className="mt-4 rounded-control border border-border bg-surface-subtle p-4 text-xs text-foreground-secondary">
             Sélection : <span className="break-all font-medium text-foreground">{selectedCandidate.email}</span>
           </p>
         ) : null}

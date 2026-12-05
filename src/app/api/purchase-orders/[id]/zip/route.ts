@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { Readable } from "stream";
 
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
 import { jsonApiError } from "@/lib/http/api-response";
 import { formatOrderQuantity } from "@/lib/purchase-orders/quantities";
 import { assertCompletePurchaseOrderSnapshot, getAccessiblePurchaseOrderOrNull } from "@/lib/purchase-orders/access";
@@ -94,6 +95,8 @@ function sanitizeFilename(value: string) {
   return normalized.length > 0 ? normalized : "bon_de_commande";
 }
 
+const documentColors = BUSINESS_DOCUMENT_THEME.colors;
+
 function buildOrderHtml(order: OrderRow, items: OrderItemRow[]) {
   const supplierName = order.suppliers?.name ?? "Fournisseur";
   const siteName = order.delivery_sites?.name
@@ -135,7 +138,7 @@ function buildOrderHtml(order: OrderRow, items: OrderItemRow[]) {
         color-scheme: light;
         font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
         color: #0f172a;
-        background: #ffffff;
+        background: ${documentColors.white};
       }
       body {
         margin: 0;
@@ -152,16 +155,16 @@ function buildOrderHtml(order: OrderRow, items: OrderItemRow[]) {
         margin: 24px 0;
       }
       .card {
-        border: 1px solid #e2e8f0;
+        border: 1px solid ${documentColors.surfaceStrong};
         border-radius: 12px;
         padding: 14px 16px;
-        background: #f8fafc;
+        background: ${documentColors.surface};
       }
       .label {
         font-size: 12px;
         text-transform: uppercase;
         letter-spacing: 0.08em;
-        color: #64748b;
+        color: ${documentColors.muted};
         margin-bottom: 4px;
       }
       .value {
@@ -175,7 +178,7 @@ function buildOrderHtml(order: OrderRow, items: OrderItemRow[]) {
       }
       th, td {
         padding: 10px 12px;
-        border-bottom: 1px solid #e2e8f0;
+        border-bottom: 1px solid ${documentColors.surfaceStrong};
         font-size: 13px;
       }
       th {
@@ -183,7 +186,7 @@ function buildOrderHtml(order: OrderRow, items: OrderItemRow[]) {
         font-size: 11px;
         text-transform: uppercase;
         letter-spacing: 0.08em;
-        color: #64748b;
+        color: ${documentColors.muted};
         background: #f1f5f9;
       }
       .num {
@@ -202,7 +205,7 @@ function buildOrderHtml(order: OrderRow, items: OrderItemRow[]) {
         margin-top: 18px;
         padding: 12px 14px;
         border-left: 4px solid #1e3a5f;
-        background: #f8fafc;
+        background: ${documentColors.surface};
         white-space: pre-wrap;
       }
     </style>

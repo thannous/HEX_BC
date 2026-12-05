@@ -305,7 +305,7 @@ export default function SitesPage() {
           </DialogHeader>
 
           <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
-            <DialogBody className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <DialogBody className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               <ReferentielFormField
                 ref={nameFieldRef}
                 id="site-name"
@@ -446,10 +446,10 @@ export default function SitesPage() {
               action={emptyAction}
             />
           ) : (
-            <ul className="grid gap-3 p-3 sm:p-4 lg:grid-cols-2">
+            <ul className="grid gap-4 p-4 sm:p-4 lg:grid-cols-2">
               {displayedSites.map((site) => (
-                <li key={site.id} className="min-w-0 rounded-lg border border-border bg-surface p-4">
-                  <div className="flex min-w-0 items-start justify-between gap-3">
+                <li key={site.id} className="min-w-0 rounded-control border border-border bg-surface p-4">
+                  <div className="flex min-w-0 items-start justify-between gap-4">
                     <div className="min-w-0">
                       <h3 className="break-words font-semibold text-foreground">{site.name}</h3>
                       <p className="mt-1 text-sm text-muted-foreground">
@@ -480,7 +480,7 @@ export default function SitesPage() {
                     )}
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-3">
+                  <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
                     <Button
                       variant="outline"
                       size="md"

@@ -647,7 +647,7 @@ export function CurrencyRatesAdminClient() {
                 onChange={(event) => updateCreateDraft({ source: event.target.value })}
               />
             </Field>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-4">
               <label className="flex min-h-11 items-center gap-2 text-sm text-foreground-secondary">
                 <input
                   type="checkbox"
@@ -680,7 +680,7 @@ export function CurrencyRatesAdminClient() {
               role="region"
               aria-label="Taux de change enregistrés"
               tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <table className="data-table">
                 <thead>

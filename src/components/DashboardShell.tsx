@@ -16,17 +16,20 @@ import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { useUserContext } from "@/lib/auth/user-context";
 import { AnalysisProgressIndicator } from "@/components/dashboard/AnalysisProgressIndicator";
 import { WorkspaceGlobalNavigation } from "@/components/dashboard/WorkspaceGlobalNavigation";
+import { APP_SIDEBAR_ID, AppSidebar } from "@/components/shell/AppSidebar";
+import { AppStatusBar } from "@/components/shell/AppStatusBar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
+import { useIsWideViewport } from "@/hooks/useIsTablet";
 import { useUiMode } from "@/hooks/useUiMode";
 import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 import { isDashboardNavItemActive, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
-import { isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
+import { hasOwnNavigationRoute, isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
 import { cn } from "@/lib/utils";
-import { KeyboardIcon } from "lucide-react";
+import { PanelLeftCloseIcon, PanelLeftOpenIcon, SearchIcon } from "lucide-react";
 
 import styles from "./DashboardShell.module.css";
 
@@ -87,6 +90,11 @@ function DeferredAnalysisProgress({ tenantId, userId, active }: { tenantId: stri
   return <AnalysisProgressIndicator tenantId={tenantId} userId={userId} active={active} pollingEnabled={ready} />;
 }
 
+/** Opens the quick search the way its shortcut does: CommandPaletteLoader listens to Ctrl/⌘+K. */
+function openCommandPalette() {
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+}
+
 function buildInitials(value: string) {
   const trimmed = value.trim();
   if (!trimmed) return "..";
@@ -130,6 +138,9 @@ export function DashboardShell({
   const tenantRole = profile?.tenant_role ?? null;
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // null follows the screen: open from 80rem, closed on a workspace. A choice holds until the member changes it.
+  const [sidebarChoice, setSidebarChoice] = useState<"open" | "closed" | null>(null);
+  const isWideViewport = useIsWideViewport();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuCloseButtonRef = useRef<HTMLButtonElement>(null);
   const shortcutTrigger = useRef<HTMLElement | null>(null);
@@ -207,25 +218,52 @@ export function DashboardShell({
   );
 
 
+  const activeGroup = navGroups.find(group =>
+    group.items.some(item => isDashboardNavItemActive(pathname, item.href, item.navId))) ?? null;
+  // A space with one page has nothing for the sidebar to list that the rail does not already lead to.
+  const sidebarGroup = activeGroup && activeGroup.items.length > 1 ? activeGroup : null;
+  const sidebarState = sidebarChoice ??
+    (isToolWorkspace || isProductionWorkspace || hasOwnNavigationRoute(pathname) ? "closed" : "auto");
+  const sidebarOpen = sidebarState === "open" || (sidebarState === "auto" && isWideViewport);
+
   return (
     <div
-      className={cn("flex min-h-screen flex-col bg-background", styles.root)}
+      className={cn("bg-background", styles.root)}
+      data-app-shell
+      data-sidebar={sidebarGroup ? sidebarState : "closed"}
       data-tool-workspace={isToolWorkspace || undefined}
       data-production-workspace={isProductionWorkspace || undefined}
       data-navigation-mode="workspace"
     >
       <a
         href="#dashboard-main-content"
-        className="sr-only fixed! left-3 top-3 z-[70] rounded-lg bg-surface px-4 py-3 font-semibold text-primary shadow-lg focus:not-sr-only focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-primary"
+        className="sr-only fixed! left-3 top-3 z-(--z-dialog) rounded-control bg-surface px-4 py-4 font-semibold text-primary shadow-lg focus:not-sr-only focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-primary"
       >
         Aller au contenu principal
       </a>
 
-      <header aria-label="MergeOne" className={cn("no-print", styles.header)} data-dashboard-header>
-        <Link href="/dashboard" prefetch={false} className={styles.brand}>
-          MergeOne<span className="sr-only"> — Accueil</span>
+      <header aria-label="MergeOne" className={cn("no-print", styles.rail)} data-dashboard-header>
+        {/* The top bar's brand leads home; on the rail the house icon does, and the brand is only a mark. */}
+        <Link href="/dashboard" prefetch={false} className={cn(styles.brand, styles.brandLink)}>
+          <span className={styles.brandMark} aria-hidden="true">M</span>
+          <span className={styles.brandName}>MergeOne</span>
+          <span className="sr-only"> — Accueil</span>
         </Link>
-        <WorkspaceGlobalNavigation groups={navGroups} pathname={pathname} />
+        <span className={cn(styles.brand, styles.brandRail)} aria-hidden="true">
+          <span className={styles.brandMark}>M</span>
+        </span>
+        {sidebarGroup ? (
+          <IconButton
+            label={sidebarOpen ? "Masquer les pages" : "Afficher les pages"}
+            icon={sidebarOpen ? <PanelLeftCloseIcon strokeWidth={1.75} aria-hidden="true" /> : <PanelLeftOpenIcon strokeWidth={1.75} aria-hidden="true" />}
+            className={cn(styles.action, styles.sidebarToggle)}
+            aria-expanded={sidebarOpen}
+            aria-controls={APP_SIDEBAR_ID}
+            onClick={() => setSidebarChoice(sidebarOpen ? "closed" : "open")}
+            tooltipSide="right"
+          />
+        ) : null}
+        <WorkspaceGlobalNavigation groups={navGroups} pathname={pathname} activeKey={activeGroup?.key ?? null} />
         {navGroups.length > 0 && (
           <Popover
             open={compactMenuOpen}
@@ -258,7 +296,7 @@ export function DashboardShell({
               <nav className="min-h-0 overflow-y-auto" aria-label="Menu principal">
                 {navGroups.map(group => (
                   <div key={group.key} className={styles.menuGroup}>
-                    {group.items.length > 1 && group.items[0]?.label !== group.label && <p className="px-3 font-semibold">{group.label}</p>}
+                    {group.items.length > 1 && group.items[0]?.label !== group.label && <p className="px-4 font-semibold">{group.label}</p>}
                     {group.items.map(item => {
                       const current = isDashboardNavPage(pathname, item.href, item.navId);
                       return (
@@ -285,17 +323,18 @@ export function DashboardShell({
         )}
 
         <div className={styles.actions}>
-          {assistant && <div ref={assistant.setHeaderTarget} className="empty:hidden" />}
+          <IconButton
+            label="Recherche rapide"
+            icon={<SearchIcon strokeWidth={1.75} aria-hidden="true" />}
+            className={styles.action}
+            aria-keyshortcuts="Control+K Meta+K"
+            onClick={openCommandPalette}
+            tooltipSide="right"
+          />
           {profile && tenantId && tenantRole ? (
             <DeferredAnalysisProgress key={`${tenantId}:${profile.id}`} tenantId={tenantId} userId={profile.id} active={pathname === "/dashboard/notifications"} />
           ) : null}
-          <IconButton
-            label="Afficher les raccourcis clavier"
-            icon={<KeyboardIcon strokeWidth={1.75} aria-hidden="true" />}
-            className={styles.action}
-            onClick={openShortcuts}
-            tooltipSide="bottom"
-          />
+          {assistant && <div ref={assistant.setHeaderTarget} className="contents empty:hidden" />}
           <Popover key={pathname}>
             <PopoverTrigger
               render={<Button variant="ghost" size="icon" />}
@@ -305,7 +344,7 @@ export function DashboardShell({
             >
               {userInitials}
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-[min(18rem,calc(100vw-1rem))]">
+            <PopoverContent side="right" align="end" className="w-[min(18rem,calc(100vw-1rem))]">
               <PopoverTitle className="wrap-anywhere">{displayName}</PopoverTitle>
               {tenantName && <p className="wrap-anywhere text-muted-foreground">{tenantName}</p>}
               {isSidebarFlagIndicatorEnabled && <p className="text-muted-foreground">Fonctionnalités actives</p>}
@@ -328,47 +367,39 @@ export function DashboardShell({
         </div>
       </header>
 
-      <main
-        ref={mainContentRef}
-        id="dashboard-main-content"
-        tabIndex={-1}
-        data-density={density}
-        className="min-w-0 min-h-0 flex-1 pb-[var(--assistant-dock-reserve,0px)] focus:outline-none"
-      >
-        {isToolWorkspace ? (
-          // Tool mode: the screen owns the whole height under the top bar; its panels scroll, never the page.
-          <div className="h-[calc(100dvh-60px-var(--assistant-dock-reserve,0px))] overflow-hidden" data-layout="tool">
-            {children}
-          </div>
-        ) : (
-          <div hidden={showWorkbook}
-              className={`${styles.content} mx-auto w-full px-3 pb-6 sm:px-6 sm:pb-8 ${
-                isProductionWorkspace
-                  ? "dashboard-workspace-content pt-0"
-                  : "py-6 sm:py-8"
-              }`}
+      {sidebarGroup ? (
+        <AppSidebar group={sidebarGroup} pathname={pathname} tenantName={tenantName} />
+      ) : null}
+
+      <div className={styles.column}>
+        <main
+          ref={mainContentRef}
+          id="dashboard-main-content"
+          tabIndex={-1}
+          data-density={density}
+          className="min-w-0 min-h-0 flex-1 pb-[var(--assistant-dock-reserve,0px)] focus:outline-none"
+        >
+          {isToolWorkspace ? (
+            // Tool mode: the screen owns the whole height between the shell bars; its panels scroll, never the page.
+            <div className="h-[calc(100dvh-var(--shell-top-offset)-var(--shell-bottom-offset)-var(--assistant-dock-reserve,0px))] overflow-hidden" data-layout="tool">
+              {children}
+            </div>
+          ) : (
+            <div hidden={showWorkbook}
+              className={cn(styles.content, "mx-auto w-full px-page pb-6 sm:pb-8",
+                isProductionWorkspace ? "dashboard-workspace-content pt-0" : "py-6 sm:py-8")}
             >
-            {children}
-          </div>
-        )}
-        {hasAssistant && (showWorkbook || workbookVisited) ? (
-          <div hidden={!showWorkbook} className="mx-auto w-full px-3 py-6 sm:px-6 sm:py-8">
-            <WorkbookImportWorkspace visible={showWorkbook} />
-          </div>
-        ) : null}
-        {!isToolWorkspace ? (
-            <footer className={cn("no-print mx-auto w-full px-3 pb-4 text-right text-micro font-medium tracking-wide text-subtle-foreground sm:px-6", styles.footer)}>
-              <p
-                role="note"
-                aria-label={`Version de l'application ${appVersion}${
-                  appBuildId ? `, build ${appBuildId}` : ""
-                }`}
-              >
-                {`v${appVersion}${appBuildId ? ` · ${appBuildId}` : ""}`}
-              </p>
-            </footer>
-        ) : null}
-      </main>
+              {children}
+            </div>
+          )}
+          {hasAssistant && (showWorkbook || workbookVisited) ? (
+            <div hidden={!showWorkbook} className="mx-auto w-full px-page py-6 sm:py-8">
+              <WorkbookImportWorkspace visible={showWorkbook} />
+            </div>
+          ) : null}
+        </main>
+        <AppStatusBar tenantName={tenantName} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts} />
+      </div>
 
       {shortcutsOpen ? (
         <KeyboardShortcutsModal

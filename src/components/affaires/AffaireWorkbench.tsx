@@ -18,7 +18,7 @@ import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
 export { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
-const WORKBENCH_CONTROL = "affaire-workbench-control h-auto min-h-11 min-w-11 gap-1.5 rounded-none border-x-0 border-t-0 border-b-2 px-2.5 text-base font-medium whitespace-nowrap";
+const WORKBENCH_CONTROL = "affaire-workbench-control h-auto min-h-11 min-w-11 gap-2 rounded-none border-x-0 border-t-0 border-b-2 px-2 text-base font-medium whitespace-nowrap";
 const PURCHASING_DESCRIPTION = "Demandes de matériel, coût des fournitures";
 
 function workbenchScrollOffset(rail: HTMLElement, control: HTMLElement | null) {
@@ -215,7 +215,7 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
             <h3>Pièces du dossier</h3>
             {workspace ? <Button variant="outline" onClick={isReadOnly || !workspace.canManageDocuments ? onOpenDocuments : onAddDocuments}><Plus size={16} aria-hidden="true" />{isReadOnly || !workspace.canManageDocuments ? "Consulter les pièces" : "Ajouter des pièces"}</Button> : null}
           </div>
-          {canManage && workspace ? <SupplierDocumentsHint projectId={workspace.projectId} className="affaire-workbench-supplier-hint" /> : null}
+          {canManage && workspace ? <SupplierDocumentsHint className="affaire-workbench-supplier-hint" /> : null}
           {documents.length > 0 ? (
             <>
               {selectedDocuments.length > 0 ? <div className="affaire-file-selection" role="group" aria-label="Actions sur les pièces sélectionnées">

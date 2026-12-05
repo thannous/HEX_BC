@@ -195,7 +195,7 @@ function V3SummaryItems({
         >
           <MoreHorizontalIcon aria-hidden="true" size={14} />
         </PopoverTrigger>
-        <PopoverContent side="bottom" className="estimate-summary-bar__popover-content w-auto gap-0.5 p-1.5">
+        <PopoverContent side="bottom" className="estimate-summary-bar__popover-content w-auto gap-1 p-2">
           {entries.map((entry) => (
             <PopoverRow key={entry.key} label={entry.label} value={entry.value} onClick={() => {
               setIsDetailsOpen(false);
@@ -339,7 +339,7 @@ export function EstimateSettingsSummaryBar({
                 </PopoverTrigger>
                 <PopoverContent
                   side="bottom"
-                  className="estimate-summary-bar__popover-content w-auto gap-0.5 p-1.5"
+                  className="estimate-summary-bar__popover-content w-auto gap-1 p-2"
                 >
                   <PopoverRow
                     label="TVA"

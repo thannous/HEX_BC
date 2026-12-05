@@ -40,7 +40,7 @@ export function AffaireStatusBadges({
   acceptedVersionNumber,
 }: Readonly<Props>) {
   return (
-    <div className="flex items-center gap-1.5 flex-wrap">
+    <div className="flex items-center gap-2 flex-wrap">
       <Badge variant={STATUS_BADGE_VARIANT[currentStatus]}>
         V{currentVersionNumber} - {STATUS_LABEL[currentStatus]}
       </Badge>

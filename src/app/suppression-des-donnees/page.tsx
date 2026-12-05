@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 export default function DataDeletionPage() {
   return (
     <PublicPage>
-      <article className="mx-auto max-w-3xl space-y-10">
+      <article className="mx-auto max-w-3xl space-y-12">
         <header>
-          <p className="mb-3 text-sm text-muted-foreground">MergeOne · TIMAX · Mise à jour le 20 novembre 2026</p>
+          <p className="mb-4 text-sm text-muted-foreground">MergeOne · TIMAX · Mise à jour le 20 novembre 2026</p>
           <h1 className="text-4xl font-bold tracking-tight">Supprimer vos données ou déconnecter Drive</h1>
-          <p className="mt-5 text-lg leading-8 text-muted-foreground">Vous pouvez retirer l’accès à Google Drive indépendamment de votre compte MergeOne. La suppression des données partagées d’une entreprise constitue une demande distincte.</p>
+          <p className="mt-6 text-lg leading-relaxed text-muted-foreground">Vous pouvez retirer l’accès à Google Drive indépendamment de votre compte MergeOne. La suppression des données partagées d’une entreprise constitue une demande distincte.</p>
         </header>
         <PolicySection title="Retirer l’écriture ou le compte Drive">
           <ol className="list-decimal space-y-2 pl-6">

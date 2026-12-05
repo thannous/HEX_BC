@@ -131,9 +131,9 @@ function PageRows({ data, pages, jobHref }: Readonly<{ data: TakeoffPageContribu
 
 function Frame({ className, children }: Readonly<{ className?: string; children: React.ReactNode }>) {
   return (
-    <section aria-label={TITLE} className={cn("flex items-start gap-3 rounded-lg border border-warning-border bg-warning-subtle px-4 py-3 text-sm", className)}>
-      <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-      <div className="min-w-0 flex-1 space-y-1.5">
+    <section aria-label={TITLE} className={cn("flex items-start gap-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-4 text-sm", className)}>
+      <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warning" />
+      <div className="min-w-0 flex-1 space-y-2">
         <h2 className="font-semibold text-foreground">{TITLE}</h2>
         {children}
       </div>

@@ -93,6 +93,11 @@ const base = (overrides: Partial<Interaction> = {}): Interaction => ({
 });
 const ask = vi.fn<(url: string, request: RequestInit) => Promise<Response>>();
 
+/** A pricing round of the page (TI-746): its view stays empty, its gestures are recorded. */
+const pricingRound = () => ({
+  versionId, store: { read: () => null, subscribe: () => () => undefined }, start: vi.fn(), asked: vi.fn(),
+}) as unknown as NonNullable<Interaction["pricingRound"]>;
+
 /** The microphone is available once the options say a key is connected. */
 async function startVoice(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
@@ -113,6 +118,47 @@ afterEach(() => {
   sessionStorage.clear();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
+});
+
+// TI-746, review 1 (finding 17): where the page has a pricing round, the chip starts it (its card, the preselection
+// first, the grid filtered), and a question that leaves tells the round.
+it("starts the pricing round from the chip when the page has one, and tells it when a question leaves", async () => {
+  const user = userEvent.setup();
+  const round = pricingRound();
+  const interaction = base({ pricingRound: round });
+  render(<Panel interaction={interaction} />);
+  const actions = screen.getByRole("group", { name: "Actions de la page" });
+  await user.click(within(actions).getByRole("button", { name: "12 lignes sans prix" }));
+  expect(round.start).toHaveBeenCalledOnce();
+  expect(interaction.estimateTools!.showMissingPrices).not.toHaveBeenCalled();
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Ligne suivante ?{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalled());
+  expect(round.asked).toHaveBeenCalledOnce();
+  // A spoken question tells it too (PR 973, Codex review).
+  let spokenQuestion: (() => void) | undefined;
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, _change, _workflow, question) => {
+    spokenQuestion = question;
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  await startVoice(user);
+  act(() => spokenQuestion!());
+  expect(round.asked).toHaveBeenCalledTimes(2);
+});
+
+// PR 973, Codex review: a proposal the browser's agent prepared before the assistant was first opened shows at once.
+it("shows the pricing round's waiting proposal when the panel first mounts", () => {
+  const amounts = { cost: 0, line: null, total: 439_140 };
+  const waiting = {
+    runId: "run-fictif", step: "line", lineId, title: "Tube cuivre 42×1,5", position: 1, total: 3, busy: null, notice: null,
+    readOnly: false, canPreselect: false,
+    proposal: { id: "proposition-fictive", lineId, title: "Tube cuivre 42×1,5", token: "t", lineState: "{}", data: "{}", patch: { k_fo: 1.2 },
+      change: "K FO 1,3 → 1,2", offer: null, basis: "computed", netLineTotal: true, currency: "EUR",
+      before: amounts, after: { ...amounts, total: 438_000 } },
+  };
+  const round = { ...pricingRound(), store: { read: () => waiting, subscribe: () => () => undefined } } as unknown as NonNullable<Interaction["pricingRound"]>;
+  render(<Panel interaction={base({ pricingRound: round })} />);
+  expect(screen.getByRole("button", { name: "Appliquer" })).toBeEnabled();
+  expect(screen.getByText("K FO 1,3 → 1,2")).toBeInTheDocument();
 });
 
 it("shows each page action from what the page declared, and the selected line as context", async () => {

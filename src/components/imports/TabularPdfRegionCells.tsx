@@ -36,14 +36,14 @@ export function TabularPdfRegionCells({ headers, rows, uncertainCells, disabled,
   }, [uncertainCells]);
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 space-y-4">
       <div role="region" aria-labelledby={caption} tabIndex={0}
-        className="max-h-[55dvh] overflow-auto rounded-md border border-border focus-visible:outline-ring">
+        className="max-h-[55dvh] overflow-auto rounded-control border border-border focus-visible:outline-ring">
         <table className="sheet-table min-w-full text-left text-sm">
           <caption id={caption} className="sr-only">Cellules de la zone</caption>
           <thead className="sticky top-0 bg-surface">
             <tr className="border-b border-border">
-              <th scope="col" className="px-2 py-1 text-muted-foreground">Ligne</th>
+              <th scope="col" className="px-cell-x py-cell-y text-muted-foreground">Ligne</th>
               {headers.map((header, column) => (
                 <th scope="col" key={column} className="min-w-32 px-1 py-1">
                   <Input size="sm" aria-label={`Nom de la colonne ${column + 1}`} value={header} disabled={disabled}
@@ -57,13 +57,13 @@ export function TabularPdfRegionCells({ headers, rows, uncertainCells, disabled,
               const rowIndex = start + index;
               return (
                 <tr key={rowIndex} className="border-b border-border-subtle last:border-b-0">
-                  <th scope="row" className="px-2 py-1 font-normal text-muted-foreground">{rowIndex + 1}</th>
+                  <th scope="row" className="px-cell-x py-cell-y font-normal text-muted-foreground">{rowIndex + 1}</th>
                   {row.map((cell, column) => {
                     const key = `${rowIndex}-${column}`;
                     const warnings = fragments.get(key);
                     const description = warnings ? `${caption}-${key}` : undefined;
                     return (
-                      <td key={column} className={warnings ? "bg-warning-subtle px-1 py-1 align-top" : "px-1 py-1 align-top"}>
+                      <td key={column} className={warnings ? "bg-warning-subtle px-2 py-1 align-top" : "px-2 py-1 align-top"}>
                         <Input size="sm" aria-label={`${headers[column].trim() || `Colonne ${column + 1}`}, ligne ${rowIndex + 1}`}
                           aria-describedby={description} value={cell} disabled={disabled}
                           onChange={event => onCellChange(rowIndex, column, event.target.value)} />

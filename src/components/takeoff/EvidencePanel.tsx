@@ -265,7 +265,7 @@ export function EvidencePanel({
         onKeyDown={handleKeyDown}
         className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
-        <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <SheetTitle className="text-sm font-semibold">Preuve de l’item</SheetTitle>
@@ -298,7 +298,7 @@ export function EvidencePanel({
           </div>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
           <div>
             <p className="text-xs font-medium uppercase text-muted-foreground">
               Désignation
@@ -319,7 +319,7 @@ export function EvidencePanel({
               </Badge>
             </div>
             {confidence.reasons.length > 0 ? (
-              <ul aria-label="Raisons du niveau de confiance" className="mt-2 list-disc space-y-1 pl-5 text-xs text-foreground-secondary">
+              <ul aria-label="Raisons du niveau de confiance" className="mt-2 list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
                 {confidence.reasons.map((reason) => <li key={reason}>{reason}</li>)}
               </ul>
             ) : null}
@@ -355,12 +355,12 @@ export function EvidencePanel({
           )}
 
           {anomalies.length > 0 && (
-            <div className="rounded-lg border border-warning-border bg-warning-subtle p-3">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-warning">
+            <div className="rounded-control border border-warning-border bg-warning-subtle p-4">
+              <p className="flex items-center gap-2 text-xs font-medium text-warning">
                 <TriangleAlertIcon aria-hidden="true" className="size-4" />
                 Anomalies détectées
               </p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-foreground-secondary">
+              <ul className="mt-2 list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
                 {anomalies.map((a) => (
                   <li key={a}>{ANOMALY_LABELS[a]}</li>
                 ))}
@@ -476,7 +476,7 @@ export function EvidencePanel({
             ) : (
               <div className="mt-2">
                 {item.evidence ? (
-                  <div className="whitespace-pre-wrap rounded-lg border border-border bg-surface-subtle px-3 py-2.5 text-sm leading-relaxed text-foreground-secondary">
+                  <div className="whitespace-pre-wrap rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm leading-relaxed text-foreground-secondary">
                     {item.evidence}
                   </div>
                 ) : (
@@ -492,7 +492,7 @@ export function EvidencePanel({
         {requiresLocalizedProof && !verificationReadiness.canVerify ? (
           <div
             id={verificationStatusId}
-            className="mx-4 mb-3 rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-foreground-secondary"
+            className="mx-4 mb-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-xs text-foreground-secondary"
             role="status"
           >
             <span className="font-semibold">
@@ -504,7 +504,7 @@ export function EvidencePanel({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-4">
           <span className="text-micro text-muted-foreground">
             ← → naviguer · Échap fermer
           </span>

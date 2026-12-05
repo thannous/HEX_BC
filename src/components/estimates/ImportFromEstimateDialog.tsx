@@ -254,7 +254,7 @@ export function ImportFromEstimateDialog({
               </div>
             ) : null}
             {selectedSource ? (
-              <div className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-foreground-secondary">
+              <div className="rounded-control border border-border bg-surface-subtle p-4 text-sm text-foreground-secondary">
                 <p className="font-medium text-foreground">
                   {formatSourceLabel(selectedSource)}
                 </p>
@@ -280,7 +280,7 @@ export function ImportFromEstimateDialog({
             ) : null}
             {!isLoadingSections && !sectionsError && sections.length > 0 ? (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <p id="import-estimate-sections-hint" className="text-sm text-foreground-secondary">
                     Sélectionnez une ou plusieurs sections à importer.
                   </p>
@@ -301,14 +301,14 @@ export function ImportFromEstimateDialog({
                   </label>
                 </div>
                 <div
-                  className="max-h-72 overflow-y-auto rounded-lg border border-border"
+                  className="max-h-72 overflow-y-auto rounded-control border border-border"
                   role="group"
                   aria-labelledby="import-estimate-sections-hint"
                 >
                   {sections.map((section) => (
                     <label
                       key={section.id}
-                      className="flex cursor-pointer items-center justify-between gap-3 border-b border-border-subtle px-4 py-3 text-sm last:border-b-0 hover:bg-surface-subtle"
+                      className="flex cursor-pointer items-center justify-between gap-4 border-b border-border-subtle px-4 py-4 text-sm last:border-b-0 hover:bg-surface-subtle"
                     >
                       <span className="inline-flex min-w-0 items-center gap-2">
                         <input
@@ -335,7 +335,7 @@ export function ImportFromEstimateDialog({
                     </label>
                   ))}
                 </div>
-                <div className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-foreground-secondary">
+                <div className="rounded-control border border-border bg-surface-subtle p-4 text-sm text-foreground-secondary">
                   Sélection : {selectedSummary.sectionCount} section(s),{" "}
                   {selectedSummary.lineCount} ligne(s), total HT{" "}
                   {formatEUR(selectedSummary.totalHtCents)}.
@@ -347,7 +347,7 @@ export function ImportFromEstimateDialog({
 
         {step === 3 ? (
           <DialogBody>
-            <div className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-foreground-secondary">
+            <div className="rounded-control border border-border bg-surface-subtle p-4 text-sm text-foreground-secondary">
               <p className="font-medium text-foreground">
                 Récapitulatif
               </p>
@@ -368,11 +368,11 @@ export function ImportFromEstimateDialog({
               {IMPORT_MODE_OPTIONS.map((option) => (
                 <label
                   key={option.value}
-                  className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-surface-subtle"
+                  className="flex cursor-pointer items-start gap-4 rounded-control border border-border p-4 text-sm has-[:checked]:border-primary has-[:checked]:bg-surface-subtle"
                 >
                   <input
                     type="radio"
-                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                    className="mt-1 size-4 shrink-0 accent-primary"
                     name="import-mode"
                     value={option.value}
                     checked={mode === option.value}

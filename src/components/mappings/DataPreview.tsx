@@ -69,10 +69,10 @@ export function DataPreview({
   return (
     <section
       aria-labelledby="mapping-preview-title"
-      className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface shadow-card"
+      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
     >
-      <div className="border-b border-border px-4 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b border-border px-card py-section-y">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 id="mapping-preview-title" className="text-sm font-semibold text-foreground">
               Aperçu des données mappées
@@ -104,10 +104,10 @@ export function DataPreview({
         </div>
       </div>
 
-      <div className="grid gap-3 border-b border-border px-4 py-4 sm:grid-cols-3 sm:px-6">
+      <div className="grid gap-4 border-b border-border px-card py-section-y sm:grid-cols-3">
         <div
           className={cn(
-            "rounded-lg border px-4 py-3",
+            "rounded-control border px-4 py-4",
             validation?.is_valid ? "border-success-border bg-success-subtle" : "border-border bg-surface-subtle"
           )}
         >
@@ -121,13 +121,13 @@ export function DataPreview({
             {validation ? (validation.is_valid ? "Prêt à enregistrer" : "Mapping en cours…") : "—"}
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-surface-subtle px-4 py-3">
+        <div className="rounded-control border border-border bg-surface-subtle px-4 py-4">
           <p className="text-micro uppercase tracking-wide text-muted-foreground">Champs à compléter</p>
           <p className="mt-1 text-sm font-semibold text-foreground">
             {validation ? validation.missing_required_fields.length : "—"}
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-surface-subtle px-4 py-3">
+        <div className="rounded-control border border-border bg-surface-subtle px-4 py-4">
           <p className="text-micro uppercase tracking-wide text-muted-foreground">Doublons</p>
           <p className="mt-1 text-sm font-semibold text-foreground">
             {duplicates ? duplicates.total_groups : "—"}
@@ -225,7 +225,7 @@ export function DataPreview({
       </div>
 
       {duplicates ? (
-        <div className="border-t border-border px-4 py-4 text-xs text-muted-foreground sm:px-6">
+        <div className="border-t border-border px-card py-section-y text-xs text-muted-foreground">
           {duplicates.total_groups > 0
             ? `${plural(duplicates.total_groups, "groupe de doublons détecté", "groupes de doublons détectés")}, ${plural(duplicates.total_rows_impacted, "ligne impactée", "lignes impactées")}.`
             : "Aucun doublon détecté sur les lignes analysées."}

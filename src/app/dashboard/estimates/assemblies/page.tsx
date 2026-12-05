@@ -249,7 +249,7 @@ export default function EstimateAssembliesPage() {
         }
       />
 
-      <div className="flex flex-col gap-3 empty:hidden">
+      <div className="flex flex-col gap-4 empty:hidden">
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {loadError ? <Alert variant="danger">{loadError.message}</Alert> : null}
@@ -258,7 +258,7 @@ export default function EstimateAssembliesPage() {
       <Card className={reading.libraryFrame}>
         <div className={reading.libraryToolbar}>
           <div className={reading.librarySearch}>
-            <FieldLabel htmlFor="assembly-search" className="mb-1.5">
+            <FieldLabel htmlFor="assembly-search" className="mb-2">
               Rechercher
             </FieldLabel>
             <div className="relative">
@@ -269,7 +269,7 @@ export default function EstimateAssembliesPage() {
               <Input
                 id="assembly-search"
                 type="search"
-                className="pl-9"
+                className="pl-8"
                 placeholder="Nom ou description"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}

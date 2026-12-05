@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { cn } from "@/lib/utils";
 
 type SignaturePadProps = {
@@ -16,7 +17,7 @@ type Point = { x: number; y: number };
 type Stroke = { width: number; points: Point[] };
 
 // Encre de l'image PNG exportée (donnée de la signature, pas un style d'interface).
-const INK_COLOR = "#1e3a5f";
+const INK_COLOR = DESIGN_TOKENS.brandBlue;
 const LINE_WIDTH = 2;
 const CANVAS_HEIGHT = 150;
 
@@ -239,7 +240,7 @@ export function SignaturePad({
       <div
         ref={containerRef}
         className={cn(
-          "relative overflow-hidden rounded-lg border",
+          "relative overflow-hidden rounded-control border",
           disabled ? "border-border bg-muted" : "border-border-strong bg-surface-subtle"
         )}
       >

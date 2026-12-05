@@ -9,6 +9,7 @@ import {
   Section,
   Text,
 } from "@react-email/components";
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
 
 export type ApprovalReviewRequestEmailProps = {
   reviewerName: string;
@@ -20,8 +21,6 @@ export type ApprovalReviewRequestEmailProps = {
   ruleLabels: string[];
 };
 
-const BRAND_BLUE = "#1e3a5f";
-const BRAND_ORANGE = "#e8732f";
 
 export function ApprovalReviewRequestEmailTemplate({
   reviewerName,
@@ -93,7 +92,7 @@ export function ApprovalReviewRequestEmailTemplate({
 }
 
 const bodyStyle: React.CSSProperties = {
-  backgroundColor: "#f4f4f5",
+  backgroundColor: DESIGN_TOKENS.background,
   fontFamily:
     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   margin: 0,
@@ -101,21 +100,21 @@ const bodyStyle: React.CSSProperties = {
 };
 
 const containerStyle: React.CSSProperties = {
-  backgroundColor: "#ffffff",
+  backgroundColor: DESIGN_TOKENS.surface,
   maxWidth: "600px",
   margin: "40px auto",
   borderRadius: "8px",
   overflow: "hidden",
-  border: "1px solid #e4e4e7",
+  border: `1px solid ${DESIGN_TOKENS.border}`,
 };
 
 const headerStyle: React.CSSProperties = {
-  backgroundColor: BRAND_BLUE,
+  backgroundColor: DESIGN_TOKENS.brandBlue,
   padding: "24px 32px",
 };
 
 const logoTextStyle: React.CSSProperties = {
-  color: "#ffffff",
+  color: DESIGN_TOKENS.onDark,
   fontSize: "18px",
   fontWeight: 700,
   margin: 0,
@@ -126,7 +125,7 @@ const contentStyle: React.CSSProperties = {
 };
 
 const titleStyle: React.CSSProperties = {
-  color: BRAND_BLUE,
+  color: DESIGN_TOKENS.brandBlue,
   fontSize: "22px",
   fontWeight: 700,
   marginTop: "28px",
@@ -134,14 +133,14 @@ const titleStyle: React.CSSProperties = {
 };
 
 const introStyle: React.CSSProperties = {
-  color: "#3f3f46",
+  color: DESIGN_TOKENS.foregroundSecondary,
   fontSize: "15px",
   lineHeight: "1.6",
   marginTop: 0,
 };
 
 const sectionLabelStyle: React.CSSProperties = {
-  color: BRAND_ORANGE,
+  color: DESIGN_TOKENS.brandBlue,
   fontSize: "13px",
   fontWeight: 700,
   textTransform: "uppercase",
@@ -150,7 +149,7 @@ const sectionLabelStyle: React.CSSProperties = {
 };
 
 const messageStyle: React.CSSProperties = {
-  color: "#3f3f46",
+  color: DESIGN_TOKENS.foregroundSecondary,
   fontSize: "15px",
   lineHeight: "1.6",
   whiteSpace: "pre-line",
@@ -158,7 +157,7 @@ const messageStyle: React.CSSProperties = {
 };
 
 const listItemStyle: React.CSSProperties = {
-  color: "#3f3f46",
+  color: DESIGN_TOKENS.foregroundSecondary,
   fontSize: "14px",
   lineHeight: "1.5",
   marginTop: 0,
@@ -166,12 +165,12 @@ const listItemStyle: React.CSSProperties = {
 };
 
 const hrStyle: React.CSSProperties = {
-  borderColor: "#e4e4e7",
+  borderColor: DESIGN_TOKENS.border,
   margin: "24px 32px",
 };
 
 const footerStyle: React.CSSProperties = {
-  color: "#71717a",
+  color: DESIGN_TOKENS.mutedForeground,
   fontSize: "12px",
   lineHeight: "1.5",
   marginBottom: "28px",

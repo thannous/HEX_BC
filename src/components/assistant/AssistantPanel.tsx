@@ -81,7 +81,7 @@ const NEW_THREAD = "";
  */
 export function AnswerText({ text, streaming, projectId, verified }: { text: string; streaming: boolean; projectId?: string; verified: boolean }) {
   return (
-    <p className="whitespace-pre-wrap break-words text-[13px] leading-[1.45] text-foreground">
+    <p className="whitespace-pre-wrap break-words text-sm leading-reading text-foreground">
       {splitAssistantText(text, streaming).map((part, index) => {
         if (part.type === "text") return part.value;
         if (part.type === "line") {
@@ -120,13 +120,13 @@ function ActivityList({ activity, running }: { activity: AssistantActivity[]; ru
   return (
     <ul className="space-y-1 text-xs text-muted-foreground" data-testid="assistant-activity">
       {activity.map((entry, index) => (
-        <li key={`${entry.name}-${index}`} className="flex items-center gap-1.5">
+        <li key={`${entry.name}-${index}`} className="flex items-center gap-2">
           {entry.ok ? <Check aria-hidden="true" className="size-3" /> : <X aria-hidden="true" className="size-3" />}
           <span>{entry.activity}{entry.ok ? "" : " (refusée)"}</span>
         </li>
       ))}
       {running ? (
-        <li className="flex items-center gap-1.5">
+        <li className="flex items-center gap-2">
           <Spinner className="size-3" aria-label="En cours" />
           <span>{running}…</span>
         </li>
@@ -417,24 +417,24 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
     />
   );
   const composer = (controls: VoiceControls) => embedded ? (
-    <form hidden={controls.active} onSubmit={submit} className="mx-3 mb-3 mt-2.5 shrink-0 space-y-1 rounded-[16px] border border-border bg-surface px-2.5 py-2 focus-within:border-border-strong">
+    <form hidden={controls.active} onSubmit={submit} className="mx-4 mb-4 mt-2 shrink-0 space-y-1 rounded-card border border-border bg-surface px-2 py-2 focus-within:border-border-strong">
       <AssistantContextChip label={assistantContextChip({ help: false, line: selectedLine, page: voiceContext ? assistantPageForPath(voiceContext) : undefined })} />
       <Textarea ref={inputRef}
         value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown}
         aria-label="Votre question" placeholder="Écrivez votre message…" rows={1} maxLength={4000} autoFocus
-        className="max-h-32 min-h-9 resize-none rounded-none border-0 bg-transparent px-0.5 pb-2 pt-1.5 text-[13px] leading-[1.45] shadow-none focus-visible:ring-0"
+        className="max-h-32 min-h-9 resize-none rounded-none border-0 bg-transparent px-1 pb-2 pt-2 text-sm leading-reading shadow-none focus-visible:ring-0"
         data-testid="assistant-input"
       />
       {controls.notice}
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 text-[11.5px] text-muted-foreground" role="status">{statusText}</p>
+        <p className="min-w-0 flex-1 text-xs text-muted-foreground" role="status">{statusText}</p>
         <AssistantAiSettingsMenu docked />
         {controls.mic}
         {sendControl}
       </div>
     </form>
   ) : (
-    <form hidden={controls.active} onSubmit={submit} className="shrink-0 space-y-2 border-t border-border bg-surface p-3">
+    <form hidden={controls.active} onSubmit={submit} className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
       {options && settings ? (
         <AiRequestSettings
           sources={options.sources} defaultSource={options.defaultSource} value={settings} onChange={setChoice}
@@ -463,12 +463,12 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
     <aside ref={root}
       id="assistant-panel"
       aria-label="Assistant de chiffrage"
-      className={embedded ? cn("flex max-h-[min(62dvh,38rem)] min-h-0 w-full flex-col bg-surface text-[13px] leading-[1.45] text-foreground", DOCK_THEME)
-        : "fixed bottom-0 right-0 top-[60px] z-40 flex w-full flex-col border-l border-border bg-surface shadow-xl lg:w-[420px]"}
+      className={embedded ? cn("flex max-h-[min(62dvh,38rem)] min-h-0 w-full flex-col bg-surface text-sm leading-reading text-foreground", DOCK_THEME)
+        : "fixed bottom-(--shell-bottom-offset) right-0 top-(--shell-top-offset) z-40 flex w-full flex-col border-l border-border bg-surface shadow-xl lg:w-(--assistant-panel-width)"}
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClose(); }}
       data-testid="assistant-panel"
     >
-      <header hidden={voice.active} className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+      <header hidden={voice.active} className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
         <NativeSelect
           size="sm"
           aria-label="Conversation"
@@ -499,14 +499,14 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
 
       {/* Announced once per answer: the streamed text itself would be read word by word. */}
       <p className="sr-only" role="status">{announcement}</p>
-      <div ref={scroller} className={cn("min-h-0 flex-1 space-y-2.5 overflow-y-auto px-[14px] pb-1 pt-3", voice.active && !shownMessages.length && !voice.activities.length && !interaction?.materialCardOpen && "hidden")}>
+      <div ref={scroller} className={cn("min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-1 pt-4", voice.active && !shownMessages.length && !voice.activities.length && !interaction?.materialCardOpen && "hidden")}>
         {loading ? <div className="flex justify-center py-6"><Spinner /></div> : null}
         {empty ? (
-          <div className="space-y-3" data-testid="assistant-empty">
+          <div className="space-y-4" data-testid="assistant-empty">
             <p className="text-sm text-foreground-secondary">
               Posez une question sur ce {screen.screen === "takeoff_review" ? "métré" : "devis"} ou sur les pièces du dossier. L’assistant lit vos données et ne modifie rien.
             </p>
-            <div role="group" aria-label="Questions suggérées" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Questions suggérées" className="flex flex-wrap gap-2">
               {SUGGESTIONS[screen.screen].map((suggestion) => (
                 <AssistantChip key={suggestion} disabled={!canSend} onClick={() => void send(suggestion)}>{suggestion}</AssistantChip>
               ))}
@@ -515,7 +515,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
         ) : null}
         {shownMessages.map((message) => message.role === "user" ? (
           <div key={message.id} className="flex justify-end" data-testid="assistant-message-user">
-            <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-[12px] bg-surface-subtle px-2.5 py-1.5 text-[13px] text-foreground">
+            <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-control bg-surface-subtle px-2 py-2 text-sm text-foreground">
               {message.content}
             </p>
           </div>
@@ -534,7 +534,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
             {message.status === "failed" && !failure ? <p className="text-xs text-muted-foreground">Cette réponse n’a pas abouti.</p> : null}
           </div>
         ))}
-        {voice.activities.length ? <ul className="space-y-0.5 text-xs text-muted-foreground">
+        {voice.activities.length ? <ul className="space-y-1 text-xs text-muted-foreground">
           {voice.activities.map((activity, index) => <li key={index}>{activity}</li>)}
         </ul> : null}
         {draft ? (

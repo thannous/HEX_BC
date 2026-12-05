@@ -1,6 +1,6 @@
 .takeoff-analysis-overview {
   display: grid;
-  gap: 16px;
+  gap: var(--space-4);
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -10,10 +10,10 @@
   min-width: 0;
   align-content: start;
   justify-items: start;
-  gap: 14px;
-  padding: clamp(14px, 2vw, 22px);
+  gap: var(--space-4);
+  padding: clamp(var(--space-4), 2vw, var(--space-6));
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 
@@ -29,12 +29,12 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: var(--space-2) var(--space-4);
 }
 
 .takeoff-overview-card-heading h2 {
-  font-size: clamp(16px, 1.65vw, 21px);
-  line-height: 1.3;
+  font-size: clamp(var(--font-size-md), 1.65vw, var(--font-size-xl));
+  line-height: var(--line-height-snug);
   font-weight: 650;
 }
 
@@ -43,8 +43,8 @@
   min-width: 0;
   max-width: 100%;
   min-height: 52px;
-  padding: 10px 12px;
-  border-radius: 7px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-tag);
 }
 
 .takeoff-history-entry[aria-pressed="true"] {
@@ -59,7 +59,7 @@
   appearance: none;
   overflow: hidden;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--muted);
 }
 
@@ -69,8 +69,8 @@
 
 .takeoff-reading-facts {
   display: grid;
-  gap: 14px;
-  padding-top: 14px;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--border);
 }
 
@@ -79,11 +79,11 @@
   min-width: 0;
   grid-template-columns: minmax(5.5rem, 0.9fr) minmax(0, 1.5fr);
   align-items: baseline;
-  gap: 5px 12px;
+  gap: var(--space-1) var(--space-4);
 }
 
-.takeoff-reading-facts dt { font-size: 13px; font-weight: 400; }
-.takeoff-reading-facts dd { margin: 0; font-size: 14px; font-weight: 600; }
+.takeoff-reading-facts dt { font-size: var(--font-size-xs); font-weight: 400; }
+.takeoff-reading-facts dd { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 
 .takeoff-review-points { grid-column: 1 / -1; }
 
@@ -91,11 +91,11 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 14px;
+  font-size: var(--font-size-sm);
 }
 
 .takeoff-review-points-table :is(th, td) {
-  padding: 8px 7px;
+  padding: var(--space-2) var(--space-2);
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }

@@ -119,7 +119,7 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
   const article = known_reference ? lookup.articles.get(known_reference.article_id) : undefined;
   const action = PRICE_ACTION_LABELS[price_action];
   return (
-    <tr className="border-t border-border align-top [&>td]:px-3 [&>td]:py-2.5 [&>th]:px-3 [&>th]:py-2.5">
+    <tr className="border-t border-border align-top [&>td]:px-4 [&>td]:py-2 [&>th]:px-4 [&>th]:py-2">
       <th scope="row" className="w-[30%] text-left font-normal">
         <div className="break-words font-medium">{row.designation ?? "Désignation manquante"}</div>
         {row.supplier_reference && <div className="break-all font-mono text-xs">{row.supplier_reference}</div>}
@@ -179,14 +179,14 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
                     ? target?.reference ? `Catalogue · ${target.reference}` : "Catalogue"
                     : `${peer?.supplier_name ? `${peer.supplier_name} · ` : ""}${proposal.sheet}, ligne ${proposal.row}`}
                 </div>
-                {proposal.gaps.length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
+                {proposal.gaps.length > 0 && <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
                   {proposal.gaps.map((gap) => <li key={gap}>{GAP_LABELS[gap]}</li>)}
                 </ul>}
               </li>;
             })}
           </ul>
         )}
-        {assembly_matches?.length ? <ul className="space-y-0.5">
+        {assembly_matches?.length ? <ul className="space-y-1">
           {assembly_matches.map(({ id, name, unit, unit_mismatch }) => <li key={id} className="break-words">
             Ouvrage · {name}{unit ? ` · ${unit}` : ""}
             {unit_mismatch && <div className="text-xs text-muted-foreground">Unité différente de celle du tarif</div>}
@@ -194,7 +194,7 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
         </ul> : null}
         {row.fragile && <Badge variant="outline" className="my-1">À vérifier</Badge>}
         {(gaps.length > 0 || row.issues.length > 0 || row.fragile) && (
-          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
+          <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
             {row.fragile_reasons.map((reason) => <li key={reason}>{FRAGILE_LABELS[reason]}</li>)}
             {row.issues.map((issue) => <li key={issue}>{ISSUE_LABELS[issue]}</li>)}
             {gaps.map((gap) => <li key={gap}>{GAP_LABELS[gap]}</li>)}
@@ -214,15 +214,15 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
 
 function PreviewGroup({ label, rows, lookup }: { label: string; rows: SupplierBasePlannedRow[]; lookup: PreviewLookup }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-surface">
-      <h2 className="flex items-center gap-2 px-4 py-3 font-semibold">
+    <section className="overflow-hidden rounded-control border border-border bg-surface">
+      <h2 className="flex items-center gap-2 px-4 py-4 font-semibold">
         {label} <Badge variant="outline">{number(rows.length)}</Badge>
       </h2>
       {rows.length > 0 && (
         <div className="overflow-x-auto">
           <table aria-label={label} className="sheet-table w-full min-w-[42rem] table-fixed border-collapse text-sm">
             <thead className="text-left">
-              <tr className="[&>th]:px-3 [&>th]:py-2">
+              <tr className="[&>th]:px-4 [&>th]:py-2">
                 <th scope="col">Ligne source</th>
                 <th scope="col">Prix et conditionnement</th>
                 <th scope="col">Rapprochement et points à vérifier</th>
@@ -301,9 +301,9 @@ export function SupplierBasePreviewForm() {
   const unresolved = preview?.suppliers.flatMap((entry) => entry.resolution === "recognized"
     ? [] : [{ entry, reason: UNRESOLVED_LABELS[entry.resolution] }]) ?? [];
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <form action={pdfFile ? SUPPLIER_PDF_PREVIEW : SUPPLIER_EXCEL_PREVIEW} method="post" encType="multipart/form-data"
-        onSubmit={upload} className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-4">
+        onSubmit={upload} className="flex flex-wrap items-end gap-4 rounded-control border border-border bg-surface p-4">
         <div className="w-full space-y-1 sm:max-w-md">
           <Label htmlFor="supplier-base-file">Classeur Excel ou tarif PDF (4 Mo max.)</Label>
           <Input
@@ -323,9 +323,9 @@ export function SupplierBasePreviewForm() {
             }}
           />
         </div>
-        {pdfFile && <fieldset className="basis-full space-y-3">
+        {pdfFile && <fieldset className="basis-full space-y-4">
           <legend className="sr-only">Tarifs du PDF</legend>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1">
               <Label htmlFor="supplier-pdf-supplier">Fournisseur (obligatoire)</Label>
               <Input id="supplier-pdf-supplier" name="supplier_name" value={pdfSupplierName} maxLength={200} required disabled={pending}

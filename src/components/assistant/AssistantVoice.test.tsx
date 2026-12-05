@@ -80,7 +80,7 @@ it("describes the price on the microphone, folds into the voice bar, adds each w
   await user.click(mic);
   expect(connectAssistantVoice).toHaveBeenCalledWith({ ...input, aiSettings: {
     source: "personal_api_key", model: "key-model", effort: null, connectionId: withKey.keyConnectionId,
-  } }, expect.any(HTMLAudioElement), expect.any(Function), undefined);
+  } }, expect.any(HTMLAudioElement), expect.any(Function), undefined, expect.any(Function));
   expect(screen.getByRole("status")).toHaveTextContent("Connexion du micro");
   expect(screen.queryByRole("button", { name: "Démarrer la voix" })).not.toBeInTheDocument();
   act(() => update({ ...IDLE_VOICE, status: "listening", startedAt: now - 134_400 }));
@@ -146,6 +146,23 @@ it("hands each answer its own readings beyond the last 24 the client keeps", asy
     display!.show({ type: "answer", id: "b", text: "Seconde." });
   });
   expect(onAnswer.mock.calls.map(([answer]) => answer.activities)).toEqual([readings(1, 20), readings(21, 30)]);
+});
+
+// PR 973, Codex review: the pricing round forgets the lines it left before each spoken question, as before a written one.
+it("tells the page's pricing round once per spoken question, when the member starts speaking after the assistant", () => {
+  const question = vi.fn();
+  const display = createVoiceDisplay(vi.fn(), vi.fn(), vi.fn(), question);
+  const media = (type: string, delta?: string) => display.onMedia(JSON.stringify({ type, ...(delta === undefined ? {} : { delta }) }));
+  media("session.input_transcript.delta", "Avant le début");
+  media("session.started");
+  media("session.input_transcript.delta", " ");
+  expect(question).not.toHaveBeenCalled();
+  media("session.input_transcript.delta", "Retiens");
+  media("session.input_transcript.delta", " l’offre Alpha");
+  expect(question).toHaveBeenCalledOnce();
+  media("session.output_transcript.delta", "Je prépare la proposition.");
+  media("session.input_transcript.delta", "Et la suivante ?");
+  expect(question).toHaveBeenCalledTimes(2);
 });
 
 // The focus moves of a start and an end are tested through both panels; here, what only the hook decides.

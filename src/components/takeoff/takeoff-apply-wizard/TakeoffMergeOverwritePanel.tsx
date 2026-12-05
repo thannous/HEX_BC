@@ -30,16 +30,16 @@ export function TakeoffMergeOverwritePanel({ overwrites, sectionLabel }: Readonl
 }>) {
   if (overwrites.length === 0) return null;
   return (
-    <section aria-label={MERGE_OVERWRITE_TITLE} className="space-y-2 rounded-lg border border-danger-border bg-danger-subtle px-4 py-3">
-      <div className="flex items-start gap-3">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-danger" />
+    <section aria-label={MERGE_OVERWRITE_TITLE} className="space-y-2 rounded-control border border-danger-border bg-danger-subtle px-4 py-4">
+      <div className="flex items-start gap-4">
+        <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-danger" />
         <div className="min-w-0 space-y-2 text-sm">
           <h3 className="font-semibold text-foreground">{MERGE_OVERWRITE_TITLE}</h3>
           <p className="text-foreground">
             Sur un devis avec DPGF, l’envoi fusionne avec les lignes de « {sectionLabel} » de même désignation et de même unité :
             leur quantité et leur provenance seraient remplacées, sans choix possible.
           </p>
-          <ul aria-label="Lignes que la fusion écraserait" className="list-disc space-y-1 pl-5 text-foreground">
+          <ul aria-label="Lignes que la fusion écraserait" className="list-disc space-y-1 pl-6 text-foreground">
             {overwrites.map(({ line, sent }) => (
               <li key={line.id} aria-label={line.title ?? "Ligne sans titre"} className="break-words">
                 « {line.title ?? "Ligne sans titre"} » : {measure(line.quantity, lineUnit(line))} →{" "}

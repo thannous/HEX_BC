@@ -105,7 +105,7 @@ export function EstimateTimeline({
   );
 
   return (
-    <Card className="h-fit p-4 sm:p-5">
+    <Card className="h-fit p-card">
       <section aria-labelledby="estimate-timeline-title">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -133,7 +133,7 @@ export function EstimateTimeline({
               aria-hidden="true"
               className="absolute bottom-1 left-[11px] top-1 w-px bg-border"
             />
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {versions.map((version, index) => {
                 const status = version.status as EstimateTimelineStatus;
                 const isCurrent = version.id === currentVersionId;
@@ -157,7 +157,7 @@ export function EstimateTimeline({
                 return (
                   <li
                     key={version.id}
-                    className={cn("relative", isVariant ? "pl-14" : "pl-8")}
+                    className={cn("relative", isVariant ? "pl-12" : "pl-8")}
                   >
                     {isVariant ? (
                       <span
@@ -176,13 +176,13 @@ export function EstimateTimeline({
                     <Link
                       aria-current={isCurrent ? "page" : undefined}
                       className={cn(
-                        "block rounded-lg border px-3 py-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4",
+                        "block rounded-control border px-4 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4",
                         isCurrent ? "border-primary bg-primary/5" : "border-border hover:bg-surface-subtle",
                         isCanceled && "opacity-70 grayscale"
                       )}
                       href={buildVersionHref(version.id, pagination.page)}
                     >
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm font-semibold text-foreground">
@@ -226,7 +226,7 @@ export function EstimateTimeline({
                         </div>
                         <div className="shrink-0 text-left sm:text-right">
                           <p className="text-xs text-muted-foreground">Total HT</p>
-                          <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                             <p className={cn("text-sm font-semibold text-foreground", reading.money)}>
                               {money(version.total_ht_cents)}
                             </p>
@@ -243,7 +243,7 @@ export function EstimateTimeline({
                               </span>
                             ) : null}
                           </div>
-                          <p className="mt-0.5 text-xs text-muted-foreground">Total TTC</p>
+                          <p className="mt-1 text-xs text-muted-foreground">Total TTC</p>
                           <p className={cn("text-sm font-semibold text-foreground", reading.money)}>
                             {money(version.total_ttc_cents)}
                           </p>

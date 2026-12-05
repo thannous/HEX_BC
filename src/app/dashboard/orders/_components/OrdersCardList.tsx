@@ -27,8 +27,8 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
   return (
     <ul className="divide-y divide-border xl:hidden" aria-label="Bons de commande">
       {orders.map((order) => (
-        <li key={order.id} className="p-4 sm:p-5">
-          <div className="flex min-w-0 items-start justify-between gap-3">
+        <li key={order.id} className="p-4 sm:p-6">
+          <div className="flex min-w-0 items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
                 Bon de commande
@@ -43,33 +43,33 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
             <span className={`${statusClass(order.status)} shrink-0`}>{statusLabel(order.status)}</span>
           </div>
 
-          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
             <div className="col-span-2 min-w-0">
               <dt className="text-xs text-muted-foreground">Fournisseur</dt>
-              <dd className="mt-0.5 truncate font-medium text-foreground">{relatedName(order.suppliers)}</dd>
+              <dd className="mt-1 truncate font-medium text-foreground">{relatedName(order.suppliers)}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Chantier</dt>
-              <dd className="mt-0.5 truncate text-foreground-secondary">{relatedName(order.delivery_sites)}</dd>
+              <dd className="mt-1 truncate text-foreground-secondary">{relatedName(order.delivery_sites)}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Création</dt>
-              <dd className="mt-0.5 text-foreground-secondary">{formatOrderDate(order.created_at)}</dd>
+              <dd className="mt-1 text-foreground-secondary">{formatOrderDate(order.created_at)}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Livraison</dt>
-              <dd className="mt-0.5 text-foreground-secondary">{formatOrderDate(order.expected_delivery_date)}</dd>
+              <dd className="mt-1 text-foreground-secondary">{formatOrderDate(order.expected_delivery_date)}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Documents</dt>
-              <dd className="mt-0.5 text-foreground-secondary">{order.devis_count} devis</dd>
+              <dd className="mt-1 text-foreground-secondary">{order.devis_count} devis</dd>
             </div>
           </dl>
 
-          <div className="mt-4 flex items-end justify-between gap-3 border-t border-border-subtle pt-4">
+          <div className="mt-4 flex items-end justify-between gap-4 border-t border-border-subtle pt-4">
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Total HT</p>
-              <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground">
+              <p className="mt-1 font-mono text-base font-semibold tabular-nums text-foreground">
                 {formatEUR(order.total_ht_cents)}
               </p>
             </div>

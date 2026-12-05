@@ -104,7 +104,7 @@ function Setting({ label, children }: { label: string; children: ReactNode }) {
 function Details({ label, title, date, children }: { label: string; title: string; date: string; children: ReactNode }) {
   return (
     <Sheet>
-      <SheetTrigger render={<Button variant="link" size="sm" className="h-auto max-w-full justify-start whitespace-normal px-0 py-0.5 text-left underline" />}>
+      <SheetTrigger render={<Button variant="link" size="sm" className="h-auto max-w-full justify-start whitespace-normal px-0 py-1 text-left underline" />}>
         {label} <ArrowUpRight aria-hidden="true" />
       </SheetTrigger>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
@@ -112,7 +112,7 @@ function Details({ label, title, date, children }: { label: string; title: strin
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>Analyse du {formatTakeoffCompletionDate(date)}</SheetDescription>
         </SheetHeader>
-        <div className="space-y-5 px-4 pb-6">{children}</div>
+        <div className="space-y-6 px-4 pb-6">{children}</div>
       </SheetContent>
     </Sheet>
   );
@@ -124,7 +124,7 @@ function MethodDetails({ analysis, settings }: { analysis: Analysis; settings: T
       {analysis.order ? <p className="font-medium">{analysis.order}</p> : null}
       {settings.methods.length === 0 ? <p className="text-muted-foreground">Aucun réglage de lecture enregistré pour cette analyse.</p> : null}
       {settings.methods.map((method) => (
-        <dl key={JSON.stringify(method)} className="grid grid-cols-2 gap-4 rounded-lg border p-4">
+        <dl key={JSON.stringify(method)} className="grid grid-cols-2 gap-4 rounded-control border p-4">
           <Setting label="Niveau de lecture">{getBusinessLevelLabel(method.level)}</Setting>
           <Setting label="Objectif">{formatTakeoffObjectives(method.objectives ?? method.objective) || "Non renseigné"}</Setting>
           <Setting label="Base de mesure">{method.basis ? BASIS_LABELS[method.basis] : "Non renseignée"}</Setting>
@@ -144,7 +144,7 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
   const source = list.source;
   return (
     <>
-      <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4">
+      <dl className="grid grid-cols-2 gap-4 rounded-control border p-4">
         <Setting label={source.kind === "template" && source.scope ? "Dernier gabarit appliqué" : "Source"}>
           {source.kind === "template" ? source.title : source.kind === "dpgf" ? source.filename ?? "DPGF du dossier" : "Non renseignée"}
         </Setting>
@@ -160,7 +160,7 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
                 <summary className="cursor-pointer font-medium">{family.title} <span className="font-normal text-muted-foreground">· {family.lines.length}</span></summary>
                 <ul className="mt-2 space-y-2 pl-4">
                   {family.lines.map((line, lineIndex) => (
-                    <li key={lineIndex} className="flex justify-between gap-3"><span>{line.label}</span><span className="text-muted-foreground">{line.unit}</span></li>
+                    <li key={lineIndex} className="flex justify-between gap-4"><span>{line.label}</span><span className="text-muted-foreground">{line.unit}</span></li>
                   ))}
                 </ul>
               </details>
@@ -414,7 +414,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
         <header className="takeoff-overview-card-heading"><h2 id="takeoff-overview-history">Historique</h2></header>
         {analyses.length > 0 ? (
           <>
-            <ul className="space-y-2.5">
+            <ul className="space-y-2">
               {analyses.map((analysis) => (
                 <li key={takeoffAnalysisSelectionKey(analysis)}>
                   <Button variant="outline" aria-pressed={analysis === selected}

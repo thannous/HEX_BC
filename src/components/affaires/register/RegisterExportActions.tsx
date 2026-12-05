@@ -87,7 +87,7 @@ export function RegisterExportActions({
         <Ellipsis size={20} aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56 bg-surface text-foreground">
-        <DropdownMenuItem onSelect={handleExport} disabled={isExporting} className="min-h-11 px-3">
+        <DropdownMenuItem onSelect={handleExport} disabled={isExporting} className="min-h-11 px-4">
           <Download size={16} aria-hidden="true" />
           Exporter la revue
         </DropdownMenuItem>

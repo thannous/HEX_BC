@@ -41,7 +41,7 @@ export function TargetedReviewUnit({ designation, unit, disabled, busy, error, s
           <DialogTitle>Corriger l’unité</DialogTitle>
           <DialogDescription>{designation}</DialogDescription>
         </DialogHeader>
-        <form className="space-y-3" onSubmit={async (event) => {
+        <form className="space-y-4" onSubmit={async (event) => {
           event.preventDefault();
           if (!next || next === unit || disabled) return;
           setSubmitted(true);

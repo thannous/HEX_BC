@@ -238,9 +238,9 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
 
       <div
         className={cn(
-          "relative overflow-hidden rounded-lg border-2 border-dashed transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          "relative overflow-hidden rounded-control border-2 border-dashed transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           dragActive
-            ? "border-brand-orange bg-brand-orange/5"
+            ? "border-brand-accent bg-brand-accent/5"
             : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle",
           canManage ? "cursor-pointer" : "cursor-not-allowed opacity-60"
         )}
@@ -276,11 +276,11 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
           }
         }}
       >
-        <div className="flex flex-col items-center px-6 py-10 text-center">
+        <div className="flex flex-col items-center px-6 py-12 text-center">
           <div
             className={cn(
-              "mb-4 flex size-14 items-center justify-center rounded-lg transition-colors",
-              dragActive ? "bg-brand-orange/10 text-brand-orange-dark" : "bg-muted text-muted-foreground"
+              "mb-4 flex size-14 items-center justify-center rounded-control transition-colors",
+              dragActive ? "bg-brand-accent/10 text-brand-accent-dark" : "bg-muted text-muted-foreground"
             )}
           >
             <CloudUploadIcon aria-hidden="true" className="size-7" strokeWidth="1.5" />
@@ -288,21 +288,21 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
           <p className="text-sm font-medium text-foreground-secondary">
             {dragActive ? "Déposez vos fichiers" : "Glissez vos fichiers ici"}
           </p>
-          <p className="mt-1.5 text-sm text-muted-foreground">
+          <p className="mt-2 text-sm text-muted-foreground">
             ou <span className="font-medium text-primary">parcourez</span> votre ordinateur
           </p>
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="mt-4 text-xs text-muted-foreground">
             PDF, images, Excel, emails · Max {MAX_FILE_SIZE_LABEL} par fichier
           </p>
         </div>
       </div>
 
       {hasItems ? (
-        <div className="mt-5 space-y-4">
+        <div className="mt-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
               Fichiers sélectionnés
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-medium text-foreground-secondary">
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-2 text-xs font-medium text-foreground-secondary">
                 {uploadQueue.length}
               </span>
             </h4>
@@ -313,12 +313,12 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
             ) : null}
           </div>
 
-          <ul className="space-y-3">
+          <ul className="space-y-4">
             {uploadQueue.map((item) => (
               <li
                 key={item.id}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg border p-3 transition-colors sm:gap-4 sm:p-4",
+                  "flex items-center gap-4 rounded-control border p-4 transition-colors sm:gap-4 sm:p-4",
                   item.status === "success"
                     ? "border-success-border bg-success-subtle"
                     : item.status === "error"
@@ -326,7 +326,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
                       : "border-border-subtle bg-surface"
                 )}
               >
-                <FileTypeIcon mimeType={item.file.type} filename={item.file.name} className="!h-11 !w-11 !rounded-lg" />
+                <FileTypeIcon mimeType={item.file.type} filename={item.file.name} className="!h-11 !w-11 !rounded-control" />
 
                 <div className="min-w-0 flex-1">
                   {item.status === "pending" ? (
@@ -343,10 +343,10 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
                     <p className="truncate text-sm font-medium text-foreground">{item.customName}</p>
                   )}
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>{formatFileSize(item.file.size)}</span>
                     {item.status === "uploading" ? (
-                      <span className="font-medium text-brand-orange-dark">{item.progress} %</span>
+                      <span className="font-medium text-brand-accent-dark">{item.progress} %</span>
                     ) : null}
                     {item.status === "success" ? (
                       <span className="flex items-center gap-1 font-medium text-success">
@@ -361,7 +361,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
 
                   {item.status === "uploading" ? (
                     <div
-                      className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                      className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted"
                       role="progressbar"
                       aria-label={`Envoi de ${item.customName}`}
                       aria-valuemin={0}
@@ -369,7 +369,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
                       aria-valuenow={item.progress}
                     >
                       <div
-                        className="h-full rounded-full bg-brand-orange transition-[width] duration-300 motion-reduce:transition-none"
+                        className="h-full rounded-full bg-brand-accent transition-[width] duration-300 motion-reduce:transition-none"
                         style={{ width: `${item.progress}%` }}
                       />
                     </div>
@@ -410,13 +410,13 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
       ) : null}
 
       {successCount > 0 ? (
-        <Alert variant="success" className="mt-5">
+        <Alert variant="success" className="mt-6">
           {successCount} fichier{successCount > 1 ? "s" : ""} ajouté{successCount > 1 ? "s" : ""} avec succès
         </Alert>
       ) : null}
 
       {globalError ? (
-        <Alert variant="danger" className="mt-5 whitespace-pre-line">
+        <Alert variant="danger" className="mt-6 whitespace-pre-line">
           {globalError}
         </Alert>
       ) : null}

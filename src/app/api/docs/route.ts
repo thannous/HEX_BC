@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { generateOpenApiDocument } from "@/lib/openapi/generate";
 
 export const runtime = "nodejs";
@@ -62,7 +63,7 @@ function renderSwaggerHtml(specUrl: string, assetsBaseUrl: string): string {
       html, body {
         margin: 0;
         padding: 0;
-        background: #f8fafc;
+        background: ${DESIGN_TOKENS.surfaceSubtle};
       }
 
       #swagger-ui {

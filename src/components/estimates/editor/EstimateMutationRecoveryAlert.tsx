@@ -8,7 +8,7 @@ export function EstimateMutationRecoveryAlert({ recovery }: { recovery: Estimate
   if (!recovery.message) return null;
   return (
     <Alert variant="warning" className="mb-6" data-testid="estimate-editor-alert-batch-recovery">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <span>{recovery.message}</span>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="md"

@@ -19,6 +19,7 @@ import {
 } from "@/hooks/estimate-editor-deletion-history";
 import { computeEstimateLineValues } from "@/lib/estimate-calculations";
 import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
+import { toEngineItemWrite } from "@/lib/estimates/editor-engine";
 import { isRecord } from "@/lib/value-guards";
 import {
   createEstimateItem,
@@ -978,6 +979,31 @@ export function useEstimateEditorItemsController({
     ]
   );
 
+  /** The item a patch makes of `current`: a K FO typed on a v3 line becomes manual, a line's nature and its rules follow. */
+  const patchedItem = useCallback((current: EditorEstimateItem, patch: EstimateEditorItemPatch) => {
+    if (v3Writer && "k_fo" in patch && patch.k_fo !== current.k_fo && !("k_fo_manual" in patch)) {
+      patch = { ...patch, k_fo_manual: true };
+    }
+    let updated: EditorEstimateItem = { ...current, ...patch };
+    if (updated.item_type === "line") {
+      updated.line_nature = resolvePromotedEstimateLineNature(current, patch);
+      updated = normalizePatchedItem(updated);
+    }
+    return updated;
+  }, [normalizePatchedItem, v3Writer]);
+
+  /**
+   * What `patchItem` would make of a line, and the write the save sends for it (TI-746): the pricing round simulates
+   * that very write, then applies the same patch through `patchItem`. Null without the line or the version.
+   */
+  const previewItemPatch = useCallback((itemId: string, patch: EstimateEditorItemPatch) => {
+    const current = getItemsSnapshot().find((item) => item.id === itemId);
+    const versionSnapshot = getVersionSnapshot();
+    if (!current || !versionSnapshot) return null;
+    const updated = patchedItem(current, patch);
+    return { updated, data: toEngineItemWrite(buildItemUpdatePayload(updated), versionSnapshot) };
+  }, [buildItemUpdatePayload, getItemsSnapshot, getVersionSnapshot, patchedItem]);
+
   const patchItem = useCallback(
     async (
       itemId: string,
@@ -994,14 +1020,7 @@ export function useEstimateEditorItemsController({
       const current = snapshot.find((item) => item.id === itemId);
       if (!current) return;
       const previousItem = current;
-      if (v3Writer && "k_fo" in patch && patch.k_fo !== current.k_fo && !("k_fo_manual" in patch)) {
-        patch = { ...patch, k_fo_manual: true };
-      }
-      let updated: EditorEstimateItem = { ...current, ...patch };
-      if (updated.item_type === "line") {
-        updated.line_nature = resolvePromotedEstimateLineNature(current, patch);
-        updated = normalizePatchedItem(updated);
-      }
+      const updated = patchedItem(current, patch);
 
       const operation = beginItemsOperation((previous) =>
         previous.map((item) => (item.id === itemId ? updated : item))
@@ -1071,6 +1090,7 @@ export function useEstimateEditorItemsController({
       isMutationBlocked,
       mutationBlockedMessage,
       normalizePatchedItem,
+      patchedItem,
       pushHistoryCommand,
       reportError,
       setItems,
@@ -1086,10 +1106,12 @@ export function useEstimateEditorItemsController({
       addLine,
       deleteItem,
       patchItem,
+      previewItemPatch,
       recreateItemsFromSnapshots,
       applySiblingOrder,
     }),
     [
+      previewItemPatch,
       addLine,
       addSection,
       applySiblingOrder,

@@ -29,7 +29,7 @@ const LazyColumnMapper = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-lg border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
+      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
         Chargement du mapping…
       </div>
     ),
@@ -149,7 +149,7 @@ export function MappingStep({
 
   if (isLoading) {
     return (
-      <div className="rounded-lg border border-border bg-surface shadow-card p-8 text-center">
+      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center">
         <div className="mx-auto flex items-center justify-center gap-2">
           <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
           <span className="text-sm text-muted-foreground">
@@ -176,7 +176,7 @@ export function MappingStep({
     <div className="space-y-4">
       {templateExactMatch && (
         <div
-          className="rounded-xl border border-success/20 bg-success-subtle px-4 py-3 text-sm text-success"
+          className="rounded-card border border-success/20 bg-success-subtle px-4 py-4 text-sm text-success"
           role="status"
           aria-label={`Mapping applique depuis le template ${templateExactMatch.name}`}
         >
@@ -193,12 +193,12 @@ export function MappingStep({
 
       {autoAdvanced && showMapping && autoValidation?.can_auto_validate && (
         <div
-          className="rounded-xl border border-info/20 bg-info/5 px-4 py-3 text-sm text-foreground-secondary"
+          className="rounded-card border border-info/20 bg-info/5 px-4 py-4 text-sm text-foreground-secondary"
           role="status"
           aria-label="Mapping automatique applique"
         >
           <p className="font-medium">Mapping automatique applique</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Vous avez choisi de modifier le mapping. Vérifiez et ajustez les correspondances ci-dessous.
           </p>
         </div>

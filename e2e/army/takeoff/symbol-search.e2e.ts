@@ -825,7 +825,11 @@ describe("Recherche de symboles par exemple", () => {
       }
       await decide(id);
       if (id === lookalike.markId) {
-        await expect.poll(async () => (await current.getAttribute("data-mark")) !== id).toBe(true);
+        // Removing a sheet's last candidate opens the next sheet, and the shortcut is ignored while it is read.
+        await expect.poll(async () => {
+          const shown = await current.getAttribute("data-mark");
+          return !!shown && shown !== id;
+        }).toBe(true);
         await keep.press("Control+z");
         await expect(current).toHaveAttribute("data-mark", id);
         undoneRemoval = await checkAlignment(id, REVIEW_LOOKALIKE);

@@ -55,7 +55,7 @@ it("shows a suggestion at the threshold and links the review with its treatment 
   expect(within(card).getByRole("heading")).toHaveTextContent("Exigence à arbitrer 1 / 2");
   expect(within(card).getByText("« Calorifuge des réseaux ECS : 30 mm, classe 3. »")).toBeVisible();
   const meter = await within(card).findByRole("status", { name: "Traitement suggéré" });
-  const rows = within(meter).getAllByRole("term").map((term) => [spaced(term.textContent), term.className.includes("font-[650]")]);
+  const rows = within(meter).getAllByRole("term").map((term) => [spaced(term.textContent), term.className.includes("font-semibold")]);
   expect(rows).toEqual([["Chiffré · ligne « Calorifuge ECS DN 50 » (90 %)", true], ["Inclus ailleurs", false], ["Autre lot", false]]);
   expect(within(meter).getAllByRole("definition").map((cell) => spaced(cell.textContent)).filter(Boolean)).toEqual(["82 %", "11 %", "5 %"]);
   expect(suggestAssistantCtppCalls()).toEqual([[owner, versionId, ids[0]]]);
@@ -72,7 +72,7 @@ it("says « À arbitrer » under the threshold and preselects nothing", async ()
     data: suggested([["priced", 0.81], ["included", 0.12], ["excluded", 0.07]], false, { probability: 0.6 }) });
   const card = renderCard(report());
   expect(spaced((await within(card).findByText(/^À arbitrer :/)).textContent)).toBe("À arbitrer : aucune suggestion n’atteint 80 %, rien n’est présélectionné.");
-  expect(within(card).getAllByRole("term")[0].className).not.toContain("font-[650]");
+  expect(within(card).getAllByRole("term")[0].className).not.toContain("font-semibold");
   expect(within(card).getByRole("link", { name: "Arbitrer dans la revue" })).toHaveAttribute("href", requirementPage(`requirementId=${ids[0]}`));
 });
 

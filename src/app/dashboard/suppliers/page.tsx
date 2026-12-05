@@ -317,7 +317,7 @@ export default function SuppliersPage() {
           </DialogHeader>
 
           <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
-            <DialogBody className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <DialogBody className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               <ReferentielFormField
                 ref={nameFieldRef}
                 id="supplier-name"
@@ -496,11 +496,11 @@ export default function SuppliersPage() {
               action={emptyAction}
             />
           ) : (
-            <ul className="grid gap-3 p-3 sm:p-4 lg:grid-cols-2">
+            <ul className="grid gap-4 p-4 sm:p-4 lg:grid-cols-2">
               {displayedSuppliers.map((supplier) => (
                 <li
                   key={supplier.id}
-                  className="min-w-0 rounded-lg border border-border bg-surface p-4"
+                  className="min-w-0 rounded-control border border-border bg-surface p-4"
                 >
                   <h3 className="break-words font-semibold text-foreground">{supplier.name}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
@@ -536,7 +536,7 @@ export default function SuppliersPage() {
                   </div>
 
                   {canEditCatalogueRecord(access, supplier.created_by) ? (
-                    <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-3">
+                    <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
                       <Button
                         variant="outline"
                         size="md"
@@ -555,7 +555,7 @@ export default function SuppliersPage() {
                       </Button>
                     </div>
                   ) : access ? (
-                    <p className="mt-4 border-t border-border-subtle pt-3 text-xs text-muted-foreground">
+                    <p className="mt-4 border-t border-border-subtle pt-4 text-xs text-muted-foreground">
                       {SHARED_BASE_NOTE}
                     </p>
                   ) : null}

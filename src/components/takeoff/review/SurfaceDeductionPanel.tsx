@@ -61,7 +61,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
   const selectedZone = zones.find((zone) => zone.id === zoneId);
   const removing = zones.find((zone) => zone.id === removingId);
 
-  return <section aria-label="Sur la feuille" className="space-y-2 rounded-md border border-border p-2 text-sm">
+  return <section aria-label="Sur la feuille" className="space-y-2 rounded-control border border-border p-2 text-sm">
     <p className="font-medium">{surface.title}</p>
     <p className="text-xs text-muted-foreground">{surface.sheetLabel}</p>
     {!surface.scaleUsable && <p className="text-xs font-medium text-warning">Échelle à revoir · bilan antérieur</p>}
@@ -75,7 +75,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
         </Button>
       </li>)}
     </ul>}
-    {!draft && canEdit && <div className="flex flex-wrap gap-1.5">
+    {!draft && canEdit && <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" disabled={pending || stale || zones.length >= SURFACE_DEDUCTION_LIMITS.zones}
         onClick={() => editor.start("find")}>Déduire une zone</Button>
       {reportTarget && report && report.net_m2 > 0 && <Button type="button" size="sm" variant="outline"
@@ -90,7 +90,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
         ? "Recherche du contour…"
         : draft.mode === "find" ? "Cliquez à l’intérieur de la zone à déduire."
           : "Cliquez sur le plan pour poser les sommets du contour."}</p>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {draft.mode === "find" ? <Button type="button" size="sm" variant="outline" disabled={pending || stale} onClick={editor.trace}>Tracer le contour</Button>
           : <>
             <Button type="button" size="sm" disabled={draft.outline.length < 3 || stale} onClick={editor.closeOutline}>Fermer le contour</Button>
@@ -109,7 +109,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
         <Input id={reasonId} value={draft.reason} maxLength={SURFACE_DEDUCTION_LIMITS.reason} required
           disabled={pending} onChange={(event) => editor.reason(event.target.value)} />
       </div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={pending || stale || !canEdit || !draft.reason.trim()}>Valider la déduction</Button>
         <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={editor.clear}>Annuler</Button>
       </div>
@@ -155,7 +155,7 @@ export function SurfaceDeductionsReport({ surfaces, zoneHref, locate, container 
         <DialogDescription>Surfaces mesurées hors pertes d’achat. Les recouvrements sont comptés une seule fois.</DialogDescription>
       </DialogHeader>
       {open && surfaces.map((surface) => <section key={surface.itemId} aria-label={`${surface.title} · ${surface.sheetLabel}`}
-        className="space-y-2 rounded-md border border-border p-3 text-sm">
+        className="space-y-2 rounded-control border border-border p-4 text-sm">
         <h3 className="font-medium">{surface.title}</h3>
         <p className="text-xs text-muted-foreground">{surface.sheetLabel}</p>
         {!surface.scaleUsable && <p className="text-xs font-medium text-warning">Échelle à revoir · bilan antérieur</p>}

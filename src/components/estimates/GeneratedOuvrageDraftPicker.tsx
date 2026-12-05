@@ -119,8 +119,8 @@ function GeneratedOuvrageDraftPickerSession({
   const busy = disabled || resumingDraftId !== null;
 
   return (
-    <section aria-labelledby={headingId} className="mb-5 space-y-3 border-b border-border pb-5">
-      <div className="flex items-center justify-between gap-3">
+    <section aria-labelledby={headingId} className="mb-6 space-y-4 border-b border-border pb-6">
+      <div className="flex items-center justify-between gap-4">
         <h3 id={headingId} className="text-sm font-semibold">Reprendre un brouillon</h3>
         <Button type="button" variant="ghost" size="sm" disabled={busy || page.status === "loading"} onClick={() => requestPage(null)}>
           Actualiser la liste
@@ -142,11 +142,11 @@ function GeneratedOuvrageDraftPickerSession({
         </Alert>
       ) : null}
       {page.items.length > 0 ? (
-        <ul aria-label="Brouillons à reprendre" className="divide-y divide-border rounded-lg border border-border">
+        <ul aria-label="Brouillons à reprendre" className="divide-y divide-border rounded-control border border-border">
           {page.items.map((item) => {
             const date = dateFormatter.format(new Date(item.createdAt));
             return (
-              <li key={item.draftId} data-testid={`generated-ouvrage-draft-${item.draftId}`} className="flex items-center justify-between gap-3 px-3 py-3">
+              <li key={item.draftId} data-testid={`generated-ouvrage-draft-${item.draftId}`} className="flex items-center justify-between gap-4 px-4 py-4">
                 <div className="min-w-0 space-y-1 text-sm">
                   <p className="font-medium">{SOURCE_LABELS[item.sourceKind]} · {date}</p>
                   <p className="text-muted-foreground">{item.summary.pendingCount === 0 ? "Aucune proposition disponible" : `${item.summary.pendingCount} proposition${item.summary.pendingCount > 1 ? "s" : ""} à traiter`} · {item.summary.insertedCount} déjà insérée{item.summary.insertedCount > 1 ? "s" : ""}</p>

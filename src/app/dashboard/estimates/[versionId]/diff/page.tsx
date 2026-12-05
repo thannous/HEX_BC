@@ -415,7 +415,7 @@ export default async function EstimateDiffPage({
         description={previousDetails ? (
           <>
             {previousVersionLabel}
-            <ArrowRightIcon aria-hidden="true" className="mx-1.5 inline size-3.5 align-[-2px]" />
+            <ArrowRightIcon aria-hidden="true" className="mx-2 inline size-3.5 align-[-2px]" />
             <span className="sr-only">vers</span>
             {currentVersionLabel}
           </>
@@ -436,7 +436,7 @@ export default async function EstimateDiffPage({
           <div className={reading.comparisonTools}>
             <form className={reading.comparisonForm} aria-label="Choisir la version de référence" method="get">
               <div className="min-w-0">
-                <FieldLabel className="mb-1.5" htmlFor="compareSearch">
+                <FieldLabel className="mb-2" htmlFor="compareSearch">
                   Recherche
                 </FieldLabel>
                 <Input
@@ -449,7 +449,7 @@ export default async function EstimateDiffPage({
                 />
               </div>
               <div className="min-w-0">
-                <FieldLabel className="mb-1.5" htmlFor="compare">
+                <FieldLabel className="mb-2" htmlFor="compare">
                   Version à comparer
                 </FieldLabel>
                 <NativeSelect
@@ -566,7 +566,7 @@ export default async function EstimateDiffPage({
           {compareTotalCount > COMPARE_OPTIONS_PAGE_SIZE ? (
             <nav
               aria-label="Pages des versions à comparer"
-              className="mt-3 flex flex-wrap items-center justify-between gap-2"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2"
             >
               <p className="text-xs text-muted-foreground">
                 Versions {compareVisibleStart}–{compareVisibleEnd} sur{" "}
@@ -616,7 +616,7 @@ export default async function EstimateDiffPage({
           ) : null}
 
           {compareParamIsInvalid ? (
-            <Alert variant="warning" className="mt-3">
+            <Alert variant="warning" className="mt-4">
               La version demandée est invalide ou inaccessible : la comparaison porte sur la
               version disponible la plus récente.
             </Alert>

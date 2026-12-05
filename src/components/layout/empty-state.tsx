@@ -30,8 +30,8 @@ export function EmptyState({
     <div
       className={cn(
         "flex flex-col items-center justify-center text-center",
-        variant === "card" && "rounded-lg border border-dashed border-border bg-surface-subtle px-6 py-12",
-        variant === "plain" && "px-6 py-10",
+        variant === "card" && "rounded-control border border-dashed border-border bg-surface-subtle px-6 py-12",
+        variant === "plain" && "px-6 py-12",
         compact && "px-4 py-6",
         className
       )}
@@ -55,7 +55,7 @@ export function EmptyState({
           {description}
         </p>
       ) : null}
-      {action ? <div className={cn("flex flex-wrap justify-center gap-2", compact ? "mt-3" : "mt-5")}>{action}</div> : null}
+      {action ? <div className={cn("flex flex-wrap justify-center gap-2", compact ? "mt-4" : "mt-6")}>{action}</div> : null}
     </div>
   );
 }

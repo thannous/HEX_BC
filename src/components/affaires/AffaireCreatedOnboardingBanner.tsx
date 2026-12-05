@@ -15,7 +15,7 @@ export function AffaireCreatedOnboardingBanner({
   manualEstimateHref,
 }: AffaireCreatedOnboardingBannerProps) {
   return (
-    <div className="mb-4 animate-fade-in rounded-xl border border-primary/20 bg-primary/5 px-5 py-4">
+    <div className="mb-4 animate-fade-in rounded-card border border-primary/20 bg-primary/5 px-6 py-4">
       <div className="flex items-start justify-between gap-4">
         <p className="text-sm font-semibold text-primary">
           Affaire créée ! Voici comment continuer :
@@ -23,15 +23,15 @@ export function AffaireCreatedOnboardingBanner({
         <button
           type="button"
           onClick={onDismiss}
-          className="shrink-0 rounded-md p-1 text-primary/60 transition-colors hover:bg-primary/10 hover:text-primary"
+          className="shrink-0 rounded-control p-1 text-primary/60 transition-colors hover:bg-primary/10 hover:text-primary"
           aria-label="Fermer"
         >
           <XIcon aria-hidden="true" size={16} />
         </button>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <div className="animate-onboarding-pulse rounded-lg border border-primary/20 bg-surface px-4 py-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div className="animate-onboarding-pulse rounded-control border border-primary/20 bg-surface px-4 py-4">
           <p className="text-xs font-semibold text-primary">1</p>
           <p className="mt-1 text-sm font-medium text-foreground">
             Déposez votre dossier
@@ -49,7 +49,7 @@ export function AffaireCreatedOnboardingBanner({
           </button>
         </div>
 
-        <div className="rounded-lg border border-border bg-surface px-4 py-3">
+        <div className="rounded-control border border-border bg-surface px-4 py-4">
           <p className="text-xs font-semibold text-primary">2</p>
           <p className="mt-1 text-sm font-medium text-foreground">
             Continuer en manuel
@@ -66,7 +66,7 @@ export function AffaireCreatedOnboardingBanner({
           </Link>
         </div>
 
-        <div className="rounded-lg border border-border bg-surface px-4 py-3">
+        <div className="rounded-control border border-border bg-surface px-4 py-4">
           <p className="text-xs font-semibold text-primary">3</p>
           <p className="mt-1 text-sm font-medium text-foreground">
             Importer la DPGF

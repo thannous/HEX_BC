@@ -110,7 +110,7 @@ export default function LoginPipeNetwork() {
           </filter>
 
           <linearGradient id="orangePacket" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" style={{ stopColor: "var(--brand-orange-light)" }} />
+            <stop offset="0%" style={{ stopColor: "var(--brand-accent-light)" }} />
             <stop offset="100%" style={{ stopColor: "var(--warning-border)" }} />
           </linearGradient>
 
@@ -125,7 +125,7 @@ export default function LoginPipeNetwork() {
             key={`pipe-${i}`}
             d={d}
             fill="none"
-            className="stroke-white/5"
+            className="stroke-on-dark/5"
             strokeWidth={5}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -138,7 +138,7 @@ export default function LoginPipeNetwork() {
             cx={cx}
             cy={cy}
             r={4}
-            className="fill-white/8"
+            className="fill-on-dark/10"
           />
         ))}
 
@@ -199,8 +199,8 @@ export function LoginPipeEcho() {
     >
       <defs>
         <linearGradient id="rightOrangeFlow" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" style={{ stopColor: "var(--brand-orange)" }} />
-          <stop offset="100%" style={{ stopColor: "var(--brand-orange-light)" }} />
+          <stop offset="0%" style={{ stopColor: "var(--brand-accent)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--brand-accent-light)" }} />
         </linearGradient>
         <linearGradient id="rightBlueFlow" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" style={{ stopColor: "var(--info)" }} />
@@ -213,7 +213,7 @@ export function LoginPipeEcho() {
           <path
             d={d}
             fill="none"
-            className={thin ? "stroke-primary/5" : "stroke-primary/7"}
+            className="stroke-primary/5"
             strokeWidth={thin ? 2 : 2.5}
             strokeLinecap="round"
           />

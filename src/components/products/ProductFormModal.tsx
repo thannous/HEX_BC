@@ -325,7 +325,7 @@ export function ProductFormModal({
   return (
     <Dialog closeOnOutsidePress={false} open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg" showCloseButton={false} className="gap-0 p-0 sm:p-0">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4 sm:px-6 sm:py-5">
+        <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4 sm:px-6 sm:py-6">
           <DialogHeader className="pr-0">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
@@ -342,7 +342,7 @@ export function ProductFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-5 py-5 sm:px-6">
+          <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-6">
             {isDraft ? (
               <Alert variant="warning" id={DRAFT_STATUS_ID}>
                 <p className="font-semibold">
@@ -359,7 +359,7 @@ export function ProductFormModal({
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">Identification</legend>
 
-              <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-2">
                   <FieldLabel htmlFor="product-reference">Référence</FieldLabel>
                   <Input
@@ -421,7 +421,7 @@ export function ProductFormModal({
                 La famille fixe le coefficient FO des lignes de devis. Elle filtre le référentiel, comme la matière.
               </p>
 
-              <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-2 md:col-span-2">
                   <FieldLabel htmlFor="product-supply-type">Famille</FieldLabel>
                   <div className="flex flex-col gap-2 sm:flex-row">
@@ -511,7 +511,7 @@ export function ProductFormModal({
                 Unité et prix de référence
               </legend>
 
-              <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-2">
                   <FieldLabel htmlFor="product-unit">Unité</FieldLabel>
                   <NativeSelect
@@ -577,7 +577,7 @@ export function ProductFormModal({
               open={showTechnicalDetails}
               onToggle={(event) => setShowTechnicalDetails(event.currentTarget.open)}
             >
-              <summary className="flex cursor-pointer list-none items-start justify-between gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-start justify-between gap-4 rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-foreground">
                     Détails techniques (optionnel)
@@ -588,11 +588,11 @@ export function ProductFormModal({
                 </span>
                 <ChevronDownIcon
                   aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+                  className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
                 />
               </summary>
 
-              <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-2">
                   <FieldLabel htmlFor="product-grade">Nuance</FieldLabel>
                   <Input
@@ -630,7 +630,7 @@ export function ProductFormModal({
             {product ? <ProductAliases productId={product.id} /> : null}
 
             {isEditing ? (
-              <label className="flex items-center gap-3 rounded-lg border border-border bg-surface-subtle px-4 py-3 text-sm text-foreground-secondary">
+              <label className="flex items-center gap-4 rounded-control border border-border bg-surface-subtle px-4 py-4 text-sm text-foreground-secondary">
                 <input
                   type="checkbox"
                   className="size-4 accent-primary"
@@ -644,7 +644,7 @@ export function ProductFormModal({
             {localError || error ? <Alert variant="danger">{localError ?? error}</Alert> : null}
           </DialogBody>
 
-          <DialogFooter className="mt-0 border-t border-border px-5 py-4 sm:px-6">
+          <DialogFooter className="mt-0 border-t border-border px-6 py-4 sm:px-6">
             <DialogClose
               disabled={isSaving}
               render={<Button variant="outline" size="lg" />}

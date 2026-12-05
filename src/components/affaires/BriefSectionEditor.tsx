@@ -22,7 +22,7 @@ export function BriefSectionEditor({ section, initial, pending, error, onSave, o
   useEffect(() => { form.current?.querySelector("textarea")?.focus(); }, []);
 
   return (
-    <form className="grid gap-3" ref={form} onSubmit={event => { event.preventDefault(); onSave(items); }}>
+    <form className="grid gap-4" ref={form} onSubmit={event => { event.preventDefault(); onSave(items); }}>
       <fieldset disabled={pending} className="grid min-w-0 gap-2">
         {items.map((item, index) => (
           <div className="flex items-start gap-2" key={index}>

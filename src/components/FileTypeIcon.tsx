@@ -111,92 +111,92 @@ function DefaultFileIcon({ className, style }: IconProps) {
 
 const FILE_TYPE_CONFIG: Record<
   string,
-  { icon: React.FC<IconProps>; color: string; label: string }
+  { icon: React.FC<IconProps>; tone: string; label: string }
 > = {
   "application/pdf": {
     icon: PDFIcon,
-    color: "#ef4444",
+    tone: "bg-danger/5 text-danger",
     label: "PDF",
   },
   "image/jpeg": {
     icon: ImageIcon,
-    color: "#3b82f6",
+    tone: "bg-info/5 text-info",
     label: "Image",
   },
   "image/png": {
     icon: ImageIcon,
-    color: "#3b82f6",
+    tone: "bg-info/5 text-info",
     label: "Image",
   },
   "image/gif": {
     icon: ImageIcon,
-    color: "#3b82f6",
+    tone: "bg-info/5 text-info",
     label: "Image",
   },
   "image/webp": {
     icon: ImageIcon,
-    color: "#3b82f6",
+    tone: "bg-info/5 text-info",
     label: "Image",
   },
   "application/vnd.ms-excel": {
     icon: SpreadsheetIcon,
-    color: "#22c55e",
+    tone: "bg-success/5 text-success",
     label: "Excel",
   },
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
     icon: SpreadsheetIcon,
-    color: "#22c55e",
+    tone: "bg-success/5 text-success",
     label: "Excel",
   },
   "text/csv": {
     icon: SpreadsheetIcon,
-    color: "#22c55e",
+    tone: "bg-success/5 text-success",
     label: "CSV",
   },
   "message/rfc822": {
     icon: EmailIcon,
-    color: "#8b5cf6",
+    tone: "bg-violet/5 text-violet",
     label: "Email",
   },
   "application/vnd.ms-outlook": {
     icon: EmailIcon,
-    color: "#8b5cf6",
+    tone: "bg-violet/5 text-violet",
     label: "Email",
   },
 };
 
 const EXTENSION_CONFIG: Record<
   string,
-  { icon: React.FC<IconProps>; color: string; label: string }
+  { icon: React.FC<IconProps>; tone: string; label: string }
 > = {
   ".eml": {
     icon: EmailIcon,
-    color: "#8b5cf6",
+    tone: "bg-violet/5 text-violet",
     label: "Email",
   },
   ".msg": {
     icon: EmailIcon,
-    color: "#8b5cf6",
+    tone: "bg-violet/5 text-violet",
     label: "Email",
   },
   ".pdf": {
     icon: PDFIcon,
-    color: "#ef4444",
+    tone: "bg-danger/5 text-danger",
     label: "PDF",
   },
   ".xls": {
     icon: SpreadsheetIcon,
-    color: "#22c55e",
+    tone: "bg-success/5 text-success",
     label: "Excel",
   },
   ".xlsx": {
     icon: SpreadsheetIcon,
-    color: "#22c55e",
+    tone: "bg-success/5 text-success",
     label: "Excel",
   },
   ".csv": {
     icon: SpreadsheetIcon,
-    color: "#22c55e",
+    tone: "bg-success/5 text-success",
     label: "CSV",
   },
 };
@@ -215,7 +215,7 @@ function getFileTypeConfig(mimeType: string, filename?: string) {
   if (mimeType.startsWith("image/")) {
     return {
       icon: ImageIcon,
-      color: "#3b82f6",
+      tone: "bg-info/5 text-info",
       label: "Image",
     };
   }
@@ -229,7 +229,7 @@ function getFileTypeConfig(mimeType: string, filename?: string) {
 
   return {
     icon: DefaultFileIcon,
-    color: "#64748b",
+    tone: "bg-muted-foreground/5 text-muted-foreground",
     label: "Fichier",
   };
 }
@@ -244,14 +244,10 @@ export function FileTypeIcon({ mimeType, filename, className = "" }: FileTypeIco
 
   return (
     <div
-      className={`flex flex-shrink-0 items-center justify-center ${sizeClasses} ${className}`}
-      style={{ backgroundColor: `${config.color}12` }}
+      className={`flex flex-shrink-0 items-center justify-center ${config.tone} ${sizeClasses} ${className}`}
       title={config.label}
     >
-      <IconComponent
-        className={iconSizeClasses}
-        style={{ color: config.color }}
-      />
+      <IconComponent className={iconSizeClasses} />
     </div>
   );
 }

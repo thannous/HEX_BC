@@ -50,8 +50,8 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
       <PageHeader title="Gabarits de postes" back={{ href: "/dashboard/profile", label: "Retour au profil" }} />
       <ItemTemplateReadTools tenantId={context.tenantId} userId={context.userId} enabled={webMcp()} />
       {uiAgent() && <UiAgentBridge />}
-      <section aria-labelledby="mes-gabarits" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section aria-labelledby="mes-gabarits" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id="mes-gabarits" className="text-lg font-semibold">Mes gabarits personnels</h2>
           <Link className={buttonVariants()} href={path + "?action=creer"}>Créer un gabarit</Link>
         </div>
@@ -60,7 +60,7 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
             {templates.map(template => (
               <li key={template.id}>
                 <Link href={path + "?gabarit=" + template.id}
-                  className="flex items-center justify-between gap-3 rounded-control px-4 py-3 hover:bg-muted focus-visible:outline-ring">
+                  className="flex items-center justify-between gap-4 rounded-control px-4 py-4 hover:bg-muted focus-visible:outline-ring">
                   <span className="min-w-0 break-words font-medium">{template.title}</span>
                   <span aria-hidden="true" className="shrink-0 text-sm text-muted-foreground">Version {template.revision}</span>
                 </Link>
@@ -69,9 +69,9 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
           </ul>
         ) : <p className="rounded-control border p-4 text-sm text-muted-foreground">Vous n’avez pas encore de gabarit personnel.</p>}
       </section>
-      <section aria-labelledby="gabarit-entreprise" className="space-y-3">
+      <section aria-labelledby="gabarit-entreprise" className="space-y-4">
         <h2 id="gabarit-entreprise" className="text-lg font-semibold">Gabarit de l’entreprise</h2>
-        <div className="space-y-3 rounded-control border p-4">
+        <div className="space-y-4 rounded-control border p-4">
           <p className="font-medium">{company.definition.title} <span className="text-sm font-normal text-muted-foreground">· Version {company.version}</span></p>
           <div className="flex flex-wrap gap-2">
             <Link href={path + "?action=dupliquer"} className={buttonVariants({ variant: "outline" })}>Dupliquer le gabarit d’entreprise</Link>

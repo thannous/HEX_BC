@@ -27,7 +27,7 @@ export function CockpitDecisionSuggestionCard({ projectId, suggestions }: { proj
   }
 
   return (
-    <div className="mb-3 text-sm">
+    <div className="mb-4 text-sm">
       <Button type="button" variant="outline" size="sm" disabled={busy || candidateIds.length === 0} onClick={() => void suggest()}>
         {busy ? "Conseil en cours…" : "Conseiller la prochaine action"}
       </Button>

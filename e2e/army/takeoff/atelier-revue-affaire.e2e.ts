@@ -279,7 +279,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       return null;
     }, density);
     const boundaries = [];
-    for (const [density, threshold] of [["comfortable", 584], ["compact", 576]] as const) {
+    // Both panels (17 + 18 rem) and the zone gap on each side: 16 px comfortable, 8 px compact.
+    for (const [density, threshold] of [["comfortable", 592], ["compact", 576]] as const) {
       await setDensity(density);
       await setFrameWidth(560);
       await activateGeometry();
@@ -520,19 +521,20 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         expect(Math.abs(enlarged.width * 2 - normal.width)).toBeLessThanOrEqual(2);
         expect(enlarged.scrollWidth).toBe(enlarged.width);
         expect(enlarged.pinch).toBe(1);
-        await page.evaluate(setPlanFrameWidth, 585);
+        // One pixel each side of the comfortable threshold (592 px, as above).
+        await page.evaluate(setPlanFrameWidth, 593);
         await page.getByRole("button", { name: new RegExp("^Réseau EF · " + pipe) }).press("Enter");
         const zoomedPosts = page.getByRole("button", { name: "Postes affichés", exact: true });
         const zoomedInspector = page.getByRole("button", { name: "Replier l’inspecteur", exact: true });
         await zoomedPosts.click();
         const widePanels = await page.evaluate(panelLayout);
-        expect(widePanels.frame?.width).toBe(585);
+        expect(widePanels.frame?.width).toBe(593);
         expect(widePanels.gap).toBe(1);
         await zoomedInspector.focus();
-        await page.evaluate(setPlanFrameWidth, 583);
+        await page.evaluate(setPlanFrameWidth, 591);
         await page.locator("#atelier-postes").waitFor({ state: "hidden" });
         const narrowPanels = await page.evaluate(panelLayout);
-        expect(narrowPanels.frame?.width).toBe(583);
+        expect(narrowPanels.frame?.width).toBe(591);
         expect(narrowPanels.posts).toBeNull();
         expect(narrowPanels.inspector).toBeTruthy();
         expect(narrowPanels.focused).toBe("Replier l’inspecteur");

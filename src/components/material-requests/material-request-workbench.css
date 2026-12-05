@@ -1,50 +1,38 @@
-.material-request-page .typo-h1 { font-size: 1.75rem; line-height: 1.2; }
+.material-request-page .typo-h1 { font-size: var(--font-size-2xl); line-height: var(--line-height-tight); }
 .material-request-page { position: relative; }
-.material-request-editor { font-size: 1rem; --primary: #1e3a5f; --warning-subtle: #fff4e8; --warning-border: #f4d4b1; }
-.material-request-editor .mr-quote-files { padding-top: 0.75rem; border-top: 1px solid var(--border); }
-.material-request-editor .mr-quote-files a { display: inline-flex; min-height: 2.5rem; align-items: center; padding: 0.5rem 0.75rem; background: var(--surface-subtle); border-radius: 0.5rem; }
+.material-request-editor { font-size: var(--font-size-md); }
+.material-request-editor .mr-quote-files { padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.material-request-editor .mr-quote-files a { display: inline-flex; min-height: 2.5rem; align-items: center; padding: var(--space-2) var(--space-4); background: var(--surface-subtle); border-radius: var(--radius-control); }
 @media (max-width: 639px) {
-  .material-request-page .typo-h1 { font-size: 1.5rem; }
+  .material-request-page .typo-h1 { font-size: var(--font-size-xl); }
 }
 
-/* Match the selected light mockups without changing the application shell. */
+/* Match the selected light mockups behind the content column, never under the shell. */
 :root:not(.dark) .material-request-page { isolation: isolate; }
 :root:not(.dark) .material-request-page::before {
   content: "";
   position: fixed;
-  inset: 60px 0 0;
+  inset: var(--shell-top-offset) 0 0 var(--shell-inline-start);
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(145deg, #edf2f8 0%, #f8fafc 75%);
-}
-:root:not(.dark) .material-request-editor {
-  --color-primary: #1e3a5f;
-  --color-brand-orange: #b95607;
-  --color-success: #15803d;
-  --color-warning: #a44806;
-  --color-warning-subtle: #fff3e5;
-  --color-warning-border: #f5d9b9;
+  background: linear-gradient(145deg, color-mix(in oklab, var(--primary) 5%, var(--background)) 0%, var(--background) 75%);
 }
 .material-request-editor .mr-quote-card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 .material-request-editor .mr-quote-card > * { margin-block: 0; }
 .material-request-editor .mr-quote-files li {
   align-items: center;
-  padding: 0.25rem 0.75rem;
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control);
   background: var(--surface-subtle);
 }
-.material-request-editor .mr-quote-files a { padding: 0.25rem 0; background: transparent; }
-:root:not(.dark) .material-request-editor .bg-primary { background-color: #1e3a5f; }
-:root:not(.dark) .material-request-editor .bg-brand-orange { background-color: #b95607; }
-:root:not(.dark) .material-request-editor .text-brand-orange { color: #a44806; }
-:root:not(.dark) .material-request-editor [role="tab"][data-selected] { border-bottom-color: #c25a00; }
+.material-request-editor .mr-quote-files a { padding: var(--space-1) 0; background: transparent; }
 :root:not(.dark) .material-request-editor .mr-workspace-choice[aria-pressed="true"],
-:root:not(.dark) .material-request-editor .mr-workbench li[data-inspected="true"] { background-color: #e9f0fc; }
+:root:not(.dark) .material-request-editor .mr-workbench li[data-inspected="true"] { background-color: color-mix(in oklab, var(--primary) 10%, var(--surface)); }
 @media (min-width: 1280px) {
-  .material-request-page { margin-top: -0.75rem; }
+  .material-request-page { margin-top: calc(-1 * var(--space-4)); }
 }
