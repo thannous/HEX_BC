@@ -101,7 +101,7 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   // Seeded without a launch request, this job's tracking list never folds (it folds only beside the request it repeats).
   await expect(ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true })).toContainText(fileName);
   const reviewPath = `/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`;
-  // The review is the next step: the reading card offers it and the next-step card is not repeated.
+  // The review is the next step: the reading card offers it, and the step's card leaves it the control.
   const resultsLink = ui.screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
   await expect(resultsLink).toBeVisible();
   await expect(resultsLink).toHaveAttribute("href", reviewPath);

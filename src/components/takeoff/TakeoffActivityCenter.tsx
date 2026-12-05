@@ -36,6 +36,7 @@ import {
   resolveErrorTitle,
 } from "@/components/takeoff/takeoff-job-list-shared";
 
+import { useAnalysisSettings } from "./TakeoffAnalysisOverview";
 import TakeoffJobsTable from "./TakeoffJobsTable";
 import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
 import { useTakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
@@ -45,6 +46,8 @@ import {
 import { ItemDetailOpenerFocus } from "./item-detail/ItemDetailOpenerFocus";
 import { TakeoffItemTable } from "./item-table/TakeoffItemTable";
 import { isTakeoffReadRefusal, isTakeoffRequestActivityKey, useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
+
+import "./takeoff-activity-center.css";
 import {
   takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey,
 } from "./useTakeoffActivityFeed";
@@ -347,9 +350,9 @@ function TakeoffActivityCenterView({
   const listData = refused ? undefined : listAnswer;
   const lightData = refused ? undefined : requestActivity.data;
   const pageError = summaryError ?? refusal;
-  // Beside a reading card, which control leads (the step's card or the reading's review) waits for the reads that decide
-  // it: a card shown meanwhile could be withdrawn as they arrive, the page jumping and the focus lost with it. Only that
-  // waits: the facts and the way to the plans show at once, and a quiet line stands where the step will.
+  // Beside a reading card, the step waits for the reads that decide it (which control leads: the step's own or the
+  // reading's review). Nothing else waits, and nothing shown meanwhile moves when they settle: the step's card and the
+  // facts stand in their places from the first paint, the card holding the step's room with a loading line.
   const answered = (data: unknown, error: unknown) => data !== undefined || error !== undefined;
   const stepPending = Boolean(analysisOverview) && !pageError && (!answered(summaryAnswer, summaryError)
     || !answered(requestActivity.data, requestActivity.error)
@@ -520,10 +523,15 @@ function TakeoffActivityCenterView({
     standaloneJobs);
   const shownReading = analysisOverview ? shownTakeoffReading(takeoffReadings({ current: lightData?.current ?? null,
     history: readingSources.olders, standaloneJobs: readingSources.standaloneJobs }), searchParams.get(TAKEOFF_ANALYSIS_PARAM)) : undefined;
-  // One place says what to do now. The next step gives way only to a control on screen that goes where it goes: the
-  // reading card's « Ouvrir la revue », one link to the same review of the same analysis. The card would then only repeat
-  // it (its announcement stays mounted); in every other state it leads, under the page's header, and the reading's
-  // review steps back to an outline button.
+  // What comes under the step and its facts (the reading card, the lists) waits, mounted but not shown, until the reads
+  // that shape it have answered: the step's, then the shown reading's settings. It then comes in below what was shown,
+  // and pushes nothing: the page never moves under the person while it settles.
+  const shownSettings = useAnalysisSettings(projectId, viewerKey, stepPending ? undefined : shownReading);
+  const settling = stepPending || (shownReading !== undefined && !answered(shownSettings.settings, shownSettings.error));
+  // One control leads to what to do now. The step's card keeps its place and says the step, but its action gives way to
+  // a control on screen that goes where it goes: the reading card's « Ouvrir la revue », one link to the same review of
+  // the same analysis, which then leads; in every other state the card's action leads and the reading's review steps
+  // back to an outline button.
   const stepHref = nextStep?.action?.kind === "href" ? nextStep.action.href : null;
   const reviewIsNext = !stepPending && !pageError && showTracking && stepHref !== null && shownReading !== undefined
     && takeoffReadingReviewHref(projectId, shownReading) === stepHref;
@@ -603,16 +611,16 @@ function TakeoffActivityCenterView({
 
   return (
     <TakeoffPageStepClaims value={setStepClaims}>
-    <div className="journey-page">
+    <div className="journey-page takeoff-activity-page" data-settling={settling ? "" : undefined}>
       {header}
       {/* Always mounted, so a step that changes by itself is announced even when the card is not shown. The page's one
           live region: the loading lines below are seen, the slow one is announced here. */}
       <p className="sr-only" role="status">{announcement}</p>
-      {reviewIsNext ? null : (
-        <div className="journey-grid">
-          {stepPending ? (
-            <p className="py-6 text-sm text-muted-foreground">{loadingLine}</p>
-          ) : <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
+      {/* Mounted in every state, in the same places: the reads settling change what the card says, never where things
+          stand nor what holds the focus. */}
+      <div className="journey-grid">
+        <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
+          <div className="takeoff-step-room">
             {pageError ? (
               <JourneyNext
                 title={resolveErrorTitle(errorStatus)}
@@ -623,25 +631,27 @@ function TakeoffActivityCenterView({
                   </Button>
                 }
               />
-            ) : nextStep ? (
+            ) : nextStep && !stepPending ? (
               <JourneyNext
                 title={nextStep.title}
                 description={nextStep.description}
-                action={renderNextAction(nextStep.action)}
+                action={reviewIsNext ? (
+                  <p className="text-sm text-muted-foreground">La revue s’ouvre depuis la lecture ci-dessous.</p>
+                ) : renderNextAction(nextStep.action)}
               />
             ) : (
               <div className="journey-panel-body">
                 <p className="text-sm text-muted-foreground">{loadingLine}</p>
               </div>
             )}
-          </JourneyPanel>}
+          </div>
+        </JourneyPanel>
 
-          <JourneyFacts label="Repères des métrés" facts={facts}>
-            <div className="journey-facts-actions">{plansLink}</div>
-            {help}
-          </JourneyFacts>
-        </div>
-      )}
+        <JourneyFacts label="Repères des métrés" facts={facts}>
+          <div className="journey-facts-actions">{plansLink}</div>
+          {help}
+        </JourneyFacts>
+      </div>
       {requestPanel}
       {!analysisOverview && !refused ? <>{itemTable}{itemList}</> : null}
       {/* Give the keyboard back to the control that opened the reading. */}
@@ -653,12 +663,6 @@ function TakeoffActivityCenterView({
           <header className="journey-panel-heading">
             <div className="min-w-0">
               <h2 id="takeoff-tracking-heading">Suivi des analyses</h2>
-              {/* Without the next-step card, its facts become this card's: one line under its title. */}
-              {reviewIsNext ? (
-                <p className="typo-data mt-1 text-muted-foreground" data-testid="takeoff-tracking-facts">
-                  {facts.map(({ label, value }) => `${label} : ${value}`).join(" · ")}
-                </p>
-              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div
@@ -1004,12 +1008,6 @@ function TakeoffActivityCenterView({
               </div>
             )}
           </div>
-          {reviewIsNext ? (
-            <div className="journey-panel-body flex flex-wrap items-start justify-between gap-4 border-t border-border-subtle">
-              {plansLink}
-              {help}
-            </div>
-          ) : null}
         </section>
       ) : null}
 

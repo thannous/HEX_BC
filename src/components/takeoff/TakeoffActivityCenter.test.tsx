@@ -56,12 +56,17 @@ vi.mock("./TakeoffApplicationHistoryTab", () => ({
   default: () => <div>Historique</div>,
 }));
 
-// The reading card has its own tests (TakeoffAnalysisOverview.test.tsx); here only its presence matters.
-const overviewProps = vi.hoisted(() => ({ last: null as null | { reviewLeads?: boolean } }));
-vi.mock("./TakeoffAnalysisOverview", () => ({ TakeoffAnalysisOverview: (props: { reviewLeads?: boolean }) => {
-  overviewProps.last = props;
-  return <p>Lecture affichée</p>;
-} }));
+// The reading card has its own tests (TakeoffAnalysisOverview.test.tsx); here only its presence matters, and whether
+// the shown reading's settings have answered (the page waits for them before showing what is under its step).
+const overviewProps = vi.hoisted(() => ({ last: null as null | { reviewLeads?: boolean }, settingsHeld: false }));
+vi.mock("./TakeoffAnalysisOverview", () => ({
+  TakeoffAnalysisOverview: (props: { reviewLeads?: boolean }) => {
+    overviewProps.last = props;
+    return <p>Lecture affichée</p>;
+  },
+  useAnalysisSettings: (_project: string, _viewer: string, analysis: unknown) =>
+    ({ settings: analysis && !overviewProps.settingsHeld ? {} : undefined, error: undefined, mutate: vi.fn() }),
+}));
 
 // The table of items has its own tests (item-table/TakeoffItemTable.test.tsx).
 vi.mock("./item-table/TakeoffItemTable", () => ({ TakeoffItemTable: () => null }));
@@ -93,7 +98,7 @@ const FAILED_JOB_ID = "a1000000-0000-4000-8000-000000000006";
 /** The launch requests' read when the affaire has none. */
 const NO_REQUEST = fixtureActivityResponse(null);
 
-function renderCenter(input?: {
+type CenterInput = {
   response?: TakeoffActivityCenterResponse;
   /** The list request's answer, when it differs from the summary's. */
   listResponse?: TakeoffActivityCenterResponse;
@@ -110,7 +115,9 @@ function renderCenter(input?: {
   latestJobContext?: TakeoffLatestJobContext;
   /** The reads still on their way: no answer, no error yet. */
   pending?: ("summary" | "current" | "history")[];
-}) {
+};
+
+function mockReads(input?: CenterInput) {
   const waiting = (read: "summary" | "current" | "history") => input?.pending?.includes(read) ?? false;
   useSWRMock.mockImplementation((key: unknown[] | null) => key?.[0] === "takeoff-request-activity" ? {
     // The launch requests of the affaire: none here (TakeoffRequestActivity.test.tsx covers them).
@@ -125,10 +132,11 @@ function renderCenter(input?: {
     error: undefined,
     isLoading: false,
   }));
+}
 
+function centerElement(input?: CenterInput) {
   const withPlanSet = input?.withPlanSet ?? false;
-
-  return render(
+  return (
     <TakeoffActivityCenter
       projectId="project-1"
       versions={[{ id: "version-1", version_number: 1 }]}
@@ -179,10 +187,22 @@ function renderCenter(input?: {
   );
 }
 
+function renderCenter(input?: CenterInput) {
+  mockReads(input);
+  const view = render(centerElement(input));
+  /** The same mount, its reads answered as `next` says. */
+  const settle = (next: CenterInput) => {
+    mockReads(next);
+    view.rerender(centerElement(next));
+  };
+  return { ...view, settle };
+}
+
 describe("TakeoffActivityCenter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     searchParams = new URLSearchParams();
+    overviewProps.settingsHeld = false;
   });
 
   afterEach(() => {
@@ -317,22 +337,26 @@ describe("TakeoffActivityCenter", () => {
       expect(step()).toBeVisible();
       expect(stepLink()).toHaveAttribute("href", reviewA);
       expect(screen.getByRole("complementary", { name: "Repères des métrés" })).toBeInTheDocument();
-      expect(screen.queryByTestId("takeoff-tracking-facts")).toBeNull();
       expect(overviewProps.last?.reviewLeads).toBe(false);
     };
+    // The step's card says the step, and its action gives way to the reading card's « Ouvrir la revue », which leads.
+    const reviewLeads = () => {
+      expect(step()).toBeVisible();
+      const card = screen.getByRole("region", { name: "Métré de l’affaire" });
+      expect(within(card).queryByRole("link")).toBeNull();
+      expect(card).toHaveTextContent("La revue s’ouvre depuis la lecture ci-dessous.");
+      expect(overviewProps.last?.reviewLeads).toBe(true);
+    };
 
-    it("says the reading's review once, by the reading card, when it is the next step", () => {
+    it("says the step in its card and leaves its control to the reading card, when the step is the reading's review", () => {
       renderCenter({ requestActivity, response: withJobs, analysisOverview: true });
       expect(screen.getByText("Lecture affichée")).toBeInTheDocument();
-      expect(overviewProps.last?.reviewLeads).toBe(true);
-      expect(screen.queryByRole("region", { name: "Métré de l’affaire" })).toBeNull();
-      expect(step()).toBeNull();
-      // The step is still announced, and the facts and the way to the plans join the analyses' card.
+      reviewLeads();
+      // The step is announced, and the facts and the way to the plans keep their place.
       expect(screen.getAllByRole("status").some((status) => status.textContent === "Premiers plans prêts à revoir")).toBe(true);
-      const tracking = screen.getByRole("region", { name: "Suivi des analyses" });
-      expect(within(tracking).getByTestId("takeoff-tracking-facts")).toHaveTextContent(
-        "Analyses en cours : 0 · Analyses exploitables : 0 · Jeux de plans : 0");
-      expect(within(tracking).getByRole("link", { name: "Gérer les plans" })).toBeInTheDocument();
+      const facts = screen.getByRole("complementary", { name: "Repères des métrés" });
+      expect(facts).toHaveTextContent("Analyses en cours0Analyses exploitables0Jeux de plans0");
+      expect(within(facts).getByRole("link", { name: "Gérer les plans" })).toBeInTheDocument();
     });
 
     // An older request of the history's page in view (« Plus anciennes »), its plan D ready to review.
@@ -365,8 +389,7 @@ describe("TakeoffActivityCenter", () => {
       // An address naming a reading no page holds: the card shows the newest, the step's own review.
       searchParams = new URLSearchParams("lectureAnalyse=request%3A30000000-0000-4000-8000-000000000008");
       renderCenter({ requestActivity, historyActivity: historyWithOlder, response: withJobs, analysisOverview: true });
-      expect(step()).toBeNull();
-      expect(overviewProps.last?.reviewLeads).toBe(true);
+      reviewLeads();
     });
 
     it("leads with the next-step card when an analysis launched without a request is newer than the request", () => {
@@ -396,7 +419,7 @@ describe("TakeoffActivityCenter", () => {
     it("gives the ink to the list of items while none is saved: the reading's review steps back", () => {
       renderCenter({ response: standalone, analysisOverview: true });
       expect(overviewProps.last?.reviewLeads).toBe(true);
-      expect(screen.queryByRole("heading", { name: "Vérifier le métré proposé" })).toBeNull();
+      expect(within(screen.getByRole("region", { name: "Métré de l’affaire" })).queryByRole("link")).toBeNull();
       cleanup();
       // The list holds the step (no list saved yet): what it blocks comes after it.
       renderCenter({ response: standalone, analysisOverview: true, itemList: <ClaimTakeoffPageStep /> });
@@ -432,10 +455,11 @@ describe("TakeoffActivityCenter", () => {
           searchParams = new URLSearchParams(`lectureAnalyse=request%3A${older.id}`);
           renderCenter({ requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true,
             pending: [...pending] });
-          // Which control leads depends on the read: neither the step's card nor its announcement yet, and the reading's
-          // review does not lead meanwhile.
-          expect(screen.queryByRole("region", { name: "Métré de l’affaire" })).toBeNull();
-          expect(overviewProps.last?.reviewLeads).toBe(false);
+          // Which control leads depends on the read: the step's card stands with a loading line, neither the step nor its
+          // announcement yet, and the reading's review does not lead meanwhile.
+          expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBeVisible();
+          expect(step()).toBeNull();
+          expect(overviewProps.last?.reviewLeads ?? false).toBe(false);
           expect(screen.getAllByRole("status").map((status) => status.textContent)).not.toContain("Premiers plans prêts à revoir");
           // What is known shows at once: the facts and the way to the plans; where the step will stand, a quiet line.
           const facts = screen.getByRole("complementary", { name: "Repères des métrés" });
@@ -454,6 +478,35 @@ describe("TakeoffActivityCenter", () => {
         leads();
         expect(screen.queryByText("Chargement des analyses…")).toBeNull();
       });
+
+    // The settle moves nothing that was shown: the same card, the same facts and the same link keep their places, and
+    // the person who had already moved to « Gérer les plans » keeps the focus, whichever control then leads.
+    it.each([
+      ["the reading's review leads", "review"],
+      ["the step's card leads", "step"],
+    ] as const)("keeps what it showed while the reads were pending, and the focus in it, when %s", (_, outcome) => {
+      if (outcome === "step") searchParams = new URLSearchParams(`lectureAnalyse=request%3A${older.id}`);
+      const settled = { requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true };
+      overviewProps.settingsHeld = true;
+      const view = renderCenter({ ...settled, pending: ["history"] });
+      const card = screen.getByRole("region", { name: "Métré de l’affaire" });
+      const facts = screen.getByRole("complementary", { name: "Repères des métrés" });
+      const plans = within(facts).getByRole("link", { name: "Gérer les plans" });
+      plans.focus();
+      // The step's reads answer; the shown reading's settings still on their way.
+      view.settle(settled);
+      expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBe(card);
+      expect(screen.getByRole("complementary", { name: "Repères des métrés" })).toBe(facts);
+      expect(plans).toHaveFocus();
+      // Then the settings.
+      overviewProps.settingsHeld = false;
+      view.settle(settled);
+      expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBe(card);
+      expect(within(facts).getByRole("link", { name: "Gérer les plans" })).toBe(plans);
+      expect(plans).toHaveFocus();
+      if (outcome === "review") reviewLeads();
+      else leads();
+    });
 
     it("keeps its own loading line without a reading card, where nothing replaces it", () => {
       renderCenter({ analysisOverview: false, pending: ["summary"] });

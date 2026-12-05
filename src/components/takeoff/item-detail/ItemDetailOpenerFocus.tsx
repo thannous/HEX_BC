@@ -81,7 +81,11 @@ export function ItemDetailOpenerFocus({ projectId, viewerKey }: { projectId: str
     const named = readItemTableAddress(new URLSearchParams(window.location.search), PREFIX).focusItemId;
     const restored = (element: Element) => Boolean(named) && element.closest(`[id="poste-ligne-${named}"]`) !== null;
     const selector = opener.control === "label" ? "[data-poste-label-link]" : "[data-poste-detail-link]";
-    const linkOf = () => document.getElementById(`poste-ligne-${opener.itemId}`)?.querySelector<HTMLElement>(selector) ?? null;
+    // A line drawn but not yet shown (the page holds what is under its step while it settles) cannot take the keyboard.
+    const linkOf = () => {
+      const link = document.getElementById(`poste-ligne-${opener.itemId}`)?.querySelector<HTMLElement>(selector) ?? null;
+      return link && link.checkVisibility?.() !== false ? link : null;
+    };
     let done = false;
     const give = () => {
       const link = linkOf();
@@ -106,7 +110,7 @@ export function ItemDetailOpenerFocus({ projectId, viewerKey }: { projectId: str
     const observer = new MutationObserver(() => {
       if (give()) observer.disconnect();
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-settling"] });
     const timer = window.setTimeout(() => {
       pending.current = null;
       observer.disconnect();
