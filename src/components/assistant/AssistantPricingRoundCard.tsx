@@ -5,7 +5,7 @@ import { formatRoundAmount, type PricingRoundController, type PricingRoundPropos
 import { AssistantCard, AssistantCardButton, AssistantCardRows, type AssistantCardRowProps } from "./AssistantCard";
 import { usePricingRoundView } from "./pricing-round-state";
 
-const MUTED = "text-[11.5px] text-(--workbook-composer-muted)";
+const MUTED = "text-xs text-(--workbook-composer-muted)";
 const LABEL = "Tournée de chiffrage";
 
 const day = (value: string | null) => {
@@ -40,7 +40,7 @@ export function AssistantPricingRoundCard({ controller }: { controller: PricingR
   const view = usePricingRoundView(controller);
   if (!view) return null;
   const notice = view.notice
-    ? <p role={view.notice.tone === "refusal" ? "alert" : "status"} className="pt-1.5">{view.notice.text}</p> : null;
+    ? <p role={view.notice.tone === "refusal" ? "alert" : "status"} className="pt-2">{view.notice.text}</p> : null;
   const next = <AssistantCardButton type="button" push disabled={view.busy === "applying"} onClick={() => controller.next()}>Ligne suivante →</AssistantCardButton>;
   const count = view.total ? <>Ligne à chiffrer <span className="tabular-nums">{view.position} / {view.total}</span></> : null;
 
