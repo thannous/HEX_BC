@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AffaireDossierOverview, AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
+import { AffaireDossierOverview } from "@/components/affaires/AffaireDossierOverview";
+import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
 import { affairePageNavigation } from "@/components/affaires/affaire-page-navigation";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";

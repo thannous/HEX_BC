@@ -1,0 +1,266 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import { ArrowRight, Check, Plus } from "lucide-react";
+
+import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
+import { JourneyPanel } from "@/components/journey/JourneyPage";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DefinitionList } from "@/components/ui/definition-list";
+import { NativeSelect } from "@/components/ui/native-select";
+import { NumberedItems } from "@/components/ui/numbered-items";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
+import { formatFileSize } from "@/lib/file-validation";
+import { AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL, AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
+import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
+import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
+import { AFFAIRE_REGISTER_KIND_LABELS, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
+
+import { IntakePlanRevision } from "./IntakePlanRevision";
+import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
+
+/** The dossier shows its first pieces; the drawer holds them all. */
+const VISIBLE_PIECES = 8;
+
+/** A piece's state as the table says it: its sign and its word. */
+const PIECE_STATES: Record<ReturnType<typeof dossierDocumentState>, { sign: StateSignKind; label: string }> = {
+  awaiting_launch: { sign: "manual", label: AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL },
+  review: { sign: "proposed", label: "À vérifier" },
+  valid: { sign: "validated", label: "Validé" },
+  processing: { sign: "manual", label: "En cours" },
+  unavailable: { sign: "blocking", label: "Indisponible" },
+};
+
+const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
+
+/**
+ * The dossier section of the hub: the pieces received as a register table, their classification and state, and
+ * beside them the affaire's brief with what remains to decide before the send.
+ */
+export function AffaireDossierOverview({ workspace, clientName, registerSummary, registerEntries, isReadOnly, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
+  workspace: AffaireIntakeWorkspace | null | undefined;
+  clientName: string | null;
+  registerSummary: AffaireRegisterSummary | null | undefined;
+  registerEntries: AffaireRegisterEntry[];
+  isReadOnly: boolean;
+  onOpenDocuments: () => void;
+  onAddDocuments: () => void;
+  onOpenDocument: (documentId: string) => void;
+  onReviewBrief: () => void;
+  onOpenRegister: () => void;
+}) {
+  const [drafts, setDrafts] = useState<Record<string, AffaireIntakeDocumentKind>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [selection, setSelection] = useState<string[]>([]);
+  const [message, setMessage] = useState("");
+  const [progress, setProgress] = useState("");
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const running = useRef(false);
+  const documents = workspace?.documents ?? [];
+  const visibleDocuments = documents.slice(0, VISIBLE_PIECES);
+  const canManage = !isReadOnly && Boolean(workspace?.canManageDocuments);
+  const selectableDocuments = canManage ? visibleDocuments.filter(canClassifyDossierDocument) : [];
+  const selectedDocuments = selectableDocuments.filter((document) => selection.includes(document.documentId));
+  const allSelected = selectableDocuments.length > 0 && selectedDocuments.length === selectableDocuments.length;
+  const selectionNeedsCategory = selectedDocuments.some((document) => (drafts[document.documentId] ?? document.detectedCategory) === "a_classer");
+  const brief = workspace?.briefDraft;
+  const critical = registerEntries.filter((entry) => entry.severity === "critical" && ["open", "clarify_with_client"].includes(entry.status));
+  const criticalCount = registerSummary?.criticalOpenCount ?? 0;
+  const briefLabel = brief?.status === "confirme" ? "Confirmé" : brief ? "À confirmer" : "À préparer";
+  const scope = brief?.lots.length ? brief.lots.join(", ") : brief?.scope[0] || "À préciser à partir des pièces reçues";
+  function classify(items: DossierDocument[]) {
+    if (!workspace || !canManage || pending || running.current || items.length === 0 || items.some((document) =>
+      !canClassifyDossierDocument(document) || (drafts[document.documentId] ?? document.detectedCategory) === "a_classer")) return;
+    running.current = true;
+    setErrors({});
+    setMessage("");
+    startTransition(async () => {
+      const successful: string[] = [];
+      const failures: Record<string, string> = {};
+      try {
+        for (const [index, document] of items.entries()) {
+          setSubmittedId(document.documentId);
+          setProgress(`Validation ${index + 1} sur ${items.length}…`);
+          try {
+            await reclassifyAffaireDocument({
+              projectId: workspace.projectId, documentId: document.documentId,
+              category: drafts[document.documentId] ?? document.detectedCategory,
+            });
+            successful.push(document.documentId);
+          } catch (cause) {
+            failures[document.documentId] = cause instanceof Error ? cause.message : "Enregistrement interrompu. Réessayez.";
+          }
+        }
+        startTransition(() => {
+          setDrafts((prior) => Object.fromEntries(Object.entries(prior).filter(([id]) => !successful.includes(id))));
+          setSelection((prior) => prior.filter((id) => !successful.includes(id)));
+          setErrors(failures);
+          // Each classification re-renders the page in its own response: a refresh after them held
+          // the saved state back until its own render had landed (TI-722).
+          setMessage(successful.length === 1 ? "Classification enregistrée." : successful.length > 1 ? `${successful.length} classifications enregistrées.` : "");
+        });
+      } finally {
+        running.current = false;
+        setSubmittedId(null);
+        setProgress("");
+      }
+    });
+  }
+  const readOnlyPieces = isReadOnly || !workspace?.canManageDocuments;
+  const status = pending || message ? <p className="affaire-dossier-note" role="status">{pending ? progress || "Enregistrement de la classification…" : message}</p> : null;
+  const missingPlans = workspace?.missingPieces.some((piece) => piece.code === "missing_plans");
+  return (
+    <section aria-label="Dossier de l'affaire" className="affaire-dossier">
+      <JourneyPanel
+        headingId="affaire-dossier-pieces-title"
+        title="Pièces du dossier"
+        actions={workspace ? <>
+          <span className="typo-meta">{plural(documents.length, "pièce", "pièces")}</span>
+          <Button variant="outline" size="lg" onClick={readOnlyPieces ? onOpenDocuments : onAddDocuments}>
+            <Plus aria-hidden="true" />{readOnlyPieces ? "Consulter les pièces" : "Ajouter des pièces"}
+          </Button>
+        </> : null}
+      >
+        {canManage && workspace ? <SupplierDocumentsHint className="affaire-dossier-hint" /> : null}
+        {documents.length > 0 ? (
+          <div className="table-scroll">
+            <table className="register-table affaire-pieces-table" data-register="synthese" aria-label="Documents reçus">
+              <thead>
+                <tr>
+                  {canManage ? <th scope="col" className="affaire-piece-check">
+                    <input type="checkbox" aria-label="Sélectionner les pièces affichées"
+                      checked={allSelected} aria-checked={selectedDocuments.length > 0 && !allSelected ? "mixed" : allSelected}
+                      ref={(input) => { if (input) input.indeterminate = selectedDocuments.length > 0 && !allSelected; }}
+                      disabled={pending || selectableDocuments.length === 0}
+                      onChange={(event) => setSelection(event.target.checked ? selectableDocuments.map((document) => document.documentId) : [])}
+                    />
+                  </th> : null}
+                  <th scope="col">Pièce</th>
+                  <th scope="col">Classification</th>
+                  <th scope="col">État</th>
+                  <th scope="col" data-figure>Taille</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleDocuments.map((document) => {
+                  const category = drafts[document.documentId] ?? document.detectedCategory;
+                  const changed = category !== document.detectedCategory;
+                  const aiConfidence = changed ? null : dossierDocumentAiConfidence(document);
+                  const documentState = dossierDocumentState(document);
+                  // A category changed here is not validated until it is saved.
+                  const state = PIECE_STATES[changed && documentState === "valid" ? "review" : documentState];
+                  const validated = !changed && documentState === "valid";
+                  const editable = !isReadOnly && workspace?.canManageDocuments && canClassifyDossierDocument(document);
+                  const selected = Boolean(editable && selection.includes(document.documentId));
+                  return (
+                    <tr key={document.documentId} aria-selected={canManage ? selected : undefined}>
+                      {canManage ? <td className="affaire-piece-check">
+                        <input type="checkbox" aria-label={`Sélectionner ${document.fileName}`}
+                          checked={selected} disabled={pending || !editable}
+                          onChange={(event) => setSelection((prior) => event.target.checked ? [...prior, document.documentId] : prior.filter((id) => id !== document.documentId))}
+                        />
+                      </td> : null}
+                      <th scope="row" className="affaire-piece-name">
+                        <Button type="button" variant="link" className="affaire-piece-open" onClick={() => onOpenDocument(document.documentId)} disabled={document.isBeingDeleted}>
+                          <OneLine>{document.fileName}</OneLine>
+                        </Button>
+                      </th>
+                      <td>
+                        <span className="affaire-piece-category">
+                          {editable ? <NativeSelect
+                            size="sm"
+                            wrapperClassName="affaire-piece-select"
+                            aria-label={`Catégorie de ${document.fileName}`}
+                            value={category}
+                            disabled={pending}
+                            onChange={(event) => {
+                              const value = event.target.value as AffaireIntakeDocumentKind;
+                              setDrafts((prior) => value === document.detectedCategory
+                                ? Object.fromEntries(Object.entries(prior).filter(([id]) => id !== document.documentId))
+                                : { ...prior, [document.documentId]: value });
+                              setErrors({});
+                              setMessage("");
+                            }}
+                          >
+                            {Object.entries(AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                          </NativeSelect> : <span>{document.isBeingDeleted ? "Suppression en cours" : AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.detectedCategory]}</span>}
+                          {aiConfidence !== null ? <span className="typo-data text-muted-foreground" title="Confiance de l’IA dans la catégorie proposée"><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></span> : null}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="affaire-piece-state">
+                          {errors[document.documentId]
+                            ? <span className="affaire-piece-error" role="alert"><StateSign kind="blocking" /><OneLine>{errors[document.documentId]}</OneLine></span>
+                            : <span className="affaire-piece-state-word"><StateSign kind={state.sign} />{state.label}</span>}
+                          {editable && !validated ? <Button
+                            type="button" variant="outline" size="sm"
+                            aria-label={`Valider la classification de ${document.fileName}`}
+                            disabled={pending || category === "a_classer"}
+                            loading={pending && submittedId === document.documentId}
+                            onClick={() => classify([document])}
+                          ><Check aria-hidden="true" />Valider</Button> : null}
+                        </span>
+                        {workspace && document.planRevisionNotice ? <IntakePlanRevision projectId={workspace.projectId} notice={document.planRevisionNotice}
+                          impacts={document.planRevisionImpacts} className="affaire-piece-revision" /> : null}
+                      </td>
+                      <td data-figure>{typeof document.sizeBytes === "number" ? formatFileSize(document.sizeBytes) : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="affaire-dossier-empty">{workspace ? "Aucune pièce n’est obligatoire. Vous pouvez démarrer le devis sur une page blanche." : "Le dossier ne peut pas être chargé. Actualisez la page pour réessayer."}</p>
+        )}
+        {selectedDocuments.length > 0 || status || documents.length > VISIBLE_PIECES || (documents.length > 0 && missingPlans) ? (
+          <footer className="affaire-dossier-foot">
+            {selectedDocuments.length > 0 ? <div className="affaire-piece-selection" role="group" aria-label="Actions sur les pièces sélectionnées">
+              <strong>{plural(selectedDocuments.length, "pièce sélectionnée", "pièces sélectionnées")}</strong>
+              <Button type="button" variant="outline" size="lg" disabled={pending || selectionNeedsCategory} loading={pending} onClick={() => classify(selectedDocuments)}>
+                <Check aria-hidden="true" />Valider la sélection
+              </Button>
+              <Button type="button" variant="ghost" size="lg" disabled={pending} onClick={() => setSelection([])}>Désélectionner</Button>
+              {selectionNeedsCategory ? <p className="affaire-piece-selection-hint">Choisissez une catégorie pour chaque pièce sélectionnée avant de valider.</p> : null}
+            </div> : null}
+            {status}
+            {documents.length > VISIBLE_PIECES ? <Button variant="link" size="sm" type="button" onClick={onOpenDocuments}>Voir les {documents.length} pièces <ArrowRight aria-hidden="true" /></Button> : null}
+            {documents.length > 0 && missingPlans ? <p className="affaire-dossier-note">Des pièces sont reçues. Vérifiez leur classement si des plans restent signalés manquants.</p> : null}
+          </footer>
+        ) : null}
+      </JourneyPanel>
+      <JourneyPanel
+        headingId="affaire-dossier-brief-title"
+        title="Brief de l’affaire"
+        actions={<Badge variant={brief?.status === "confirme" ? "success" : brief ? "warning" : "neutral"}>{briefLabel}</Badge>}
+      >
+        <div className="journey-panel-body affaire-dossier-brief">
+          <DefinitionList items={[
+            { term: "Périmètre et lots", value: scope, mono: false },
+            { term: "Client", value: clientName || "À confirmer", mono: false, tone: clientName ? "default" : "muted" },
+          ]} />
+          {criticalCount > 0 ? <div className="affaire-dossier-blockers">
+            <h3>À arbitrer avant remise</h3>
+            <NumberedItems label="À arbitrer avant remise" items={critical.slice(0, 3).map((entry) => ({
+              id: entry.id,
+              title: AFFAIRE_REGISTER_KIND_LABELS[entry.kind],
+              tag: <Badge variant="danger">Bloquant</Badge>,
+              sentence: entry.text,
+            }))} />
+            <p className="affaire-dossier-note">{criticalCount} point{criticalCount === 1 ? " critique" : "s critiques"} à traiter avant la remise.</p>
+          </div> : null}
+          <div className="affaire-dossier-brief-actions">
+            <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{isReadOnly ? "Consulter le brief" : "Revoir le brief"}<ArrowRight aria-hidden="true" /></Button>
+            <Button variant="link" size="sm" type="button" onClick={onOpenRegister}>
+              Ouvrir le registre <ArrowRight aria-hidden="true" />
+            </Button>
+            <span className="typo-data text-muted-foreground">{registerSummary ? plural(registerSummary.openQuestionsCount, "point ouvert", "points ouverts") : "Registre indisponible"}</span>
+          </div>
+        </div>
+      </JourneyPanel>
+    </section>
+  );
+}

@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import shellStyles from "@/components/DashboardShell.module.css";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
-import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -51,7 +50,7 @@ import { useBriefSectionReview } from "./useBriefSectionReview";
 import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
-import { AffairePersistedProjectDetails } from "./AffairePersistedProjectDetails";
+import { AffaireHubHeader } from "./AffaireHubHeader";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
 import { PlansMetresCard } from "./PlansMetresCard";
 import {
@@ -89,7 +88,8 @@ import {
 import { XIcon } from "lucide-react";
 
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
-import { AffaireDossierOverview, AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
+import { AffaireDossierOverview } from "./AffaireDossierOverview";
+import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
 import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFeedback";
 import { useAffaireDossier } from "./useAffaireDossier";
@@ -1176,32 +1176,16 @@ export function AffaireHub({
         />
       )}
 
-      {!isReadOnlyReview ? (
-        <div>
-          <AffairePersistedProjectDetails
-            projectId={summary.project.id}
-            initialValues={projectDetailsValues}
-            editing={editingProject}
-            onEditingChange={setEditingProject}
-            editPortalTarget={projectEditorTarget}
-            compact
-            headingContext={<><strong>{journey.stages.find((stage) => stage.key === journey.current)?.label}</strong><span>{summary.currentVersion ? `V${summary.currentVersion.versionNumber} · ${summary.currentVersion.status === "draft" ? "Brouillon" : summary.currentVersion.status === "accepted" ? "Accepté" : summary.currentVersion.status === "sent" ? "Envoyé" : summary.currentVersion.status === "sending" ? "Envoi en cours" : "Archivé"}` : "Aucun devis"}</span></>}
-          />
-        </div>
-      ) : (
-        <>
-          <PageHeader
-            className="mb-4 sm:mb-4"
-            title={summary.project.name}
-          />
-          <Alert variant="info" className="mb-4">
-            <AlertTitle>Mode revue</AlertTitle>
-            <AlertDescription>
-              Consultation uniquement : les actions d&apos;édition sont réservées aux ingénieurs.
-            </AlertDescription>
-          </Alert>
-        </>
-      )}
+      <AffaireHubHeader
+        projectId={summary.project.id}
+        values={projectDetailsValues}
+        stage={journey.stages.find((stage) => stage.key === journey.current)?.label}
+        currentVersion={summary.currentVersion ?? null}
+        readOnlyReview={isReadOnlyReview}
+        editing={editingProject}
+        onEditingChange={setEditingProject}
+        editPortalTarget={projectEditorTarget}
+      />
 
       {importResult && (
         <Alert variant="success" className="mb-4 animate-fade-in">

@@ -52,10 +52,10 @@ export function buildAffaireJourney(input: JourneyInput) {
   const current: JourneyStage = showPurchases && accepted ? "achats"
     : issued ? "remise" : !cadrageReady ? "cadrage" : !canShowOutput ? "etude" : "remise";
   const stages = [
-    { key: "cadrage" as const, label: "Cadrage", description: "Documents, périmètre et brief" },
-    { key: "etude" as const, label: "Étude", description: "Structure, métrés et prix" },
-    { key: "remise" as const, label: "Remise", description: "Validation, PDF et email client" },
-    ...(showPurchases ? [{ key: "achats" as const, label: "Achats", description: "Brouillons de commandes fournisseurs" }] : []),
+    { key: "cadrage" as const, label: "Cadrage" as const, description: "Documents, périmètre et brief" },
+    { key: "etude" as const, label: "Étude" as const, description: "Structure, métrés et prix" },
+    { key: "remise" as const, label: "Remise" as const, description: "Validation, PDF et email client" },
+    ...(showPurchases ? [{ key: "achats" as const, label: "Achats" as const, description: "Brouillons de commandes fournisseurs" }] : []),
   ];
   return { current, stages, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
 }

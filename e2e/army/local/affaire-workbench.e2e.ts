@@ -60,7 +60,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await screen.getByRole("button", "Annuler", { exact: true }).click();
   await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
-  await expect(screen.getByRole("heading", "Préparer le dossier", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toBeVisible();
   const documentButton = screen.getByRole("button", "ARMY-CCTP-reference.txt", { exact: true });
   await expect(documentButton).toBeVisible();
   await documentButton.click();
@@ -81,12 +81,12 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   // The brief is now an exclusive dossier surface. Its URL and visible state
   // must agree in both directions of the browser history, not only on reload.
   await browser.back();
-  await expect(screen.getByRole("heading", "Préparer le dossier", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toBeVisible();
   await expect(brief).not.toBeVisible();
   await browser.forward();
   await expect(brief).toBeVisible();
   await brief.getByRole("button", "Retour au dossier", { exact: true }).click();
-  await expect(screen.getByRole("heading", "Préparer le dossier", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toBeVisible();
   await browser.back();
   await expect(brief).toBeVisible();
   await browser.forward();
@@ -152,7 +152,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${projectId}/demandes-materiel$`));
   await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
   await browser.back();
-  await expect(screen.getByRole("heading", "Préparer le dossier", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toBeVisible();
   // An anchor opened on the same address is an entry the router never wrote. Coming back to it through the history
   // from another page, past a section switched from it, shows the hub again with its brief, not the other page.
   await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier$`));
