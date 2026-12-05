@@ -1684,6 +1684,19 @@
         "Avant l’application, le texte remplacé figurait exactement une fois dans public.commit_estimate_batch, public.atomic_create_estimate_item et public.commit_generated_ouvrages. Après, les trois définitions contiennent le nouveau contrôle des devis à paliers. Propriétaire, SECURITY DEFINER, search_path et droits EXECUTE sont identiques au relevé préalable. Les vérifications se sont limitées à des lectures.",
         "Le conseiller de sécurité donne les mêmes 183 résultats avant et après (45 INFO, 138 WARN)."
       ]
+    },
+    {
+      "date": "2026-12-05",
+      "title": "Devis · conversion ligne ↔ section dans le lot de l’éditeur (PR #988)",
+      "migrations": [
+        "20261205101937_estimate_v1_batch_item_conversion"
+      ],
+      "checks": [
+        "La PR #988 a été fusionnée dans main au commit 148ebac. Les 9 236 octets du SQL correspondent au fichier fusionné (SHA-256 32b299d2f620e654da50483a0dc17ebba31f5ce1d26b593375ca9e679ffe5a0d). https://github.com/thannous/HEX_BC/pull/988",
+        "Le registre partagé est passé de 521 à 522 entrées. La version 20261205112529 contient un seul bloc SQL de même longueur et de même empreinte. L’empreinte des 521 entrées précédentes est inchangée.",
+        "Avant l’application, chacun des huit textes remplacés figurait exactement une fois dans private.canonical_estimate_batch_operations et public.commit_estimate_batch. Après, les deux définitions acceptent item_type et la section convertie reçoit une majoration de 1. Propriétaire, SECURITY DEFINER, search_path et droits EXECUTE sont identiques au relevé préalable. Les vérifications se sont limitées à des lectures.",
+        "Le conseiller de sécurité donne les mêmes 183 résultats avant et après (45 INFO, 138 WARN)."
+      ]
     }
   ]
 }

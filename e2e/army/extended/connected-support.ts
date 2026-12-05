@@ -18,7 +18,10 @@ export function requireConnectedLocal() {
 export async function connectedApi<T>(ui: ConnectedUi, method: "GET" | "POST" | "PATCH", pathname: string, body?: unknown, headers?: Record<string, string>) {
   requireConnectedLocal();
   const response = await apiRequest<Envelope<T>>(ui.browser, method, pathname, body, headers);
-  expect([200, 201, 202]).toContain(response.status);
+  // Name the refused request and its error code: the journey log keeps no network trace.
+  if (![200, 201, 202].includes(response.status)) {
+    throw new Error(`${method} ${pathname} answered ${response.status} ${JSON.stringify(response.body?.error ?? null)}`);
+  }
   expect(response.body.ok).toBe(true);
   return response.body.data;
 }

@@ -80,7 +80,7 @@ export const estimateBatchPreviewSchema = z.strictObject({
   lines: z.array(z.union([
     z.strictObject({ item_id: uuid, before: previewLineAmountsSchema, after: previewLineAmountsSchema.nullable() }),
     z.strictObject({ create_index: z.number().int().nonnegative(), before: z.null(), after: previewLineAmountsSchema.nullable() }),
-  ])).describe("Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus."),
+  ])).describe("Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus. Un élément converti y figure : une section devenue ligne avec des montants avant nuls, une ligne devenue section avec un après nul."),
   total_ht_cents: z.strictObject({ before: cents, after: cents }).describe("Total de la version en centimes HT. Son écart peut inclure une réallocation de remise ou d’arrondi à des lignes hors de l’aperçu."),
 }).describe("Aperçu de l’état enregistré et du résultat du lot. Les références, dont les prix fournisseurs et les taux horaires, peuvent évoluer indépendamment du jeton et faire varier l’écriture réelle.");
 

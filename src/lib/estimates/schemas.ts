@@ -481,7 +481,12 @@ const updateEstimateItemFields = {
 } as const;
 
 const updateEstimateItemDataSchema = z
-  .object({ ...updateEstimateItemFields, assembly_quantity: z.number().finite().min(0).max(999999999.999).optional() })
+  .object({
+    ...updateEstimateItemFields,
+    assembly_quantity: z.number().finite().min(0).max(999999999.999).optional(),
+    // Engine 1 only: a line becomes an empty section, or a section without children a line, in the same transaction.
+    item_type: estimateItemTypeSchema.optional(),
+  })
   .superRefine(rejectEmptyUpdatePayload);
 
 export const updateEstimateItemSchema = z
