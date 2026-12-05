@@ -10,6 +10,7 @@ import { sendVersionOf } from "@/components/takeoff/send-dialog/send-destination
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { NumberedItems } from "@/components/ui/numbered-items";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
@@ -34,7 +35,7 @@ import {
 import { plural } from "@/lib/text/plural";
 
 import { ItemRedistributionPanel } from "./ItemRedistributionPanel";
-import { ItemSendMeasureReview, ItemSendPageDecision, ItemSendPoint } from "./ItemSendChoices";
+import { itemSendMeasureReviewItem, itemSendPageItem, itemSendPointItem } from "./ItemSendChoices";
 import {
   itemSendBlockedNote,
   itemSendCounts,
@@ -407,6 +408,8 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
   // The one line beside the confirmation: why it is disabled, the first reason that holds, or the reassurance before it.
   const note: ReactNode = receipt ? "Le devis s’ouvre sur la ligne écrite."
     : submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
+      // A lost answer may have written: its own message says so, the reassurance would contradict it.
+      : submitError ? null
       : current?.error ? <><StateSign kind="blocking" />L’aperçu n’a pas pu être calculé.</>
         : loading ? "Calcul de l’aperçu de l’envoi…"
           : current?.disagree ? <><StateSign kind="blocking" />Relisez l’aperçu avant de confirmer.</>
@@ -434,9 +437,10 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
           </p>
         ) : null}
         actions={<>
-          <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={submitting}>
-            {receipt ? "Fermer" : "Annuler"}
-          </Button>
+          {/* Once written, the estimate is opening and the send stays locked until it does: only the way to it is left. */}
+          {receipt ? null : (
+            <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
+          )}
           {receipt ? (
             <Link className={buttonVariants({ className: "h-10" })} href={receipt.landing}>Ouvrir le devis</Link>
           ) : blockedLink ? (
@@ -488,25 +492,20 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
           {data && pointCount > 0 ? (
             <TaskSection id="item-send-choices" title={choicesOpen > 0 || measuresUnchecked ? "Choix à faire avant l’envoi" : "Vos choix"}
               count={pointCount}>
-              <div className="flex flex-col">
-                {choicePoints.map((point, index) => (
-                  <ItemSendPoint key={point.key} number={index + 1} point={point} disabled={disabled}
-                    choice={ask.choices.resolutions.get(point.key)?.choice ?? null} onChoose={(choice) => choose(point, choice)} />
-                ))}
-                {pageDecisionPoints.map((point, index) => (
-                  <ItemSendPageDecision key={point.key} number={choicePoints.length + index + 1} point={point} labels={labels}
-                    disabled={disabled} decision={ask.choices.pageDecisions.get(itemSendPageKey(point.page)) ?? null}
-                    leftOut={ask.choices.resolutions.get(point.key)?.choice.kind === "leave_out"}
-                    invalid={invalidFor(point.page)} onNoteTyping={noteTyping}
-                    onFlushNote={(decidedOn, note) => flushNote(point.page, decidedOn, note)}
-                    onDecide={(decision) => decidePage(point, decision)}
-                    onLeaveOut={(leave) => choose(point, leave ? { kind: "leave_out" } : null)} />
-                ))}
-                {data.measure_reviews?.length ? (
-                  <ItemSendMeasureReview number={pointCount} data={data} disabled={submitting} checked={checkedMeasureDigest === data.plan_digest}
-                    onCheckedChange={(checked) => setCheckedMeasureDigest(checked ? data.plan_digest : null)} />
-                ) : null}
-              </div>
+              <NumberedItems label="Choix à faire avant l’envoi" items={[
+                ...choicePoints.map((point) => itemSendPointItem({ point, disabled,
+                  choice: ask.choices.resolutions.get(point.key)?.choice ?? null, onChoose: (choice) => choose(point, choice) })),
+                ...pageDecisionPoints.map((point) => itemSendPageItem({ point, labels, disabled,
+                  decision: ask.choices.pageDecisions.get(itemSendPageKey(point.page)) ?? null,
+                  leftOut: ask.choices.resolutions.get(point.key)?.choice.kind === "leave_out",
+                  invalid: invalidFor(point.page), onNoteTyping: noteTyping,
+                  onFlushNote: (decidedOn, note) => flushNote(point.page, decidedOn, note),
+                  onDecide: (decision) => decidePage(point, decision),
+                  onLeaveOut: (leave) => choose(point, leave ? { kind: "leave_out" } : null) })),
+                ...(data.measure_reviews?.length ? [itemSendMeasureReviewItem({ data, disabled: submitting,
+                  checked: checkedMeasureDigest === data.plan_digest,
+                  onCheckedChange: (checked) => setCheckedMeasureDigest(checked ? data.plan_digest : null) })] : []),
+              ]} />
             </TaskSection>
           ) : null}
           {data?.destination?.kind === "existing_draft" && <ItemRedistributionPanel

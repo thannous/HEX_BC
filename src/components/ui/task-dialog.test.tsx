@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { NumberedPoint, NumberSign } from "@/components/ui/numbered-point";
 import { OneLine } from "@/components/ui/one-line";
 import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
 
@@ -74,25 +73,5 @@ describe("TaskSection", () => {
   it("is named by its title and shows its count beside it", () => {
     render(<TaskSection id="part" title="Ce qui part" count="3 postes"><p>Lavabo</p></TaskSection>);
     expect(screen.getByRole("region", { name: /Ce qui part/ })).toHaveTextContent("3 postes");
-  });
-});
-
-describe("NumberedPoint", () => {
-  it("names a fieldset of choices by its title and tag, the number left to the eye", () => {
-    render(
-      <NumberedPoint as="fieldset" number={2} title="Page 2 : déjà au devis" tag={<span>À trancher</span>}>
-        <label><input type="radio" name="page" />Remplacer</label>
-      </NumberedPoint>,
-    );
-    const group = screen.getByRole("group", { name: "Page 2 : déjà au devis À trancher" });
-    expect(within(group).getByRole("radio", { name: "Remplacer" })).toBeEnabled();
-  });
-
-  it("says a done step in words, never by its check alone", () => {
-    const done = render(<NumberedPoint number={1} state="done" doneLabel="fait" title="Destination" />);
-    expect(done.container).toHaveTextContent(/^fait Destination$/);
-    expect(done.container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    const current = render(<NumberSign value={2} state="current" />);
-    expect(current.container).toHaveTextContent(/^2$/);
   });
 });

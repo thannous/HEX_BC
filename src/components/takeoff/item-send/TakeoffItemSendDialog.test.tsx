@@ -516,6 +516,22 @@ it("reopens a plan sent while its answer was lost as sent, with the way to the l
   expect(screen.getByRole("link", { name: "Ouvrir le devis sur la ligne écrite" })).toHaveAttribute("href", landing);
 });
 
+it("says what was written where the confirmation stood, its one way on being the estimate", async () => {
+  network.confirm.mockResolvedValue({ ...confirmResponse, version_created: false, parts_written: 1, parts_replaced: 0 });
+  const onSent = vi.fn();
+  render(view(onSent));
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  fireEvent.click(sendButton());
+  const landing = `/dashboard/estimates/${version}/edit?focusItemId=${lineA}`;
+  await waitFor(() => expect(network.push).toHaveBeenCalledWith(landing));
+  expect(onSent).toHaveBeenCalledTimes(1);
+  const outcome = screen.getByRole("region", { name: "Résultat de l’envoi" });
+  expect(outcome).toHaveTextContent(/1\s*ligne écrite/);
+  expect(outcome).toHaveTextContent(/DevisV1/);
+  expect(screen.getByRole("link", { name: "Ouvrir le devis" })).toHaveAttribute("href", landing);
+  expect(screen.queryByRole("button", { name: /^(Envoyer|Annuler)/ })).toBeNull();
+});
+
 it("gives a send that ends after the member left the way to the line it wrote", async () => {
   const confirmation = deferred<typeof confirmResponse>();
   network.confirm.mockReturnValue(confirmation.promise);

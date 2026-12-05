@@ -218,10 +218,10 @@ export function ItemSendLines({ lines }: { lines: Preview["lines"] }) {
                       line.pages.length > 0 ? `p. ${line.pages.join(", ")}` : "toutes les pages"].filter(Boolean).join(" · ")}
                   </span>
                 </th>
-                <td className="max-w-[14rem] py-2 align-top">
-                  <span className="block truncate" title={line.title ?? undefined}>
-                    {line.change === "created" ? "À créer" : line.title ?? "Sans titre"}
-                  </span>
+                {/* Wrapped rather than cut: on a phone the three columns share 340 px and a line's title is what the
+                    estimator checks. */}
+                <td className="py-2 align-top whitespace-normal [overflow-wrap:anywhere]">
+                  <span className="block">{line.change === "created" ? "À créer" : line.title ?? "Sans titre"}</span>
                   <span className="block text-muted-foreground">{TARGET_LABELS[line.target]}</span>
                 </td>
                 <td data-figure="" className="py-2 align-top"><LineQuantity line={line} /></td>
