@@ -260,8 +260,8 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
       </td>
       <td>
         <span className="flex flex-wrap items-center gap-x-2">
-          <ItemStateLabel state={line.state} />
-          <ItemUncertainReadings line={line} projectId={projectId} planKey={planKey} query={query} canReview={canReview} />
+          <ItemUncertainReadings line={line} projectId={projectId} planKey={planKey} query={query} canReview={canReview}
+            lead={<ItemStateLabel state={line.state} />} />
         </span>
       </td>
       <td data-figure>{line.coverage.expected > 0 ? `${line.coverage.answered}/${line.coverage.expected}` : null}</td>

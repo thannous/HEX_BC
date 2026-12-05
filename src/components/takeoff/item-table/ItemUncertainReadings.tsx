@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { formatItemCount } from "@/lib/takeoff/item-table-labels";
@@ -7,15 +8,17 @@ import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 
 import { CellDisclosure } from "./CellDisclosure";
 
-export function ItemUncertainReadings({ line, projectId, planKey, query, canReview }: {
+/** The uncertain plans of a line behind one chevron, after the words that lead it on their line (the line's state). */
+export function ItemUncertainReadings({ line, projectId, planKey, query, canReview, lead }: {
   line: ItemTableResponseLine;
   projectId: string;
   planKey: string | null;
   query: URLSearchParams;
   canReview: boolean;
+  lead: ReactNode;
 }) {
   const plans = line.readings.filter((reading) => reading.answer?.outcome === "uncertain" && (!planKey || reading.planKey === planKey));
-  if (!plans.length) return null;
+  if (!plans.length) return lead;
 
   const summary = (reading: (typeof plans)[number]) => {
     const answer = reading.answer!;
@@ -35,9 +38,9 @@ export function ItemUncertainReadings({ line, projectId, planKey, query, canRevi
 
   // One plan in a plan's scope, every uncertain plan otherwise: behind one chevron so the closed row stays one line.
   const own = planKey ? summary(plans[0]) : null;
-  if (planKey && !own) return null;
+  if (planKey && !own) return lead;
   return (
-    <CellDisclosure summary={formatItemCount(plans.length, "plan", "plans")}
+    <CellDisclosure summary={formatItemCount(plans.length, "plan", "plans")} lead={lead}
       label={formatItemCount(plans.length, "plan incertain", "plans incertains")}>
       {planKey ? own : (
         <ul className="space-y-2">
